@@ -23,8 +23,6 @@ import places
 DAILY_KERNELS = {'easy': 1, 'medium': 2, 'hard': 3}        # the question of the day
 ANYTIME_KERNEL_TABLE = {'easy': 1, 'medium': 1, 'hard': 2}  # anytime questions…
 ANYTIME_DAILY_CAP = 5                                       # …at most this many kernels a day
-TRIVIA_KERNELS = DAILY_KERNELS['medium']                    # what the question of the day is usually worth
-ANYTIME_KERNELS = ANYTIME_KERNEL_TABLE['medium']
 
 
 def worth(slot, difficulty):

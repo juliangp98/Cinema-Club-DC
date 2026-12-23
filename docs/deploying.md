@@ -27,9 +27,9 @@ Fill in at least `SECRET_KEY`, `FRONTEND_URL`, `SMTP_EMAIL` / `SMTP_PASSWORD`, `
 a fresh install, `ADMIN_EMAIL`. Every setting and where to get it: [configuration.md](configuration.md).
 The bot's own steps: [discord-bot.md](discord-bot.md).
 
-**DNS inside the containers.** `docker-compose.yml` points the backend and bot at `192.168.0.1` (our
-router) for DNS, because Docker's built-in resolver stopped forwarding on our NAS. If your router has
-another address, change both `dns:` entries — or delete them if your containers resolve names fine.
+**DNS.** The containers look names up at `192.168.0.1`, our router. If yours has another address, change
+it in `docker-compose.yml` (the bot's `dns:` list and `DNS_UPSTREAM`) and `dns/resolv.backend.conf`.
+Why it's set up this way: [DNS](#everyday-tasks), below.
 
 ## 3. Build and start
 
@@ -81,25 +81,17 @@ How the scrapers pace themselves: [scrapers.md](scrapers.md).
   run it with just `--smtp` to test the mail login; it says whether Gmail refused the password or
   couldn't be reached (DNS, below). If the site says it couldn't send the email, the backend log has the
   reason (`sudo docker logs cinemaclub-backend 2>&1 | grep "Email failed"`).
-- **DNS** — on the NAS, Docker's own DNS forwarder inside the containers (127.0.0.11) fails about 1
-  lookup in 5 ("Temporary failure in name resolution"), while the router answers every time
-  (`account_check.py --dns`). So:
-  - The backend (emails, TMDB, OMDb, the AI, the scrapers) skips the forwarder: `dns/resolv.backend.conf`
-    is mounted as its `/etc/resolv.conf` and asks the router, then the club's caching resolver. It only
-    looks up outside names, so it doesn't need Docker's names for the other containers.
-  - The caching resolver is the `dns` service (Dockerfile.dns, `dns/unbound.conf.in`): it asks the router
-    and keeps the answers, answering from its cache when the router doesn't. It sits at a fixed address
-    (172.29.53.53) on its own small network, `lookups` (172.29.53.0/24), which the backend and bot join;
-    the project's default network isn't touched (the Cloudflare tunnel stays attached to it).
-  - The bot needs Docker's names (`backend`), so it keeps the forwarder (the resolver, then the router).
-  - Every lookup the backend and bot make is also tried again a few times over about 3 seconds
-    (`net_retry.py`), and sign-in emails are tried three times.
-
-  `account_check.py --dns --repeat 30` shows where lookups fail ("the usual way" is how the app looks
-  names up); `account_check.py --smtp --repeat 50` counts raw failures sending email (no retries);
-  `sudo docker logs cinemaclub-dns` is the resolver's log. If Docker says 172.29.53.0/24 overlaps
-  another network, pick another `/24` and change it in `docker-compose.yml` (the subnet, the resolver's
-  `ipv4_address` and the bot's `dns:` list) and in `dns/resolv.backend.conf`.
+- **DNS** — it works this way, and not the usual way, because Docker's own DNS forwarder (127.0.0.11)
+  fails about 1 lookup in 5 on this NAS ("Temporary failure in name resolution") while the router
+  answers every time:
+  - The backend skips the forwarder. `dns/resolv.backend.conf` is mounted as its `/etc/resolv.conf`: the
+    router, then our caching resolver. It only looks up outside names, so it can.
+  - The bot has to use the forwarder, which is what knows the name `backend`. So a failed lookup is
+    tried again a few times over about 3 seconds (`net_retry.py`; the backend does it too).
+  - The caching resolver is the `dns` service. It asks the router and answers from memory when the
+    router doesn't. It has a fixed address (172.29.53.53) on a small network of its own, `lookups`.
+    If Docker says 172.29.53.0/24 overlaps another network, pick another `/24` and change it in
+    `docker-compose.yml` and `dns/resolv.backend.conf`.
 - **Search engines** — in Google Search Console add a Domain property for your domain, verify it with the
   TXT record in your DNS, and submit `https://your-domain/sitemap.xml`. Private pages are `noindex` and
   `robots.txt` keeps crawlers out of them.
@@ -170,7 +162,7 @@ and aren't in these copies.
 |---|---|
 | A container won't start | `sudo docker logs cinemaclub-backend` (or `-bot`, `-frontend`) |
 | "Settings not set" in the logs | Each line says what goes without it; see [configuration.md](configuration.md) |
-| Scrapes or the bot fail with "Temporary failure in name resolution" | Docker's DNS: set the `dns:` entries in `docker-compose.yml` to your router's address |
+| Scrapes or the bot fail with "Temporary failure in name resolution" | Docker's DNS: check your router's address is the one in `docker-compose.yml` and `dns/resolv.backend.conf` |
 | Port 8080 in use | Change `"8080:80"` in `docker-compose.yml` |
 | The site loads but the API fails | `sudo docker-compose ps` — is the backend up? |
 | Cloudflare Error 525 | SSL/TLS mode **Flexible** |

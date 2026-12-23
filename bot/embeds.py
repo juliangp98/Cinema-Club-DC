@@ -22,7 +22,6 @@ def at_theatre(color):
         return AMBER
 
 MEDALS = ['🥇', '🥈', '🥉']
-RED = discord.Colour.from_str('#c45c3a')
 
 
 def _fmt_time(iso):

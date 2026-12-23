@@ -201,11 +201,6 @@ def starts_at(showtime):
     return showtime.start_time.replace(tzinfo=zone).isoformat()
 
 
-def utc_offset(showtime):
-    """'-05:00' style offset of a showtime's start in its city."""
-    return starts_at(showtime)[-6:]
-
-
 # ─── Theatres ─────────────────────────────────────────────────────────────────
 
 def theatres_in(city=None):

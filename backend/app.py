@@ -1834,11 +1834,6 @@ def poll_kernels(user_ids, group_id=None, since=None):
     return out
 
 
-def calc_user_kernels(user_id, group_id=None, since=None):
-    """One member's (kernels, correct picks) from scored polls."""
-    return poll_kernels([user_id], group_id, since)[user_id]
-
-
 def build_leaderboard(group, period='all'):
     """The club's standings for a period (club_stats.PERIODS; all time by
     default): one kernel total each, with where it came from; ties by correct
