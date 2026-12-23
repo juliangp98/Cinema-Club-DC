@@ -572,7 +572,7 @@
     {
      "id": "games-discord",
      "q": "Do the games post in the club's Discord?",
-     "a": "Only if a club organizer or admin says so, in [Club settings → Games](club-settings-discord), on each game's card: the question of the day and each month's bingo card can be Never, Ask first or Always, and bingo wins Never or Always. With Ask first, an organizer or admin sees the post exactly as it'll look (on the site, or by DM) and can post it, skip it, swap the question or reshuffle the card. If nobody does, it isn't posted. Skipped one by mistake? Post it after all (on Play, in [Club settings](club-game-posts) or from the DM) until 10 PM for the question, or the month's end for the card. Posts never ping anyone."
+     "a": "Only if a club organizer or admin says so, in [Club settings → Games](club-settings-discord), on each game's card: the question of the day and each month's bingo card can be Never, Ask first or Always, and bingo wins Never or Always. With Ask first, an organizer or admin sees the post exactly as it'll look (on the site, or by DM) and can post it, skip it, swap the question or reshuffle the card. If nobody does, it isn't posted. Skipped one by mistake? Post it after all (on Play, in [Club settings](club-game-posts) or from the DM) until 2 AM for the question, or the month's end for the card. Posts never ping anyone."
     },
     {
      "id": "join-requests",

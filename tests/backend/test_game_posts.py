@@ -124,12 +124,14 @@ def test_a_question_someone_answered_cant_be_swapped(club):
 
 def test_unapproved_and_skipped_posts_dont_go_out(club):
     settings(club, trivia_enabled=True, trivia_post='ask')
-    tick(NOON.replace(hour=9))
-    assert posts(club).json['waiting'] == []                                  # not before 11 AM
+    tick(NOON.replace(hour=8, minute=55))
+    assert posts(club).json['waiting'] == []                                  # not before 9 AM
     tick()
     [p] = posts(club).json['waiting']
-    tick(NOON.replace(hour=22, minute=5))
-    assert posts(club).json['waiting'] == [] and ready() == []                # nobody said yes by 10 PM
+    tick(NOON.replace(hour=1, minute=55) + timedelta(days=1))
+    assert [w['id'] for w in posts(club).json['waiting']] == [p['id']]        # after midnight it's still last night's
+    tick(NOON.replace(hour=2, minute=5) + timedelta(days=1))
+    assert posts(club).json['waiting'] == [] and ready() == []                # nobody said yes by 2 AM
     from app import app, db, GamePost
     with app.app_context():
         assert db.session.get(GamePost, p['id']).status == 'expired'
@@ -140,6 +142,34 @@ def test_always_posts_on_its_own(club):
     tick()
     [r] = ready()
     assert r['kind'] == 'trivia' and 'game_review' not in bell(club, 'Ana')
+
+
+def test_last_nights_question_runs_until_2_am(club, monkeypatch):
+    """Same hours as Tonight: up at 9 AM, and after midnight it's still last night's, to post and to answer."""
+    import game_posts
+    import places
+    import trivia
+    from app import app, db, Group
+    settings(club, trivia_enabled=True, trivia_post='always')
+    at = {'now': NOON.replace(hour=1, minute=30) + timedelta(days=1)}
+    monkeypatch.setattr(game_posts, '_local_now', lambda *_: at['now'])
+    monkeypatch.setattr(places, 'now_in', lambda *_: at['now'])
+    tick(at['now'])
+    [r] = ready()
+    assert r['ref'] == NOON.date().isoformat()
+    right = client(club['Bo']).post('/api/trivia/answer', json={'group_id': 1, 'question_id': r['question']['id'], 'choice': 0})
+    assert right.status_code == 200
+    client().post('/api/internal/games/posted', json={'post_id': r['id'], 'message_id': '777'}, headers=H)
+    at['now'] = NOON.replace(hour=2, minute=1) + timedelta(days=1)            # the day's over: the next one waits for 9
+    tick(at['now'])
+    assert ready() == []
+    with app.app_context():
+        assert trivia.today(db.session.get(Group, 1)) == NOON.date() + timedelta(days=1)
+    r = client(club['Ana']).post('/api/trivia/answer', json={'group_id': 1, 'question_id': r['question']['id'], 'choice': 0})
+    assert r.status_code == 400 and 'earlier day' in r.json['error']
+    at['now'] = NOON.replace(hour=9, minute=0) + timedelta(days=1)
+    tick(at['now'])
+    assert [r['ref'] for r in ready()] == [(NOON.date() + timedelta(days=1)).isoformat()]
 
 
 def test_the_months_card_reshuffle_then_post(club):
@@ -221,25 +251,25 @@ def test_the_scraper_runs_it_on_its_own(club):
 
 
 def test_a_skipped_post_can_still_go_up_until_it_lapses(club):
-    """R15: "Post it after all" — straight up, until 10 PM for the question."""
+    """R15: "Post it after all" — straight up, until 2 AM for the question."""
     settings(club, trivia_enabled=True, trivia_post='ask')
     tick()
     [p] = posts(club).json['waiting']
     assert decide(club, p['id'], 'skip').json['status'] == 'skipped'
     [s] = posts(club).json['skipped']
-    assert s['id'] == p['id'] and s['until'] == '10 PM'
+    assert s['id'] == p['id'] and s['until'] == '2 AM'
     assert decide(club, p['id'], 'post', who='Bo').status_code == 403
     assert decide(club, p['id'], 'post').json['status'] == 'approved'
     assert [r['id'] for r in ready()] == [p['id']]
 
 
-def test_a_skipped_question_lapses_at_10_pm(club, monkeypatch):
+def test_a_skipped_question_lapses_at_2_am(club, monkeypatch):
     import game_posts
     settings(club, trivia_enabled=True, trivia_post='ask')
     tick()
     [p] = posts(club).json['waiting']
     decide(club, p['id'], 'skip')
-    late = NOON.replace(hour=22, minute=5)
+    late = NOON.replace(hour=2, minute=5) + timedelta(days=1)
     monkeypatch.setattr(game_posts, '_local_now', lambda *_: late)
     assert posts(club).json['skipped'] == []                                  # not offered any more
     r = decide(club, p['id'], 'post')

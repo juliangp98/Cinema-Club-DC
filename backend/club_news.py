@@ -4,7 +4,7 @@ Group.milestones_post; on from the start only in the site's own club). They go o
 games' posts (game_posts.py: a GamePost each, kinds 'tonight' and 'news'), never ping anyone,
 and name only people in the club's server.
 
-Both go out between 9 AM and 2 AM on the club's clock (HOURS).
+Both go out between 9 AM and 2 AM on the club's clock (places.POST_HOURS).
 
 Tonight: once a day, at 9, or as soon after as there's something to say: someone's Going or Maybe, or
 a film on someone's watchlist has just a few showings left (a new release plays all day for
@@ -29,7 +29,6 @@ from uuid import uuid4
 
 import places
 
-HOURS = (9, 2)                           # from 9 AM until 2 AM: nothing new goes up in the night
 FEW_LEFT = 4                             # a watchlisted film with more showings to come isn't news
 MOST_SHOWS = 6                           # in one post, the ones people are going to first
 NEWS_KEEPS = timedelta(hours=24)         # …and one that couldn't go up in a day isn't news
@@ -55,15 +54,11 @@ def tick(group, now):
         look(group, now)
 
 
-def awake(now):
-    return now.hour >= HOURS[0] or now.hour < HOURS[1]
-
-
 def late(post, now):
     """Too late for one that hasn't gone up."""
     if post.kind == 'news':
         return datetime.utcnow() - post.created_at > NEWS_KEEPS
-    return now >= datetime.combine(date.fromisoformat(post.ref), datetime.min.time()) + timedelta(days=1, hours=HOURS[1])
+    return now >= datetime.combine(date.fromisoformat(post.ref), datetime.min.time()) + timedelta(days=1, hours=places.POST_HOURS[1])
 
 
 def to_post(group, now):
@@ -73,7 +68,7 @@ def to_post(group, now):
     out, on = [], {'tonight': group.tonight_post, 'news': group.milestones_post}
     q = GamePost.query.filter(GamePost.group_id == group.id, GamePost.kind.in_(('tonight', 'news'))).order_by(GamePost.id)
     for post in q.filter(GamePost.status == 'approved'):
-        if not on[post.kind] or late(post, now) or not awake(now):
+        if not on[post.kind] or late(post, now) or not places.posting(now):
             continue
         shown = news(post) if post.kind == 'news' else _to_show(post, group, now)
         if shown:
@@ -93,9 +88,9 @@ def _tonight_due(group, now):
     """The day's one post, once there's something to say. (After midnight it's still last night's.)"""
     import game_posts
     from app import GamePost
-    if not awake(now):
+    if not places.posting(now):
         return
-    day = (now - timedelta(hours=HOURS[1])).date()
+    day = places.post_day(now)
     if not GamePost.query.filter_by(group_id=group.id, kind='tonight', ref=day.isoformat()).first() and tonight(group, now, day):
         game_posts.put(group, 'tonight', day.isoformat(), None, 'approved')
 

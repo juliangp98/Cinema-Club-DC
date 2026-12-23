@@ -37,9 +37,9 @@ FAVOR_CALENDAR = 0.7
 
 
 def today(group=None):
-    """The club's day (its city's clock)."""
+    """The club's day (its city's clock), which runs until 2 AM: the question goes up at 9 and can be answered till then."""
     import places
-    return places.club_now(group).date()
+    return places.post_day(places.club_now(group))
 
 
 def _choose(rng, subjects, c, ok=lambda f: True):

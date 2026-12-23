@@ -23,7 +23,7 @@ TYPES = {
     'digest': ('The Monday digest is up', 'In the bell, when your club publishes the week’s picks.'),
     'digest_out': ('The Monday digest by email, push or DM too', 'It goes wherever your other alerts go, not only the bell.'),
     # Games (R14, game_posts.py) — only in clubs with the game on
-    'trivia_daily': ('Trivia: the question of the day is up', 'Once a day, around 11 AM.'),
+    'trivia_daily': ('Trivia: the question of the day is up', 'Once a day, around 9 AM.'),
     'trivia_result': ('Trivia: yesterday\u2019s answer', 'The answer, whether you got it, and how the club did.'),
     'bingo_card': ('Bingo: a new card', 'On the 1st, with this month\u2019s squares.'),
     'bingo_win': ('Bingo: your line or full card', 'When your check-ins complete a line or the card, with the kernels.'),

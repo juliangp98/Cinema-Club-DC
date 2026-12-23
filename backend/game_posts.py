@@ -2,12 +2,12 @@
 
 Club posts in #movies — each its own choice in Club settings, all off until
 an organizer or admin picks otherwise (Group.trivia_post / bingo_card_post / bingo_wins_post):
-  · the question of the day (after 11 AM) and the month's bingo card:
+  · the question of the day (9 AM to 2 AM, places.POST_HOURS) and the month's bingo card (any time):
     never | ask (an organizer or admin OKs it first — on the site, or with the
     buttons in the DM the bot sends those who take DMs) | always
   · bingo wins: never | always — naming the winner only if their Sharing to
     Discord says Always for "My game wins" (else "Someone got bingo")
-Unapproved posts lapse: the question at 10 PM, the card when its month ends.
+Unapproved posts lapse: the question at 2 AM, when its day ends, the card when its month does.
 A skipped one can still be posted after all until then (R15).
 Before saying yes, they can swap the question (until someone answers it)
 or reshuffle the card.
@@ -25,7 +25,6 @@ from datetime import datetime, timedelta
 
 SETTINGS = {'trivia': 'trivia_post', 'bingo_card': 'bingo_card_post', 'bingo_win': 'bingo_wins_post'}
 MODES = {'trivia': ('never', 'ask', 'always'), 'bingo_card': ('never', 'ask', 'always'), 'bingo_win': ('never', 'always')}
-TRIVIA_HOURS = (11, 22)                 # the question of the day posts (and is announced) in this window
 WIN_FRESH = timedelta(hours=24)         # a win older than this when first seen isn't news
 TICK_EVERY = timedelta(minutes=5)       # how often the bot's checks run tick()
 NEWS = ('tonight', 'news')              # the club's own posts, which go out the same way (club_news.py)
@@ -113,9 +112,10 @@ def _post(group, kind, ref, payload=None):
 
 
 def _trivia(group, now):
+    import places
     import trivia
     from app import TriviaAnswer, TriviaQuestion
-    if not group.trivia_enabled or not TRIVIA_HOURS[0] <= now.hour < TRIVIA_HOURS[1]:
+    if not group.trivia_enabled or not places.posting(now):
         return
     q = trivia.question_for(group)
     if not q:
@@ -193,15 +193,15 @@ def _bingo_wins(group, card, players):
 
 
 def _late(post, now):
-    """Too late to still post this: the question after its day (or, unless
-    it's already on its way, after 10 PM); the card once its month is over; a
-    win on it a week after that."""
+    """Too late to still post this: the question after its day; the card once
+    its month is over; a win on it a week after that."""
     import bingo
     import club_news
+    import places
     if post.kind in NEWS:
         return club_news.late(post, now)
     if post.kind == 'trivia':
-        return post.ref < now.date().isoformat() or (post.status != 'approved' and now.hour >= TRIVIA_HOURS[1])
+        return post.ref < places.post_day(now).isoformat()
     if post.kind == 'bingo_win':
         return post.ref[:7] < bingo.month_of(now - timedelta(days=LAST_CARD_DAYS))
     return post.kind == 'bingo_card' and post.ref < bingo.month_of(now)
@@ -274,7 +274,7 @@ def preview(post):
     if post.kind in NEWS:                       # nobody's asked about these (club_news.to_post)
         return out
     if post.status == 'skipped' and not _late(post, _local_now(_club(post))):        # it can still go up, until…
-        out['until'] = '10 PM' if post.kind == 'trivia' else f"the end of {bingo.month_bounds(post.ref)[0].strftime('%B')}"
+        out['until'] = '2 AM' if post.kind == 'trivia' else f"the end of {bingo.month_bounds(post.ref)[0].strftime('%B')}"
     if post.kind == 'trivia':
         q = TriviaQuestion.query.filter_by(group_id=group.id, slot='daily', day=datetime.fromisoformat(post.ref).date()).first()
         if q:
@@ -300,11 +300,12 @@ def ready_to_post(group, own=True):
     """Approved posts the bot should put in #movies now (the question only in its hours), and the club's own news
     (`own`: not for a bot from before it knew what those are)."""
     import club_news
+    import places
     from app import GamePost
     now = _local_now(group)
     out = club_news.to_post(group, now) if own else []
     for post in GamePost.query.filter(GamePost.group_id == group.id, GamePost.status == 'approved', GamePost.kind.notin_(NEWS)).order_by(GamePost.id):
-        if post.kind == 'trivia' and (post.ref != now.date().isoformat() or not TRIVIA_HOURS[0] <= now.hour < TRIVIA_HOURS[1]):
+        if post.kind == 'trivia' and (post.ref != places.post_day(now).isoformat() or not places.posting(now)):
             continue
         out.append(preview(post))
     return out

@@ -154,7 +154,7 @@ def test_skipped_in_the_dm_then_posted_after_all(bot):
                                guild_id=None, channel_id=1, response=Response(), edit_original_response=edit_original_response)
     run(bot.GameReviewButton('skip', pid).callback(it))
     note, view = edits[-1]
-    assert note.startswith('⏭️ Skipped') and 'until 10 PM' in note
+    assert note.startswith('⏭️ Skipped') and 'until 2 AM' in note
     [after] = view.children
     assert getattr(after, 'item', after).label == 'Post it after all'
     run(after.callback(it))

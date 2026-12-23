@@ -181,6 +181,19 @@ def person_now(user_or_id):
     return now_in(person_city(user))
 
 
+# When the bot posts by itself: from 9 AM until 2 AM, and until 2 AM it's still last night's post
+# (what's on tonight, the question of the day).
+POST_HOURS = (9, 2)
+
+
+def posting(now):
+    return now.hour >= POST_HOURS[0] or now.hour < POST_HOURS[1]
+
+
+def post_day(now):
+    return (now - timedelta(hours=POST_HOURS[1])).date()
+
+
 def starts_at(showtime):
     """A showtime's start with its city's offset (ISO) — for relative times and calendars."""
     zone = cities.zone(city_of(showtime.theatre))

@@ -327,7 +327,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
                              onChange={v => v && run(() => update({ trivia_source: v }))} />
                 </SettingRow>
               )}
-              {group.trivia?.enabled && postRow("Post it in Discord", "Around 11 AM, with A–D buttons; answers stay private. Unchecked by 10 PM: it isn't posted.",
+              {group.trivia?.enabled && postRow("Post it in Discord", "Around 9 AM, with A–D buttons; answers stay private. Unchecked by 2 AM: it isn't posted.",
                                                 "trivia_post", group.trivia?.post)}
             </Panel>
 
