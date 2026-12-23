@@ -517,7 +517,7 @@ def film_embed(f):
 
 
 def history_embed(data, limit=15, check_in=False):
-    """Stubs on /profile, and My stubs on the message with buttons: what someone saw, newest
+    """Stubs on /profile, and My stubs on /cinemabot: what someone saw, newest
     first (your own also lists the ones you missed). `check_in`: Went /
     Didn't go buttons are underneath."""
     items, films = data.get('items') or [], [f for f in data.get('films') or [] if not f.get('taken_off')]
@@ -1114,6 +1114,9 @@ def poll_post_embed(p):
 # ─── /help ────────────────────────────────────────────────────────────────────
 
 HELP_SECTIONS = [
+    ('⭐ Start here', [
+        ('/cinemabot', "a button each for what's on tonight, your picks, stubs, the leaderboard, games and polls"),
+    ]),
     ('🎟️ Seen something?', [
         ('Say so', '“saw Heat at AFI last night”, or a photo of the ticket or the marquee. It counts, if your club has that on'),
         ('Tap 🎟️', "on someone's post: you were there too"),
@@ -1755,17 +1758,17 @@ def help_embed(admin=False):
     return embed
 
 
-# ─── The channel's own posts (features/front_desk.py) ─────────────────────────
+# ─── /cinemabot, and the channel's own posts (features/front_desk.py) ─────────
 
 NAMES_SHOWN = 8
 
 
-def desk_embed(channel, counts):
-    """The message with buttons. `counts`: films people type about or photograph count in this club."""
-    if not counts:
-        return discord.Embed(colour=AMBER, description="What's on, what you've seen, and who's seen the most. Only you see what these show.")
-    embed = discord.Embed(colour=AMBER, description=f'Saw something? Post the ticket in {channel.mention}, or just type it.')
-    embed.set_footer(text='Photos are read by an AI service (Groq) and not kept. Cover barcodes and anything private.')
+def desk_embed(channel=None):
+    """/cinemabot, over its buttons. `channel`: where films people type about or photograph count, if they do."""
+    embed = discord.Embed(title='CinemaBot', colour=AMBER, description='Only you see this, and what the buttons show. `/help` has the rest.')
+    if channel:
+        embed.description = f'Saw something? Post the ticket in {channel.mention}, or just type it.\n' + embed.description
+        embed.set_footer(text='Photos are read by an AI service (Groq) and not kept. Cover barcodes and anything private.')
     return embed
 
 
@@ -1814,9 +1817,9 @@ def setup_done_embed(club_name, channel, missing, connected):
     mention = getattr(channel, 'mention', '#this-channel')
     title = f'✅ Connected to {club_name}' if connected else f'✅ {club_name} posts here now'
     embed = discord.Embed(title=title, colour=AMBER, url=f'{SITE_URL}/club?tab=settings#club-settings-discord-server')
-    embed.description = (f"I'll post in {mention}, only what the club turns on in Club settings: a message with buttons, "
+    embed.description = (f"I'll post in {mention}, only what the club turns on in Club settings: "
                          "what's on tonight, milestones, new showtimes, the Monday digest, games and screening threads.\n"
-                         "Anyone here who uses a command joins the club; nobody needs a site account.")
+                         "Anyone here who uses a command joins the club; nobody needs a site account. `/cinemabot` is a good first one.")
     if missing:
         embed.add_field(name="⚠️ I can't do everything here yet", inline=False,
                         value=f"Give me these in {mention}: " + ', '.join(missing) + '.')

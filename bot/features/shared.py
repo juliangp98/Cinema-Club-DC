@@ -230,7 +230,7 @@ def movies_channel():
 # minutes. Before the home server is registered, its channel's server is the
 # home club's (DEFAULT_GROUP_ID) — as before servers were per club.
 
-_servers = {}                    # guild id → {'group_id', 'channel_id', 'home', 'city', 'tz'}
+_servers = {}                    # guild id → {'group_id', 'channel_id', 'home', 'city', 'tz', 'counts'}
 _cities = {'multi': False, 'default': 'dc', 'zone': DEFAULT_ZONE, 'short': {}, 'names': {}}   # from /api/cities
 _UNSET = object()
 # The club the current interaction (or loop pass) is for: set by the tree's
@@ -257,7 +257,7 @@ async def refresh_servers():
         if str(r.get('guild_id') or '').isdigit():
             _servers[int(r['guild_id'])] = {'group_id': r.get('group_id'), 'home': bool(r.get('home')),
                                             'channel_id': int(r['channel_id']) if str(r.get('channel_id') or '').isdigit() else None,
-                                            'city': r.get('city'), 'tz': r.get('tz')}
+                                            'city': r.get('city'), 'tz': r.get('tz'), 'counts': bool(r.get('counts'))}
     try:
         got = await api.get('/api/cities')
         first = next((c for c in got['cities'] if c['slug'] == got.get('default')), got['cities'][0])
@@ -287,6 +287,12 @@ def zone_now(tz):
     except Exception:
         zone = _cities['zone']
     return datetime.now(zone).replace(tzinfo=None)
+
+
+def counts_posts(group_id=None):
+    """Do films people type about or photograph count in this club?"""
+    gid = group_id if group_id is not None else club()
+    return any(s['group_id'] == gid and s.get('counts') for s in _servers.values())
 
 
 def club_city(group_id=None):

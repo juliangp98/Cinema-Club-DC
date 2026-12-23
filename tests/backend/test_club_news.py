@@ -1,5 +1,5 @@
-"""What the bot says in a club's channel by itself (club_news.py, pinned.py): what's on tonight,
-milestones, and its pinned message."""
+"""What the bot says in a club's channel by itself (club_news.py): what's on tonight, and
+milestones. Nothing new between 2 and 9 AM."""
 import json
 from datetime import timedelta
 
@@ -39,15 +39,42 @@ def lines(post):
 
 # ─── Tonight ──────────────────────────────────────────────────────────────────
 
-def test_a_day_nobody_has_plans_for(c, clock):
+def test_it_waits_for_something_to_say(c, clock):
     sid = show('THE RED SHOES')
-    clock(hour=11)
+    clock(hour=9)
     assert due('tonight') == []
-    clock()
+    clock(hour=17)
     assert due('tonight') == []
-    says(c, 'Bo', sid)                               # it was asked at noon: that's today's
-    clock(hour=14)
+    says(c, 'Bo', sid)
+    [post] = due('tonight')
+    assert lines(post) == [('THE RED SHOES', ('going', ['Bo'], 0))]
+
+
+def test_from_nine_in_the_morning_until_two(c, clock):
+    says(c, 'Bo', show('THE RED SHOES')), says(c, 'Bo', show('LATE SHOW', day=1, hour=1, minute=45)), says(c, 'Bo', show('GILDA', day=1))
+    clock(hour=8, minute=59)
     assert due('tonight') == []
+    clock(hour=9, minute=0)
+    [post] = due('tonight')
+    assert [s['title'] for s in post['shows']] == ['THE RED SHOES', 'LATE SHOW']
+    clock(day=1, hour=1, minute=30)                  # after midnight it's still last night's
+    [post] = due('tonight')
+    assert [s['title'] for s in post['shows']] == ['LATE SHOW']
+    clock(day=1, hour=2, minute=0)
+    assert handed('tonight', own=1) == [] and due('tonight') == []
+    clock(day=1, hour=9, minute=0)
+    [post] = due('tonight')
+    assert [s['title'] for s in post['shows']] == ['GILDA']
+
+
+def test_a_bot_back_after_midnight_says_last_nights(c, clock):
+    """Not the next evening's, which has all day to go up."""
+    says(c, 'Bo', show('GILDA', day=1))
+    clock(day=1, hour=0, minute=30)
+    assert due('tonight') == []
+    says(c, 'Bo', show('LATE SHOW', day=1, hour=1))
+    [post] = due('tonight')
+    assert [s['title'] for s in post['shows']] == ['LATE SHOW']
 
 
 def test_who_is_going_and_who_wants_to(c, clock):
@@ -55,9 +82,6 @@ def test_who_is_going_and_who_wants_to(c, clock):
     show('NOBODY ASKED'), show('TOMORROW', day=1)
     says(c, 'Bo', red), says(c, 'Cy', red, 'maybe'), says(c, 'Vi', red), says(c, 'Ana', eraser, 'not_going')
     wants(c, 'Ana', 'ERASERHEAD'), wants(c, 'Bo', 'ERASERHEAD'), wants(c, 'Cy', 'ERASERHEAD', share=False), wants(c, 'Bo', 'THE RED SHOES')
-    clock(hour=11)
-    assert due('tonight') == []
-    clock()
     [post] = due('tonight')
     assert lines(post) == [('THE RED SHOES', ('going', ['Bo'], 1), ('maybe', ['Cy'], 0)), ('ERASERHEAD', ('watch', ['Bo'], 1))]      # Vi isn't in the server; Cy keeps it private; Ana can't go
     assert [(s['open'], s['note'], s['format_label']) for s in post['shows']] == [(True, None, '35mm'), (True, None, None)]
@@ -117,27 +141,16 @@ def test_later_answers_change_the_same_post(c, clock):
     assert due('tonight') == []
 
 
-def test_a_bot_that_was_off_at_noon(c, clock):
-    says(c, 'Bo', show('THE RED SHOES'))
-    says(c, 'Bo', show('GILDA', day=1))
-    clock(hour=18)
-    assert due('tonight') == []                      # too late to bother
-    clock(day=1, hour=17, minute=50)
-    [post] = due('tonight')
-    assert [s['title'] for s in post['shows']] == ['GILDA']
-    clock(day=1, hour=20)
-    assert due('tonight') == []                      # never went up, and it's started
-    clock(day=2, hour=1)
-    assert due('tonight') == []
-
-
 def test_a_bot_that_stopped_before_putting_it_up(c, clock):
-    """It was ready at noon; by the evening it isn't news, and nobody hears about it at ten."""
-    says(c, 'Bo', show('THE RED SHOES', hour=23))
+    """It goes up when the bot's back, with what's still to come."""
+    says(c, 'Bo', show('THE RED SHOES')), says(c, 'Cy', show('GILDA', hour=23))
     tick()
-    clock(hour=18)
-    assert handed('tonight', own=1) == []            # asked before the next check, too
     clock(hour=22)
+    [post] = due('tonight')
+    assert lines(post) == [('GILDA', ('going', ['Cy'], 0))]
+    clock(hour=23, minute=30)
+    assert due('tonight') == []                      # they've all started
+    clock(day=1, hour=3)
     assert due('tonight') == []
 
 
@@ -161,7 +174,7 @@ def test_switched_off_it_stays_down_but_what_is_up_stays_right(c, clock):
     says(c, 'Bo', red, 'not_going')
     [post] = due('tonight')
     assert post['edit'] == '555' and lines(post) == [('THE RED SHOES',)]
-    clock(hour=23, minute=30)
+    clock(day=1, hour=3)
     saw(c, 'Bo', day=0)
     assert due('news') == []                         # it waits for the morning
     client(c['Ana']).put(path, json={'milestones_post': False})
@@ -195,17 +208,19 @@ def test_milestones_wait_for_the_morning_and_not_for_long(c, clock):
     saw(c, 'Bo', 9), saw(c, 'Cy', 24)
     assert news() == []
     saw(c, 'Bo'), saw(c, 'Cy')
-    clock(hour=23)
+    clock(day=1, hour=2, minute=0)
     assert news() == []
-    clock(day=1, hour=9)
+    clock(day=1, hour=8, minute=59)
+    assert news() == []
+    clock(day=1, hour=9, minute=0)
     assert news() == [('Bo', 10, None), ('Cy', 25, None)]
     saw(c, 'Cy', 3), saw(c, 'Cy', 3)                 # six at once were read from somewhere, not watched
     assert news() == []
     for n in (34, 37, 40, 43, 46, 49):
         saw(c, 'Cy', 3)
         assert news() == []
-    saw(c, 'Cy')
-    clock(day=1, hour=23)
+    saw(c, 'Cy', day=0)
+    clock(day=2, hour=3)
     assert news() == []
     from app import app, db, GamePost
     with app.app_context():
@@ -215,6 +230,14 @@ def test_milestones_wait_for_the_morning_and_not_for_long(c, clock):
     assert news() == []
     with app.app_context():
         assert GamePost.query.filter(GamePost.ref.like('films:%:50')).one().status == 'expired'
+
+
+def test_milestones_go_out_until_two(c, clock):
+    saw(c, 'Bo', 9)
+    assert news() == []
+    saw(c, 'Bo')
+    clock(day=1, hour=1, minute=59)
+    assert news() == [('Bo', 10, None)]
 
 
 def test_nobody_is_named_who_would_rather_not_be(c):
@@ -342,7 +365,7 @@ def test_two_accounts_that_were_one_person(c, clock):
     assert news() == []
     saw(c, 'Bo', theatre='suns', title='X'), saw(c, 'Bo', 12)
     assert news() == []
-    clock(hour=23, minute=30)
+    clock(day=1, hour=3)
     saw(c, 'Bo', theatre='suns', title='Y'), saw(c, 'Bo', theatre='suns', title='Z')        # their 25th, and the key to Suns
     assert news() == []
     with app.app_context():
@@ -476,61 +499,7 @@ def test_older_posts_and_diaries_are_read_quietly(c, monkeypatch):
     assert seen == [None, None, 'Bo']
 
 
-# ─── The message with buttons ───────────────────────────────────────────────────────
-
-def pin():
-    return client().get('/api/internal/games/posts', query_string={'group_id': 1}, headers=H).json['pin']
-
-
-def tell(what, **where):
-    r = client().post('/api/internal/pin', json={'group_id': 1, 'what': what, **where}, headers=H)
-    return r.status_code
-
-
-def test_the_message_with_buttons(c):
-    path = f"/api/groups/{c['slug']}"
-    unpinned = lambda: client(c['Ana']).get(f'{path}/discord').json['unpinned']
-    assert pin() == {'on': True, 'message_id': None, 'channel_id': None, 'pinned': False, 'counts': True} and unpinned() is False
-    assert tell('up', message_id='900', channel_id='78', pinned=False) == 200 and tell('nonsense') == 404
-    assert pin()['message_id'] == '900' and pin()['channel_id'] == '78' and pin()['on'] is True
-    assert unpinned() is True                                                # Club settings says how to have it pinned
-    tell('up', message_id='900', channel_id='78', pinned=True)
-    assert pin()['pinned'] is True and unpinned() is False
-    assert client(c['Bo']).put(path, json={'pin_post': False}).status_code == 403
-    assert client(c['Ana']).put(path, json={'pin_post': False}).json['pin_post'] is False
-    assert pin()['on'] is False and pin()['message_id'] == '900'             # to be taken down
-    tell('down')
-    assert pin() is None
-    client(c['Ana']).put(path, json={'pin_post': True})
-    assert pin()['on'] is True and pin()['message_id'] is None
-
-
-def test_the_one_in_a_server_that_was_disconnected(c, monkeypatch):
-    import app as A
-    from app import app, db, BotSetting, Group
-    with app.app_context():
-        g = Group(name='Other', slug='other', city='dc', pin_post=True)
-        db.session.add(g)
-        db.session.flush()
-        db.session.add(BotSetting(key=f'pinned:{g.id}', value=json.dumps({'message_id': '901', 'channel_id': '79', 'pinned': True})))
-        db.session.commit()
-        gid = g.id
-    left = lambda: client().get('/api/internal/games/posts', query_string={'group_id': 1}, headers=H).json['left']
-    tell('up', message_id='900', channel_id='78')
-    assert left() == [{'group_id': gid, 'message_id': '901', 'channel_id': '79'}]
-    assert client().post('/api/internal/pin', json={'group_id': gid, 'what': 'down'}, headers=H).status_code == 200
-    assert left() == []
-    with app.app_context():
-        assert db.session.get(Group, gid).pin_post                          # it goes up in the next one they connect
-
-
-def test_deleting_the_message_with_buttons_turns_it_off(c):
-    tell('up', message_id='900', channel_id='78')
-    gone = lambda *ids: client().post('/api/internal/stubs/gone', json={'message_ids': list(ids)}, headers=H).status_code
-    assert gone('899') == 200 and pin()['on'] is True
-    assert gone('899', '900') == 200 and pin() is None
-    assert client(c['Ana']).get(f"/api/groups/{c['slug']}").json['pin_post'] is False
-
+# ─── A club comes and goes ───────────────────────────────────────────────────────
 
 def test_a_new_club_starts_with_all_of_it_off_and_leaves_nothing_behind(c):
     import references
@@ -539,8 +508,8 @@ def test_a_new_club_starts_with_all_of_it_off_and_leaves_nothing_behind(c):
         g = Group(name='New', slug='new', city='dc')
         db.session.add(g)
         db.session.commit()
-        assert {g.to_dict()[k] for k in ('pin_post', 'tonight_post', 'milestones_post')} == {False}
-        for key in ('news:{}', 'pinned:{}', 'stubs_older_typed:{}:78'):
+        assert {g.to_dict()[k] for k in ('tonight_post', 'milestones_post')} == {False}
+        for key in ('news:{}', 'stubs_older_typed:{}:78'):
             db.session.add(BotSetting(key=key.format(g.id), value=json.dumps({})))
         db.session.commit()
         gid = g.id

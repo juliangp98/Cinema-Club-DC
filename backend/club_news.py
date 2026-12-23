@@ -4,7 +4,9 @@ Group.milestones_post; on from the start only in the site's own club). They go o
 games' posts (game_posts.py: a GamePost each, kinds 'tonight' and 'news'), never ping anyone,
 and name only people in the club's server.
 
-Tonight: once a day, at noon on the club's clock, and only if someone's Going or Maybe, or
+Both go out between 9 AM and 2 AM on the club's clock (HOURS).
+
+Tonight: once a day, at 9, or as soon after as there's something to say: someone's Going or Maybe, or
 a film on someone's watchlist has just a few showings left (a new release plays all day for
 weeks: that's not news). Later answers change the same post.
 
@@ -27,10 +29,9 @@ from uuid import uuid4
 
 import places
 
-TONIGHT_HOURS = (12, 18)                 # posted at noon, or when the bot's back, if that's by 6 PM
+HOURS = (9, 2)                           # from 9 AM until 2 AM: nothing new goes up in the night
 FEW_LEFT = 4                             # a watchlisted film with more showings to come isn't news
 MOST_SHOWS = 6                           # in one post, the ones people are going to first
-NEWS_HOURS = (9, 23)                     # milestones wait for the morning
 NEWS_KEEPS = timedelta(hours=24)         # …and one that couldn't go up in a day isn't news
 MARKS = (10, 25, 50, 100)                # films in a year; then every 50
 KEY_MIN = 3                              # visits it takes to hold a theatre's key
@@ -54,11 +55,15 @@ def tick(group, now):
         look(group, now)
 
 
+def awake(now):
+    return now.hour >= HOURS[0] or now.hour < HOURS[1]
+
+
 def late(post, now):
     """Too late for one that hasn't gone up."""
     if post.kind == 'news':
         return datetime.utcnow() - post.created_at > NEWS_KEEPS
-    return now >= datetime.combine(date.fromisoformat(post.ref), datetime.min.time()) + timedelta(hours=TONIGHT_HOURS[1])
+    return now >= datetime.combine(date.fromisoformat(post.ref), datetime.min.time()) + timedelta(days=1, hours=HOURS[1])
 
 
 def to_post(group, now):
@@ -68,7 +73,7 @@ def to_post(group, now):
     out, on = [], {'tonight': group.tonight_post, 'news': group.milestones_post}
     q = GamePost.query.filter(GamePost.group_id == group.id, GamePost.kind.in_(('tonight', 'news'))).order_by(GamePost.id)
     for post in q.filter(GamePost.status == 'approved'):
-        if not on[post.kind] or late(post, now) or (post.kind == 'news' and not NEWS_HOURS[0] <= now.hour < NEWS_HOURS[1]):
+        if not on[post.kind] or late(post, now) or not awake(now):
             continue
         shown = news(post) if post.kind == 'news' else _to_show(post, group, now)
         if shown:
@@ -85,14 +90,14 @@ def to_post(group, now):
 # ─── Tonight ──────────────────────────────────────────────────────────────────
 
 def _tonight_due(group, now):
-    """The day's one post. A day with nothing to say gets a row too, so it isn't asked again."""
+    """The day's one post, once there's something to say. (After midnight it's still last night's.)"""
     import game_posts
     from app import GamePost
-    if not TONIGHT_HOURS[0] <= now.hour < TONIGHT_HOURS[1]:
+    if not awake(now):
         return
-    day = now.date().isoformat()
-    if not GamePost.query.filter_by(group_id=group.id, kind='tonight', ref=day).first():
-        game_posts.put(group, 'tonight', day, None, 'approved' if tonight(group, now, now.date()) else 'expired')
+    day = (now - timedelta(hours=HOURS[1])).date()
+    if not GamePost.query.filter_by(group_id=group.id, kind='tonight', ref=day.isoformat()).first() and tonight(group, now, day):
+        game_posts.put(group, 'tonight', day.isoformat(), None, 'approved')
 
 
 def tonight(group, now, day, posted=()):

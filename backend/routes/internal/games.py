@@ -343,30 +343,15 @@ def internal_bingo():
 @require_internal
 def internal_game_posts():
     """What the bot should post in #movies now (the question of the day, the month's card, wins, and with
-    ?own=1 Tonight and milestones) and its message with buttons as it should be (pinned.wanted), after
-    bringing everything due up to date: {posts, pin, left: ones in servers that aren't connected any more}."""
+    ?own=1 Tonight and milestones), after bringing everything due up to date: {posts}."""
     import digest
     import game_posts
-    import pinned
     game_posts.tick_if_due()
     digest.publish_due()                 # Monday's digest on the site, if it's due
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
     if not group or not discord_group(group.id):
-        return jsonify({'posts': [], 'pin': None, 'left': []})
-    return jsonify({'posts': game_posts.ready_to_post(group, own=request.args.get('own') == '1'), 'pin': pinned.wanted(group), 'left': pinned.left()})
-
-
-@app.route('/api/internal/pin', methods=['POST'])
-@require_internal
-def internal_pin():
-    """How it went with the message with buttons: {group_id, what: up | down | gone, message_id, channel_id, pinned}."""
-    import pinned
-    data = request.json or {}
-    group = db.session.get(Group, _as_int(data.get('group_id')) or 0)
-    if not group or data.get('what') not in ('up', 'down', 'gone'):
-        return jsonify({'error': 'Not found'}), 404
-    pinned.done(group, data['what'], data.get('message_id'), data.get('channel_id'), data.get('pinned') is True)
-    return jsonify({'ok': True})
+        return jsonify({'posts': []})
+    return jsonify({'posts': game_posts.ready_to_post(group, own=request.args.get('own') == '1')})
 
 
 @app.route('/api/internal/games/posted', methods=['POST'])

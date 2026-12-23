@@ -82,7 +82,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 │   ├── notify.py              # Personal alerts: bell, Discord DM, email, push
 │   ├── digest.py              # The Monday digest on the site: published weekly, the Feed card
 │   ├── discord_servers.py     # Each club's Discord server: setup codes, connecting, the home server
-│   ├── club_news.py, pinned.py   # What the bot posts there by itself: what's on tonight, milestones, its message with buttons
+│   ├── club_news.py           # What the bot posts there by itself: what's on tonight, milestones
 │   ├── trivia.py, bingo.py, quizzes.py, play.py, kernels.py, club_stats.py   # Games and standings
 │   ├── poll_ai.py, awards.py, poll_rules.py, poll_pictures.py, poll_sheets.py   # Polls: drafts, awards ballots, scoring, posters and photos
 │   ├── game_pages.py   # Play's Trivia, Higher or lower and Bingo pages: your numbers, history, the club's board

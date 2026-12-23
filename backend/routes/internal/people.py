@@ -237,7 +237,7 @@ def internal_attendance_set():
 @app.route('/api/internal/history')
 @require_internal
 def internal_history():
-    """Someone's stubs (on /profile, and My stubs on the pinned message): someone else's (member_discord_id)
+    """Someone's stubs (on /profile, and My stubs on /cinemabot): someone else's (member_discord_id)
     or the caller's own. Only what they saw — RSVPs count from this group;
     your own also lists the ones you said you missed, to check in again."""
     group_id = request.args.get('group_id', type=int)

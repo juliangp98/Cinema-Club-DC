@@ -7,7 +7,6 @@ from contextlib import nullcontext
 import club_news
 import filmlinkd
 import photos
-import pinned
 import places
 import stubs
 import typed
@@ -181,9 +180,8 @@ def s_name(s):
 @app.route('/api/internal/stubs/gone', methods=['POST'])
 @require_internal
 def internal_stub_gone():
-    """{message_ids}: deleted in the channel. The bot's message with buttons can be one of them."""
+    """{message_ids}: deleted in the channel."""
     ids = (request.json or {}).get('message_ids')
     if not isinstance(ids, list):
         return jsonify({'gone': 0})
-    pinned.deleted(ids)
     return jsonify({'gone': stubs.messages_gone(ids)})

@@ -581,6 +581,11 @@ async def surprise(interaction, when='tonight', where=None, private=False, city=
 async def for_you(interaction, when=None, where=None):
     """/find type:For you. Your own picks, with why; only you see them."""
     await interaction.response.defer(ephemeral=True)
+    await send_for_you(interaction, when, where)
+
+
+async def send_for_you(interaction, when=None, where=None):
+    """(After a defer.)"""
     try:
         result = await api.get('/api/internal/foryou', **discord_identity(interaction), when=when, where=where, limit=6)
     except Exception as e:

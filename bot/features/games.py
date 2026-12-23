@@ -334,6 +334,11 @@ tournament_group = app_commands.Group(name='tournament', description='Tournament
 @play_group.command(name='today', description="What's waiting on you, and every game a tap away")
 async def play_today(interaction: discord.Interaction):
     await interaction.response.defer(ephemeral=True)
+    await send_play(interaction)
+
+
+async def send_play(interaction):
+    """The games hub, privately (after a defer)."""
     try:
         p = await api.get('/api/internal/play', **discord_identity(interaction))
     except Exception as e:
@@ -475,7 +480,7 @@ def game_post_message(post):
 
 @tasks.loop(minutes=1)
 async def games_loop():
-    """Each connected club's posts, in its own server: the games', and its own news and message with buttons (front_desk.py)."""
+    """Each connected club's posts, in its own server: the games', and what's on tonight and milestones (front_desk.py)."""
     for group_id, _ in connected_clubs():
         channel = channel_for(group_id)
         if channel is None:
@@ -488,12 +493,10 @@ async def games_loop():
             continue
         posts = due.get('posts') or []
         own = [p for p in posts if p['kind'] in ('tonight', 'news')]
-        for what, doing in (('message with buttons', front_desk.keep_desk(group_id, channel, due.get('pin'))), ('own posts', front_desk.show(channel, own)),
-                            ('ones left behind', front_desk.clear_left(due.get('left') or []))):
-            try:
-                await doing
-            except Exception as e:
-                print(f'games_loop: {what} (club {group_id}): {e!r}')
+        try:
+            await front_desk.show(channel, own)
+        except Exception as e:
+            print(f'games_loop: own posts (club {group_id}): {e!r}')
         for post in [p for p in posts if p not in own]:
             try:
                 embed, view = game_post_message(post)

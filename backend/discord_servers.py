@@ -15,10 +15,9 @@ CODE_TTL = timedelta(minutes=30)
 CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'      # no 0/O or 1/I
 # What the bot needs in its channel (Discord's permission names, as shown in
 # Server Settings); the invite asks for exactly these.
-BOT_PERMISSIONS = 0x40 | 0x400 | 0x800 | 0x4000 | 0x10000 | 0x20000000 | 0x800000000 | 0x4000000000 | 1 << 51
+BOT_PERMISSIONS = 0x40 | 0x400 | 0x800 | 0x4000 | 0x10000 | 0x20000000 | 0x800000000 | 0x4000000000
 # Add Reactions, View Channel, Send Messages, Embed Links, Read Message History, Manage
-# Webhooks, Create Public Threads, Send Messages in Threads, Pin Messages (a permission of
-# its own since 2026: for pinned.py, which does without)
+# Webhooks, Create Public Threads, Send Messages in Threads
 
 
 def _now():
@@ -202,7 +201,8 @@ def report(guild_id, name=None, channel_name=None, missing=None, member_count=No
 
 def servers():
     """The connected servers, for the bot: [{guild_id, group_id, channel_id,
-    home, city, tz}] — the club's city and its clock (the bot's dates and posts)."""
+    home, city, tz, counts}] — the club's city and its clock (the bot's dates and posts), and whether
+    films people post there count."""
     import cities
     import places
     from app import db, DiscordServer, Group
@@ -211,7 +211,7 @@ def servers():
         group = db.session.get(Group, s.group_id)
         city = places.club_city(group)
         out.append({'guild_id': s.guild_id, 'group_id': s.group_id, 'channel_id': s.channel_id, 'home': bool(s.home),
-                    'city': city, 'tz': cities.get(city).tz})
+                    'city': city, 'tz': cities.get(city).tz, 'counts': bool(group.count_posts)})
     return out
 
 
@@ -228,11 +228,10 @@ def invite_url():
 
 def status(group):
     """Club settings → Discord: connected?, where, what's missing, and how to connect."""
-    import pinned
     from app import HOME_GROUP_ID, DiscordServer, present_user_ids
     server = DiscordServer.query.filter_by(group_id=group.id).first()
     out = {'connected': server is not None or group.id == HOME_GROUP_ID, 'invite_url': invite_url(),
-           'home': group.id == HOME_GROUP_ID, 'unpinned': pinned.unpinned(group)}
+           'home': group.id == HOME_GROUP_ID}
     if server:
         out.update(server={'name': server.name, 'channel': server.channel_name, 'channel_id': server.channel_id,
                            'missing': [p for p in (server.missing_perms or '').split(', ') if p],

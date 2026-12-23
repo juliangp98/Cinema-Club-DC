@@ -6,7 +6,8 @@ turned on with /announcements, DMs the owner about scraper errors and chatbot
 model changes, and serves slash commands — films (/showtimes, /movie, /find,
 /theatre), plans (/rsvp, /discuss, /notifications), games (/play
 today|solo|challenge|tournament, /leaderboard, /poll vote|make|answers),
-people (/profile, /letterboxd, /club, /link), /quote and /help, and the server admins'
+people (/profile, /letterboxd, /club, /link), /quote, /help and /cinemabot (the main
+things, a button each), and the server admins'
 (/setup, /digest, /announcements, /llm) — and DMs members "did you go?" after
 screenings they RSVP'd to.
 Members choose what they share from the site (RSVPs, "who's in?" invites,

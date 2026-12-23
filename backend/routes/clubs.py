@@ -245,7 +245,7 @@ def get_group(slug):
 def organizer_fields():
     import game_posts
     return {'theatres', 'trivia_enabled', 'trivia_anytime', 'trivia_source', 'quizzes', 'bingo_enabled', 'bingo_home',
-            'notes_enabled', 'digest_enabled', 'announce_theatres', 'pin_post', 'tonight_post', 'milestones_post',
+            'notes_enabled', 'digest_enabled', 'announce_theatres', 'tonight_post', 'milestones_post',
             'challenges_enabled', 'challenge_max_stake', 'challenge_backing',
             *game_posts.SETTINGS.values()}
 
@@ -329,8 +329,6 @@ def update_group(slug):
         group.milestones_post = data['milestones_post']
         if not group.milestones_post:
             club_news.forget(group)
-    if isinstance(data.get('pin_post'), bool):
-        group.pin_post = data['pin_post']
     if isinstance(data.get('challenges_enabled'), bool):      # challenges, off by default
         group.challenges_enabled = data['challenges_enabled']
     if isinstance(data.get('challenge_backing'), bool):

@@ -32,7 +32,7 @@ def c(clock):
         for n, u in us.items():
             db.session.add(GroupMembership(user_id=u.id, group_id=1, status='active', role='admin' if n == 'Ana' else 'member'))
         g = db.session.get(Group, 1)
-        assert g.pin_post and g.tonight_post and g.milestones_post          # on from the start in the site's own club
+        assert g.tonight_post and g.milestones_post          # on from the start in the site's own club
         db.session.commit()
         ids = {**{n: u.id for n, u in us.items()}, 'slug': g.slug}
     all_linked_present()

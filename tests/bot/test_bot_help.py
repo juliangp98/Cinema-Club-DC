@@ -42,9 +42,9 @@ def test_help_lists_exactly_the_member_commands():
     assert commands() - listed == admins | {'/help'}              # and every one is listed, the admins' apart
 
 
-def test_help_starts_with_what_counts_and_shows_admins_theirs(help_embed):
+def test_help_starts_with_cinemabot_and_what_counts_and_shows_admins_theirs(help_embed):
     import embeds
-    assert help_embed['embed'].fields[0].name == '🎟️ Seen something?'
+    assert '/cinemabot' in help_embed['embed'].fields[0].value and help_embed['embed'].fields[1].name == '🎟️ Seen something?'
     assert not any('/setup' in f.value for f in help_embed['embed'].fields)
     assert '/setup' in embeds.help_embed(admin=True).fields[-1].value
 
