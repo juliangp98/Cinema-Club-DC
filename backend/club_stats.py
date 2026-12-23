@@ -264,8 +264,9 @@ def leaderboard(group, period='all', now=None):
     (and where they came from), correct poll picks, screenings, and stats.
     Each row's `place` is shared by everyone on the same kernels."""
     import kernels
+    from app import active_members
     since = since_of(period, now or places.club_now(group))
-    members = [m for m in group.memberships if m.status == 'active' and m.user]
+    members = active_members(group.id)
     uids = [m.user_id for m in members]
     counts = kernels.breakdowns(uids, group.id, since, now)
     stats = member_stats(group, uids, since, now)

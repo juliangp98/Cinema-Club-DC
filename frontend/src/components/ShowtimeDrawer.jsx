@@ -11,6 +11,7 @@ import { useShell } from "../shell/AppShell";
 import { WatchDiscordPrompt } from "../ui/DiscordShare";
 import { WatchAlertPrompt, watchPromptOf } from "../ui/AlertPrompts";
 import Poster from "../ui/Poster";
+import { pictureAt } from "../ui/pictures";
 import { metaLine, RatingBadges, Awards, CastScroll, Trailer, parseAwards } from "./film/FilmInfo";
 import { getJson, toggleWatch } from "../api";
 import { groupParam } from "../scope";
@@ -48,7 +49,9 @@ function dedupeUsers(showtimes, field) {
 // private guest profile, R5b).
 export default function ShowtimeDrawer({ showtimes, user, groupId, apiBase, onClose, onRsvp, onAttendance }) {
   const primary = showtimes[0];
-  const { movie, theatre } = primary;
+  const { theatre } = primary;
+  const [film, setFilm] = useState(null);                        // its cast, awards, trailer… (a calendar tile comes without)
+  const movie = film?.id === primary.movie.id ? film : primary.movie;
   const [reactions, setReactions] = useState(primary.reactions || {});
   const shell = useShell();
   const [watching, setWatching] = useState(user ? null : false); // null until we know
@@ -58,13 +61,15 @@ export default function ShowtimeDrawer({ showtimes, user, groupId, apiBase, onCl
   const [watchPrompt, setWatchPrompt] = useState(null);          // {alerts, digest}: what to ask after a watchlist add
   const [heroOk, setHeroOk] = useState(true);
 
-  // Is it on your watchlist? (The film page's own data, so that opens at once too.)
+  // The film in full, and whether it's on your watchlist. (The film page's own data, so that opens at once too.)
   const checkWatch = useCallback(() => {
-    if (!user) return;                    // visitors: nothing on it yet
     setWatchLost(null);
     getJson(`${apiBase}/api/films/${movie.id}?${groupParam(groupId)}`)
-      .then(d => { if (!watchPicked.current) setWatching(!!d.viewer_wants); })
-      .catch(setWatchLost);
+      .then(d => {
+        setFilm(d.movie);
+        if (user && !watchPicked.current) setWatching(!!d.viewer_wants);
+      })
+      .catch(e => { if (user) setWatchLost(e); });
   }, [apiBase, movie.id, groupId, user]);
   useEffect(() => { checkWatch(); }, [checkWatch]);
 
@@ -109,7 +114,7 @@ export default function ShowtimeDrawer({ showtimes, user, groupId, apiBase, onCl
           banner if the image is missing or fails to load. */}
       {heroImage && heroOk ? (
         <div className={`drawer-hero${!movie.backdrop_url ? " poster-fallback" : ""}`}>
-          <img className="drawer-backdrop" src={heroImage} alt="" onError={() => setHeroOk(false)} />
+          <img className="drawer-backdrop" {...pictureAt(heroImage, "min(100vw, 460px)")} alt="" onError={() => setHeroOk(false)} />
           <div className="drawer-backdrop-fade" />
         </div>
       ) : (
@@ -118,7 +123,7 @@ export default function ShowtimeDrawer({ showtimes, user, groupId, apiBase, onCl
 
       <div className="drawer-content">
         <div className="drawer-header">
-          <Poster movie={movie} className="drawer-poster-thumb" alt={movie.title} loading="eager" />
+          <Poster movie={movie} className="drawer-poster-thumb" wide={68} alt={movie.title} loading="eager" />
           <div className="drawer-header-text">
             <div className="drawer-badge-row">
               <Link className="drawer-theatre-badge" data-theatre={theatre.slug} style={{ "--tcolor": theatre.color }}

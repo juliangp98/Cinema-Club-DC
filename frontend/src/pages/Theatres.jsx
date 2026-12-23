@@ -125,7 +125,7 @@ function TheatreCard({ t, forYou }) {
         <div className="theatre-card-posters">
           {p.posters.map(m => (
             <Link key={m.id} to={`/films/${m.id}`} title={m.year ? `${m.title} (${m.year})` : m.title}>
-              <Poster movie={m} className="theatre-card-poster" />
+              <Poster movie={m} className="theatre-card-poster" wide={90} />
             </Link>
           ))}
         </div>

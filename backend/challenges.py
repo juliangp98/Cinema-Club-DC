@@ -43,6 +43,7 @@ import secrets
 from datetime import datetime, timedelta
 
 import places
+from once import once
 
 QUESTION_SECONDS = 30
 GRACE_SECONDS = 3            # the network's share of the 30 seconds
@@ -907,7 +908,7 @@ def _summary(ch, r, q, i):
 
 def as_dict(ch, viewer_id):
     """A challenge as `viewer_id` sees it."""
-    from app import db, Group
+    from app import db, Challenge, Group
     group = db.session.get(Group, ch.group_id)
     emoji, name = label(ch.kind)
     me = player(ch, viewer_id)
@@ -952,9 +953,9 @@ def as_dict(ch, viewer_id):
                    'can_rematch': bool(me and ch.status == 'done' and me.status in ('finished', 'forfeit')
                                        and not ch.tournament_id)}}
     out['tournament'] = _tournament_of(ch)
-    newer = db.session.execute(db.text('SELECT id FROM challenge WHERE rematch_of = :id ORDER BY id DESC LIMIT 1'),
-                               {'id': ch.id}).scalar()
-    out['rematch'] = newer
+    out['rematch'] = once(('rematches', ch.group_id), lambda: dict(
+        Challenge.query.filter(Challenge.group_id == ch.group_id, Challenge.rematch_of.isnot(None))
+        .order_by(Challenge.id).with_entities(Challenge.rematch_of, Challenge.id).all())).get(ch.id)        # the latest one
     out['game_choices'] = games(group) if out['you']['can_set_games'] else None
     if ch.status == 'done':
         answers = {p.user_id: {(a.get('r', 0), a['q']): a for a in _progress(p).get('answers', [])} for p in in_game(ch)}

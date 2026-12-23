@@ -111,7 +111,6 @@ class User(db.Model):
             'discord_avatar_url': self.discord_avatar_url,
             'bio': self.bio or '',
             'discord_linked': bool(self.discord_user_id),
-            'discord_clubs': core.discord_clubs(self),     # the clubs whose Discord server you're in
             'city': cities.clean(self.city),               # chosen in the city menu (None: not yet)
             'discord_username': self.discord_username or '',
             'discord_only': self.email is None,
@@ -124,6 +123,10 @@ class User(db.Model):
             'taste_public': bool(self.taste_public),
             'roastable': self.roastable is not False,
         }
+
+    def own_dict(self):
+        """What you get about yourself: with the clubs whose Discord server you're in."""
+        return {**self.to_dict(), 'discord_clubs': core.discord_clubs(self)}
 
     # What other members see: no email (unless they're an admin of a club you
     # share), and none of your private settings.
@@ -260,7 +263,7 @@ class Group(db.Model):
 class GroupMembership(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
     role = db.Column(db.String(20), default='member')  # see ROLE_RANK: viewer, member, organizer, admin
     # 'active' · 'pending': asked to join · 'invited': hasn't said yes · 'removed': an admin took them out
     status = db.Column(db.String(20), default='active')
@@ -408,7 +411,7 @@ class MovieAlias(db.Model):
 class Showtime(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     movie_id = db.Column(db.Integer, db.ForeignKey('movie.id'), nullable=False, index=True)
-    theatre_id = db.Column(db.Integer, db.ForeignKey('theatre.id'), nullable=False)
+    theatre_id = db.Column(db.Integer, db.ForeignKey('theatre.id'), nullable=False, index=True)
     start_time = db.Column(db.DateTime, nullable=False, index=True)
     end_time = db.Column(db.DateTime)
     purchase_link = db.Column(db.String(500))
@@ -426,7 +429,7 @@ class Showtime(db.Model):
     reactions = db.relationship('Reaction', backref='showtime', lazy=True)
     messages = db.relationship('Message', backref='showtime', lazy=True)
 
-    def to_dict(self, user_id=None, group_id=None, user_genres=None):
+    def to_dict(self, user_id=None, group_id=None, user_genres=None, comments=None, film=True):
         # Filter RSVPs by group if provided
         rsvps = self.rsvps
         if group_id:
@@ -458,10 +461,8 @@ class Showtime(db.Model):
             if user_id and r.user_id == user_id:
                 reaction_summary[r.emoji]['user_reacted'] = True
 
-        # Message count by group
-        group_messages = self.messages
-        if group_id:
-            group_messages = [m for m in group_messages if m.group_id == group_id]
+        if comments is None:                      # (club_showings counts a whole list's at once)
+            comments = sum(1 for m in self.messages if not group_id or m.group_id == group_id)
 
         # Smart suggestion
         recommended = False
@@ -471,8 +472,7 @@ class Showtime(db.Model):
 
         return {
             'id': self.id,
-            'movie': self.movie.to_dict(),
-            'theatre': self.theatre.to_dict(),
+            **({'movie': self.movie.to_dict(), 'theatre': self.theatre.to_dict()} if film else {}),
             'start_time': self.start_time.isoformat(),          # the theatre's wall clock (what's shown)
             'starts_at': places.starts_at(self),                 # with its city's offset (countdowns)
             'end_time': self.end_time.isoformat() if self.end_time else None,
@@ -485,7 +485,7 @@ class Showtime(db.Model):
             'maybes': maybes,
             'user_rsvp': user_rsvp,
             'reactions': reaction_summary,
-            'message_count': len(group_messages),
+            'message_count': comments,
             'recommended': recommended,
         }
 
@@ -648,7 +648,7 @@ class Watchlist(db.Model):
     """'I want to see this' — drives Discord pings when new showtimes appear."""
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    movie_id = db.Column(db.Integer, db.ForeignKey('movie.id'), nullable=False)
+    movie_id = db.Column(db.Integer, db.ForeignKey('movie.id'), nullable=False, index=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     last_notified_at = db.Column(db.DateTime)
     # May the digest name or ping you about this one? None = not chosen yet
@@ -695,7 +695,7 @@ class KernelGift(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     giver_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     recipient_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
-    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
     showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False)
     week = db.Column(db.Date, nullable=False)              # the Monday it counts against
     amount = db.Column(db.Integer, nullable=False, default=0)
@@ -718,7 +718,7 @@ class MemberEdit(db.Model):
     amount = db.Column(db.Integer)                         # kernels
     note = db.Column(db.String(140))                       # why (kernels)
     showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'))      # a watch at one of our screenings
-    stub_id = db.Column(db.Integer, db.ForeignKey('stub.id'))              # …or of a film anywhere else
+    stub_id = db.Column(db.Integer, db.ForeignKey('stub.id'), index=True)              # …or of a film anywhere else
     via = db.Column(db.String(10))                         # 'site' | 'discord'
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     undone_at = db.Column(db.DateTime)
@@ -959,14 +959,14 @@ class Challenge(db.Model):
     closes_at = db.Column(db.DateTime, nullable=False)                   # the deadline (naive UTC)
     status = db.Column(db.String(10), nullable=False, default='open')    # open | done | cancelled
     state_json = db.Column(db.Text, nullable=False, default='{}')
-    rematch_of = db.Column(db.Integer)
+    rematch_of = db.Column(db.Integer, index=True)
     tournament_id = db.Column(db.Integer, index=True)                   # a tournament's match (tournaments.py)
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     decided_at = db.Column(db.DateTime)
     creator = db.relationship('User', lazy=True)
-    players = db.relationship('ChallengePlayer', backref='challenge', lazy=True, cascade='all, delete-orphan',
+    players = db.relationship('ChallengePlayer', backref='challenge', lazy='selectin', cascade='all, delete-orphan',
                               order_by='ChallengePlayer.id')
-    bets = db.relationship('ChallengeBet', backref='challenge', lazy=True, cascade='all, delete-orphan',
+    bets = db.relationship('ChallengeBet', backref='challenge', lazy='selectin', cascade='all, delete-orphan',
                            order_by='ChallengeBet.id')
 
 
@@ -983,7 +983,7 @@ class ChallengePlayer(db.Model):
     took_ms = db.Column(db.Integer, nullable=False, default=0)           # time spent answering
     finished_at = db.Column(db.DateTime)
     net = db.Column(db.Integer)                                          # kernels won (+) or lost (−), once decided
-    user = db.relationship('User', lazy=True)
+    user = db.relationship('User', lazy='joined')
     __table_args__ = (db.UniqueConstraint('challenge_id', 'user_id'),)
 
 
@@ -1175,7 +1175,7 @@ class RSVP(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False, index=True)
-    group_id = db.Column(db.Integer, db.ForeignKey('group.id'))
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), index=True)
     status = db.Column(db.String(20), nullable=False)  # 'going', 'maybe', 'not_going'
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))  # last status change
@@ -1203,8 +1203,8 @@ class Attendance(db.Model):
 class Reaction(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False)
-    group_id = db.Column(db.Integer, db.ForeignKey('group.id'))
+    showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False, index=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), index=True)
     emoji = db.Column(db.String(10), nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     user = db.relationship('User', lazy=True)
@@ -1215,7 +1215,7 @@ class Message(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False, index=True)
-    group_id = db.Column(db.Integer, db.ForeignKey('group.id'))
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), index=True)
     body = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     # Where it was written: 'site', 'discord' (typed in a screening thread), or
@@ -1262,7 +1262,7 @@ class DiscordPost(db.Model):
     thread. The bot posts it once `post_at` passes, keeps it up to date while
     `dirty`, and deletes it when what it shows is gone."""
     id = db.Column(db.Integer, primary_key=True)
-    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
     kind = db.Column(db.String(16), nullable=False)        # rsvp | invite | poll | poll_results | poll_call | thread | …
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     ref_id = db.Column(db.Integer)                          # showtime (invite, thread) or poll id
@@ -1401,7 +1401,7 @@ class Poll(db.Model):
 
 class PollCategory(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    poll_id = db.Column(db.Integer, db.ForeignKey('poll.id'), nullable=False)
+    poll_id = db.Column(db.Integer, db.ForeignKey('poll.id'), nullable=False, index=True)
     title = db.Column(db.String(200), nullable=False)
     sort_order = db.Column(db.Integer, default=0)
     correct_option_id = db.Column(db.Integer, nullable=True)
@@ -1476,7 +1476,7 @@ class PollOption(db.Model):
 class PollVote(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     category_id = db.Column(db.Integer, db.ForeignKey('poll_category.id'), nullable=False)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     option_id = db.Column(db.Integer, db.ForeignKey('poll_option.id'), nullable=False)
     confidence = db.Column(db.Integer, default=1)  # 1-10 for confidence scoring; 1-3 (Hunch, Likely, Lock) for tiers
     rank = db.Column(db.Integer, nullable=True)     # for ranked scoring

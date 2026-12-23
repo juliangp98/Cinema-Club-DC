@@ -13,12 +13,18 @@ were" stands until the person says they didn't go.
 """
 from datetime import datetime
 
+from once import once
+
 WATCHES = ('watch', 'watch_off')           # MemberEdit kinds about a check-in
 
 
 def by_admins(user_ids, group_id=None, showtime_id=None):
     """{(club, person, screening): the MemberEdit that stands} (the last not undone);
     without a club, in the ones each person is in."""
+    return once(('by_admins', frozenset(user_ids), group_id, showtime_id), lambda: _by_admins(user_ids, group_id, showtime_id))
+
+
+def _by_admins(user_ids, group_id, showtime_id):
     from app import db, GroupMembership, MemberEdit
     q = MemberEdit.query.filter(MemberEdit.kind.in_(WATCHES), MemberEdit.undone_at.is_(None), MemberEdit.stub_id.is_(None),      # (stubs.py has those)
                                 MemberEdit.user_id.in_(list(user_ids)))
@@ -40,17 +46,20 @@ def answers(user_ids, group_id=None, showtime_id=None, since=None, films=False):
 
     Without a club, all of theirs together: what an admin added in one counts, and
     what one took off is gone only when no club of theirs counts it."""
-    from app import db, Attendance, Showtime, User
     user_ids = list(user_ids)
-    if not user_ids:
-        return []
+    return list(once(('answers', frozenset(user_ids), group_id, showtime_id, since, films),
+                     lambda: _answers(user_ids, group_id, showtime_id, since, films))) if user_ids else []
+
+
+def _answers(user_ids, group_id, showtime_id, since, films):
+    from app import db, Attendance, Showtime, User
     q = Attendance.query.filter(Attendance.user_id.in_(user_ids), Attendance.status.isnot(None))
     if showtime_id:
         q = q.filter(Attendance.showtime_id == showtime_id)
     if since:
         q = q.filter(Attendance.answered_at >= since)
     if films:
-        q = q.options(db.joinedload(Attendance.showtime).joinedload(Showtime.movie))
+        q = q.options(db.joinedload(Attendance.showtime).options(db.joinedload(Showtime.movie), db.joinedload(Showtime.theatre)))
     rows = {(a.user_id, a.showtime_id): a for a in q}
     if group_id and any(a.source == 'lb_admin' for a in rows.values()):
         elsewhere = {uid for (uid,) in db.session.query(User.id).filter(
@@ -88,6 +97,17 @@ def shown_in(group_id, rows):
         clubs.setdefault((r.user_id, r.showtime_id), set()).add(r.group_id)
     return [r for r in rows if (group_id, r.user_id, r.showtime_id) in said
             or group_id in clubs.get((r.user_id, r.showtime_id), {group_id})]
+
+
+def at(group_id, showtime_id):
+    """The members of a club who went to a screening, as that club may see it."""
+    def everyone():
+        from app import member_ids
+        out = {}
+        for r in shown_in(group_id, went(member_ids(group_id), group_id)):
+            out.setdefault(r.showtime_id, []).append(r)
+        return out
+    return once(('at', group_id), everyone).get(showtime_id, [])
 
 
 def off(user_ids, group_id=None, showtime_id=None):

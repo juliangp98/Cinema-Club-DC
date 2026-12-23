@@ -695,11 +695,9 @@ def _side_dict(t, uid, users):
     return {'user': u.public_dict() if u else {'id': uid, 'name': '?'}, 'seed': _seed_of(t, uid)}
 
 
-def match_dict(t, m, viewer_id, users):
-    """One match as the bracket shows it: its two sides, who won, and — once
-    shown — the kernels each scored."""
-    from app import db, Challenge
-    ch = db.session.get(Challenge, m.challenge_id) if m.challenge_id else None
+def match_dict(t, m, viewer_id, users, ch):
+    """One match (and its game, once it has one) as the bracket shows it: its two
+    sides, who won, and — once shown — the kernels each scored."""
     scores = {}
     if ch:
         for p in ch.players:
@@ -730,17 +728,18 @@ def your_match(t, viewer_id):
 
 def as_dict(t, viewer_id):
     """A tournament as `viewer_id` sees it: entrants, the bracket, the pot."""
-    from app import db, Group, User
+    from app import db, Challenge, Group, User
     group = db.session.get(Group, t.group_id)
     me = player(t, viewer_id)
     mine = next((b for b in t.bets if b.user_id == viewer_id), None)
     ids = {p.user_id for p in t.players} | {x for m in t.matches for x in (m.a_id, m.b_id) if x}
     users = {u.id: u for u in User.query.filter(User.id.in_(ids))} if ids else {}
+    games = {c.id: c for c in Challenge.query.filter(Challenge.tournament_id == t.id)} if t.matches else {}
     rs = rounds(t)
     people = entrants(t)
     sections = {}
     for m in t.matches:
-        sections.setdefault(m.section, []).append(match_dict(t, m, viewer_id, users))
+        sections.setdefault(m.section, []).append(match_dict(t, m, viewer_id, users, games.get(m.challenge_id)))
     alive = None
     if t.status == 'running':
         losses = {}

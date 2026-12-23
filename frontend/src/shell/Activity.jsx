@@ -22,19 +22,6 @@ const seenKey = g => `cinemaclub_activity_seen_${g}`;
 function readSeen(g) { try { return localStorage.getItem(seenKey(g)); } catch { return null; } }
 function writeSeen(g, iso) { try { localStorage.setItem(seenKey(g), iso); } catch { /* private mode */ } }
 
-// Your own RSVPs, watchlist adds and polls aren't news to you.
-function fromOthers(card, user) {
-  switch (card.type) {
-    case "screening": return card.activity?.[0]?.user?.id !== user.id;
-    case "watchlist":
-    case "joined": return card.users.some(u => u.id !== user.id);
-    case "poll": return card.poll.creator !== user.name;
-    case "challenge": return card.challenge.created_by.id !== user.id || card.challenge.status === "done";
-    case "tournament": return card.tournament.created_by.id !== user.id || card.tournament.status !== "open";
-    default: return true;
-  }
-}
-
 const CHECK_EVERY_MS = 2 * 60 * 1000;
 
 export function useActivity({ apiBase, groupId, user }) {
@@ -42,20 +29,14 @@ export function useActivity({ apiBase, groupId, user }) {
   const [mineUnread, setMineUnread] = useState(0);
   const [tab, setTab] = useState(null);        // the open panel's tab; null = closed
 
-  const check = useCallback(async () => {
+  const check = useCallback(() => {
     if (!user) return;
     getJson(`${apiBase}/api/notifications?count=1`, { cache: false }).then(d => d && setMineUnread(d.unread)).catch(() => {});
     if (!groupId) { setClubUnread(0); return; }
-    const feed = await getJson(`${apiBase}/api/feed?group_id=${groupId}`).catch(() => null);
-    if (!feed) return;
-    const { cards } = feed;
-    let seen = readSeen(groupId);
-    if (!seen) {                     // first visit: start counting from now
-      seen = new Date().toISOString();
-      writeSeen(groupId, seen);
-    }
-    const since = new Date(seen);
-    setClubUnread(cards.filter(c => new Date(c.at) > since && fromOthers(c, user)).length);
+    const seen = readSeen(groupId);
+    if (!seen) { writeSeen(groupId, new Date().toISOString()); setClubUnread(0); return; }      // first visit: count from now
+    getJson(`${apiBase}/api/feed/unread?group_id=${groupId}&since=${encodeURIComponent(seen)}`, { cache: false })
+      .then(d => d && setClubUnread(d.unread)).catch(() => {});
   }, [apiBase, groupId, user]);
 
   useEffect(() => {
@@ -149,7 +130,7 @@ function ForYou({ apiBase, onSeen, onClose }) {
             <li key={n.id} className={`alert${n.read ? "" : " unread"}`}>
               <Link to={n.link} onClick={onClose} className="alert-link">
                 {n.icon ? <span className="alert-poster alert-icon" aria-hidden="true">{n.icon}</span>
-                  : <Poster movie={{ title: n.title || n.headline, poster_url: n.poster_url }} className="alert-poster" />}
+                  : <Poster movie={{ title: n.title || n.headline, poster_url: n.poster_url }} className="alert-poster" wide={42} />}
                 <span className="alert-text">
                   <span className="alert-headline">{n.headline}</span>
                   {n.needs_answer && <span className="ui-badge gold alert-needs">Needs your answer</span>}

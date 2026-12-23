@@ -13,14 +13,10 @@ export const answerLine = extra => extra?.detail || (extra?.year ? String(extra.
 // Worth showing as pictures: at least half of a question's answers have one.
 export const pictured = options => options.length > 0 && options.filter(o => answerImage(o.extra)).length * 2 >= options.length;
 
-// TMDB's small copy of a poster: a row of them shouldn't weigh as much as a page of them.
-const small = url => url?.replace(/(image\.tmdb\.org\/t\/p\/)w(?:342|500)\//, "$1w154/");
-
 export function AnswerPic({ option, className = "", big = false }) {
-  const url = answerImage(option.extra);
   return (
     <span className={`answer-pic ${className}`} aria-hidden="true">
-      <Poster movie={{ title: option.text, poster_url: big ? url : small(url) }} fill />
+      <Poster movie={{ title: option.text, poster_url: answerImage(option.extra) }} fill wide={big ? 150 : 50} />
     </span>
   );
 }

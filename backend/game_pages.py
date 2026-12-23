@@ -17,8 +17,8 @@ def _since(group, period):
 
 
 def _members(group):
-    from app import GroupMembership
-    return [m.user for m in GroupMembership.query.filter_by(group_id=group.id, status='active') if m.user]
+    from app import active_members
+    return [m.user for m in active_members(group.id)]
 
 
 # ─── Trivia ───────────────────────────────────────────────────────────────────

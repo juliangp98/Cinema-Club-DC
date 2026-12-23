@@ -174,10 +174,9 @@ def _namesake(group, username, shown):
     """The member this Letterboxd is named after: by its username, else by the name shown on
     it. Only someone who's never had one here: who disconnected theirs, or said "not mine",
     isn't given another."""
-    from app import GroupMembership, MemberEdit
+    from app import MemberEdit, active_members
     plain = lambda s: re.sub(r'[^a-z0-9]', '', unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower())
-    members = [m for m in GroupMembership.query.filter_by(group_id=group.id, status='active')
-               if m.user and m.user.is_active and not m.user.is_guest]
+    members = [m for m in active_members(group.id) if m.user.is_active and not m.user.is_guest]
     names = {m.user: {plain(n) for n in (m.user.discord_username, m.user.own_name, m.club_name)} for m in members}
     for wanted in (plain(username), plain(shown)):
         those = [u for u, theirs in names.items() if len(wanted) > 1 and wanted in theirs]

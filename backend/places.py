@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 
 import cities
+from once import once
 
 
 # ─── Cities ───────────────────────────────────────────────────────────────────
@@ -210,10 +211,8 @@ def utc_offset(showtime):
 def theatres_in(city=None):
     """Active theatres, in one city (or all), by name."""
     from app import Theatre
-    q = Theatre.query.filter(Theatre.is_active.isnot(False))
-    if city:
-        q = q.filter(Theatre.city == city)
-    return q.order_by(Theatre.name).all()
+    rows = once('theatres', lambda: Theatre.query.filter(Theatre.is_active.isnot(False)).order_by(Theatre.name).all())
+    return [t for t in rows if not city or t.city == city]
 
 
 def theatre_slugs(city):
@@ -267,9 +266,8 @@ def showtime_query(group=None, city=None):
 
 def _by_city():
     """{city: [theatre ids]} for the active cities."""
-    from app import Theatre
     out = {}
-    for t in Theatre.query.filter(Theatre.is_active.isnot(False)):
+    for t in theatres_in():
         out.setdefault(city_of(t), []).append(t.id)
     return out
 

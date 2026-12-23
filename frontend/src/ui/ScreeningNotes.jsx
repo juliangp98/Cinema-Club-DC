@@ -77,7 +77,7 @@ export function TheatreNotes({ apiBase, groupId, slug }) {
             {data.recent.map(r => (
               <li key={r.screening.showtime_id}>
                 <Link to={`/calendar?showtime=${r.screening.showtime_id}`} className="note-recent-item">
-                  <Poster movie={{ title: r.screening.title, poster_url: r.screening.poster_url }} className="note-recent-poster" />
+                  <Poster movie={{ title: r.screening.title, poster_url: r.screening.poster_url }} className="note-recent-poster" wide={46} />
                   <span className="note-recent-text">
                     <span className="note-recent-title">{r.screening.title}</span>
                     <span className="note-recent-when">{dayDate(r.screening.start_time)}{r.screening.format_label ? ` · ${r.screening.format_label}` : ""}</span>

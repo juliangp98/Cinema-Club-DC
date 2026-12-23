@@ -89,7 +89,7 @@ function Tonight({ plan, apiBase, groupId, user, canParticipate, openShowtime })
   const only = going.length === 1 && going[0].id !== user.id;
   return (
     <div className="club-tonight ui-panel">
-      <Poster movie={movie} className="club-tonight-poster" />
+      <Poster movie={movie} className="club-tonight-poster" wide={104} />
       <div className="club-tonight-text">
         <p className="club-tonight-when">{plan.tonight ? "Tonight" : longWeekday(plan.start_time)} at {shortTime(plan.start_time)}</p>
         <button type="button" className="club-tonight-title" onClick={() => openShowtime(plan.showtime_id)}>{movie.title}</button>

@@ -110,6 +110,8 @@ def test_the_member_sync(club):
     assert sync(full=True, ids=['7101', '7104', '99999']) == {'members': 3, 'joined': 0, 'left': 0}
     assert c(club, 'Ana').get('/api/auth/me').json['user']['discord_clubs'] == [1]
     assert c(club, 'Bo').get('/api/auth/me').json['user']['discord_clubs'] == []
+    everyone = c(club, 'Bo').get('/api/groups/dc-film-club/members').json                 # (nobody else's business)
+    assert everyone and 'discord_clubs' not in str(everyone)
     prefs = {n: c(club, n).get('/api/discord/prefs').json for n in ('Ana', 'Bo', 'Cy')}
     assert prefs['Ana']['available'] and prefs['Bo']['reason'] == 'not_in_server' and prefs['Cy']['reason'] == 'not_linked'
 

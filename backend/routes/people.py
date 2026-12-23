@@ -45,7 +45,7 @@ def upload_my_picture():
         return err
     _set_picture(user, 'photo', url=url)
     db.session.commit()
-    return jsonify({'user': user.to_dict()})
+    return jsonify({'user': user.own_dict()})
 
 
 @app.route('/api/me/picture', methods=['PUT'])
@@ -70,7 +70,7 @@ def choose_my_picture():
     else:
         return jsonify({'error': 'Unknown choice'}), 400
     db.session.commit()
-    return jsonify({'user': user.to_dict()})
+    return jsonify({'user': user.own_dict()})
 
 
 @app.route('/api/users/<int:user_id>/profile')

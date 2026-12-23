@@ -28,7 +28,7 @@ const LETTERS = "ABCD";
 function Film({ f, hideYear }) {
   return (
     <div className="quiz-film">
-      <Poster movie={{ title: f.title, poster_url: f.poster_url }} className="quiz-film-poster" />
+      <Poster movie={{ title: f.title, poster_url: f.poster_url }} className="quiz-film-poster" wide={84} />
       <span className="quiz-film-title">{f.title}</span>
       <span className="quiz-film-year">{hideYear ? "?" : f.year}</span>
     </div>

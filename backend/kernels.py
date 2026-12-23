@@ -246,20 +246,21 @@ def breakdown(user_id, group_id=None):
 def card_people(group_id, showtime_id):
     """{uid: what they did} — the club's members with activity on a screening
     (the people you can give kernels to, or take from, on its card)."""
+    return cards_people(group_id, [showtime_id])[showtime_id]
+
+
+def cards_people(group_id, showtime_ids):
+    """{showtime id: card_people}, for several screenings at once."""
     import check_ins
-    from app import Message, RSVP, Reaction, member_ids
-    members = member_ids(group_id)
-    did = {}
-    for a in check_ins.shown_in(group_id, check_ins.went(members, group_id, showtime_id=showtime_id)):
-        did.setdefault(a.user_id, 'went')
-    for r in RSVP.query.filter(RSVP.group_id == group_id, RSVP.showtime_id == showtime_id,
-                               RSVP.status.in_(('going', 'maybe'))):
-        did.setdefault(r.user_id, r.status)
-    for m in Message.query.filter_by(group_id=group_id, showtime_id=showtime_id):
-        did.setdefault(m.user_id, 'commented')
-    for r in Reaction.query.filter_by(group_id=group_id, showtime_id=showtime_id):
-        did.setdefault(r.user_id, 'reacted')
-    return {uid: d for uid, d in did.items() if uid in members}
+    from app import db, Message, RSVP, Reaction, member_ids
+    members, ids = member_ids(group_id), list(showtime_ids)
+    did = {sid: {a.user_id: 'went' for a in check_ins.at(group_id, sid)} for sid in ids}
+    here = lambda t, what: db.session.query(t.showtime_id, t.user_id, what).filter(t.group_id == group_id, t.showtime_id.in_(ids)).order_by(t.id)
+    for rows in (here(RSVP, RSVP.status).filter(RSVP.status.in_(('going', 'maybe'))),
+                 here(Message, db.literal('commented')), here(Reaction, db.literal('reacted'))):
+        for sid, uid, what in rows:
+            did[sid].setdefault(uid, what)
+    return {sid: {uid: d for uid, d in by.items() if uid in members} for sid, by in did.items()}
 
 
 def allowance(giver_id, now=None):
@@ -276,14 +277,20 @@ def allowance(giver_id, now=None):
 def card_kernels(group_id, showtime_id, viewer_id, now=None):
     """{'net': {uid: kernels from members on this screening}, 'mine': {uid:
     what you've given (or taken) this week}}."""
+    return cards_kernels(group_id, [showtime_id], viewer_id, now)[showtime_id]
+
+
+def cards_kernels(group_id, showtime_ids, viewer_id, now=None):
+    """{showtime id: card_kernels}, for several screenings at once."""
     from app import KernelGift
-    now = now or places.person_now(viewer_id)
-    net, mine = {}, {}
-    for g in KernelGift.query.filter_by(group_id=group_id, showtime_id=showtime_id):
+    week, ids = week_start(now or places.person_now(viewer_id)), list(showtime_ids)
+    out = {sid: {'net': {}, 'mine': {}} for sid in ids}
+    for g in KernelGift.query.filter(KernelGift.group_id == group_id, KernelGift.showtime_id.in_(ids)):
+        net, mine = out[g.showtime_id]['net'], out[g.showtime_id]['mine']
         net[g.recipient_id] = net.get(g.recipient_id, 0) + g.amount
-        if g.giver_id == viewer_id and g.week == week_start(now):
+        if g.giver_id == viewer_id and g.week == week:
             mine[g.recipient_id] = g.amount
-    return {'net': net, 'mine': mine}
+    return out
 
 
 CARD_DAYS = 30                             # Give kernels in Discord: screenings this close either side

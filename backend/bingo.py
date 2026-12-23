@@ -372,9 +372,9 @@ HISTORY_MONTHS = 6
 def club_cards(group, month=None):
     """Everyone's card this month at a glance (7g, the strip on Play): the
     club's active members, most filled first."""
-    from app import GroupMembership
+    from app import active_members
     card = card_for(group, month)
-    people = [m for m in GroupMembership.query.filter_by(group_id=group.id, status='active') if m.user]
+    people = active_members(group.id)
     reads = Reads(group.id, [m.user_id for m in people])
     rows = [{'user': m.user.public_dict(), **mini(progress(card, m.user_id, reads=reads))} for m in people]
     rows.sort(key=lambda r: (-r['filled'], r['user']['name'].lower()))
@@ -403,11 +403,11 @@ def view(group, user, month=None):
     """The card as the site and /play (My bingo card) show it: every square (and the
     screening — or, R15, the diary entry — that filled it), your lines, and
     how the club is doing."""
-    from app import GroupMembership
+    from app import active_members
     if not group or not group.bingo_enabled:
         return {'enabled': False}
     card = card_for(group, month)
-    people = [m for m in GroupMembership.query.filter_by(group_id=group.id, status='active') if m.user]
+    people = active_members(group.id)
     reads = Reads(group.id, {user.id, *(m.user_id for m in people)})
     mine = progress(card, user.id, reads=reads)
     squares = squares_of(mine)

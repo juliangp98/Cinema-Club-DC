@@ -45,7 +45,7 @@ export default function PaperTicket({ title, poster, at, theatre, format, chip, 
         <span>{weekday(moment(at))}</span><strong>{dayOfMonth(moment(at))}</strong><span>{month(moment(at))}</span>
       </span>
       <div className="paper-body">
-        <Poster movie={{ title: title.replace(/ \(\d{4}\)$/, ""), poster_url: poster }} className="paper-poster" />
+        <Poster movie={{ title: title.replace(/ \(\d{4}\)$/, ""), poster_url: poster }} className="paper-poster" wide={44} />
         <div className="paper-text">
           {onOpen ? <button type="button" className="paper-title" onClick={onOpen}>{title}</button> : <span className="paper-title">{title}</span>}
           {theatre?.name && <Theatre theatre={theatre} />}

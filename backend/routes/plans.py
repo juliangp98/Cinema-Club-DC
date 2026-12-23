@@ -2,13 +2,11 @@
 
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
-import app as core
 import places
 import stubs
 import your_stubs
-import taste
 from app import (attended_showtime_ids, Group, Movie, RSVP, Watchlist, _active_membership, _as_int, _profile_target, _screening_item,
-    _with_attendance, app, apply_rsvp, can_share, current_user, db, discord_clubs, history_items, jsonify,
+    club_showings, app, apply_rsvp, can_share, current_user, db, discord_clubs, history_items, jsonify,
     next_showings, pending_attendance, public_showtimes, queue_rsvp_share, request, require_auth, require_role,
     set_attendance, set_share_pref, share_prefs, viewable_groups, watch_shared)
 
@@ -50,8 +48,7 @@ def rsvp():
         db.session.commit()
     if not group_id:
         return jsonify({**public_showtimes([showtime], user)[0], 'attendance_prompt': ask_attendance})
-    d = _with_attendance(user, [showtime], [
-        showtime.to_dict(user_id=user.id, group_id=group_id, user_genres=taste.genres(user))], group_id)[0]
+    d = club_showings(user, [showtime], group_id)[0]
     if prompt and d.get('discord') and not d['discord']['my_share']:
         d['discord']['prompt'] = True
     d['attendance_prompt'] = ask_attendance

@@ -22,6 +22,8 @@ import club_names
 import net_retry
 import poll_rules
 import stubs
+import taste
+from once import once
 from refused import Refused
 net_retry.install()          # a name lookup that fails for a moment (it happens on the NAS) is tried again
 
@@ -294,7 +296,8 @@ def ai_blocked(user):
 def _active_membership(user, group_id):
     if not user or not group_id:
         return None
-    m = GroupMembership.query.filter_by(user_id=user.id, group_id=group_id, status='active').first()
+    m = once(('membership', user.id, group_id),
+             lambda: GroupMembership.query.filter_by(user_id=user.id, group_id=group_id, status='active').first())
     if m:
         club_names.for_club(group_id)              # so this request is about that club: its names for people
     return m
@@ -302,7 +305,14 @@ def _active_membership(user, group_id):
 
 def member_ids(group_id):
     """The user ids of a club's active members."""
-    return {m.user_id for m in GroupMembership.query.filter_by(group_id=group_id, status='active')}
+    return set(once(('member_ids', group_id), lambda: [uid for (uid,) in db.session.query(GroupMembership.user_id).filter_by(
+        group_id=group_id, status='active')]))
+
+
+def active_members(group_id):
+    """A club's active memberships, each with its person."""
+    return [m for m in GroupMembership.query.options(db.joinedload(GroupMembership.user)).filter_by(
+        group_id=group_id, status='active').order_by(GroupMembership.id) if m.user]
 
 
 def answer_error(err):
@@ -442,13 +452,21 @@ def _update_profile_fields(user, data):
         taste.set_genres(user, data['genres'])
 
 
-def _with_attendance(user, showtimes, dicts, group_id=None):
-    """Add the viewer's own went/missed answer to each showtime dict, and (given
-    the group) the link to its Discord thread, if there is one — one query each."""
-    ids = [s.id for s in showtimes]
-    answers = {a.showtime_id: a.status for a in check_ins.answers([user.id], group_id)} if ids else {}
+def club_showings(user, showtimes, group_id=None, film=True):
+    """These screenings as a member sees them in a club: who's going, reactions, how much
+    was said, their own answer and what's in Discord. However many there are, it asks the
+    database the same few times. `film=False`: without each one's film and theatre."""
+    if not showtimes:
+        return []
+    genres, ids = taste.genres(user), [s.id for s in showtimes]
+    Showtime.query.filter(Showtime.id.in_(ids)).options(             # (fills in these same showtimes)
+        db.selectinload(Showtime.rsvps).joinedload(RSVP.user), db.selectinload(Showtime.reactions).joinedload(Reaction.user)).all()
+    said = dict(db.session.query(Message.showtime_id, db.func.count(Message.id)).filter(
+        Message.showtime_id.in_(ids), *([Message.group_id == group_id] if group_id else [])).group_by(Message.showtime_id).all())
+    dicts = [s.to_dict(user_id=user.id, group_id=group_id, user_genres=genres, comments=said.get(s.id, 0), film=film) for s in showtimes]
+    answers = {a.showtime_id: a.status for a in check_ins.answers([user.id], group_id)}
     threads = {t.showtime_id: t.url for t in ShowtimeThread.query.filter(
-        ShowtimeThread.group_id == group_id, ShowtimeThread.showtime_id.in_(ids))} if ids and group_id else {}
+        ShowtimeThread.group_id == group_id, ShowtimeThread.showtime_id.in_(ids))} if group_id else {}
     shares = discord_states(user, ids, group_id)
     for d in dicts:
         d['user_attendance'] = answers.get(d['id'])
@@ -517,12 +535,12 @@ def public_reactions(showtime_ids, viewer=None):
     return out
 
 
-def public_showtimes(showtimes, viewer=None):
-    """Screenings for public mode. Same shape as the club serializer (so the
+def public_showtimes(showtimes, viewer=None, film=True):
+    """Screenings for public mode. Same shape as club_showings (so the
     site renders either), with every member field empty."""
     ids = [s.id for s in showtimes]
     want, going = interest_counts({s.movie_id for s in showtimes}, ids)
-    genres = set(__import__('taste').genres(viewer)) if viewer else set()
+    genres = set(taste.genres(viewer)) if viewer else set()
     # The viewer's own personal plans (R5b) — never anyone else's.
     mine = {r.showtime_id: r.status for r in RSVP.query.filter(
         RSVP.user_id == viewer.id, RSVP.group_id.is_(None), RSVP.showtime_id.in_(ids))} if viewer and ids else {}
@@ -532,7 +550,7 @@ def public_showtimes(showtimes, viewer=None):
     for s in showtimes:
         movie_genres = {g.strip().lower() for g in (s.movie.genres or '').split(',') if g.strip()}
         out.append({
-            'id': s.id, 'movie': s.movie.to_dict(), 'theatre': s.theatre.to_dict(),
+            'id': s.id, **({'movie': s.movie.to_dict(), 'theatre': s.theatre.to_dict()} if film else {}),
             'start_time': s.start_time.isoformat(), 'starts_at': places.starts_at(s),
             'end_time': s.end_time.isoformat() if s.end_time else None,
             'purchase_link': s.purchase_link, 'is_sold_out': s.is_sold_out, 'off_sale': bool(s.off_sale_at),

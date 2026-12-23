@@ -100,7 +100,6 @@ def migrate():
         # Discussion threads mirrored with Discord
         "ALTER TABLE message ADD COLUMN source VARCHAR(12)",
         "ALTER TABLE message ADD COLUMN discord_message_id VARCHAR(30)",
-        "CREATE INDEX IF NOT EXISTS ix_message_discord_message_id ON message (discord_message_id)",
         # R3d: choose what goes to Discord
         "ALTER TABLE user ADD COLUMN share_prefs TEXT",
         "ALTER TABLE message ADD COLUMN to_discord BOOLEAN",
@@ -108,7 +107,6 @@ def migrate():
         "ALTER TABLE user ADD COLUMN is_guest BOOLEAN DEFAULT 0",
         "ALTER TABLE user ADD COLUMN last_seen_at DATETIME",
         "ALTER TABLE user ADD COLUMN guest_ip_hash VARCHAR(64)",
-        "CREATE INDEX IF NOT EXISTS ix_user_guest_ip_hash ON user (guest_ip_hash)",
         "ALTER TABLE login_token ADD COLUMN guest_user_id INTEGER",
         # R6b: pictures
         "ALTER TABLE user ADD COLUMN avatar_emoji VARCHAR(16)",
@@ -133,14 +131,6 @@ def migrate():
         "ALTER TABLE theatre ADD COLUMN longitude FLOAT",
         "ALTER TABLE user ADD COLUMN calendar_token VARCHAR(64)",
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_user_calendar_token ON user (calendar_token)",
-        # The busiest lookups (models.py declares them for new databases)
-        "CREATE INDEX IF NOT EXISTS ix_showtime_start_time ON showtime (start_time)",
-        "CREATE INDEX IF NOT EXISTS ix_showtime_movie_id ON showtime (movie_id)",
-        "CREATE INDEX IF NOT EXISTS ix_movie_tmdb_id ON movie (tmdb_id)",
-        "CREATE INDEX IF NOT EXISTS ix_rsvp_showtime_id ON rsvp (showtime_id)",
-        "CREATE INDEX IF NOT EXISTS ix_attendance_showtime_id ON attendance (showtime_id)",
-        "CREATE INDEX IF NOT EXISTS ix_message_showtime_id ON message (showtime_id)",
-        "CREATE INDEX IF NOT EXISTS ix_poll_option_category_id ON poll_option (category_id)",
         "ALTER TABLE group_membership ADD COLUMN calendar_token VARCHAR(64)",
         "ALTER TABLE group_membership ADD COLUMN removed_at DATETIME",
         # A club admin's changes to a member (member_edits.py)
@@ -254,6 +244,7 @@ def migrate():
     _backfill_title_normalized()
     _migrate_server_members()
     _one_personal_plan()
+    _index_lookups()
     # Cities: every theatre's city and area come from the scraper registry
     # (seed_theatres keeps them current; this fills them in before it runs).
     from scrapers import THEATRE_REGISTRY
@@ -273,6 +264,15 @@ def migrate():
                            {'g': HOME_GROUP_ID})
         db.session.add(BotSetting(key='quotes_per_club_done', value='1'))
         db.session.commit()
+
+
+def _index_lookups():
+    """Every index the models name, in a database made before they did (after
+    the rebuilds above: a rebuilt table loses its own)."""
+    for table in db.metadata.sorted_tables:
+        for index in table.indexes:
+            index.create(db.session.connection(), checkfirst=True)
+    db.session.commit()
 
 
 def _one_personal_plan():

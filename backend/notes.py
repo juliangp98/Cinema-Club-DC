@@ -78,12 +78,10 @@ def toggle(group, user, showtime_id, tag):
     return view(group, user, showtime_id), None
 
 
-def card(group, showtime_id, member_ids):
-    """The tags a feed card shows (only ones used, most first)."""
-    if not group or not group.notes_enabled:
-        return []
-    tally = counts(group.id, [showtime_id], member_ids).get(showtime_id, {})
-    return sorted([t for t in tag_list(tally) if t['count']], key=lambda t: -t['count'])
+def cards(group, showtime_ids, member_ids):
+    """{showtime id: the tags its feed card shows} (only ones used, most first)."""
+    tallies = counts(group.id, list(showtime_ids), member_ids) if group and group.notes_enabled and showtime_ids else {}
+    return {sid: sorted([t for t in tag_list(tally) if t['count']], key=lambda t: -t['count']) for sid, tally in tallies.items()}
 
 
 def feed_events(group_id, member_ids, since):

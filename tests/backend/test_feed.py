@@ -247,3 +247,33 @@ def test_a_recap_each_monday_for_the_week_before(last_week):
 def test_a_quiet_week_has_no_recap(club):
     week = monday_of((datetime.now() - timedelta(days=30)).date()) + timedelta(days=7)
     assert all(c['key'] != f'r{week.isoformat()}' for c in feed(club, type='recaps')['cards'])
+
+
+def unread(c, who='A', since=timedelta(days=30)):
+    r = client(c[who]).get('/api/feed/unread', query_string={'group_id': c['G'], 'since': f'{(NOW - since).isoformat()}Z'})
+    assert r.status_code == 200, r.data
+    return r.json['unread']
+
+
+def test_the_bell_counts_what_others_did(club):
+    # Newest first: Ana's poll, SINNERS (Cy's, then Ana's own), S1 (Bo reacted last), PAST (Ana went), Cy joined yesterday.
+    from app import app
+    from routes.social import _is_news, feed_skeletons
+    with app.app_context():
+        cards = {c['key']: c for c in feed_skeletons(club['G'])[0]}
+        news = {w: {k for k, c in cards.items() if _is_news(c, club[w])} for w in 'ABC'}
+    poll, sinners, s1, past = f"p{club['POLL']}", f"w{club['SINNERS']}", f"s{club['S1']}", f"s{club['PAST']}"
+    assert poll not in news['A'] and poll in news['B']                          # your own poll isn't news
+    assert sinners in news['A'] & news['B'] & news['C']                         # someone else wants it too
+    assert s1 in news['A'] and s1 not in news['B']                              # Bo did the last thing there
+    assert past not in news['A'] and past in news['C']
+
+
+def test_the_bell_counts_since_you_last_looked(club):
+    everything = unread(club, 'B')
+    assert unread(club, 'B', timedelta(minutes=90)) == 1 and everything > 1     # just the poll
+    assert unread(club, 'B', timedelta(minutes=30)) == 0
+    assert unread(club, 'A', timedelta(minutes=90)) == 0                        # which is Ana's own
+    q = {'group_id': club['G'], 'since': '2026-01-01T00:00:00Z'}
+    assert client(club['O']).get('/api/feed/unread', query_string=q).status_code == 403
+    assert client(club['A']).get('/api/feed/unread', query_string={'group_id': club['G'], 'since': 'x'}).status_code == 400

@@ -6,6 +6,7 @@ import PersonLink from "../ui/PersonLink";
 import useShowtimeSheet from "../shell/useShowtimeSheet";
 import { useShell } from "../shell/AppShell";
 import Poster from "../ui/Poster";
+import { pictureAt } from "../ui/pictures";
 import Loading, { LoadError } from "../ui/Loading";
 import TheatreLink from "../ui/TheatreLink";
 import { useJson, toggleWatch } from "../api";
@@ -164,11 +165,11 @@ export default function FilmPage({ user, apiBase, groupId }) {
     <div className="film-page">
       <section className={`film-hero${movie.backdrop_url ? "" : " no-backdrop"}${movie.poster_color ? " toned" : ""}`}
                style={movie.poster_color ? { "--film": movie.poster_color } : undefined}>
-        {movie.backdrop_url && <img className="film-backdrop" src={movie.backdrop_url} alt="" />}
+        {movie.backdrop_url && <img className="film-backdrop" {...pictureAt(movie.backdrop_url, "100vw")} alt="" />}
         <div className="film-hero-inner">
           <BackLink />
           <div className="film-hero-row">
-            <Poster movie={movie} className="film-poster" loading="eager" />
+            <Poster movie={movie} className="film-poster" wide={180} loading="eager" />
             <div className="film-hero-text">
               <h1 className="film-title">{movie.title}</h1>
               {movie.tagline && <p className="film-tagline">{movie.tagline}</p>}

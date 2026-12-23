@@ -70,7 +70,7 @@ def create_guest():
     """Make a guest profile and sign into it (or return whoever's signed in)."""
     user = current_user()
     if user:
-        return jsonify({'user': user.to_dict()})
+        return jsonify({'user': user.own_dict()})
     h, now = _ip_hash(), _utcnow_naive()
     mine = User.query.filter(User.is_guest.is_(True), User.guest_ip_hash == h)
     if (mine.filter(User.created_at >= now - timedelta(hours=1)).count() >= GUEST_CAP_PER_HOUR
@@ -82,7 +82,7 @@ def create_guest():
     db.session.add(guest)
     db.session.commit()
     _start_session(guest)
-    return jsonify({'user': guest.to_dict()}), 201
+    return jsonify({'user': guest.own_dict()}), 201
 
 
 # Emailed sign-in links: single-use, short-lived, rate-limited per address and
@@ -150,7 +150,7 @@ def accept_invite():
     user, club = joined
     if user is not viewer:
         _start_session(user)
-    return jsonify({'user': user.to_dict(), 'group_id': club.id})
+    return jsonify({'user': user.own_dict(), 'group_id': club.id})
 
 
 @app.route('/api/auth/login', methods=['POST'])
@@ -228,7 +228,7 @@ def verify_signin():
         accounts.absorb_guest(user, guest)
     db.session.commit()
     _start_session(user)
-    return jsonify({'user': user.to_dict()})
+    return jsonify({'user': user.own_dict()})
 
 
 @app.route('/api/auth/logout', methods=['POST'])
@@ -242,7 +242,7 @@ def me():
     user = current_user()
     if not user:
         return jsonify({'user': None})
-    return jsonify({'user': user.to_dict()})
+    return jsonify({'user': user.own_dict()})
 
 
 @app.route('/api/auth/profile', methods=['PUT'])
@@ -260,7 +260,7 @@ def update_profile():
     _update_profile_fields(user, data)
 
     db.session.commit()
-    return jsonify({'user': user.to_dict()})
+    return jsonify({'user': user.own_dict()})
 
 
 @app.route('/api/me/discord-link-code', methods=['POST'])

@@ -19,8 +19,10 @@ import ToggleChip from "../ui/ToggleChip";
 import { hasStarted, time, dayDate, monthDay, monthYear } from "../dates";
 import TicketChips from "../ui/TicketChips";
 
-// The server sends each film and theatre once (R7b); put them back on each screening.
-const hydrate = d => (d?.movies ? { ...d, showtimes: d.showtimes.map(s => ({ ...s, movie: d.movies[s.movie_id], theatre: d.theatres[s.theatre_id] })) } : d);
+// The server sends each film and theatre once, and leaves out what's empty; put them
+// back on each screening. (Its sheet asks for the rest of the film's details.)
+const hydrate = d => (d?.movies ? { ...d, showtimes: d.showtimes.map(s => ({
+  attendees: [], maybes: [], reactions: {}, ...s, movie: d.movies[s.movie_id], theatre: d.theatres[s.theatre_id] })) } : d);
 
 // The calendar (R4): Agenda (a poster grid per day), Week (columns) and Month
 // (overview; tap a day for just that day). A film playing at several theatres
@@ -108,9 +110,7 @@ function groupByDay(showtimes, userId) {
   return out;
 }
 
-function Poster({ movie, size = "sm" }) {
-  return <PosterImage movie={movie} className={`cal-poster ${size}`} />;
-}
+const Poster = ({ movie }) => <PosterImage movie={movie} className="cal-poster" wide={26} />;
 
 // Times grouped by theatre; each opens that theatre's screenings of the film that day.
 function TimeChips({ entry, onOpen, compact = false }) {

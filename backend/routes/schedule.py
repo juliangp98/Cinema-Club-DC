@@ -6,11 +6,10 @@ import cities
 import places
 import poster_colors
 import stubs
-import taste
 from flask import abort
 from app import (FRONTEND_URL, Group, GroupMembership, Movie, RARE_MIN_SCORE, RSVP, SITE_NAME, Showtime,
     Theatre, User, Watchlist, _active_membership, _ai, _ai_searches, _as_int, _brief_user,
-    _group_showtime_query, _with_attendance, ai_blocked, app, attended_showtime_ids, current_user, datetime,
+    _group_showtime_query, active_members, ai_blocked, app, attended_by, club_showings, current_user, datetime,
     db, guest_blocked, interest_counts, jsonify, make_response, movie_for_tmdb, public_cached,
     public_showtimes, rarity, re, request, require_auth, require_group_member, secrets, site_pitch, time,
     timedelta, tmdb_matches, too_many)
@@ -146,10 +145,7 @@ def get_showtimes():
         query = query.filter(Showtime.movie_id == int(movie_id))
 
     showtimes = query.order_by(Showtime.start_time).all()
-    return jsonify(_with_attendance(user, showtimes, [
-        s.to_dict(user_id=user.id, group_id=group_id, user_genres=taste.genres(user))
-        for s in showtimes
-    ], group_id))
+    return jsonify(club_showings(user, showtimes, group_id))
 
 
 @app.route('/api/showtimes/<int:showtime_id>')
@@ -165,8 +161,7 @@ def get_showtime(showtime_id):
         return jsonify({'error': 'Showtime not found'}), 404
     if not group:
         return jsonify(public_showtimes([showtime], user)[0])
-    return jsonify(_with_attendance(user, [showtime], [
-        showtime.to_dict(user_id=user.id, group_id=group_id, user_genres=taste.genres(user))], group_id)[0])
+    return jsonify(club_showings(user, [showtime], group_id)[0])
 
 
 @app.route('/api/films/<int:movie_id>')
@@ -192,19 +187,17 @@ def film_detail(movie_id):
     base = base.filter(Showtime.movie_id == movie_id)
     upcoming = places.upcoming(base).order_by(Showtime.start_time).all()
     if group:
-        showtimes = _with_attendance(user, upcoming, [
-            s.to_dict(user_id=user.id, group_id=group_id, user_genres=taste.genres(user)) for s in upcoming
-        ], group_id)
+        showtimes = club_showings(user, upcoming, group_id)
     else:
         showtimes = public_showtimes(upcoming, user)
     for d in showtimes:
         d.pop('movie', None)          # the page has it once, at the top
 
-    members = {m.user_id: m.user for m in GroupMembership.query.filter_by(group_id=group_id, status='active') if m.user}
+    members = {m.user_id: m.user for m in active_members(group_id)}
     watchers = {w.user_id for w in Watchlist.query.filter_by(movie_id=movie_id)}
     going = {r.user_id for s in upcoming for r in s.rsvps if r.group_id == group_id and r.status == 'going'}
     past = {s.id for s in places.started(base)}
-    seen = {uid for uid in members if past and past & attended_showtime_ids(uid, {group_id})}
+    seen = {uid for uid, sids in attended_by(members, {group_id}).items() if past & sids} if past and members else set()
     if group:
         seen |= stubs.watched(movie, group)                # at home, or at a theatre that isn't listed
 
@@ -461,6 +454,18 @@ def search_ai_route():
 CALENDAR_PAST_DAYS = 60          # the Calendar can look back this far
 
 
+TILE = ('id', 'title', 'release_year', 'runtime_minutes', 'poster_url', 'backdrop_url', 'genres', 'director',
+        'content_rating', 'tagline')
+
+
+def _full(d):
+    """Without what's empty ("discord" stays: empty means nothing's there yet, none means they can't)."""
+    out = {k: v for k, v in d.items() if v not in (None, False, 0, '', [], {})}
+    if d.get('discord') is not None:
+        out['discord'] = {k: v for k, v in d['discord'].items() if v}
+    return out
+
+
 @app.route('/api/discover/calendar')
 def discover_calendar():
     """The Calendar's screenings: every showing of the films matching Browse's
@@ -479,21 +484,15 @@ def discover_calendar():
         films, ctx, reasons, start, end = discover.select(group, user, params, past_days=CALENDAR_PAST_DAYS)
         rare = {f.movie.id: f.rare_reasons for f in films if f.rare_score >= ctx['rare_min']}
         shows = sorted((s for f in films for s in f.shows), key=lambda s: s.start_time)
-        if group:
-            dicts = _with_attendance(user, shows, [
-                s.to_dict(user_id=user.id, group_id=group.id, user_genres=taste.genres(user)) for s in shows], group.id)
-        else:
-            dicts = public_showtimes(shows, user)
-        # Each film and theatre once (a busy week repeated them per screening:
-        # megabytes); the Calendar puts them back together.
-        movies, theatres = {}, {}
+        dicts = club_showings(user, shows, group.id, film=False) if group else public_showtimes(shows, user, film=False)
+        # A busy month was a megabyte: each film and theatre goes once, a film with only what
+        # its tile shows (the screening's sheet asks for the rest), and a showing without
+        # what's empty. The Calendar puts them back together (hydrate).
         for s, d in zip(shows, dicts):
-            d['rare'] = rare.get(s.movie_id)
-            d['shelf_reasons'] = reasons.get(s.movie_id)
-            movies.setdefault(s.movie_id, d.pop('movie'))
-            theatres.setdefault(s.theatre_id, d.pop('theatre'))
-            d['movie_id'], d['theatre_id'] = s.movie_id, s.theatre_id
-        return {'showtimes': dicts, 'movies': movies, 'theatres': theatres, 'total': len(films), 'facets': discover.facets(films),
+            d.update(rare=rare.get(s.movie_id), movie_id=s.movie_id, theatre_id=s.theatre_id)
+        return {'showtimes': [_full(d) for d in dicts], 'total': len(films), 'facets': discover.facets(films),
+                'movies': {f.movie.id: _full({k: v for k, v in f.movie.to_dict().items() if k in TILE}) for f in films},
+                'theatres': {t.id: t.to_dict() for t in {s.theatre for s in shows}},
                 'announced': discover.announced_matching(group, params),
                 'regions': places.theatre_areas(places.club_city(group)),
                 'title': discover.SHELF_TITLES.get(params.get('shelf'))

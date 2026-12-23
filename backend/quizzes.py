@@ -22,6 +22,7 @@ import random
 from datetime import datetime
 
 import film_pool
+from once import once
 
 # key: (emoji, label, what it is, kernels per right answer)
 GAMES = {
@@ -71,10 +72,11 @@ def on(group, kind):
 
 
 def earned_today(user_id, group_id, kind):
-    from app import QuizRound
-    from app import db, Group
+    from app import db, Group, QuizRound
     day = today(db.session.get(Group, group_id))
-    return sum(r.earned for r in QuizRound.query.filter_by(user_id=user_id, group_id=group_id, kind=kind, day=day))
+    return once(('earned_today', user_id, group_id, day), lambda: dict(
+        db.session.query(QuizRound.kind, db.func.sum(QuizRound.earned)).filter_by(user_id=user_id, group_id=group_id, day=day)
+        .group_by(QuizRound.kind).all())).get(kind) or 0
 
 
 def left_today(r):

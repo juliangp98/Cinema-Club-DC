@@ -104,10 +104,10 @@ def test_public_discover_and_calendar(world):
     assert next(c for c in cards if c['movie']['id'] == world['pop'])['interest'] == {'want': 3, 'going': 3}
     window = {'from': world['d0'], 'to': world['d13']}
     cal = client().get('/api/discover/calendar', query_string=window).json
-    assert cal['showtimes'] and all(s['public'] and s['attendees'] == [] for s in cal['showtimes'])
+    assert cal['showtimes'] and all(s['public'] and not s.keys() & {'attendees', 'maybes'} for s in cal['showtimes'])
     mine = client(world['lone']).get('/api/discover/calendar', query_string=window).json['showtimes']
-    assert any(s['recommended'] for s in mine if s['movie_id'] == world['quiet'])          # the viewer's own genres
-    assert not any(s['recommended'] for s in cal['showtimes'])
+    assert any(s.get('recommended') for s in mine if s['movie_id'] == world['quiet'])          # the viewer's own genres
+    assert not any(s.get('recommended') for s in cal['showtimes'])
 
 
 def test_club_mode_stays_closed(world):

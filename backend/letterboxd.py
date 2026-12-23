@@ -369,8 +369,8 @@ def suggestions(user, showtime_ids):
     return {r.showtime_id: {'rating': r.rating, 'link': r.link} for r in rows}
 
 
-def ratings(user_ids, showtime_id, group_id):
-    """{uid: {rating, link}} for members of this club who chose to show their
+def ratings(user_ids, showtime_ids, group_id):
+    """{(uid, showtime id): {rating, link}} for members of this club who chose to show their
     Letterboxd ratings with their check-ins."""
     from app import LetterboxdEntry, User
     if not user_ids:
@@ -379,9 +379,9 @@ def ratings(user_ids, showtime_id, group_id):
                                                User.letterboxd_ratings.is_(True), counts_in(group_id))}
     if not sharing:
         return {}
-    rows = LetterboxdEntry.query.filter(LetterboxdEntry.showtime_id == showtime_id,
+    rows = LetterboxdEntry.query.filter(LetterboxdEntry.showtime_id.in_(list(showtime_ids)),
                                         LetterboxdEntry.user_id.in_(sharing)).all()
-    return {r.user_id: {'rating': r.rating, 'link': r.link} for r in rows if r.rating or r.link}
+    return {(r.user_id, r.showtime_id): {'rating': r.rating, 'link': r.link} for r in rows if r.rating or r.link}
 
 
 def status(user):

@@ -162,7 +162,7 @@ function ScreeningCard({ card, viewerId, groupId, apiBase, expanded, onToggle, o
       ) : (
         <div className="feed-card-main">
           <button type="button" className="feed-poster" onClick={onOpen} aria-label={`Open ${s.movie.title}`}>
-            <Poster movie={s.movie} className="feed-poster-img" />
+            <Poster movie={s.movie} className="feed-poster-img" wide={56} />
           </button>
           <div className="feed-card-body">
             <button type="button" className="feed-title" onClick={onOpen}>{s.movie.title}</button>
@@ -238,7 +238,7 @@ function WatchlistCard({ card, viewerId, onOpenShowtime }) {
       <CardHead at={card.at}>🎯 <Names users={users} viewerId={viewerId} /> added this to {whose}</CardHead>
       <div className="feed-card-main">
         <Link className="feed-poster" to={`/films/${movie.id}`} aria-label={movie.title}>
-          <Poster movie={movie} className="feed-poster-img" />
+          <Poster movie={movie} className="feed-poster-img" wide={56} />
         </Link>
         <div className="feed-card-body">
           <Link className="feed-title" to={`/films/${movie.id}`}>
@@ -281,7 +281,7 @@ function FilmsCard({ card, viewerId }) {
       {shown.map(f => {
         const title = `${f.title}${f.year ? ` (${f.year})` : ""}`;
         const place = f.theatre || { home: "At home", theatre: "At a theatre" }[f.place];
-        const poster = <Poster movie={f} className="feed-poster-img" />;
+        const poster = <Poster movie={f} className="feed-poster-img" wide={56} />;
         return (
           <div key={f.stub_id} className="feed-card-main">
             {f.movie_id ? <Link className="feed-poster" to={`/films/${f.movie_id}`} aria-label={f.title}>{poster}</Link> : <span className="feed-poster">{poster}</span>}

@@ -43,7 +43,7 @@ function Details({ film, apiBase, groupId, onChange, onDone }) {
   return (
     <>
       <div className="add-stub-film">
-        <Poster movie={film} className="add-stub-poster" />
+        <Poster movie={film} className="add-stub-poster" wide={44} />
         <strong>{named(film)}</strong>
         <button type="button" className="btn btn-sm btn-ghost" onClick={onChange}>Change</button>
       </div>

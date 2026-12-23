@@ -4,11 +4,10 @@ Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
 import check_ins
 import stubs
-import taste
 import places
 from app import (CINEMA_EMOJIS, Challenge, ClubDigest, Tournament, DiscordDeletion, FEED_PAGE, Group, GroupMembership, KernelGift, Message, Movie,
     Poll, PollVote, RSVP, Reaction, Showtime, ShowtimeThread, User, Watchlist, _as_int, _brief_user,
-    _screening_item, _utcnow_naive, member_ids, open_polls, _with_attendance, app, can_share, current_user, datetime, db, face,
+    _screening_item, _utcnow_naive, member_ids, open_polls, club_showings, app, can_share, current_user, datetime, db, face,
     jsonify, next_showings, public_reactions, request, require_auth, require_group_member, require_role,
     share_prefs, timedelta, timezone, utc_iso)
 
@@ -106,6 +105,9 @@ def _local_to_utc(dt, city):
     return places.to_utc(dt, city)
 
 
+RECAPPED = ('went', 'kernels', 'poll_scored', 'rsvp', 'comment', 'joined', 'bingo')       # what a week's card is about
+
+
 def _recap_skeletons(events, since, city):
     """One "last week in the club" card each Monday (R10c), placed at Monday
     midnight (the club's city's) and holding that week's events — only for weeks with any."""
@@ -118,7 +120,7 @@ def _recap_skeletons(events, since, city):
         if end_utc < since:
             break
         week = [e for e in events if start_utc <= e[2] < end_utc]
-        if week:
+        if any(e[0] in RECAPPED for e in week):
             out.append({'key': f'r{end.date().isoformat()}', 'at': end_utc, 'events': week})
     return out
 
@@ -129,10 +131,10 @@ def _digest_skeletons(group_id, since):
             for d in ClubDigest.query.filter(ClubDigest.group_id == group_id, ClubDigest.published_at >= since)]
 
 
-def feed_skeletons(group_id, kind=None):
+def feed_skeletons(group_id, kind=None, since=None):
     """Cards (key, latest activity time, their events), newest first —
-    optionally only one FEED_TYPES kind."""
-    since = _utcnow_naive() - timedelta(days=FEED_DAYS)
+    optionally only one FEED_TYPES kind, or only the latest."""
+    since = max(since or datetime.min, _utcnow_naive() - timedelta(days=FEED_DAYS))
     events, member_ids = feed_events(group_id, since)
     cards = {}
     for e in events:
@@ -210,16 +212,44 @@ def _feed_digest(viewer, group_id, week_of):
     return digest.card(db.session.get(Group, group_id), viewer, d) if d else None
 
 
-def _feed_screening(viewer, group_id, sid, events, users, member_ids):
-    s = db.session.get(Showtime, sid)
-    if not s or not s.movie:
+def _screening_cards(viewer, group_id, sids, member_ids):
+    """What each screening's card says besides its events, looked up for the whole page at once."""
+    import kernels
+    import letterboxd
+    import notes
+    shows = Showtime.query.options(db.joinedload(Showtime.movie), db.joinedload(Showtime.theatre)).filter(Showtime.id.in_(sids)).all()
+    went = {sid: [a.user_id for a in check_ins.at(group_id, sid)] for sid in sids}
+    gone = {uid for uids in went.values() for uid in uids}
+    # What people who went wrote on Letterboxd: ratings they chose to show with their
+    # check-ins, or posted in the club's channel.
+    said = letterboxd.ratings(gone, sids, group_id)
+    said.update({k: {f: s[f] for f in ('rating', 'link', 'review', 'liked')}
+                 for k, s in stubs.said_of_screenings(gone, set(sids), group_id).items() if s['rating'] or s['review']})
+    # Who can get kernels from the viewer (R10b): each member with activity here (not them),
+    # what they did, their kernels from members on it, and what the viewer gave them this week.
+    did, given = kernels.cards_people(group_id, sids), kernels.cards_kernels(group_id, sids, viewer.id)
+    last = {m.showtime_id: m for m in Message.query.options(db.joinedload(Message.user)).filter(
+        Message.group_id == group_id, Message.showtime_id.in_(sids)).order_by(Message.created_at, Message.id)}
+    uids = gone | {uid for by in did.values() for uid in by}
+    users = {u.id: u for u in User.query.filter(User.id.in_(uids))} if uids else {}
+    tags = notes.cards(db.session.get(Group, group_id), sids, member_ids)
+    out = {}
+    for d in club_showings(viewer, shows, group_id):
+        sid = d['id']
+        out[sid] = {'showtime': d, 'went': [_feed_user(users[u]) for u in went[sid] if u in users],
+                    'latest_comment': {'user': _feed_user(last[sid].user), 'body': last[sid].body[:280],
+                                       'at': utc_iso(last[sid].created_at)} if sid in last else None,
+                    'kernels': {'people': [{'user': _feed_user(users[u]), 'did': what, 'net': given[sid]['net'].get(u, 0),
+                                            'mine': given[sid]['mine'].get(u, 0)}
+                                           for u, what in did[sid].items() if u in users and u != viewer.id]},
+                    'letterboxd': [{'user': _feed_user(users[u]), **said[u, sid]} for u in went[sid] if (u, sid) in said and u in users],
+                    'notes': tags.get(sid, [])}
+    return out
+
+
+def _feed_screening(card, events, users):
+    if not card:
         return None
-    showtime = _with_attendance(viewer, [s], [
-        s.to_dict(user_id=viewer.id, group_id=group_id, user_genres=taste.genres(viewer))], group_id)[0]
-    went_ids = [a.user_id for a in check_ins.shown_in(group_id, check_ins.went(member_ids, group_id, showtime_id=sid))]
-    went = User.query.filter(User.id.in_(went_ids)).all() if went_ids else []
-    last = (Message.query.filter_by(showtime_id=sid, group_id=group_id)
-            .order_by(Message.created_at.desc()).first())
     activity, seen = [], set()
     for kind, _, at, uid, detail in events:
         to = detail['to'] if kind == 'kernels' else None
@@ -229,57 +259,28 @@ def _feed_screening(viewer, group_id, sid, events, users, member_ids):
         if kind == 'kernels':
             detail = {'to': _feed_user(users[to]), 'amount': detail['amount']}
         activity.append({'kind': kind, 'user': _feed_user(users[uid]), 'detail': detail, 'at': utc_iso(at)})
-    return {'type': 'screening', 'showtime': showtime, 'went': [_feed_user(u) for u in went],
-            'latest_comment': {'user': _feed_user(last.user), 'body': last.body[:280],
-                               'at': utc_iso(last.created_at)} if last else None,
-            'activity': activity[:4], 'kernels': _card_kernels(viewer, group_id, sid),
-            'letterboxd': _letterboxd_ratings(went, sid, group_id), 'notes': _card_notes(group_id, sid, member_ids)}
+    return {'type': 'screening', **card, 'activity': activity[:4]}
 
 
-def _card_notes(group_id, sid, member_ids):
-    import notes
-    return notes.card(db.session.get(Group, group_id), sid, member_ids)
+def _wanted_films(movie_ids):
+    """What the page's watchlist cards need: the films, their next showing, and who has them listed."""
+    wanted = {}
+    for w in Watchlist.query.filter(Watchlist.movie_id.in_(movie_ids)):
+        wanted.setdefault(w.movie_id, set()).add(w.user_id)
+    return {m.id: m for m in Movie.query.filter(Movie.id.in_(movie_ids))}, next_showings(movie_ids), wanted
 
 
-def _letterboxd_ratings(went, sid, group_id):
-    """Ratings members who went chose to show with their check-ins (R10f), or that were
-    posted in the club's channel."""
-    import letterboxd
-    rated = letterboxd.ratings([u.id for u in went], sid, group_id)
-    rated.update({uid: {k: s[k] for k in ('rating', 'link', 'review', 'liked')}
-                  for (uid, _), s in stubs.said_of_screenings([u.id for u in went], {sid}, group_id).items() if s['rating'] or s['review']})
-    by_id = {u.id: u for u in went}
-    return [{'user': _feed_user(by_id[uid]), **r} for uid, r in rated.items()]
-
-
-def _card_kernels(viewer, group_id, sid):
-    """Who on this screening can get kernels from the viewer (R10b): each
-    member with activity here (not you), what they did, their kernels from
-    members on it, and what you've given them this week."""
-    import kernels
-    people = kernels.card_people(group_id, sid)
-    people.pop(viewer.id, None)
-    if not people:
-        return {'people': []}
-    counts = kernels.card_kernels(group_id, sid, viewer.id)
-    users = {u.id: u for u in User.query.filter(User.id.in_(list(people)))}
-    return {'people': [{'user': _feed_user(users[uid]), 'did': did, 'net': counts['net'].get(uid, 0),
-                        'mine': counts['mine'].get(uid, 0)} for uid, did in people.items() if uid in users]}
-
-
-def _feed_watchlist(viewer, movie_id, events, users, member_ids):
-    movie = db.session.get(Movie, movie_id)
+def _feed_watchlist(viewer, movie_id, events, users, member_ids, films):
+    movies, showings, wanted = films
+    movie, nxt, wanters = movies.get(movie_id), showings.get(movie_id), wanted.get(movie_id, set())
     if not movie:
         return None
     adders = list(dict.fromkeys(e[3] for e in events if e[3] in users))
-    nxt = next_showings({movie_id}).get(movie_id)
     return {'type': 'watchlist',
             'movie': {'id': movie.id, 'title': movie.title, 'release_year': movie.release_year,
                       'poster_url': movie.poster_url},
             'users': [_feed_user(users[u]) for u in adders],
-            'wanters': Watchlist.query.filter(Watchlist.movie_id == movie_id,
-                                              Watchlist.user_id.in_(member_ids)).count() if member_ids else 0,
-            'viewer_wants': Watchlist.query.filter_by(user_id=viewer.id, movie_id=movie_id).first() is not None,
+            'wanters': len(wanters & set(member_ids)), 'viewer_wants': viewer.id in wanters,
             'next': _screening_item(nxt) if nxt else None}
 
 
@@ -315,13 +316,16 @@ def hydrate_feed(viewer, group_id, skeletons, member_ids):
     uids = {e[3] for c in skeletons for e in c['events']} | \
         {e[4]['to'] for c in skeletons for e in c['events'] if e[0] == 'kernels'}
     users = {u.id: u for u in User.query.filter(User.id.in_(uids))} if uids else {}
+    sids = [int(c['key'][1:]) for c in skeletons if c['key'][0] == 's']
+    screenings = _screening_cards(viewer, group_id, sids, member_ids) if sids else {}
+    films = _wanted_films({int(c['key'][1:]) for c in skeletons if c['key'][0] == 'w'})
     out = []
     for c in skeletons:
         kind, ref = c['key'][0], c['key'][1:]
         if kind == 's':
-            card = _feed_screening(viewer, group_id, int(ref), c['events'], users, member_ids)
+            card = _feed_screening(screenings.get(int(ref)), c['events'], users)
         elif kind == 'w':
-            card = _feed_watchlist(viewer, int(ref), c['events'], users, member_ids)
+            card = _feed_watchlist(viewer, int(ref), c['events'], users, member_ids, films)
         elif kind == 'f':
             card = {'type': 'films', 'user': _feed_user(users[c['events'][0][3]]),
                     'films': stubs.feed_films([e[4] for e in c['events']])} if c['events'][0][3] in users else None
@@ -343,6 +347,32 @@ def hydrate_feed(viewer, group_id, skeletons, member_ids):
         if card:
             out.append({'key': c['key'], 'at': utc_iso(c['at']), **card})
     return out
+
+
+def _is_news(card, me):
+    """Whether a feed card tells `me` something: what you did yourself isn't news to you."""
+    kind, events = card['key'][0], card['events']
+    if kind == 's':                                # a screening: who did something last
+        return events[0][3] != me
+    if kind in 'wjfpct':                           # watchlists, joins, films; a poll or game you made is news once it moves on
+        return any(e[3] != me or e[0] in ('challenge_decided', 'tournament_started', 'tournament_decided') for e in events)
+    return True
+
+
+@app.route('/api/feed/unread')
+@require_auth
+def feed_unread():
+    """The bell's number for the club: how many cards are news to you since you last looked (?since=, UTC)."""
+    group_id = request.args.get('group_id', type=int)
+    err = require_group_member(group_id)
+    if err:
+        return err
+    since = parse_utc(request.args.get('since'))
+    if not since:
+        return jsonify({'error': 'since is required'}), 400
+    cards, _ = feed_skeletons(group_id, since=since - timedelta(days=7))        # (a week's card is about the week before it)
+    me = current_user().id
+    return jsonify({'unread': sum(1 for c in cards if c['at'] > since and _is_news(c, me))})
 
 
 @app.route('/api/feed')

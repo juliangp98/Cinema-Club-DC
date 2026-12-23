@@ -163,7 +163,7 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
                   <div key={`${key}-${x.id || x.tmdb_id || x.name || x.label}`} id={`${listId}-${n}`} role="option" aria-selected={active === n}
                        className={`searchbox-option${active === n ? " active" : ""}`}
                        onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(n)} onClick={() => pick(item)}>
-                    {(key === "films" || key === "tmdb") && <Poster movie={x} className="searchbox-poster" />}
+                    {(key === "films" || key === "tmdb") && <Poster movie={x} className="searchbox-poster" wide={28} />}
                     <span className="searchbox-option-text">
                       <span className="searchbox-option-label">
                         {key === "films" || key === "tmdb" ? `${x.title}${yearOf(x)}` : key === "people" ? x.name : x.label}

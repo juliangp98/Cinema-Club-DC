@@ -64,7 +64,7 @@ function Surprise({ apiBase, groupId }) {
       {pick ? (
         <div className="surprise-pick">
           <Link to={`/films/${pick.movie.id}`} className="surprise-poster">
-            <Poster movie={pick.movie} fill loading="eager" />
+            <Poster movie={pick.movie} fill wide={96} loading="eager" />
           </Link>
           <div className="surprise-text">
             <Link to={`/films/${pick.movie.id}`} className="surprise-film">
@@ -129,7 +129,7 @@ export function ClubWeek({ apiBase, groupId, viewerId, refreshKey, onOpenShowtim
           {plans.map(p => (
             <button key={p.showtime_id} type="button" className={`club-week-item${p.you_going ? " mine" : ""}`}
                     onClick={() => onOpenShowtime(p.showtime_id)}>
-              <Poster movie={p.movie} className="club-week-poster" />
+              <Poster movie={p.movie} className="club-week-poster" wide={40} />
               <span className="club-week-text">
                 <span className="club-week-name">{p.movie.title}</span>
                 <span className="club-week-meta">{dayLabel(p.start_time)} · {timeLabel(p.start_time)} · {p.theatre}</span>

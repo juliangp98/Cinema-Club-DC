@@ -70,7 +70,7 @@ def test_the_calendar_shows_the_status_and_announced_days(box_office):
     cal = client().get('/api/discover/calendar', query_string={'theatres': 'suns', 'when': 'week'}).json
     assert [a['movie']['title'] for a in cal['announced']] == ['NEXT WEEK']
     avail = client().get('/api/discover/calendar', query_string={'theatres': 'suns', 'when': 'week', 'tickets': 'available'}).json
-    assert avail['announced'] == [] and all(not s['is_sold_out'] for s in avail['showtimes'])
+    assert avail['announced'] == [] and all(not s.get('is_sold_out') for s in avail['showtimes'])
     assert len(avail['showtimes']) == 1
 
 

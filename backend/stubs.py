@@ -226,8 +226,9 @@ def feed_events(group_id, since):
     """The site's feed: what each person logged in a day, one card, when Filmlinkd posted it
     in this club's channel. (At a screening of ours: on that screening's card, by the
     check-in.) The same film posted again after an edit is the first one's."""
-    from app import StubPost
-    rows = StubPost.query.filter(StubPost.group_id == group_id, StubPost.created_at >= since, StubPost.stub_id.isnot(None)).order_by(StubPost.created_at).all()
+    from app import db, StubPost
+    rows = (StubPost.query.options(db.joinedload(StubPost.stub)).filter(
+        StubPost.group_id == group_id, StubPost.created_at >= since, StubPost.stub_id.isnot(None)).order_by(StubPost.created_at).all())
     first = {}
     for p in rows:
         first.setdefault(p.stub_id, p)
