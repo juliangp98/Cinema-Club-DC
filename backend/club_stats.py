@@ -1,6 +1,6 @@
 """The club's numbers (R15): each member's stats for a period (the
 leaderboard's details, the member tiles), the leaderboard's superlatives, and
-the Overview's club stats.
+the month's, for the Members tab and the bot's /club.
 
 Periods: this month, this year, all time. Kernels count by when they were
 earned (kernels.breakdowns `since`); everything else by when it happened — a
@@ -20,6 +20,7 @@ PERIODS = ('week', 'month', 'year', 'all')     # week: Play's "this week's mover
 FILM_PRINT = re.compile(r'\b(16|35|70)\s*mm\b|nitrate', re.I)
 SHARPSHOOTER_MIN = 10            # trivia answers before accuracy can win anything
 CREW_MIN = 3                     # members at one screening for a crew night (as kernels.CREW_MIN)
+KEY_MIN = 3                      # visits in a year it takes to hold a theatre's key
 
 # (key, emoji, title, what it counts, stat, the least that can win)
 SUPERLATIVES = (
@@ -58,9 +59,8 @@ def _longest_run(weeks):
     return best
 
 
-def _club_screenings(group, user_ids, since, now):
-    """({uid: [Showtime, or a Stub for a theatre we don't list]}, {uid: films at home}):
-    what each member saw in the period, in order."""
+def watched(group, user_ids, since, now):
+    """{uid: [Showtime or Stub]}: every film each member saw in the period, wherever that was, in order."""
     import stubs
     from app import Showtime, attended_by
     saw = attended_by(user_ids, {group.id})
@@ -68,13 +68,47 @@ def _club_screenings(group, user_ids, since, now):
     if since:
         q = q.filter(Showtime.start_time >= since)
     shows = q.order_by(Showtime.start_time, Showtime.id).all()
-    out, home = {uid: [s for s in shows if s.id in ids] for uid, ids in saw.items()}, dict.fromkeys(saw, 0)
+    out = {uid: [s for s in shows if s.id in ids] for uid, ids in saw.items()}
     for s in stubs.seen(user_ids, group.id, since, now, at={(uid, sid) for uid, ids in saw.items() for sid in ids}):
-        if s.place == 'theatre':
-            out[s.user_id].append(s)
-        else:
-            home[s.user_id] += 1
-    return {uid: sorted(ss, key=lambda s: s.start_time) for uid, ss in out.items()}, home
+        out[s.user_id].append(s)
+    return {uid: sorted(ss, key=lambda s: s.start_time) for uid, ss in out.items()}
+
+
+def out_of(seen):
+    """Only the ones at a theatre, of what they `watched`."""
+    return {uid: [s for s in ss if getattr(s, 'place', 'theatre') == 'theatre'] for uid, ss in seen.items()}
+
+
+def _club_screenings(group, user_ids, since, now):
+    """({uid: [Showtime, or a Stub for a theatre we don't list]}, {uid: films at home}):
+    what each member saw in the period, in order."""
+    seen = watched(group, user_ids, since, now)
+    out = out_of(seen)
+    return out, {uid: len(ss) - len(out[uid]) for uid, ss in seen.items()}
+
+
+def visits(out, since=None, until=None):
+    """{theatre id: {uid: (visits, when the last one was)}}, from who was out where (out_of)."""
+    by_theatre = {}
+    for uid, shows in out.items():
+        for s in shows:
+            if s.theatre_id and (not since or s.start_time >= since) and (not until or s.start_time < until):
+                by = by_theatre.setdefault(s.theatre_id, {})
+                by[uid] = (by.get(uid, (0,))[0] + 1, s.start_time)
+    return by_theatre
+
+
+def keys(by_theatre, held=None):
+    """{theatre id: who holds its key}: the most visits this year, KEY_MIN or more. A tie leaves it
+    with whoever has it (`held`, {'theatre id': uid}), else the first of them to get there."""
+    out = {}
+    for tid, by in by_theatre.items():
+        most = max(n for n, _ in by.values())
+        if most >= KEY_MIN:
+            top = [uid for uid, (n, _) in by.items() if n == most]
+            has = (held or {}).get(str(tid))
+            out[tid] = has if has in top else min(top, key=lambda uid: (by[uid][1], uid))
+    return out
 
 
 def _together(shows):
@@ -246,10 +280,26 @@ def leaderboard(group, period='all', now=None):
             'superlatives': superlatives(rows)}
 
 
+def most_wanted(group, members, now):
+    """The film on the most watchlists that's coming to one of the club's theatres, with its next showing, or None."""
+    from app import Showtime, Watchlist, _group_showtime_query
+    wanted = {}
+    for w in Watchlist.query.filter(Watchlist.user_id.in_(list(members))) if members else []:
+        wanted[w.movie_id] = wanted.get(w.movie_id, 0) + 1
+    coming = (_group_showtime_query(group).filter(Showtime.movie_id.in_(list(wanted)), Showtime.start_time >= now)
+              .order_by(Showtime.start_time).all()) if wanted else []
+    if not coming:
+        return None
+    nxt = max(coming, key=lambda s: wanted[s.movie_id])
+    m = nxt.movie
+    return {'movie': {'id': m.id, 'title': m.title, 'poster_url': m.poster_url, 'release_year': m.release_year},
+            'wanters': wanted[m.id], 'next': nxt.start_time.isoformat(), 'showtime_id': nxt.id}
+
+
 def overview(group, now=None):
-    """The Overview's club stats: {month_label, screenings_together, member_screenings,
+    """This month in numbers, for the Members tab and the bot's /club: {month_label, screenings_together, member_screenings,
     most_wanted, busiest_theatre, top, members: {uid: {screenings, last_out}}}."""
-    from app import db, Showtime, Theatre, Watchlist, _group_showtime_query, member_ids
+    from app import db, Theatre, member_ids
     now = now or places.club_now(group)
     since = since_of('month', now)
     members = member_ids(group.id)
@@ -259,18 +309,6 @@ def overview(group, now=None):
     for s in (s for ss in month.values() for s in ss if s.theatre_id):
         by_theatre[s.theatre_id] = by_theatre.get(s.theatre_id, 0) + 1
 
-    wanted = {}
-    for w in Watchlist.query.filter(Watchlist.user_id.in_(list(members))) if members else []:
-        wanted[w.movie_id] = wanted.get(w.movie_id, 0) + 1
-    most_wanted = None
-    coming = (_group_showtime_query(group).filter(Showtime.movie_id.in_(list(wanted)), Showtime.start_time >= now)
-              .order_by(Showtime.start_time).all()) if wanted else []
-    if coming:
-        nxt = max(coming, key=lambda s: wanted[s.movie_id])          # the most wanted film's next showing
-        m = nxt.movie
-        most_wanted = {'movie': {'id': m.id, 'title': m.title, 'poster_url': m.poster_url,
-                                 'release_year': m.release_year},
-                       'wanters': wanted[m.id], 'next': nxt.start_time.isoformat(), 'showtime_id': nxt.id}
     busiest = None
     if by_theatre:
         tid, n = max(by_theatre.items(), key=lambda kv: kv[1])
@@ -282,7 +320,7 @@ def overview(group, now=None):
         'month_label': since.strftime('%B'),
         'screenings_together': sum(1 for uids in together.values() if len(uids) >= 2),
         'member_screenings': sum(len(ss) for ss in month.values()),
-        'most_wanted': most_wanted,
+        'most_wanted': most_wanted(group, members, now),
         'busiest_theatre': busiest,
         'top': [{'user': r['user'], 'kernels': r['kernels'], 'place': r['place']} for r in board['rows'][:3] if r['kernels'] > 0],
         'members': {uid: {'screenings': len(month.get(uid, [])),

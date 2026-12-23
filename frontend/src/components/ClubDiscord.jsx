@@ -53,7 +53,9 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
         <SwitchRow label="What's on tonight" checked={!!group.tonight_post} onChange={onSwitch("tonight_post")}
                    hint="Once a day, between 9 AM and 2 AM, and only when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left." />
         <SwitchRow label="Milestones" checked={!!group.milestones_post} onChange={onSwitch("milestones_post")}
-                   hint="Someone's 10th, 25th or 50th film of the year, and who has been to a theatre the most. Between 9 AM and 2 AM. Members can keep their name out of these in their own settings." />
+                   hint="Someone's 10th, 25th or 50th film of the year, and anyone taking a theatre's keys. Between 9 AM and 2 AM. Members can keep their name out of these in their own settings." />
+        <SwitchRow label="The month's card" checked={!!group.recap_post} onChange={onSwitch("recap_post")}
+                   hint="On the 1st, last month in one picture: how many films, who saw the most, whose keys are new. In January, the year's too. Only when there's enough to show." />
       </SettingsGroup>
     </>
   );

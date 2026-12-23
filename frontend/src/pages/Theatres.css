@@ -1,4 +1,49 @@
-/* Theatres (R7a): the list, and each theatre's page. */
+/* Theatres (R7a): the map, the list, and each theatre's page. */
+.theatres-map, .theatres-side { display: grid; gap: 1.5rem 1.75rem; align-items: start; }
+.theatres-stage { min-width: 0; border: 1px solid var(--gold-line); border-radius: var(--radius-lg); overflow: hidden; background: var(--map-land); }
+.theatres-stage > .card-state { min-height: 320px; justify-content: center; }
+.map-card { gap: 0.9rem; }
+.map-card-name { font: 700 var(--fs-xl)/1.2 var(--font-serif); }
+.map-card-name a { color: var(--cream); }
+.map-card-name a:hover { color: var(--amber); }
+.map-card > .btn { justify-content: center; }
+.map-keys { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0; border-block: 1px solid var(--border); }
+.map-keys strong { display: block; }
+.map-keys p, .map-holders li > * { min-width: 0; overflow-wrap: anywhere; }
+.map-keys p > span { color: var(--muted); font-size: var(--fs-sm); }
+.map-holders ul { list-style: none; }
+.map-holders li { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+.map-holders li > span:last-child { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); text-align: right; }
+@media (min-width: 768px) {
+  .theatres-pull { display: contents; }
+  .theatres-list { grid-column: 1 / -1; }
+}
+@media (min-width: 768px) and (max-width: 1023px) { .theatres-side { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1024px) { .theatres-map { grid-template-columns: minmax(0, 1fr) 300px; } }
+/* Phones: the map stays put, as tall as the screen has room for, and the rest
+   is a card that pulls up over it as you scroll. --peek: how much of it shows. */
+@media (max-width: 767px) {
+  .theatres { --peek: clamp(150px, 31dvh, 262px); }
+  .theatres > .route-tabs + .ui-page-header .ui-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }    /* the tab above says it */
+  .theatres .ui-page-header { margin-bottom: 0.75rem; }
+  .theatres .ui-page-header-row { padding: 0; border: 0; }
+  .theatres .ui-page-actions, .theatres .seg { flex: 1; }
+  .theatres-map { display: block; margin: 0 -0.85rem -2rem; }
+  .theatres-stage { position: sticky; top: var(--topbar-h); border-width: 1px 0 0; border-radius: 0;
+    height: max(360px, calc(100dvh - var(--topbar-h) - var(--tabbar-h) - env(safe-area-inset-bottom) - 118px)); }
+  .theatres-stage .tmap { height: 100%; }
+  .theatres-stage .tmap-pan { height: 100%; overflow: auto; padding-bottom: calc(var(--peek) - 18px); scroll-behavior: smooth; scrollbar-width: none; }
+  .theatres-stage .tmap-pan::-webkit-scrollbar { display: none; }
+  .theatres-stage .tmap-sheet { width: max(100%, 688px); }
+  .theatres-stage .tmap-legend { bottom: calc(var(--peek) + 10px); }
+  .theatres-pull { position: relative; z-index: 3; margin-top: calc(-1 * var(--peek)); padding: 0 0.85rem 2rem;
+    background: var(--bg3); border-top: 1px solid var(--gold-line); border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45); }
+  .theatres-pull::before { content: ""; display: block; width: 42px; height: 5px; margin: 0 auto; border-radius: 3px; background: var(--gold-line); translate: 0 9px; }
+  .theatres-pull .map-card { padding: 1.4rem 0 0; background: none; border: 0; }
+  .theatres-list { margin-top: 1.75rem; }
+  .theatres-list .theatre-card { background: var(--bg2); }
+}
+
 .theatres-region { margin-bottom: 1.75rem; }
 .theatres-area { margin: 0.9rem 0 0.45rem; }                   /* another city's areas, under its name */
 .theatre-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 0.9rem; }

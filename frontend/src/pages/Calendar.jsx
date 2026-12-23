@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import PosterImage from "../ui/Poster";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
+import { DiscoverTabs } from "../components/SectionTabs";
 import FilterSheet, { listOf } from "../ui/FilterSheet";
 import SearchBox from "../ui/SearchBox";
 import Avatar from "../ui/Avatar";
@@ -355,6 +356,7 @@ export default function Calendar({ user, apiBase, groupId }) {
 
   return (
     <div className={`page calendar view-${view}`}>
+      <DiscoverTabs />
       <PageHeader title={title} tour="calendar" meta={!failed && [{ icon: "🎬", label: loading ? "Loading…" : `${filmCount} film${filmCount === 1 ? "" : "s"}` },
                                        !loading && filmCount > 0 && { label: "Browse them →", to: browseLink, more: true }]} />
 

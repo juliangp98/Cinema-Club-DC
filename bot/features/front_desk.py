@@ -1,9 +1,10 @@
 """/cinemabot: the main things the bot does, a button each, for whoever asks (only they see it).
 
-And what the bot says in a club's channel by itself, besides the games: what's on tonight, and
-milestones. Each is the club's choice (Club settings → Discord). What and when is the backend's
+And what the bot says in a club's channel by itself, besides the games: what's on tonight,
+milestones, and the month's card on the 1st. Each is the club's choice (Club settings → Discord). What and when is the backend's
 (club_news.py), handed out with the games' posts, so games_loop calls show() here. Nothing pings anyone.
 """
+import io
 from datetime import datetime, time, timedelta
 
 import discord
@@ -19,7 +20,7 @@ _said = {}                       # milestones sent, but not marked yet: post id 
 
 DESK = {'tonight': ("What's on tonight", 0), 'foryou': ('For you', 0), 'watchlist': ('My watchlist', 0),
         'stubs': ('My stubs', 1), 'board': ('Leaderboard', 1), 'letterboxd': ('My Letterboxd', 1),
-        'play': ('Games', 2), 'polls': ('Polls', 2)}         # what each button says, and its row
+        'map': ('Our theatres', 2), 'play': ('Games', 2), 'polls': ('Polls', 2)}         # what each button says, and its row
 
 
 class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P<what>{'|'.join(DESK)})"):
@@ -43,7 +44,7 @@ class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P
             await games.send_leaderboard(interaction, private=True)
             return
         await {'tonight': send_tonight, 'foryou': schedule.send_for_you, 'watchlist': profile.send_watchlist, 'stubs': profile.send_history,
-               'letterboxd': profile.send_letterboxd, 'play': games.send_play}[self.what](interaction)
+               'letterboxd': profile.send_letterboxd, 'map': send_map, 'play': games.send_play}[self.what](interaction)
 
 
 async def send_tonight(interaction):
@@ -58,6 +59,26 @@ async def send_tonight(interaction):
     await interaction.followup.send(embed=embeds.schedule_embed(week, 'Tonight'), ephemeral=True)
 
 
+def _file(picture, name, words):
+    """A picture to attach; `words`: what's on it, for people who can't see it."""
+    return discord.File(io.BytesIO(picture), filename=f'{name}.png', description=words[:1000]) if picture else None
+
+
+async def send_map(interaction):
+    """The club's theatres, by who goes, and who holds each one's key."""
+    try:
+        keys = await api.get('/api/internal/keys', group_id=club())
+    except Exception as e:
+        await reply_failure(interaction, e, 'the map')
+        return
+    words = embeds.keys_text(keys)
+    file = _file(await api.picture('/api/internal/pictures/map', group_id=club()), 'theatres', words)
+    embed = discord.Embed(title='Our theatres', url=f'{SITE_URL}/theatres', colour=embeds.AMBER, description=words)
+    if file:
+        embed.set_image(url=f'attachment://{file.filename}')
+    await interaction.followup.send(embed=embed, ephemeral=True, **({'file': file} if file else {}))
+
+
 def desk_view():
     view = discord.ui.View(timeout=None)
     for what in DESK:
@@ -66,7 +87,7 @@ def desk_view():
     return view
 
 
-@client.tree.command(name='cinemabot', description="Start here: tonight, picks for you, your stubs, the leaderboard, games and polls")
+@client.tree.command(name='cinemabot', description="Start here: tonight, picks for you, your stubs, the leaderboard, theatres, games and polls")
 async def cinemabot(interaction: discord.Interaction):
     channel = channel_for(club()) if counts_posts() else None
     await interaction.response.send_message(embed=embeds.desk_embed(channel), view=desk_view(), ephemeral=True)
@@ -83,18 +104,55 @@ def tonight_view(shows):
 
 
 async def show(channel, posts):
-    """Put up (or bring up to date) what games_loop was handed: [{id, kind: tonight | news, …}]."""
+    """Put up (or bring up to date) what games_loop was handed: [{id, kind: tonight | news | recap, …}].
+    One that fails is tried again in a minute, and doesn't hold up the others."""
     news = [p for p in posts if p['kind'] == 'news']
+    todo = [(show_news, news)] if news else []
+    todo += [({'tonight': show_tonight, 'recap': show_recap}[p['kind']], p) for p in posts if p['kind'] != 'news']
+    for put_up, what in todo:
+        try:
+            await put_up(channel, what)
+        except Exception as e:
+            print(f'front_desk: {put_up.__name__} (club {club()}) failed: {e!r}')
+
+
+async def send_pictures(channel, files, words, beside=False):
+    """Send pictures (`beside`: with their words). Without any, or where Discord won't take
+    them (the bot may not attach files there), just the words."""
+    if files:
+        try:
+            return await channel.send(words if beside else None, files=files, allowed_mentions=threads.NO_PINGS)
+        except discord.HTTPException as e:
+            if e.status >= 500:                                       # Discord's own trouble: it may have gone up
+                raise
+            print(f"front_desk: Discord wouldn't take a picture (club {club()}): {e!r}")
+    return await channel.send(words, allowed_mentions=threads.NO_PINGS)
+
+
+async def show_news(channel, news):
+    """Milestones and keys, all in one message; a key brings the map around its theatre."""
     fresh = [p for p in news if p['id'] not in _said]
     if fresh:
-        msg = await channel.send(embeds.news_message(fresh), allowed_mentions=threads.NO_PINGS)
+        words, key = embeds.news_message(fresh), next((p['slug'] for p in fresh if p['what'] == 'key'), None)
+        file = key and _file(await api.picture('/api/internal/pictures/map', group_id=club(), key=key), 'map', words)
+        msg = await send_pictures(channel, [file] if file else [], words, beside=True)
         _said.update({p['id']: msg.id for p in fresh})
     for p in news:
         await api.post('/api/internal/games/posted', {'post_id': p['id'], 'message_id': str(_said[p['id']])})
         _said.pop(p['id'])
-    for p in posts:
-        if p['kind'] == 'tonight':
-            await show_tonight(channel, p)
+
+
+async def show_recap(channel, post):
+    """The month's card, and the year's with December's: the pictures, or their words if one can't be had."""
+    async def send():
+        cards = post['cards']
+        pictures = [await api.picture('/api/internal/pictures/card', group_id=club(), period=c['period']) for c in cards]
+        files = [_file(p, c['period'], embeds.recap_text(c)) for p, c in zip(pictures, cards)] if all(pictures) else []
+        return await send_pictures(channel, files, '\n\n'.join(embeds.recap_text(c) for c in cards)[:2000])
+    key = ('game', post['id'])
+    msg = await send_once(key, send)
+    await api.post('/api/internal/games/posted', {'post_id': post['id'], 'message_id': str(msg.id)})
+    marked(key)
 
 
 async def show_tonight(channel, post):

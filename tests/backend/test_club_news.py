@@ -376,7 +376,7 @@ def test_two_accounts_that_were_one_person(c, clock):
         kept = json.loads(db.session.get(BotSetting, 'news:1').value)
         assert set(kept['keys'].values()) == {c['Vi']} and str(c['Bo']) not in kept['films']
     clock(day=1, hour=9)
-    assert {n[0] for n in news()} == {'Vi', 'SUNS'}
+    assert {n[0] for n in news()} == {'Vi', 'Suns'}
     assert news() == []
 
 
@@ -411,16 +411,16 @@ def test_the_key_to_a_theatre(c):
     saw(c, 'Bo', 2, theatre='afi'), saw(c, 'Ana', 1, theatre='afi')
     assert news() == []
     saw(c, 'Bo', theatre='afi', day=-2)
-    assert news() == [('AFI', ('Bo', 3), ('Ana', 1))]
+    assert news() == [('AFI Silver', ('Bo', 3), ('Ana', 1))]
     saw(c, 'Ana', 2, theatre='afi', day=-2)
     assert news() == []                              # as many as Bo: it stays put
     saw(c, 'Ana', theatre='afi', title='LATER')
-    assert news() == [('AFI', ('Ana', 4), ('Bo', 3))]
+    assert news() == [('AFI Silver', ('Ana', 4), ('Bo', 3))]
     saw(c, 'Cy', 2, theatre='suns')
     assert news() == []
     shares(c, 'Ana', 'milestones', 'never')
     saw(c, 'Bo', 2, theatre='afi', title='LATER')
-    assert news() == [('AFI', ('Bo', 5))]
+    assert news() == [('AFI Silver', ('Bo', 5))]
 
 
 def test_a_plan_counts_once_the_film_is_over(c, clock):
@@ -508,7 +508,7 @@ def test_a_new_club_starts_with_all_of_it_off_and_leaves_nothing_behind(c):
         g = Group(name='New', slug='new', city='dc')
         db.session.add(g)
         db.session.commit()
-        assert {g.to_dict()[k] for k in ('tonight_post', 'milestones_post')} == {False}
+        assert {g.to_dict()[k] for k in ('tonight_post', 'milestones_post', 'recap_post')} == {False}
         for key in ('news:{}', 'stubs_older_typed:{}:78'):
             db.session.add(BotSetting(key=key.format(g.id), value=json.dumps({})))
         db.session.commit()

@@ -23,26 +23,29 @@ def clock(monkeypatch):
 @pytest.fixture
 def c(clock):
     """Club 1: Ana (its admin), Bo and Cy, all in its Discord server; Vi, who isn't. Everything the bot says by itself is on."""
-    from app import app, db, Group, GroupMembership, User
+    from app import app, db, Group, GroupMembership, Theatre, User
     setup_db()
     with app.app_context():
+        from scrapers import THEATRE_REGISTRY
+        for cfg in THEATRE_REGISTRY:                       # where each one is (the server fills that in as it starts)
+            Theatre.query.filter_by(slug=cfg.slug).update({'latitude': cfg.lat, 'longitude': cfg.lon})
         us = {n: User(name=n, email=f'{n.lower()}@news.test', is_active=True, discord_user_id=d) for n, d in (('Ana', '71'), ('Bo', '72'), ('Cy', '73'), ('Vi', None))}
         db.session.add_all(us.values())
         db.session.flush()
         for n, u in us.items():
             db.session.add(GroupMembership(user_id=u.id, group_id=1, status='active', role='admin' if n == 'Ana' else 'member'))
         g = db.session.get(Group, 1)
-        assert g.tonight_post and g.milestones_post          # on from the start in the site's own club
+        assert g.tonight_post and g.milestones_post and g.recap_post          # on from the start in the site's own club
         db.session.commit()
         ids = {**{n: u.id for n, u in us.items()}, 'slug': g.slug}
     all_linked_present()
     return ids
 
 
-def show(title, day=0, hour=19, minute=15, theatre='afi', **fields):
+def show(title, day=0, hour=19, minute=15, theatre='afi', year='1948', **fields):
     from app import app, db, Movie, Showtime, Theatre
     with app.app_context():
-        m = Movie.query.filter_by(title=title).first() or Movie(title=title, release_year='1948')
+        m = Movie.query.filter_by(title=title).first() or Movie(title=title, release_year=year)
         db.session.add(m)
         db.session.flush()
         s = Showtime(movie_id=m.id, theatre_id=Theatre.query.filter_by(slug=theatre).first().id,
@@ -85,7 +88,7 @@ def saw(c, who, n=1, day=-1, theatre=None, title=None):
     """`n` more films this person has seen: at home, or at a theatre."""
     from app import app, db, Attendance, Stub
     if theatre:
-        sids = [show(f'{title or who} {i} {day}', day=day, hour=12 + i, theatre=theatre) for i in range(n)]
+        sids = [show(f'{title or who} {i} {day}', day=day, hour=12 + i, theatre=theatre, year='2031') for i in range(n)]
     with app.app_context():
         have = Stub.query.count()
         for i in range(n):

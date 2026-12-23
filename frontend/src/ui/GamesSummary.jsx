@@ -3,7 +3,7 @@ import Panel from "./Panel";
 import MiniBingo from "./MiniBingo";
 
 // What there is to play today (R10 Play), from /api/play: the feed's side
-// rail on wide screens, and one row of chips on phones (and the Club page),
+// rail on wide screens, and one row of chips on phones,
 // each leading to its game on the Play page. Games the club has off are left out.
 
 // Everything waiting on you, most pressing first: invites and your turn in

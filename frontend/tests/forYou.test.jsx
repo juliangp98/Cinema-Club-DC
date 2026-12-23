@@ -54,8 +54,8 @@ test("Theatres: how many films are for you at each", async () => {
 });
 
 test("Theatres for visitors: no counts asked for", async () => {
-  const calls = mockApi({ "GET /api/theatres-overview": [theatre("afi", "AFI Silver")] });
+  const calls = mockApi({ "GET /api/theatres-overview": [theatre("afi", "AFI Silver")], "GET /api/theatres-map": { city: "dc", size: null, theatres: [] } });
   renderPage(<TheatresPage apiBase="" />, { shell: { user: null } });
   await screen.findByText("AFI Silver");
-  expect(calls.map(c => c.path)).toEqual(["/api/theatres-overview"]);
+  expect(calls.map(c => c.path).sort()).toEqual(["/api/theatres-map", "/api/theatres-overview"]);
 });

@@ -31,6 +31,7 @@ import TicketRow from "../ui/TicketRow";
 import Sheet, { SheetTitle } from "../ui/Sheet";
 import ChangeList from "../ui/ChangeList";
 import TheatrePicker from "../ui/TheatrePicker";
+import TheatreMap, { MixBar, VIEWS } from "../ui/TheatreMap";
 import CityMenu from "../shell/CityMenu";
 import "./StyleguidePage.css";
 
@@ -62,6 +63,14 @@ const SAMPLE_SQUARES = ["🎞️ On film", "🌍 Not in English", "📼 Before 1
   return { key: i === 4 ? "free" : `s${i}`, emoji, label: label.join(" "), hint: "What fills it", done: [0, 4, 8].includes(i) };
 });
 
+const SAMPLE_VISITS = { 1: { id: 1, name: "Ana", avatar_color: "#5fa392" }, 2: { id: 2, name: "Ben", avatar_color: "#8fb3e8" } };
+const SAMPLE_MAP = { city: "dc", size: [1760, 1428], people: SAMPLE_VISITS, theatres: [
+  { slug: "suns", name: "Suns Cinema", label: "Suns", x: 830, y: 480, side: "left", visits: 9, key: 1, films: 31, tonight: 2, r: { who: 72, plays: 70, tonight: 52 }, mix: [{ kind: "repertory", share: 78 }, { kind: "independent", share: 22 }] },
+  { slug: "afi", name: "AFI Silver Theatre", label: "AFI Silver", x: 1000, y: 200, side: "right", visits: 6, key: 2, films: 44, tonight: 3, r: { who: 62, plays: 84, tonight: 60 }, mix: [{ kind: "independent", share: 60 }, { kind: "documentary", share: 40 }] },
+  { slug: "tv-house", name: "Testville House", label: "Testville", x: 700, y: 900, side: "under", visits: 2, key: null, films: 12, tonight: 0, r: { who: 38, plays: 46, tonight: 16 }, mix: [{ kind: "big", share: 100 }] },
+  { slug: "far", name: "The Far One", label: "The Far One", x: 0, y: 700, off: "left", visits: 1, key: null, films: 3, tonight: 0, r: { who: 30, plays: 30, tonight: 16 }, mix: [] },
+] };
+
 const TMDB = "https://image.tmdb.org/t/p/w342";
 const ANSWERS = [
   { id: 1, text: "Agnès Varda", extra: { kind: "person", detail: "Cléo from 5 to 7", photo_url: `${TMDB}/aXnFLmz9EaRCt93uEXns8WVPmSG.jpg` } },
@@ -89,6 +98,8 @@ export default function StyleguidePage() {
   const [num, setNum] = useState(5);
   const [answer, setAnswer] = useState(1);
   const [typed, setTyped] = useState("");
+  const [mapView, setMapView] = useState("who");
+  const [spot, setSpot] = useState("suns");
   const [error, run] = useAction();
   if (!shell?.group) return null;
   if (shell.role !== "admin") return <Navigate to="/club" replace />;
@@ -312,6 +323,14 @@ export default function StyleguidePage() {
         <Poster movie={{ title: "The Umbrellas of Cherbourg" }} className="styleguide-ph small" />
       </div>
 
+      <SectionTitle>The map of theatres</SectionTitle>
+      <p className="ui-hint">TheatreMap has three views (VIEWS): who goes, in the color of whoever holds the keys; what plays, by kind; and
+        tonight. Outlines are in <code>maps.json</code>. Without <code>onPick</code> it's a strip, for a link to it. MixBar is one theatre's kinds.</p>
+      <div className="styleguide-row"><Segmented label="Sample map view" options={VIEWS} value={mapView} onChange={v => v && setMapView(v)} /></div>
+      <div className="styleguide-map"><TheatreMap map={SAMPLE_MAP} view={mapView} selected={spot} onPick={setSpot} /></div>
+      <div className="styleguide-map strip"><TheatreMap map={SAMPLE_MAP} /></div>
+      <MixBar mix={SAMPLE_MAP.theatres[0].mix} />
+
       <SectionTitle>Bingo</SectionTitle>
       <p className="ui-hint">MiniBingo is a card at a glance (a line gives a gold edge, a full card a double one); BingoGrid is the
         card itself, square by square (compact for someone else's).</p>
@@ -341,6 +360,7 @@ export default function StyleguidePage() {
       <SectionTitle>People and clubs</SectionTitle>
       <div className="styleguide-row">
         <Avatar user={me} size={24} /><Avatar user={me} size={32} /><Avatar user={me} size={48} />
+        <span className="faces">{Object.values(SAMPLE_VISITS).map(u => <Avatar key={u.id} user={u} size={32} />)}</span>
         <ClubBadge group={shell.group} size={24} /><ClubBadge group={shell.group} size={48} />
       </div>
     </div>

@@ -48,6 +48,24 @@ def test_one_theatre_shows_all_its_double_bills(two_theatres):
     assert len(client().get('/api/discover').json['double_features']) <= 3
 
 
+def test_a_theatre_the_club_does_not_follow_still_shows_whats_on(two_theatres):
+    """Its page, and "See 1 showing tonight" on the club's map (someone went, so it's on there)."""
+    from app import app, db, Group, GroupMembership, User
+    with app.app_context():
+        g, u = Group(name='Suns only', slug='suns-only', theatres='suns'), User(name='Ana', email='ana@example.com', is_active=True)
+        db.session.add_all([g, u])
+        db.session.flush()
+        db.session.add(GroupMembership(group_id=g.id, user_id=u.id, role='member', status='active'))
+        db.session.commit()
+        gid, uid = g.id, u.id
+    films = lambda **q: {f['movie']['title'] for f in client(uid).get('/api/discover/browse', query_string={'group_id': gid, 'when': 'month', **q}).json['films']}
+    assert films(theatres='afi') == {'AFI FILM'}
+    assert 'RARE PRINT' in films(theatres='suns') and 'AFI FILM' not in films() | films(theatres='afi,suns')
+    shelves = client(uid).get('/api/discover', query_string={'group_id': gid, 'theatres': 'afi'}).json['shelves']
+    assert {c['movie']['title'] for s in shelves for c in s['items']} == {'AFI FILM'}
+    assert client().get('/api/discover/browse', query_string={'group_id': gid, 'theatres': 'afi'}).status_code in (401, 403)     # still members only
+
+
 def test_unknown_theatre(two_theatres):
     assert client().get('/api/discover', query_string={'theatres': 'nope'}).status_code == 404
 

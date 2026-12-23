@@ -62,15 +62,15 @@ class InternalApi:
             self._session = self._new_session(aiohttp.TCPConnector(keepalive_timeout=KEEPALIVE))
         return self._session
 
-    async def _call(self, method, path, timeout=None, **kw):
+    async def _call(self, method, path, timeout=None, raw=False, **kw):
         """One request, retried once if the connection dropped (GETs always;
-        anything when it never got through)."""
+        anything when it never got through). `raw`: the answer is a file."""
         session = await self._ensure(write=method != 'GET')
         started = time.monotonic()
         for attempt in (1, 2):
             try:
                 async with session.request(method, path, timeout=aiohttp.ClientTimeout(total=timeout or TIMEOUT), **kw) as r:
-                    body = await r.text()
+                    body = await (r.read() if raw and r.status < 400 else r.text())
                     status = r.status
                 break
             except (aiohttp.ClientConnectorError, aiohttp.ServerDisconnectedError, aiohttp.ClientOSError) as e:
@@ -87,13 +87,21 @@ class InternalApi:
             print(f'api: {method} {path} took {took:.1f}s')
         if status >= 400:
             raise ApiError(status, body)
-        return json.loads(body) if body else None
+        return body if raw else json.loads(body) if body else None
 
     async def get(self, path, **params):
         clean = {k: v for k, v in params.items() if v is not None}
         if quick.get():
             return await self._quick_get(path, clean)
         return await self._call('GET', path, params=clean)
+
+    async def picture(self, path, **params):
+        """A picture's bytes; None if there isn't one, or it can't be had right now (the words do without)."""
+        try:
+            return await self._call('GET', path, raw=True, params={k: v for k, v in params.items() if v is not None})
+        except Exception as e:
+            print(f'api: no picture from {path}: {e!r}')
+            return None
 
     async def _quick_get(self, path, params):
         key = (path, tuple(sorted((k, str(v)) for k, v in params.items())))

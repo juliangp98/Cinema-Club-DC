@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useSearchParams, useLocation, useNavigationType } from "react-router-dom";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
+import { DiscoverTabs } from "../components/SectionTabs";
 import ActionError, { useAction } from "../ui/ActionError";
 import PosterCard from "../ui/PosterCard";
 import SearchBox from "../ui/SearchBox";
@@ -184,7 +185,8 @@ export default function BrowsePage({ apiBase, groupId, user }) {
 
   return (
     <div className="page browse">
-      <PageHeader title={title} back={{ to: "/", label: "Discover" }} tour="browse" />
+      <DiscoverTabs />
+      <PageHeader title={title} back={groupId ? undefined : { to: "/", label: "Discover" }} tour="browse" />
       <SearchBox initial={query.q || ""} apiBase={apiBase} groupId={groupId} showNote={false}
                  onSearch={q => set("q", q || null)} onApply={applySearch} />
       {searchNote && <p className="searchbox-note browse-search-note" role="status">{searchNote}</p>}

@@ -33,9 +33,12 @@ export function useOpenShowtime({ apiBase, groupId, onOpen }) {
 
 // Open any screening's drawer from a page that doesn't otherwise manage
 // showtimes: const { openShowtime, sheet } = useShowtimeSheet(...); render {sheet}.
+// openShowtime takes its id, or the screening itself when you have it (what
+// rsvp() answered, with anything it has to ask).
 export default function useShowtimeSheet({ user, apiBase, groupId, onChange }) {
   const [selected, setSelected] = useState(null);
-  const [openShowtime, trouble] = useOpenShowtime({ apiBase, groupId, onOpen: s => setSelected([s]) });
+  const [open, trouble] = useOpenShowtime({ apiBase, groupId, onOpen: s => setSelected([s]) });
+  const openShowtime = useCallback(s => (typeof s === "object" ? setSelected([s]) : open(s)), [open]);
 
   const patch = (id, fields) => setSelected(prev => (prev ? prev.map(s => (s.id === id ? { ...s, ...fields } : s)) : prev));
 

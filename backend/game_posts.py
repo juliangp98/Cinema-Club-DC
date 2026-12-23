@@ -27,7 +27,7 @@ SETTINGS = {'trivia': 'trivia_post', 'bingo_card': 'bingo_card_post', 'bingo_win
 MODES = {'trivia': ('never', 'ask', 'always'), 'bingo_card': ('never', 'ask', 'always'), 'bingo_win': ('never', 'always')}
 WIN_FRESH = timedelta(hours=24)         # a win older than this when first seen isn't news
 TICK_EVERY = timedelta(minutes=5)       # how often the bot's checks run tick()
-NEWS = ('tonight', 'news')              # the club's own posts, which go out the same way (club_news.py)
+NEWS = ('tonight', 'news', 'recap')     # the club's own posts, which go out the same way (club_news.py)
 
 
 def _club(post):
@@ -227,7 +227,7 @@ def tick(now=None):
         with app.app_context():
             return tick(now)
     groups = Group.query.filter(db.or_(Group.trivia_enabled.is_(True), Group.bingo_enabled.is_(True),
-                                       Group.tonight_post.is_(True), Group.milestones_post.is_(True))).all()
+                                       Group.tonight_post.is_(True), Group.milestones_post.is_(True), Group.recap_post.is_(True))).all()
     for g in groups:
         at = now or _local_now(g)               # each club on its own city's clock
         _trivia(g, at)

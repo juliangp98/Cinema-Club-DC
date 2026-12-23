@@ -492,7 +492,7 @@ async def games_loop():
             print(f'games_loop (club {group_id}): {e}')
             continue
         posts = due.get('posts') or []
-        own = [p for p in posts if p['kind'] in ('tonight', 'news')]
+        own = [p for p in posts if p['kind'] in ('tonight', 'news', 'recap')]
         try:
             await front_desk.show(channel, own)
         except Exception as e:

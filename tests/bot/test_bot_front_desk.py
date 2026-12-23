@@ -32,12 +32,15 @@ class Channel:
     def __init__(self, cid=77):
         self.id, self.name, self.mention, self.up, self.sent = cid, 'movies', f'<#{cid}>', {}, 0
         self.guild = SimpleNamespace(id=900, name='Club', me=object(), member_count=4)
+        self.refuses = None                            # what Discord says to a message with a picture
 
     def get_partial_message(self, mid):
         return Message(self, mid)
 
     async def send(self, content=None, *, allowed_mentions, **said):
         assert allowed_mentions.everyone is False and allowed_mentions.users is False
+        if self.refuses and said.get('files'):
+            raise self.refuses
         self.sent += 1
         m = Message(self, next(self.ids), content=content, **said)
         self.up[m.id] = m
@@ -89,7 +92,7 @@ def test_cinemabot_is_for_whoever_asks(w):
     [(how, _, said)] = run(w).sent
     assert how == 'message' and said['ephemeral'] is True
     assert [i.label for i in items_of(said['view'])] == ["What's on tonight", 'For you', 'My watchlist', 'My stubs', 'Leaderboard', 'My Letterboxd',
-                                                         'Games', 'Polls', 'Open the site']
+                                                         'Our theatres', 'Games', 'Polls', 'Open the site']
     assert said['embed'].description.startswith('Only you see this') and not said['embed'].footer.text
     shared_servers(w)[900]['counts'] = True
     [(_, _, said)] = run(w).sent
@@ -114,6 +117,7 @@ def test_its_buttons_answer_only_whoever_presses(w):
     assert 'GILDA' in answers['tonight'] and 'LATE SHOW' in answers['tonight'] and 'TOMORROW' not in answers['tonight']
     assert 'home 0' in answers['stubs'] and 'Bo' in answers['board'] and 'GILDA' in answers['watchlist'].upper()
     assert 'Letterboxd' in answers['letterboxd'] and 'Play' in answers['play'] and 'No open polls' in answers['polls'] and answers['foryou']
+    assert 'Nobody holds a key yet. 3 visits' in answers['map']
 
 
 # ─── Tonight ──────────────────────────────────────────────────────────────────
@@ -185,7 +189,92 @@ def test_milestones_in_one_message(w, monkeypatch):
     monkeypatch.setattr(w.bot.api, '_send', send)
     w.passes(3)
     [m] = w.ch.up.values()
-    assert m.said['content'] == '🎬 **Bo**: 10 films this year\n🔑 AFI: **Cy** 3' and w.ch.sent == 1
+    assert m.said['content'] == '🎬 **Bo**: 10 films this year\n🔑 AFI Silver: **Cy** 3' and w.ch.sent == 1
+    [file] = m.said['files']
+    assert png(file) and file.description == m.said['content']
+
+
+def png(file):
+    return file.fp.read()[:4] == b'\x89PNG'
+
+
+def test_a_milestone_without_a_key_has_no_picture(w, monkeypatch):
+    saw(w.c, 'Bo', 9), saw(w.c, 'Cy', 2, theatre='afi')
+    w.passes()
+    saw(w.c, 'Bo')
+    w.passes()
+    assert [m.said.keys() for m in w.ch.up.values()] == [{'content'}]
+    saw(w.c, 'Cy', theatre='afi', day=-2)
+    monkeypatch.setattr(w.bot.api, 'picture', nothing)                 # it couldn't be drawn: the words go out anyway
+    w.passes()
+    assert [m.said for m in w.ch.up.values()][1:] == [{'content': '🔑 AFI Silver: **Cy** 3'}]
+
+
+async def nothing(path, **params):
+    return None
+
+
+def test_our_theatres(w, monkeypatch):
+    saw(w.c, 'Cy', 3, theatre='afi'), saw(w.c, 'Cy', 3, theatre='suns'), saw(w.c, 'Bo', 3, theatre='avalon')
+    ask = lambda: press(w.desk.DeskButton, 'desk:map', FakeInteraction(uid=72, name='bo')).last[2]
+    said = ask()
+    assert said['embed'].description == '🔑 **Cy**: AFI Silver, Suns\n🔑 **Bo**: Avalon' and said['embed'].image.url == 'attachment://theatres.png'
+    assert png(said['file']) and said['ephemeral'] is True
+    monkeypatch.setattr(w.bot.api, 'picture', nothing)
+    said = ask()
+    assert 'file' not in said and not said['embed'].image.url and 'Suns' in said['embed'].description
+
+
+# ─── The month's card ─────────────────────────────────────────────────────────
+
+def test_the_months_card(w):
+    saw(w.c, 'Bo', 3, theatre='afi')
+    w.clock(day=13)                                                    # July 1
+    w.passes(3)
+    [m] = w.ch.up.values()
+    [file] = m.said['files']
+    assert m.said['content'] is None and png(file) and file.filename == '2031-06.png'
+    assert file.description == '**June**: 3 films\nMost films: Bo, 3\nKeys taken: AFI Silver by Bo' and w.ch.sent == 1
+
+
+def test_the_months_card_in_words(w, monkeypatch):
+    saw(w.c, 'Bo', 3, day=195)
+    monkeypatch.setattr(w.bot.api, 'picture', nothing)
+    w.clock(day=197)                                                   # January 1: the year's as well
+    w.passes(2)
+    [m] = w.ch.up.values()
+    assert m.said == {'content': '**December**: 3 films\nMost films: Bo, 3\n\n**2031**: 3 films\nMost films: Bo, 3'}
+
+
+def test_where_the_bot_cannot_attach_files_the_words_go_out(w):
+    saw(w.c, 'Bo', 2, theatre='afi')
+    w.passes()
+    w.ch.refuses = discord.Forbidden(SimpleNamespace(status=403, reason=''), 'Missing Permissions')
+    saw(w.c, 'Bo', theatre='afi', day=-2)
+    w.passes(2)
+    assert [m.said for m in w.ch.up.values()] == [{'content': '🔑 AFI Silver: **Bo** 3'}]
+    w.clock(day=13)
+    w.passes(2)
+    assert [m.said for m in w.ch.up.values()][1:] == [{'content': '**June**: 3 films\nMost films: Bo, 3\nKeys taken: AFI Silver by Bo'}]
+
+
+def test_one_that_fails_does_not_hold_up_the_rest(w):
+    """Discord is having trouble with pictures: the card waits (it may have gone up), what's on tonight doesn't."""
+    saw(w.c, 'Bo', 3, theatre='afi')
+    says(w.c, 'Bo', show('GILDA', day=13, hour=21))
+    w.ch.refuses = discord.DiscordServerError(SimpleNamespace(status=503, reason=''), 'later')
+    w.clock(day=13)
+    w.passes(2)
+    assert ['embed' in m.said for m in w.ch.up.values()] == [True]
+    w.ch.refuses = None
+    w.passes(2)
+    assert ['files' in m.said for m in w.ch.up.values()] == [False, True]
+
+
+def test_the_invite_asks_for_what_setup_checks():
+    from discord_servers import BOT_PERMISSIONS
+    from features.servers import NEEDED
+    assert discord.Permissions(BOT_PERMISSIONS) == discord.Permissions(**{p: True for p, _ in NEEDED})
 
 
 def test_keeping_your_name_out_from_discord(w):
@@ -222,6 +311,9 @@ def test_posts_are_plain():
         'news': embeds.news_message([{'what': 'films', 'name': 'Ana', 'n': 25, 'year': None}, {'what': 'key', 'theatre': 'AFI', 'people': [['Bo', 4], ['Ana', 3]]}]),
         'bingo win': embeds.bingo_win_embed({'name': 'Ana', 'which': 'full', 'month_label': 'June'}),
         'trivia': embeds.trivia_embed(q, None, title='🧠 Question of the day'),
+        'month': embeds.recap_text({'title': 'June', 'films': 26, 'together': 9, 'lines': [['Most films', 'Ana, 8'], ['Keys taken', 'AFI Silver by Bo']]}),
+        'keys': embeds.keys_text({'held': [{'name': 'Ana', 'theatres': ['Suns']}], 'takes': 3}),
+        'keys, none': embeds.keys_text({'held': [], 'takes': 3}),
         '/cinemabot': embeds.desk_embed(SimpleNamespace(mention='#movies')),
         '/cinemabot, quiet': embeds.desk_embed(),
     }

@@ -15,3 +15,5 @@
 .styleguide-inline { display: inline; }
 .styleguide-ph { width: 116px; border-radius: var(--radius-sm); }
 .styleguide-ph.small { width: 56px; border-radius: 3px; }
+.styleguide-map { max-width: 640px; margin-bottom: 1rem; border: 1px solid var(--gold-line); border-radius: var(--radius-lg); overflow: hidden; }
+.styleguide-map.strip .tmap { height: 150px; }

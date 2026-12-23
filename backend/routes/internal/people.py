@@ -14,7 +14,7 @@ from routes.internal.common import _discord_member, request_group, require_inter
 @app.route('/api/internal/club')
 @require_internal
 def internal_club():
-    """/club: the club at a glance (the Club page's Overview) — who's in it
+    """/club: the club at a glance: who's in it
     (members in the server by name; the rest counted), its theatres, and the
     month's numbers."""
     import club_stats

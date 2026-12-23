@@ -2073,7 +2073,7 @@ def _warm_urls(city, today):
     """The public views most visits open first, for one city (the same URLs
     the site asks for: it adds ?city= to every call)."""
     days = lambda n: (today + timedelta(days=n)).isoformat()
-    urls = ['/api/discover', '/api/discover/browse?when=week', '/api/theatres-overview',
+    urls = ['/api/discover', '/api/discover/browse?when=week', '/api/theatres-overview', '/api/theatres-map',
             '/api/discover/doubles', '/api/discover/spotlights',
             f'/api/discover/calendar?from={today.isoformat()}&to={days(6)}',      # Week
             f'/api/discover/calendar?from={today.isoformat()}&to={days(13)}']     # Agenda

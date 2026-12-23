@@ -1,14 +1,10 @@
 /* The Club page (R6b) and club settings. */
-.club-hero { display: flex; align-items: center; gap: 1.1rem; margin: 0.5rem 0 1.25rem; }
+.club-hero { display: flex; align-items: center; gap: 1rem; margin: 0 0 1.25rem; }
 .club-hero-text { min-width: 0; }
 .deco.club-hero-name { margin: 0; font-size: clamp(1.45rem, 4vw, 2.3rem); color: var(--amber); line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
 .club-hero-desc { margin: 0.35rem 0 0; color: var(--cream); }
-.club-hero-meta, .club-hero-theatres { margin: 0.3rem 0 0; color: var(--muted); font-size: var(--fs-sm); }
-.club-hero-theatres { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.5rem; }
-.club-panel { padding-top: 0.75rem; }
-.club-feed .feed-page { background: transparent; }
-.club-feed .feed-main { padding: 0; }
-.club-feed { margin-bottom: 1.5rem; }                 /* the same room between sections as This week */
+.club-hero-meta { margin: 0.2rem 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.club-hero-meta a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
 .club-rows { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .club-row {
@@ -32,7 +28,6 @@
 
 @media (max-width: 767px) {
   .club-hero { gap: 0.8rem; }
-  .club-hero .ui-club-badge { width: 64px !important; height: 64px !important; }
   .club-row-actions { flex-wrap: wrap; justify-content: flex-end; }
   .club-settings .club-row-sub { white-space: normal; overflow-wrap: anywhere; }       /* its buttons stay in reach */
 }
@@ -40,21 +35,50 @@
 .club-leave { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 .club-leave-btn { color: var(--red); }
 
-/* Overview (R15): main column beside the club at a glance; on phones one
-   column, the games as chips up top. */
-.club-side { margin-top: 1.5rem; }             /* the columns: .ui-split */
-.club-side-games { display: none; }
-@media (min-width: 1024px) {
-  .club-side { margin-top: 0; }
-  .club-side-games { display: block; }
-  .club-strip { display: none; }
+/* The front (components/ClubHome.jsx): tonight beside the map, the month, the
+   latest films. */
+.club-front { display: grid; gap: 1rem; margin-bottom: 1.75rem; }
+.club-tonight { flex-direction: row; gap: 1.1rem; margin: 0; animation: ui-fade 0.35s ease; }
+.club-tonight.empty { flex-direction: column; justify-content: center; align-items: flex-start; gap: 0.5rem; }
+.club-tonight-poster { flex: none; width: 104px; aspect-ratio: 2 / 3; align-self: flex-start; border-radius: var(--radius-sm); }
+.club-tonight-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.club-tonight-when { color: var(--amber-bright); font-size: var(--fs-md); }
+.club-tonight-title { color: var(--cream); font: 700 clamp(1.4rem, 3.4vw, 1.9rem)/1.15 var(--font-serif); text-align: left; overflow-wrap: anywhere; }
+button.club-tonight-title:hover { color: var(--amber); }
+.club-tonight-going { width: 100%; margin-top: auto; padding-top: 0.9rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; font-size: var(--fs-md); }
+.club-tonight-going > .btn { margin-left: auto; }
+.club-map { position: relative; display: block; min-height: 176px; overflow: hidden; color: var(--cream); border: 1px solid var(--gold-line); border-radius: var(--card-radius); }
+.club-map .tmap { position: absolute; inset: 0; transition: transform 0.6s ease; }
+.club-map:hover .tmap { transform: scale(1.03); }
+.club-map-text { position: absolute; inset: auto 0 0; padding: 2.5rem 1rem 0.8rem; display: flex; flex-direction: column; background: linear-gradient(to top right, rgba(31, 7, 12, 0.92), transparent 58%);
+  text-shadow: 0 0 5px var(--map-land), 0 0 5px var(--map-land); }
+.club-map-text .deco { font-weight: 400; font-size: var(--fs-lg); color: var(--amber-bright); }
+.club-month, .club-latest { margin-bottom: 1.75rem; }
+.club-month-body { display: grid; gap: 1.1rem 2.5rem; }
+.film-bars { list-style: none; display: flex; flex-direction: column; gap: 0.55rem; }
+.film-bars li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; }
+.film-bars li.me .person-link { color: var(--amber-bright); }
+.film-bars .person-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.film-bar { height: 13px; border-radius: 3px; transform-origin: left; animation: film-bar 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; animation-delay: calc(var(--i) * 45ms); }
+@keyframes film-bar { from { transform: scaleX(0); } }
+.club-facts > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid var(--border); }
+.club-facts > div:first-child { padding-top: 0; }
+.club-facts dt { flex: none; color: var(--muted); }
+.club-facts dd { text-align: right; overflow-wrap: anywhere; }
+.club-facts a { color: var(--amber); }
+.club-stubs { list-style: none; display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
+.club-card img { display: block; width: 100%; height: auto; border-radius: var(--radius); background: var(--bg3); }
+.club-card .ui-select { align-self: flex-start; }
+.club-card .btn { justify-content: center; }
+@media (min-width: 768px) {
+  .club-front { grid-template-columns: 1.15fr 1fr; }
+  .club-month-body { grid-template-columns: 1.15fr 1fr; align-items: start; }
 }
-.club-strip-faces { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.club-strip-more { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border-strong); background: none;
-  color: var(--muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
-.club-strip-more:hover { color: var(--amber); border-color: var(--amber); }
-.club-stats-top { list-style: none; margin: 0.2rem 0 0.1rem; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; font-size: var(--fs-sm); }
-.club-stats .ui-section-link { align-self: flex-start; }
+@media (max-width: 767px) {                                        /* a row to swipe through */
+  .club-stubs { display: flex; overflow-x: auto; margin: 0 -0.85rem; padding: 0 0.85rem; scroll-snap-type: x proximity; scroll-padding: 0.85rem; scrollbar-width: none; }
+  .club-stubs::-webkit-scrollbar { display: none; }
+  .club-stubs > li { flex: 0 0 min(300px, 84%); scroll-snap-align: start; }
+}
 
 /* Members as tiles (R15) */
 .club-tiles { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.75rem;

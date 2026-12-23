@@ -1,10 +1,10 @@
-"""What the bot says in a club's channel on its own, and nothing else: what's on tonight, and
-milestones. Each is the club's choice (Club settings → Discord: Group.tonight_post,
-Group.milestones_post; on from the start only in the site's own club). They go out with the
-games' posts (game_posts.py: a GamePost each, kinds 'tonight' and 'news'), never ping anyone,
-and name only people in the club's server.
+"""What the bot says in a club's channel on its own, and nothing else: what's on tonight,
+milestones, and the month's card on the 1st (recaps.py). Each is the club's choice (Club settings →
+Discord: Group.tonight_post, Group.milestones_post, Group.recap_post; on from the start only in the
+site's own club). They go out with the games' posts (game_posts.py: a GamePost each, kinds 'tonight',
+'news' and 'recap'), never ping anyone, and name only people in the club's server.
 
-Both go out between 9 AM and 2 AM on the club's clock (places.POST_HOURS).
+All go out between 9 AM and 2 AM on the club's clock (places.POST_HOURS).
 
 Tonight: once a day, at 9, or as soon after as there's something to say: someone's Going or Maybe, or
 a film on someone's watchlist has just a few showings left (a new release plays all day for
@@ -27,13 +27,14 @@ from datetime import date, datetime, timedelta
 
 from uuid import uuid4
 
+import club_stats
 import places
+import recaps
 
 FEW_LEFT = 4                             # a watchlisted film with more showings to come isn't news
 MOST_SHOWS = 6                           # in one post, the ones people are going to first
 NEWS_KEEPS = timedelta(hours=24)         # …and one that couldn't go up in a day isn't news
 MARKS = (10, 25, 50, 100)                # films in a year; then every 50
-KEY_MIN = 3                              # visits it takes to hold a theatre's key
 IT_IS_OVER = timedelta(hours=3)          # a screening counts here once it's over, not as it starts
 JUST_SEEN = timedelta(days=2)            # …and it's news if it was seen since the day before yesterday
 HISTORY = 3                              # more films than this since the last look were read, not watched
@@ -52,10 +53,14 @@ def tick(group, now):
         _tonight_due(group, now)
     if group.milestones_post:
         look(group, now)
+    if group.recap_post:
+        recaps.due(group, now)
 
 
 def late(post, now):
     """Too late for one that hasn't gone up."""
+    if post.kind == 'recap':
+        return recaps.late(post.ref, now)
     if post.kind == 'news':
         return datetime.utcnow() - post.created_at > NEWS_KEEPS
     return now >= datetime.combine(date.fromisoformat(post.ref), datetime.min.time()) + timedelta(days=1, hours=places.POST_HOURS[1])
@@ -65,12 +70,12 @@ def to_post(group, now):
     """What the bot should put in the channel, or change there: [{id, kind, …}]. One that's up is kept
     right for its day, even if the club has turned these off since."""
     from app import GamePost
-    out, on = [], {'tonight': group.tonight_post, 'news': group.milestones_post}
-    q = GamePost.query.filter(GamePost.group_id == group.id, GamePost.kind.in_(('tonight', 'news'))).order_by(GamePost.id)
+    out, on = [], {'tonight': group.tonight_post, 'news': group.milestones_post, 'recap': group.recap_post}
+    q = GamePost.query.filter(GamePost.group_id == group.id, GamePost.kind.in_(tuple(on))).order_by(GamePost.id)
     for post in q.filter(GamePost.status == 'approved'):
         if not on[post.kind] or late(post, now) or not places.posting(now):
             continue
-        shown = news(post) if post.kind == 'news' else _to_show(post, group, now)
+        shown = {'news': news, 'recap': _recap}.get(post.kind, _to_show)(post, group, now)
         if shown:
             out.append({'id': post.id, 'kind': post.kind, **shown})
     for post in q.filter(GamePost.status == 'posted', GamePost.kind == 'tonight', GamePost.message_id.isnot(None),
@@ -172,7 +177,7 @@ def look(group, now=None):
     at = (now or places.club_now(group)) - IT_IS_OVER
     films, visits = _counts(group, at)
     same_year = was.get('year') == at.year
-    keys = _keys(visits, was if same_year else {})
+    keys = club_stats.keys(visits, was.get('keys') if same_year else None)
     if not _swap(group, raw, _state(at.year, films, keys)):      # another check got there first
         return
     if not same_year or was.get('hold'):
@@ -201,7 +206,7 @@ def settle(group):
     if _holds(was):
         return
     films, visits = _counts(group, at)
-    _change(group, lambda now: now if _holds(now) else _state(at.year, films, _keys(visits, was if was.get('year') == at.year else {})))
+    _change(group, lambda now: now if _holds(now) else _state(at.year, films, club_stats.keys(visits, was.get('keys') if was.get('year') == at.year else None)))
 
 
 @contextmanager
@@ -230,23 +235,30 @@ def quietly(user=None):
         db.session.commit()
 
 
-def news(post):
+def news(post, group, now):
     """A milestone as the bot says it: {what: films, name, n, year (if it isn't this one)}, or {what: key,
-    theatre, people: [[name, visits]]}. None: the person isn't one to name."""
-    from app import Group, Theatre, User, db
-    p, group = json.loads(post.payload_json or '{}'), db.session.get(Group, post.group_id)
+    theatre, slug, people: [[name, visits]]}. None: the person isn't one to name."""
+    from app import Theatre, User, db
+    p = json.loads(post.payload_json or '{}')
     who = db.session.get(User, p.get('user_id') or 0)
-    if not _may_name(who, group):
+    if not may_name(who, group):
         return None
     if p['what'] == 'films':
-        return {'what': 'films', 'name': who.name, 'n': p['n'], 'year': None if p['year'] == places.club_now(group).year else p['year']}
+        return {'what': 'films', 'name': who.name, 'n': p['n'], 'year': None if p['year'] == now.year else p['year']}
     theatre = db.session.get(Theatre, p['theatre_id'])
     people = {u.id: u for u in User.query.filter(User.id.in_([uid for uid, _ in p['visits']]))}
-    return theatre and {'what': 'key', 'theatre': theatre.short_name or theatre.name,
-                        'people': [[people[uid].name, n] for uid, n in p['visits'] if _may_name(people.get(uid), group)][:3]}
+    return theatre and {'what': 'key', 'theatre': places.map_name(theatre), 'slug': theatre.slug,
+                        'people': [[people[uid].name, n] for uid, n in p['visits'] if may_name(people.get(uid), group)][:3]}
 
 
-def _may_name(user, group):
+def _recap(post, group, now):
+    """The month's card (and the year's, in January) in words, for the pictures' descriptions: {cards: [{period, title, films, together, lines}]}."""
+    cards = recaps.cards(group, post.ref)
+    return {'cards': [{k: c[k] for k in ('period', 'title', 'films', 'together', 'lines')} for c in cards]} if cards else None
+
+
+def may_name(user, group):
+    """Whether the bot may say this about them by name."""
     from app import member_ids, on_discord, share_prefs
     return bool(user) and user.id in member_ids(group.id) and on_discord(user, group.id) and share_prefs(user)['milestones'] == 'always'
 
@@ -262,29 +274,16 @@ def _marks(n):
 
 def _counts(group, at, since=None):
     """({person: films this year}, {theatre id: {person: (visits, when the last one was)}}), or only those from `since` on."""
-    import club_stats
     from app import member_ids
     year = club_stats.since_of('year', at)
-    out, home = club_stats._club_screenings(group, member_ids(group.id), max(since, year) if since else year, at)
-    visits = {}
-    for uid, shows in out.items():
-        for s in shows:
-            if s.theatre_id:
-                by = visits.setdefault(s.theatre_id, {})
-                by[uid] = (by.get(uid, (0,))[0] + 1, s.start_time)
-    return {uid: len(shows) + home[uid] for uid, shows in out.items()}, visits
+    seen = club_stats.watched(group, member_ids(group.id), max(since, year) if since else year, at)
+    return {uid: len(shows) for uid, shows in seen.items()}, club_stats.visits(club_stats.out_of(seen))
 
 
-def _keys(visits, was):
-    """{theatre id: who holds its key}: whoever held it, unless someone's been more often since (the
-    first of them to get there)."""
-    held, out = was.get('keys') or {}, {}
-    for tid, by in visits.items():
-        most = max(n for n, _ in by.values())
-        if most >= KEY_MIN:
-            top = [uid for uid, (n, _) in by.items() if n == most]
-            out[tid] = held[str(tid)] if held.get(str(tid)) in top else min(top, key=lambda uid: (by[uid][1], uid))
-    return out
+def held(group, year):
+    """{'theatre id': person}: who held each key when we last counted, so a tie is settled the same way everywhere."""
+    was = json.loads(_raw(group) or '{}')
+    return (was.get('keys') if was.get('year') == year else None) or {}
 
 
 # What's been counted: {year, films: {person: n}, keys: {theatre: person}, hold: {who's reading history in: since when}}

@@ -354,6 +354,66 @@ def group_stats(group_id):
     return jsonify(club_stats.overview(group))
 
 
+@app.route('/api/groups/<int:group_id>/home')
+@require_auth
+def group_home(group_id):
+    """The Club page's front (club_home.of): tonight, the map, the month so far, the latest films."""
+    import club_home
+    err = require_group_member(group_id)
+    return err or jsonify(club_home.of(db.session.get(Group, group_id), current_user()))
+
+
+@app.route('/api/groups/<int:group_id>/map')
+@require_auth
+def group_map(group_id):
+    """The club's map (theatre_map.of_club): who goes where in ?year=, who holds each theatre's key,
+    what plays and what's on tonight."""
+    import theatre_map
+    err = require_group_member(group_id)
+    if err:
+        return err
+    return jsonify(theatre_map.of_club(db.session.get(Group, group_id), places.asked_city(), request.args.get('year', type=int)))
+
+
+@app.route('/api/groups/<int:group_id>/recap')
+@require_auth
+def group_recap(group_id):
+    """A club's month (?period=2026-12) or year (?period=2026) in numbers (recaps.of); none given: this month so far."""
+    recap, err = _recap_asked(group_id)
+    return err or jsonify(recap)
+
+
+@app.route('/api/groups/<int:group_id>/recap.png')
+@require_auth
+def group_recap_card(group_id):
+    """The same, as a card to save or send on."""
+    import map_pictures
+    recap, err = _recap_asked(group_id)
+    if err:
+        return err
+    resp = send_file(map_pictures.kept(map_pictures.card, recap), mimetype='image/png',
+                     download_name=f"{db.session.get(Group, group_id).slug}-{recap['period']}.png")
+    resp.headers['Cache-Control'] = 'private, max-age=60'
+    return resp
+
+
+def _recap_asked(group_id):
+    """(the recap a request is for, an error to answer with)."""
+    import recaps
+    err = require_group_member(group_id)
+    if err:
+        return None, err
+    group = db.session.get(Group, group_id)
+    period = request.args.get('period') or places.club_now(group).strftime('%Y-%m')
+    try:
+        start, _ = recaps.bounds(period)
+    except ValueError:
+        return None, (jsonify({'error': 'period must be a month (2026-12) or a year (2026)'}), 400)
+    if start > places.club_now(group):
+        return None, (jsonify({'error': "That hasn't happened yet"}), 400)
+    return recaps.of(group, period), None
+
+
 # ─── Daily trivia (R10d) ──────────────────────────────────────────────────────
 
 @app.route('/api/trivia/today')
@@ -461,7 +521,7 @@ def bingo_person(user_id):
 @require_auth
 def play_summary():
     """What there is to play today: trivia, bingo, polls waiting for your vote,
-    your kernels (for the feed's rail and strip, the Club page and Play)."""
+    your kernels (for the feed's rail and strip, and Play)."""
     import play
     group_id = request.args.get('group_id', type=int)
     err = require_group_member(group_id)

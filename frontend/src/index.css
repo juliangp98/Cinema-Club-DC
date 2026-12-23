@@ -29,6 +29,9 @@
   /* Paper (ui/PaperTicket): mixed with the theatre's color, or plain */
   --paper-base: #f7edd8;  --paper-plain: #efe4cc;  --paper-plain-edge: #dccdae;  --paper-soft: #4d2f2a;
   --muted-on-film: #e3d6c6;      /* --muted, on a poster's color */
+  /* The map of theatres (ui/TheatreMap; backend/map_pictures.py draws with the same), and what plays */
+  --map-land: #270910;  --map-ray: #2f0e17;  --map-home: #4a1723;  --map-water: #28535c;  --map-none: #a08077;
+  --kind-repertory: #dcb15c;  --kind-independent: #6fbf98;  --kind-big: #e0694e;  --kind-documentary: #8fb3e8;
   /* Chart series (kernel bars): one hue per game */
   --series-trivia: #8fb3e8;  --series-bingo: #d98ab8;  --series-games: #b59be0;
 

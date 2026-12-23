@@ -491,9 +491,8 @@ function readSeen(g) { try { return localStorage.getItem(seenKey(g)); } catch { 
 function writeSeen(g, iso) { try { localStorage.setItem(seenKey(g), iso); } catch { /* private mode */ } }
 
 // The club's recent activity: the Feed page (R10c: `filter` one kind,
-// `divider` "new since your last visit", `endless` scrolling), a short
-// preview on the Club page (`limit`), and the bell's Club tab.
-export default function Feed({ user, apiBase, groupId, filter = null, limit = null, divider = false, endless = false }) {
+// `divider` "new since your last visit", `endless` scrolling), and the bell's Club tab.
+export default function Feed({ user, apiBase, groupId, filter = null, divider = false, endless = false }) {
   const navigate = useNavigate();
   const shell = useShell();
   const readOnly = !!groupId && !!shell && !shell.canParticipate;      // read-only in this club: follow along, don't post
@@ -687,7 +686,7 @@ export default function Feed({ user, apiBase, groupId, filter = null, limit = nu
           </div>
         ))}
 
-        {(limit ? cards.slice(0, limit) : cards).map((card, i, shown) => (
+        {cards.map((card, i, shown) => (
           divider && lastSeen && i > 0 && card.at <= lastSeen && shown[i - 1].at > lastSeen ? (
             <div key={card.key} className="feed-seen-group">
               <div className="feed-divider" role="separator">New since your last visit ↑</div>
@@ -696,12 +695,12 @@ export default function Feed({ user, apiBase, groupId, filter = null, limit = nu
           ) : renderCard(card)
         ))}
 
-        {!limit && nextOffset != null && (
+        {nextOffset != null && (
           <button type="button" ref={sentinel} className="btn feed-more" onClick={loadMore} disabled={loadingMore}>
             {loadingMore ? "Loading…" : "Load more"}
           </button>
         )}
-        {!limit && nextOffset == null && cards.length > 0 && (
+        {nextOffset == null && cards.length > 0 && (
           <div className="feed-end">That's everything from the last {days} days.</div>
         )}
       </div>

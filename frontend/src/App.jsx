@@ -186,7 +186,7 @@ export default function App() {
           <Route path="/discover/spotlights" element={<SpotlightsPage apiBase={API_BASE} groupId={scopeGroupId} />} />
           <Route path="/discover/doubles" element={<DoublesPage apiBase={API_BASE} groupId={scopeGroupId} />} />
           <Route path="/browse" element={<BrowsePage apiBase={API_BASE} groupId={scopeGroupId} user={user} />} />
-          <Route path="/theatres" element={<TheatresPage apiBase={API_BASE} />} />
+          <Route path="/theatres" element={<TheatresPage key={scopeGroupId} apiBase={API_BASE} groupId={scopeGroupId} />} />
           <Route path="/theatres/:slug" element={<TheatrePage apiBase={API_BASE} groupId={scopeGroupId} />} />
           <Route path="/me" element={<RequireSignIn user={user}><MePage user={user} apiBase={API_BASE} groupId={scopeGroupId} /></RequireSignIn>} />
           <Route path="/groups" element={
@@ -207,7 +207,7 @@ export default function App() {
             <RequireSignIn user={user}><PlayPage user={user} apiBase={API_BASE} groupId={scopeGroupId} /></RequireSignIn>} />
           <Route path="/club" element={
             <RequireSignIn user={user}><ClubPage user={user} apiBase={API_BASE} /></RequireSignIn>} />
-          {/* The Club page has the old Members and Leaderboard pages as tabs (R6b). */}
+          {/* The old Members and Leaderboard pages are on the Club page (R6b). */}
           <Route path="/members" element={<Navigate to="/club?tab=members" replace />} />
           <Route path="/leaderboard" element={<Navigate to="/club?tab=leaderboard" replace />} />
           {/* Polls live on Play (R15). */}

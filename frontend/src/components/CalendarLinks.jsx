@@ -8,8 +8,8 @@ const google = url => `https://calendar.google.com/calendar/r?cid=${encodeURICom
 
 // Subscribe in a calendar app (R7a): your Going + Maybe plans, and each of your
 // clubs' plans. Calendar apps re-check the link (about hourly), so new plans
-// appear and changed ones update. `clubId` shows just that club's link.
-export default function CalendarLinks({ apiBase, clubId }) {
+// appear and changed ones update.
+export default function CalendarLinks({ apiBase }) {
   const [links, setLinks, lost, reload] = useEditable(`${apiBase}/api/me/calendar`);
   const [copied, setCopied] = useState("");
   const [error, setError] = useState("");
@@ -26,12 +26,9 @@ export default function CalendarLinks({ apiBase, clubId }) {
       .then(setLinks, () => setError("Couldn't make a new link. Try again."));
   }
 
-  const rows = clubId
-    ? links.clubs.filter(c => c.group_id === clubId).map(c => ({ key: `c${c.group_id}`, title: "Club plans", hint:
-        "Every screening members are going to (or maybe going to), with who's going.", url: c.url, groupId: c.group_id }))
-    : [{ key: "me", title: "My plans", hint: "Screenings you're going to, and ones you marked Maybe.", url: links.personal },
-       ...links.clubs.map(c => ({ key: `c${c.group_id}`, title: `${c.name}'s plans`, hint: "What the club is going to, with who's going.",
-                                  url: c.url, groupId: c.group_id }))];
+  const rows = [{ key: "me", title: "My plans", hint: "Screenings you're going to, and ones you marked Maybe.", url: links.personal },
+                ...links.clubs.map(c => ({ key: `c${c.group_id}`, title: `${c.name}'s plans`, hint: "What the club is going to, with who's going.",
+                                           url: c.url, groupId: c.group_id }))];
   return (
     <div className="cal-links">
       {rows.map(row => (

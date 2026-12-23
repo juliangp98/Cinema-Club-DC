@@ -79,8 +79,8 @@ looked after from the home server.
 For a club on this site (a club admin and a server admin — often the same person):
 
 1. **Club → Settings → Discord → Add to Discord.** Discord asks which server; you need Manage Server there.
-   The invite asks for what the bot needs: View Channel, Send Messages, Embed Links, Add Reactions, Read
-   Message History, Manage Webhooks, Create Public Threads and Send Messages in Threads.
+   The invite asks for what the bot needs: View Channel, Send Messages, Embed Links, Attach Files, Add
+   Reactions, Read Message History, Manage Webhooks, Create Public Threads and Send Messages in Threads.
 2. **Make a code** in the same place (it works once, for 30 minutes), and in the channel the bot should post
    in, run `/setup code:…`. The page updates when it's connected.
 3. **Choose what it posts** in Club settings: the Monday digest and which theatres' new showtimes
@@ -152,7 +152,7 @@ when it starts; other clubs on your site then add the bot to their servers as ab
    both intents.
 3. **Make it public** (Bot → Public Bot), so your clubs' admins can add it to their servers, and **invite
    it to your home server** (OAuth2 → URL Generator): scopes `bot` and `applications.commands`; permissions
-   — at least in its channel — View Channel, Send Messages, Embed Links, Add Reactions, Read Message History, **Manage
+   — at least in its channel — View Channel, Send Messages, Embed Links, Attach Files, Add Reactions, Read Message History, **Manage
    Webhooks**, **Create Public Threads** and **Send Messages in Threads** (those three are for screening
    threads; without them the bot DMs its owner once to say what's missing). Once the bot has started, Club settings → Discord
    shows the same invite for everyone else.

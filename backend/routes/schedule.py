@@ -87,6 +87,14 @@ def theatres_overview():
     return jsonify(public_cached(('theatres-overview',), build))
 
 
+@app.route('/api/theatres-map')
+def theatres_map():
+    """The map of a city's theatres (?city=): what plays at each, and what's still on tonight. Who goes
+    is the club's own (/api/groups/<id>/map)."""
+    import theatre_map
+    return jsonify(theatre_map.of_city(places.viewer_city(current_user())))
+
+
 @app.route('/api/sitemap.xml')
 def sitemap():
     """The public pages, for search engines (served at /sitemap.xml): home,
@@ -270,8 +278,15 @@ def publicize_cards(payload):
 
 
 def _discover_group():
-    """(viewer, group or None, error): club mode with ?group_id, public otherwise."""
-    return view_scope()
+    """(viewer, group or None, error): club mode with ?group_id, public otherwise. Asked about one
+    theatre the club doesn't follow (its page, or on the club's map), it's as its city has it."""
+    user, group, err = view_scope()
+    only = request.args.get('theatres') or ''
+    if group and only and ',' not in only and only not in places.club_slugs(group):
+        there = Theatre.query.filter_by(slug=only).first()
+        if there:
+            group = places.CityScope(there.city)
+    return user, group, err
 
 
 @app.route('/api/discover')

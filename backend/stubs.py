@@ -61,6 +61,11 @@ OFF = 'A club admin took this one off your stubs. Ask them if that\'s wrong.'
 
 # ─── Reading them ─────────────────────────────────────────────────────────────
 
+def day_of(stub):
+    """The day a film counts from: when they saw it, or (a ticket photographed before the film) when it was posted."""
+    return min(stub.seen_on, places.from_utc(stub.created_at, None).date()) if stub.source == 'photo' else stub.seen_on
+
+
 def seen(user_ids, group_id=None, since=None, until=None, at=(), with_off=False):
     """The films these people watched anywhere but at a screening they're down for, as this
     club counts them (without one: all of theirs), oldest first. `since`, `until`: by the
@@ -74,9 +79,7 @@ def seen(user_ids, group_id=None, since=None, until=None, at=(), with_off=False)
     if rows:
         off, ours = set() if with_off else taken_off(rows, group_id), screenings_of(rows, group_id, at)
         rows = [s for s in rows if s.id not in off and s.id not in ours]
-    # A ticket for a film still to come counts from the day it was posted
-    day = lambda s: min(s.seen_on, places.from_utc(s.created_at, None).date()) if s.source == 'photo' else s.seen_on
-    return [s for s in rows if (not since or day(s) >= since.date()) and (not until or day(s) <= until.date())]
+    return [s for s in rows if (not since or day_of(s) >= since.date()) and (not until or day_of(s) <= until.date())]
 
 
 def screenings_of(stubs, group_id=None, at=()):
@@ -953,6 +956,12 @@ def read_older(group, channel, what, messages=None, upto=None, whose=None):
         back_to(mid)
     back_to(upto)
     return {'before': row.value or None, 'more': row.value != '0', 'looked': looked}
+
+
+def reading_older(group):
+    """Is what people typed before the bot counted it still being read? (Photos take weeks, and are few.)"""
+    from app import BotSetting
+    return any(row.value != '0' for row in BotSetting.query.filter(BotSetting.key.like(f'stubs_older_typed:{group.id}:%')))
 
 
 def _third_day(key, mid):

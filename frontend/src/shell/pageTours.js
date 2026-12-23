@@ -4,7 +4,7 @@
 // its ? button. Steps whose target isn't on screen (no club, a game that's
 // off, phones) are skipped, as in the welcome tour.
 // Which tour the page at `pathname` has (the ? in the top bar), or null.
-const ROUTES = [[/^\/$/, "discover"], [/^\/calendar$/, "calendar"], [/^\/browse$/, "browse"], [/^\/theatres\/[^/]+$/, "theatre"],
+const ROUTES = [[/^\/$/, "discover"], [/^\/calendar$/, "calendar"], [/^\/browse$/, "browse"], [/^\/theatres$/, "theatres"], [/^\/theatres\/[^/]+$/, "theatre"],
                 [/^\/films\/[^/]+$/, "film"], [/^\/feed$/, "feed"], [/^\/play$/, "play"], [/^\/play\/challenges$/, "play-challenges"],
                 [/^\/play\/trivia$/, "play-trivia"], [/^\/play\/bingo$/, "play-bingo"], [/^\/play\/games\/higher-lower$/, "play-higher-lower"], [/^\/club$/, "club"],
                 [/^\/polls\/(?!new$)[^/]+$/, "poll"], [/^\/challenges\/[^/]+$/, "challenge"], [/^\/tournaments\/[^/]+$/, "tournament"],
@@ -40,6 +40,15 @@ export const PAGE_TOURS = {
     { target: "#browse-filters", title: "Filters, sort and alerts",
       body: "Theatre, region, on film, decade, genre, mood and more. 🔔 Alert me saves the search: you'll hear when a theatre books a film that fits." },
     { target: ".browse .poster-grid", title: "The films", body: "Each with its next showing. Every view is a link you can share." },
+  ] },
+  theatres: { title: "the map", help: "theatre-map", steps: [
+    { target: ".theatres .seg", title: "Choose a view",
+      body: "What plays at each theatre, or how many showings are left tonight. In a club, who goes where too." },
+    { target: ".theatres-stage", title: "Tap a theatre",
+      body: "In a club, the bigger the bubble, the more the club has been there this year, and its color is whoever holds the keys." },
+    { target: ".map-holders", title: "The keys",
+      body: "Whoever has been to a theatre the most this year holds its keys, from three visits up. A tie leaves them where they are." },
+    { target: ".theatres-list", title: "Every theatre", body: "What's coming at each, by area. Tap a name for its page." },
   ] },
   theatre: { title: "this theatre's page", help: "film-theatre-pages", steps: [
     { target: ".theatre-where", title: "Getting there", body: "The address, maps and the theatre's own site." },
@@ -93,14 +102,13 @@ export const PAGE_TOURS = {
     { target: "#bingo-club", title: "The club", body: "Who's filled the most cards." },
   ] },
   club: { title: "the Club page", help: "club", steps: [
-    { target: ".club-hero", title: "Your club", body: "Its theatres, how many members, and your role." },
-    { target: ".club-page [role=tablist]", title: "Tabs",
-      body: "The overview, every member, the leaderboard and, for organizers and admins, the club's settings. Admins can edit a member there: role, name, Letterboxd, stubs and kernels." },
-    { target: ".club-panel", title: "The overview", body: "This week's plans, recent activity, the month's numbers and your games." },
-    { target: "#settings-theatres", title: "Theatres and the digest",
-      body: "The Monday digest (the week's picks at 10, in the Feed, the bell and Discord), the theatres the club follows and, once the site covers more than one city, its home city." },
-    { target: "#settings-discord", title: "Discord",
-      body: "The club's Discord server: admins connect it here (Add to Discord, then /setup with a code), and the bot posts what the club chooses: what's on tonight, milestones. Films people type about or photograph there can count too." },
+    { target: ".route-tabs", title: "Your club's pages",
+      body: "The feed, the map of theatres, every member, the leaderboard and, for organizers and admins, the club's settings." },
+    { target: ".club-tonight", title: "The next plan", body: "What people are going to tonight, or next this week. I'm in adds you; tap the title to talk about it." },
+    { target: ".club-month", title: "The month so far", body: "Who's seen how many films, and what stood out. See the card is the same as a picture, for any month or year." },
+    { target: ".club-latest", title: "Latest stubs", body: "The last films anyone saw, at a theatre or at home." },
+    { target: ".club-settings .section-menu", title: "Settings",
+      body: "The theatres you follow and the Monday digest; the Discord server and what the bot posts there; games; and members, where an admin can edit someone's role, name, Letterboxd, stubs and kernels." },
   ] },
   poll: { title: "a poll", help: "polls", steps: [
     { target: ".pv-tabs", title: "Vote or see results", body: "Switch between your ballot, how everyone voted (with the answers once they're in, all at once or live as they come) and the standings." },

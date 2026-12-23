@@ -213,9 +213,10 @@ class Group(db.Model):
     notes_enabled = db.Column(db.Boolean, default=False)
     # Films people type about or post photos of in the club's channel count (stubs.py). Photos go to the AI.
     count_posts = db.Column(db.Boolean, default=False)
-    # What the bot says there on its own: what's on tonight, milestones (club_news.py).
+    # What the bot says there on its own: what's on tonight, milestones, the month's card (club_news.py).
     tonight_post = db.Column(db.Boolean, default=False)
     milestones_post = db.Column(db.Boolean, default=False)
+    recap_post = db.Column(db.Boolean, default=False)
     # The Monday digest: in the Feed and the bell, and in the club's Discord
     # server. Off for new clubs; on for the home club, which always had it.
     digest_enabled = db.Column(db.Boolean, default=False)
@@ -243,7 +244,7 @@ class Group(db.Model):
                       'wins_post': self.bingo_wins_post or 'never', 'home': bool(self.bingo_home)},
             'notes': {'enabled': bool(self.notes_enabled)},
             'count_posts': bool(self.count_posts),
-            'tonight_post': bool(self.tonight_post), 'milestones_post': bool(self.milestones_post),
+            'tonight_post': bool(self.tonight_post), 'milestones_post': bool(self.milestones_post), 'recap_post': bool(self.recap_post),
             'digest': {'enabled': bool(self.digest_enabled)},
             'quizzes': __import__('quizzes').switches(self),
             'challenges': {'enabled': bool(self.challenges_enabled), 'max_stake': self.challenge_max_stake or 10,

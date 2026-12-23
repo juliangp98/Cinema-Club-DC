@@ -89,7 +89,7 @@ amc-empire: area 'brooklyn' isn't one of nyc's (manhattan, new-jersey)".
   `name`, `short_name` (unique site-wide; the calendar's chips), `area` (one of its city's), `address`,
   `lat`/`lon` (the map pin: right-click the place in Google Maps → the numbers), `website`, `color`
   (unique within its city), `scraper`.
-- **Optional:** `args`; `"arthouse": true` or `"big_screen": true` (Discover's shelves); `"enabled":
+- **Optional:** `args`; `"map_name"` (on the map and in the bot's posts: "AFI Silver"; without it, its name); `"arthouse": true` or `"big_screen": true` (Discover's shelves); `"enabled":
   false` (kept, not shown or scraped — try it with `--only` first); `"announce_mode"` (`drop_only`,
   `all` or `none`), `"drop_min_count"` and `"drop_horizon_days"` (what counts as a schedule drop);
   `"announced": true` (Suns only: films announced before their showtimes).

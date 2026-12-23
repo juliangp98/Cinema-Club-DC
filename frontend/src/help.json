@@ -372,7 +372,7 @@
     {
      "id": "film-theatre-pages",
      "q": "What's on a film or theatre page?",
-     "a": "A film page has every showing, ratings, cast and the trailer. A [theatre](theatres) page has what's on, a map and, if your club uses screening notes, what members say about the screenings there. With more than one city, [the Theatres page](theatres) puts yours first, by area, then each other city."
+     "a": "A film page has every showing, ratings, cast and the trailer. A [theatre](theatres) page has what's on, a map and, if your club uses screening notes, what members say about the screenings there. [The Theatres page](theatres) has them all on [one map](help:theatre-map), then by area; with more than one city, yours comes first."
     }
    ]
   },
@@ -486,7 +486,17 @@
     {
      "id": "club-page",
      "q": "What's on the Club page?",
-     "a": "[An overview](club) (this week, recent activity, the members, the month's numbers and your games), [every member as a tile](club-members) (tap one for their page), [the leaderboard](club-leaderboard), and, for organizers and admins, [the club's settings](club-settings) (admins also find the style guide there: every button, chip and panel the site uses)."
+     "a": "[Its front](club) has what people are going to next (I'm in adds you), [the map of theatres](help:theatre-map), [the month so far](help:month-card) and the latest films anyone's seen. Along the top are [the feed](feed), [the theatres](theatres), [every member as a tile](club-members) (tap one for their page), [the leaderboard](club-leaderboard) and, for organizers and admins, [the club's settings](club-settings) (admins also find the style guide there: every button, chip and panel the site uses)."
+    },
+    {
+     "id": "theatre-map",
+     "q": "What does the map of theatres show, and what are the keys?",
+     "a": "[The map](theatres) has three views. Who goes: a bubble for each theatre, as big as the club's visits there this year, in the color of whoever holds its keys. What plays: the kinds of film each one has had lately and has coming (repertory means five years old or more; a big release is a new film at three or more theatres). Tonight: how many showings are left. Tap a theatre for its card. The keys go to whoever has been there the most this year, from 3 visits up; a tie leaves them where they are, and everyone starts over in January (pick an earlier year above the list). Outside a club, the map has what plays and tonight."
+    },
+    {
+     "id": "month-card",
+     "q": "What's the month's card?",
+     "a": "The club's month in one picture: how many films, how many of them together, who saw the most, whose keys are new, the oldest and the longest, over the map of where everyone went. On [the Club page](club), See the card has this month so far, any of the last 12, or a whole year, to save or send on. On the 1st the bot posts the last one in Discord if the club has that on, and in January the year's with it ([Club settings → Discord](club-settings-server))."
     },
     {
      "id": "leaderboard",
@@ -659,12 +669,12 @@
     {
      "id": "channel-posts",
      "q": "What does the bot post by itself?",
-     "a": "Only what your club has on. In [Club settings → Discord](club-settings-server): what's on tonight, once a day, when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them); and [milestones](help:milestones). Both go out between 9 AM and 2 AM, and neither pings anyone. The rest is set elsewhere: new showtimes and the Monday digest in [Theatres](club-settings-digest), each game's posts in [Games](club-settings-discord)."
+     "a": "Only what your club has on. In [Club settings → Discord](club-settings-server): what's on tonight, once a day, when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them); [milestones](help:milestones); and [the month's card](help:month-card), on the 1st. They all go out between 9 AM and 2 AM, and none of them pings anyone. The rest is set elsewhere: new showtimes and the Monday digest in [Theatres](club-settings-digest), each game's posts in [Games](club-settings-discord)."
     },
     {
      "id": "milestones",
      "q": "What are milestones, and the 🔑?",
-     "a": "Someone's 10th, 25th, 50th or 100th film of the year, posted in the club's Discord if the club has milestones on. The 🔑 is for whoever has been to a theatre the most this year: it takes 3 visits, and a tie changes nothing. Only a film seen in the last couple of days sets one off. Older ones still count, but adding or reading them in is never announced. To keep your name out, choose Never for My milestones in [Privacy and sharing](profile-sharing), or use /notifications in Discord."
+     "a": "Someone's 10th, 25th, 50th or 100th film of the year, posted in the club's Discord if the club has milestones on. The 🔑 is for whoever has just taken [a theatre's keys](help:theatre-map), by having been there the most this year. Only a film seen in the last couple of days sets one off. Older ones still count, but adding or reading them in is never announced. To keep your name out, choose Never for My milestones in [Privacy and sharing](profile-sharing), or use /notifications in Discord."
     },
     {
      "id": "bot",

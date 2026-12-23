@@ -68,6 +68,19 @@ describe("the spotlight", () => {
     await waitFor(() => expect(page()).toBe("/help"));
   });
 
+  test("members: a page that's a tab on another's shows once the step before has opened it", async () => {
+    document.body.insertAdjacentHTML("beforeend", `<nav class="topbar-nav"><a href="/">Discover</a><a href="/club">Club</a></nav>`);
+    const Row = () => <nav className="route-tabs">{["/", "/calendar", "/club", "/theatres"].map(to => <a key={to} href={to}>{to}</a>)}</nav>;
+    renderPage(<><Tour inClub onFinish={() => {}} /><Where /><Row /></>, { route: "/help" });
+    for (let i = 0; i < 3; i += 1) await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show me around" }));
+    for (const [title, at] of [["Discover", "/"], ["Calendar", "/calendar"], ["Club", "/club"], ["Theatres", "/theatres"]]) {
+      expect(await screen.findByRole("dialog", { name: title })).toBeInTheDocument();
+      await waitFor(() => expect(page()).toBe(at));
+      await userEvent.click(screen.getByRole("button", { name: /^(Next|Done)$/ }));
+    }
+  });
+
   test("then an invitation to set up Your taste — now, or later", async () => {
     document.body.insertAdjacentHTML("beforeend", `<nav class="topbar-nav"><a href="/">Discover</a></nav>`);   // and nothing else
     const onFinish = vi.fn(), onTaste = vi.fn();
@@ -130,7 +143,7 @@ describe("a page's tour", () => {
       expect(t.steps.length + 1).toBeGreaterThanOrEqual(3);
       expect(t.steps.length + 1).toBeLessThanOrEqual(6);
     }
-    expect(Object.keys(PAGE_TOURS).sort()).toEqual(["browse", "calendar", "challenge", "club", "discover", "feed", "film", "me", "play", "play-bingo", "play-challenges", "play-higher-lower", "play-trivia", "poll", "theatre", "tournament"]);
+    expect(Object.keys(PAGE_TOURS).sort()).toEqual(["browse", "calendar", "challenge", "club", "discover", "feed", "film", "me", "play", "play-bingo", "play-challenges", "play-higher-lower", "play-trivia", "poll", "theatre", "theatres", "tournament"]);
   });
 });
 

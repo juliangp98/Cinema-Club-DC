@@ -1,7 +1,7 @@
 """What there is to play in a club today (R10 Play): one summary for the
-feed's rail (desktop) and chip strip (phones), the Club page's games row,
-the Play page's header and Discord's /play — today's trivia, this month's
-bingo, polls waiting for your vote, and your kernels."""
+feed's rail (desktop) and chip strip (phones), the Play page's header and
+Discord's /play — today's trivia, this month's bingo, polls waiting for your
+vote, and your kernels."""
 
 
 def summary(group, user):

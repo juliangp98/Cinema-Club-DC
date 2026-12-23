@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PageHeader, { PageMeta, SectionTitle } from "../ui/PageHeader";
+import { DiscoverTabs } from "../components/SectionTabs";
 import PosterCard from "../ui/PosterCard";
 import SearchBox from "../ui/SearchBox";
 import Poster from "../ui/Poster";
@@ -404,6 +405,7 @@ export default function DiscoverPage({ user, apiBase, groupId }) {
 
   return (
     <div className="page discover">
+      <DiscoverTabs />
       <PageHeader title="Discover" tour="discover" />
       <div id="site-search"><SearchBox apiBase={apiBase} groupId={groupId} onSearch={q => q && navigate(`/browse?q=${encodeURIComponent(q)}&when=month`)} /></div>
       <Coverage apiBase={apiBase} group={groupId ? shell.group : null} />

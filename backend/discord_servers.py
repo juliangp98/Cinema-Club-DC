@@ -15,9 +15,9 @@ CODE_TTL = timedelta(minutes=30)
 CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'      # no 0/O or 1/I
 # What the bot needs in its channel (Discord's permission names, as shown in
 # Server Settings); the invite asks for exactly these.
-BOT_PERMISSIONS = 0x40 | 0x400 | 0x800 | 0x4000 | 0x10000 | 0x20000000 | 0x800000000 | 0x4000000000
-# Add Reactions, View Channel, Send Messages, Embed Links, Read Message History, Manage
-# Webhooks, Create Public Threads, Send Messages in Threads
+BOT_PERMISSIONS = 0x40 | 0x400 | 0x800 | 0x4000 | 0x8000 | 0x10000 | 0x20000000 | 0x800000000 | 0x4000000000
+# Add Reactions, View Channel, Send Messages, Embed Links, Attach Files, Read Message History,
+# Manage Webhooks, Create Public Threads, Send Messages in Threads
 
 
 def _now():

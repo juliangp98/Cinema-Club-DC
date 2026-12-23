@@ -2,11 +2,10 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ClubSettings from "../src/components/ClubSettings";
 import ClubBoard from "../src/components/ClubBoard";
-import { ClubStats, MembersStrip } from "../src/components/ClubOverview";
 import { mockApi, renderPage } from "./support";
 
-// The Club page (R15): settings by role, the leaderboard by period, and the
-// overview's people and numbers.
+// The Club page (R15): settings by role, and the leaderboard by period. Its
+// front is in clubHome.test.jsx.
 
 const group = { id: 1, slug: "club", name: "Club", discord: true, theatres: ["afi"],
   trivia: { enabled: true, anytime: false, post: "never" }, bingo: { enabled: false }, notes: { enabled: false } };
@@ -73,25 +72,6 @@ test("the leaderboard: ties share a place, and nobody medals at 0", async () => 
   await screen.findByText("Cy", { selector: "a.person-link" });
   const ranks = [...document.querySelectorAll(".club-board-row .club-rank")].map(e => e.textContent);
   expect(ranks).toEqual(["🥇", "🥇", "🥉", "4"]);
-});
-
-test("the overview's side: members (to their pages) and the month's numbers", async () => {
-  const onAll = vi.fn();
-  const members = Array.from({ length: 14 }, (_, i) => person(i + 1, `M${i + 1}`));
-  renderPage(<>
-    <MembersStrip members={members} onAll={onAll} />
-    <ClubStats onBoard={() => {}} stats={{ month_label: "October", member_screenings: 7, screenings_together: 2,
-      most_wanted: { movie: { id: 5, title: "VERTIGO" }, wanters: 3 },
-      busiest_theatre: { theatre: { slug: "afi", name: "AFI Silver", short_name: "AFI" }, screenings: 4 },
-      top: [{ user: { id: 1, name: "M1" }, kernels: 12 }] }} />
-  </>);
-  expect(screen.getByText("Members · 14")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "M1's profile" })).toHaveAttribute("href", "/people/1");
-  await userEvent.click(screen.getByRole("button", { name: "+2" }));
-  expect(onAll).toHaveBeenCalled();
-  expect(screen.getByText("October in the club")).toBeInTheDocument();
-  expect(screen.getByText(/7 screenings · 2 together/)).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "VERTIGO" })).toHaveAttribute("href", "/films/5");
 });
 
 test("where trivia's films come from: ours, well-known ones, or both", async () => {

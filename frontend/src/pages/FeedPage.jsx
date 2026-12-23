@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom";
 import PageHeader from "../ui/PageHeader";
 import Feed from "./Feed";
+import ClubTabs from "../components/SectionTabs";
 import { useJson } from "../api";
 import ToggleChip from "../ui/ToggleChip";
 import { GamesRail, GamesStrip } from "../ui/GamesSummary";
@@ -29,6 +30,7 @@ export default function FeedPage({ user, apiBase, groupId }) {
   }
   return (
     <div className="page feed-full">
+      <ClubTabs />
       <PageHeader title="Club feed" tour="feed" />
       <GamesStrip summary={summary} className="feed-strip" />
       <div className="feed-layout">

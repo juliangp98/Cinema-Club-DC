@@ -2,11 +2,13 @@
 poll drafts, quotes.
 """
 import json as _json
+from flask import send_file
 from app import (Group, HOME_GROUP_ID, Poll, PollCategory, PollDraft, PollVote, Quote, RANKED_PICKS, GamePost, discord_group,
     LIVE_DISCORD, REVEALS, SCORING_MODES, can_share, finalize_poll, runs_poll, set_poll_answer, set_poll_status,
     role_at_least, _active_membership, _as_int, _draft_poll, _utcnow_naive, announce_new_poll, app, apply_votes,
     _live_post, build_poll, close_due_polls, db, jsonify, poll_open, poll_your_score, request, require_role, share_prefs, timedelta,
-    TooManyLocks, locks_used, utc_iso)
+    TooManyLocks, User, locks_used, member_ids, utc_iso)
+import places
 import poll_rules
 import poll_sheets
 from routes.internal.common import require_internal, resolve_discord_user
@@ -352,6 +354,56 @@ def internal_game_posts():
     if not group or not discord_group(group.id):
         return jsonify({'posts': []})
     return jsonify({'posts': game_posts.ready_to_post(group, own=request.args.get('own') == '1')})
+
+
+def _nameable(group):
+    """The members the bot may say who's been where about, by name."""
+    import club_news
+    return [u.id for u in User.query.filter(User.id.in_(member_ids(group.id))) if club_news.may_name(u, group)]
+
+
+def _map_now(group):
+    """The club's map for its channel: this year's, however new the year is (nothing there says which year it is)."""
+    import club_news
+    import theatre_map
+    return theatre_map.of_club(group, year=(places.club_now(group) - club_news.IT_IS_OVER).year, people=_nameable(group))
+
+
+@app.route('/api/internal/keys')
+@require_internal
+def internal_keys():
+    """Who holds which theatres' keys, for "Our theatres" on /cinemabot: {held: [{name, theatres}] (most first), takes}."""
+    import club_stats
+    group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
+    if not group:
+        return jsonify({'error': 'Not found'}), 404
+    m, held = _map_now(group), {}
+    for t in sorted(m['theatres'], key=lambda t: -t['visits']):
+        if t['key']:
+            held.setdefault(t['key'], []).append(t['label'])
+    return jsonify({'held': [{'name': m['people'][uid]['name'], 'theatres': labels} for uid, labels in sorted(held.items(), key=lambda h: (-len(h[1]), h[0]))],
+                    'takes': club_stats.KEY_MIN})
+
+
+@app.route('/api/internal/pictures/<what>')
+@require_internal
+def internal_picture(what):
+    """A picture for the club's channel (map_pictures.py): map (with ?key=<theatre>, around it: its key has
+    just changed hands) or card (?period=). Names only people the bot may name."""
+    import map_pictures
+    import recaps
+    group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
+    if not group or what not in ('map', 'card'):
+        return jsonify({'error': 'Not found'}), 404
+    if what == 'card':
+        try:
+            path = map_pictures.kept(map_pictures.card, recaps.of(group, request.args.get('period') or '', _nameable(group)))
+        except ValueError:
+            path = None
+    else:
+        m, key = _map_now(group), request.args.get('key')
+        path = m['size'] and map_pictures.kept(*((map_pictures.key, map_pictures.only(m), key) if key else (map_pictures.whole, map_pictures.only(m))))
+    return send_file(path, mimetype='image/png') if path else (jsonify({'error': 'Not found'}), 404)
 
 
 @app.route('/api/internal/games/posted', methods=['POST'])

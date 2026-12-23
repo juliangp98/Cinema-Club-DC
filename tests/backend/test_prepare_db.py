@@ -29,19 +29,19 @@ def test_a_start_that_was_cut_short_is_finished_the_next_time():
     from app import app, db, BotSetting, Group, HOME_GROUP_ID, migrate
     from helpers import setup_db
     setup_db()
-    mine = ('tonight_post', 'milestones_post')
+    mine = ('tonight_post', 'milestones_post', 'recap_post')
     on = lambda: [getattr(db.session.get(Group, HOME_GROUP_ID), k) for k in mine]
     with app.app_context():
         db.session.execute(db.text("ALTER TABLE 'group' DROP COLUMN milestones_post"))
         db.session.execute(db.text("UPDATE 'group' SET tonight_post = 0"))
-        BotSetting.query.filter_by(key='club_news_home_done').delete()
+        BotSetting.query.filter(BotSetting.key.in_(('club_news_home_done', 'recap_home_done'))).delete()
         db.session.commit()
         migrate()
-        assert on() == [True] * 2
+        assert on() == [True] * 3
         db.session.get(Group, HOME_GROUP_ID).tonight_post = False
         db.session.commit()
         migrate()
-        assert on() == [False, True]
+        assert on() == [False, True, True]
 
 
 def test_the_scripts_prepare_the_database_first(monkeypatch):

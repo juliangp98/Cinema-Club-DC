@@ -1,0 +1,275 @@
+"""The theatre map as pictures, for where the site's own can't go: in Discord (a key changing hands, the
+whole map, the month's card), and the card on the site, to save or send on. Everything on them comes from
+theatre_map.py and recaps.py; this only draws, at twice the size and scaled down, so edges are smooth.
+
+A picture is made the first time it's asked for and kept with the uploaded ones, under what's on
+it: when that changes, it's a new picture. Lettering is the site's (backend/fonts); without those
+files it's Pillow's own plain one.
+"""
+import hashlib
+import json
+import math
+import os
+import re
+from functools import lru_cache
+from pathlib import Path
+
+import map_shapes
+import theatre_map
+
+VERSION = 1                      # what a picture looks like: a change here makes them all again
+TWICE = 2
+# The site's colors (index.css)
+BG, RAY, HOME, WATER, PANEL = '#270910', '#2f0e17', '#4a1723', '#28535c', '#1f070c'
+GOLD, LINE, CREAM, PARCHMENT, MUTED, INK = '#dcb15c', '#8f6a36', '#f5ecd7', '#ead6b0', '#d3b8ad', '#22090f'
+NOBODY = '#8d6a60'               # a theatre whose key nobody has
+FONTS = {'deco': ('Limelight-Regular.ttf', None), 'body': ('DMSans.ttf', 500), 'bold': ('DMSans.ttf', 700)}
+
+
+@lru_cache(maxsize=64)
+def _font(kind, size):
+    from PIL import ImageFont
+    name, weight = FONTS[kind]
+    path = Path(__file__).resolve().parent / 'fonts' / name
+    if not path.exists():
+        return ImageFont.load_default(size=size)
+    font = ImageFont.truetype(str(path), size)
+    if weight:
+        font.set_variation_by_axes([min(max(size / TWICE, 9), 40), weight])       # (optical size, weight)
+    return font
+
+
+def _plain(text):
+    """Without what the lettering hasn't got: emojis would be empty boxes."""
+    return re.sub(r'\s+', ' ', re.sub('[\u2190-\u2bff\ufe00-\ufe0f\u200d\U0001f000-\U0010ffff]', '', text or '')).strip()
+
+
+# ─── Colors for initials, as ui/Avatar.jsx picks them ─────────────────────────
+
+def _light(rgb):
+    lin = [v / 12.92 if v <= .03928 else ((v + .055) / 1.055) ** 2.4 for v in (c / 255 for c in rgb)]
+    return .2126 * lin[0] + .7152 * lin[1] + .0722 * lin[2]
+
+
+def face(user):
+    """(a person's color, the color their initials read on it, their initials)."""
+    found = re.fullmatch(r'#?([0-9a-fA-F]{6})', user.get('avatar_color') or GOLD)
+    rgb = tuple(int((found[1] if found else GOLD[1:])[i:i + 2], 16) for i in (0, 2, 4))
+    ink = INK
+    if (_light(rgb) + .05) / .0549 < 4.5:
+        ink = CREAM
+        while .885 / (_light(rgb) + .05) < 4.5:
+            rgb = tuple(round(c * .9) for c in rgb)
+    return '#%02x%02x%02x' % rgb, ink, (_plain(user['name']) or '?')[:2].upper()
+
+
+# ─── The map ──────────────────────────────────────────────────────────────────
+
+class _Sheet:
+    """A picture being drawn: everything is given at its final size."""
+    def __init__(self, w, h, color=BG):
+        from PIL import Image, ImageDraw
+        self.w, self.h = w, h
+        self.im = Image.new('RGB', (w * TWICE, h * TWICE), color)
+        self.pen = ImageDraw.Draw(self.im)
+
+    def text(self, x, y, text, size, color=CREAM, kind='body', anchor='la', halo=0):
+        self.pen.text((x * TWICE, y * TWICE), text, fill=color, font=_font(kind, round(size * TWICE)), anchor=anchor,
+                      stroke_width=round(halo * TWICE), stroke_fill=BG if halo else None)
+
+    def wide(self, text, size, kind='body'):
+        return _font(kind, round(size * TWICE)).getlength(text) / TWICE
+
+    def dot(self, x, y, r, color, edge=BG, edge_wide=2.5):
+        for radius, c in ((r + edge_wide, edge), (r, color)):
+            self.pen.ellipse([(v + d * radius) * TWICE for d in (-1, 1) for v in (x, y)], fill=c)
+
+    def done(self):
+        from PIL import Image
+        return self.im.resize((self.w, self.h), Image.LANCZOS)
+
+
+def _outlines(sheet, city, view, top=0):
+    """The city's outlines on a sheet: `view` is (x, y, width) in the map's units, filling the sheet's
+    width. Returns what turns a place on the map into one on the sheet."""
+    k = sheet.w / view[2]
+    at = lambda x, y: ((x - view[0]) * k, top + (y - view[1]) * k)
+    big = lambda flat: [tuple(v * TWICE for v in at(*p)) for p in zip(flat[::2], flat[1::2])]
+    shape = map_shapes.of(city) or {}
+    cx, cy, far = sheet.w / 2, sheet.h * .56, sheet.w + sheet.h
+    for i in range(0, 72, 2):                              # the site's sunburst
+        a, b = (math.radians(5 * j) for j in (i, i + 1))
+        sheet.pen.polygon([(cx * TWICE, cy * TWICE), *((TWICE * (cx + far * math.cos(t)), TWICE * (cy + far * math.sin(t))) for t in (a, b))], fill=RAY)
+    for flat in shape.get('home', ()):
+        points = big(flat)
+        sheet.pen.polygon(points, fill=HOME)
+        sheet.pen.line(points + points[:1], fill=LINE, width=TWICE * 2)
+    for flat in shape.get('water', ()):
+        sheet.pen.polygon(big(flat), fill=WATER)
+    for flat in shape.get('ring', ()):
+        _dotted(sheet, [at(*p) for p in zip(flat[::2], flat[1::2])])
+    return at, k
+
+
+def _dotted(sheet, points, gap=9, r=1.1):
+    left = 0
+    for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):
+        long = math.hypot(bx - ax, by - ay)
+        while left < long:
+            x, y = ax + (bx - ax) * left / long, ay + (by - ay) * left / long
+            sheet.pen.ellipse([v * TWICE for v in (x - r, y - r, x + r, y + r)], fill=LINE)
+            left += gap
+        left -= long
+
+
+def _bubbles(sheet, m, view, at, k, people, size, chosen=None):
+    """Each theatre, in the color of whoever holds its key (or how many visits it's had). The ones somebody's
+    been to have their names, big enough to read in a chat, on whichever side of them is free."""
+    on = [{**t, 'r': {'who': t['r']['who']}, 'x': t['x'] - view[0], 'y': t['y'] - view[1]} for t in m['theatres'] if not t['off']]
+    theatre_map.name_sides(on, sheet.w / k, (sheet.h - at(0, view[1])[1]) / k, size * .56 / k, size * 1.25 / k, [t for t in on if t.get('visits')])
+    for t in sorted(on, key=lambda t: -t['r']['who']):
+        x, y = at(t['x'] + view[0], t['y'] + view[1])
+        r, picked = t['r']['who'] * k, t['slug'] == chosen
+        color, ink, letters = face(people[t['key']]) if t['key'] in people else (NOBODY, INK, str(t['visits']) if t.get('visits') else '')
+        if picked:
+            sheet.dot(x, y, r + 11, '#6b4148', edge_wide=0)
+        sheet.dot(x, y, r, color, *((CREAM, 4) if picked else ()))
+        if letters:
+            sheet.text(x, y, letters, r * .8, ink, 'bold', 'mm')
+        if t.get('visits'):
+            gap = r + 9 + (9 if picked else 0)
+            dx, dy, anchor = {'right': (gap, 0, 'lm'), 'left': (-gap, 0, 'rm'), 'under': (0, gap, 'ma'), 'over': (0, -gap, 'md')}[t['side']]
+            sheet.text(x + dx, y + dy, _plain(t['label']), size, CREAM, 'bold' if picked else 'body', anchor, 4)
+
+
+def only(m):
+    """Just what's drawn of theatre_map.of_club, so the picture is a new one only when that changes."""
+    return {'city': m['city'], 'size': m['size'], 'people': m['people'],
+            'theatres': [{**{k: t[k] for k in ('slug', 'label', 'x', 'y', 'off', 'visits', 'key')}, 'r': {'who': t['r']['who']}} for t in m['theatres']]}
+
+
+def whole(m):
+    """The club's map, theatre by theatre (theatre_map.of_club)."""
+    w, h = m['size']
+    sheet = _Sheet(1100, round(1100 * h / w))
+    view = (0, 0, w)
+    at, k = _outlines(sheet, m['city'], view)
+    _bubbles(sheet, m, view, at, k, m['people'], 27)
+    _off_the_map(sheet, m)
+    return sheet.done()
+
+
+def _off_the_map(sheet, m, size=24):
+    """Theatres it doesn't reach, at its edge: "← Udvar-Hazy, 2 visits"."""
+    y = {}
+    for t in m['theatres']:
+        if t['off'] and t.get('visits'):
+            text = f"{_plain(t['label'])}, {t['visits']} visit{'' if t['visits'] == 1 else 's'}"
+            long, right = sheet.wide(text, size) + 58, t['off'] == 'right'
+            top = min(max(t['y'] / m['size'][1] * sheet.h - 23, y.get(right, 14)), sheet.h - 60)
+            y[right] = top + 56
+            x = sheet.w - 14 - long if right else 14
+            sheet.pen.rounded_rectangle([v * TWICE for v in (x, top, x + long, top + 46)], 23 * TWICE, fill=PANEL, outline=LINE, width=TWICE)
+            tip, mid = (x + long - 16, top + 23) if right else (x + 16, top + 23), -1 if right else 1
+            sheet.pen.polygon([(tip[0] * TWICE, tip[1] * TWICE), ((tip[0] + 10 * mid) * TWICE, (tip[1] - 8) * TWICE), ((tip[0] + 10 * mid) * TWICE, (tip[1] + 8) * TWICE)], fill=GOLD)
+            sheet.text(x + (20 if right else 36), top + 23, text, size, CREAM, 'body', 'lm')
+
+
+def _around(m, theatres, wide, shape, least=900, pad=170):
+    """The part of the map with these theatres in it: (x, y, width), `shape` its width to its height."""
+    w, h = m['size']
+    xs, ys = [t['x'] for t in theatres] or [w / 2], [t['y'] for t in theatres] or [h / 2]
+    across = min(max(max(xs) - min(xs) + 2 * pad, (max(ys) - min(ys) + 2 * pad) * shape, least), w * 1.05, wide or w * 1.05)
+    x, y = (max(xs) + min(xs)) / 2 - across / 2, (max(ys) + min(ys)) / 2 - across / shape / 2
+    return min(max(x, 0), max(w - across, 0)), min(max(y, 0), max(h - across / shape, 0)), across
+
+
+def key(m, slug):
+    """One theatre on the club's map: its key has just changed hands (None: nobody we can show has it)."""
+    t = next((t for t in m['theatres'] if t['slug'] == slug), None)
+    if not t or t['off'] or not t['key']:
+        return None
+    sheet = _Sheet(1000, 520)
+    view = _around(m, [t], 1100, 1000 / 520, 1100)
+    at, k = _outlines(sheet, m['city'], view)
+    _bubbles(sheet, m, view, at, k, m['people'], 30, chosen=slug)
+    return sheet.done()
+
+
+# ─── The month's card, and the year's ─────────────────────────────────────────
+
+def card(c):
+    """recaps.of, as a picture."""
+    from PIL import Image
+    edge, col, labels = 64, 300, 190
+    sheet = _Sheet(1080, 1350, PANEL)
+    lines = [(what, _wrap(sheet, _plain(who), 1080 - 2 * edge - col - labels, 33)) for what, who in c['lines']]
+    tall = max(sum(24 + 40 * len(who) for _, who in lines), 260) + 100
+    seen = [t for t in c['map']['theatres'] if not t['off']]
+    m = c['map']
+    if m['size']:
+        room = 1350 - tall
+        view = _around(m, seen, None, 1080 / (room - 230))
+        at, k = _outlines(sheet, m['city'], view, top=230)
+        shade = Image.linear_gradient('L').resize((1080 * TWICE, 150 * TWICE)).point(lambda v: 255 - v)      # the map fades in under the title
+        sheet.im.paste(PANEL, (0, 0, 1080 * TWICE, 230 * TWICE))
+        sheet.im.paste(PANEL, (0, 230 * TWICE), shade)
+        _bubbles(sheet, m, view, at, k, m['people'], 28)
+        sheet.im.paste(PANEL, (0, room * TWICE, 1080 * TWICE, 1350 * TWICE))
+        for y in (room, room + 6):
+            sheet.pen.line([v * TWICE for v in (0, y, 1080, y)], fill=LINE, width=TWICE)
+    club = _wrap(sheet, _plain(c['club']), 1080 - 2 * edge, 34)[0]
+    sheet.text(edge, 56, club, 34, PARCHMENT)
+    sheet.text(edge, 104, c['title'], 140, GOLD, 'deco')
+    top = 1350 - tall + 50
+    number, middle = str(c['films']), top + (tall - 100) / 2
+    size = 180 if len(number) < 3 else 130
+    sheet.text(edge, middle - 26, number, size, CREAM, 'deco', 'lm')
+    sheet.text(edge, middle + size * .42, f"film{'' if c['films'] == 1 else 's'}" + (f", {c['together']} together" if c['together'] else ''), 33, PARCHMENT)
+    y = top + max(0, (tall - 100 - sum(24 + 40 * len(who) for _, who in lines)) / 2) + 6
+    for what, who in lines:
+        sheet.text(edge + col, y, what, 30, MUTED)
+        for i, line in enumerate(who):
+            sheet.text(edge + col + labels, y + 40 * i - 2, line, 33, CREAM, 'bold')
+        y += 24 + 40 * len(who)
+    return sheet.done()
+
+
+def _wrap(sheet, text, wide, size):
+    """In two lines at most."""
+    lines = ['']
+    for word in text.split(' '):
+        longer = f'{lines[-1]} {word}'.strip()
+        if sheet.wide(longer, size, 'bold') <= wide or not lines[-1]:
+            lines[-1] = longer
+        elif len(lines) < 2:
+            lines.append(word)
+        else:
+            lines[-1] += '…'
+            break
+    while sheet.wide(lines[-1], size, 'bold') > wide and len(lines[-1]) > 2:
+        lines[-1] = lines[-1].rstrip('…')[:-1] + '…'
+    return lines
+
+
+# ─── Kept ─────────────────────────────────────────────────────────────────────
+
+def kept(draw, *what):
+    """The path of a picture's file, drawn if need be (None: there's nothing to draw)."""
+    import media
+    from app import app
+    import poll_sheets
+    lettering = sorted(name for name, _ in FONTS.values() if (Path(__file__).resolve().parent / 'fonts' / name).exists())
+    name = hashlib.sha256(json.dumps([VERSION, lettering, draw.__name__, what], sort_keys=True, default=str).encode()).hexdigest()[:24]
+    folder = os.path.join(media.media_dir(app.instance_path), 'pictures')
+    path = os.path.join(folder, f'{name}.png')
+    if not os.path.exists(path):
+        picture = draw(*what)
+        if picture is None:
+            return None
+        os.makedirs(folder, exist_ok=True)
+        poll_sheets._tidy(folder)
+        tmp = f'{path}.{os.getpid()}.tmp'
+        picture.save(tmp, 'PNG', optimize=True)
+        os.replace(tmp, path)
+    return path

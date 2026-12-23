@@ -772,10 +772,15 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 .ticket-list.scrolls { max-height: 480px; overflow-y: auto; }
 .paper-with { font-size: var(--fs-sm); line-height: 1.35; }
 
+/* Who's going, as overlapping faces (Avatar inside). */
+.faces { display: inline-flex; }
+.faces > * { border: 2px solid var(--card-bg); }
+.faces > * + * { margin-left: -9px; }
+
 /* Your stubs (components/Stubs.jsx): the year's number, then every ticket. */
 .big-count { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1.25rem; margin-bottom: 1.25rem; }
 .big-count-main { display: flex; align-items: flex-end; gap: 0.6rem; margin: 0; color: var(--cream); }
-.big-count-main strong { font-family: var(--font-deco); font-weight: 400; font-size: 3.6rem; line-height: 0.85; color: var(--gold); }
+.big-count-main strong { font-family: var(--font-deco); font-weight: 400; font-size: 3.6rem; line-height: 0.85; color: var(--amber); }
 .big-count-side { list-style: none; margin: 0 0 0 auto; padding: 0; color: var(--muted); font-size: var(--fs-sm); text-align: right; }
 .big-count > .btn { flex: 1 0 100%; }
 .stubs-list, .stubs-where .ticket-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); }
@@ -885,7 +890,7 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
    .side-first). --split-side sets the side's width; .sticky keeps the side in
    view while the main column scrolls, and a side taller than the screen
    scrolls on its own (or its bottom stayed out of reach until the page's
-   end). Play, the Club overview, Me, a member's page, Help and Club settings
+   end). Play, Me, a member's page, Help and Club settings
    all use it. */
 .ui-split { display: block; }
 .ui-split-side { display: flex; flex-direction: column; gap: 0.75rem; }

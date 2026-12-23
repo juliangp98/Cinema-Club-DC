@@ -1,0 +1,58 @@
+/* The map of theatres (ui/TheatreMap.jsx). Its colors are tokens in index.css;
+   sizes on it are in the outlines' units, --w across, as a share of the sheet. */
+.tmap { position: relative; overflow: hidden; color: var(--cream);
+  background: var(--map-land) repeating-conic-gradient(from 0deg at 50% 56%, var(--map-ray) 0 5deg, transparent 5deg 10deg); }
+.tmap-sheet { position: relative; width: 100%; container-type: inline-size; }
+.tmap-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tmap-home { fill: var(--map-home); stroke: var(--gold-line); stroke-width: 3; stroke-linejoin: round; }
+.tmap-water { fill: var(--map-water); }
+.tmap-ring { fill: none; stroke: var(--gold-line); stroke-width: 4.5; stroke-linecap: round; stroke-dasharray: 0.1 17; }
+
+.tmap .none { --tone: var(--map-none); }  .tmap .lit { --tone: var(--amber-bright); }
+.repertory { --tone: var(--kind-repertory); }  .independent { --tone: var(--kind-independent); }
+.big { --tone: var(--kind-big); }  .documentary { --tone: var(--kind-documentary); }
+
+.tmap-pin {
+  position: absolute; width: calc(200% * var(--r) / var(--w)); aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; padding: 0;
+  display: flex; align-items: center; justify-content: center; border: 2px solid var(--map-land); background: var(--tone); color: var(--ink);
+  font: 700 clamp(10px, calc(80cqw * var(--r) / var(--w)), 22px)/1 var(--font-body); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  animation: tmap-pin 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; transition: width 0.35s ease, background-color 0.35s ease, box-shadow 0.2s ease;
+}
+@keyframes tmap-pin { from { scale: 0.4; opacity: 0; } }
+.tmap-pin:nth-child(3n) { animation-delay: 0.05s; }  .tmap-pin:nth-child(3n + 1) { animation-delay: 0.1s; }
+button.tmap-pin::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }          /* room for a finger */
+button.tmap-pin:hover { filter: brightness(1.12); }
+.tmap-pin:focus-visible, .tmap-away button:focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
+.tmap-pin.lit { box-shadow: 0 0 18px rgba(231, 194, 122, 0.55); }
+.tmap-pin.on { z-index: 2; border: 3px solid var(--cream); box-shadow: 0 0 0 6px rgba(245, 236, 215, 0.22); }
+
+.tmap-name { --gap: calc(100cqw * var(--r) / var(--w) + 6px); position: absolute; z-index: 1; pointer-events: none; white-space: nowrap; font-size: 13px; line-height: 1.2; font-weight: 500;
+  text-shadow: 0 0 4px var(--map-land), 0 0 4px var(--map-land), 0 1px 6px var(--map-land); transition: translate 0.35s ease; }
+.tmap-name.right { translate: var(--gap) -50%; }
+.tmap-name.left { translate: calc(-100% - var(--gap)) -50%; }
+.tmap-name.under { translate: -50% calc(var(--gap) - 3px); }
+.tmap-name.over { translate: -50% calc(-100% - var(--gap) + 3px); }
+.tmap-name.on { font-weight: 700; }
+
+.tmap-away { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.tmap-away.left { left: 12px; translate: 0 -50%; }  .tmap-away.right { right: 12px; translate: 0 -50%; align-items: flex-end; }
+.tmap-away.up { top: 12px; translate: -50% 0; }  .tmap-away.down { bottom: 40px; translate: -50% 0; }
+.tmap-away button { padding: 0.35rem 0.75rem; border-radius: var(--radius-pill); border: 1px solid var(--border-strong); background: var(--bg2);
+  color: var(--cream); font-size: var(--fs-xs); white-space: nowrap; }
+.tmap-away button:hover, .tmap-away button.on { border-color: var(--cream); }
+
+.tmap-legend { list-style: none; position: absolute; z-index: 2; left: 8px; max-width: calc(100% - 16px); bottom: 8px; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; pointer-events: none;
+  padding: 0.3rem 0.6rem; border-radius: var(--radius-pill); background: rgba(31, 7, 12, 0.82); font-size: var(--fs-xs); color: var(--parchment); }
+.tmap-legend li, .mixbar li { display: inline-flex; align-items: center; gap: 0.4rem; }
+.tmap-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--tone); }
+
+/* A strip: a slice across the map, around where people go (a little up and to
+   the right, clear of words over its bottom left). */
+.tmap.strip { --wide: max(100cqw, 540px); --deep: calc(var(--wide) * var(--tall)); }
+.tmap.strip .tmap-pan { position: absolute; inset: 0; container-type: size; }
+.tmap.strip .tmap-sheet { position: absolute; width: var(--wide);
+  left: clamp(100cqw - var(--wide), 72cqw - var(--cx) * var(--wide), 0px); top: clamp(100cqh - var(--deep), 40cqh - var(--cy) * var(--deep), 0px); }
+
+.mixbar-bar { display: flex; gap: 2px; height: 11px; border-radius: 6px; overflow: hidden; }
+.mixbar-bar > span { flex: 1 1 0; background: var(--tone); transition: flex-grow 0.35s ease; }
+.mixbar ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; font-size: var(--fs-sm); color: var(--parchment); }

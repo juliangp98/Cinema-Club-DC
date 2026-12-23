@@ -1115,7 +1115,7 @@ def poll_post_embed(p):
 
 HELP_SECTIONS = [
     ('⭐ Start here', [
-        ('/cinemabot', "a button each for what's on tonight, your picks, stubs, the leaderboard, games and polls"),
+        ('/cinemabot', "a button each for what's on tonight, your picks, stubs, the leaderboard, your club's theatres, games and polls"),
     ]),
     ('🎟️ Seen something?', [
         ('Say so', '“saw Heat at AFI last night”, or a photo of the ticket or the marquee. It counts, if your club has that on'),
@@ -1808,6 +1808,19 @@ def news_message(posts):
             (first, n), *others = p['people']
             lines.append(f"🔑 {p['theatre']}: " + ', '.join([f'**{plain(first)}** {n}', *(f'{plain(name)} {k}' for name, k in others)]))
     return '\n'.join(lines)[:2000]
+
+
+def recap_text(card):
+    """A month's card (or a year's) in words."""
+    head = f"**{card['title']}**: {card['films']} film{'' if card['films'] == 1 else 's'}" + (f", {card['together']} together" if card['together'] else '')
+    return '\n'.join([head, *(f'{what}: {plain(who)}' for what, who in card['lines'])])
+
+
+def keys_text(keys):
+    """Who holds which theatre's key, a line each."""
+    if not keys['held']:
+        return f"Nobody holds a key yet. {keys['takes']} visits to a theatre this year takes its key."
+    return '\n'.join(f"🔑 **{plain(k['name'])}**: {', '.join(k['theatres'])}" for k in keys['held'])
 
 
 # ─── Servers (/setup) ─────────────────────────────────────────────────────────

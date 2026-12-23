@@ -51,7 +51,12 @@ def patch_bot_api():
     async def send(method, path, payload=None, **kw):
         return _resp(flask.open(path, method=method, json=payload or {}, headers=H))
 
+    async def picture(path, **params):
+        r = flask.get(path, query_string=params, headers=H)
+        return r.data if r.status_code < 400 else None
+
     bot.api.get = get
+    bot.api.picture = picture
     bot.api._send = send
     # The test server (FakeInteraction's guild 900) is the home club's, as the
     # bot registers its own server at start; other guild ids stay unconnected.

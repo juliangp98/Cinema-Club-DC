@@ -8,6 +8,7 @@ const fmt = opts => {
 export const time = fmt({ hour: "numeric", minute: "2-digit" });                        // 7:30 PM
 export const shortTime = v => time(v).replace(":00 ", " ");                               // 7 PM
 export const weekday = fmt({ weekday: "short" });                                         // Tue
+export const longWeekday = fmt({ weekday: "long" });                                     // Tuesday
 export const dayOfMonth = fmt({ day: "numeric" });                                       // 14
 export const month = fmt({ month: "short" });                                             // Oct
 export const monthName = fmt({ month: "long" });                                         // October

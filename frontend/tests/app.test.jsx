@@ -25,7 +25,7 @@ test("a failed answer about who you are isn't 'signed out': it offers another go
   up = true;
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("button", { name: "Your account" }, SLOW)).toBeInTheDocument();
-  expect(screen.getAllByRole("link", { name: "Feed" }).length).toBeGreaterThan(0);
+  expect(screen.getAllByRole("link", { name: "Club" }).length).toBeGreaterThan(0);
 });
 
 test("clubs that couldn't be loaded aren't 'no club'", async () => {
@@ -55,7 +55,7 @@ test("a browser that blocks storage still gets the site", async () => {
   try {
     mockApi({ "GET /api/auth/me": ME, "GET /api/groups": [CLUB] });
     render(<App />);
-    expect((await screen.findAllByRole("link", { name: "Feed" }, SLOW)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByRole("link", { name: "Club" }, SLOW)).length).toBeGreaterThan(0);
   } finally { Object.defineProperty(globalThis, "localStorage", { configurable: true, value: real }); }
 });
 

@@ -63,6 +63,7 @@ class TheatreConfig:
     # each full scrape run checks (scraper.py). Until it works the theatre stays
     # hidden; once it does, it switches on by itself.
     needs: str = ''
+    map_name: str = ''           # on the map, and where the bot says it: "AFI Silver" (none: its name)
     # Where it is (for the theatre page's map).
     lat: float = None
     lon: float = None
@@ -76,7 +77,7 @@ class TheatreConfig:
 
 
 THEATRE_KEYS = {'slug', 'name', 'short_name', 'area', 'address', 'lat', 'lon', 'website', 'color', 'scraper'}
-THEATRE_OPTIONAL = {'args', 'arthouse', 'big_screen', 'enabled', 'announced', 'announce_mode',
+THEATRE_OPTIONAL = {'args', 'map_name', 'arthouse', 'big_screen', 'enabled', 'announced', 'announce_mode',
                     'drop_min_count', 'drop_horizon_days'}
 COLOR = re.compile(r'^#[0-9a-fA-F]{6}$')
 
@@ -116,7 +117,7 @@ def _theatre(city, t):
         enabled=bool(t.get('enabled', True)), city=city.slug, area=t['area'],
         arthouse=bool(t.get('arthouse')), big_screen=bool(t.get('big_screen')),
         needs=t['scraper'] if t['scraper'] in NEED_KEYS else '', lat=t['lat'], lon=t['lon'],
-        announced=ANNOUNCED[t['scraper']] if t.get('announced') else None,
+        map_name=t.get('map_name') or '', announced=ANNOUNCED[t['scraper']] if t.get('announced') else None,
         announce_mode=t.get('announce_mode', 'drop_only'),
         drop_min_count=int(t.get('drop_min_count', 10)), drop_horizon_days=int(t.get('drop_horizon_days', 7)))
 

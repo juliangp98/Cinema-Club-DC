@@ -229,7 +229,8 @@ def area_slugs(areas, city=None):
 @lru_cache(maxsize=1)
 def _flags():
     from scrapers import THEATRE_REGISTRY
-    return ({c.slug for c in THEATRE_REGISTRY if c.arthouse}, {c.slug for c in THEATRE_REGISTRY if c.big_screen})
+    return ({c.slug for c in THEATRE_REGISTRY if c.arthouse}, {c.slug for c in THEATRE_REGISTRY if c.big_screen},
+            {c.slug: c.map_name for c in THEATRE_REGISTRY if c.map_name})
 
 
 def arthouse_slugs():
@@ -240,6 +241,11 @@ def arthouse_slugs():
 def big_screen_slugs():
     """Giant screens even without a format label (the registry's `big_screen`)."""
     return _flags()[1]
+
+
+def map_name(theatre):
+    """What a theatre is called on the map and in the bot's posts: "AFI Silver", not the calendar's "AFI"."""
+    return _flags()[2].get(theatre.slug) or theatre.name
 
 
 def club_slugs(group):

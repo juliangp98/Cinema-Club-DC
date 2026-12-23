@@ -2,9 +2,14 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import PosterCard from "../ui/PosterCard";
 import Poster from "../ui/Poster";
-import Loading, { LoadError } from "../ui/Loading";
+import Loading, { CardState, LoadError } from "../ui/Loading";
+import Select from "../ui/Select";
+import { Segmented } from "../ui/TicketRow";
+import TheatreMap, { VIEWS } from "../ui/TheatreMap";
+import ClubTabs from "../components/SectionTabs";
+import { ChosenTheatre, KeyHolders, busiest } from "../components/MapCard";
 import { Shelf, DoubleFeatures, Spotlights, Announced, LAYOUT } from "./DiscoverPage";
-import { Fragment, useEffect } from "react";
+import { Fragment, useCallback, useEffect } from "react";
 import { useJson, hideFilm } from "../api";
 import { useShell } from "../shell/AppShell";
 import { groupParam } from "../scope";
@@ -18,52 +23,85 @@ import { DEFAULT_CITY, byArea, byCity, cityOf } from "../places";
 
 const dayTime = dayShortTime;
 
-// Every theatre we follow (R7b), by area: what's on at each (its most
-// interesting films first), how many films and rare ones, film formats,
-// tonight, and the next showing. Your city first; with more than one city,
-// each other city after it, by area too.
-export function TheatresPage({ apiBase }) {
+// Every theatre we follow: the map (who goes, what plays, what's left tonight)
+// with the one you've picked beside it, then each one's card by area: its most
+// interesting films, how many, film formats, and the next showing. Your city
+// first; with more than one, each other city after it. In a club it's the
+// club's map (who goes where, and who holds the keys); everyone else gets what
+// plays. On phones the map fills the screen and the rest pulls up over it.
+// What you're looking at is in the address: ?view=, ?at= (a theatre), ?year=, ?city=.
+export function TheatresPage({ apiBase, groupId }) {
   const { data: list, error, reload } = useJson(`${apiBase}/api/theatres-overview`);
   const shell = useShell() || {};
+  const [params, setParams] = useSearchParams();
+  const club = !!groupId;
+  const asked = new URLSearchParams(["year", "city"].filter(k => params.get(k)).map(k => [k, params.get(k)])).toString();
+  const { data: map, error: mapError, reload: reloadMap } = useJson(
+    club ? `${apiBase}/api/groups/${groupId}/map${asked ? `?${asked}` : ""}` : `${apiBase}/api/theatres-map`, { keep: true });
   const forYou = useJson(shell.user ? `${apiBase}/api/for-you/theatres?${groupParam(shell.groupId)}` : null);
   useEffect(() => { if (shell.tasteVersion) forYou.reload(); }, [shell.tasteVersion]);   // eslint-disable-line react-hooks/exhaustive-deps
-  if (error && !list) return <div className="page"><LoadError what="the theatres" onRetry={reload} /></div>;
-  if (!list) return <div className="page"><Loading context="theatre" /></div>;
+  const pick = useCallback(at => setParams(p => { p.set("at", at); return p; }, { replace: true }), [setParams]);
+  if (!list) return <div className="page"><ClubTabs />{error ? <LoadError what="the theatres" onRetry={reload} /> : <Loading context="theatre" />}</div>;
 
   const cities = shell.cities || [];
   const homeSlug = shell.city || DEFAULT_CITY;
   const home = cityOf(cities, homeSlug);
   const { home: here, others } = byCity(list, homeSlug, cities);
   const films = new Set(here.flatMap(t => t.preview.posters.map(p => p.id))).size;
-  const tonight = here.reduce((n, t) => n + t.preview.tonight, 0);
   const cards = theatres => (
     <div className="theatre-cards">{theatres.map(t => <TheatreCard key={t.slug} t={t} forYou={forYou.data?.[t.slug]} />)}</div>
   );
-  const elsewhere = others.reduce((n, [, ts]) => n + ts.length, 0);
+
+  const set = (k, v) => setParams(p => { p.set(k, v); return p; }, { replace: true });
+  const views = VIEWS.filter(v => club || v.status !== "who");
+  const view = (views.find(v => v.status === params.get("view")) || views[0]).status;
+  const chosen = map && (map.theatres.find(t => t.slug === params.get("at")) || busiest(map, view));
+  // A club that follows theatres in more than one city has a map of each.
+  const follows = new Set(shell.group?.theatres || []);
+  const mapped = club ? cities.filter(c => list.some(t => t.city === c.slug && follows.has(t.slug))) : [];
   return (
     <div className="page theatres">
-      <PageHeader title="Theatres" meta={[{ icon: "🎭", label: `${here.length} ${home ? `${home.phrase} ` : ""}theatres` },
-                                          tonight > 0 && { icon: "🌙", label: `${tonight} showing${tonight === 1 ? "" : "s"} tonight`, gold: true, to: "/calendar" },
-                                          elsewhere > 0 && { label: `+${elsewhere} in other cities` },
-                                          { label: "Browse everything on →", to: "/browse?when=week", more: true }]} />
-      {byArea(here, home).map(([area, theatres]) => (
-        <section key={area} className="theatres-region">
-          <SectionTitle>{area}</SectionTitle>
-          {cards(theatres)}
-        </section>
-      ))}
-      {others.map(([city, theatres]) => (
-        <section key={city.slug} className="theatres-region theatres-city" id={`city-${city.slug}`}>
-          <SectionTitle>{city.name}</SectionTitle>
-          {byArea(theatres, city).map(([area, list]) => (
-            <Fragment key={area}>
-              <p className="ui-group-label theatres-area">{area}</p>
-              {cards(list)}
-            </Fragment>
-          ))}
-        </section>
-      ))}
-      {films === 0 && <p className="pv-empty">Nothing's scheduled at any theatre right now. Check back soon.</p>}
+      <ClubTabs />
+      <PageHeader title={club ? "Our theatres" : "Theatres"} tour="theatres" actions={<>
+        {mapped.length > 1 && <Select size="sm" label="City" value={map?.city || homeSlug} options={mapped.map(c => ({ value: c.slug, label: c.short || c.name }))}
+                                      onChange={c => setParams(p => { p.set("city", c); p.delete("at"); return p; }, { replace: true })} />}
+        <Segmented label="Show on the map" options={views} value={view} onChange={v => v && set("view", v)} />
+      </>} />
+      {map && mapError && <CardState what={club && params.get("year") ? `${params.get("year")}'s map` : "the latest map"} error={mapError} onRetry={reloadMap} />}
+      <div className="theatres-map">
+        <div className="theatres-stage">
+          {map ? <TheatreMap map={map} view={view} selected={chosen?.slug} onPick={pick} />
+            : <CardState what="the map" error={mapError} onRetry={reloadMap} />}
+        </div>
+        <div className="theatres-pull">
+          {chosen && (
+            <aside className="theatres-side" aria-label="The theatre you picked">
+              <ChosenTheatre map={map} theatre={chosen} me={shell.user?.id} />
+              {map.people && <KeyHolders map={map} onYear={y => set("year", y)} />}
+            </aside>
+          )}
+          <div className="theatres-list">
+            {byArea(here, home).map(([area, theatres]) => (
+              <section key={area} className="theatres-region">
+                <SectionTitle>{area}</SectionTitle>
+                {cards(theatres)}
+              </section>
+            ))}
+            {others.map(([city, theatres]) => (
+              <section key={city.slug} className="theatres-region theatres-city" id={`city-${city.slug}`}>
+                <SectionTitle>{city.name}</SectionTitle>
+                {byArea(theatres, city).map(([area, list]) => (
+                  <Fragment key={area}>
+                    <p className="ui-group-label theatres-area">{area}</p>
+                    {cards(list)}
+                  </Fragment>
+                ))}
+              </section>
+            ))}
+            {films === 0 && <p className="pv-empty">Nothing's scheduled at any theatre right now. Check back soon.</p>}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -81,10 +81,10 @@ export default function MePage({ user, apiBase, groupId }) {
       <div className="me-links">
         <button className="me-link" onClick={() => navigate("/club")}>
           {group && <ClubBadge group={group} size={28} />}
-          <span>{group?.name || "Club page"}<small>Members, leaderboard and activity</small></span>
+          <span>{group?.name || "Club page"}<small>What's next, the month so far, members and the feed</small></span>
         </button>
         <button className="me-link" onClick={() => navigate("/theatres")}>
-          <TheatreIcon /><span>Theatres<small>Every theatre's schedule, map and what's special there</small></span>
+          <TheatreIcon /><span>Theatres<small>The map: who goes where, what plays, what's on tonight</small></span>
         </button>
         <button className="me-link" onClick={() => navigate("/groups")}>
           <CompassIcon /><span>Other clubs<small>Join or start another club</small></span>
