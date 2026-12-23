@@ -21,8 +21,8 @@ keep watchlists, check in after screenings, and earn 🍿 kernels.
 | **Feed** | The club's activity: who's going where, check-ins (with Letterboxd ratings if shared), discussion, polls, weekly recaps, and the Monday digest of the week ahead (a club setting). |
 | **Play** | The games hub: daily and anytime **trivia**, **repertory bingo** (a monthly card filled by screenings — and Letterboxd diary entries, if the club allows), **quiz games** (Higher or lower, Who said it, Guess the still, Guess from the reviews, Emoji plot), **polls and predictions** (kernel stakes, answers revealed live or all at once, voting deadlines), **challenges** (members against each other — one game or a gauntlet — for a pot of kernels, others backing a player, with stats and a "who should you challenge?" scout that roasts their movie habits), **tournaments** (double elimination or round robin + a final, with prizes), and **Records** for you, everyone and the club. |
 | **Club** | Members, the leaderboard, the club's theatres and settings (organizers and admins). |
-| **Me** | Your plans, history, watchlist, check-ins and **Settings** — by category: profile, Your taste, notifications, connections (Discord, Letterboxd, calendar feeds), privacy. |
-| **People** pages | A member's profile, taste match, history and game records (within your clubs). |
+| **Me** | Your plans and watchlist, **Your stubs** (every film you've seen, wherever that was; add one, or say where) and **Settings** — by category: profile, Your taste, notifications, connections (Discord, Letterboxd, calendar feeds), privacy. |
+| **People** pages | A member's profile, taste match, stubs and game records (within your clubs). |
 | **Help** | Every question answered, with links to the place; ✨ **Ask** answers in your own words (club members). Every page has a short tour (**?** in the top bar). |
 
 Around the pages:

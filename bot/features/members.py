@@ -98,7 +98,7 @@ class LetterboxdButton(discord.ui.DynamicItem[discord.ui.Button], template=r'lb:
             await reply_failure(interaction, e, '/letterboxd')
             return
         await show_letterboxd(interaction, s, {'mine': "It's yours now, in every club you're in.",
-                                               'not': 'Disconnected, along with anything it added to your history.'}.get(self.what))
+                                               'not': 'Disconnected, along with anything it added to your stubs.'}.get(self.what))
 
 
 # ─── "Which of these did you see at the theatre?" ─────────────────────────────
@@ -131,7 +131,7 @@ class GuessesView(InItsClub, discord.ui.View):
             await reply_failure(interaction, e, 'theatre list')
             return
         titles = ', '.join(f"**{o['title']}**" for o in r['added'])
-        await interaction.edit_original_response(content=f'Added to your history: {titles} 🍿'[:1900] if titles else 'Saved.', view=None)
+        await interaction.edit_original_response(content=f'Added to your stubs: {titles} 🍿'[:1900] if titles else 'Saved.', view=None)
 
 
 async def send_guesses(interaction, items):

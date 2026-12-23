@@ -10,6 +10,7 @@ export const shortTime = v => time(v).replace(":00 ", " ");                     
 export const weekday = fmt({ weekday: "short" });                                         // Tue
 export const dayOfMonth = fmt({ day: "numeric" });                                       // 14
 export const month = fmt({ month: "short" });                                             // Oct
+export const monthName = fmt({ month: "long" });                                         // October
 export const monthDay = fmt({ month: "short", day: "numeric" });                          // Oct 14
 export const dayDate = fmt({ weekday: "short", month: "short", day: "numeric" });         // Tue, Oct 14
 export const longDayDate = fmt({ weekday: "long", month: "short", day: "numeric" });      // Tuesday, Oct 14

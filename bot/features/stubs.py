@@ -364,7 +364,7 @@ class FixView(InItsClub, discord.ui.View):
             *(showing(s, at) for s in form['options'][:21]),
             discord.SelectOption(label=(form['theatre'] or 'At a theatre') if elsewhere else 'Another theatre…', value=ELSEWHERE, emoji='✏️',
                                  default=elsewhere),
-            *([] if form['off'] else [discord.SelectOption(label='Take it off my history', value=REMOVE, emoji='✖️')])])
+            *([] if form['off'] else [discord.SelectOption(label='Take it off my stubs', value=REMOVE, emoji='✖️')])])
         if elsewhere:
             self._select('Format', self.format, [discord.SelectOption(label='No special format', value='none', default=not form['format_label']),
                                                  *(discord.SelectOption(label=f, value=f, default=f == form['format_label']) for f in form['formats'])])

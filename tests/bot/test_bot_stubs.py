@@ -358,7 +358,7 @@ def test_fix_this_film(room):
     choose(it, it.last[2]['view'], '35mm', 1)
     assert '35mm' in it.last[2]['embed'].description and '3️⃣' in m.mine
     choose(it, it.last[2]['view'], 'off')
-    assert 'Off your history' in it.last[2]['embed'].description and m.mine == []
+    assert 'Off your stubs' in it.last[2]['embed'].description and m.mine == []
     choose(it, it.last[2]['view'], 'home')
     assert m.mine == ['🏠']
     bo = Tap(uid=int(DISCORD['Bo']), name='Bo')

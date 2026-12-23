@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import { useShell } from "../shell/AppShell";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import Panel from "../ui/Panel";
+import BigCount from "../ui/BigCount";
 import Prompt from "../ui/Prompt";
 import ToggleChip, { RemovableChip } from "../ui/ToggleChip";
 import { Segmented, ASK_ALWAYS_NEVER, POST_MODES } from "../ui/TicketRow";
@@ -296,6 +297,8 @@ export default function StyleguidePage() {
           <DiaryNote log={{ rating: 4.5, liked: true, rewatch: true, review: "A very kind bear." }} className="paper-note" />
         </PaperTicket>
       </ul>
+      <p className="ui-hint">BigCount opens a page about one number: the number in the marquee face, what it counts, and two or three smaller ones at the far end.</p>
+      <BigCount value={41} label="films in 2099" side={["4 in January", "10 at Suns", "13 at home"]} action={<button type="button" className="btn btn-primary">Add a stub</button>} />
       <Panel title="Inside a card"><PaperStrip at="2099-01-09T19:00:00" theatre={{ ...SAMPLE_THEATRES[0], name: "Suns" }} format="35mm" /></Panel>
       <AnswerWinner option={{ ...ANSWERS[1], color: "#1c4b5f" }}>On its poster's color.</AnswerWinner>
 

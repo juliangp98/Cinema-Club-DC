@@ -2,6 +2,7 @@
 leaderboard, comparing members, history and "did you go?".
 """
 import stubs
+import your_stubs
 import taste
 from app import (attended_showtime_ids, ATTENDANCE_LOOKBACK, Attendance, Group, IntegrityError, RSVP, Showtime, User,
     Watchlist, _active_membership, _as_int, _screening_item, _update_profile_fields, _utcnow_naive, app, build_leaderboard,
@@ -236,7 +237,7 @@ def internal_attendance_set():
 @app.route('/api/internal/history')
 @require_internal
 def internal_history():
-    """Watch history (History on /profile): someone else's (member_discord_id)
+    """Someone's stubs (on /profile, and My stubs on the pinned message): someone else's (member_discord_id)
     or the caller's own. Only what they saw — RSVPs count from this group;
     your own also lists the ones you said you missed, to check in again."""
     group_id = request.args.get('group_id', type=int)
@@ -250,9 +251,9 @@ def internal_history():
         if err:
             return err
     own = not other                         # your own lists missed ones too, so you can fix them
-    items = history_items(user, own, {group_id} if group_id else None)
     groups = {group_id} if group_id else None
-    return jsonify({'name': user.name, 'user_id': user.id, 'own': own, 'items': items,
+    items = history_items(user, own, groups)
+    return jsonify({'name': user.name, 'user_id': user.id, 'own': own, 'items': items, 'counts': your_stubs.counts(user, own, groups),
                     'films': stubs.history(user, own, groups, at=attended_showtime_ids(user.id, groups))})
 
 

@@ -27,7 +27,7 @@ class ProfileModal(InItsClub, discord.ui.Modal, title='Your Cinema Club profile'
 
 class ProfileView(InItsClub, discord.ui.View):
     """Edit controls under your own /profile card (only you see them), and
-    your History and Watchlist."""
+    your Stubs and Watchlist."""
 
     def __init__(self, ident, profile):
         super().__init__(timeout=600)
@@ -65,7 +65,7 @@ class ProfileView(InItsClub, discord.ui.View):
 
 
 def member_profile_view(member_discord_id, profile):
-    """Under someone else's /profile: their History and Watchlist, Compare, Give
+    """Under someone else's /profile: their Stubs and Watchlist, Compare, Give
     kernels, their page on the site, and Edit member for the club's admins."""
     view = discord.ui.View(timeout=None)
     for what in ('hist', 'watch', 'cmp', 'give'):
@@ -76,7 +76,7 @@ def member_profile_view(member_discord_id, profile):
     return view
 
 
-PROFILE_BUTTONS = {'hist': ('🎞️ History', discord.ButtonStyle.secondary),
+PROFILE_BUTTONS = {'hist': ('🎞️ Stubs', discord.ButtonStyle.secondary),
                    'watch': ('📋 Watchlist', discord.ButtonStyle.secondary),
                    'cmp': ('🤝 Compare', discord.ButtonStyle.secondary),
                    'give': ('🍿 Give kernels', discord.ButtonStyle.primary),
@@ -120,7 +120,7 @@ async def member_failure(interaction, e, what, member_discord_id, missing, fallb
 
 
 async def send_history(interaction, member_discord_id=None):
-    """A watch history, privately (after a defer). Your own has Went /
+    """What someone saw, privately (after a defer). Your own has Went /
     Didn't go buttons for the latest screenings you haven't checked in to."""
     try:
         if member_discord_id:
@@ -135,7 +135,7 @@ async def send_history(interaction, member_discord_id=None):
     unchecked = [i for i in data.get('items') or [] if data.get('own') and i['status'] == 'going'
                  and datetime.fromisoformat(i['starts_at']) < now][:4]
     view = alerts.attendance_view(unchecked) if unchecked else discord.ui.View()
-    view.add_item(discord.ui.Button(label='On the site', row=len(unchecked), url=f"{SITE_URL}/me" if data.get('own')
+    view.add_item(discord.ui.Button(label='On the site', row=len(unchecked), url=f"{SITE_URL}/me?tab=stubs" if data.get('own')
                                     else f"{SITE_URL}/people/{data['user_id']}"))
     await interaction.followup.send(embed=embeds.history_embed(data, check_in=bool(unchecked)), view=view, ephemeral=True)
 
@@ -181,7 +181,7 @@ async def send_compare(interaction, member_discord_id):
     await interaction.followup.send(embed=embeds.compare_embed(data), ephemeral=True)
 
 
-@client.tree.command(name='profile', description="Your profile or a member's: history, watchlist, compare, give kernels")
+@client.tree.command(name='profile', description="Your profile or a member's: stubs, watchlist, compare, give kernels")
 @app_commands.describe(member='Whose profile to see (default: yours, with edit controls)')
 async def profile(interaction: discord.Interaction, member: discord.User = None):
     await interaction.response.defer(ephemeral=True)

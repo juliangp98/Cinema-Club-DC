@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import ProfileLists from "../src/components/ProfileLists";
+import Stubs from "../src/components/Stubs";
 import Feed from "../src/pages/Feed";
 import { AnswerWinner } from "../src/ui/AnswerCard";
 import PaperTicket from "../src/ui/PaperTicket";
@@ -100,11 +100,10 @@ test("plans keep the dark card, with where and when on a strip of paper", async 
   expect(container.querySelector(".paper-strip")).toHaveTextContent("AFI SilverJan 9, 2099 · 7:00 PM · 35mm");
 });
 
-test("your history is tickets you can correct", async () => {
+test("your stubs are tickets you can correct", async () => {
   const item = { showtime_id: 3, title: "Suspiria", start_time: "2026-12-20T19:00:00", theatre: "AFI Silver", theatre_slug: "afi", theatre_color: "#c45c3a", status: "went" };
-  const calls = mockApi({ "GET /api/users/9/watchlist": { items: [] }, "GET /api/users/9/history": { own: true, items: [item] }, "POST /api/attendance": {} });
-  renderPage(<ProfileLists userId={9} apiBase="" own onOpen={() => {}} />);
-  await userEvent.click(screen.getByRole("tab", { name: "History" }));
+  const calls = mockApi({ "GET /api/stubs/unplaced": { ids: [], films: [] }, "GET /api/users/9/history": { own: true, items: [item] }, "POST /api/attendance": {} });
+  renderPage(<Stubs userId={9} apiBase="" own onOpen={() => {}} />);
   const ticket = (await screen.findByRole("button", { name: "Suspiria" })).closest(".paper-ticket");
   expect(ticket).toHaveClass("tinted");
   expect(within(ticket).getByRole("button", { name: "Went" })).toHaveAttribute("aria-pressed", "true");

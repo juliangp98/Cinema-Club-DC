@@ -188,8 +188,10 @@ def test_leaving_the_club_ends_it(club):
 @pytest.fixture
 def home_alone(club):
     """HOME ALONE (in the diary, no plan for it) played at AFI yesterday at 4 and 7:30."""
-    from app import app, db, Movie, Showtime, Theatre
+    from app import app, db, Movie, Showtime, Theatre, User
     with app.app_context():
+        for n, did in (('Ana', '12'), ('Bo', '13')):
+            db.session.get(User, club[n]).discord_user_id = did
         afi = Theatre.query.filter_by(slug='afi').first()
         m = Movie(title='HOME ALONE', tmdb_id=771, release_year='1990')
         db.session.add(m)
@@ -201,28 +203,42 @@ def home_alone(club):
         return {**club, 'early': shows[0].id, 'late': shows[1].id, 'film': m.id}
 
 
+def guesses(who='12'):
+    """What /letterboxd's button in Discord asks about (the site asks on Your stubs: test_your_stubs.py)."""
+    return bot('get', 'letterboxd/theatre', who=who).json['items']
+
+
 def test_films_in_the_diary_that_were_playing_here(home_alone):
     c = home_alone
     connect(c)
     ana = client(c['Ana'])
-    [g] = ana.get('/api/me/letterboxd/theatre').json['items']                                          # the two with plans are their own question
+    [g] = guesses()                                          # the two with plans are their own question
     assert g['title'] == 'HOME ALONE' and [o['showtime_id'] for o in g['options']] == [c['early'], c['late']]
     assert g['pick'] == c['late'] and attendance(c['Ana'], c['late']) is None                          # ticked, never saved for them
     assert ana.get('/api/me/letterboxd').json['at_theatre'] == 1
-    r = ana.post('/api/me/letterboxd/theatre', json={'seen': {str(g['id']): c['early']}, 'asked': [g['id']]}).json
-    assert r['added'] == 1 and r['at_theatre'] == 0 and attendance(c['Ana'], c['early']) == ('went', 'letterboxd')
-    assert client(c['Bo']).get('/api/me/letterboxd/theatre').json['items'] == []
+    r = bot('post', 'letterboxd/theatre', who='12', seen={str(g['id']): c['early']}, asked=[g['id']]).json
+    assert len(r['added']) == 1 and ana.get('/api/me/letterboxd').json['at_theatre'] == 0 and attendance(c['Ana'], c['early']) == ('went', 'letterboxd')
+    assert guesses('13') == []
 
 
 def test_not_at_a_theatre_isnt_asked_again(home_alone):
     c = home_alone
     connect(c)
-    ana = client(c['Ana'])
-    [g] = ana.get('/api/me/letterboxd/theatre').json['items']
-    assert ana.post('/api/me/letterboxd/theatre', json={'seen': {str(g['id']): 999999}, 'asked': [g['id']]}).json['added'] == 0
-    assert ana.get('/api/me/letterboxd/theatre').json['items'] == [] and attendance(c['Ana'], c['late']) is None
+    [g] = guesses()
+    assert bot('post', 'letterboxd/theatre', who='12', seen={str(g['id']): 999999}, asked=[g['id']]).json['added'] == []
+    assert guesses() == [] and attendance(c['Ana'], c['late']) is None
     for junk in ({}, {'seen': [], 'asked': 'x'}, {'seen': {'a': 'b'}, 'asked': [None, {}]}):
-        assert ana.post('/api/me/letterboxd/theatre', json=junk).status_code == 200
+        assert bot('post', 'letterboxd/theatre', who='12', **junk).status_code == 200
+
+
+def test_one_answered_on_the_site_isnt_asked_about_again(home_alone):
+    c = home_alone
+    connect(c)
+    ana = client(c['Ana'])
+    [film] = ana.get('/api/stubs/unplaced').json['films']
+    assert film['title'] == 'Home Alone' and len(guesses()) == 1
+    assert ana.put(f"/api/stubs/{film['stub_id']}", json={'where': 'home'}).status_code == 200
+    assert guesses() == [] and ana.get('/api/me/letterboxd').json['at_theatre'] == 0
 
 
 def test_no_pick_when_two_theatres_had_it(home_alone):
@@ -234,7 +250,7 @@ def test_no_pick_when_two_theatres_had_it(home_alone):
         db.session.add(Showtime(movie_id=c['film'], theatre_id=nga.id, start_time=db.session.get(Showtime, c['late']).start_time))
         db.session.commit()
     connect(c)
-    [g] = client(c['Ana']).get('/api/me/letterboxd/theatre').json['items']
+    [g] = guesses()
     assert g['pick'] is None and len(g['options']) == 3
 
 
@@ -244,7 +260,7 @@ def test_adding_a_watch_and_taking_it_back(club):
     r = edit(club, who='Bo', do='watch', showtime_id=club['VERTIGO'])
     assert r.status_code == 200 and [w['title'] for w in r.json['watches']] == ['VERTIGO'] and r.json['kernels'] > 0
     assert attendance(club['Bo'], club['VERTIGO']) is None                                             # his own check-in isn't touched
-    assert bell(club, 'Bo')[0]['headline'] == 'Adm added VERTIGO to your history'
+    assert bell(club, 'Bo')[0]['headline'] == 'Adm added VERTIGO to your stubs'
     assert edit(club, who='Bo', do='watch', showtime_id=club['VERTIGO']).status_code == 409
     undone = edit(club, who='Bo', do='undo', edit_id=r.json['log'][0]['id'])
     assert undone.json['watches'] == [] and undone.json['kernels'] == 0

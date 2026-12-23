@@ -5,11 +5,12 @@ and the models are imported from app."""
 import app as core
 import places
 import stubs
+import your_stubs
 import taste
-from app import (attended_showtime_ids, Movie, RSVP, Watchlist, _active_membership, _as_int, _profile_target, _screening_item,
+from app import (attended_showtime_ids, Group, Movie, RSVP, Watchlist, _active_membership, _as_int, _profile_target, _screening_item,
     _with_attendance, app, apply_rsvp, can_share, current_user, db, discord_clubs, history_items, jsonify,
     next_showings, pending_attendance, public_showtimes, queue_rsvp_share, request, require_auth, require_role,
-    set_attendance, set_share_pref, share_prefs, watch_shared)
+    set_attendance, set_share_pref, share_prefs, viewable_groups, watch_shared)
 
 
 @app.route('/api/rsvp', methods=['POST'])
@@ -89,11 +90,42 @@ def user_history(user_id):
     # elsewhere only if they were posted there.
     own, groups = me.id == target.id, None if me.id == target.id else groups
     items = history_items(target, own, groups)
+    with_them = your_stubs.company(target, {i['showtime_id'] for i in items if i['status'] != 'missed'}, groups or viewable_groups(me, me))
     wrote = {}
     for gid in groups or [None]:
         wrote.update(stubs.said_of_screenings([target.id], {i['showtime_id'] for i in items}, gid))
-    return jsonify({'own': own, 'items': [{**i, 'log': wrote.get((target.id, i['showtime_id']))} for i in items],
+    return jsonify({'own': own, 'counts': your_stubs.counts(target, own, groups),
+                    'items': [{**i, 'log': wrote.get((target.id, i['showtime_id'])), 'with': with_them.get(i['showtime_id'], [])} for i in items],
                     'films': stubs.history(target, own, groups, at=attended_showtime_ids(target.id, groups))})
+
+
+@app.route('/api/stubs', methods=['POST'])
+@require_auth
+def add_stub():
+    """A film you saw, added by hand (your_stubs.add)."""
+    user, data = current_user(), request.json or {}
+    group_id = _as_int(data.get('group_id'))
+    return jsonify(your_stubs.add(user, data, db.session.get(Group, group_id) if _active_membership(user, group_id) else None))
+
+
+@app.route('/api/stubs/playing')
+@require_auth
+def stub_playing():
+    """Our screenings of a film on a day, for the form that adds one: ?tmdb_id=&title=&year=&day="""
+    user, ask = current_user(), request.args
+    film = {'tmdb_id': ask.get('tmdb_id', type=int), 'title': (ask.get('title') or '')[:200], 'year': ask.get('year', type=int)}
+    return jsonify(your_stubs.playing(user, film, stubs.read_day(ask.get('day'), places.person_now(user).date())))
+
+
+@app.route('/api/stubs/unplaced', methods=['GET', 'PUT'])
+@require_auth
+def unplaced_stubs():
+    """Your films that were on at one of your theatres the day you saw them. PUT {home: [ids]}: those were at home."""
+    user = current_user()
+    if request.method == 'PUT':
+        ids = (request.json or {}).get('home')
+        return jsonify({'done': your_stubs.at_home(user, {_as_int(i) for i in ids} if isinstance(ids, list) else set())})
+    return jsonify(your_stubs.unplaced(user))
 
 
 @app.route('/api/stubs/<int:stub_id>', methods=['GET', 'PUT'])

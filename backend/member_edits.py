@@ -6,7 +6,7 @@ Members → Edit) and in Discord (Edit member on a profile, or the Apps menu):
                   One they connected themselves can't be replaced, even by
                   disconnecting it first.
   letterboxd_off  disconnect it (someone else's diary, or a mistake)
-  watch           add a screening to their history here
+  watch           add a screening to their stubs here
   watch_off       take one off here. It stays off: neither they nor their diary
                   can put it back (Undo does). Neither touches their own check-in
                   or what another club counts (check_ins.py). A film from anywhere
@@ -49,7 +49,7 @@ READS_PER_HOUR = 40                      # diaries one admin can look up (an eve
 SHOWN = 30                               # changes listed
 WATCH_BACK = timedelta(days=120)         # how far back "add a watch" looks
 ONLY_THEY = "Only they can connect one now: in Settings, or with /letterboxd."      # and not why: another club may have
-NOT_THERE = "That one isn't in their history here."
+NOT_THERE = "That one isn't in their stubs here."
 
 
 # ─── Who ──────────────────────────────────────────────────────────────────────
@@ -219,7 +219,7 @@ def add_watch(group, user, showtime_id):
     if not showtime_id or not _past(group).filter(Showtime.id == showtime_id).first():
         raise Refused("That isn't a past screening at one of the club's theatres.", 404)
     if check_ins.shown_in(group.id, check_ins.went([user.id], group.id, showtime_id=showtime_id)):
-        raise Refused("That one's in their history already.", 409)          # (a plan isn't: this says they went)
+        raise Refused("That one's in their stubs already.", 409)          # (a plan isn't: this says they went)
     return {'showtime_id': showtime_id}
 
 
@@ -439,8 +439,8 @@ def to_member(e):
     said = {
         'letterboxd': (f'{by} connected your Letterboxd: @{e.new}', f'It counts in {club} only, until you say it’s yours.'),
         'letterboxd_off': (f'{by} disconnected your Letterboxd (@{e.old})', 'You can connect it again in Settings, or with /letterboxd.'),
-        'watch': (f'{by} added {film} to your history', f'{when} · counts in {club}'),
-        'watch_off': (f'{by} took {film} off your history', f'{when} · doesn’t count in {club}'),
+        'watch': (f'{by} added {film} to your stubs', f'{when} · counts in {club}'),
+        'watch_off': (f'{by} took {film} off your stubs', f'{when} · doesn’t count in {club}'),
         'kernels': (f"{by} {'gave you' if (e.amount or 0) > 0 else 'took back'} {n} 🍿", e.note),
         'role': (f'Your role in {club} is now {ROLE_LABELS.get(e.new, e.new)}', f'Changed by {by}'),
         'name': (f'You go by {e.new} in {club} now' if e.new else f'You go by your own name in {club} again', f'Changed by {by}'),

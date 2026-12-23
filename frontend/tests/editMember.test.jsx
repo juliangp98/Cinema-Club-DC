@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ClubSettings from "../src/components/ClubSettings";
 import MeSettings from "../src/components/MeSettings";
-import { HistoryTab } from "../src/components/ProfileLists";
+import Stubs from "../src/components/Stubs";
 import { kernelParts } from "../src/kernels";
 import { ActivityPanel } from "../src/shell/Activity";
 import { mockApi, renderPage, reply } from "./support";
@@ -57,7 +57,7 @@ test("watches: take one off, put one back, and add one by its film", async () =>
   expect(found.getAllByRole("listitem")).toHaveLength(1);                             // not the one they have
   await userEvent.click(found.getByRole("button", { name: "Add" }));
   expect(sent()).toEqual([{ do: "watch_off", showtime_id: 7 }, { do: "watch", showtime_id: 8 }, { do: "watch", showtime_id: 9 }]);
-  expect(await sheet.findByRole("list", { name: "Their watch history" })).toBeInTheDocument();
+  expect(await sheet.findByRole("list", { name: "Their stubs" })).toBeInTheDocument();
 });
 
 test("the list of changes, with Undo only where it still works; a refusal is said", async () => {
@@ -116,20 +116,10 @@ test("a Letterboxd an admin connected: it's mine, or not my account", async () =
   expect(await screen.findByRole("textbox", { name: "Letterboxd username" })).toHaveValue("");
 });
 
-test("films in your diary that were playing here: filled in when there's one place it could be, saved only when you say", async () => {
-  const items = [{ id: 31, title: "HOME ALONE", watched_on: "2026-12-05", pick: 7, options: [show(7, "HOME ALONE")] },
-                 { id: 32, title: "SUSPIRIA", watched_on: "2026-12-06", pick: null, options: [show(8, "SUSPIRIA"), show(9, "SUSPIRIA", { theatre: "Suns" })] },
-                 { id: 33, title: "PSYCHO", watched_on: "2026-12-07", pick: 10, options: [show(10, "PSYCHO")] }];
-  const calls = me({ ...lb, at_theatre: 3 }, { "GET /api/me/letterboxd/theatre": { items }, "POST /api/me/letterboxd/theatre": { ...lb, added: 2 } });
-  await userEvent.click(await screen.findByRole("button", { name: "Take a look" }));
-  expect(await screen.findByRole("combobox", { name: "Where you saw HOME ALONE" })).toHaveValue("7");
-  expect(screen.getByRole("combobox", { name: "Where you saw SUSPIRIA" })).toHaveValue("");       // two theatres: you say
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Where you saw SUSPIRIA" }), "9");
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Where you saw PSYCHO" }), "");
-  await userEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(calls.find(c => c.method === "POST").body).toEqual({ seen: { 31: 7, 32: 9 }, asked: [31, 32, 33] });
-  expect(await screen.findByText("✓ 2 added to your history")).toBeInTheDocument();
-  expect(screen.queryByText("Seen at a theatre?")).toBeNull();
+test("films in your diary that were playing here: Settings points at Your stubs", async () => {
+  me({ ...lb, at_theatre: 3 });
+  expect(await screen.findByText("Seen at a theatre?")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Say where" })).toHaveAttribute("href", "/me?tab=stubs");
 });
 
 test("what admins changed for you, with Undo for what's yours to undo", async () => {
@@ -157,7 +147,7 @@ test("the bell asks whether it's yours", async () => {
 
 test("a watch an admin took off has no buttons to put it back", async () => {
   mockApi({ "GET /api/users/2/history": { own: true, items: [show(7, "VERTIGO", { status: "missed", taken_off: true }), show(8, "PSYCHO", { status: "went" })] } });
-  renderPage(<HistoryTab userId={2} apiBase="" onOpen={() => {}} />);
+  renderPage(<Stubs userId={2} apiBase="" onOpen={() => {}} />);
   expect(await screen.findByText("Taken off by a club admin")).toBeInTheDocument();
   expect(screen.getAllByRole("button", { name: "Went" })).toHaveLength(1);
 });

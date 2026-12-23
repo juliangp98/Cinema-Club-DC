@@ -230,8 +230,8 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
           </SettingsGroup>
           {isAdmin && (
             <SettingsGroup title={`In the club (${active.length})`}>
-              <p className="ui-hint">Edit someone to set their role or the name they go by here, connect their Letterboxd, fix their watch
-                history, or give and take back kernels.</p>
+              <p className="ui-hint">Edit someone to set their role or the name they go by here, connect their Letterboxd, fix their
+                stubs, or give and take back kernels.</p>
               <ul className="club-rows">
                 {active.map(m => (
                   <li key={m.id} className="club-row">

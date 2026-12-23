@@ -558,12 +558,11 @@ def test_always_settles_what_it_can(channel):
 def test_not_at_a_theatre_here_means_at_home(channel):
     showing('HOME ALONE', 1990, tmdb=771)
     read_diary(channel)
-    c = client(channel['Ana'])
     assert ('Home Alone', None) in films(channel)
     from app import app, LetterboxdEntry
     with app.app_context():
         entry = LetterboxdEntry.query.filter_by(title='Home Alone').first().id
-    assert c.post('/api/me/letterboxd/theatre', json={'seen': {}, 'asked': [entry]}).status_code == 200
+    assert bot().post('/api/internal/letterboxd/theatre', json={'discord_user_id': DISCORD['Ana'], 'seen': {}, 'asked': [entry]}).status_code == 200
     assert ('Home Alone', 'home') in films(channel)
 
 

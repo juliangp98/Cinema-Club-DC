@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { numericDay } from "../dates";
 import { getJson, send } from "../api";
 import ActionError, { useAction } from "../ui/ActionError";
@@ -37,7 +38,7 @@ export default function AttendancePrompt({ apiBase, refreshKey, onAnswer, onOpen
            aside={<button className="attendance-prompt-close" onClick={() => setHidden(true)} aria-label="Hide for now">&times;</button>}>
       {logged && (
         <div className="attendance-prompt-done">
-          🍿 Logged <strong>{logged.title}</strong> to your watch history.{" "}
+          🍿 Logged <strong>{logged.title}</strong> to <Link to="/me?tab=stubs">your stubs</Link>.{" "}
           <button className="attendance-link" onClick={() => onOpenShowtime(logged.showtime_id)}>
             Share your take in the discussion →
           </button>

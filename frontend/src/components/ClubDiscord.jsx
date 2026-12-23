@@ -47,7 +47,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
   const channel = (
     <>
       <SwitchRow label="Count films people post" checked={!!group.count_posts} onChange={onSwitch("count_posts")} disabled={!isAdmin}
-                 hint="“Saw Heat at AFI last night”, or a photo of the ticket or the marquee, goes in their watch history, and the bot answers with emojis.
+                 hint="“Saw Heat at AFI last night”, or a photo of the ticket or the marquee, goes in their stubs, and the bot answers with emojis.
                        Photos in the channel, and titles it doesn't know, are read by an AI service (Groq). The site doesn't keep the pictures. What was posted before counts too: it's read a bit each day, with no emojis." />
       <SettingsGroup title="What the bot posts by itself">
         <SwitchRow label="A message with buttons" checked={!!group.pin_post} onChange={onSwitch("pin_post")}

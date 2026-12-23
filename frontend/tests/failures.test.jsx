@@ -12,7 +12,7 @@ import MeSettings from "../src/components/MeSettings";
 import { GamesRunPanel } from "../src/components/PlaySide";
 import TasteEditor from "../src/components/TasteEditor";
 import NotifySettings from "../src/components/NotifySettings";
-import ProfileLists from "../src/components/ProfileLists";
+import Stubs from "../src/components/Stubs";
 import DiscoverPage, { Shelf } from "../src/pages/DiscoverPage";
 import GroupDiscovery from "../src/pages/GroupDiscovery";
 import Login from "../src/pages/Login";
@@ -52,22 +52,22 @@ test.each([
   await waitFor(() => expect(asked()).toBeGreaterThan(before));
 });
 
-test("history: marking one keeps the list where it is; one that didn't save says which", async () => {
+test("your stubs: marking one keeps the list where it is; one that didn't save says which", async () => {
   const row = (id, title, status) => ({ showtime_id: id, title, status, start_time: "2026-12-01T19:00:00Z", theatre: "AFI" });
   let ok = true, items = [row(1, "VERTIGO", "going"), row(2, "ALIEN", "going")];
-  mockApi({ "GET /api/users/1/watchlist": { items: [] }, "GET /api/users/1/history": () => ({ own: true, items }),
+  mockApi({ "GET /api/stubs/unplaced": { ids: [], films: [] },
+            "GET /api/users/1/history": () => ({ own: true, items, counts: { year: 2026, films: items.filter(i => i.status !== "missed").length, month: 0, home: 0, top: null } }),
             "POST /api/attendance": b => { if (!ok) return reply(500, {}); items = items.map(i => (i.showtime_id === b.showtime_id ? { ...i, status: b.status } : i)); return {}; } });
   let key = 0;
-  const lists = () => <ProfileLists userId={1} apiBase="" own onOpen={() => {}} refreshKey={key} onChange={() => { key += 1; view.rerender(page()); }} />;
+  const lists = () => <Stubs userId={1} apiBase="" own onOpen={() => {}} refreshKey={key} onChange={() => { key += 1; view.rerender(page()); }} />;
   const page = () => <MemoryRouter>{lists()}</MemoryRouter>;
   const view = render(page());
-  await userEvent.click(screen.getByRole("tab", { name: "History" }));
   const vertigo = (await screen.findByRole("button", { name: "VERTIGO" })).closest("li");
   const seenLoading = [];
   const watch = new MutationObserver(() => seenLoading.push(/Loading…/.test(document.body.textContent)));
   watch.observe(document.body, { childList: true, subtree: true });
   await userEvent.click(within(vertigo).getByRole("button", { name: "Didn't go" }));
-  expect(await screen.findByText("1 screening seen")).toBeInTheDocument();
+  expect(await screen.findByText("film in 2026")).toBeInTheDocument();
   await waitFor(() => expect(within(screen.getByRole("button", { name: "VERTIGO" }).closest("li")).getByRole("button", { name: "Didn't go" })).toHaveClass("selected"));
   watch.disconnect();
   expect(vertigo).toBeInTheDocument();                       // the same row, not a new list

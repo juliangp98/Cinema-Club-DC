@@ -186,20 +186,6 @@ def my_letterboxd_owner():
     return jsonify(letterboxd.status(user))
 
 
-@app.route('/api/me/letterboxd/theatre', methods=['GET', 'POST'])
-@require_auth
-def my_theatre_guesses():
-    """"Which of these did you see at the theatre?": films in your diary that were
-    playing at your theatres that day. POST {seen: {id: showtime_id}, asked: [ids]}
-    saves your answers."""
-    import letterboxd
-    user = current_user()
-    if request.method == 'GET':
-        return jsonify({'items': letterboxd.theatre_guesses(user)})
-    seen, asked = letterboxd.read_answers(request.json)
-    return jsonify({'added': len(letterboxd.saw_at_theatre(user, seen, asked)), **letterboxd.status(user)})
-
-
 @app.route('/api/me/changes')
 @require_auth
 def my_changes():

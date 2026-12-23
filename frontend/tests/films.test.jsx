@@ -1,33 +1,35 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ClubSettings from "../src/components/ClubSettings";
-import { HistoryTab } from "../src/components/ProfileLists";
+import Stubs from "../src/components/Stubs";
 import FeedPage from "../src/pages/FeedPage";
 import { mockApi, renderPage, reply } from "./support";
 
-// Films watched anywhere but at one of our screenings (stubs.py): in someone's
-// history, put right by them, in the feed once Filmlinkd has posted them, and the
+// Someone's stubs: screenings, and films watched anywhere else (stubs.py), put right
+// or added by them; in the feed once Filmlinkd has posted them, and the
 // Letterboxds in the channel that nobody has connected.
 
 const film = (id, title, extra = {}) => ({ stub_id: id, title, year: 2014, seen_on: "2026-12-10", place: "home", theatre: null, theatre_slug: null, theatre_color: null,
                                            format_label: null, rating: null, liked: false, rewatch: false, review: "", link: null, poster_url: null, movie_id: null, ...extra });
 const vertigo = { showtime_id: 7, title: "VERTIGO", start_time: "2026-12-12T19:00:00", theatre: "AFI", theatre_slug: "afi", status: "went", log: { rating: 5, review: "Dizzying" } };
+const counts = { year: 2026, films: 41, theatre: 28, home: 13, month: 4, top: { name: "Suns", slug: "suns", visits: 10 } };
 const ticket = title => screen.getByText(title, { selector: ".paper-title" }).closest(".paper-ticket");
 
 function history(data, more = {}) {
   let now = data;
-  const calls = mockApi({ "GET /api/users/2/history": () => now, ...more });
-  const { container } = renderPage(<HistoryTab userId={2} apiBase="" onOpen={() => {}} />);
+  const calls = mockApi({ "GET /api/users/2/history": () => now, "GET /api/stubs/unplaced": { ids: [], films: [] }, ...more });
+  const { container } = renderPage(<Stubs userId={2} apiBase="" own={data.own} groupId={1} onOpen={() => {}} />, { shell: { user: { id: data.own ? 2 : 9 } } });
   return { calls, container, set: d => { now = d; }, saved: () => calls.filter(c => c.method === "PUT").map(c => [c.path, c.body]) };
 }
 
-test("history has screenings and films from anywhere else, newest first", async () => {
-  const { container } = history({ own: false, items: [vertigo], films: [
+test("screenings and films from anywhere else, newest first", async () => {
+  const { container } = history({ own: false, counts, items: [vertigo], films: [
     film(1, "Paddington", { seen_on: "2026-12-14", rating: 4.5, liked: true, review: "Kind bear", link: "https://letterboxd.com/ana/film/paddington/" }),
     film(2, "Brazil", { place: "theatre", theatre: "Senator", format_label: "35mm" })] });
   await screen.findByText("Paddington (2014)");
   expect([...container.querySelectorAll(".paper-title")].map(t => t.textContent)).toEqual(["Paddington (2014)", "VERTIGO", "Brazil (2014)"]);
-  expect(screen.getByText("2 screenings seen · 1 film at home")).toBeInTheDocument();
+  expect(container.querySelector(".big-count")).toHaveTextContent("41 films in 20264 in December10 at Suns13 at home");
+  expect(screen.queryByRole("button", { name: "Add a stub" })).toBeNull();
   expect(ticket("Paddington (2014)")).toHaveTextContent(/At home.*Dec 14.*★★★★½ ♥Kind bear/);
   expect(ticket("Paddington (2014)")).not.toHaveTextContent("12:00");                                 // just its day
   expect(within(ticket("Paddington (2014)")).getByRole("link", { name: "4.5 stars, liked" })).toHaveAttribute("href", "https://letterboxd.com/ana/film/paddington/");

@@ -766,7 +766,8 @@ class LetterboxdEntry(db.Model):
 
 class Stub(db.Model):
     """A film someone watched, wherever that was (stubs.py): from Filmlinkd's posts in
-    the club's channel, their Letterboxd diary, or a tap on someone else's post. When it was
+    the club's channel, their Letterboxd diary, what they typed or photographed, a tap on someone else's post, or
+    added by hand on the site. When it was
     one of our screenings the check-in (Attendance) is what counts, and this row stands
     aside: that's worked out each time it's read, never stored."""
     id = db.Column(db.Integer, primary_key=True)
@@ -783,13 +784,13 @@ class Stub(db.Model):
     theatre_id = db.Column(db.Integer, db.ForeignKey('theatre.id'))            # one we list…
     theatre_name = db.Column(db.String(80))                                    # …or any other, as they put it
     format = db.Column(db.String(8))                                           # stubs.FORMATS
-    source = db.Column(db.String(10), nullable=False)                          # 'post' | 'letterboxd' | 'message' | 'photo' | 'tap'
+    source = db.Column(db.String(10), nullable=False)                          # 'post' | 'letterboxd' | 'message' | 'photo' | 'tap' | 'site'
     rating = db.Column(db.Float)                                               # what they wrote about it on Letterboxd
     liked = db.Column(db.Boolean)
     rewatch = db.Column(db.Boolean)
     review = db.Column(db.Text)
     link = db.Column(db.String(300))
-    tap_club_id = db.Column(db.Integer, db.ForeignKey('group.id'))             # where they tapped "I was there too" (it's listed in that club)
+    tap_club_id = db.Column(db.Integer, db.ForeignKey('group.id'))             # where they tapped "I was there too", or added it from (it's listed in that club)
     poster_url = db.Column(db.Text)                                            # from TMDB, when it isn't one of our films
     undone_at = db.Column(db.DateTime)                                         # they took it off their history
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())

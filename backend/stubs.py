@@ -56,7 +56,7 @@ MIDNIGHT = time(23, 0)
 WHERE = ('home', 'theatre')
 THEIR_POSTS = ('message', 'photo')        # what they posted in the channel themselves: gone when they delete it
 DIARY = ('post', 'letterboxd')            # sources that say what their diary says
-OFF = 'A club admin took this one off your history. Ask them if that\'s wrong.'
+OFF = 'A club admin took this one off your stubs. Ask them if that\'s wrong.'
 
 
 # ─── Reading them ─────────────────────────────────────────────────────────────
@@ -133,7 +133,7 @@ def posted_in(stubs, group_ids):
 
 
 def history(user, own, group_ids=None, at=(), admin=False):
-    """Someone's films for their History list, newest first (the screenings are
+    """Someone's films for Your stubs and their page, newest first (the screenings are
     app.history_items; `at`: the ones it lists)."""
     rows, off = {}, set()
     for gid in ([None] if own and not admin or not group_ids else group_ids):

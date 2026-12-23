@@ -382,7 +382,7 @@ def profile_embed(profile, own=False):
     if own and not profile.get('site_account'):
         embed.set_footer(text=f"Optional: sign in at {SITE_URL} with Discord to see it all on the calendar.")
     elif not own:
-        embed.set_footer(text='History, watchlist, compare and give kernels: the buttons below')
+        embed.set_footer(text='Stubs, watchlist, compare and give kernels: the buttons below')
     return embed
 
 
@@ -506,7 +506,7 @@ def film_embed(f):
     """Fix this film: what's down for it now."""
     title = f['title'] + (f" ({f['year']})" if f['year'] else '')
     if f['off']:
-        return discord.Embed(title=title, colour=AMBER, description='Off your history, so it doesn’t count. Say where it was to put it back.')
+        return discord.Embed(title=title, colour=AMBER, description='Off your stubs, so it doesn’t count. Say where it was to put it back.')
     at = next((s for s in f['options'] if s['showtime_id'] == f['showtime_id']), None)
     embed = discord.Embed(title=title, colour=AMBER,
                           description=watched_when(at or f) if at or _where(f) else f"{watched_when(f)} · where was it?")
@@ -517,18 +517,20 @@ def film_embed(f):
 
 
 def history_embed(data, limit=15, check_in=False):
-    """History on /profile: screenings someone saw with the club, newest
+    """Stubs on /profile, and My stubs on the message with buttons: what someone saw, newest
     first (your own also lists the ones you missed). `check_in`: Went /
     Didn't go buttons are underneath."""
     items, films = data.get('items') or [], [f for f in data.get('films') or [] if not f.get('taken_off')]
     you = data.get('own')
-    embed = discord.Embed(title='🎞️ Your watch history' if you else f"🎞️ {data.get('name', 'Someone')}'s watch history",
+    embed = discord.Embed(title='🎞️ Your stubs' if you else f"🎞️ {data.get('name', 'Someone')}'s stubs",
                           colour=AMBER)
     if not items and not films:
-        embed.description = ("Nothing logged yet. RSVP to a screening, then check in (**Went**) afterwards."
-                             if you else "Nothing logged yet.")
+        embed.description = ("Nothing here yet. RSVP to a screening, then check in (**Went**) afterwards, or add a film on the site."
+                             if you else "Nothing here yet.")
         return embed
-    lines = []
+    lines, c = [], data.get('counts')
+    if c and c['films']:                                                 # the year's number first, as on the site
+        lines.append(', '.join([f"**{plural(c['films'], 'film', 'films')} in {c['year']}**"] + ([f"{c['top']['visits']} at {c['top']['name']}"] if c['top'] else [])) + '\n')
     for i in all_watched(items, films)[:limit]:
         if not i.get('start_time'):
             lines.append(f"{'🏠' if i['place'] == 'home' else '✅'} **{i['title']}** · {watched_when(i)}")
@@ -539,7 +541,7 @@ def history_embed(data, limit=15, check_in=False):
     if len(items) + len(films) > limit:
         lines.append(f"…and {len(items) + len(films) - limit} more on the site")
     if check_in:
-        lines.append('\nDid you make it to the 🎟️ ones? Check in below to keep your history and kernels right.')
+        lines.append('\nDid you make it to the 🎟️ ones? Check in below to keep your stubs and kernels right.')
     embed.description = '\n'.join(lines)[:4096]
     poster = next((url for i in all_watched(items, films) if (url := _image_url(i.get('poster_url')))), None)        # the newest film's that has one
     if poster:
@@ -1144,7 +1146,7 @@ HELP_SECTIONS = [
         ('/poll answers', 'mark the answers, close and finalize (whoever runs it)'),
     ]),
     ('👤 You and the club', [
-        ('/profile', "yours, or @someone's: history, watchlist, compare, give kernels"),
+        ('/profile', "yours, or @someone's: stubs, watchlist, compare, give kernels"),
         ('/club', 'the club at a glance'),
         ('/quote', 'a line from a film (`action:` add, fix, remove, find)'),
         ('/link', 'optional: connect an existing site account'),

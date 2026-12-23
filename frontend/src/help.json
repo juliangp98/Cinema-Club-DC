@@ -207,6 +207,10 @@
    "label": "your lists on Me",
    "to": "/me#me-lists"
   },
+  "me-stubs": {
+   "label": "Your stubs",
+   "to": "/me?tab=stubs"
+  },
   "me-calendar": {
    "label": "Settings → Connections",
    "to": "/me?tab=settings#me-calendar"
@@ -337,7 +341,7 @@
     {
      "id": "leave-club",
      "q": "How do I leave a club?",
-     "a": "[Club page → Members → Leave this club](club-leave). You stop seeing its plans, feed and games; your own plans, lists and history stay yours, and you can ask to join again later. A club's only admin has to make someone else an admin first. If an admin removes someone, they're out until an admin lets them back in (Club settings → Members → Removed) or invites them, even if they use the bot in the club's server."
+     "a": "[Club page → Members → Leave this club](club-leave). You stop seeing its plans, feed and games; your own plans, lists and stubs stay yours, and you can ask to join again later. A club's only admin has to make someone else an admin first. If an admin removes someone, they're out until an admin lets them back in (Club settings → Members → Removed) or invites them, even if they use the bot in the club's server."
     },
     {
      "id": "roles",
@@ -384,7 +388,7 @@
     {
      "id": "check-in",
      "q": "What's “Did you make it?”",
-     "a": "After a screening you said you were going to, you're asked whether you went (in Discord, any time from 🎞️ History on your /profile too). Checking in keeps your watch history right and [earns kernels](help:earn-kernels)."
+     "a": "After a screening you said you were going to, you're asked whether you went (in Discord, any time from 🎞️ Stubs on your /profile too). Checking in keeps [your stubs](me-stubs) right and [earns kernels](help:earn-kernels)."
     },
     {
      "id": "plans-calendar",
@@ -404,8 +408,13 @@
     },
     {
      "id": "plans-history",
-     "q": "Where are my plans and history?",
-     "a": "On [the Me page](me-lists): your watchlist, what you're going to, and your watch history: screenings, and films you watched at home or at a theatre we don't list (Fix changes where or when). Tap anyone's picture or name to open their page. Its Compare shows what you both want to see and are going to."
+     "q": "Where are my plans, and what I've seen?",
+     "a": "Your watchlist and what you're going to are on [the Me page](me-lists). [Your stubs](me-stubs) has everything you've seen this year and before: screenings, and films you watched at home or at a theatre we don't list. Fix changes where or when. Missing one? [Add a stub](help:add-stub). Tap anyone's picture or name to open their page. Its Compare shows what you both want to see and are going to."
+    },
+    {
+     "id": "add-stub",
+     "q": "How do I add a film I saw?",
+     "a": "Open [Your stubs](me-stubs) and tap Add a stub: pick the film, the day, and whether it was at home or at a theatre (any theatre, even one that isn't on the site). If one of your club's theatres was showing it that day, pick the screening and you're checked in. It counts on the leaderboard and earns kernels. You can also [tell the bot](help:post-a-film), or let [Letterboxd](help:letterboxd-connect) do it."
     }
    ]
   },
@@ -472,7 +481,7 @@
     {
      "id": "feed",
      "q": "What's in the feed?",
-     "a": "What the club's been up to: plans, check-ins, films people watched ([posted in the club's channel](help:post-a-film), by them or by [Filmlinkd](help:filmlinkd) from their Letterboxd), comments, watchlist adds, polls and games, newest first, with a marker for what's new since your last visit, a recap of last week every Monday and, if your club has it on, the Monday digest of the week ahead. [Filter it by kind](feed-filters) at the top. On wide screens a side panel shows what's waiting for you; on phones it's the row of chips. A screening someone went to shows as a ticket stub, in its theatre's color: the same color means the same theatre in the feed, your lists and the bot's messages."
+     "a": "What the club's been up to: plans, check-ins, films people watched ([posted in the club's channel](help:post-a-film), by them or by [Filmlinkd](help:filmlinkd) from their Letterboxd), comments, watchlist adds, polls and games, newest first, with a marker for what's new since your last visit, a recap of last week every Monday and, if your club has it on, the Monday digest of the week ahead. [Filter it by kind](feed-filters) at the top. On wide screens a side panel shows what's waiting for you; on phones it's the row of chips. A screening someone went to shows as a ticket stub, in its theatre's color: the same color means the same theatre in the feed, your stubs and the bot's messages."
     },
     {
      "id": "club-page",
@@ -660,7 +669,7 @@
     {
      "id": "bot",
      "q": "What can the bot do?",
-     "a": "Mostly, it listens: say what you saw or post your ticket in the club's channel and [it counts](help:post-a-film). Type /help in Discord for the commands. Films: /showtimes (by day, theatre or tickets; going:True for who's going), /movie (any film, with its showtimes and a + Watchlist button), /find (type: For you, My watchlist, Surprise me for one random pick, or a kind of film; 🔔 Alert me saves the search) and /theatre. Plans: /rsvp, /discuss and /notifications (your alerts, and whether [milestones](help:milestones) can name you). Games: /play today for what's waiting on you (trivia, your bingo card, the quiz games, polls to vote in, your kernels, each a button), /play solo to go straight into one (level: for an anytime trivia question, decade: for Higher or lower), /play challenge start, list or scout (who you should challenge, with a 🔥 roast), and /play tournament start or list. Polls: /poll vote (post: puts the open ones in the channel), make, or answers (mark its answers, close and finalize it). And /leaderboard: films watched this month, or by: kernels, period: this year or all time. Each command's choices are options Discord lists as you type, like /showtimes; /play and /poll list their parts first (type /play and pick one). People: /profile (yours or someone's: history and check-ins, watchlist, compare, give kernels), /letterboxd (connect yours, change it, or say which films in it you saw at a theatre) /club and /quote. Club admins also get Edit member, on someone's /profile or in the Apps menu of a person or a message. Replies to you are private unless they're meant for the channel. It works in each club's own server for that club; in a DM, if you're in more than one, it asks which club you mean."
+     "a": "Mostly, it listens: say what you saw or post your ticket in the club's channel and [it counts](help:post-a-film). Type /help in Discord for the commands. Films: /showtimes (by day, theatre or tickets; going:True for who's going), /movie (any film, with its showtimes and a + Watchlist button), /find (type: For you, My watchlist, Surprise me for one random pick, or a kind of film; 🔔 Alert me saves the search) and /theatre. Plans: /rsvp, /discuss and /notifications (your alerts, and whether [milestones](help:milestones) can name you). Games: /play today for what's waiting on you (trivia, your bingo card, the quiz games, polls to vote in, your kernels, each a button), /play solo to go straight into one (level: for an anytime trivia question, decade: for Higher or lower), /play challenge start, list or scout (who you should challenge, with a 🔥 roast), and /play tournament start or list. Polls: /poll vote (post: puts the open ones in the channel), make, or answers (mark its answers, close and finalize it). And /leaderboard: films watched this month, or by: kernels, period: this year or all time. Each command's choices are options Discord lists as you type, like /showtimes; /play and /poll list their parts first (type /play and pick one). People: /profile (yours or someone's: stubs and check-ins, watchlist, compare, give kernels), /letterboxd (connect yours, change it, or say which films in it you saw at a theatre) /club and /quote. Club admins also get Edit member, on someone's /profile or in the Apps menu of a person or a message. Replies to you are private unless they're meant for the channel. It works in each club's own server for that club; in a DM, if you're in more than one, it asks which club you mean."
     }
    ]
   },
@@ -671,17 +680,17 @@
     {
      "id": "letterboxd-connect",
      "q": "How do I connect Letterboxd?",
-     "a": "[Settings → Connections](profile-letterboxd) → Letterboxd has a row for each thing you can connect. Diary: enter your username and we read your public diary feed every few hours: every film in it goes in your watch history with your rating and review, and earns kernels, older ones too. If the Filmlinkd bot posts about you in your club's channel and your Letterboxd has your name, it may be [connected for you](help:letterboxd-by-admin). Watchlist: [bring it in from Letterboxd's export](help:letterboxd-watchlist). In Discord, /letterboxd with your username does the same, no site account needed. We never post to Letterboxd. One member per Letterboxd account; a club admin can disconnect a wrong one."
+     "a": "[Settings → Connections](profile-letterboxd) → Letterboxd has a row for each thing you can connect. Diary: enter your username and we read your public diary feed every few hours: every film in it goes in [your stubs](me-stubs) with your rating and review, and earns kernels, older ones too. If the Filmlinkd bot posts about you in your club's channel and your Letterboxd has your name, it may be [connected for you](help:letterboxd-by-admin). Watchlist: [bring it in from Letterboxd's export](help:letterboxd-watchlist). In Discord, /letterboxd with your username does the same, no site account needed. We never post to Letterboxd. One member per Letterboxd account; a club admin can disconnect a wrong one."
     },
     {
      "id": "letterboxd-by-admin",
      "q": "My Letterboxd was connected for me. Is that OK?",
-     "a": "A club admin can connect one for you, and so does CinemaBot when Filmlinkd posts about a Letterboxd with exactly one member's name. It counts in that club only until you answer. Tap It's mine and it's yours in every club you're in; tap Not my account and it's disconnected, along with anything it added to your history, and nobody can connect that one for you again. You'll find both in [the 🔔 bell](bell), in [Settings → Connections](profile-letterboxd), and in Discord the next time you use the bot. An admin can't replace one you connected yourself, and if one is ever disconnected by mistake, only you can connect the next."
+     "a": "A club admin can connect one for you, and so does CinemaBot when Filmlinkd posts about a Letterboxd with exactly one member's name. It counts in that club only until you answer. Tap It's mine and it's yours in every club you're in; tap Not my account and it's disconnected, along with anything it added to your stubs, and nobody can connect that one for you again. You'll find both in [the 🔔 bell](bell), in [Settings → Connections](profile-letterboxd), and in Discord the next time you use the bot. An admin can't replace one you connected yourself, and if one is ever disconnected by mistake, only you can connect the next."
     },
     {
      "id": "diary-theatre",
      "q": "Can films in my diary count as theatre visits?",
-     "a": "Yes. One you'd said you were going to can check you in by itself (see [the diary sync](help:diary-sync)), and so can a review that names the theatre when Filmlinkd posts it. For the rest, say so: if a film you logged was playing at one of your club's theatres that day, [Settings → Connections](profile-letterboxd) lists it under “Seen at a theatre?” (in Discord, /letterboxd has the same button). It's filled in when only one theatre had it. Pick where you saw each one and save; they join your watch history and earn kernels like any check-in. Ones you say no to aren't asked about again. You never have to answer: a film we can't place counts as watched at home. For a theatre we don't list, use Fix in your [watch history](me-lists)."
+     "a": "Yes. One you'd said you were going to can check you in by itself (see [the diary sync](help:diary-sync)), and so can a review that names the theatre when Filmlinkd posts it. For the rest, say so: if a film you logged was playing at one of your club's theatres that day, [Your stubs](me-stubs) asks “Where did you see these?”: tap the theatre, At home, or Somewhere else, or put them all down as at home in one go (in Discord, /letterboxd has a button for it). A theatre visit earns kernels like any check-in, and nothing is asked twice. You never have to answer: a film we can't place counts as watched at home."
     },
     {
      "id": "diary-sync",
@@ -691,7 +700,7 @@
     {
      "id": "post-a-film",
      "q": "Can I just tell the bot what I saw?",
-     "a": "Yes, if your club has it on. In its Discord channel, write that you've seen something (“saw Heat at AFI last night”, “watched Heat at home”) or post a photo that shows you went: your ticket, the marquee, the title on the screen. It goes in your watch history, earns kernels, and the bot answers with [emojis](help:filmlinkd). Any theatre counts, even one that isn't on the site. It counts as soon as you post it, even if the film is still to come. If it got the film wrong, press and hold (or right-click) your message, then Apps → Fix this film → Another film. What you posted before counts too: the bot reads back through the channel a bit each day, without emojis or messages. To take one back, delete the message. No answer to a photo? Only so many are read a day: type it instead. Photos posted in the channel, and titles the bot doesn't know, are read by an AI service, Groq, which is asked only for the film, theatre, date, time and format. The site keeps those until you delete the message, and never keeps the picture. Cover anything you'd rather not share, like a barcode. Club admins turn this on or off in [Club settings](club-settings-server)."
+     "a": "Yes, if your club has it on. In its Discord channel, write that you've seen something (“saw Heat at AFI last night”, “watched Heat at home”) or post a photo that shows you went: your ticket, the marquee, the title on the screen. It goes in [your stubs](me-stubs), earns kernels, and the bot answers with [emojis](help:filmlinkd). Any theatre counts, even one that isn't on the site. It counts as soon as you post it, even if the film is still to come. If it got the film wrong, press and hold (or right-click) your message, then Apps → Fix this film → Another film. What you posted before counts too: the bot reads back through the channel a bit each day, without emojis or messages. To take one back, delete the message. No answer to a photo? Only so many are read a day: type it instead. Photos posted in the channel, and titles the bot doesn't know, are read by an AI service, Groq, which is asked only for the film, theatre, date, time and format. The site keeps those until you delete the message, and never keeps the picture. Cover anything you'd rather not share, like a barcode. Club admins turn this on or off in [Club settings](club-settings-server)."
     },
     {
      "id": "filmlinkd",
@@ -711,7 +720,7 @@
     {
      "id": "ratings-shown",
      "q": "Will people see my ratings?",
-     "a": "The ones Filmlinkd posts in your club's channel show on the site too, in the feed and your watch history: your club has seen them already. A review with spoilers stays in Discord. The rest of your diary's ratings show only to you, unless you turn on “Show my star ratings with my check-ins” in [Settings → Privacy and sharing](settings-privacy); then a rating and a link to your review appear on that screening in the feed. Disconnecting forgets your username and everything we read from your diary; films posted in the channel stay in your history until you take them off."
+     "a": "The ones Filmlinkd posts in your club's channel show on the site too, in the feed and your stubs: your club has seen them already. A review with spoilers stays in Discord. The rest of your diary's ratings show only to you, unless you turn on “Show my star ratings with my check-ins” in [Settings → Privacy and sharing](settings-privacy); then a rating and a link to your review appear on that screening in the feed. Disconnecting forgets your username and everything we read from your diary; films posted in the channel stay in your stubs until you take them off."
     }
    ]
   },

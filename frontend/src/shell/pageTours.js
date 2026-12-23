@@ -95,7 +95,7 @@ export const PAGE_TOURS = {
   club: { title: "the Club page", help: "club", steps: [
     { target: ".club-hero", title: "Your club", body: "Its theatres, how many members, and your role." },
     { target: ".club-page [role=tablist]", title: "Tabs",
-      body: "The overview, every member, the leaderboard and, for organizers and admins, the club's settings. Admins can edit a member there: role, name, Letterboxd, watch history and kernels." },
+      body: "The overview, every member, the leaderboard and, for organizers and admins, the club's settings. Admins can edit a member there: role, name, Letterboxd, stubs and kernels." },
     { target: ".club-panel", title: "The overview", body: "This week's plans, recent activity, the month's numbers and your games." },
     { target: "#settings-theatres", title: "Theatres and the digest",
       body: "The Monday digest (the week's picks at 10, in the Feed, the bell and Discord), the theatres the club follows and, once the site covers more than one city, its home city." },
@@ -121,7 +121,8 @@ export const PAGE_TOURS = {
   ] },
   me: { title: "the Me page", help: "lists", steps: [
     { target: ".me-card", title: "You", body: "Your picture, name and a line about you, as your clubs see them." },
-    { target: "#me-lists", title: "Your lists", body: "Your watchlist (📓 marks films from Letterboxd), what you're going to and your watch history: screenings, and films you watched anywhere else." },
+    { target: "#me-lists", title: "Your lists", body: "Your watchlist (📓 marks films from Letterboxd) and what you're going to." },
+    { target: '[data-tab="stubs"]', title: "Your stubs", body: "Every film you've seen, wherever that was. Add one that's missing, or say where you saw one." },
     { target: '[data-tab="settings"]', title: "Settings", body: "Your profile and taste, notifications, Discord, Letterboxd (your diary, and your watchlist brought in) and calendar links and privacy, all in one place." },
     { target: ".me-links", title: "Your club, and more", body: "The Club page, theatres, other clubs, the tour and Help." },
   ] },

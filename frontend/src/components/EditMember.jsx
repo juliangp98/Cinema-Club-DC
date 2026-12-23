@@ -97,7 +97,7 @@ function Watches({ d, base, change, busy }) {
   const rows = found?.rows.filter(s => !on.has(s.showtime_id));
   const seen = everything(d);
   return (
-    <SettingsGroup title="Watch history">
+    <SettingsGroup title="Stubs">
       <SearchField value={q} onChange={setQ} onSubmit={look} onClear={() => { setQ(""); setFound(null); }} label="Add a watch: which film?"
                    placeholder="Add a watch: which film?" />
       <ActionError>{error}</ActionError>
@@ -109,7 +109,7 @@ function Watches({ d, base, change, busy }) {
         </ul>
       )}
       {!rows?.length && (seen.length ? (
-        <ul className="ticket-list" aria-label="Their watch history">
+        <ul className="ticket-list" aria-label="Their stubs">
           {seen.slice(0, all ? undefined : FEW).map(w => (
             <PaperTicket as="li" key={w.key} {...w.ticket} missed={w.taken_off}
                          actions={<button type="button" className="btn btn-sm" disabled={busy}
@@ -118,7 +118,7 @@ function Watches({ d, base, change, busy }) {
                            {w.taken_off ? "Put back" : "Take off"}</button>} />
           ))}
         </ul>
-      ) : <p className="ui-hint">Nothing in their history here yet.</p>)}
+      ) : <p className="ui-hint">Nothing here yet.</p>)}
       {!rows?.length && !all && seen.length > FEW && (
         <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAll(true)}>Show {seen.length - FEW} more</button>
       )}

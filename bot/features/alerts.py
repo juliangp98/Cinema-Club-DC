@@ -178,7 +178,7 @@ class AttendanceButton(discord.ui.DynamicItem[discord.ui.Button],
             view=answered_view(interaction.message, self.showtime_id, self.status, result))
         if self.status == 'went':
             await interaction.followup.send(
-                f"🍿 Logged **{result['title']}** to your watch history. Got a take? Tap **Discuss** to "
+                f"🍿 Logged **{result['title']}** to your stubs. Got a take? Tap **Discuss** to "
                 f"comment (it opens the screening's thread), or add it on the site → "
                 f"{SITE_URL}/calendar?showtime={self.showtime_id}", view=threads.discuss_view(self.showtime_id), ephemeral=True)
 
@@ -194,7 +194,7 @@ def attendance_text(screenings):
         diary = ' · 📓 in your Letterboxd diary' if s.get('letterboxd') else ''
         lines.append(f"• **{s['title']}** — {_when_short(s['start_time'])} @ {s['theatre']}{fmt}{diary}")
     return ("🎬 **Did you make it?** You were going to:\n" + '\n'.join(lines) +
-            "\nTap below to keep your watch history (and the leaderboard) honest.")
+            "\nTap below to keep your stubs (and the leaderboard) honest.")
 
 
 def attendance_view(screenings):
@@ -220,7 +220,7 @@ def answered_view(message, showtime_id, status, result):
                                                     style=comp.style, row=row))
             elif match:
                 view.add_item(AttendanceButton(match['status'], int(match['sid']), label=comp.label, row=row))
-            elif getattr(comp, 'url', None):       # a link (e.g. History on the site)
+            elif getattr(comp, 'url', None):       # a link (e.g. your stubs on the site)
                 view.add_item(discord.ui.Button(label=comp.label, url=comp.url, row=row))
             else:                                  # an earlier answer — keep it as is
                 view.add_item(discord.ui.Button(label=comp.label, style=comp.style, disabled=True, row=row))
@@ -422,7 +422,7 @@ ASK_ALERTS = ('🔔 Want to hear when a theatre books (or announces) films on yo
 ASK_SEARCH = ('🔔 Want a DM when a theatre books a film that fits your saved searches (or one on your watchlist)? '
               'Nothing is sent unless you choose. Every alert also shows in the bell on the site.')
 ASK_ATTENDANCE = ('🎟️ Want a DM after screenings you\'re going to, to log whether you made it? '
-                  'It keeps your history (and kernels) right. Nothing is sent unless you choose.')
+                  'It keeps your stubs (and kernels) right. Nothing is sent unless you choose.')
 
 
 async def ask_after_watch(interaction, result):

@@ -30,6 +30,7 @@ export default function Sheet({ onClose, label, children, className = "" }) {
   const drag = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const cameFrom = useRef(document.activeElement);         // before a field inside takes the focus (autoFocus)
 
   const { pathname } = useLocation();
   const openedOn = useRef(pathname);
@@ -47,9 +48,9 @@ export default function Sheet({ onClose, label, children, className = "" }) {
     }
     window.addEventListener("keydown", onKey);
     const unlock = lockScroll();
-    const prevFocus = document.activeElement;
+    const prevFocus = cameFrom.current;
     onlyTopSheet();
-    panelRef.current?.focus({ preventScroll: true });
+    if (!panelRef.current?.contains(document.activeElement)) panelRef.current?.focus({ preventScroll: true });
     return () => {
       openSheets.splice(openSheets.indexOf(me), 1);
       window.removeEventListener("keydown", onKey);

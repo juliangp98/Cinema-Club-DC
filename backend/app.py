@@ -1261,7 +1261,7 @@ def set_attendance(user, showtime_id, status, source, at=None):
     if status not in ('went', 'missed', None):
         return None, (jsonify({'error': 'status must be went, missed, or null'}), 400)
     if check_ins.off([user.id], showtime_id=showtime.id) or (status == 'went' and stubs.refused(user, showtime)):
-        return None, (jsonify({'error': 'A club admin took this one off your history. Ask them if that\'s wrong.',
+        return None, (jsonify({'error': 'A club admin took this one off your stubs. Ask them if that\'s wrong.',
                                'code': 'taken_off'}), 403)
 
     if status is None and any(e.status == 'went' for e in check_ins.by_admins([user.id], showtime_id=showtime.id).values()):

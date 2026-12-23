@@ -17,7 +17,6 @@ import CalendarLinks from "./CalendarLinks";
 import LetterboxdOwner from "./LetterboxdOwner";
 import NotifySettings from "./NotifySettings";
 import TasteEditor from "./TasteEditor";
-import TheatreGuesses from "./TheatreGuesses";
 
 // Your settings (7g): Me → Settings, one page by category — what used to be
 // the Edit profile and Your taste sheets, the bell's Notification settings
@@ -134,7 +133,7 @@ function DiaryRows({ lb, call, busy }) {
   if (!lb.connected) {
     return (
       <SettingRow label="Diary" id="profile-letterboxd"
-                  hint="Connect your diary and the films you log there count here, at home or at a theatre, with your ratings and reviews in your own history. We only read your public diary feed.">
+                  hint="Connect your diary and the films you log there count here, at home or at a theatre, with your ratings and reviews on your stubs. We only read your public diary feed.">
         <form className="settings-inline" onSubmit={e => { e.preventDefault(); call("POST", { username: name }); }}>
           <input className="share-input" value={name} onChange={e => setName(e.target.value)} maxLength={60}
                  placeholder="Your Letterboxd username" aria-label="Letterboxd username" />
@@ -248,20 +247,13 @@ function WatchlistRows({ lb, apiBase, save, onChange }) {
 }
 
 function LetterboxdRows({ lb, call, busy, apiBase, save, onChange }) {
-  const [guessing, setGuessing] = useState(false);
   return (
     <SettingsGroup title="Letterboxd">
       <DiaryRows key={lb.username} lb={lb} call={call} busy={busy} />
       {lb.at_theatre > 0 && (
-        <>
           <SettingRow label="Seen at a theatre?" hint={`${lb.at_theatre} film${lb.at_theatre === 1 ? "" : "s"} in your diary ${lb.at_theatre === 1 ? "was" : "were"} playing here the day you logged ${lb.at_theatre === 1 ? "it" : "them"}.`}>
-            <button type="button" className="btn btn-sm" aria-expanded={guessing} onClick={() => setGuessing(!guessing)}>{guessing ? "Not now" : "Take a look"}</button>
+            <Link className="btn btn-sm" to="/me?tab=stubs">Say where</Link>
           </SettingRow>
-          {guessing && <TheatreGuesses apiBase={apiBase} onSaved={({ added, ...now }) => {
-            setGuessing(false);
-            save(async () => onChange(now), added ? `${added} added to your history` : "Saved");
-          }} />}
-        </>
       )}
       <WatchlistRows lb={lb} apiBase={apiBase} save={save} onChange={onChange} />
     </SettingsGroup>

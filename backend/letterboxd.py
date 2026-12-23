@@ -465,9 +465,12 @@ def playing(user, entries, begun=True):
 def theatre_guesses(user):
     """[{id, title, year, watched_on, rating, poster_url, pick, options: [a screening]}]"""
     import check_ins
-    from app import LetterboxdEntry, _screening_item
+    import stubs
+    from app import LetterboxdEntry, Stub, _screening_item
     entries = (LetterboxdEntry.query.filter_by(user_id=user.id, status='unmatched')
                .order_by(LetterboxdEntry.watched_on.desc(), LetterboxdEntry.id.desc()).all())
+    told = {(s.title_key, s.logged_on) for s in Stub.query.filter_by(user_id=user.id) if s.told or s.undone_at} if entries else ()
+    entries = [e for e in entries if (stubs.title_key(e.title), e.watched_on) not in told]      # they've said, on Your stubs
     said = {a.showtime_id: a.status for a in check_ins.answers([user.id])} if entries else {}
     out = []
     for e, those in zip(entries, playing(user, [{'tmdb_id': e.tmdb_id, 'title': e.title, 'year': e.year, 'watched_on': e.watched_on}

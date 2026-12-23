@@ -6,6 +6,7 @@ import Panel from "../ui/Panel";
 import { EditIcon, LogoutIcon, CompassIcon, HelpIcon, TheatreIcon } from "../ui/icons";
 import { ClubBadge } from "../ui/Avatar";
 import ProfileLists from "../components/ProfileLists";
+import Stubs from "../components/Stubs";
 import { useShell } from "../shell/AppShell";
 import useShowtimeSheet from "../shell/useShowtimeSheet";
 import { accountLabel } from "../accountLabel";
@@ -14,13 +15,13 @@ import Tabs from "../ui/Tabs";
 
 // "Me": your profile, your lists, and your group's pages — one place to find
 // what used to hide in the avatar and group dropdowns — and (7g) your
-// Settings, as its second tab (?tab=settings).
-const TABS = [{ key: "profile", label: "Profile" }, { key: "settings", label: "Settings" }];
+// Settings, as its last tab (?tab=settings). Between them, your stubs (?tab=stubs).
+const TABS = [{ key: "profile", label: "Profile" }, { key: "stubs", label: "Your stubs" }, { key: "settings", label: "Settings" }];
 export default function MePage({ user, apiBase, groupId }) {
   const { logout, group, startTour } = useShell();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "settings" ? "settings" : "profile";
+  const tab = TABS.find(t => t.key === params.get("tab"))?.key || "profile";
   const setTab = key => setParams(key === "profile" ? {} : { tab: key }, { replace: true });
   const [listKey, setListKey] = useState(0);   // refresh lists after RSVP / check-in changes
   const { openShowtime, sheet } = useShowtimeSheet({
@@ -31,7 +32,9 @@ export default function MePage({ user, apiBase, groupId }) {
     <div className="page me-page">
       <PageHeader title="Me" tour="me" />
       <Tabs tabs={TABS} value={tab} onChange={setTab} label="Me" />
-      {tab === "settings" ? <MeSettings user={user} apiBase={apiBase} /> : <>
+      {tab === "settings" ? <MeSettings user={user} apiBase={apiBase} /> : tab === "stubs" ? (
+        <Stubs userId={user.id} apiBase={apiBase} own groupId={groupId} onOpen={openShowtime} refreshKey={listKey} />
+      ) : <>
 
       {user.is_guest && (
         <Panel tone="callout" title="Keep your profile"

@@ -5,7 +5,8 @@ import SearchField from "./SearchField";
 // Type to search, tap a result to pick it (R13): favorite films and people.
 // `search(text, signal)` resolves to [{key, label, sub?}]; it's asked from two
 // letters on, a moment after typing stops. `deps` re-ask when they change.
-export default function PickSearch({ label, placeholder, search, onPick, deps = [] }) {
+// `autoFocus`: where it's the first thing to do (a sheet that opens with it).
+export default function PickSearch({ label, placeholder, search, onPick, deps = [], autoFocus = false }) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState([]);
   const [failed, setFailed] = useState(false);
@@ -19,7 +20,7 @@ export default function PickSearch({ label, placeholder, search, onPick, deps = 
   }, [q, ...deps]);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="pick-search">
-      <SearchField label={label} placeholder={placeholder} value={q} onChange={setQ} />
+      <SearchField label={label} placeholder={placeholder} value={q} onChange={setQ} inputProps={{ autoFocus }} />
       <ActionError>{failed && "Couldn't search just now. Try again in a moment."}</ActionError>
       {results.length > 0 && (
         <ul className="pick-results" aria-label={`${label}: results`}>

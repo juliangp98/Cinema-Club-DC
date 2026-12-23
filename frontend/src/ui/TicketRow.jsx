@@ -123,7 +123,7 @@ export default function TicketRow({ showtime: s, apiBase, groupId, onRsvp, onAtt
         {!started && <TicketDiscord showtime={s} apiBase={apiBase} groupId={groupId} />}
         {!started && s.attendance_prompt && <AttendanceAsk apiBase={apiBase} />}
         {started && s.user_attendance === "went" && (
-          <div className="ticket-note">Logged to your watch history. Share your take in the discussion.</div>
+          <div className="ticket-note">It's in your stubs. Share your take in the discussion.</div>
         )}
       </div>
     </div>
