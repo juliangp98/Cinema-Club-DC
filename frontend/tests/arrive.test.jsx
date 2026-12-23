@@ -16,7 +16,7 @@ beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => vi.useRealTimers());
 
 test("lands, glows, fades — and the same link glows again", async () => {
-  render(<MemoryRouter initialEntries={["/play#polls"]}><Shell>
+  render(<MemoryRouter useTransitions={false} initialEntries={["/play#polls"]}><Shell>
     <section id="polls">Polls</section><Link to="/play#polls">again</Link></Shell></MemoryRouter>);
   const el = document.getElementById("polls");
   await act(async () => { vi.advanceTimersByTime(100); });
@@ -32,9 +32,9 @@ test("waits for the page to draw it, and opens a closed topic", async () => {
   function Late() {
     return <details><summary>q</summary><p id="late">a</p></details>;
   }
-  const { rerender } = render(<MemoryRouter initialEntries={["/help#late"]}><Shell><div /></Shell></MemoryRouter>);
+  const { rerender } = render(<MemoryRouter useTransitions={false} initialEntries={["/help#late"]}><Shell><div /></Shell></MemoryRouter>);
   await act(async () => { vi.advanceTimersByTime(800); });                // not drawn yet: still looking
-  rerender(<MemoryRouter initialEntries={["/help#late"]}><Shell><Late /></Shell></MemoryRouter>);
+  rerender(<MemoryRouter useTransitions={false} initialEntries={["/help#late"]}><Shell><Late /></Shell></MemoryRouter>);
   await act(async () => { vi.advanceTimersByTime(200); });
   expect(document.getElementById("late")).toHaveClass("arrive-glow");
   expect(document.querySelector("details").open).toBe(true);
@@ -49,7 +49,7 @@ test("a new page starts at the top; a filter or tab keeps your place; Back retur
       <button type="button" onClick={() => navigate(-1)}>Back</button>
     </>;
   }
-  render(<MemoryRouter initialEntries={["/calendar"]}><main className="shell-main"><Shell><Nav /></Shell></main></MemoryRouter>);
+  render(<MemoryRouter useTransitions={false} initialEntries={["/calendar"]}><main className="shell-main"><Shell><Nav /></Shell></main></MemoryRouter>);
   const page = document.scrollingElement || document.documentElement;   // the page itself scrolls (toolbars can hide)
   page.scrollTop = 900;
   window.dispatchEvent(new Event("scroll"));
@@ -69,7 +69,7 @@ test("a section menu's jump lands at the section's top without the glow, and mar
     const top = tops[this.id] ?? 0;
     return { top, bottom: top + 100, height: 100, left: 0, right: 100, width: 100 };
   });
-  render(<MemoryRouter initialEntries={["/help"]}><main className="shell-main"><Shell>
+  render(<MemoryRouter useTransitions={false} initialEntries={["/help"]}><main className="shell-main"><Shell>
     <SectionMenu label="Topics" items={[{ id: "one", label: "One" }, { id: "two", label: "Two" }]} />
     <section id="one">1</section><section id="two">2</section></Shell></main></MemoryRouter>);
   const one = screen.getByRole("link", { name: "One" });
@@ -83,7 +83,7 @@ test("a section menu's jump lands at the section's top without the glow, and mar
 });
 
 test("the glow takes the site's rounded corners on square things", async () => {
-  render(<MemoryRouter initialEntries={["/play#sq"]}><Shell><section id="sq">square</section></Shell></MemoryRouter>);
+  render(<MemoryRouter useTransitions={false} initialEntries={["/play#sq"]}><Shell><section id="sq">square</section></Shell></MemoryRouter>);
   await act(async () => { vi.advanceTimersByTime(100); });
   expect(document.getElementById("sq")).toHaveClass("arrive-glow", "arrive-round");
 });

@@ -60,7 +60,7 @@ test("your stubs: marking one keeps the list where it is; one that didn't save s
             "POST /api/attendance": b => { if (!ok) return reply(500, {}); items = items.map(i => (i.showtime_id === b.showtime_id ? { ...i, status: b.status } : i)); return {}; } });
   let key = 0;
   const lists = () => <Stubs userId={1} apiBase="" own onOpen={() => {}} refreshKey={key} onChange={() => { key += 1; view.rerender(page()); }} />;
-  const page = () => <MemoryRouter>{lists()}</MemoryRouter>;
+  const page = () => <MemoryRouter useTransitions={false}>{lists()}</MemoryRouter>;
   const view = render(page());
   const vertigo = (await screen.findByRole("button", { name: "VERTIGO" })).closest("li");
   const seenLoading = [];

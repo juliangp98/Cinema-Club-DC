@@ -28,7 +28,7 @@ export const reply = (status, json) => ({ __reply: true, status, json });
 
 // Render inside a router (and, if given, the app shell's context).
 export function renderPage(ui, { route = "/", shell } = {}) {
-  const tree = <MemoryRouter initialEntries={[route]}>{ui}<AskHost /><PopHost /></MemoryRouter>;
+  const tree = <MemoryRouter useTransitions={false} initialEntries={[route]}>{ui}<AskHost /><PopHost /></MemoryRouter>;
   return render(shell ? <ShellContext.Provider value={shell}>{tree}</ShellContext.Provider> : tree);
 }
 

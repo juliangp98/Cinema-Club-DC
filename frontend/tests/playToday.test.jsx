@@ -99,7 +99,7 @@ test("another club's games start fresh: nothing carries over from the last one",
                                                           each: 1, cap: 5, earned_today: 0, best: 0, round: null }], for: path }),
             "POST /api/quizzes/start": round, "GET /api/kernels": null });
   const at = id => (
-    <MemoryRouter initialEntries={["/play/games"]}><Routes>
+    <MemoryRouter useTransitions={false} initialEntries={["/play/games"]}><Routes>
       <Route path="/play/:section" element={<PlayPage user={me} apiBase="" groupId={id} />} />
     </Routes></MemoryRouter>);
   // Both clubs' lists are remembered, so nothing unmounts for loading in between.

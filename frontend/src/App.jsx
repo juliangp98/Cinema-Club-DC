@@ -160,8 +160,9 @@ export default function App() {
     fetchGroups();                  // a club just joined or made: pick up your role there
   }
 
+  // useTransitions off: tapped filters and tabs live in the address, and have to light up at once.
   return (
-    <BrowserRouter>
+    <BrowserRouter useTransitions={false}>
       {notice && (
         <div className={`site-notice${notice.error ? " error" : ""}`} role="status">
           <span>{notice.text}</span>
