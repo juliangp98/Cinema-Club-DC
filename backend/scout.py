@@ -25,6 +25,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 import challenges
+import stakes
 import places
 
 ROASTS_A_DAY = 3
@@ -101,7 +102,7 @@ def stats(group, viewer_id):
     from app import User, db, member_ids
     ids = member_ids(group.id)
     rec = challenges.records(ids, group.id)
-    nets = challenges.kernels_for(ids, group.id)
+    nets = stakes.kernels_for(ids, group.id)
     decided = challenges._decided(group.id)
     name = lambda uid: (db.session.get(User, uid).public_dict() if uid and db.session.get(User, uid) else None)
     out = {'decided': len(decided), 'kernels_moved': 0, 'club': [], 'you': None}
@@ -176,7 +177,7 @@ def picks(group, viewer):
     vs = _versus(group.id, viewer.id)
     games = _games_by_member(group.id)
     club_games = [g['kind'] for g in challenges.games(group)]
-    mine_free = challenges.available(viewer.id, group.id)
+    mine_free = stakes.available(viewer.id, group.id)
     my_habits = habits(viewer, group)
     rng = random.Random(f'{viewer.id}:{_now().date()}')            # the same suggestions all day
     top = group.challenge_max_stake or 10
@@ -227,7 +228,7 @@ def picks(group, viewer):
             why.append(f"You win {challenges.label(edge)[1]} more often than they do.")
         elif worst and worst['kind'] == suggest_kind:
             why.append(f"{worst['label']} is their weak spot ({worst['win_rate']}% won).")
-        free = min(mine_free, challenges.available(uid, group.id), top)
+        free = min(mine_free, stakes.available(uid, group.id), top)
         stake = max(n for n in STAKES if n <= max(0, min(10 if tag == 'fish' else 3, free)))
         emoji, label = TAGS[tag]
         out.append({'user': u.public_dict(), 'tag': {'key': tag, 'emoji': emoji, 'label': label}, 'score': score,

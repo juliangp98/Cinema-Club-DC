@@ -298,16 +298,18 @@ def _feed_poll(viewer, poll_id):
 
 def _feed_challenge(viewer, challenge_id):
     import challenges
+    import stakes
     ch = db.session.get(Challenge, challenge_id)
-    if not ch or not challenges.can_see(ch, viewer.id):
+    if not ch or not stakes.can_see(ch, viewer.id):
         return None
     return {'type': 'challenge', 'challenge': challenges.as_dict(ch, viewer.id)}
 
 
 def _feed_tournament(viewer, tournament_id):
+    import stakes
     import tournaments
     t = db.session.get(Tournament, tournament_id)
-    if not t or not tournaments.can_see(t, viewer.id):
+    if not t or not stakes.can_see(t, viewer.id):
         return None
     return {'type': 'tournament', 'tournament': tournaments.as_dict(t, viewer.id)}
 

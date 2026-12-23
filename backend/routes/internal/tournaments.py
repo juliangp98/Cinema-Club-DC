@@ -1,6 +1,7 @@
 """Tournaments, for the bot (/play tournament start and list, the buttons on a tournament,
 invite DMs). The rules are tournaments.py's — the same as the site's; each
 match is a challenge, played with the challenge buttons."""
+import stakes
 import tournaments
 from app import Tournament, _active_membership, _as_int, app, close_due_polls, db, jsonify, request
 from routes.internal.challenges import _who
@@ -14,7 +15,7 @@ def internal_tournament(tournament_id):
     if err:
         return err
     t = db.session.get(Tournament, tournament_id)
-    if not t or not tournaments.can_see(t, user.id):
+    if not t or not stakes.can_see(t, user.id):
         return jsonify({'error': 'not_found'}), 404
     close_due_polls(force=True)
     db.session.refresh(t)
@@ -43,14 +44,14 @@ def internal_tournament_action():
         t, err = tournaments.create(group, user, {**data, 'players': invited})
         if err:
             return jsonify({'error': err}), 400
-        posted = tournaments.announce(t, user, data.get('announce'))
+        posted = stakes.announce(t, user, data.get('announce'))
         return jsonify({**tournaments.as_dict(t, user.id), 'posted': posted}), 201
 
     user, err = resolve_discord_user(data)
     if err:
         return err
     t = db.session.get(Tournament, _as_int(data.get('tournament_id')) or 0)
-    if not t or not _active_membership(user, t.group_id) or not tournaments.can_see(t, user.id):
+    if not t or not _active_membership(user, t.group_id) or not stakes.can_see(t, user.id):
         return jsonify({'error': 'not_found'}), 404
     close_due_polls(force=True)
     db.session.refresh(t)

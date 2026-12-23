@@ -101,8 +101,9 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
 
 | Where | What |
 |---|---|
-| `backend/challenges.py` | The rules: games and rounds, questions, the clock, deciding and paying out, kernels, records, what each viewer sees, notifications, the Discord post; `open_match` for a tournament's match |
-| `backend/tournaments.py` | Brackets (`double_bracket`, `league`), entries and seeds, advancing (byes, opening matches, one winner each), prizes and backing, records' titles, notifications, the Discord post |
+| `backend/stakes.py` | What both have in common: who's in, stakes and what's on the line, invites and seats, backing and its payout, telling people, the Discord post's basics |
+| `backend/challenges.py` | A challenge's own rules: games and rounds, questions, the clock, deciding, records, what each viewer sees; `open_match` for a tournament's match |
+| `backend/tournaments.py` | Brackets (`double_bracket`, `league`), seeds, advancing (byes, opening matches, one winner each), prizes, titles won, what each viewer sees |
 | `backend/scout.py` | The stats, the picks, the habits and the roast |
 | `backend/routes/challenges.py` | The site's API: `/api/challenges` (list, create), `/api/challenges/<id>` and its actions (respond, join, back, cancel, end, games, rematch), `/play`, the still images, `/rivals`, `/scout` and `/scout/<user>/roast` |
 | `backend/routes/tournaments.py` | `/api/tournaments` (options, list, create), `/api/tournaments/<id>` and its actions (respond, join, back, start, cancel) |

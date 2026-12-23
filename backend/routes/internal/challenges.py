@@ -1,6 +1,7 @@
 """Challenges, for the bot (/play challenge start and list, the buttons on a
 challenge, invite DMs). The rules are challenges.py's — the same as the site's."""
 import challenges
+import stakes
 from app import Challenge, Group, _active_membership, _as_int, answer_error, app, close_due_polls, db, jsonify, request
 from routes.internal.common import require_internal, resolve_discord_user
 
@@ -26,7 +27,7 @@ def internal_challenges():
         return err
     close_due_polls(force=True)
     return jsonify({'enabled': bool(group.challenges_enabled), 'games': challenges.games(group),
-                    'max_stake': group.challenge_max_stake or 10, 'available': challenges.available(user.id, group.id),
+                    'max_stake': group.challenge_max_stake or 10, 'available': stakes.available(user.id, group.id),
                     'challenges': [challenges.as_dict(c, user.id) for c in challenges.visible(group.id, user.id)],
                     'tournaments': [tournaments.as_dict(t, user.id) for t in tournaments.visible(group.id, user.id)]})
 
@@ -38,9 +39,9 @@ def internal_challenge(challenge_id):
     if err:
         return err
     ch = db.session.get(Challenge, challenge_id)
-    if not ch or not challenges.can_see(ch, user.id):
+    if not ch or not stakes.can_see(ch, user.id):
         return jsonify({'error': 'not_found'}), 404
-    if ch.status == 'open' and ch.closes_at <= challenges._now():
+    if ch.status == 'open' and ch.closes_at <= stakes.now():
         challenges.settle(ch)
     return jsonify(challenges.as_dict(ch, user.id))
 
@@ -71,16 +72,16 @@ def internal_challenge_action():
         ch, err = challenges.create(group, user, {**data, 'opponents': opponents})
         if err:
             return jsonify({'error': err}), 400
-        posted = challenges.announce(ch, user, data.get('announce'))
+        posted = stakes.announce(ch, user, data.get('announce'))
         return jsonify({**challenges.as_dict(ch, user.id), 'posted': posted}), 201
 
     user, err = resolve_discord_user(data)
     if err:
         return err
     ch = db.session.get(Challenge, _as_int(data.get('challenge_id')) or 0)
-    if not ch or not _active_membership(user, ch.group_id) or not challenges.can_see(ch, user.id):
+    if not ch or not _active_membership(user, ch.group_id) or not stakes.can_see(ch, user.id):
         return jsonify({'error': 'not_found'}), 404
-    if ch.status == 'open' and ch.closes_at <= challenges._now():
+    if ch.status == 'open' and ch.closes_at <= stakes.now():
         challenges.settle(ch)
 
     if action in ('play', 'answer'):
@@ -103,10 +104,10 @@ def internal_challenge_action():
             return jsonify({'error': err}), 400
         from app import DiscordPost
         posted = DiscordPost.query.filter_by(kind='challenge', ref_id=ch.id).first() is not None
-        posted = challenges.announce(new, user, 'now' if posted else 'none')
+        posted = stakes.announce(new, user, 'now' if posted else 'none')
         return jsonify({**challenges.as_dict(new, user.id), 'posted': posted}), 201
     err = {'respond': lambda: challenges.respond(ch, user, bool(data.get('accept'))),
-           'join': lambda: challenges.join(ch, user),
+           'join': lambda: stakes.join(ch, user),
            'back': lambda: challenges.back(ch, user, _as_int(data.get('user_id')), data.get('amount')),
            'cancel': lambda: challenges.cancel(ch, user),
            'end': lambda: challenges.end_now(ch, user),

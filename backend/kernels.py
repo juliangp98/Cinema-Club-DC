@@ -175,7 +175,7 @@ def breakdowns(user_ids, group_id=None, since=None, now=None):
     admins = from_admins(user_ids, group_id, since)
     quizzes = trivia.kernels_for(user_ids, group_id, since)
     games = __import__('quizzes').kernels_for(user_ids, group_id, since)
-    versus = __import__('challenges').kernels_for(user_ids, group_id, since)
+    versus = __import__('stakes').kernels_for(user_ids, group_id, since)
     cards = bingo.kernels_for(user_ids, group_id, since)
     result = {}
     for uid in user_ids:

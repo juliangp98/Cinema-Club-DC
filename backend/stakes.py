@@ -1,0 +1,372 @@
+"""What challenges and tournaments have in common: who's in, the kernels they
+put on the line, members backing a player, the invites waiting in the bell and
+the post in the club's Discord. `x` is either one. Each keeps its own games,
+bracket and prizes (challenges.py, tournaments.py)."""
+import json
+from datetime import timedelta
+
+import places
+
+MAX_BET = 10                 # kernels on one player
+RECENT_DAYS = 14             # decided ones stay listed this long
+LIVE = {'challenge': ('open',), 'tournament': ('open', 'running')}         # not decided yet
+IN = ('accepted', 'finished')                                              # their stake is in
+
+
+def now():
+    from app import _utcnow_naive
+    return _utcnow_naive()
+
+
+def whole(v, default=0):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def kind(x):
+    """'challenge' or 'tournament' (its table's name)."""
+    return x.__table__.name
+
+
+def _tables():
+    """[(kind, the model, its players, its bets, how both point at it)]."""
+    from app import Challenge, ChallengeBet, ChallengePlayer, Tournament, TournamentBet, TournamentPlayer
+    return [('challenge', Challenge, ChallengePlayer, ChallengeBet, 'challenge_id'),
+            ('tournament', Tournament, TournamentPlayer, TournamentBet, 'tournament_id')]
+
+
+def _of(x):
+    """(its players' model, its bets' model, {the column that points at it: its id})."""
+    _, _, players, bets, col = next(t for t in _tables() if t[0] == kind(x))
+    return players, bets, {col: x.id}
+
+
+# ─── Who's in ─────────────────────────────────────────────────────────────────
+
+def player(x, user_id):
+    return next((p for p in x.players if p.user_id == user_id), None)
+
+
+def seats_left(x):
+    return max(0, x.seats - sum(1 for p in x.players if p.seat))
+
+
+def can_see(x, user_id):
+    from app import _active_membership, User, db
+    if player(x, user_id):
+        return True
+    return x.visibility == 'club' and bool(_active_membership(db.session.get(User, user_id), x.group_id))
+
+
+def recent(kind_, group_id, viewer_id, when=None):
+    """The ones a member sees on Play, newest first: not decided yet, or
+    decided in the last RECENT_DAYS days."""
+    model = next(t[1] for t in _tables() if t[0] == kind_)
+    rows = (model.query.filter(model.group_id == group_id)
+            .filter(model.status.in_(LIVE[kind_]) | (model.decided_at >= (when or now()) - timedelta(days=RECENT_DAYS)))
+            .order_by(model.created_at.desc()).all())
+    return [x for x in rows if can_see(x, viewer_id) and (x.status != 'cancelled' or player(x, viewer_id))]
+
+
+# ─── Kernels on the line ──────────────────────────────────────────────────────
+
+def on_the_line(user_id, group_id):
+    """Kernels held in ones not decided yet: stakes you're in for, bets you've made."""
+    from app import db
+    total = 0
+    for name, model, players, bets, _ in _tables():
+        live = (model.group_id == group_id, model.status.in_(LIVE[name]))
+        total += (db.session.query(db.func.sum(model.stake)).join(players)
+                  .filter(*live, players.user_id == user_id, players.status.in_(IN)).scalar() or 0)
+        total += (db.session.query(db.func.sum(bets.amount)).join(model)
+                  .filter(*live, bets.user_id == user_id).scalar() or 0)
+    return int(total)
+
+
+def available(user_id, group_id):
+    """What you can put in: your kernels in the club, less what's on the line."""
+    import kernels
+    return max(0, kernels.breakdown(user_id, group_id)['kernels'] - on_the_line(user_id, group_id))
+
+
+def cant_afford(user_id, group_id, amount):
+    have = available(user_id, group_id) if amount else 0
+    return f'You have {have} 🍿 to put in right now.' if have < amount else None
+
+
+def kernels_for(user_ids, group_id=None, since=None):
+    """{uid: net kernels from decided ones, playing and backing} (decided since `since`)."""
+    from app import db
+    out = {}
+    for _, model, players, bets, col in _tables():
+        for who in (players, bets):
+            q = (db.session.query(who.user_id, db.func.sum(who.net)).join(model, model.id == getattr(who, col))
+                 .filter(who.user_id.in_(list(user_ids)), who.net.isnot(None), model.status == 'done'))
+            if group_id:
+                q = q.filter(model.group_id == group_id)
+            if since:
+                q = q.filter(model.decided_at >= places.since_utc(since, group_id))
+            for uid, n in q.group_by(who.user_id):
+                out[uid] = out.get(uid, 0) + int(n or 0)
+    return out
+
+
+# ─── Starting one, answering an invite, taking a seat ─────────────────────────
+
+def may_start(group, user, what):
+    from app import require_role
+    if not group.challenges_enabled:
+        return 'Challenges are off in this club.'
+    if require_role(user, group.id, 'member')[1]:
+        return f'Only club members can start a {what}.'
+    return None
+
+
+def invited(group, user, ids, sorry):
+    """(the members named, error)."""
+    from app import db, User, _active_membership
+    people = []
+    for uid in dict.fromkeys(whole(i) for i in ids or []):
+        u = db.session.get(User, uid) if uid else None
+        if not u or u.id == user.id or not _active_membership(u, group.id):
+            return None, sorry
+        people.append(u)
+    return people, None
+
+
+def stake(group, user, data, what):
+    """(the stake given, error): within the club's limit, and what they have."""
+    n, top = whole(data.get('stake')), group.challenge_max_stake or 10
+    if not 0 <= n <= top:
+        return None, f'{what} from 0 to {top} 🍿 in this club.'
+    return n, cant_afford(user.id, group.id, n)
+
+
+def save(x, creator, people):
+    """A new one, its creator in and everyone named invited."""
+    from app import db
+    db.session.add(x)
+    db.session.flush()
+    model, _, ref = _of(x)
+    for u, status in [(creator, 'accepted')] + [(u, 'invited') for u in people]:
+        db.session.add(model(user_id=u.id, status=status, **ref))
+    db.session.commit()
+
+
+def respond(x, user, accept, full=False):
+    """An invitee says yes (their stake goes in) or no. Returns an error or None."""
+    from app import db
+    p = player(x, user.id)
+    if x.status != 'open' or not p or p.status != 'invited':
+        return "That invite isn't open anymore."
+    if accept:
+        err = cant_afford(user.id, x.group_id, x.stake) or ("It's full." if full else None)
+        if err:
+            return err
+    p.status = 'accepted' if accept else 'declined'
+    if not accept:
+        return_bets(x, {p.user_id for p in x.players if p.status in ('invited',) + IN})
+    db.session.commit()
+    clear_invite(x, user.id)
+    posts_changed(x)
+    return None
+
+
+def join(x, user, full=False):
+    """Take an open seat. Returns an error or None."""
+    from app import db, _active_membership, require_role
+    if x.status != 'open' or not seats_left(x):
+        return 'No seats left in that one.'
+    if player(x, user.id):
+        return "You're already in it."
+    if not _active_membership(user, x.group_id) or require_role(user, x.group_id, 'member')[1]:
+        return 'Only club members can join.'
+    if any(b.user_id == user.id for b in x.bets):
+        return "You've backed a player in this one, so you can't play in it too."
+    err = "It's full." if full else cant_afford(user.id, x.group_id, x.stake)
+    if err:
+        return err
+    model, _, ref = _of(x)
+    db.session.add(model(user_id=user.id, status='accepted', seat=True, **ref))
+    db.session.commit()
+    posts_changed(x)
+    return None
+
+
+# ─── Backing a player ─────────────────────────────────────────────────────────
+
+def backing_on(x):
+    """Members not in it can back someone: the club allows it and can see it, and it isn't decided."""
+    from app import db, Group
+    return (x.status in LIVE[kind(x)] and x.visibility == 'club'
+            and db.session.get(Group, x.group_id).challenge_backing is not False)
+
+
+def back(x, user, backing_id, amount, still_open, backable, about):
+    """Back a player (one whose status is in `backable`) with 1 to MAX_BET kernels. Returns an error or None."""
+    from app import db, User, _active_membership
+    if not still_open:
+        return 'Backing is closed for this one.'
+    if player(x, user.id):
+        return "You're in this one, so you can't back a player too."
+    if not _active_membership(user, x.group_id):
+        return 'Only club members can back a player.'
+    if not any(p.user_id == backing_id and p.status in backable for p in x.players):
+        return 'Back one of the players.'
+    amount = whole(amount)
+    if not 1 <= amount <= MAX_BET:
+        return f'Back a player with 1 to {MAX_BET} 🍿.'
+    if any(b.user_id == user.id for b in x.bets):
+        return "You've backed a player in this one already."
+    err = cant_afford(user.id, x.group_id, amount)
+    if err:
+        return err
+    _, model, ref = _of(x)
+    db.session.add(model(user_id=user.id, backing_id=backing_id, amount=amount, **ref))
+    db.session.commit()
+    tell(db.session.get(User, backing_id), f'{kind(x)}_backed', 'challenge_result',
+         {**about, 'backer': user.name, 'amount': amount}, channels=())
+    db.session.commit()
+    posts_changed(x)
+    return None
+
+
+def return_bets(x, playing):
+    """Backing someone who isn't playing after all: it comes back."""
+    for b in list(x.bets):
+        if b.backing_id not in playing:
+            x.bets.remove(b)
+
+
+def pay_backers(x, winners):
+    """The backing pot, to whoever backed a winner by what they put in. Nobody did: it all comes back."""
+    pot = sum(b.amount for b in x.bets)
+    right = [b for b in x.bets if b.backing_id in winners]
+    for b in x.bets:
+        b.net = -b.amount if right else 0
+    total = sum(b.amount for b in right)
+    paid = [pot * b.amount // total for b in right]
+    for n in range(pot - sum(paid) if right else 0):            # what rounding leaves, to the earliest backers
+        paid[n % len(paid)] += 1
+    for b, got in zip(right, paid):
+        b.net = got - b.amount
+
+
+def backing(x, viewer_id, still_open):
+    """The backing pot, as `viewer_id` sees it."""
+    from app import db, Group
+    mine = next((b for b in x.bets if b.user_id == viewer_id), None)
+    return {'open': still_open, 'total': sum(b.amount for b in x.bets), 'count': len(x.bets),
+            'allowed': x.visibility == 'club' and db.session.get(Group, x.group_id).challenge_backing is not False,
+            'mine': {'backing_id': mine.backing_id, 'amount': mine.amount, 'net': mine.net} if mine else None,
+            'max': MAX_BET}
+
+
+def you(x, viewer_id, still_open):
+    """What `viewer_id` can do about it, whichever it is."""
+    me, bet = player(x, viewer_id), any(b.user_id == viewer_id for b in x.bets)
+    return {'status': me.status if me else None,
+            'can_accept': bool(me and me.status == 'invited' and x.status == 'open'),
+            'can_join': bool(not me and x.status == 'open' and seats_left(x) and not bet),
+            'can_back': bool(not me and not bet and still_open)}
+
+
+# ─── Deciding ─────────────────────────────────────────────────────────────────
+
+def take(x, status):
+    """Only one request decides it: the first to move it out of `status` (the
+    change is saved with the payout, or not at all)."""
+    from app import db
+    return bool(db.session.execute(db.text(f'UPDATE {kind(x)} SET status = :done WHERE id = :id AND status = :was'),
+                                   {'done': 'done', 'id': x.id, 'was': status}).rowcount)
+
+
+# ─── Telling people ───────────────────────────────────────────────────────────
+
+def tell(user, kind_, type_, payload, channels=None):
+    import notify
+    from app import db, Notification
+    if user and notify.wants(user, type_):
+        notify._make(db, Notification, user, kind_, None, None, payload, ready=True, channels=channels)
+
+
+def tell_invited(x, users, about):
+    """Invites: the bell (it waits for your answer) and, if you chose them, Discord, email or push."""
+    from app import db
+    for u in users:
+        tell(u, f'{kind(x)}_invite', 'challenge_invite', about)
+    db.session.commit()
+
+
+def tell_club(x, about):
+    """One the club can see opened: members not in it hear about it if they asked to."""
+    from app import db, User, member_ids
+    for uid in member_ids(x.group_id) - {p.user_id for p in x.players}:
+        tell(db.session.get(User, uid), f'{kind(x)}_open', 'challenge_open', about, channels=())
+    db.session.commit()
+
+
+def clear_invite(x, user_id=None):
+    """Answered (or no longer open): the invite stops waiting in the bell."""
+    from app import db, Notification
+    for n in Notification.query.filter_by(kind=f'{kind(x)}_invite'):
+        about = json.loads(n.payload_json or '{}').get(f'{kind(x)}_id')
+        if about == x.id and (user_id is None or n.user_id == user_id) and n.read_at is None:
+            n.read_at = now()
+    db.session.commit()
+
+
+def unanswered(kind_, user_id, payload):
+    """An invite in the bell still waiting for a yes or no."""
+    from app import db
+    model = next(t[1] for t in _tables() if t[0] == kind_)
+    x = db.session.get(model, payload.get(f'{kind_}_id') or 0)
+    p = player(x, user_id) if x else None
+    return bool(x and x.status == 'open' and p and p.status == 'invited')
+
+
+# ─── Its post in the club's Discord ───────────────────────────────────────────
+
+def posts_changed(x):
+    """Its post (if any) follows. A match's is its tournament's."""
+    from app import db, DiscordPost
+    match_of = getattr(x, 'tournament_id', None)
+    name, ref = ('tournament', match_of) if match_of else (kind(x), x.id)
+    DiscordPost.query.filter(DiscordPost.kind == name, DiscordPost.ref_id == ref,
+                             DiscordPost.status == 'posted').update({'dirty': True}, synchronize_session=False)
+    db.session.commit()
+
+
+def named(u, group_id):
+    """A name for the channel: only members in its server who don't say Never."""
+    from app import on_discord, share_prefs
+    return u.name if u and on_discord(u, group_id) and share_prefs(u)['challenge'] != 'never' else None
+
+
+def post_basics(x, still_open):
+    """What either one's post shows. Whoever posted it chose to, so their name
+    is there (everyone else's follows their own setting: named)."""
+    from app import on_discord
+    return {f'{kind(x)}_id': x.id, 'status': x.status, 'stake': x.stake, 'seats_left': seats_left(x),
+            'closes_at': x.closes_at.isoformat() + '+00:00',
+            'by': x.creator.name if x.creator and on_discord(x.creator, x.group_id) else None,
+            'backing': {'open': still_open, 'total': sum(b.amount for b in x.bets), 'count': len(x.bets)}}
+
+
+def announce(x, user, choice=None):
+    """Post one the club can see in its Discord. The creator's choice on the
+    spot ('now' / 'none') wins, whatever their "Challenges I start or play"
+    setting; without one it posts unless the setting is Never. (Nothing pings
+    an invitee, so unposted means nobody knows.)"""
+    from app import DiscordPost, can_share, db, share_prefs
+    if x.visibility != 'club' or not can_share(user, x.group_id):
+        return False
+    if choice not in ('now', 'none'):
+        choice = 'none' if share_prefs(user)['challenge'] == 'never' else 'now'
+    if choice == 'none':
+        return False
+    db.session.add(DiscordPost(group_id=x.group_id, kind=kind(x), user_id=user.id, ref_id=x.id, post_at=places.server_now()))
+    db.session.commit()
+    return True

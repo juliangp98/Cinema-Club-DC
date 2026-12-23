@@ -78,7 +78,6 @@ DEFAULT_TYPES = {'showings': True, 'on_sale': True, 'attendance': False, 'search
                  'trivia_daily': False, 'trivia_result': False, 'bingo_card': False, 'bingo_win': True, 'reviews': True,
                  'join_requests': False, 'digest': True, 'digest_out': False, 'poll_result': True,
                  'challenge_invite': True, 'challenge_result': True, 'challenge_open': False}
-ASKS = ('alerts', 'attendance')
 
 
 def prefs(user):
@@ -579,12 +578,12 @@ def needs_answer(n):
     """An alert still asking you something, which Clear leaves in the bell: a
     game post waiting for your OK, or today's trivia question you haven't answered."""
     p = json.loads(n.payload_json or '{}')
-    if n.kind == 'challenge_invite':
-        import challenges
-        return challenges.needs_answer(n.user_id, p)
-    if n.kind in ('tournament_invite', 'tournament_match'):
+    if n.kind in ('challenge_invite', 'tournament_invite'):
+        import stakes
+        return stakes.unanswered(n.kind.removesuffix('_invite'), n.user_id, p)
+    if n.kind == 'tournament_match':
         import tournaments
-        return tournaments.needs_answer(n.kind, n.user_id, p)
+        return tournaments.needs_playing(n.user_id, p)
     if n.kind == 'member_edit':                              # "is this Letterboxd yours?"
         import member_edits
         return member_edits.asks(n)
