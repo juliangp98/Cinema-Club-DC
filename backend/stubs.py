@@ -22,7 +22,8 @@ Older posts are read too, once, and any missed while the bot was off (`look_back
 count the same, kernels included, and nothing is posted, reacted to or sent about them.
 
 What people type and post photos of counts only where the club has that on (Club settings →
-Discord: Group.count_posts).
+Discord: Group.count_posts). What they posted before that is read too, just as silently, newest
+first and a bit each day (`read_older`).
 
 Where it was, best answer first: they said so themselves (a tap, the form, or in the message
 or photo they posted); a screening they were Going or
@@ -33,6 +34,7 @@ two reactions only the person who watched it can answer.
 import json
 import re
 from datetime import date, datetime, time, timedelta
+from typing import NamedTuple
 
 import check_ins
 import letterboxd
@@ -47,6 +49,8 @@ ON_THE_WAY = timedelta(hours=3)           # of several films on a marquee, their
 JUST_BEEN = timedelta(hours=5)            # …or started this recently
 AHEAD = timedelta(days=92)                # a ticket can be for a film this far off
 SHOWN = 200                               # of someone's films, in a list
+OLDER = ('typed', 'photos')               # what people posted themselves before the bot counted it (read_older)
+STILL_THAT_ONE = timedelta(days=7)        # "saw Heat", with no day: the time they saw it this recently
 MIDNIGHT = time(23, 0)
 WHERE = ('home', 'theatre')
 THEIR_POSTS = ('message', 'photo')        # what they posted in the channel themselves: gone when they delete it
@@ -470,32 +474,42 @@ def from_post(group, message_id, read, guess=True):
     return facts(db.session.get(Stub, s.id), group)
 
 
-def from_message(group, user, message_id, read, source='message', kept=None):
+def from_message(group, user, message_id, read, source='message', kept=None, older=False):
     """Someone typed that they've just watched a film (`read`: typed.read), or posted a photo of
     their ticket. Writes it down and returns what to react with (`facts`), or None: an admin took
     it off, or that's a lot of films for one day. What they said about where it was counts as
-    their word. `kept`: what's kept of a photo. Commits."""
-    from app import db, Stub, StubPost, _utcnow_naive, save_twice_ok
+    their word. `kept`: what's kept of a photo. `older`: posted before the bot counted these, so
+    it doesn't put back what they've taken off since. Commits."""
+    from app import db, Stub, StubPost, save_twice_ok
     sent, got = posted_at(message_id), {}
-    if Stub.query.filter(Stub.user_id == user.id, Stub.source.in_(THEIR_POSTS), Stub.created_at > _utcnow_naive() - timedelta(days=1)).count() >= TYPED_A_DAY:
+    if Stub.query.filter(Stub.user_id == user.id, Stub.source.in_(THEIR_POSTS), Stub.created_at > sent - timedelta(days=1), Stub.created_at <= sent).count() >= TYPED_A_DAY:
         return None
     film = {k: read[k] for k in ('title', 'year', 'tmdb_id')}
     day, shows = _which_day(user, film, read)
+    guess = not (read['day_said'] or read.get('again') or read.get('on') or _going(user, shows))      # the day is only when they posted it
+    then = _lately(user, film, day, read, older) if guess else None
+    if then:                                                # they've this viewing already: it's that one
+        if then.undone_at:
+            return None
+        day, shows = _which_day(user, film, {**read, 'day': then.day, 'day_said': True, 'around': None})
     if _refused_lately(user, film, day, read.get('printed')):
+        return None
+    if older and not _brought_back(user, film, day, read):
         return None
     before = StubPost.query.filter_by(message_id=str(message_id)).first()
     if before and before.stub:
         day, shows = _same_viewing(before, day, shows, read)
 
     def save():
-        got['stub'] = put(user, film, day, source)
+        got['stub'] = put(user, film, day, source, created_at=sent)
         post = got['post'] = StubPost.query.filter_by(message_id=str(message_id)).first() or StubPost(message_id=str(message_id), group_id=group.id, created_at=sent)
         post.stub = post.stub or got['stub']
         post.read_json = json.dumps({**kept, 'time': read.get('time')}) if kept else post.read_json
+        _guessed(post, day if guess else None)
         db.session.add(post)
     save_twice_ok(save)
     s = got['stub']
-    if _edits([s]):
+    if _edits([s]) or (older and s.undone_at):
         return None
     s.undone_at = None                                      # they'd taken it off: saying it again puts it back
     vague = not s.told or (s.place == 'theatre' and not s.theatre_id and not s.theatre_name and (read['slugs'] or read['theatre_name']))
@@ -531,11 +545,81 @@ def _same_viewing(post, day, shows, read):
     return day, shows
 
 
-def from_photo(group, message_id, seen, by, whose):
+class Viewing(NamedTuple):
+    day: date
+    place: str
+    theatre: object
+    undone_at: object = None
+
+    def fits(self, read):
+        """It could be the one they mean, by where they say it was."""
+        return not (read['place'] and self.place) or read['place'] == self.place and not (
+            self.theatre and (read['theatre_name'] or read['slugs'] and self.theatre.slug not in read['slugs']))
+
+
+def _lately(user, film, day, read, undone=False):
+    """The last time they watched it, by what's down already, if that was in the week before and
+    fits where they say it was: a Viewing, or None. `undone`: ones they've taken off too."""
+    from app import Showtime, Stub
+    first, last = day - STILL_THAT_ONE, day + timedelta(days=1)
+    rows = Stub.query.filter(Stub.user_id == user.id, Stub.title_key == title_key(film['title']), Stub.seen_on >= first, Stub.seen_on <= last)
+    those = [Viewing(s.seen_on, s.place, s.theatre, s.undone_at) for s in rows if undone or not s.undone_at]
+    went = {a.showtime_id for a in check_ins.went([user.id])}
+    those += [Viewing(s.start_time.date(), 'theatre', s.theatre) for s in Showtime.query.filter(
+        Showtime.id.in_(went), Showtime.start_time >= datetime.combine(first, time.min), Showtime.start_time < datetime.combine(last, time.min))
+        if s.movie and letterboxd.same_film(s.movie, {**film, 'watched_on': day})]
+    return max((v for v in those if v.fits(read)), key=lambda v: (v.day, not v.undone_at), default=None)
+
+
+def _going(user, shows):
+    """They'd said they were going to one of these."""
+    from app import RSVP
+    return bool(shows) and RSVP.query.filter(RSVP.user_id == user.id, RSVP.status.in_(('going', 'maybe')), RSVP.showtime_id.in_([s.id for s in shows])).count() > 0
+
+
+def _guessed(post, day):
+    """Keep on a post that its film's day is a guess (they didn't say, so it's when they posted
+    it), or that it isn't. It holds as long as the film is still down for that day."""
+    kept = {k: v for k, v in json.loads(post.read_json or '{}').items() if k != 'guess'}
+    if day:
+        kept['guess'] = day.isoformat()
+    post.read_json = json.dumps(kept) if kept else None
+
+
+def _brought_back(user, film, day, read):
+    """Older messages are read from the newest back, so what they said about this viewing in the
+    week after it is down already. When that didn't say which day, it's down as another one, on
+    the day they said it: make it this one. False if they've taken that one off. Commits."""
+    from app import Attendance, Stub, StubPost, db
+    later = Stub.query.filter(Stub.user_id == user.id, Stub.title_key == title_key(film['title']), Stub.source.in_(THEIR_POSTS), Stub.logged_on.is_(None),
+                              Stub.seen_on > day, Stub.seen_on <= day + STILL_THAT_ONE).order_by(Stub.seen_on).all()
+    for s in later:
+        posts, at = StubPost.query.filter_by(stub_id=s.id).all(), screenings_of([s]).get(s.id)
+        kept = [json.loads(p.read_json or '{}') for p in posts]
+        # (a check-in stays, unless what they typed is what made it, and this names the theatre too)
+        ours = at and read['slugs'] and Attendance.query.filter(Attendance.user_id == user.id, Attendance.showtime_id == at.id, Attendance.source.in_(THEIR_POSTS)).first()
+        if not posts or any(k.get('guess') != s.seen_on.isoformat() for k in kept) or (at and not ours) \
+                or not Viewing(s.seen_on, 'theatre' if at else s.place, at.theatre if at else s.theatre).fits(read):
+            continue
+        if s.undone_at:
+            return False
+        _take_back(s, [sid for k in kept for sid in k.pop('missed', [])])
+        if at:
+            s.place, s.theatre_id, s.theatre_name, s.told = None, None, None, False
+        s.seen_on = day
+        for p, k in zip(posts, kept):
+            p.read_json = json.dumps({**k, 'guess': day.isoformat()})
+        db.session.commit()
+        break
+    return True
+
+
+def from_photo(group, message_id, seen, by, whose, older=False):
     """Someone posted a photo that shows they went to a film (`seen`: photos.look): it counts,
     whenever the film is or was. {facts: what to react with}, {say: 'unsure'} (but which film?
     🤷) or {}. `by`: their Discord id; `whose()`: the person, looked up (or added) only once
-    it's about a film. Commits."""
+    it's about a film. `older`: as from_message; and nobody's asked, so nothing's kept of one
+    that doesn't say which. Commits."""
     from app import db, StubPost
     now = min(places.from_utc(posted_at(message_id), places.club_city(group)), places.club_now(group))
     kept = {**seen, 'by': str(by)}
@@ -545,6 +629,8 @@ def from_photo(group, message_id, seen, by, whose):
     film = _on_now(group, seen, now) if several else _film_named(group, seen['titles'], now, seen['theatre'] or '')
     post = StubPost.query.filter_by(message_id=str(message_id)).first()
     if not film:
+        if older:
+            return {}
         if not post:
             db.session.add(StubPost(message_id=str(message_id), group_id=group.id, created_at=posted_at(message_id), read_json=json.dumps(kept)))
             db.session.commit()
@@ -552,7 +638,7 @@ def from_photo(group, message_id, seen, by, whose):
     if post and post.stub and (post.stub.title_key != title_key(film['title']) or _edits([post.stub])):
         return {}                                           # they typed which film it was, and it isn't this one
     user = whose()
-    done = from_message(group, user, message_id, _photographed(film, seen, now, _printed_day(seen['date'], now), seen['theatre']), 'photo', kept) if user else None
+    done = from_message(group, user, message_id, _photographed(film, seen, now, _printed_day(seen['date'], now), seen['theatre']), 'photo', kept, older) if user else None
     return {'facts': done} if done else {}
 
 
@@ -642,7 +728,7 @@ def named(group, user, by, message_id, data):
         drop([was])
         db.session.refresh(post)
         post.read_json = None
-    seen = {k: v for k, v in seen.items() if k not in ('missed', 'in')}
+    seen = {k: v for k, v in seen.items() if k not in ('missed', 'in', 'guess')}
     done = from_message(group, user, message_id, read, source, seen or None)
     if not done:
         raise Refused("We can't add that one. A club admin may have taken it off, or that's a lot of films for one day.", 403)
@@ -744,6 +830,7 @@ def _nearest(user, film, read):
     if not shows:
         return read['day'], []
     show = min(shows, key=lambda s: abs(s.start_time - posted))
+    read['on'] = posted - JUST_BEEN <= show.start_time <= posted + ON_THE_WAY           # they're there: that's the one, whatever they saw last week
     that_day = {s.id: s for s in shows if s.start_time.date() == show.start_time.date()}.values()
     where = {s.theatre.slug for s in that_day}
     if len(where) == 1:                                     # (so it can be the check-in later, if it hasn't begun)
@@ -826,6 +913,87 @@ def look_back(group, channel, posts=None, upto=None):
         db.session.add(row)
         db.session.commit()
     return row.value or None
+
+
+def read_older(group, channel, what, messages=None, upto=None, whose=None):
+    """What people typed ('typed') or photographed ('photos') in the channel before the bot
+    counted it, silently: [{message_id, text, picture, discord_user_id}], newest first. `upto`:
+    how far back this goes ('0': to the start). `whose(message)`: the person, looked up (or
+    added) only once it's about a film. It stops where today's AI runs out or something goes
+    wrong, and goes on from there another day; one that goes wrong on three is left out.
+    {before: the message to read back from (None: the newest), more: is there any point today,
+    looked: photos that were read}. Commits."""
+    from app import BotSetting, StubPost, db
+    key, looked = f'stubs_older_{what}:{group.id}:{channel}', 0
+    row = db.session.get(BotSetting, key) or BotSetting(key=key, value='')
+    known = {i for (i,) in db.session.query(StubPost.message_id).filter(StubPost.message_id.in_([str(m.get('message_id')) for m in messages or []]))}
+
+    def back_to(mid):
+        if str(mid or '').isdigit() and (not row.value or int(mid) < int(row.value)):
+            row.value = str(mid)
+            db.session.add(row)
+            db.session.commit()
+    for m in messages or []:
+        mid = str(m.get('message_id') or '')
+        if mid not in known and mid.isdigit():
+            try:
+                go_on = (_older_text if what == 'typed' else _older_photo)(group, mid, m, whose)
+            except Exception as e:
+                db.session.rollback()
+                print(f'stubs: older message {mid}: {e!r}')
+                go_on = _third_day(f'stubs_tries_{what}:{group.id}:{channel}', mid)
+            if not go_on:
+                return {'before': row.value or None, 'more': False, 'looked': looked}
+            looked += what == 'photos'
+        back_to(mid)
+    back_to(upto)
+    return {'before': row.value or None, 'more': row.value != '0', 'looked': looked}
+
+
+def _third_day(key, mid):
+    """It went wrong again: is this the third day it has?"""
+    from app import BotSetting, db
+    row, today = db.session.get(BotSetting, key) or BotSetting(key=key, value=''), places.server_now().date().isoformat()
+    which, _, days = (row.value or '').partition(' ')
+    days = sorted({*(days.split() if which == mid else []), today})
+    row.value = ' '.join([mid, *days])
+    db.session.add(row)
+    db.session.commit()
+    return len(days) >= 3
+
+
+def _older_text(group, mid, m, whose):
+    """False: the AI is needed, and today's is used up."""
+    import ai
+    from app import _ai_spend_search
+    out = []
+
+    def ask():
+        if not _ai_spend_search('older_films', typed.OLDER_AI_A_DAY):
+            out.append(mid)
+        return not out
+    try:
+        read = typed.read(str(m.get('text') or '')[:1000], group, places.from_utc(posted_at(mid), places.club_city(group)), ask=ask, older=True)
+    except ai.RateLimited:
+        return False
+    user = whose(m) if read else None
+    if user:
+        from_message(group, user, mid, read, older=True)
+    return not out
+
+
+def _older_photo(group, mid, m, whose):
+    """False: today's photos are used up."""
+    import photos
+    from app import db
+    db.session.commit()                                     # nothing's held open while the picture is read
+    try:
+        seen = photos.look(m.get('picture'), older=True)
+    except photos.Busy:
+        return False
+    if seen:
+        from_photo(group, mid, seen, str(m.get('discord_user_id') or ''), lambda: whose(m), older=True)
+    return True
 
 
 def _last_time(user, film, today):

@@ -8,7 +8,7 @@ import photos
 import places
 import stubs
 import typed
-from app import Group, StubPost, app, db, discord_server, jsonify, on_discord, request, too_many
+from app import Group, GroupMembership, StubPost, User, app, db, discord_server, jsonify, on_discord, request, too_many
 from refused import Refused
 from routes.internal.common import request_group, require_internal, resolve_discord_user
 
@@ -97,6 +97,33 @@ def internal_stub_history():
     data = request.json or {}
     posts = data.get('posts') if isinstance(data.get('posts'), list) else []
     return jsonify({'after': stubs.look_back(_club(data), str(data.get('channel_id') or '')[:30], posts[:100], data.get('upto'))})
+
+
+@app.route('/api/internal/stubs/older', methods=['POST'])
+@require_internal
+def internal_stubs_older():
+    """What people posted themselves before the bot counted it: {channel_id, what: typed | photos,
+    messages: [{message_id, text, picture, and who}], upto}. stubs.read_older. The bot passes on
+    only people who are still in the server, and never reacts to or says anything about these.
+    Someone new gets an account, as if they'd posted it today, but that's no news for the feed;
+    someone who has one and isn't in the club may have left it, and an old message is no reason
+    to be back in."""
+    data = request.json or {}
+    group, what = _club(data), data.get('what')
+    if not group.count_posts or what not in stubs.OLDER:
+        return jsonify({'before': None, 'more': False, 'looked': 0})
+
+    def whose(m):
+        known = User.query.filter_by(discord_user_id=str(m.get('discord_user_id') or '')).first()
+        if known and not GroupMembership.query.filter_by(user_id=known.id, group_id=group.id, status='active').first():
+            return None
+        user, err = resolve_discord_user({**m, 'group_id': group.id, 'guild_id': data.get('guild_id'), 'create': '1'})
+        if not err and not known:
+            GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).update({'joined_at': None})
+            db.session.commit()
+        return user if not err and on_discord(user, group.id) else None
+    messages = [m for m in data.get('messages') or [] if isinstance(m, dict)][:25]
+    return jsonify(stubs.read_older(group, str(data.get('channel_id') or '')[:30], what, messages, data.get('upto'), whose))
 
 
 @app.route('/api/internal/stubs/tap', methods=['POST'])

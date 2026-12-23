@@ -119,6 +119,10 @@ members write or photograph in the bot's channel counts the same way:
   counts at once whenever the film is, and becomes the check-in when it starts; one with no film we know, or a marquee with
   several and not just one on around then, gets 🤷, and tapping that asks its owner which it was. Limits: `A_DAY` a person, `A_DAY_CLUB` a club, and
   `PICTURES_PER_DAY` in `backend/ai.py` for the whole site.
+- **Before it was on:** what people still in the server posted earlier is read too, newest first and silently: no reactions,
+  messages or DMs. Typed messages are read daily until done (up to `OLDER_AI_A_DAY` AI questions a day), photos one every 45
+  minutes (`older photos` in `PICTURES_PER_DAY`), so a long history takes days or weeks. The bot's log says how many were read.
+  When the AI or Discord doesn't answer, it waits for another day; a message that fails on three days is left out.
 - **What's kept:** those few facts and a fingerprint of the picture (so one photo doesn't count for two people), until the
   message is deleted. Deleting it takes the film back too. The picture isn't kept.
 - **At Groq:** by default, what's sent may be logged for up to 30 days to look into errors or abuse. Turn on **Zero Data Retention** in Groq's console (Settings → Data Controls) to stop that.

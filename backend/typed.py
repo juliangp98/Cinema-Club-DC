@@ -23,6 +23,7 @@ LATELY = timedelta(days=7)                # with no day given, "saw it at AFI" i
 SMALL_HOURS = 5                           # before 5 AM, "tonight" was yesterday
 AI_A_DAY = 6                              # messages of one person's the AI is asked about, a day…
 AI_A_DAY_CLUB = 40                        # …and of a whole club's
+OLDER_AI_A_DAY = 30                       # …and of what was typed before the bot counted it, every club's together (stubs.read_older)
 
 _DAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
 _DAY = r'(?:mon|tues|wednes|thurs|fri|satur|sun)day'
@@ -45,6 +46,7 @@ _ABOUT_IT = re.compile(r"^\W*(?:(?:trailers?|posters?|clips?|is|are|was|were|got
                        r"|(?:is |was )?on (?:the |a |your |my )?(?:calendar|schedule|list|lineup|marquee|program|site|website|app|sale|shelf|poll|ballot|watchlist))", re.I)
 _LONG_AGO = re.compile(r"\b(?:(?:years?|months?|weeks|ages|a while) ago|when i was|as a kid|as a teen\w*|growing up|high school|college|back in|(?:in|since) (?:19|20)\d\d)\b", re.I)
 _NOT_NOW = re.compile(r"\b(?:last (?:month|year|spring|summer|fall|autumn|winter)|a while back|back then|once(?! again| more)|tomorrow|next (?:week|month|year))\b", re.I)     # right after the title
+_AGAIN = re.compile(r"\b(?:again|re-?watch\w*|twice|once more|(?:second|third|2nd|3rd) time)\b", re.I)
 _FILM_WORDS = re.compile(r"\b(?:movies?|films?|screening|showing|matinee|double feature|director|theat(?:re|er)|cinema)\b", re.I)
 # One-word titles that are mostly just words
 _PLAIN = set('it her him us them this that you me one some something someone everything everyone nothing nobody people everybody a the my your '
@@ -200,16 +202,23 @@ def _plain_text(text):
     return re.sub(r'<[@#:a][^>]*>|https?://\S+', '', text)[:400]
 
 
-def _ask(text):
-    """The film the AI says this message is about, checked against our listings and TMDB, or None."""
+def _ask(text, older=False):
+    """The film the AI says this message is about, checked against our listings and TMDB, or None.
+    When the AI is away nothing is said, and nothing breaks; an `older` message can wait, so
+    that raises what went wrong."""
     import enrich
     from app import _ai
     try:
-        said = json.loads(re.search(r'\{.*\}', _ai().chat([{'role': 'system', 'content': ASK}, {'role': 'user', 'content': _plain_text(text)}],
-                                                         max_tokens=400, json_mode=True) or '', re.S)[0])
-        title, year = said.get('title'), said.get('year')
-    except Exception as e:                                     # busy, gone, or not JSON: nothing is said, and nothing breaks
+        answer = _ai().chat([{'role': 'system', 'content': ASK}, {'role': 'user', 'content': _plain_text(text)}], max_tokens=400, json_mode=True, spare=True)
+    except Exception as e:
+        if older:
+            raise
         print(f'typed: the AI had no answer: {e!r}')
+        return None
+    try:
+        said = json.loads(re.search(r'\{.*\}', answer or '', re.S)[0])
+        title, year = said.get('title'), said.get('year')
+    except (AttributeError, TypeError, ValueError):            # not JSON
         return None
     if not isinstance(title, str) or not title.strip():
         return None
@@ -279,10 +288,11 @@ def _slugs(discover, words):
 
 # ─── All of it ────────────────────────────────────────────────────────────────
 
-def read(text, group, now, ask=None):
+def read(text, group, now, ask=None, older=False):
     """The film someone says they've just watched: {title, year, tmdb_id, day, day_said,
-    small_hours, place, slugs, theatre_name, format}, or None. `now`: when they wrote it, in the club's time.
-    `ask`: whether the AI may be asked, looked up only when it would be (None: never)."""
+    small_hours, again, place, slugs, theatre_name, format}, or None. `now`: when they wrote it, in the club's time.
+    `ask`: whether the AI may be asked, looked up only when it would be (None: never). `older`:
+    raises when the AI is away."""
     listed, puzzling = None, None
     for before, rest in claims(text):
         options = titles(rest)
@@ -307,7 +317,7 @@ def read(text, group, now, ask=None):
             puzzling = puzzling or (before, rest, likely)
     if puzzling and ask and ask():
         before, rest, likely = puzzling
-        film = _ask(before + rest)
+        film = _ask(before + rest, older)
         if film and film['year'] and film['year'] > now.year:
             return None
         return film and _whole(film, f"{before} {likely['lead']} {likely['after']}" if likely else before + rest, now)
@@ -327,4 +337,4 @@ def _whole(film, around, now):
     at = where(around)
     if not at['place'] and (_CINEMA_VERB.search(around) or at['format']):
         at['place'] = 'theatre'
-    return {**film, 'day': day, 'day_said': said, 'small_hours': now.hour < SMALL_HOURS, **at}
+    return {**film, 'day': day, 'day_said': said, 'small_hours': now.hour < SMALL_HOURS, 'again': bool(_AGAIN.search(around)), **at}

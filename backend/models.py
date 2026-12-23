@@ -812,7 +812,7 @@ class StubPost(db.Model):
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
     stub_id = db.Column(db.Integer, db.ForeignKey('stub.id'), index=True)
     username = db.Column(db.String(60), index=True)                            # the Letterboxd it was about
-    read_json = db.Column(db.Text)                                             # what it said (filmlinkd.read), for when someone connects it; or what's kept of a photo (photos.look)
+    read_json = db.Column(db.Text)                                             # what it said (filmlinkd.read), for when someone connects it; or what's kept of a photo (photos.look), and `guess`: the film's day, when they didn't say (stubs._guessed)
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())  # when it was posted
     stub = db.relationship('Stub', lazy=True)
 

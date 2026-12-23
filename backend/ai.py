@@ -65,7 +65,7 @@ SEARCH_MODELS = [r'gpt-oss-120b', r'gpt-oss']
 SEARCH_TOOL = {'type': 'browser_search'}
 SEARCH_TIMEOUT = 50           # seconds: it opens a few pages before it answers
 SEARCHES_PER_DAY = {'polls': 20}        # which features may search the web, and how often (UTC days)
-PICTURES_PER_DAY = {'photos': 40}        # …and may have pictures read (Groq's free plan: 100 requests a day to the one model that can, and the chatbot uses it too)
+PICTURES_PER_DAY = {'photos': 40, 'older photos': 20}       # …and may have pictures read (Groq's free plan: 100 requests a day to the one model that can, and the chatbot uses it too)
 PICTURE_MODELS = [r'qwen3\.\d', r'llama-4']     # the models that take pictures, best first; any other that says it does comes after
 MIN_CONTEXT = 8192            # the chatbot's system prompt alone is ~2k tokens
 REFRESH_EVERY_SEC = 24 * 3600
@@ -107,6 +107,10 @@ class RateLimited(Exception):
 
 class Unavailable(Exception):
     """No model could answer (no API key, Groq down, nothing usable)."""
+
+
+class Unreadable(Unavailable):
+    """The models are there, and turned this picture down."""
 
 
 class Found(NamedTuple):
@@ -380,17 +384,19 @@ def status():
     }
 
 
-def chat(messages, max_tokens=300, json_mode=False):
+def chat(messages, max_tokens=300, json_mode=False, spare=False):
     """messages: OpenAI-style [{role, content}] (system first). Uses the primary
     model; on a 429 or a retired model it moves to the fallback (re-selecting
-    first when one was retired). Raises RateLimited when every model tried is
-    rate-limited, Unavailable when none can answer."""
+    first when one was retired). `spare`: the fallback first, for small jobs that
+    needn't use up the chatbot's (and the photos') day. Raises RateLimited when every
+    model tried is rate-limited, Unavailable when none can answer."""
     from groq import BadRequestError, NotFoundError, RateLimitError
     current()
 
     tried, rate_limited = set(), None
     for _ in range(3):
-        model = next((m for m in (_state['primary'], _state['fallback']) if m and m not in tried), None)
+        model = next((m for m in sorted((_state['primary'], _state['fallback']), key=lambda m: spare and m == _state['primary'])
+                      if m and m not in tried), None)
         if model is None:
             break
         tried.add(model)
@@ -398,7 +404,7 @@ def chat(messages, max_tokens=300, json_mode=False):
             return _complete(model, messages, max_tokens, json_mode=json_mode)
         except RateLimitError as e:
             rate_limited = e
-            print(f'ai: {model} is rate-limited; trying the fallback')
+            print(f'ai: {model} is rate-limited; trying the other')
         except (NotFoundError, BadRequestError) as e:
             if json_mode and not _model_gone(e):
                 # Some models reject JSON mode: one plain retry on the same model.
@@ -479,7 +485,8 @@ def search(feature, messages, max_tokens=4000, need=False, within=SEARCH_TIMEOUT
 
 def look(feature, ask, picture, max_tokens=400):
     """What a model reads in a picture (JPEG bytes), as JSON text. `feature`: who's asking (one of
-    PICTURES_PER_DAY). Raises RateLimited (today's are used up, or Groq's limit) or Unavailable."""
+    PICTURES_PER_DAY). Raises RateLimited (today's are used up, or Groq's limit), Unreadable
+    (this one never will be) or Unavailable."""
     import base64
     from groq import APIConnectionError, BadRequestError, NotFoundError, RateLimitError
     current()
@@ -498,6 +505,7 @@ def look(feature, ask, picture, max_tokens=400):
         raise RateLimited(86400 - time.time() % 86400, f'{feature} has used its {limit} pictures for today')
     messages = [{'role': 'system', 'content': ask}, {'role': 'user', 'content': [
         {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(picture).decode()}}]}]
+    refused = False
     for model in models[:2]:
         for extra in ({'extra_body': {'reasoning_effort': 'none'}}, {}):       # (not every model can be told not to think first)
             try:
@@ -509,6 +517,7 @@ def look(feature, ask, picture, max_tokens=400):
                 break
             except BadRequestError as e:
                 print(f'ai: {model} could not read a picture: {e}')
+                refused = True
             except APIConnectionError as e:
                 raise Unavailable(f'the picture was not read ({type(e).__name__})') from e
-    raise Unavailable('no Groq model could read the picture')
+    raise (Unreadable if refused else Unavailable)('no Groq model could read the picture')

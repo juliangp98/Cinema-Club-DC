@@ -43,7 +43,7 @@ class Post:
 
 class Room:
     def __init__(self, cid=HERE):
-        self.id, self.posts, self.sent = cid, {}, []
+        self.id, self.posts, self.sent, self.forwards = cid, {}, [], True
         self.guild = SimpleNamespace(id=900, get_member=lambda i: next((p for p in PEOPLE if p.id == i), None))
 
     async def fetch_message(self, mid):
@@ -52,10 +52,10 @@ class Room:
     async def send(self, content, **kw):
         self.sent.append((content, kw))
 
-    async def history(self, limit, after, oldest_first):
-        assert limit is None and oldest_first
-        for mid in sorted(self.posts):
-            if after is None or mid > after.id:
+    async def history(self, limit, oldest_first, after=None, before=None):
+        assert limit is None and oldest_first is (before is None and self.forwards)
+        for mid in sorted(self.posts, reverse=not oldest_first):
+            if (after is None or mid > after.id) and (before is None or mid < before.id):
                 yield self.posts[mid]
 
 
@@ -188,7 +188,7 @@ def camera(room, monkeypatch):
     """What a photo shows, as photos.look tells it; `urls`, the ones looked at."""
     import photos
     room.shows, room.urls = None, []
-    monkeypatch.setattr(photos, 'look', lambda url: room.urls.append(url) or room.shows)
+    monkeypatch.setattr(photos, 'look', lambda url, older=False: room.urls.append(url) or room.shows)
     monkeypatch.setattr(__import__('app'), '_tries', {})
     return room
 
@@ -395,6 +395,34 @@ def test_older_posts_are_counted_without_a_sound(room, monkeypatch):
     missed = int(message_id(9))
     room.posts[missed] = Post(room.room, missed, filmlinkd('Brazil', 1985, TODAY), room.s.FILMLINKD)      # while the bot was off
     assert run(room.s.look_back(1, 900)) == 1 and room.posts[missed].mine == []
+
+
+def test_what_people_posted_before(camera, monkeypatch):
+    """Read back from the newest: people still in the server, no reactions, nothing said."""
+    from app import app, Stub
+    monkeypatch.setattr(camera.s, 'OLDER', 2)
+    monkeypatch.setattr(camera.s, 'PAUSE', 0)
+    camera.room.forwards = False
+    showing('HEAT', 1995, days=60)
+
+    def before(n, name, text='', files=()):
+        mid = int(message_id(n, days=n))
+        camera.posts[mid] = Said(camera.room, mid, name, text, files)
+        return camera.posts[mid]
+    old = [before(20, 'Bo', 'watched Heat at home last night'), before(30, 'Ana', 'watched Heat at home'), before(31, 'Ana', 'pizza?'), before(40, 'Bo', 'saw Heat'),
+           before(1, 'Bo', files=[PHOTO]), before(2, 'Bo', files=[PHOTO])]
+    old[3].author = SimpleNamespace(id=4242, bot=False, name='gone', display_name='Gone')           # has left the server
+    now = discord.utils.time_snowflake(discord.utils.utcnow())
+    camera.posts[now] = Said(camera.room, now, 'Bo', 'saw Vertigo')                                  # on_message has this one
+    assert run(camera.s.read_older(1, 900, 'typed')) == 2 and run(camera.s.read_older(1, 900, 'typed')) == 0
+    with app.app_context():
+        assert sorted((s.title, s.user_id) for s in Stub.query) == sorted((('HEAT', camera.c['Bo']), ('HEAT', camera.c['Ana'])))
+    camera.shows = ticket(date=None)
+    assert run(camera.s.read_older(1, 900, 'photos')) == 1 and len(camera.urls) == 1                 # one at a time
+    assert run(camera.s.read_older(1, 900, 'photos')) == 1 and len(camera.urls) == 2
+    assert run(camera.s.read_older(1, 900, 'photos')) == 0 and len(camera.urls) == 2
+    assert attendance(camera.c['Bo'], camera.c['VERTIGO'])[0] == 'went'
+    assert camera.room.sent == [] and all(m.mine == [] for m in old)
 
 
 # ─── The rest of the bot knows about them ─────────────────────────────────────

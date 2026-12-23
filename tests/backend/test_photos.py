@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from helpers import client
-from letterboxd_club import DISCORD, TODAY, attendance, channel, club, showing  # noqa: F401 — fixtures
+from letterboxd_club import DISCORD, TODAY, attendance, channel, club, message_id, showing  # noqa: F401 — fixtures
 from test_pictures import jpeg
 from test_stubs import bot, earned, films, mid, post, tap, who
 
@@ -87,6 +87,40 @@ def test_pictures_come_from_discord_only(url, monkeypatch):
     import requests
     monkeypatch.setattr(requests, 'get', lambda *a, **kw: pytest.fail('fetched it'))
     assert photos.fetch(url) is None
+
+
+@pytest.mark.parametrize('status, gone', [(404, True), (403, True), (500, False), (429, False), (None, False)])
+def test_discord_without_the_picture(status, gone, monkeypatch):
+    """Gone for good, or only not now: an older photo waits for that (stubs.read_older)."""
+    import photos
+    import requests
+
+    class Reply:
+        status_code = status
+        __enter__ = lambda self: self
+        __exit__ = lambda self, *a: None
+
+    def get(url, **kw):
+        if status is None:
+            raise requests.ConnectionError('no')
+        return Reply()
+    monkeypatch.setattr(requests, 'get', get)
+    assert photos.look(URL) is None
+    if gone:
+        assert photos.look(URL, older=True) is None
+    else:
+        with pytest.raises(photos.Away):
+            photos.look(URL, older=True)
+
+
+def test_there_again_the_same_week(camera):
+    """A photo from a showing with no date on it is that showing, though they saw it five days ago too."""
+    before = showing('HEAT', 1995, days=5)
+    now, _ = soon(-1)
+    bot().post('/api/internal/stubs/message', json={**who('Ana'), 'message_id': message_id(5, days=4), 'text': 'saw Heat at AFI last night'})
+    assert attendance(camera.c['Ana'], before)[0] == 'went'
+    snap(camera, n='6', kind='marquee', titles=['HEAT'], theatre='AFI Silver Theatre')
+    assert attendance(camera.c['Ana'], now)[0] == 'went'
 
 
 def test_a_huge_file_is_left(monkeypatch):

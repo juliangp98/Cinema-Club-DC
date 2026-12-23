@@ -127,6 +127,16 @@ def test_a_rate_limited_primary_falls_back(fake):
     assert r.status_code == 429 and abs(r.json['retry_after'] - 672.5) < 0.01      # when it'll be back
 
 
+def test_a_small_job_leaves_the_first_model_be(fake):
+    """typed._ask: the fallback answers, and the first only if that can't."""
+    from app import app, _ai
+    now = status()
+    with app.app_context():
+        assert _ai().chat(HI['messages'], spare=True) == f"reply from {now['fallback']}"
+        fake.limited = {now['fallback']}
+        assert _ai().chat(HI['messages'], spare=True) == f"reply from {now['primary']}"
+
+
 def test_a_retired_model_is_replaced_and_the_owner_told(fake):
     status()
     fake.gone = {'qwen/qwen3-32b'}

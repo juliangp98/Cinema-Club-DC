@@ -46,7 +46,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
   const films = (
     <SwitchRow label="Count films people post" checked={!!group.count_posts} onChange={onCount} disabled={!isAdmin}
                hint="“Saw Heat at AFI last night”, or a photo of the ticket or the marquee, goes in their watch history, and the bot answers with emojis.
-                     Photos in the channel, and titles it doesn't know, are read by an AI service (Groq). The site doesn't keep the pictures." />
+                     Photos in the channel, and titles it doesn't know, are read by an AI service (Groq). The site doesn't keep the pictures. What was posted before counts too: it's read a bit each day, with no emojis." />
   );
   if (info.server) {
     const s = info.server;

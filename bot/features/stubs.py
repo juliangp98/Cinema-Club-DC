@@ -9,14 +9,16 @@ last night") or photograph (their ticket, the marquee), and answers with reactio
   🤷                    a ticket, but for what film? Tap it to say
   🎟️ by anyone else     "I was there too"; take it back to undo it
 
-Older posts are counted without a word or a reaction (look_back). Nobody ever gets a DM about any of it.
+Older posts are counted without a word or a reaction (look_back, read_older). Nobody ever gets a DM about any of it.
 
 It says something only when a tap needs one more answer (which theatre), and takes that
 message down again. What anything means is decided on the backend (stubs.py); the emoji are
 in stub_emoji.py.
 """
+import asyncio
 import re
 import types
+from datetime import timedelta
 
 import discord
 from discord import app_commands
@@ -29,6 +31,8 @@ from .shared import (InItsClub, api, backend_ready, channel_for, client, club_fo
 
 FILMLINKD = 794271558570213409                   # its Discord id: nobody else's posts are read
 BATCH = 25                                       # older posts sent on at a time
+OLDER = 10                                       # …and older messages people typed (some take the AI a second or two)
+PAUSE = 5                                        # seconds between those
 # Worth sending on (the backend's typed.py decides): most of what's typed isn't about a film watched
 SAYS_SO = re.compile(r"\b(?:saw|watch(?:ed|ing)|rewatch(?:ed|ing)|seen|seeing|caught|went to|(?:got|came|walked) (?:out|back|home))\b", re.I)
 PICTURES = ('image/jpeg', 'image/png', 'image/webp')
@@ -109,6 +113,46 @@ async def look_back(group_id, guild_id):
     return found
 
 
+def worth_reading(message, what):
+    """What to pass on of an older message, or None: someone who's still in the server said they
+    watched something ('typed'), or posted a picture ('photos')."""
+    author = message.guild.get_member(message.author.id) if message.type in (discord.MessageType.default, discord.MessageType.reply) else None
+    photo = picture(message) if what == 'photos' else None
+    if author is None or author.bot or not (photo if what == 'photos' else SAYS_SO.search(message.content or '')):
+        return None
+    who = discord_identity(types.SimpleNamespace(user=author, guild_id=message.guild.id))
+    return {**who, 'message_id': str(message.id), 'text': (message.content or '')[:1000], 'picture': photo}
+
+
+async def read_older(group_id, guild_id, what):
+    """What people posted themselves before the bot counted it, from the newest back: all that
+    was typed (until the day's AI runs out), or one photo. It only counts them: no reactions,
+    no messages. Returns how many were passed on."""
+    ch = channel_for(group_id)
+    if ch is None:
+        return 0
+    club = {'group_id': group_id, 'guild_id': str(guild_id), 'channel_id': str(ch.id), 'what': what}
+    said = await api.post('/api/internal/stubs/older', club)
+    if not said['more']:
+        return 0
+    found, batch = 0, []
+    # (the last couple of minutes are on_message's: it may be at one of those right now)
+    start = int(said['before'] or discord.utils.time_snowflake(discord.utils.utcnow() - timedelta(minutes=2)))
+    async for message in ch.history(limit=None, before=discord.Object(start), oldest_first=False):
+        passed = worth_reading(message, what)
+        if passed:
+            found += 1
+            batch.append(passed)
+        if len(batch) == (1 if what == 'photos' else OLDER):
+            said = await api.post('/api/internal/stubs/older', {**club, 'messages': batch, 'upto': str(message.id)}, timeout=120)
+            batch = []
+            if said['looked'] or not said['more']:
+                return found
+            await asyncio.sleep(PAUSE if what == 'typed' else 0)
+    await api.post('/api/internal/stubs/older', {**club, 'messages': batch, 'upto': '0'}, timeout=120)
+    return found
+
+
 @tasks.loop(hours=24)
 async def look_back_loop():
     await refresh_servers()                      # on start, this may run before the clubs are known
@@ -118,10 +162,26 @@ async def look_back_loop():
             found = await look_back(group_id, guild_id)
             if found:
                 print(f"Filmlinkd's older posts: {found} read in {guild_id}")
+            found = await read_older(group_id, guild_id, 'typed')
+            if found:
+                print(f'older messages about films: {found} read in {guild_id}')
         except Exception as e:
             print(f'look back in {guild_id} failed: {e!r}')
 
 
+@tasks.loop(minutes=45)
+async def older_photos_loop():
+    """One older photo at a time, so they never crowd out new ones: about 20 a day."""
+    await refresh_servers()
+    for group_id, guild_id in connected_clubs():
+        use_club(group_id)
+        try:
+            await read_older(group_id, guild_id, 'photos')
+        except Exception as e:
+            print(f'older photos in {guild_id} failed: {e!r}')
+
+
+@older_photos_loop.before_loop
 @look_back_loop.before_loop
 async def before_look_back():
     await client.wait_until_ready()
@@ -371,4 +431,4 @@ async def deleted(channel_id, message_ids):
             print(f'deleted posts: {e!r}')
 
 
-register(loops=(look_back_loop,))
+register(loops=(look_back_loop, older_photos_loop))

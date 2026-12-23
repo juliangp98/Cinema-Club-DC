@@ -37,14 +37,20 @@ ASK = ("You look at a photo someone posted in a film club's chat, and copy out w
        'Answer in JSON only: {"kind": string, "titles": [string], "theatre": string or null, "date": string or null, "time": string or null, "format": string or null}')
 
 
+class Away(Exception):
+    """Discord didn't answer, or not with the picture: it may another time."""
+
+
 def fetch(url):
-    """A picture someone posted, from Discord itself and nowhere else, or None."""
+    """A picture someone posted, from Discord itself and nowhere else, or None. Raises Away."""
     import requests
     parts = urlsplit(url or '')
     if parts.scheme != 'https' or parts.hostname not in HOSTS or parts.port or parts.username:
         return None
     try:
         with requests.get(url, timeout=10, stream=True, allow_redirects=False) as r:
+            if r.status_code == 429 or r.status_code >= 500:
+                raise Away(f'Discord said {r.status_code}')
             if r.status_code != 200:
                 return None
             data = b''
@@ -54,24 +60,33 @@ def fetch(url):
                     return None
         return data
     except requests.RequestException as e:
-        print(f'photos: Discord had no picture: {type(e).__name__}')
-        return None
+        raise Away(type(e).__name__) from e
 
 
-def look(url):
+class Busy(Exception):
+    """Today's are used up: ask again tomorrow."""
+
+
+def look(url, older=False):
     """What a photo shows: {kind, titles, theatre, date, time, format, print}, or None (it's
-    neither, it can't be read, or the AI is busy: it's as if nobody had posted it)."""
+    neither, it can't be read, or the AI is busy: it's as if nobody had posted it). `older`:
+    one from before (stubs.read_older), which can wait: raises Busy, or whatever went wrong."""
+    import ai
     from app import _ai
-    data = fetch(url)
-    if not data:
-        return None
     try:
-        said = _ai().look('photos', ASK, media.for_reading(data))
-    except media.BadImage:
+        data = fetch(url)
+        if not data:
+            return None
+        said = _ai().look('older photos' if older else 'photos', ASK, media.for_reading(data))
+    except (media.BadImage, ai.Unreadable):
         return None
     except Exception as e:
         print(f'photos: not read: {type(e).__name__}: {e}')
-        return None
+        if not older:
+            return None
+        if isinstance(e, ai.RateLimited):
+            raise Busy() from e
+        raise
     return checked(said, hashlib.sha256(data).hexdigest())
 
 
