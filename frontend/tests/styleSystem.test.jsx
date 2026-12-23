@@ -20,6 +20,19 @@ function files(dir, ext) {
 }
 const css = files(SRC, /\.css$/).map(path => [path, readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")]);
 
+test("the site's fonts are its own files, one for every face its styles name", () => {
+  const FONTS = join(SRC, "fonts"), all = css.map(([, text]) => text).join("\n");
+  expect(all + readFileSync(join(SRC, "../index.html"), "utf8")).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+  const faces = [...all.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, body]) => body);
+  const used = new Set(faces.map(f => f.match(/url\('\.\/([^']+)'\)/)[1]));
+  expect([...used].sort()).toEqual(readdirSync(FONTS).filter(f => f.endsWith(".woff2")).sort());
+  for (const f of used) expect(readFileSync(join(FONTS, f)).subarray(0, 4).toString("latin1")).toBe("wOF2");
+  const have = new Set(faces.map(f => f.match(/font-family: '([^']+)'/)[1]));
+  const named = [...all.matchAll(/--font-\w+:\s*'([^']+)'/g)].map(m => m[1]);
+  expect(named.length).toBeGreaterThan(3);
+  expect(named.filter(n => !have.has(n))).toEqual([]);
+});
+
 test("a class that pins something to the screen belongs to one component", () => {
   // The tour's .tour-card is position: fixed; tournament cards used the same
   // name and floated over the Feed.
