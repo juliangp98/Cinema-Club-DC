@@ -55,17 +55,16 @@ def _reset_state(instance_dir):
 
 
 # Module-level settings a test may swap (e.g. the Discord group, the bot's
-# channel lookup) are put back afterwards.
-SNAPSHOT_MODULES = ('app', 'discover', 'ai', 'poll_ai', 'search_ai', 'media', 'bot', 'embeds', 'llm', 'api',
-                    'features.shared', 'features.chat', 'features.alerts', 'features.schedule', 'features.threads',
-                    'features.profile', 'features.polls', 'features.admin', 'features.games', 'features.challenges', 'features.tournaments', 'features.club', 'features.servers', 'features.members',
-                    'scrapers.base', 'scrapers.sync')
+# channel lookup) are put back afterwards. The bot is loaded first, whole: a part
+# that loads during a test would keep what that test swapped in it.
+SNAPSHOT_MODULES = ('app', 'discover', 'ai', 'poll_ai', 'search_ai', 'media', 'embeds', 'llm', 'api', 'scrapers.base', 'scrapers.sync')
 
 
 @pytest.fixture(autouse=True)
 def fresh_state(tmp_path):
     _reset_state(str(tmp_path / 'instance'))
-    saved = {m: dict(vars(sys.modules[m])) for m in SNAPSHOT_MODULES if m in sys.modules}
+    from helpers import bot_modules
+    saved = {m: dict(vars(sys.modules[m])) for m in (*bot_modules(), *SNAPSHOT_MODULES) if m in sys.modules}
     yield
     for name, before in saved.items():
         mod = vars(sys.modules[name])

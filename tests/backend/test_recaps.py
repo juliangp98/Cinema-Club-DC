@@ -117,6 +117,16 @@ def test_the_card_is_a_picture(c, monkeypatch):
     assert client(c['Ana']).get('/api/groups/1/recap.png?period=2031-01').status_code == 200      # nothing on it, but it draws
 
 
+def test_the_cards_lettering_is_the_sites():
+    """The fonts come with the backend, licences beside them: without them it's Pillow's plain one."""
+    from pathlib import Path
+    import map_pictures
+    folder = Path(map_pictures.__file__).parent / 'fonts'
+    assert map_pictures._font('deco', 80).getname() == ('Limelight', 'Regular')
+    assert map_pictures._font('body', 40).getname()[0] == 'DM Sans'
+    assert {p.name for p in folder.glob('*-OFL.txt')} == {'Limelight-OFL.txt', 'DMSans-OFL.txt'}
+
+
 @pytest.mark.parametrize('name', ['Zoë 🎬 van der Something-Very-Long the Third', '🎬', 'Ł', '王家衛'])
 def test_any_name_can_be_drawn(c, name):
     from app import app, db, Group, User

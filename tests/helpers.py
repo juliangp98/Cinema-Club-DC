@@ -73,9 +73,11 @@ def patch_bot_api():
     return bot
 
 
-BOT_MODULES = ('bot', 'features.shared', 'features.chat', 'features.alerts', 'features.schedule', 'features.threads',
-               'features.profile', 'features.polls', 'features.admin', 'features.games', 'features.challenges', 'features.tournaments', 'features.club',
-               'features.servers', 'features.members', 'features.stubs', 'features.front_desk')
+def bot_modules():
+    """The bot and every one of its features, loaded."""
+    import sys
+    import bot  # noqa: F401 — loads every module
+    return ['bot', *sorted(m for m in sys.modules if m.startswith('features.'))]
 
 
 def patch_bot(**names):
@@ -84,11 +86,9 @@ def patch_bot(**names):
     in each module that uses it; this swaps it in all of them (conftest puts
     them back after each test)."""
     import sys
-    import bot  # noqa: F401 — loads every module
-    for m in BOT_MODULES:
-        mod = sys.modules.get(m)
+    for mod in (sys.modules[m] for m in bot_modules()):
         for name, value in names.items():
-            if mod is not None and hasattr(mod, name):
+            if hasattr(mod, name):
                 setattr(mod, name, value)
 
 
