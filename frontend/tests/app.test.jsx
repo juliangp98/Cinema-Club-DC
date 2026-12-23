@@ -10,7 +10,7 @@ import { mockApi, renderPage, reply } from "./support";
 // The app around the pages: who you are, your clubs, addresses that don't
 // exist, a page that crashes, your city.
 
-const ME = { user: { id: 1, name: "Ana", is_guest: false, tour_seen: true, tours_seen: ["discover"] } };
+const ME = { user: { id: 1, name: "Ana", is_guest: false, tour_seen: true } };
 const CLUB = { id: 7, name: "Cinema Club", slug: "cc", role: "member", city: "dc" };
 const at = path => window.history.pushState(null, "", path);
 const SLOW = { timeout: 5000 };                    // getJson tries twice before it gives up

@@ -11,8 +11,8 @@ export const POLL_STATUS = { open: "Open", closed: "Voting closed", scored: "Res
 // When members see a scored poll's answers (Poll.reveal).
 export const REVEAL_LABELS = { final: "All at once", live: "Live" };
 export const REVEAL_HINTS = {
-  final: "Members see the answers and standings together when you finalize: everyone's picks are in, then the reveal.",
-  live: "Each answer shows as soon as you set it, and that category stops taking votes, so timing counts. Kernels reach totals when you finalize.",
+  final: "Everyone sees the answers and the standings together, when you finalize.",
+  live: "Each answer shows as soon as you set it, and that category stops taking votes. Kernels are added when you finalize.",
 };
 
 // "in 3 days", "in 5 hours", "in 20 minutes" — how long until a deadline.

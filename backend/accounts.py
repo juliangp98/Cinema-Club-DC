@@ -21,7 +21,7 @@ AROUND = ('invited', *IN_IT)                    # playing, or still could
 # What someone connected or chose, moved together when the kept account has none of it.
 LETTERBOXD = ('letterboxd_username', 'letterboxd_sync', 'letterboxd_club_id', 'letterboxd_checkin', 'letterboxd_ratings', 'letterboxd_clues',
               'letterboxd_synced_at')
-PROFILE = ('bio', 'avatar_url', 'city', 'tour_seen_at', 'tours_json', 'share_prefs', 'notify_prefs')
+PROFILE = ('bio', 'avatar_url', 'city', 'tour_seen_at', 'share_prefs', 'notify_prefs')
 
 
 def owned_columns():
@@ -279,6 +279,10 @@ def delete_account(user):
         mine = model.query.filter(getattr(model, col) == user.id)
         if model.__table__.columns[col].nullable:
             mine.update({col: None}, synchronize_session=False)
+        elif any(r.cascade.delete for r in model.__mapper__.relationships):
+            for row in mine.all():                 # one at a time, so what belongs to it goes too: SQLite gives
+                db.session.delete(row)             # a deleted poll's id to the next one, along with any votes left
+            db.session.flush()
         else:
             mine.delete(synchronize_session=False)
     for name, col in LOOSE:

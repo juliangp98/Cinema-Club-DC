@@ -96,6 +96,33 @@ def test_a_guest_leaves_nothing(people):
     assert rows
 
 
+def test_what_they_made_goes_whole(people):
+    """SQLite gives a deleted row's id to the next one, so a player or a vote left behind would turn up in someone else's game."""
+    import accounts
+    from app import (db, Challenge, ChallengePlayer, Poll, PollCategory, PollOption, PollVote, Tournament, TournamentPlayer, User)
+    maker, pal = people['Disco'], people['Pal']
+    one_of_everything(maker, pal)
+    ids = {}
+    for game, player, key in ((Challenge, ChallengePlayer, 'challenge_id'), (Tournament, TournamentPlayer, 'tournament_id')):
+        g = game.query.filter_by(created_by=maker).first()
+        db.session.add(player(**{key: g.id, 'user_id': pal}))
+        ids[player, key] = g.id
+    poll = Poll.query.filter_by(created_by=maker).first()
+    cat = PollCategory(poll_id=poll.id, title='Best Picture')
+    db.session.add(cat)
+    db.session.flush()
+    option = PollOption(category_id=cat.id, text='Heat')
+    db.session.add(option)
+    db.session.flush()
+    db.session.add(PollVote(category_id=cat.id, option_id=option.id, user_id=pal))
+    db.session.commit()
+    ids.update({(PollCategory, 'poll_id'): poll.id, (PollOption, 'category_id'): cat.id, (PollVote, 'category_id'): cat.id})
+    accounts.delete_account(db.session.get(User, maker))
+    db.session.commit()
+    assert [(m.__name__, k) for (m, k), was in ids.items() if m.query.filter(getattr(m, k) == was).count()] == []
+    assert db.session.get(User, pal) is not None
+
+
 def test_user_ids_without_a_foreign_key_are_listed():
     """A column that could hold a user id is a foreign key to user, or in accounts.LOOSE, or known not to be one."""
     import accounts

@@ -50,7 +50,7 @@ export function YourKernels({ k, month, viewerId }) {
         { label: "To give", value: k.allowance.give_left },
         { label: "To take", value: k.allowance.take_left },
       ]} />
-      <span className="ui-hint">Give and take this week with the feed's 🍿 Kernels buttons.</span>
+      <span className="ui-hint">Use the 🍿 Kernels buttons in the Feed.</span>
       <details className="play-earn">
         <summary>How to earn kernels</summary>
         <ul>{earnList(k.rules).map(e => <li key={e}>{e}</li>)}</ul>

@@ -74,7 +74,7 @@ class User(db.Model):
     # bar's city menu; None until then (the browser's time zone guesses).
     city = db.Column(db.String(20))
     tour_seen_at = db.Column(db.DateTime)    # R11: the welcome tour, shown once (replay any time)
-    tours_json = db.Column(db.Text)          # 7f: the page tours offered and done/declined (a JSON list of pages)
+    tours_json = db.Column(db.Text)          # not used any more (page tours open only when asked for)
     # R13: show your taste (favorite genres, films, people…) on your profile to
     # people in your clubs. Off by default; recommendations use it either way.
     taste_public = db.Column(db.Boolean, default=False)
@@ -119,7 +119,6 @@ class User(db.Model):
             'share_prefs': core.share_prefs(self),
             'is_guest': bool(self.is_guest),
             'tour_seen': self.tour_seen_at is not None,
-            'tours_seen': self.tours_seen(),
             'taste_public': bool(self.taste_public),
             'roastable': self.roastable is not False,
         }
@@ -130,14 +129,8 @@ class User(db.Model):
 
     # What other members see: no email (unless they're an admin of a club you
     # share), and none of your private settings.
-    PRIVATE = ('email', 'share_prefs', 'discord_avatar_url', 'avatar_kind', 'tour_seen', 'tours_seen', 'taste_public',
+    PRIVATE = ('email', 'share_prefs', 'discord_avatar_url', 'avatar_kind', 'tour_seen', 'taste_public',
                'roastable')
-
-    def tours_seen(self):
-        try:
-            return [p for p in json.loads(self.tours_json or '[]') if isinstance(p, str)]
-        except ValueError:
-            return []
 
     def public_dict(self, with_email=False, clubs=None):
         """`clubs`: the clubs this is being shown in. Letterboxd that one club's

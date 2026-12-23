@@ -89,13 +89,3 @@ def test_who_can_ask_and_how_often(monkeypatch):
     assert ann.post('/api/help/ask', json={'q': 'how do I rsvp to a show'}).json['cached']   # cached: free
     r = ann.post('/api/help/ask', json={'q': 'where is my watch history'}).json
     assert r['ai'] is False and 'a lot of questions' in r['note'] and r['topics']
-
-
-def test_page_tours_are_remembered():
-    c = client(user('Pia'))
-    assert c.get('/api/auth/me').json['user']['tours_seen'] == []
-    assert c.post('/api/me/tour', json={'page': 'play'}).json == {'tours_seen': ['play']}
-    assert c.post('/api/me/tour', json={'page': 'play'}).json == {'tours_seen': ['play']}      # once
-    assert c.post('/api/me/tour', json={'page': 'Bad Page!'}).status_code == 400
-    assert c.post('/api/me/tour').json == {'tour_seen': True}                                # the welcome tour, as before
-    assert c.get('/api/auth/me').json['user']['tours_seen'] == ['play']

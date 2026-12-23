@@ -28,7 +28,7 @@ const SLIDES = [
 
 // Last of all (R13): an invitation to set up Your taste, or leave it for later.
 const TASTE = { emoji: "✨", title: "Make it yours",
-  body: "Tell us the genres, films, people and theatres you love (and what you're not into), and Discover and each theatre's page lead with films for you. Change it any time in Me → Settings." };
+  body: "Pick the genres, films, people and theatres you like (and don't), and Discover and each theatre's page lead with films for you. Change it any time in Me → Settings." };
 
 const STEPS = [
   { target: "nav:/", page: "/", title: "Discover",

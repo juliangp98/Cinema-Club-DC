@@ -381,8 +381,8 @@ function Poll({ pollId, user, apiBase }) {
           </div>
           {poll.status !== "scored" && mode !== "none" && (
             <p className="ui-hint">
-              {live ? `Set each answer on the Results tab as it's announced (${answered} of ${totalCategories} so far): members see it right away and that category stops taking votes. Finalize at the end to add the kernels to everyone's totals.`
-                    : `Set each answer on the Results tab (${answered} of ${totalCategories} so far). Members see the answers and standings when you finalize.`}
+              {live ? `Set each answer on the Results tab as it's announced (${answered} of ${totalCategories} so far). It shows right away, and that category stops taking votes. Finalize at the end to add everyone's kernels.`
+                    : `Set each answer on the Results tab (${answered} of ${totalCategories} so far). Everyone sees them when you finalize.`}
             </p>
           )}
           <ActionError>{manageError}</ActionError>

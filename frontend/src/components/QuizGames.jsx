@@ -12,15 +12,15 @@ import { changed, getJson, send, useJson } from "../api";
 // /play in Discord).
 export const QUIZ_GAMES = [
   { key: "higher_lower", label: "↕️ Higher or lower",
-    hint: "A film and its year: did the next one come out before or after? +1 kernel a right call, up to 5 a day. A miss ends the run." },
+    hint: "Did the next film come out before or after this one? +1 kernel for each right call, up to 5 a day. A miss ends the run." },
   { key: "who_said", label: "🗣️ Who said it",
-    hint: "A line from a film and four of its characters. +1 kernel for the right one, up to 5 a day." },
+    hint: "A line from a film: which of its characters says it? +1 kernel, up to 5 a day." },
   { key: "still", label: "🖼️ Guess the still",
-    hint: "A still from a film, close up. Zoom out if you need to. 3, 2 or 1 kernels by how much you saw, up to 5 a day." },
+    hint: "Name the film from a close-up. Zoom out if you need to: it pays 3 kernels, then 2, then 1, up to 5 a day." },
   { key: "reviews", label: "📝 Guess from the reviews",
-    hint: "A line from a review (members' Letterboxd diaries first, never named; TMDB's after), another if you need it. 3, 2 or 1 kernels, up to 5 a day." },
+    hint: "Name the film from a line of its review. Ask for another if you need it: it pays 3 kernels, then 2, then 1, up to 5 a day." },
   { key: "emoji", label: "🎭 Emoji plot",
-    hint: "A film's story told in emojis (written by AI, once per film): which film? +1 kernel, up to 5 a day." },
+    hint: "A film's story in emojis: which film is it? +1 kernel, up to 5 a day." },
 ];
 const FROM = { club: "from a club member's diary", tmdb: "from a review on TMDB" };
 const LETTERS = "ABCD";

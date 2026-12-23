@@ -31,8 +31,9 @@ backend/instance/*.bak
 # R6b: uploaded pictures (dev)
 backend/instance/media/
 
-# Test environment (tests/run.sh makes it)
+# Test environment (tests/run.sh makes it), and the demo's database and mail
 tests/.venv/
+tests/demo/scratch/
 .pytest_cache/
 
 # Databases and local notes never go in the repo (it's public): the app's own

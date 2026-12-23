@@ -208,7 +208,7 @@ export function TasteNudge({ userId }) {
       <button type="button" className="btn btn-primary" onClick={() => shell.editTaste?.()}>Pick what you like</button>
       <button type="button" className="btn btn-ghost" onClick={later}>Not now</button>
     </>}>
-      <p>Tell us the genres, films, people and theatres you love (and what you're not into), and this spot fills with films for you.</p>
+      <p>Pick the genres, films, people and theatres you like (and don't), and films for you show up here.</p>
     </Panel>
   );
 }
@@ -359,7 +359,7 @@ function BringPlans({ apiBase, groupId, user, clubName, onShared }) {
              </button>
              <button className="btn btn-ghost" onClick={done}>Keep them private</button>
            </>}>
-      <p>Only you can see these right now. Shared ones show who's going in the club. (Club members can already see your watchlist.)</p>
+      <p>Only you can see these right now. Share them and the club sees you're going. It can already see your watchlist.</p>
       <ul className="bring-plans-list">
         {items.map(i => (
           <li key={i.showtime_id}>

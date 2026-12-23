@@ -6,7 +6,7 @@ so there's no server, no network and no Discord connection) — then the site's
 own components (React, in a simulated browser, with the server faked).
 
 ```bash
-tests/run.sh                         # everything (~5 seconds)
+tests/run.sh                         # everything (several minutes)
 tests/run.sh -k discord              # tests whose names match
 tests/run.sh backend/test_search.py  # one file
 tests/run.sh -x -s                   # stop at the first failure, show prints
@@ -29,7 +29,24 @@ first time.
 | `conftest.py` | per-test setup: a fresh database copy, a private uploads folder, cleared caches, module settings put back afterwards |
 | `helpers.py` | `client(uid)` (signed-in test client), `H` (internal API header), `setup_db()`, `all_linked_present()`, `film_id()`, `patch_bot_api()`, `FakeInteraction`, `items_of()`, `seed_compare_pair()` |
 | `fake_groq.py` | a stand-in for the AI provider (scripted replies, real error types) |
+| `demo/` | a whole made-up club to click around in, and a script that acts out every game (below) |
 | `../frontend/tests/` | component tests (Vitest + React Testing Library): a component renders, gets clicked like a person would, and what's on screen is checked. `support.jsx` has `mockApi(routes)` (a fake server; returns the calls made), `reply(status, json)` and `renderPage(ui, {route, shell})` |
+
+## The demo club
+
+Five made-up people, every game on, two months of history: for looking at the site by hand, or acting
+out Play from end to end. It has a database of its own in `demo/scratch/` (never committed), and email,
+Discord, push and the AI are switched off.
+
+```bash
+tests/.venv/bin/python tests/demo/build.py          # make it (again); --scrape adds today's real showtimes
+tests/.venv/bin/python tests/demo/serve.py          # the backend on it, port 5001; run the frontend as usual
+tests/.venv/bin/python tests/demo/signin.py morgan  # a sign-in link: morgan (admin), ben (organizer) or ana
+tests/.venv/bin/python tests/demo/play.py           # members play on the site and in a pretend Discord; it checks as it goes
+```
+
+`DEMO_TMDB=1` in front of any of them allows TMDB lookups, with the token in `backend/.env.development`.
+`backend/test_demo.py` builds it and plays part of it, so it keeps working.
 
 ## Writing a test
 

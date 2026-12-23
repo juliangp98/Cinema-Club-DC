@@ -18,8 +18,8 @@ tests drive real commands against the real backend with no Discord connection. M
 [tests/README.md](../tests/README.md).
 
 Check the exit code of `tests/run.sh` before calling something done — and for anything you can see in the
-browser, look at it too, on a **copy** of a database (`DATABASE_URL=sqlite:////path/to/copy.db`), never the
-one you work in.
+browser, look at it too, on the [demo club](../tests/README.md#the-demo-club) or another **copy** of a
+database (`DATABASE_URL=sqlite:////path/to/copy.db`), never the one you work in.
 
 ## House rules
 
