@@ -388,6 +388,7 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
 .alert-headline { font-family: var(--font-serif); font-weight: 700; line-height: 1.25; }
 .alert-detail { font-size: var(--fs-sm); color: var(--muted); }
 .alert-when { font-size: var(--fs-xs); color: var(--muted); opacity: 0.8; }
+.alert-answer { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.45rem 0 0.2rem 0.6rem; }
 /* Notification settings (bell panel and Edit profile) */
 .notify-settings { display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 1rem; }
 .notify-settings .profile-section-label { margin-top: 0.4rem; }
@@ -722,6 +723,7 @@ a.share-state { color: var(--green); }
 a.paper-theatre { position: relative; z-index: 1; }               /* above the title's whole-ticket tap area */
 a.paper-theatre:hover { text-decoration: underline; }
 .paper-when { color: var(--paper-soft); font-size: var(--fs-sm); line-height: 1.35; }
+.paper .ui-hint { color: var(--paper-soft); }
 .paper :focus-visible { outline-color: var(--ink); }
 
 .paper-strip { align-self: flex-start; max-width: 100%; border-radius: 4px; overflow: hidden; }
@@ -907,7 +909,7 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 .ui-setting.stack { flex-direction: column; align-items: stretch; gap: 0.45rem; }
 .ui-setting.stack .ui-setting-control { justify-content: flex-start; }
 .settings-inline { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-.settings-inline .share-input, .settings-name { width: min(18rem, 100%); margin: 0; }
+.settings-inline .share-input, .settings-name { width: 16rem; max-width: 100%; margin: 0; }     /* (min() with a % here wraps the button) */
 .club-discord-code { font-family: var(--font-mono); }
 .club-discord-missing { color: var(--soft-red); }
 @media (max-width: 600px) {
@@ -931,6 +933,24 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 .ui-save-status { min-height: 1.3em; margin: 0 0 0.5rem; font-size: var(--fs-sm); }
 .ui-save-status.ok { color: var(--green); }
 .ui-save-status.err { color: var(--red); }
+/* In a sheet you scroll, what just happened stays in sight. */
+.edit-member .ui-save-status { position: sticky; top: 0; z-index: 2; margin: 0; min-height: 0; background: var(--bg2); }
+.edit-member .ui-save-status:not(:empty) { padding: 0.4rem 0; }
+.edit-member .ui-search { margin-bottom: 0.7rem; }
+.edit-member .ticket-list + .btn { margin-top: 0.5rem; }
+.edit-kernels { width: 100%; }
+.edit-kernels .ui-number { width: 5rem; }
+.edit-kernels .share-input:not(.ui-number) { width: calc(100% - 5.5rem); }
+/* Rows that open under the setting they belong to. */
+.ui-nested { margin: 0 0 0.8rem; padding: 0 0 0.6rem 0.9rem; border-left: 2px solid var(--border-strong); }
+.ui-nested > .btn { margin-top: 0.6rem; }
+
+/* What changed, with Undo (ui/ChangeList). */
+.ui-changes { list-style: none; margin: 0; padding: 0; }
+.ui-change { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); }
+.ui-change:last-child { border-bottom: 0; }
+.ui-change-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; overflow-wrap: anywhere; }
+.ui-change.undone .ui-change-what { color: var(--muted); text-decoration: line-through; }
 
 /* Numbers at a glance (7g, ui/StatTiles): a row of tiles. */
 .ui-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.6rem; }

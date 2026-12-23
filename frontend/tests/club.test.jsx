@@ -26,7 +26,7 @@ test("organizers get join requests, theatres and games — not the club's detail
   expect(await screen.findByText("Newt")).toBeInTheDocument();                         // join requests
   expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
   expect(screen.queryByLabelText("Name")).toBeNull();                                 // admins'
-  expect(screen.queryByText("Roles (1)")).toBeNull();
+  expect(screen.queryByText("In the club (1)")).toBeNull();
   expect(screen.queryByRole("button", { name: "Delete club" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Suns" }));             // saved as you pick
   expect(calls.find(c => c.method === "PUT").body).toEqual({ theatres: ["afi", "suns"] });
@@ -39,7 +39,7 @@ test("admins get every section", async () => {
   expect(within(jump).getAllByRole("link").map(a => a.textContent))
     .toEqual(["Club", "Members", "Theatres", "Discord", "Games", "Admin"]);
   expect(within(jump).getByRole("link", { name: "Games" })).toHaveAttribute("href", "/club?tab=settings#settings-games");
-  expect(await screen.findByText("Roles (1)")).toBeInTheDocument();
+  expect(await screen.findByText("In the club (1)")).toBeInTheDocument();
 });
 
 const stats = { screenings: 3, film_prints: 1, theatres: 2, late: 1, crew_nights: 0, week_streak: 2, first_going: 1,

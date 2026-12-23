@@ -142,6 +142,9 @@ def migrate():
         "CREATE INDEX IF NOT EXISTS ix_poll_option_category_id ON poll_option (category_id)",
         "ALTER TABLE group_membership ADD COLUMN calendar_token VARCHAR(64)",
         "ALTER TABLE group_membership ADD COLUMN removed_at DATETIME",
+        # A club admin's changes to a member (member_edits.py)
+        "ALTER TABLE group_membership ADD COLUMN club_name VARCHAR(40)",
+        "ALTER TABLE user ADD COLUMN letterboxd_club_id INTEGER REFERENCES 'group'(id)",
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_membership_calendar_token ON group_membership (calendar_token)",
         # R8: alerts
         "ALTER TABLE user ADD COLUMN notify_prefs TEXT",

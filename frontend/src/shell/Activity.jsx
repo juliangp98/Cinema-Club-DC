@@ -8,6 +8,8 @@ import lazyPage from "../lazyPage";
 import Loading, { CardState } from "../ui/Loading";
 import { BellIcon } from "../ui/icons";
 import { ago } from "../dates";
+import ActionError, { useAction } from "../ui/ActionError";
+import LetterboxdOwner, { answerOwner } from "../components/LetterboxdOwner";
 
 const Feed = lazyPage(() => import("../pages/Feed"));      // loads when the Club tab opens
 
@@ -108,6 +110,7 @@ export function clearQuestion(items) {
 function ForYou({ apiBase, onSeen, onClose }) {
   const [d, setD, error, reload] = useEditable(`${apiBase}/api/notifications`);
   const [note, setNote] = useState("");
+  const [unsaved, run] = useAction();
   const items = d?.items;
   useEffect(() => {
     if (!d?.unread) return;
@@ -134,6 +137,7 @@ function ForYou({ apiBase, onSeen, onClose }) {
         <Link className="btn btn-sm btn-ghost" to="/me?tab=settings#settings-notify" onClick={onClose}>Notification settings</Link>
       </div>
       {note && <p className="ui-hint alerts-note" role="status">{note}</p>}
+      <ActionError>{unsaved}</ActionError>
       {!items ? <CardState what="your alerts" error={error} onRetry={reload} /> : !items.length ? (
         <p className="feed-empty">
           No alerts yet. Add films to your watchlist (even ones that aren't playing) or tap 🔔 Alert me on a
@@ -153,6 +157,11 @@ function ForYou({ apiBase, onSeen, onClose }) {
                   <span className="alert-when">{ago(n.created_at)}</span>
                 </span>
               </Link>
+              {n.kind === "member_edit" && n.needs_answer && (
+                <div className="alert-answer"><LetterboxdOwner onAnswer={async mine => {
+                  if (await run(() => answerOwner(apiBase, mine), "Couldn't save that. Try again.")) reload();
+                }} /></div>
+              )}
             </li>
           ))}
         </ul>

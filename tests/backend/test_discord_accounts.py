@@ -89,8 +89,8 @@ def test_profiles_from_discord(ana):
     p = client().get('/api/internal/profile', query_string=me, headers=H).json
     assert p['user']['id'] == ana['ana'] and {'key': 'horror', 'label': 'Horror'} in p['genre_options'] and p['site_account'] is False and p['upcoming_rsvps'] == 0
     p = client().post('/api/internal/profile', headers=H, json={**me, 'genres': ['Horror', 'noir', 'not-a-genre'],
-                                                                'bio': '  i like it scary  ', 'letterboxd_username': 'ana d!'}).json
-    assert [g['key'] for g in p['genres']] == ['film-noir', 'horror'] and p['user']['bio'] == 'i like it scary' and p['user']['letterboxd_username'] == 'anad'
+                                                                'bio': '  i like it scary  '}).json
+    assert [g['key'] for g in p['genres']] == ['film-noir', 'horror'] and p['user']['bio'] == 'i like it scary'
     assert client().get('/api/internal/profile', query_string={'member_discord_id': '7777'}, headers=H).status_code == 404
     assert client().get('/api/internal/profile', query_string={'member_discord_id': '5001'}, headers=H).json['user']['name'] == 'Ana B'
 
@@ -102,8 +102,9 @@ def linked(ana):
     a profile."""
     from app import app, db, User, GroupMembership, RSVP, Reaction
     client().post('/api/internal/profile', headers=H, json={**ANA, 'create': True, 'discord_name': 'Ana B',
-                                                            'genres': ['horror', 'noir'], 'letterboxd_username': 'anad'})
+                                                            'genres': ['horror', 'noir']})
     with app.app_context():
+        db.session.get(User, ana['ana']).letterboxd_username = 'anad'
         site = User(email='ana@test.dev', name='Ana Site', is_active=True, discord_link_code='ABC234',
                     discord_link_code_expires=datetime.utcnow() + timedelta(minutes=5))
         db.session.add(site)

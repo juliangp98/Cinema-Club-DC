@@ -19,7 +19,7 @@ LIVE = ('open', 'running')
 IN_IT = ('accepted', 'finished')
 AROUND = ('invited', *IN_IT)                    # playing, or still could
 # What someone connected or chose, moved together when the kept account has none of it.
-LETTERBOXD = ('letterboxd_username', 'letterboxd_sync', 'letterboxd_checkin', 'letterboxd_ratings', 'letterboxd_clues',
+LETTERBOXD = ('letterboxd_username', 'letterboxd_sync', 'letterboxd_club_id', 'letterboxd_checkin', 'letterboxd_ratings', 'letterboxd_clues',
               'letterboxd_synced_at')
 PROFILE = ('bio', 'avatar_url', 'city', 'tour_seen_at', 'tours_json', 'share_prefs', 'notify_prefs')
 
@@ -44,6 +44,7 @@ def merge(keep, gone):
     """Fold `gone` (a Discord-only account) into `keep` when someone links
     Discord to their site account, and hand over the Discord link."""
     from app import db
+    _letterboxd(keep, gone)
     _move_everything(keep, gone)
     _profile(keep, gone)
     discord_id, handle = gone.discord_user_id, gone.discord_username
@@ -59,6 +60,32 @@ def absorb_guest(keep, guest):
     account's Discord link or its profile."""
     _move_everything(keep, guest)
     _drop(guest)
+
+
+def _letterboxd(keep, gone):
+    """Whose Letterboxd the one account has: the kept one's, unless it has none, or
+    a club's admin connected it and the other's is the member's own. An admin's guess
+    that isn't kept goes with the check-ins it made; if it's the same diary as the
+    member's own, it was right."""
+    from app import LetterboxdEntry
+    import letterboxd
+    if not gone.letterboxd_username:
+        return
+    guessed = keep.letterboxd_club_id and not gone.letterboxd_club_id
+    dropped = (keep if guessed else gone) if keep.letterboxd_username else None
+    same = (keep.letterboxd_username or '').lower() == gone.letterboxd_username.lower()
+    if dropped is not None and dropped.letterboxd_club_id:
+        both_guesses = keep.letterboxd_club_id and gone.letterboxd_club_id
+        if not same or both_guesses:
+            letterboxd.unlink(dropped)
+        else:
+            letterboxd.claim(dropped)
+    if keep.letterboxd_username and not guessed:
+        return
+    if not same:
+        LetterboxdEntry.query.filter_by(user_id=keep.id).delete()
+    for col in LETTERBOXD:
+        setattr(keep, col, getattr(gone, col))
 
 
 def _drop(user):
@@ -116,7 +143,8 @@ def _clash(mine, theirs, keep):
         # An organizer or admin stays one. Plain membership never lifts "Read-only".
         if ROLE_RANK.get(theirs.role, 1) > ROLE_RANK.get(mine.role, 1) and theirs.role in ('organizer', 'admin'):
             mine.role = theirs.role
-    elif kind == 'Attendance' and mine.status is None:
+        mine.club_name = mine.club_name or theirs.club_name
+    elif kind == 'Attendance' and theirs.status and (mine.status is None or mine.source == 'lb_admin'):      # their word over a guess
         mine.status, mine.source, mine.answered_at = theirs.status, theirs.source, theirs.answered_at
     elif kind == 'KernelGift':
         mine.amount += theirs.amount
@@ -214,9 +242,6 @@ def _in_results(new, old):
 
 
 def _profile(keep, gone):
-    if not keep.letterboxd_username and gone.letterboxd_username:
-        for col in LETTERBOXD:
-            setattr(keep, col, getattr(gone, col))
     for col in PROFILE:
         if not getattr(keep, col) and getattr(gone, col):
             setattr(keep, col, getattr(gone, col))

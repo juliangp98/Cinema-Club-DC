@@ -460,6 +460,8 @@ def describe(n):
         return {'headline': f'{title} is playing', 'detail': ' · '.join(b for b in bits if b), 'link': link}
     if n.kind in GAME_KINDS:
         return _describe_game(n.kind, p)
+    if n.kind == 'member_edit':                              # a club admin changed something for you
+        return {'headline': p['headline'], 'detail': p['detail'], 'link': p['link']}
     if n.kind == 'digest':
         picks = p.get('picks', 0)
         return {'headline': 'This week’s digest is up',
@@ -513,7 +515,7 @@ def bundle_title(ns):
 
 
 # The bell's picture for alerts that aren't about one film.
-ICONS = {'digest': '🍿', 'trivia_daily': '🧠', 'trivia_result': '🧠', 'bingo_card': '🎱', 'bingo_win': '🎱',
+ICONS = {'digest': '🍿', 'member_edit': '🪪', 'trivia_daily': '🧠', 'trivia_result': '🧠', 'bingo_card': '🎱', 'bingo_win': '🎱',
          'game_review': '👀', 'poll_result': '🏆', 'challenge_invite': '⚔️', 'challenge_result': '⚔️',
          'challenge_backed': '🍿', 'challenge_open': '⚔️', 'tournament_invite': '🏆', 'tournament_open': '🏆',
          'tournament_match': '⚔️', 'tournament_backed': '🍿', 'tournament_result': '🏆'}
@@ -583,6 +585,9 @@ def needs_answer(n):
     if n.kind in ('tournament_invite', 'tournament_match'):
         import tournaments
         return tournaments.needs_answer(n.kind, n.user_id, p)
+    if n.kind == 'member_edit':                              # "is this Letterboxd yours?"
+        import member_edits
+        return member_edits.asks(n)
     if n.kind == 'game_review':
         from app import db, GamePost
         post = db.session.get(GamePost, p.get('post_id') or 0)

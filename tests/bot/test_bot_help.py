@@ -3,6 +3,7 @@ import asyncio
 import types
 
 import pytest
+from discord import AppCommandType
 
 
 @pytest.fixture
@@ -25,7 +26,7 @@ def commands():
     def paths(c, at='/'):
         here = f'{at}{c.name}'
         return set().union(*(paths(s, here + ' ') for s in c.commands)) if isinstance(c, app_commands.Group) else {here}
-    return set().union(*(paths(c) for c in bot.client.tree.get_commands()))
+    return set().union(*(paths(c) for c in bot.client.tree.get_commands(type=AppCommandType.chat_input)))      # (the Apps-menu ones are admins')
 
 
 def test_help_is_a_private_guide(help_embed):

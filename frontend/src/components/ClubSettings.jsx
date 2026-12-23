@@ -12,11 +12,11 @@ import { DEFAULT_CITY } from "../places";
 import { NEVER_ALWAYS, POST_MODES, Segmented } from "../ui/TicketRow";
 import { SaveStatus, SettingRow, SettingsGroup, SettingsSection, Switch, SwitchRow, useSaveStatus } from "../ui/Settings";
 import ClubDiscord from "./ClubDiscord";
+import EditMember from "./EditMember";
 import GamePostsWaiting from "./GamePostsWaiting";
 import { QUIZ_GAMES } from "./QuizGames";
-import { ROLES } from "../roles";
+import { roleLabel } from "../roles";
 import SectionMenu from "../ui/SectionMenu";
-import Select from "../ui/Select";
 
 // A club's settings (R6b; by category in 7g, on the settings standard —
 // ui/Settings): the club itself, its members, its theatres (and which of them
@@ -52,6 +52,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
   const [status, save] = useSaveStatus();
   const [inviteEmail, setInviteEmail] = useState("");
   const [invite, setInvite] = useState(null);
+  const [editing, setEditing] = useState(null);          // the member whose Edit panel is open
 
   useEffect(() => {
     setName(group.name || "");
@@ -227,34 +228,32 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
             )}
           </SettingsGroup>
           {isAdmin && (
-            <SettingsGroup title={`Roles (${active.length})`}>
-              <p className="ui-hint">{ROLES.map(r => `${r.label}: ${r.hint}`).join(" · ")}</p>
+            <SettingsGroup title={`In the club (${active.length})`}>
+              <p className="ui-hint">Edit someone to set their role or the name they go by here, connect their Letterboxd, fix their watch
+                history, or give and take back kernels.</p>
               <ul className="club-rows">
                 {active.map(m => (
                   <li key={m.id} className="club-row">
                     <Avatar user={m.user} size={34} link />
                     <span className="club-row-name"><PersonLink user={m.user} />{m.user.id === viewerId && <span className="club-you"> (you)</span>}
-                      {m.user.letterboxd_connected && (
-                        <small className="club-row-sub">📓 Letterboxd @{m.user.letterboxd_username} ·{" "}
-                          <button type="button" className="linkish" onClick={() => {
-                            if (window.confirm(`Clear ${m.user.name}'s Letterboxd link? (For when someone connected a diary that isn't theirs.)`))
-                              run(() => memberAction(`${m.user.id}/letterboxd`, "DELETE"), "Cleared");
-                          }}>Clear</button></small>
-                      )}
+                      <small className="club-row-sub">{roleLabel(m.role)}{m.user.letterboxd_connected && m.user.letterboxd_username && ` · 📓 @${m.user.letterboxd_username}`}</small>
                     </span>
                     <span className="club-row-actions">
-                      <Select size="sm" label={`${m.user.name}'s role`} value={m.role || "member"} options={ROLES}
-                              onChange={role => run(() => memberAction(`${m.user.id}/role`, "PUT", { role }), "Role updated")} />
-                      {m.role !== "admin" && (
-                        <button className="btn btn-sm btn-ghost" onClick={() => {
-                          if (window.confirm(`Remove ${m.user.name} from the club? They're out until an admin lets them back in, here or with an invite.`)) run(() => memberAction(`${m.user.id}`, "DELETE"), "Removed");
-                        }}>Remove</button>
-                      )}
+                      <button type="button" className="btn btn-sm" aria-label={`Edit ${m.user.name}`} onClick={() => setEditing(m.user)}>Edit</button>
                     </span>
                   </li>
                 ))}
               </ul>
             </SettingsGroup>
+          )}
+          {editing && (
+            <EditMember base={base} member={editing} viewerId={viewerId} onClose={() => setEditing(null)}
+                        onChanged={() => { loadMembers(); onChanged?.(); }}
+                        onRemove={() => {
+                          if (!window.confirm(`Remove ${editing.name} from the club? They're out until an admin lets them back in, here or with an invite.`)) return;
+                          setEditing(null);
+                          run(() => memberAction(`${editing.id}`, "DELETE"), "Removed");
+                        }} />
           )}
           {removed.length > 0 && (
             <SettingsGroup title={`Removed (${removed.length})`}>

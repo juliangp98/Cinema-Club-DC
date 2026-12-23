@@ -2,11 +2,12 @@
 
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
+import check_ins
 import taste
 import places
-from app import (Attendance, CINEMA_EMOJIS, Challenge, ClubDigest, Tournament, DiscordDeletion, FEED_PAGE, Group, GroupMembership, KernelGift, Message, Movie,
+from app import (CINEMA_EMOJIS, Challenge, ClubDigest, Tournament, DiscordDeletion, FEED_PAGE, Group, GroupMembership, KernelGift, Message, Movie,
     Poll, PollVote, RSVP, Reaction, Showtime, ShowtimeThread, User, Watchlist, _as_int, _brief_user,
-    _screening_item, _utcnow_naive, member_ids, open_polls, went_visible_in, _with_attendance, app, can_share, current_user, datetime, db, face,
+    _screening_item, _utcnow_naive, member_ids, open_polls, _with_attendance, app, can_share, current_user, datetime, db, face,
     jsonify, next_showings, public_reactions, request, require_auth, require_group_member, require_role,
     share_prefs, timedelta, timezone, utc_iso)
 
@@ -46,9 +47,7 @@ def feed_events(group_id, since):
     for r in Reaction.query.filter(Reaction.group_id == group_id, Reaction.created_at >= since):
         ev.append(('reaction', f's{r.showtime_id}', r.created_at, r.user_id, r.emoji))
     if members:
-        went = Attendance.query.filter(Attendance.user_id.in_(members), Attendance.status == 'went',
-                                       Attendance.answered_at >= since).all()
-        for a in went_visible_in(group_id, went):
+        for a in check_ins.shown_in(group_id, check_ins.went(members, group_id, since=since)):
             ev.append(('went', f's{a.showtime_id}', a.answered_at, a.user_id, None))
         for w in Watchlist.query.filter(Watchlist.user_id.in_(members), Watchlist.created_at >= since,
                                         Watchlist.source.is_(None)):     # imports don't flood the feed
@@ -214,8 +213,7 @@ def _feed_screening(viewer, group_id, sid, events, users, member_ids):
         return None
     showtime = _with_attendance(viewer, [s], [
         s.to_dict(user_id=viewer.id, group_id=group_id, user_genres=taste.genres(viewer))], group_id)[0]
-    went_rows = [a for a in Attendance.query.filter_by(showtime_id=sid, status='went') if a.user_id in member_ids]
-    went_ids = [a.user_id for a in went_visible_in(group_id, went_rows)]
+    went_ids = [a.user_id for a in check_ins.shown_in(group_id, check_ins.went(member_ids, group_id, showtime_id=sid))]
     went = User.query.filter(User.id.in_(went_ids)).all() if went_ids else []
     last = (Message.query.filter_by(showtime_id=sid, group_id=group_id)
             .order_by(Message.created_at.desc()).first())
@@ -232,7 +230,7 @@ def _feed_screening(viewer, group_id, sid, events, users, member_ids):
             'latest_comment': {'user': _feed_user(last.user), 'body': last.body[:280],
                                'at': utc_iso(last.created_at)} if last else None,
             'activity': activity[:4], 'kernels': _card_kernels(viewer, group_id, sid),
-            'letterboxd': _letterboxd_ratings(went, sid), 'notes': _card_notes(group_id, sid, member_ids)}
+            'letterboxd': _letterboxd_ratings(went, sid, group_id), 'notes': _card_notes(group_id, sid, member_ids)}
 
 
 def _card_notes(group_id, sid, member_ids):
@@ -240,10 +238,10 @@ def _card_notes(group_id, sid, member_ids):
     return notes.card(db.session.get(Group, group_id), sid, member_ids)
 
 
-def _letterboxd_ratings(went, sid):
+def _letterboxd_ratings(went, sid, group_id):
     """Ratings members who went chose to show with their check-ins (R10f)."""
     import letterboxd
-    rated = letterboxd.ratings([u.id for u in went], sid)
+    rated = letterboxd.ratings([u.id for u in went], sid, group_id)
     by_id = {u.id: u for u in went}
     return [{'user': _feed_user(by_id[uid]), **r} for uid, r in rated.items()]
 

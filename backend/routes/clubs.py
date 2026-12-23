@@ -7,7 +7,8 @@ from html import escape as esc
 
 import app as core
 import invites
-from app import (BotSetting, FRONTEND_URL, Group, GroupMembership, REMOVED, ROLES, RSVP, SITE_NAME,
+import member_edits
+from app import (BotSetting, FRONTEND_URL, Group, GroupMembership, REMOVED, RSVP, SITE_NAME,
     ShowtimeThread, Theatre, User, _active_membership, _as_int, _screening_item, _upload, app, current_user, datetime,
     db, email_button, email_page, guest_blocked, jsonify, re, request, require_auth, require_role, role_at_least,
     rsvp_changed, take_plans_along, timezone, upcoming_rsvps)
@@ -616,6 +617,7 @@ def remove_member(slug, uid):
 
     if target.status == 'active':
         take_plans_along(uid, group.id)
+        member_edits.left_club(target)
     if uid == user.id or target.status == 'pending':
         target.end()
     else:
@@ -687,45 +689,46 @@ def bring_plans(group_id):
     return jsonify({'moved': moved})
 
 
-@app.route('/api/groups/<slug>/members/<int:uid>/letterboxd', methods=['DELETE'])
-@require_auth
-def clear_member_letterboxd(slug, uid):
-    """A club admin clears a member's Letterboxd diary link (R10f) — for when
-    someone connected a diary that isn't theirs."""
-    from app import LetterboxdEntry, User
+def _editing(slug):
+    """(the admin asking, the club, error) for what only a club's admin may do to a member."""
     group = _club(slug)
     if not group:
-        return jsonify({'error': 'Group not found'}), 404
-    _, err = require_role(current_user(), group.id, 'admin')
+        return None, None, (jsonify({'error': 'Group not found'}), 404)
+    user = current_user()
+    _, err = require_role(user, group.id, 'admin')
+    return user, group, err
+
+
+@app.route('/api/groups/<slug>/members/<int:uid>/edit', methods=['GET', 'POST'])
+@require_auth
+def edit_member(slug, uid):
+    """Members → Edit: what a club admin can change for a member, and what's been
+    changed (member_edits.py). POST {do, …} makes one change; both answer with the
+    member as they are now. Discord's Edit member does the same."""
+    admin, group, err = _editing(slug)
     if err:
         return err
-    if not GroupMembership.query.filter_by(user_id=uid, group_id=group.id, status='active').first():
-        return jsonify({'error': 'Member not found'}), 404
-    member = db.session.get(User, uid)
-    member.letterboxd_sync, member.letterboxd_ratings, member.letterboxd_username = False, False, None
-    LetterboxdEntry.query.filter_by(user_id=uid).delete()
-    db.session.commit()
-    return jsonify({'ok': True})
+    if request.method == 'POST':
+        member_edits.apply(admin, group, uid, request.json or {}, 'site')
+    return jsonify(member_edits.view(group, *member_edits.member_of(group, uid), admin))
+
+
+@app.route('/api/groups/<slug>/screenings')
+@require_auth
+def past_screenings(slug):
+    """?q=: past screenings at the club's theatres, to add one to a member's history."""
+    _, group, err = _editing(slug)
+    return err or jsonify(member_edits.screenings(group, request.args.get('q')))
 
 
 @app.route('/api/groups/<slug>/members/<int:uid>/role', methods=['PUT'])
 @require_auth
 def set_member_role(slug, uid):
-    # Admins grant or revoke roles; a club always keeps at least one admin.
-    group = _club(slug)
-    if not group:
-        return jsonify({'error': 'Group not found'}), 404
-    _, err = require_role(current_user(), group.id, 'admin')
+    """Admins grant or revoke roles; a club always keeps at least one admin."""
+    admin, group, err = _editing(slug)
     if err:
         return err
     role = (request.json or {}).get('role')
-    if role not in ROLES:
-        return jsonify({'error': 'Unknown role'}), 400
-    target = GroupMembership.query.filter_by(user_id=uid, group_id=group.id, status='active').first()
-    if not target:
-        return jsonify({'error': 'Member not found'}), 404
-    if role != 'admin' and _is_last_admin(target):
-        return jsonify({'error': 'A club needs at least one admin. Make someone else an admin first.', 'code': 'last_admin'}), 400
-    target.role = role
-    db.session.commit()
-    return jsonify(target.to_dict(with_email=True))       # admins only
+    if member_edits.member_of(group, uid)[1].role != role:
+        member_edits.apply(admin, group, uid, {'do': 'role', 'role': role}, 'site')
+    return jsonify(member_edits.member_of(group, uid)[1].to_dict(with_email=True))       # admins only

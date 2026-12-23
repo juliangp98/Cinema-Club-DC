@@ -4,6 +4,7 @@ Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
 import re
 
+import member_edits
 from app import (GroupMembership, User, Watchlist, _profile_target, _screening_item, _upload, app,
     compare_members, current_user, db, guest_blocked, jsonify, next_showings, request, require_auth,
     role_at_least, send_from_directory, too_many, upcoming_rsvps)
@@ -91,7 +92,7 @@ def get_user_profile(user_id):
     if not shared:
         return jsonify({'error': 'You do not share a group with this user'}), 403
     # Their email only for an admin of a club you share; their taste if they show it (R13).
-    out = target.public_dict(with_email=any(role_at_least(mine[g], 'admin') for g in shared))
+    out = target.public_dict(with_email=any(role_at_least(mine[g], 'admin') for g in shared), clubs=shared)
     if target.taste_public:
         import taste
         out['taste'] = taste.summary(target)
@@ -145,8 +146,6 @@ def user_compare(user_id):
 
 # ─── Letterboxd diary sync (R10f) ─────────────────────────────────────────────
 
-LETTERBOXD_PER_HOUR = 12
-SLOW_DOWN = 'Letterboxd was just read a lot of times. Try again in a while.'
 
 @app.route('/api/me/letterboxd', methods=['GET', 'POST', 'PUT', 'DELETE'])
 @require_auth
@@ -157,31 +156,9 @@ def my_letterboxd():
     changes your choices; DELETE
     disconnects it (and forgets the username and what was read)."""
     import letterboxd
-    from app import LetterboxdEntry
     user = current_user()
     if request.method == 'POST':
-        if user.is_guest:
-            return jsonify({'error': 'Make an account to connect Letterboxd.'}), 403
-        name = letterboxd.clean_username((request.json or {}).get('username'))
-        if not name:
-            return jsonify({'error': 'Enter your Letterboxd username (letters, numbers and _).'}), 400
-        taken = User.query.filter(User.id != user.id, User.letterboxd_sync.is_(True),
-                                  db.func.lower(User.letterboxd_username) == name.lower()).first()
-        if taken:
-            return jsonify({'error': 'That Letterboxd account is already connected to another member. '
-                                     'If it\'s yours, ask a club admin to clear it.'}), 409
-        if too_many('read letterboxd', user.id, LETTERBOXD_PER_HOUR):
-            return jsonify({'error': SLOW_DOWN}), 429
-        entries, error = letterboxd.fetch(name)
-        if error == 'not_found':
-            return jsonify({'error': f'There\'s no Letterboxd member called "{name}".'}), 400
-        if error:
-            return jsonify({'error': "Couldn't reach Letterboxd. Try again in a bit."}), 502
-        if (user.letterboxd_username or '').lower() != name.lower():
-            LetterboxdEntry.query.filter_by(user_id=user.id).delete()
-        user.letterboxd_username, user.letterboxd_sync = name, True
-        db.session.commit()
-        letterboxd.sync(user, entries)
+        letterboxd.connect(user, (request.json or {}).get('username'))
     elif request.method == 'PUT':
         data = request.json or {}
         if data.get('checkin') in letterboxd.CHOICES:
@@ -194,10 +171,47 @@ def my_letterboxd():
             user.letterboxd_watch_alerts = data['watch_alerts']
         db.session.commit()
     elif request.method == 'DELETE':
-        user.letterboxd_sync, user.letterboxd_ratings, user.letterboxd_username = False, False, None
-        LetterboxdEntry.query.filter_by(user_id=user.id).delete()
-        db.session.commit()
+        member_edits.disconnect_own(user)
     return jsonify(letterboxd.status(user))
+
+
+@app.route('/api/me/letterboxd/owner', methods=['POST'])
+@require_auth
+def my_letterboxd_owner():
+    """{mine}: a club's admin connected a diary for you. Yes: it's yours, in every
+    club. No: it's disconnected, with everything that came from it."""
+    import letterboxd
+    user = current_user()
+    member_edits.answer_letterboxd(user, bool((request.json or {}).get('mine')))
+    return jsonify(letterboxd.status(user))
+
+
+@app.route('/api/me/letterboxd/theatre', methods=['GET', 'POST'])
+@require_auth
+def my_theatre_guesses():
+    """"Which of these did you see at the theatre?": films in your diary that were
+    playing at your theatres that day. POST {seen: {id: showtime_id}, asked: [ids]}
+    saves your answers."""
+    import letterboxd
+    user = current_user()
+    if request.method == 'GET':
+        return jsonify({'items': letterboxd.theatre_guesses(user)})
+    seen, asked = letterboxd.read_answers(request.json)
+    return jsonify({'added': len(letterboxd.saw_at_theatre(user, seen, asked)), **letterboxd.status(user)})
+
+
+@app.route('/api/me/changes')
+@require_auth
+def my_changes():
+    """What club admins changed for you, newest first."""
+    return jsonify({'items': member_edits.mine(current_user())})
+
+
+@app.route('/api/me/changes/<int:edit_id>/undo', methods=['POST'])
+@require_auth
+def undo_my_change(edit_id):
+    member_edits.undo_own(current_user(), edit_id)
+    return jsonify({'items': member_edits.mine(current_user())})
 
 
 @app.route('/api/me/letterboxd/watchlist', methods=['POST', 'DELETE'])
@@ -235,8 +249,8 @@ def sync_my_letterboxd():
     user = current_user()
     if not user.letterboxd_sync:
         return jsonify({'error': 'Connect your Letterboxd diary first.'}), 400
-    if too_many('read letterboxd', user.id, LETTERBOXD_PER_HOUR):
-        return jsonify({'error': SLOW_DOWN}), 429
+    if too_many('read letterboxd', user.id, letterboxd.READS_PER_HOUR):
+        return jsonify({'error': letterboxd.SLOW_DOWN}), 429
     result = letterboxd.sync(user)
     if 'error' in result:
         return jsonify({'error': "Couldn't read your diary just now. Try again in a bit."}), 502

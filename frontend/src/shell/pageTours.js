@@ -95,7 +95,7 @@ export const PAGE_TOURS = {
   club: { title: "the Club page", help: "club", steps: [
     { target: ".club-hero", title: "Your club", body: "Its theatres, how many members, and your role." },
     { target: ".club-page [role=tablist]", title: "Tabs",
-      body: "The overview, every member, the leaderboard and, for organizers and admins, the club's settings." },
+      body: "The overview, every member, the leaderboard and, for organizers and admins, the club's settings. Admins can edit a member there: role, name, Letterboxd, watch history and kernels." },
     { target: ".club-panel", title: "The overview", body: "This week's plans, recent activity, the month's numbers and your games." },
     { target: "#settings-theatres", title: "Theatres and the digest",
       body: "The Monday digest (the week's picks at 10, in the Feed, the bell and Discord), the theatres the club follows and, once the site covers more than one city, its home city." },

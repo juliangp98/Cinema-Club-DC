@@ -1,8 +1,10 @@
 """What every part of the bot's API uses: the internal-token check and the
 account behind a Discord user (made on first use in a club's server).
 """
+import app as core
+import club_names
 from app import (AVATAR_COLORS, DiscordServerMember, Group, GroupMembership, HOME_GROUP_ID, INTERNAL_API_TOKEN,
-    IntegrityError, User, _as_int, db, follow_discord_avatar, jsonify, on_discord, random, request, secrets, wraps, REMOVED)
+    IntegrityError, User, _as_int, db, follow_discord_avatar, jsonify, on_discord, random, request, require_role, secrets, wraps, REMOVED)
 
 
 def resolve_discord_user(data):
@@ -73,6 +75,8 @@ def require_internal(f):
         supplied = request.headers.get('X-Internal-Token', '')
         if not INTERNAL_API_TOKEN or not secrets.compare_digest(supplied, INTERNAL_API_TOKEN):
             return jsonify({'error': 'Forbidden'}), 403
+        body = request.get_json(silent=True) if request.method != 'GET' else None
+        club_names.for_club(_as_int((body if isinstance(body, dict) else {}).get('group_id')) or request.args.get('group_id', type=int))
         return f(*args, **kwargs)
     return decorated
 
@@ -87,6 +91,26 @@ def _discord_member(discord_id, group_id):
     """Someone else, by Discord id: an active account in this club's server."""
     user = User.query.filter_by(discord_user_id=str(discord_id or '')).first()
     return user if user and user.is_active and on_discord(user, group_id) else None
+
+
+def in_server(group_id):
+    """The Discord ids of everyone in this club's server."""
+    return core._present(group_id)[0]
+
+
+def club_admin(data):
+    """(the admin, their club, error) for editing a member from Discord. The club is
+    the one connected to the server they're in, looked up here: Discord's own
+    permissions, or what the bot says about someone, don't make an admin."""
+    admin, err = resolve_discord_user(data)
+    if err:
+        return None, None, err
+    group = db.session.get(Group, request_group())
+    server = core.discord_server(group.id) if group else None
+    if not server or server.guild_id != str(data.get('guild_id') or ''):
+        return None, None, (jsonify({'error': "Do that in your club's server."}), 403)
+    _, err = require_role(admin, group.id, 'admin')
+    return admin, group, err
 
 
 def request_scope():

@@ -3,8 +3,8 @@ leaderboard, comparing members, history and "did you go?".
 """
 import taste
 from app import (ATTENDANCE_LOOKBACK, Attendance, Group, IntegrityError, RSVP, Showtime, User,
-    Watchlist, _as_int, _screening_item, _update_profile_fields, _utcnow_naive, app, build_leaderboard,
-    compare_members, db, history_items, jsonify, on_discord, pending_attendance, present_user_ids, request,
+    Watchlist, _active_membership, _as_int, _screening_item, _update_profile_fields, _utcnow_naive, app, build_leaderboard,
+    compare_members, db, history_items, jsonify, on_discord, pending_attendance, present_user_ids, request, role_at_least,
     set_attendance, timedelta)
 from routes.internal.common import _discord_member, request_group, require_internal, resolve_discord_user
 
@@ -72,7 +72,7 @@ def _profile_payload(user, own=True):
     upcoming = places.upcoming(RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id)
                                .filter(RSVP.user_id == user.id, RSVP.status == 'going')).count()
     return {
-        'user': {k: v for k, v in user.to_dict().items() if k != 'email'},      # Discord has no use for it
+        'user': {k: v for k, v in (user.to_dict() if own else user.public_dict(clubs=(request_group(),))).items() if k != 'email'},      # Discord has no use for it
         # someone else's taste only if they show it (R13)
         'genres': [{'key': k, 'label': taste.GENRE_LABELS[k]} for k in taste.genres(user)] if own or user.taste_public else [],
         'taste_hidden': not own and not user.taste_public,
@@ -94,11 +94,13 @@ def internal_profile():
         user = User.query.filter_by(discord_user_id=str(other)).first()
         if not user or not user.is_active or not on_discord(user, request_group()):
             return jsonify({'error': 'unknown_member'}), 404         # ('no_account' is the caller's own)
+        viewer = User.query.filter_by(discord_user_id=str(request.args.get('viewer_discord_id') or '')).first()
+        may_edit = role_at_least(_active_membership(viewer, request_group()), 'admin')     # shows Edit member (checked again there)
     else:
         user, err = resolve_discord_user(request.args)
         if err:
             return err
-    return jsonify(_profile_payload(user, own=not other))
+    return jsonify({**_profile_payload(user, own=not other), **({'may_edit': may_edit} if other else {})})
 
 
 @app.route('/api/internal/kernels')

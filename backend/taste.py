@@ -310,7 +310,8 @@ def _people_of(movie):
 def profile(user):
     """Everything scoring needs about someone, gathered once per request."""
     from collections import Counter
-    from app import Attendance, LetterboxdEntry, Movie, RSVP, Showtime, Watchlist, db
+    import check_ins
+    from app import LetterboxdEntry, Movie, RSVP, Showtime, Watchlist, db
     if not user or not getattr(user, 'id', None):
         return None
     if getattr(user, '_taste_profile', None) is not None:
@@ -320,8 +321,8 @@ def profile(user):
     p = {'genres': set(genres(user)), 'avoid': of('avoid'), 'ways': of('way'), 'theatres': of('theatre'),
          'movies': {i.movie_id for i in mine if i.kind == 'movie'}, 'hide': {i.movie_id for i in mine if i.kind == 'hide'},
          'people': {i.key: (i.label, i.kind) for i in mine if i.kind in PEOPLE}}
-    p['seen'] = {mid for (mid,) in db.session.query(Showtime.movie_id).join(Attendance, Attendance.showtime_id == Showtime.id)
-                 .filter(Attendance.user_id == user.id, Attendance.status == 'went')}
+    p['seen'] = {mid for (mid,) in db.session.query(Showtime.movie_id).filter(
+        Showtime.id.in_([a.showtime_id for a in check_ins.went([user.id])]))}
     planned = {mid for (mid,) in db.session.query(Showtime.movie_id).join(RSVP, RSVP.showtime_id == Showtime.id)
                .filter(RSVP.user_id == user.id, RSVP.status.in_(('going', 'maybe')))}
     wanted = {w.movie_id for w in Watchlist.query.filter_by(user_id=user.id)}

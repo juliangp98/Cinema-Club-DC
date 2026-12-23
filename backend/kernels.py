@@ -14,13 +14,16 @@
   challenges members against each other (challenges.py; off unless the
              club turned it on): pots won or lost, and backing players
   members    what other members gave you (or took) for your activity
+  admin      what a club admin gave you or took back, with a reason (member_edits.py)
 
 Everything but the gifts is worked out from the source tables, like poll
 kernels, so un-RSVPing or changing a check-in changes the count with it.
-Gifts live in KernelGift, one row per giver, recipient, screening and week.
+Gifts live in KernelGift, one row per giver, recipient, screening and week;
+an admin's in MemberEdit, one row each, with no weekly limit.
 
 Check-ins are personal (not per club), so "went" counts in every club, as
-the leaderboard's attendance always has; RSVP-based kernels count in the club
+the leaderboard's attendance always has (but for what one club's admins said:
+check_ins.py); RSVP-based kernels count in the club
 the RSVP was made in.
 """
 from datetime import timedelta
@@ -28,6 +31,7 @@ from datetime import timedelta
 import places
 
 WENT, PLANNED = 5, 2
+HOME = 2                                   # a film watched at home (logging one: the next phase)
 TRAIL_EACH, TRAIL_MAX = 1, 5
 CREW_MIN, CREW = 3, 3
 GIVE_PER_WEEK, TAKE_PER_WEEK = 10, 3       # each member's weekly allowance
@@ -77,14 +81,13 @@ def going_out(user_ids, group_id=None, since=None, now=None):
     """{uid: {'went', 'planned', 'trailblazer', 'crew'}} — kernels from going
     to screenings, in one club (or overall: each screening counted once);
     with `since`, only screenings from then to `now`."""
-    from app import Attendance, RSVP, member_ids
+    import check_ins
+    from app import RSVP, member_ids
     out = {u: {'went': 0, 'planned': 0, 'trailblazer': 0, 'crew': 0} for u in user_ids}
     if not out:
         return out
     in_period = _in_period(since, now or places.now_in())
-    answers = Attendance.query.filter(Attendance.user_id.in_(list(out)), Attendance.status.isnot(None)).all()
-    went = {(a.user_id, a.showtime_id) for a in answers if a.status == 'went' and in_period(a.showtime_id)}
-    missed = {(a.user_id, a.showtime_id) for a in answers if a.status == 'missed'}
+    went = {(a.user_id, a.showtime_id) for a in check_ins.went(out, group_id) if in_period(a.showtime_id)}
     for uid, _ in went:
         out[uid]['went'] += WENT
     q = RSVP.query.filter(RSVP.user_id.in_(list(out)), RSVP.status == 'going')
@@ -98,15 +101,18 @@ def going_out(user_ids, group_id=None, since=None, now=None):
         members = member_ids(gid)
         if not members:
             continue
+        missed, checked_in = set(), {}
+        for a in check_ins.answers(members, gid):
+            if a.status == 'missed':
+                missed.add((a.user_id, a.showtime_id))
+            else:
+                checked_in.setdefault(a.showtime_id, set()).add(a.user_id)
         for sid, uids in going_order(gid, members).items():
             if not in_period(sid):
                 continue
             lead = uids[0]
             if lead in out and len(uids) > 1 and (lead, sid) not in missed:
                 trail[(lead, sid)] = max(trail.get((lead, sid), 0), min(TRAIL_MAX, (len(uids) - 1) * TRAIL_EACH))
-        checked_in = {}
-        for a in Attendance.query.filter(Attendance.user_id.in_(list(members)), Attendance.status == 'went'):
-            checked_in.setdefault(a.showtime_id, set()).add(a.user_id)
         for sid, uids in checked_in.items():
             if len(uids) >= CREW_MIN and in_period(sid):
                 for uid in uids & set(out):
@@ -132,6 +138,20 @@ def from_members(user_ids, group_id=None, since=None):
     return {uid: int(n or 0) for uid, n in q.group_by(KernelGift.recipient_id)}
 
 
+def from_admins(user_ids, group_id=None, since=None):
+    """{uid: net kernels a club's admins gave (minus took back)}, undone ones left out."""
+    from app import db, MemberEdit
+    if not user_ids:
+        return {}
+    q = (db.session.query(MemberEdit.user_id, db.func.sum(MemberEdit.amount))
+         .filter(MemberEdit.user_id.in_(list(user_ids)), MemberEdit.kind == 'kernels', MemberEdit.undone_at.is_(None)))
+    if group_id:
+        q = q.filter(MemberEdit.group_id == group_id)
+    if since:
+        q = q.filter(MemberEdit.created_at >= places.since_utc(since, group_id))
+    return {uid: int(n or 0) for uid, n in q.group_by(MemberEdit.user_id)}
+
+
 def breakdowns(user_ids, group_id=None, since=None, now=None):
     """{uid: {kernels, correct, polls, going_out, trivia, members, detail}} —
     `kernels` is the one total; the rest say where it came from. `since` (a
@@ -144,6 +164,7 @@ def breakdowns(user_ids, group_id=None, since=None, now=None):
     user_ids = list(dict.fromkeys(user_ids))
     picks = poll_kernels(user_ids, group_id, since)
     out_k, gifts = going_out(user_ids, group_id, since, now), from_members(user_ids, group_id, since)
+    admins = from_admins(user_ids, group_id, since)
     quizzes = trivia.kernels_for(user_ids, group_id, since)
     games = __import__('quizzes').kernels_for(user_ids, group_id, since)
     versus = __import__('challenges').kernels_for(user_ids, group_id, since)
@@ -153,14 +174,14 @@ def breakdowns(user_ids, group_id=None, since=None, now=None):
         polls, correct = picks[uid]
         go, quiz = sum(out_k[uid].values()), quizzes.get(uid, 0)
         card, game, vs = cards.get(uid, 0), games.get(uid, 0), versus.get(uid, 0)
-        result[uid] = {'kernels': polls + go + quiz + card + game + vs + gifts.get(uid, 0), 'correct': correct,
+        result[uid] = {'kernels': polls + go + quiz + card + game + vs + gifts.get(uid, 0) + admins.get(uid, 0), 'correct': correct,
                        'polls': polls, 'going_out': go, 'trivia': quiz, 'bingo': card, 'games': game,
-                       'challenges': vs, 'members': gifts.get(uid, 0),
+                       'challenges': vs, 'members': gifts.get(uid, 0), 'admin': admins.get(uid, 0),
                        'detail': out_k[uid]}
     return result
 
 
-PARTS = ('polls', 'going_out', 'trivia', 'bingo', 'games', 'challenges', 'members')   # a breakdown's parts, in the order they're shown
+PARTS = ('polls', 'going_out', 'trivia', 'bingo', 'games', 'challenges', 'members', 'admin')   # a breakdown's parts, in the order they're shown
 
 
 def rules(group_id=None):
@@ -217,11 +238,11 @@ def breakdown(user_id, group_id=None):
 def card_people(group_id, showtime_id):
     """{uid: what they did} — the club's members with activity on a screening
     (the people you can give kernels to, or take from, on its card)."""
-    from app import Attendance, Message, RSVP, Reaction, member_ids, went_visible_in
+    import check_ins
+    from app import Message, RSVP, Reaction, member_ids
     members = member_ids(group_id)
     did = {}
-    went = [a for a in Attendance.query.filter_by(showtime_id=showtime_id, status='went') if a.user_id in members]
-    for a in went_visible_in(group_id, went):
+    for a in check_ins.shown_in(group_id, check_ins.went(members, group_id, showtime_id=showtime_id)):
         did.setdefault(a.user_id, 'went')
     for r in RSVP.query.filter(RSVP.group_id == group_id, RSVP.showtime_id == showtime_id,
                                RSVP.status.in_(('going', 'maybe'))):
@@ -264,9 +285,10 @@ def member_cards(group_id, user_id, viewer_id, now=None, limit=10):
     """The screenings `user_id` did something on lately (the ones you could
     give them kernels for on the feed), newest first: [{screening, did,
     mine, net}] — `mine` is what you've given (or taken) this week."""
-    from app import Attendance, Message, RSVP, Reaction, Showtime, _screening_item
+    import check_ins
+    from app import Message, RSVP, Reaction, Showtime, _screening_item
     now = now or places.person_now(viewer_id)
-    ids = {a.showtime_id for a in Attendance.query.filter_by(user_id=user_id, status='went')}
+    ids = {a.showtime_id for a in check_ins.went([user_id], group_id)}
     ids |= {r.showtime_id for r in RSVP.query.filter(RSVP.group_id == group_id, RSVP.user_id == user_id,
                                                      RSVP.status.in_(('going', 'maybe')))}
     ids |= {m.showtime_id for m in Message.query.filter_by(group_id=group_id, user_id=user_id) if m.showtime_id}

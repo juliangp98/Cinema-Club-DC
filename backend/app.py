@@ -17,8 +17,11 @@ from email.utils import formatdate, make_msgid
 from functools import wraps
 from dotenv import load_dotenv
 import sys as _sys
+import check_ins
+import club_names
 import net_retry
 import poll_rules
+from refused import Refused
 net_retry.install()          # a name lookup that fails for a moment (it happens on the NAS) is tried again
 
 import places
@@ -200,7 +203,7 @@ from models import (  # noqa: E402 — the tables (models.py), re-exported
     ActivityEvent, Announcement, Attendance, BingoCard, BotSetting, Challenge, ChallengeBet, ChallengePlayer, ClubDigest,
     DiscordDeletion, DiscordPost,
     DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, GamePost, Group, GroupMembership,
-    KernelGift, LetterboxdEntry, LetterboxdWatch, LoginToken, Message, Movie, MovieAlias, Notification, Poll,
+    KernelGift, LetterboxdEntry, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
     PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PosterColor, PushSubscription, QuizRound, Quote, RSVP,
     Reaction, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SharedRsvp, Showtime,
     ShowtimeThread, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
@@ -290,7 +293,10 @@ def ai_blocked(user):
 def _active_membership(user, group_id):
     if not user or not group_id:
         return None
-    return GroupMembership.query.filter_by(user_id=user.id, group_id=group_id, status='active').first()
+    m = GroupMembership.query.filter_by(user_id=user.id, group_id=group_id, status='active').first()
+    if m:
+        club_names.for_club(group_id)              # so this request is about that club: its names for people
+    return m
 
 
 def member_ids(group_id):
@@ -408,6 +414,12 @@ def _upload(kind):
         return None, (jsonify({'error': str(e)}), 400)
 
 
+@app.errorhandler(Refused)
+def refused(e):
+    db.session.rollback()
+    return jsonify({'error': e.message, **({'code': e.code} if e.code else {})}), e.status
+
+
 @app.errorhandler(413)
 def too_large(_):
     if request.path == '/api/me/letterboxd/watchlist':
@@ -417,8 +429,9 @@ def too_large(_):
 
 
 def _update_profile_fields(user, data):
-    """Bio, favorite genres and Letterboxd handle — shared by the site's profile
-    menu and Discord's /profile. Genres (a list or comma string) go to taste.py."""
+    """Bio and favorite genres — shared by the site's profile menu and Discord's
+    /profile. Genres (a list or comma string) go to taste.py. (Letterboxd is
+    connected, and checked, on its own: letterboxd.connect.)"""
     import taste
     if 'bio' in data:
         user.bio = (data['bio'] or '').strip()[:500]
@@ -426,19 +439,13 @@ def _update_profile_fields(user, data):
         user.roastable = bool(data['roastable'])
     if 'genres' in data:
         taste.set_genres(user, data['genres'])
-    if 'letterboxd_username' in data:
-        handle = re.sub(r'[^A-Za-z0-9_]', '', (data['letterboxd_username'] or ''))[:60] or None
-        if user.letterboxd_sync and (handle or '').lower() != (user.letterboxd_username or '').lower():
-            user.letterboxd_sync = False            # a different diary: connect it again (R10f)
-        user.letterboxd_username = handle
 
 
 def _with_attendance(user, showtimes, dicts, group_id=None):
     """Add the viewer's own went/missed answer to each showtime dict, and (given
     the group) the link to its Discord thread, if there is one — one query each."""
     ids = [s.id for s in showtimes]
-    answers = {a.showtime_id: a.status for a in Attendance.query.filter(
-        Attendance.user_id == user.id, Attendance.showtime_id.in_(ids))} if ids else {}
+    answers = {a.showtime_id: a.status for a in check_ins.answers([user.id], group_id)} if ids else {}
     threads = {t.showtime_id: t.url for t in ShowtimeThread.query.filter(
         ShowtimeThread.group_id == group_id, ShowtimeThread.showtime_id.in_(ids))} if ids and group_id else {}
     shares = discord_states(user, ids, group_id)
@@ -518,8 +525,7 @@ def public_showtimes(showtimes, viewer=None):
     # The viewer's own personal plans (R5b) — never anyone else's.
     mine = {r.showtime_id: r.status for r in RSVP.query.filter(
         RSVP.user_id == viewer.id, RSVP.group_id.is_(None), RSVP.showtime_id.in_(ids))} if viewer and ids else {}
-    went = {a.showtime_id: a.status for a in Attendance.query.filter(
-        Attendance.user_id == viewer.id, Attendance.showtime_id.in_(ids))} if viewer and ids else {}
+    went = {a.showtime_id: a.status for a in check_ins.answers([viewer.id])} if viewer and ids else {}
     reactions = public_reactions(ids, viewer)
     out = []
     for s in showtimes:
@@ -1054,6 +1060,11 @@ def render_post(p, now=None):
     """What a post shows right now, or None when there's nothing left to show
     (the bot then deletes it, or never posts it). `now`: tests fix the clock;
     otherwise each screening is "started" by its own city's."""
+    with club_names.in_club(p.group_id):                  # one request renders posts for every club
+        return _render_post(p, now)
+
+
+def _render_post(p, now=None):
     if p.status == 'removing':
         return None
     if p.kind == 'rsvp':
@@ -1188,15 +1199,16 @@ def pending_attendance(user, include_prompted=True):
                            .filter(RSVP.user_id == user.id, RSVP.status == 'going',
                                    Showtime.is_cancelled.isnot(True),
                                    Showtime.start_time >= now - ATTENDANCE_LOOKBACK)).order_by(Showtime.start_time).all()
-    known = {a.showtime_id: a for a in Attendance.query.filter(
-        Attendance.user_id == user.id, Attendance.showtime_id.in_([r.showtime_id for r in rsvps]))} if rsvps else {}
+    answered = {a.showtime_id for a in check_ins.answers([user.id])} if rsvps else set()
+    asked = {a.showtime_id for a in Attendance.query.filter(
+        Attendance.user_id == user.id, Attendance.prompted_at.isnot(None))} if rsvps and not include_prompted else set()
     out, seen = [], set()
     for r in rsvps:
-        s, a = r.showtime, known.get(r.showtime_id)
+        s = r.showtime
         if s.id in seen or _screening_end(s) + ATTENDANCE_ASK_AFTER > places.now_at(s.theatre):
             continue
         seen.add(s.id)
-        if a and (a.status or not include_prompted):
+        if s.id in answered or s.id in asked:
             continue
         out.append(s)
     return out
@@ -1210,33 +1222,22 @@ def attended_showtime_ids(user_id, group_ids=None):
 
 
 def attended_by(user_ids, group_ids=None):
-    """{uid: showtime ids}: attended_showtime_ids for several people at once."""
-    ids = {uid: set() for uid in user_ids}
-    q = places.started(db.session.query(RSVP.user_id, RSVP.showtime_id).join(Showtime, RSVP.showtime_id == Showtime.id)
-                       .filter(RSVP.user_id.in_(list(ids)), RSVP.status == 'going', Showtime.is_cancelled.isnot(True)))
-    if group_ids is not None:
-        q = q.filter(RSVP.group_id.in_(list(group_ids)))
-    for uid, sid in q:
-        ids[uid].add(sid)
-    for uid, sid, status in (db.session.query(Attendance.user_id, Attendance.showtime_id, Attendance.status)
-                             .filter(Attendance.user_id.in_(list(ids)), Attendance.status.isnot(None))):
-        (ids[uid].add if status == 'went' else ids[uid].discard)(sid)
-    return ids
-
-
-def went_visible_in(group_id, rows):
-    """Check-ins aren't per group, so a "went" shows in a group's feed only if the
-    RSVP was made there, or there was no RSVP anywhere (logged directly) — a
-    check-in never reveals plans made in another group."""
-    if not rows:
-        return []
-    pairs = {(r.user_id, r.showtime_id) for r in rows}
-    rsvp_groups = {}
-    for r in RSVP.query.filter(RSVP.user_id.in_({p[0] for p in pairs}),
-                               RSVP.showtime_id.in_({p[1] for p in pairs})):
-        rsvp_groups.setdefault((r.user_id, r.showtime_id), set()).add(r.group_id)
-    return [r for r in rows if (r.user_id, r.showtime_id) not in rsvp_groups
-            or group_id in rsvp_groups[(r.user_id, r.showtime_id)]]
+    """{uid: showtime ids}: attended_showtime_ids for several people at once. Several
+    groups: what any of them counts."""
+    out = {uid: set() for uid in user_ids}
+    for gid in group_ids or [None]:
+        ids = {uid: set() for uid in out}
+        q = places.started(db.session.query(RSVP.user_id, RSVP.showtime_id).join(Showtime, RSVP.showtime_id == Showtime.id)
+                           .filter(RSVP.user_id.in_(list(ids)), RSVP.status == 'going', Showtime.is_cancelled.isnot(True)))
+        if group_ids is not None:
+            q = q.filter(RSVP.group_id.in_([gid] if gid else []))
+        for uid, sid in q:
+            ids[uid].add(sid)
+        for a in check_ins.answers(ids, gid):
+            (ids[a.user_id].add if a.status == 'went' else ids[a.user_id].discard)(a.showtime_id)
+        for uid in out:
+            out[uid] |= ids[uid]
+    return out
 
 
 def _screening_item(s, status=None):
@@ -1256,6 +1257,12 @@ def set_attendance(user, showtime_id, status, source):
         return None, (jsonify({'error': "That screening hasn't happened yet"}), 400)
     if status not in ('went', 'missed', None):
         return None, (jsonify({'error': 'status must be went, missed, or null'}), 400)
+    if check_ins.off([user.id], showtime_id=showtime.id):
+        return None, (jsonify({'error': 'A club admin took this one off your history. Ask them if that\'s wrong.',
+                               'code': 'taken_off'}), 403)
+
+    if status is None and any(e.status == 'went' for e in check_ins.by_admins([user.id], showtime_id=showtime.id).values()):
+        status = 'missed'                                 # an admin added it: "not that one" is an answer
 
     def save():
         row = Attendance.query.filter_by(user_id=user.id, showtime_id=showtime.id).first()
@@ -1268,6 +1275,8 @@ def set_attendance(user, showtime_id, status, source):
             row = row or Attendance(user_id=user.id, showtime_id=showtime.id)
             if row.status != status or not row.answered_at:        # saying it again doesn't move when you checked in
                 row.source, row.answered_at = source, _utcnow_naive()
+            elif row.source == 'lb_admin':                          # …but it's their word now, not a diary's
+                row.source = source
             row.status = status
             db.session.add(row)
     save_twice_ok(save)
@@ -1278,13 +1287,15 @@ def history_items(target, viewer_is_target, group_ids=None):
     """A member's watch history, newest first. Your own also lists screenings
     you marked as missed, so you can correct them."""
     seen = attended_showtime_ids(target.id, group_ids)
-    answers = {a.showtime_id: a.status for a in
-               Attendance.query.filter(Attendance.user_id == target.id, Attendance.status.isnot(None))}
+    clubs = group_ids or [None]
+    answers = {a.showtime_id: a.status for g in clubs for a in check_ins.answers([target.id], g)}
+    answers.update({sid: 'went' for sid in seen & answers.keys()})        # one club's no isn't another's
     ids = seen | ({sid for sid, st in answers.items() if st == 'missed'} if viewer_is_target else set())
     showtimes = (Showtime.query.filter(Showtime.id.in_(ids)).order_by(Showtime.start_time.desc()).limit(200).all()
                  if ids else [])
     # 'went' = confirmed; 'going' = RSVP'd and never said otherwise
-    return [_screening_item(s, answers.get(s.id) or 'going') for s in showtimes]
+    off = {sid for g in clubs for _, sid in check_ins.off([target.id], g)} - seen if viewer_is_target else ()
+    return [{**_screening_item(s, answers.get(s.id) or 'going'), **({'taken_off': True} if s.id in off else {})} for s in showtimes]
 
 
 def viewable_groups(viewer, target):

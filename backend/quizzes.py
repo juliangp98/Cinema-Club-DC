@@ -411,12 +411,13 @@ _too_few = set()               # films whose reviews gave fewer than a round's c
 
 def _club_reviews(group):
     """{tmdb id: [review]} from the diaries of members who allow it."""
+    import letterboxd
     from app import LetterboxdEntry, User, member_ids
     ids = member_ids(group.id)
     out = {}
     for e in (LetterboxdEntry.query.join(User, User.id == LetterboxdEntry.user_id)
               .filter(LetterboxdEntry.user_id.in_(list(ids)), LetterboxdEntry.review.isnot(None),
-                      LetterboxdEntry.tmdb_id.isnot(None), User.letterboxd_clues.isnot(False))):
+                      LetterboxdEntry.tmdb_id.isnot(None), User.letterboxd_clues.isnot(False), letterboxd.counts_in(group.id))):
         out.setdefault(e.tmdb_id, []).append(e.review)
     return out
 

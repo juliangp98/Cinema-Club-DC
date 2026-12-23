@@ -7,7 +7,7 @@ import PersonLink from "../ui/PersonLink";
 import { KernelBar } from "./ClubBoard";
 import { SkippedPosts, useGamePosts } from "./GamePostsWaiting";
 import Facts from "../ui/Facts";
-import { KERNEL_PARTS } from "../kernels";
+import { KERNEL_PARTS, OPTIONAL_PARTS } from "../kernels";
 
 // Play's boards: your kernels, this month's standings (top five and you),
 // this week's movers and, for organizers and admins, the games they run.
@@ -17,7 +17,6 @@ import { KERNEL_PARTS } from "../kernels";
 const rankOf = (rows, id) => (rows ? rows.findIndex(r => r.user.id === id) : -1);
 // Trivia's kernels by difficulty (R15): "+1 easy, +2 medium, +3 hard".
 const byLevel = t => ["easy", "medium", "hard"].filter(k => k in t).map(k => `+${t[k]} ${k}`).join(", ");
-const OPTIONAL_PARTS = ["trivia", "bingo", "games", "challenges"];
 
 function earnList(r) {
   return [

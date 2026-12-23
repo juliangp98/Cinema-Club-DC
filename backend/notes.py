@@ -45,19 +45,21 @@ def tag_list(tally, mine=()):
 def view(group, user, showtime_id):
     """A screening's notes for the drawer: every tag with its count and
     whether it's yours, and whether you can add any (you checked in)."""
-    from app import Attendance, ScreeningNote
+    import check_ins
+    from app import ScreeningNote
     if not group or not group.notes_enabled:
         return {'enabled': False}
     tally = counts(group.id, [showtime_id]).get(showtime_id, {})
     mine = {n.tag for n in ScreeningNote.query.filter_by(user_id=user.id, showtime_id=showtime_id)}
-    went = Attendance.query.filter_by(user_id=user.id, showtime_id=showtime_id, status='went').first() is not None
+    went = bool(check_ins.went([user.id], group.id, showtime_id=showtime_id))
     return {'enabled': True, 'can_add': went, 'tags': tag_list(tally, mine)}
 
 
 def toggle(group, user, showtime_id, tag):
     """Add or remove one of your tags on a screening you checked in to.
     Returns (view, error)."""
-    from app import db, Attendance, ScreeningNote, require_role
+    import check_ins
+    from app import db, ScreeningNote, require_role
     if not group or not group.notes_enabled:
         return None, 'Screening notes are off for this club.'
     _, err = require_role(user, group.id, 'member')
@@ -65,7 +67,7 @@ def toggle(group, user, showtime_id, tag):
         return None, 'Only club members can add notes.'
     if tag not in TAGS:
         return None, 'Pick one of the notes.'
-    if not Attendance.query.filter_by(user_id=user.id, showtime_id=showtime_id, status='went').first():
+    if not check_ins.went([user.id], group.id, showtime_id=showtime_id):
         return None, 'Check in ("Went") first. Notes are from people who were there.'
     row = ScreeningNote.query.filter_by(user_id=user.id, showtime_id=showtime_id, tag=tag).first()
     if row:

@@ -143,18 +143,18 @@ def test_choosing_genres(zoe):
     assert {o.value for o in view2.genres.options if o.default} == {'horror', 'science fiction'}
 
 
-def test_editing_bio_and_letterboxd(zoe):
+def test_editing_your_bio(zoe):
     it = Interaction(ZOE)
     run(zoe.profile.callback(it))
     btn = Interaction(ZOE)
     run(it.last()[4].edit_text.callback(btn))
     modal = btn.last()[4]
     assert btn.last()[0] == 'modal' and isinstance(modal, zoe.ProfileModal)
-    modal.bio._value, modal.letterboxd._value = 'midnight movie goblin', 'zoe_k'
+    modal.bio._value = 'midnight movie goblin'
     sub = Interaction(ZOE)
     run(modal.on_submit(sub))
     emb = sub.last()[3]
-    assert emb.description == 'midnight movie goblin' and any(f.name == 'Letterboxd' and 'zoe_k' in f.value for f in emb.fields)
+    assert emb.description == 'midnight movie goblin'
 
 
 def test_other_peoples_profiles(zoe):

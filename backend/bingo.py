@@ -17,6 +17,7 @@ HOME_FULL_KERNELS. Entries that matched a screening count as that screening.
 import json
 import random
 import re
+from collections import Counter
 from datetime import datetime
 from functools import cached_property
 
@@ -181,10 +182,8 @@ class Reads:
 
     @cached_property
     def went(self):                                          # in the order they checked in
-        from app import db, Attendance, Showtime
-        return self._by_user(Attendance.query.filter(Attendance.user_id.in_(self.user_ids), Attendance.status == 'went')
-                             .options(db.joinedload(Attendance.showtime).joinedload(Showtime.movie))
-                             .order_by(Attendance.answered_at, Attendance.id))
+        import check_ins
+        return self._by_user(check_ins.in_order(check_ins.went(self.user_ids, self.group_id, films=True)))
 
     @cached_property
     def watchlist(self):
@@ -193,9 +192,11 @@ class Reads:
 
     @cached_property
     def diary(self):                                         # entries that matched no screening, earliest first
-        from app import LetterboxdEntry
-        return self._by_user(LetterboxdEntry.query.filter(LetterboxdEntry.user_id.in_(self.user_ids),
-                                                          LetterboxdEntry.showtime_id.is_(None))
+        import letterboxd
+        from app import LetterboxdEntry, User
+        return self._by_user(LetterboxdEntry.query.join(User, User.id == LetterboxdEntry.user_id)
+                             .filter(LetterboxdEntry.user_id.in_(self.user_ids), LetterboxdEntry.showtime_id.is_(None),
+                                     letterboxd.counts_in(self.group_id))
                              .order_by(LetterboxdEntry.watched_on, LetterboxdEntry.id))
 
     @cached_property
@@ -205,9 +206,8 @@ class Reads:
 
     @cached_property
     def crew(self):                                          # {showtime id: members who checked in}
-        from app import db, Attendance
-        return dict(db.session.query(Attendance.showtime_id, db.func.count(Attendance.id))
-                    .filter(Attendance.status == 'went', Attendance.user_id.in_(self.members)).group_by(Attendance.showtime_id).all())
+        import check_ins
+        return Counter(a.showtime_id for a in check_ins.went(self.members, self.group_id))
 
     @cached_property
     def going(self):

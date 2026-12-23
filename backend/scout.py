@@ -256,8 +256,9 @@ def role_blocked(m):
 
 def habits(user, group):
     """Someone's movie habits, from what the club already sees."""
+    import check_ins
     import taste
-    from app import Attendance, LetterboxdEntry, Showtime, TriviaAnswer, Watchlist, attended_showtime_ids
+    from app import LetterboxdEntry, Showtime, TriviaAnswer, Watchlist, attended_showtime_ids
     seen = attended_showtime_ids(user.id, [group.id])
     shows = Showtime.query.filter(Showtime.id.in_(list(seen))).all() if seen else []
     out = {'went': len(shows)}
@@ -275,14 +276,14 @@ def habits(user, group):
     if wl:
         watched = {s.movie_id for s in shows}
         out['watchlist_seen'] = sum(1 for m in wl if m in watched)
-    att = Counter(a.status for a in Attendance.query.filter(Attendance.user_id == user.id, Attendance.status.isnot(None)))
+    att = Counter(a.status for a in check_ins.answers([user.id], group.id))
     out['missed'] = att.get('missed', 0)
     answers = TriviaAnswer.query.filter_by(user_id=user.id).all()
     if len(answers) >= 3:
         out['trivia_pct'] = _pct(sum(1 for a in answers if a.correct), len(answers))
     if user.taste_public:
         out['genres'] = taste.summary(user)['genres'][:3]
-    if user.letterboxd_sync:
+    if user.letterboxd_sync and user.letterboxd_club_id in (None, group.id):
         year_ago = (_now() - timedelta(days=365)).date()
         diary = LetterboxdEntry.query.filter(LetterboxdEntry.user_id == user.id, LetterboxdEntry.watched_on >= year_ago).all()
         out['diary'] = len(diary)

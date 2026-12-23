@@ -88,16 +88,21 @@ def fill_gaps(keep, dup):
 # Not the club's to delete: they lose the club and stay. A server goes back to
 # having no club, a member's saved search covers their city again, and used-up
 # invites still count toward the day's limit.
-OUTLIVE = {'discord_server', 'saved_search', 'login_token'}
+# (user: someone's Letterboxd can belong to one club — see delete_club. Never the person.)
+OUTLIVE = {'discord_server', 'saved_search', 'login_token', 'user'}
 
 
 def delete_club(group):
     """A club and everything in it. Members keep their accounts, check-ins,
     watchlists and other clubs. The caller commits."""
     from datetime import datetime
-    from app import app, db, BotSetting, LoginToken
+    from app import app, db, BotSetting, LoginToken, User
+    import letterboxd
     import media
     gid = group.id
+    for user in User.query.filter_by(letterboxd_club_id=gid).all():         # its admin connected it, for this club
+        letterboxd.unlink(user)
+    db.session.flush()
     games = {key: _ids(table, gid) for key, table in (('challenge_id', 'challenge'), ('tournament_id', 'tournament'), ('poll_id', 'poll'),
                                                      ('post_id', 'game_post'))}
     LoginToken.query.filter_by(group_id=gid).update({'used_at': datetime.utcnow()})

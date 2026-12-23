@@ -100,7 +100,7 @@ def test_profile_update_cleans_input(world):
     assert r['name'] == 'Member Prime'
     assert r['avatar_color'] != '#000000'                      # only the palette's colors
     assert c.get('/api/me/taste').json['genres'] == ['comedy', 'horror']
-    assert len(r['bio']) == 500 and r['letterboxd_username'] == 'member'
+    assert len(r['bio']) == 500 and r['letterboxd_username'] == ''      # connected on its own, once it's checked
 
 
 # ─── Clubs ────────────────────────────────────────────────────────────────────

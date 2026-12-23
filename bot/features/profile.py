@@ -8,7 +8,7 @@ from api import ApiError
 import embeds
 from .shared import (NO_ACCOUNT_MSG, SITE_URL, InItsClub, api, client, club, discord_identity, no_account, register, reply_failure,
                      tell)
-from . import alerts      # used at call time, so the order they load in doesn't matter
+from . import alerts, members      # used at call time, so the order they load in doesn't matter
 
 
 # ─── /profile ─────────────────────────────────────────────────────────────────
@@ -17,17 +17,12 @@ class ProfileModal(InItsClub, discord.ui.Modal, title='Your Cinema Club profile'
     def __init__(self, ident, profile):
         super().__init__()
         self.ident = ident
-        u = profile['user']
         self.bio = discord.ui.TextInput(label='Bio', style=discord.TextStyle.paragraph,
-                                        required=False, max_length=500, default=u.get('bio') or None)
-        self.letterboxd = discord.ui.TextInput(label='Letterboxd username', required=False,
-                                               max_length=60, default=u.get('letterboxd_username') or None)
+                                        required=False, max_length=500, default=profile['user'].get('bio') or None)
         self.add_item(self.bio)
-        self.add_item(self.letterboxd)
 
     async def on_submit(self, interaction: discord.Interaction):
-        await ProfileView.save(interaction, self.ident, {
-            'bio': self.bio.value, 'letterboxd_username': self.letterboxd.value})
+        await ProfileView.save(interaction, self.ident, {'bio': self.bio.value})
 
 
 class ProfileView(InItsClub, discord.ui.View):
@@ -46,12 +41,13 @@ class ProfileView(InItsClub, discord.ui.View):
         self.add_item(self.genres)
         for what in ('hist', 'watch'):
             self.add_item(ProfileButton(what, ident['discord_user_id'], row=1))
+        self.add_item(ProfileButton('lb', ident['discord_user_id'], row=2))
         self.add_item(discord.ui.Button(label='✨ Your taste on the site', url=f'{SITE_URL}/me?tab=settings#settings-taste', row=2))
 
     async def on_genres(self, interaction: discord.Interaction):
         await self.save(interaction, self.ident, {'genres': self.genres.values})
 
-    @discord.ui.button(label='Edit bio & Letterboxd', emoji='✏️', style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label='Edit bio', emoji='✏️', style=discord.ButtonStyle.secondary, row=1)
     async def edit_text(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(ProfileModal(self.ident, self.profile))
 
@@ -69,24 +65,28 @@ class ProfileView(InItsClub, discord.ui.View):
 
 
 def member_profile_view(member_discord_id, profile):
-    """Under someone else's /profile: their History and Watchlist, Compare,
-    Give kernels, and their page on the site."""
+    """Under someone else's /profile: their History and Watchlist, Compare, Give
+    kernels, their page on the site, and Edit member for the club's admins."""
     view = discord.ui.View(timeout=None)
     for what in ('hist', 'watch', 'cmp', 'give'):
         view.add_item(ProfileButton(what, member_discord_id))
-    view.add_item(discord.ui.Button(label='Profile on the site', url=f"{SITE_URL}/people/{profile['user']['id']}"))
+    if profile.get('may_edit'):
+        view.add_item(ProfileButton('edit', member_discord_id, row=1))
+    view.add_item(discord.ui.Button(label='Profile on the site', url=f"{SITE_URL}/people/{profile['user']['id']}", row=1))
     return view
 
 
 PROFILE_BUTTONS = {'hist': ('🎞️ History', discord.ButtonStyle.secondary),
                    'watch': ('📋 Watchlist', discord.ButtonStyle.secondary),
                    'cmp': ('🤝 Compare', discord.ButtonStyle.secondary),
-                   'give': ('🍿 Give kernels', discord.ButtonStyle.primary)}
+                   'give': ('🍿 Give kernels', discord.ButtonStyle.primary),
+                   'lb': ('🎬 Letterboxd', discord.ButtonStyle.secondary),
+                   'edit': ('🛠️ Edit member', discord.ButtonStyle.secondary)}
 
 
-class ProfileButton(discord.ui.DynamicItem[discord.ui.Button], template=r'prof:(?P<what>hist|watch|cmp|give):(?P<did>[0-9]+)'):
-    """History / Watchlist / Compare / Give kernels under a /profile card —
-    for the person the card is about (custom id: their Discord id)."""
+class ProfileButton(discord.ui.DynamicItem[discord.ui.Button], template=r'prof:(?P<what>hist|watch|cmp|give|lb|edit):(?P<did>[0-9]+)'):
+    """The buttons under a /profile card, for the person the card is about (custom
+    id: their Discord id)."""
     def __init__(self, what, discord_id, row=None):
         label, style = PROFILE_BUTTONS[what]
         super().__init__(discord.ui.Button(label=label, style=style, row=row, custom_id=f'prof:{what}:{discord_id}'))
@@ -102,8 +102,8 @@ class ProfileButton(discord.ui.DynamicItem[discord.ui.Button], template=r'prof:(
         if own and self.what in ('cmp', 'give'):
             await tell(interaction, "That's you. Pick someone else's profile.")
             return
-        await {'hist': send_history, 'watch': send_watchlist, 'cmp': send_compare,
-               'give': send_give}[self.what](interaction, None if own else self.discord_id)
+        await {'hist': send_history, 'watch': send_watchlist, 'cmp': send_compare, 'give': send_give,
+               'lb': send_letterboxd, 'edit': send_edit_member}[self.what](interaction, None if own else self.discord_id)
 
 
 NOT_HERE_MSG = "They aren't in this club's server anymore."
@@ -151,6 +151,23 @@ async def send_watchlist(interaction, member_discord_id=None):
                                     ephemeral=True)
 
 
+async def send_letterboxd(interaction, member_discord_id=None):
+    """Your Letterboxd, whoever's card it's under."""
+    try:
+        s = await api.get('/api/internal/letterboxd', **discord_identity(interaction))
+    except Exception as e:
+        await reply_failure(interaction, e, 'profile letterboxd')
+        return
+    await members.show_letterboxd(interaction, s)
+
+
+async def send_edit_member(interaction, member_discord_id):
+    """Edit member, for the club's admins (the backend checks)."""
+    guild = getattr(interaction, 'guild', None)
+    member = guild.get_member(int(member_discord_id)) if guild and member_discord_id else None
+    await members.send_edit(interaction, members.target_of(member) if member else {'member_discord_id': member_discord_id})
+
+
 async def send_compare(interaction, member_discord_id):
     try:
         data = await api.get('/api/internal/compare', **discord_identity(interaction), member_discord_id=member_discord_id)
@@ -167,7 +184,8 @@ async def profile(interaction: discord.Interaction, member: discord.User = None)
     await interaction.response.defer(ephemeral=True)
     try:
         if member and member.id != interaction.user.id:
-            data = await api.get('/api/internal/profile', member_discord_id=str(member.id), group_id=club())
+            data = await api.get('/api/internal/profile', member_discord_id=str(member.id), group_id=club(),
+                                 viewer_discord_id=str(interaction.user.id))
             await interaction.followup.send(embed=embeds.profile_embed(data), view=member_profile_view(member.id, data),
                                             ephemeral=True)
             return

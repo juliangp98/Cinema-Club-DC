@@ -63,7 +63,7 @@ def two_clubs():
         db.session.add(show)
         db.session.flush()
         base = {'user': ana.id, 'movie': movie.id, 'showtime': show.id, 'theatre': show.theatre_id}
-        owned = {t.name for t, _ in pointing_at('group')} - {'group_membership'}
+        owned = {t.name for t, _ in pointing_at('group')} - {'group_membership', 'user'}             # (someone's Letterboxd can be one club's: never the person)
         while True:                                                       # and what belongs to those
             more = {t.name for name in owned for t, _ in pointing_at(name)} - owned
             if not more:
@@ -71,6 +71,7 @@ def two_clubs():
             owned |= more
         rows = {g.slug: fill({**base, 'group': g.id}, owned, g.slug) for g in (doomed, staying)}
         db.session.add_all([GroupMembership(user_id=ana.id, group_id=g.id, role='admin', status='active') for g in (doomed, staying)])
+        db.session.add_all([User(name=g.name, is_active=True, letterboxd_username=g.slug, letterboxd_club_id=g.id) for g in (doomed, staying)])
         db.session.commit()
         return {'ana': ana.id, 'doomed': doomed.id, 'staying': staying.id, 'owned': owned, 'rows': rows}
 

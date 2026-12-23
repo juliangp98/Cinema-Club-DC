@@ -1,0 +1,92 @@
+"""A club whose members have a Letterboxd diary, for the tests about it (site and bot):
+`club`, the fixture, with the diary Letterboxd answers with (DIARY)."""
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from helpers import client, setup_db
+
+
+def feed(*entries):
+    items = []
+    for e in entries:
+        if e.get('list'):
+            items.append(f"<item><title>{e['title']}</title><link>https://letterboxd.com/x/list/y/</link>"
+                         f"<guid>letterboxd-list-{e['guid']}</guid></item>")
+            continue
+        rating = f"<letterboxd:memberRating>{e['rating']}</letterboxd:memberRating>" if e.get('rating') else ''
+        tmdb = f"<tmdb:movieId>{e['tmdb']}</tmdb:movieId>" if e.get('tmdb') else ''
+        items.append(f"""<item><title>{e['title']}</title><link>https://letterboxd.com/ana/film/{e['guid']}/</link>
+          <guid isPermaLink="false">letterboxd-review-{e['guid']}</guid>
+          <letterboxd:watchedDate>{e['day'].isoformat()}</letterboxd:watchedDate><letterboxd:rewatch>No</letterboxd:rewatch>
+          <letterboxd:filmTitle>{e['title']}</letterboxd:filmTitle><letterboxd:filmYear>{e['year']}</letterboxd:filmYear>
+          {rating}{tmdb}</item>""")
+    return ("""<?xml version='1.0' encoding='utf-8'?><rss version="2.0" xmlns:letterboxd="https://letterboxd.com"
+      xmlns:tmdb="https://themoviedb.org"><channel><title>Letterboxd - ana</title>""" + ''.join(items)
+            + '</channel></rss>').encode()
+
+
+TODAY = date.today()
+DIARY = [
+    {'guid': 1, 'title': 'Vertigo', 'year': 1958, 'tmdb': 426, 'rating': '4.5', 'day': TODAY - timedelta(days=1)},
+    {'guid': 2, 'title': 'North by Northwest', 'year': 1959, 'tmdb': 213, 'day': TODAY - timedelta(days=2)},
+    {'guid': 3, 'title': 'Home Alone', 'year': 1990, 'tmdb': 771, 'day': TODAY - timedelta(days=1)},   # no RSVP
+    {'guid': 4, 'title': 'A list', 'list': True},
+]
+
+
+@pytest.fixture
+def club(monkeypatch):
+    """Ana and Bo in club 1 (Adm its admin). Ana said she was going to VERTIGO
+    (TMDB 426) last night and "NORTH BY NORTHWEST in 70mm" (no TMDB id) two
+    nights ago. Letterboxd answers with DIARY for any username but "nobody"."""
+    import letterboxd
+    from app import app, db, GroupMembership, Movie, RSVP, Showtime, Theatre, User
+    setup_db()
+    with app.app_context():
+        us = {n: User(name=n, email=f'{n.lower()}@lb.test', is_active=True) for n in ('Ana', 'Bo', 'Adm')}
+        db.session.add_all(us.values())
+        db.session.flush()
+        for n, u in us.items():
+            db.session.add(GroupMembership(user_id=u.id, group_id=1, status='active', role='admin' if n == 'Adm' else 'member'))
+        afi = Theatre.query.filter_by(slug='afi').first()
+        ids = {n: u.id for n, u in us.items()}
+        for key, title, tmdb, year, days in (('VERTIGO', 'VERTIGO', 426, '1958', 1),
+                                             ('NXNW', 'NORTH BY NORTHWEST in 70mm', None, '1959', 2)):
+            m = Movie(title=title, tmdb_id=tmdb, release_year=year)
+            db.session.add(m)
+            db.session.flush()
+            s = Showtime(movie_id=m.id, theatre_id=afi.id,
+                         start_time=datetime.combine(TODAY - timedelta(days=days), datetime.min.time()).replace(hour=19))
+            db.session.add(s)
+            db.session.flush()
+            db.session.add(RSVP(user_id=us['Ana'].id, showtime_id=s.id, group_id=1, status='going'))
+            ids[key] = s.id
+        db.session.commit()
+        slug = db.session.get(__import__('app').Group, 1).slug
+    calls = []
+
+    def fake_fetch(username):
+        calls.append(username)
+        return (None, 'not_found') if username == 'nobody' else (letterboxd.parse(feed(*DIARY)), None)
+    monkeypatch.setattr(letterboxd, 'fetch', fake_fetch)
+    return {**ids, 'slug': slug, 'calls': calls}
+
+
+def connect(c, who='Ana', username='ana'):
+    return client(c[who]).post('/api/me/letterboxd', json={'username': username})
+
+
+def attendance(uid, sid):
+    from app import app, Attendance
+    with app.app_context():
+        a = Attendance.query.filter_by(user_id=uid, showtime_id=sid).first()
+        return (a.status, a.source) if a else None
+
+
+def counted(uid, sid, group_id=1):
+    """What a club counts for them: 'went', 'missed' or None (their own check-in is `attendance`)."""
+    from app import app
+    import check_ins
+    with app.app_context():
+        return next((r.status for r in check_ins.answers([uid], group_id, sid)), None)

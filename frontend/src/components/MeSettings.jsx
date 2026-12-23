@@ -5,6 +5,7 @@ import { getJson, send, useEditable } from "../api";
 import ActionError, { useAction } from "../ui/ActionError";
 import { CardState } from "../ui/Loading";
 import Avatar from "../ui/Avatar";
+import ChangeList from "../ui/ChangeList";
 import PicturePicker, { sendPicture } from "../ui/PicturePicker";
 import Prompt from "../ui/Prompt";
 import SectionMenu from "../ui/SectionMenu";
@@ -13,8 +14,10 @@ import { ALWAYS_NEVER, ASK_ALWAYS_NEVER, Segmented } from "../ui/TicketRow";
 import { setSharePrefs } from "../ui/DiscordShare";
 import { useShell } from "../shell/AppShell";
 import CalendarLinks from "./CalendarLinks";
+import LetterboxdOwner from "./LetterboxdOwner";
 import NotifySettings from "./NotifySettings";
 import TasteEditor from "./TasteEditor";
+import TheatreGuesses from "./TheatreGuesses";
 
 // Your settings (7g): Me → Settings, one page by category — what used to be
 // the Edit profile and Your taste sheets, the bell's Notification settings
@@ -139,6 +142,15 @@ function DiaryRows({ lb, call, busy }) {
       </SettingRow>
     );
   }
+  if (lb.set_by) {
+    return (
+      <SettingRow label="Diary" id="profile-letterboxd"
+                  hint={<>{lb.set_by.by} connected <a href={`https://letterboxd.com/${lb.username}/`} target="_blank" rel="noreferrer">@{lb.username}</a> for
+                    you. It counts in {lb.set_by.club} only, until you say it's yours.</>}>
+        <LetterboxdOwner busy={busy} onAnswer={mine => call("POST", { mine }, "/owner")} />
+      </SettingRow>
+    );
+  }
   const read = lb.synced_at && new Date(lb.synced_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return (
     <>
@@ -235,11 +247,47 @@ function WatchlistRows({ lb, apiBase, save, onChange }) {
 }
 
 function LetterboxdRows({ lb, call, busy, apiBase, save, onChange }) {
+  const [guessing, setGuessing] = useState(false);
   return (
     <SettingsGroup title="Letterboxd">
-      <DiaryRows lb={lb} call={call} busy={busy} />
+      <DiaryRows key={lb.username} lb={lb} call={call} busy={busy} />
+      {lb.at_theatre > 0 && (
+        <>
+          <SettingRow label="Seen at a theatre?" hint={`${lb.at_theatre} film${lb.at_theatre === 1 ? "" : "s"} in your diary ${lb.at_theatre === 1 ? "was" : "were"} playing here the day you logged ${lb.at_theatre === 1 ? "it" : "them"}.`}>
+            <button type="button" className="btn btn-sm" aria-expanded={guessing} onClick={() => setGuessing(!guessing)}>{guessing ? "Not now" : "Take a look"}</button>
+          </SettingRow>
+          {guessing && <TheatreGuesses apiBase={apiBase} onSaved={({ added, ...now }) => {
+            setGuessing(false);
+            save(async () => onChange(now), added ? `${added} added to your history` : "Saved");
+          }} />}
+        </>
+      )}
       <WatchlistRows lb={lb} apiBase={apiBase} save={save} onChange={onChange} />
     </SettingsGroup>
+  );
+}
+
+// What admins of your clubs changed for you, newest first; nothing if they never did.
+function AdminChanges({ apiBase, save, version, onChange }) {
+  const url = `${apiBase}/api/me/changes`;
+  const [d, setD, , reload] = useEditable(url);
+  const [busy, setBusy] = useState(false);
+  const seen = useRef(version);
+  useEffect(() => { if (seen.current !== version) { seen.current = version; reload(); } }, [version, reload]);
+  async function undo(e) {
+    setBusy(true);
+    const now = await save(() => send(`${url}/${e.id}/undo`), "Undone");
+    setBusy(false);
+    if (now) { setD(now); onChange(e); }
+  }
+  if (!d?.items.length) return null;
+  return (
+    <div id="settings-changes">
+      <SettingsGroup title="Changes by club admins">
+        <p className="ui-hint">What an admin of one of your clubs changed for you. Undo is here for your name and your Letterboxd; for the rest, ask them.</p>
+        <ChangeList items={d.items.map(i => ({ ...i, text: i.headline, by: i.detail?.includes(i.club) ? null : i.club }))} busy={busy} onUndo={undo} />
+      </SettingsGroup>
+    </div>
   );
 }
 
@@ -276,7 +324,7 @@ export default function MeSettings({ user, apiBase }) {
   async function lbCall(method, body, path = "") {
     setLbBusy(true);
     const d = await save(() => send(`${apiBase}/api/me/letterboxd${path}`, method, body),
-                         method === "DELETE" ? "Disconnected" : path === "/sync" ? "Read" : "Saved");
+                         method === "DELETE" || body?.mine === false ? "Disconnected" : path === "/sync" ? "Read" : "Saved");
     setLbBusy(false);
     if (!d) return;
     setLb(d);
@@ -355,6 +403,7 @@ export default function MeSettings({ user, apiBase }) {
           <SettingRow label="Help" hint="How everything works, and answers to common questions.">
             <Link className="btn btn-sm" to="/help">Open Help</Link>
           </SettingRow>
+          {!user.is_guest && <AdminChanges apiBase={apiBase} save={save} version={lb?.set_by ? "asked" : lb?.username || ""} onChange={reloadLb} />}
         </SettingsSection>
       </div>
       <div className="ui-split-side sticky">

@@ -26,7 +26,7 @@ import os
 import net_retry
 net_retry.install()          # a name lookup that fails for a moment (it happens on the NAS) is tried again
 from features import shared                       # first: it loads the env the others read
-from features import chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers  # noqa: F401 — they register themselves
+from features import chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members  # noqa: F401 — they register themselves
 from features.shared import *                  # noqa: F401,F403
 from features.chat import *                    # noqa: F401,F403
 from features.alerts import *                  # noqa: F401,F403
@@ -40,6 +40,7 @@ from features.challenges import *              # noqa: F401,F403
 from features.tournaments import *             # noqa: F401,F403
 from features.club import *                    # noqa: F401,F403
 from features.servers import *                 # noqa: F401,F403
+from features.members import *                 # noqa: F401,F403
 from features.shared import DISCORD_BOT_TOKEN, client
 
 # What the bot needs from its environment (docs/discord-bot.md): it can't

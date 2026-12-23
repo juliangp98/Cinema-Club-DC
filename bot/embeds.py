@@ -371,6 +371,66 @@ def profile_embed(profile, own=False):
     return embed
 
 
+# ─── Letterboxd and Edit member (features/members.py) ─────────────────────────
+
+ROLES = (('viewer', 'Read-only', "Sees the club; can't RSVP, vote or comment"), ('member', 'Member', 'RSVP, vote, comment, react, share'),
+         ('organizer', 'Organizer', "Member + runs polls, the club's theatres and games, and join requests"),
+         ('admin', 'Admin', "Organizer + the club's details, invites, roles and members"))       # as the site says it (roles.js)
+CHECKIN = {'always': 'Films you log check you in on their own.', 'ask': 'Films you log show up when you\'re asked "Did you make it?"',
+           'never': "Films you log don't check you in."}
+
+
+def when_short(iso):
+    return datetime.fromisoformat(iso).strftime('%a, %b %-d, %-I:%M %p')
+
+
+def letterboxd_embed(s):
+    """/letterboxd: yours, or how to connect it."""
+    if not s['connected']:
+        return discord.Embed(title='Letterboxd', colour=AMBER, description=(
+            "Not connected. Once it is, a film you log in your diary that you'd planned to see can check you in, "
+            'for the kernels. Only your public diary is read.\n\nTap the button, or `/letterboxd username:yours`.'))
+    name = s['username']
+    embed = discord.Embed(title=f'Letterboxd: {name}', colour=AMBER, url=f'https://letterboxd.com/{name}/')
+    by = s.get('set_by')
+    embed.description = (f"{by['by']} connected this for you. It counts in {by['club']} only, until you say it's yours." if by
+                         else CHECKIN[s['checkin']])
+    if s.get('at_theatre'):
+        n = s['at_theatre']
+        embed.description += f"\n\n{n} film{'' if n == 1 else 's'} in your diary {'was' if n == 1 else 'were'} playing here the day you logged {'it' if n == 1 else 'them'}."
+    return embed
+
+
+def edit_member_embed(d):
+    """A member as their club's admin can edit them."""
+    embed = discord.Embed(title=f"Edit {d['name']}", colour=AMBER,
+                          url=f"{SITE_URL}/people/{d['id']}" if d['id'] else None)
+    if d['club_name']:
+        embed.description = f"Their own name is {d['own_name']}."
+    lb = d['letterboxd']
+    embed.add_field(name='Letterboxd', value=(f"[{lb['username']}](https://letterboxd.com/{lb['username']}/)"
+                                              + ('' if lb['connected'] else ' (not connected)')
+                                              + (' · set by an admin' if lb['by_admin'] else '')) if lb
+                    else 'Not connected' if d['can_connect'] else 'Not connected here (only they can connect one now)')
+    embed.add_field(name='Role', value=next(label for key, label, _ in ROLES if key == d['role']))
+    embed.add_field(name='Kernels here', value=f"🍿 {d['kernels']}")
+    seen = [w for w in d['watches'] if not w.get('taken_off')]
+    embed.add_field(name='Last seen', inline=False, value='\n'.join(
+        f"{w['title']} · {when_short(w['start_time'])}" for w in seen[:5])[:1024] or 'Nothing yet')
+    if d['log']:
+        embed.add_field(name='Changes', inline=False, value='\n'.join(
+            (f"~~{e['text']}~~ {e['undone']}" if e['undone'] else f"{e['text']} · {e['by']}") for e in d['log'][:6])[:1024])
+    embed.set_footer(text='They see every change you make here, and who made it.')
+    return embed
+
+
+def news_embed(items):
+    """What club admins changed for you since you were last told. Only you see it."""
+    return discord.Embed(title='Changed for you', colour=AMBER, url=f'{SITE_URL}/me?tab=settings#settings-changes',
+                         description='\n\n'.join(f"**{i['headline']}**" + (f"\n{i['detail']}" if i['detail'] else '')
+                                                 for i in items)[:4000])
+
+
 def compare_embed(data, limit=5):
     """/compare: where you and a member line up, to plan outings together."""
     name = data.get('name', 'them')
@@ -1030,7 +1090,8 @@ HELP_SECTIONS = [
         ('/poll answers', 'mark the answers, close and finalize (whoever runs the poll)'),
     ]),
     ('👤 You and the club', [
-        ('/profile', "yours, or @someone's: history (and check-ins), watchlist, compare, give kernels"),
+        ('/profile', "yours, or @someone's: history (and check-ins), watchlist, compare, give kernels (club admins: Edit member)"),
+        ('/letterboxd', 'connect yours: films you log can check you in (club admins: `member:` for someone else)'),
         ('/club', "the club at a glance: members, theatres, this month's numbers"),
         ('/link', 'optional: connect an existing site account'),
     ]),
@@ -1174,8 +1235,8 @@ def kernel_parts(k):
     return ' · '.join(f'{label} {k.get(key, 0)}' for key, label in (('polls', 'polls'), ('going_out', 'going out'),
                                                                      ('trivia', 'trivia'), ('bingo', 'bingo'),
                                                                      ('games', 'games'), ('challenges', 'challenges'),
-                                                                     ('members', 'from members'))
-                      if key not in ('trivia', 'bingo', 'games', 'challenges') or k.get(key))
+                                                                     ('members', 'from members'), ('admin', 'from a club admin'))
+                      if key not in ('trivia', 'bingo', 'games', 'challenges', 'admin') or k.get(key))
 
 
 def kernels_embed(k):

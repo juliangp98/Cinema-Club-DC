@@ -3,7 +3,10 @@ app.py, which re-exports them, so `from app import User` still works)."""
 import json
 import secrets
 
+from sqlalchemy.ext.hybrid import hybrid_property
+
 import app as core
+import club_names
 import poll_rules
 import cities
 import places
@@ -17,7 +20,7 @@ class User(db.Model):
     # None for Discord-only accounts: created automatically the first time a
     # server member uses a personal bot command, or by "Sign in with Discord".
     email = db.Column(db.String(120), unique=True, nullable=True)
-    name = db.Column(db.String(100), nullable=False)
+    own_name = db.Column('name', db.String(100), nullable=False)      # shown as `name`, below
     avatar_color = db.Column(db.String(20), default='#e8a838')
     # The picture shown for you (R6b): avatar_kind is your choice — 'photo'
     # (an upload: avatar_url), 'emoji', 'initials' or 'discord'; None means you
@@ -57,6 +60,10 @@ class User(db.Model):
     letterboxd_ratings = db.Column(db.Boolean, default=False)
     letterboxd_clues = db.Column(db.Boolean, default=True)    # R15: diary reviews may be quiz clues (unnamed)
     letterboxd_synced_at = db.Column(db.DateTime)
+    # Set: a club's admin connected it (member_edits.py), and it counts in that
+    # club only, until they say it's theirs. None: they connected it themselves.
+    # (use_alter: a club points at who made it too, and tables are made in an order.)
+    letterboxd_club_id = db.Column(db.Integer, db.ForeignKey('group.id', use_alter=True, name='fk_user_letterboxd_club'))
     # Your Letterboxd watchlist, brought in from Letterboxd's export (an upload,
     # not a sync): on?, whether its films alert you like your site watchlist
     # (None = not asked yet), and when it was last imported.
@@ -78,6 +85,19 @@ class User(db.Model):
     # JSON of only what you changed — the rest follows your account's defaults.
     notify_prefs = db.Column(db.Text)
     rsvps = db.relationship('RSVP', backref='user', lazy=True)
+
+    @hybrid_property
+    def name(self):
+        """What they go by here: in a club, the name its admin gave them, if any."""
+        return club_names.of(self)
+
+    @name.setter
+    def name(self, value):
+        self.own_name = value
+
+    @name.expression
+    def name(cls):
+        return cls.own_name
 
     def to_dict(self):
         return {
@@ -116,8 +136,12 @@ class User(db.Model):
         except ValueError:
             return []
 
-    def public_dict(self, with_email=False):
+    def public_dict(self, with_email=False, clubs=None):
+        """`clubs`: the clubs this is being shown in. Letterboxd that one club's
+        admin connected shows only there."""
         d = {k: v for k, v in self.to_dict().items() if k not in self.PRIVATE}
+        if self.letterboxd_club_id and self.letterboxd_club_id not in (clubs or ()):
+            d.update(letterboxd_username='', letterboxd_connected=False)
         if with_email:
             d['email'] = self.email
         return d
@@ -235,6 +259,7 @@ class GroupMembership(db.Model):
     joined_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     calendar_token = db.Column(db.String(64), unique=True)   # R7a: this member's club-plans link
     removed_at = db.Column(db.DateTime)                      # an admin took them out: only an admin lets them back in
+    club_name = db.Column(db.String(40))                     # what they go by in this club, if an admin set it (club_names.py)
     user = db.relationship('User', lazy=True)
     __table_args__ = (db.UniqueConstraint('user_id', 'group_id'),)
 
@@ -256,7 +281,7 @@ class GroupMembership(db.Model):
         """A membership as other members see it; emails only for club admins.
         Someone invited is only the address the invite went to: who that is
         stays theirs until they say yes."""
-        person = self.user.public_dict(with_email) if self.user else None
+        person = self.user.public_dict(with_email, clubs=(self.group_id,)) if self.user else None
         if person and self.status == 'invited':
             person = {'id': None, 'name': self.user.email if with_email else 'Invited'}
         return {
@@ -264,6 +289,7 @@ class GroupMembership(db.Model):
             'user': person,
             'role': self.role,
             'status': self.status,
+            'club_name': self.club_name,
             'joined_at': self.joined_at.isoformat() if self.joined_at else None,
             **({'was_removed': True} if self.removed_at else {}),      # shown to whoever answers their request
         }
@@ -670,11 +696,45 @@ class KernelGift(db.Model):
     __table_args__ = (db.UniqueConstraint('giver_id', 'recipient_id', 'group_id', 'showtime_id', 'week'),)
 
 
+class MemberEdit(db.Model):
+    """Something a club admin changed for a member (member_edits.py): the log both
+    of them see, and what Undo needs. One row per change; undoing marks it. Kernels
+    an admin gave or took back count from here (kernels.from_admins)."""
+    id = db.Column(db.Integer, primary_key=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)      # the member
+    actor_id = db.Column(db.Integer, db.ForeignKey('user.id'))                                 # the admin
+    kind = db.Column(db.String(16), nullable=False)        # member_edits.KINDS
+    old = db.Column(db.String(200))
+    new = db.Column(db.String(200))
+    amount = db.Column(db.Integer)                         # kernels
+    note = db.Column(db.String(140))                       # why (kernels)
+    showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'))      # a watch
+    via = db.Column(db.String(10))                         # 'site' | 'discord'
+    created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    undone_at = db.Column(db.DateTime)
+    undone_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    actor = db.relationship('User', foreign_keys=[actor_id], lazy=True)
+    user = db.relationship('User', foreign_keys=[user_id], lazy=True)
+    group = db.relationship('Group', lazy=True)
+    showtime = db.relationship('Showtime', lazy=True)
+
+    @property
+    def status(self):
+        """A watch reads like a check-in (check_ins.py): 'went', or 'missed' when taken off."""
+        return {'watch': 'went', 'watch_off': 'missed'}.get(self.kind)
+
+    @property
+    def answered_at(self):
+        return self.created_at
+
+
 class LetterboxdEntry(db.Model):
     """A diary entry read from a member's Letterboxd feed (R10f) — kept so it
     isn't read twice, and (when it matched a screening) for the "Did you make
     it?" hint and the rating shown with the check-in. status: 'checked_in' |
-    'suggested' | 'ignored' | 'already' (answered before) | 'unmatched'."""
+    'suggested' | 'ignored' | 'already' (answered before) | 'unmatched' |
+    'elsewhere' (it was playing here that day, but they saw it somewhere else)."""
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     guid = db.Column(db.String(80), nullable=False)
@@ -1057,13 +1117,14 @@ class RSVP(db.Model):
 
 class Attendance(db.Model):
     """Whether someone actually made it to a screening, answered afterwards (an
-    RSVP is only the plan). Personal, not per group. status None means the bot
-    asked by DM and there's no answer yet."""
+    RSVP is only the plan). Personal, not per group; read them through check_ins.py,
+    which knows what a club's admins said too. status None means the bot asked by
+    DM and there's no answer yet."""
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False, index=True)
     status = db.Column(db.String(10))          # 'went' | 'missed' | None
-    source = db.Column(db.String(10))          # 'site' | 'discord'
+    source = db.Column(db.String(10))          # 'site' | 'discord' | 'letterboxd' | 'lb_admin' (from a diary an admin connected)
     prompted_at = db.Column(db.DateTime)       # when the bot DMed about it
     answered_at = db.Column(db.DateTime)
     showtime = db.relationship('Showtime', lazy=True)

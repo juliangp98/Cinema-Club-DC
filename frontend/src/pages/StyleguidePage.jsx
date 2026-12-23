@@ -27,6 +27,7 @@ import Poster from "../ui/Poster";
 import TicketChips from "../ui/TicketChips";
 import TicketRow from "../ui/TicketRow";
 import Sheet, { SheetTitle } from "../ui/Sheet";
+import ChangeList from "../ui/ChangeList";
 import TheatrePicker from "../ui/TheatrePicker";
 import CityMenu from "../shell/CityMenu";
 import "./StyleguidePage.css";
@@ -38,6 +39,10 @@ const BADGES = [["", "Closed"], ["go", "Going"], ["gold", "Maybe"], ["strong", "
                 ["solid", "3 tonight"]];
 const SAMPLE_GAMES = [{ value: "random", label: "🎲 Random" }, { value: "trivia", label: "🧠 Trivia" },
                       { value: "who_said", label: "🗣️ Who said it" }];
+const SAMPLE_CHANGES = [
+  { id: 1, text: "Kernels: +5 for running the raffle", by: "Ana", at: "2026-12-20T18:00:00Z", can_undo: true },
+  { id: 2, text: "Name here: Nana", by: "Ana", at: "2026-12-18T18:00:00Z", undone: "Undone by Bo", can_undo: false },
+];
 const SAMPLE_SHOW = { id: 0, start_time: "2099-11-09T21:45:00", end_time: "2099-11-10T00:02:00", purchase_link: null,
                       theatre: { slug: "afi", name: "AFI Silver Theatre" }, format_label: "35mm" };
 const SAMPLE_CITIES = [
@@ -198,6 +203,8 @@ export default function StyleguidePage() {
               </SettingRow>
             </SettingsGroup>
           </SettingsSection>
+          <p className="ui-hint">ChangeList: what changed and who by, with Undo while it can still be undone.</p>
+          <ChangeList onUndo={() => {}} items={SAMPLE_CHANGES} />
           <Panel as="div" className="game-setting" title="🎱 A game" aside={<Switch label="A game (sample)" checked={sw} onChange={setSw} />}>
             <p className="ui-hint">A setting that's a whole thing: its switch at the head, its options under it.</p>
           </Panel>

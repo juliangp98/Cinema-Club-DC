@@ -122,7 +122,7 @@ export function HistoryTab({ userId, apiBase, onOpen, onChange, refreshKey }) {
         {items.map(i => (
           <ScreeningRow key={i.showtime_id} item={i} onOpen={onOpen} missed={i.status === "missed"}
                         status={data.own ? null : i.status === "went" ? "went" : "going"}
-                        actions={data.own && [["went", "Went"], ["missed", "Didn't go"]].map(([status, label]) => (
+                        actions={i.taken_off ? <span className="ui-hint">Taken off by a club admin</span> : data.own && [["went", "Went"], ["missed", "Didn't go"]].map(([status, label]) => (
                           <button key={status} type="button" aria-pressed={i.status === status}
                                   className={`btn btn-sm${i.status === status ? " selected" : ""}`}
                                   onClick={() => setStatus(i, i.status === status ? null : status)}>

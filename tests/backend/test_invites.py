@@ -59,7 +59,7 @@ def test_an_account_is_only_in_once_it_says_yes(club, mail):
     assert r.status_code == 200 and r.json['status'] == 'invited' and status(club, club['Vic']) == 'invited'
     assert '/groups' in mail[-1][2] and '/invite/' not in mail[-1][2]                    # no link that signs anyone in
     admin = client(club['Mallory'])
-    assert admin.delete(f"/api/groups/mallorys/members/{club['Vic']}/letterboxd").status_code == 404
+    assert admin.post(f"/api/groups/mallorys/members/{club['Vic']}/edit", json={'do': 'letterboxd', 'username': 'vic'}).status_code == 404
     assert admin.get(f"/api/people/{club['Vic']}").status_code in (403, 404)
     [row] = [m for m in admin.get('/api/groups/mallorys/members').json if m['status'] == 'invited']
     assert row['user'] == {'id': None, 'name': 'vic@inv.test'}                           # the address typed, not who it is
