@@ -105,3 +105,48 @@ def test_help_lists_the_challenge_commands():
     rows = {name: desc for _, rows in embeds.HELP_SECTIONS for name, desc in rows}
     assert {'/play solo', '/play challenge start', '/play challenge list', '/play challenge scout'} <= set(rows)
     assert '🧩 gauntlet' in rows['/play challenge start'] and '`opponent`' in rows['/play challenge start']
+
+
+def test_the_person_challenged_finds_out(bot):
+    """Nothing pings an invitee, so a challenge from Discord goes up in the
+    channel unless its maker says no — and then the reply says who to tell."""
+    from app import app, db, DiscordPost, User, set_share_pref
+    from helpers import all_linked_present
+
+    def start(**kw):
+        _, _, kw = play(bot.challenge_start, FakeInteraction(501, 'ana'), game=pick('who_said'), opponent=BEA, questions=2, **kw)
+        cid = int(kw['embed'].url.rsplit('/', 1)[1])
+        with app.app_context():
+            return kw['embed'].description, DiscordPost.query.filter_by(kind='challenge', ref_id=cid).count(), cid
+    start()                                                       # everyone's account is made by their first command
+    all_linked_present()
+    said, posts, cid = start()
+    assert posts == 1 and 'Challenge sent and posted in the channel.' in said
+    said, posts, quiet = start(post=False)
+    assert posts == 0 and "isn't posted in the channel, so tell Bea yourself" in said and '`/play today`' in said
+    said, posts, _ = start(club_visible=False)                    # only the players may see it: never the channel
+    assert posts == 0 and 'tell Bea yourself' in said
+    with app.app_context():
+        set_share_pref(User.query.filter_by(discord_user_id='501').one(), 'challenge', 'never')
+        db.session.commit()
+    said, posts, _ = start()
+    assert posts == 0 and 'tell Bea yourself' in said
+
+
+def test_a_rematch_is_posted_like_the_first_one(bot):
+    from app import app, db, Challenge, DiscordPost
+    from helpers import all_linked_present
+    play(bot.challenge_start, FakeInteraction(501, 'ana'), game=pick('who_said'), opponent=BEA, questions=1)
+    all_linked_present()
+    for post, words in ((True, 'Rematch on and posted in the channel.'), (False, 'tell Bea yourself')):
+        _, _, kw = play(bot.challenge_start, FakeInteraction(501, 'ana'), game=pick('who_said'), opponent=BEA, questions=1, post=post)
+        cid = int(kw['embed'].url.rsplit('/', 1)[1])
+        press(bot.ChallengeButton, f'chal:accept:{cid}', FakeInteraction(502, 'bea'))
+        for uid, name in ((501, 'ana'), (502, 'bea')):
+            press(bot.ChallengeButton, f'chal:play:{cid}', FakeInteraction(uid, name))
+            press(bot.ChallengeAnswer, f'chans:{cid}:0:{right(cid, 0, 0)}', FakeInteraction(uid, name))
+        _, _, kw = press(bot.ChallengeButton, f'chal:rematch:{cid}', FakeInteraction(501, 'ana')).last
+        assert words in kw['embed'].description
+        with app.app_context():
+            new = Challenge.query.order_by(Challenge.id.desc()).first()
+            assert new.id != cid and DiscordPost.query.filter_by(kind='challenge', ref_id=new.id).count() == int(post)

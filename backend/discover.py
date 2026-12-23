@@ -123,9 +123,9 @@ def _show_ok(s, theatres, formats, time_of_day, tickets=None):
         wants_big = 'big' in formats and (any(f in fmt for f in BIG_FORMATS) or s.theatre.slug in places.big_screen_slugs())
         if not (wants_film or wants_big):
             return False
-    if time_of_day == 'late' and (s.start_time.hour, s.start_time.minute) < (21, 30):
+    if time_of_day == 'late' and not places.is_late(s.start_time):
         return False
-    if time_of_day == 'matinee' and s.start_time.hour >= 17:
+    if time_of_day == 'matinee' and not places.is_matinee(s.start_time):
         return False
     if time_of_day == 'evening' and not 17 <= s.start_time.hour < 21:
         return False
@@ -244,7 +244,7 @@ def _award(f):
 
 
 def _late(f):
-    return next((s for s in f.shows if (s.start_time.hour, s.start_time.minute) >= (21, 30)), None)
+    return next((s for s in f.shows if places.is_late(s.start_time)), None)
 
 
 SHELVES = [
@@ -362,7 +362,7 @@ def way_fits(key, f, ctx):
         s = _late(f)
         return f"late show {s.start_time.strftime('%-I:%M %p')}" if s else None
     if key == 'matinee':
-        s = next((s for s in f.shows if s.start_time.hour < 17), None)
+        s = next((s for s in f.shows if places.is_matinee(s.start_time)), None)
         return f"matinee {s.start_time.strftime('%-I:%M %p')}" if s else None
     return None
 

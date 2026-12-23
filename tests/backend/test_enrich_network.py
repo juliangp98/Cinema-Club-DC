@@ -18,9 +18,12 @@ def test_a_lookup_that_fails_once_is_retried(monkeypatch):
     """The real retry path: the first connection attempt can't resolve the
     host, the second gets through."""
     import socket
+    import requests
     import urllib3.util.connection as conn
     import enrich
+    from offline import REAL_SEND
     calls = []
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, 'send', REAL_SEND)       # the fake network below is enough
 
     def flaky(address, *a, **k):
         calls.append(address)
@@ -29,7 +32,7 @@ def test_a_lookup_that_fails_once_is_retried(monkeypatch):
         raise ConnectionRefusedError('reached the network (good enough for the test)')
     monkeypatch.setattr(conn, 'create_connection', flaky)
     monkeypatch.setattr('urllib3.util.retry.Retry.sleep', lambda self, response=None: None)
-    with pytest.raises(Exception):
+    with pytest.raises(requests.ConnectionError):
         enrich._http.get('https://api.themoviedb.org/3/movie/1', timeout=1)
     assert len(calls) == 4                                                       # 1 try + 3 retries
     assert calls[0][0] == 'api.themoviedb.org'

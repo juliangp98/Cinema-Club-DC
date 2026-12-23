@@ -1,6 +1,7 @@
 """The database: every table, as a SQLAlchemy model (R9b: split out of
 app.py, which re-exports them, so `from app import User` still works)."""
 import json
+import secrets
 
 import app as core
 import cities
@@ -26,8 +27,12 @@ class User(db.Model):
     discord_avatar_url = db.Column(db.Text)        # your Discord picture, for "use my Discord picture"
     bio = db.Column(db.Text, default='')
     favorite_genres = db.Column(db.Text, default='')   # before R13; moved to TasteItem (taste.py), unused
-    invite_token = db.Column(db.String(64), unique=True)
+    invite_token = db.Column(db.String(64), unique=True)   # unused: invites are LoginTokens now (they expire)
     is_active = db.Column(db.Boolean, default=False)
+    # What a signed-in browser's cookie must carry besides the id (app.signed_in):
+    # a deleted account's id is used again, its key isn't. None: an account from
+    # before keys (its cookies have none either).
+    session_key = db.Column(db.String(32), default=lambda: secrets.token_hex(16))
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     discord_user_id = db.Column(db.String(30), unique=True)
     discord_username = db.Column(db.String(40))   # @handle, for display
@@ -118,18 +123,22 @@ class User(db.Model):
 
 
 class LoginToken(db.Model):
-    """A one-time emailed sign-in link. Only a SHA-256 hash of the token is
-    stored, so a leaked database can't be used to sign in."""
+    """A one-time emailed link: signing in, confirming an account, or a club's
+    invite (group_id, created_by: the admin who sent it). Only a SHA-256 hash
+    of the token is stored, so a leaked database can't be used to sign in. Rows
+    are also what the email limits count."""
     id = db.Column(db.Integer, primary_key=True)
     token_hash = db.Column(db.String(64), unique=True, nullable=False)
     email = db.Column(db.String(120), nullable=False, index=True)
-    purpose = db.Column(db.String(10), nullable=False)  # 'login' | 'signup'
+    purpose = db.Column(db.String(10), nullable=False)  # 'login' | 'signup' | 'invite'
     name = db.Column(db.String(100))                    # display name, for signups
     request_ip = db.Column(db.String(64), index=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
     expires_at = db.Column(db.DateTime, nullable=False)
     used_at = db.Column(db.DateTime)
     guest_user_id = db.Column(db.Integer)           # R5b: the guest who asked for it (kept on redeem)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'))      # invites
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'))
 
 
 class Group(db.Model):
@@ -211,7 +220,6 @@ class Group(db.Model):
         }
         if include_members:
             d['members'] = [m.to_dict(with_email) for m in self.memberships if m.status == 'active']
-            d['pending'] = [m.to_dict(with_email) for m in self.memberships if m.status == 'pending']
         return d
 
 
@@ -220,17 +228,22 @@ class GroupMembership(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False)
     role = db.Column(db.String(20), default='member')  # see ROLE_RANK: viewer, member, organizer, admin
-    status = db.Column(db.String(20), default='active')  # 'active', 'pending'
+    status = db.Column(db.String(20), default='active')  # 'active' · 'pending': asked to join · 'invited': hasn't said yes
     joined_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     calendar_token = db.Column(db.String(64), unique=True)   # R7a: this member's club-plans link
     user = db.relationship('User', lazy=True)
     __table_args__ = (db.UniqueConstraint('user_id', 'group_id'),)
 
     def to_dict(self, with_email=False):
-        """A membership as other members see it; emails only for club admins."""
+        """A membership as other members see it; emails only for club admins.
+        Someone invited is only the address the invite went to: who that is
+        stays theirs until they say yes."""
+        person = self.user.public_dict(with_email) if self.user else None
+        if person and self.status == 'invited':
+            person = {'id': None, 'name': self.user.email if with_email else 'Invited'}
         return {
             'id': self.id,
-            'user': self.user.public_dict(with_email) if self.user else None,
+            'user': person,
             'role': self.role,
             'status': self.status,
             'joined_at': self.joined_at.isoformat() if self.joined_at else None,

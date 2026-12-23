@@ -6,7 +6,7 @@ import re
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..')
 READ = re.compile(r"""os\.(?:environ\.get|getenv)\(\s*['"]([A-Z][A-Z0-9_]+)['"]|os\.environ\[['"]([A-Z][A-Z0-9_]+)['"]\]""")
 # Set by the Docker setup itself, not by whoever installs the site
-INTERNAL = {'WARM_PUBLIC_CACHE', 'BOT_API_BASE', 'HELP_JSON'}
+INTERNAL = {'WARM_PUBLIC_CACHE', 'BOT_API_BASE', 'HELP_JSON', 'BACKUP_DIR'}
 
 
 def code_settings():

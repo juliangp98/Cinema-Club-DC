@@ -1,4 +1,5 @@
-import { getJson, send, HttpError, cachedJson } from "../src/api";
+import { renderHook, waitFor } from "@testing-library/react";
+import { getJson, send, HttpError, cachedJson, useJson } from "../src/api";
 import { mockApi, reply } from "./support";
 
 // One way to talk to the server (R12): every page uses these.
@@ -41,4 +42,28 @@ test("getJson: one retry after a server error; remembered unless told not to", a
   mockApi({ "GET /api/gone": reply(404, { error: "Not found" }) });
   await expect(getJson("/api/gone")).rejects.toMatchObject({ status: 404 });
   expect(fetch).toHaveBeenCalledTimes(1);                                 // a 4xx isn't retried
+});
+
+// Answers whose body can't be read (the connection dropped part-way).
+const cutOff = () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("Unexpected end of JSON input"); } });
+
+test("getJson: an answer cut off part-way is tried again, and never remembered as nothing", async () => {
+  let n = 0;
+  globalThis.fetch = vi.fn(async () => (n++ ? { ok: true, status: 200, json: async () => ["film"] } : cutOff()));
+  expect(await getJson("/api/films")).toEqual(["film"]);
+  globalThis.fetch = vi.fn(async () => cutOff());
+  await expect(getJson("/api/other", { retries: 0 })).rejects.toThrow();
+  expect(cachedJson("/api/other")).toBeUndefined();
+});
+
+test("useJson: a late answer for the last page doesn't replace this one's", async () => {
+  const waiting = {};
+  globalThis.fetch = vi.fn(url => new Promise(done => { waiting[url] = d => done({ ok: true, status: 200, json: async () => d }); }));
+  const { result, rerender } = renderHook(({ url }) => useJson(url), { initialProps: { url: "/api/a" } });
+  rerender({ url: "/api/b" });
+  waiting["/api/b"]({ page: "b" });
+  await waitFor(() => expect(result.current.data).toEqual({ page: "b" }));
+  waiting["/api/a"]({ page: "a" });
+  await new Promise(r => setTimeout(r, 20));
+  expect(result.current.data).toEqual({ page: "b" });
 });

@@ -93,7 +93,7 @@ def challenge_action(challenge_id, action):
         if err:
             return jsonify({'error': err}), 400
         posted = DiscordPost.query.filter_by(kind='challenge', ref_id=ch.id).first() is not None
-        challenges.announce(new, user, 'now' if posted else None)          # posted like the first one was
+        challenges.announce(new, user, 'now' if posted else 'none')          # posted like the first one was
         return _done(new, user, status=201)
     return jsonify({'error': 'Unknown action'}), 404
 

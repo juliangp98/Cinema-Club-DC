@@ -2,12 +2,14 @@
 
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
+import accounts
 import app as core
 import cities
+import invites
 import places
-from app import (AVATAR_COLORS, Attendance, FRONTEND_URL, GroupMembership, LoginToken, Message, PollVote,
-    RSVP, Reaction, SharedRsvp, TasteItem, User, Watchlist, _update_profile_fields, _utcnow_naive, app, current_user,
-    datetime, db, follow_discord_avatar, guest_blocked, hashlib, jsonify, merge_users, random, re, redirect,
+from app import (AVATAR_COLORS, FRONTEND_URL, LoginToken, User,
+    _update_profile_fields, _utcnow_naive, app, current_user,
+    datetime, db, follow_discord_avatar, guest_blocked, hashlib, jsonify, random, re, redirect,
     request, require_auth, secrets, session, time, timedelta, timezone, urlencode)
 
 
@@ -20,8 +22,11 @@ def _start_session(user):
     session.clear()
     session.permanent = True
     session['user_id'] = user.id
+    session['key'] = user.session_key
     session['guest'] = bool(user.is_guest)
     session['seen'] = int(time.time())
+
+
 GUEST_IDLE_LIMIT = timedelta(days=90)    # guests: the profile is deleted after this long away
 
 
@@ -41,46 +46,22 @@ def _ip_hash():
     return hashlib.sha256(f"{app.secret_key}|{_client_ip()}".encode()).hexdigest()
 
 
-def _delete_guest(guest):
-    for model in (RSVP, Watchlist, Reaction, Attendance, Message, PollVote, GroupMembership, SharedRsvp):
-        model.query.filter_by(user_id=guest.id).delete(synchronize_session=False)
-    LoginToken.query.filter_by(guest_user_id=guest.id).update({'guest_user_id': None}, synchronize_session=False)
-    db.session.delete(guest)
-
-
 def expire_guests(now=None):
     """Delete guest profiles nobody has used for GUEST_IDLE_LIMIT."""
     now = now or places.server_now()
     stale = User.query.filter(User.is_guest.is_(True), User.last_seen_at < now - GUEST_IDLE_LIMIT).limit(200).all()
     for g in stale:
-        _delete_guest(g)
+        accounts.delete_account(g)
     return len(stale)
 
 
-def absorb_guest(keep, guest):
-    """Fold a guest profile into an existing account (the account's own rows
-    win where both have one). Never touches the account's Discord link."""
-    def move(model, *unique):
-        for row in model.query.filter_by(user_id=guest.id).all():
-            if model.query.filter_by(user_id=keep.id, **{c: getattr(row, c) for c in unique}).first():
-                db.session.delete(row)
-            else:
-                row.user_id = keep.id
-    move(RSVP, 'showtime_id', 'group_id')
-    move(Watchlist, 'movie_id')
-    move(Reaction, 'showtime_id', 'group_id', 'emoji')
-    move(Attendance, 'showtime_id')
-    move(TasteItem, 'kind', 'key')
-    LoginToken.query.filter_by(guest_user_id=guest.id).update({'guest_user_id': None}, synchronize_session=False)
-    db.session.flush()
-    db.session.delete(guest)
-
-
 def keep_guest(guest, **fields):
-    """The guest profile becomes a full account (nothing moves)."""
+    """The guest profile becomes a full account (nothing moves). Browsers signed
+    into the guest are signed out: whoever asked for the link isn't always who
+    opened it."""
     for k, v in fields.items():
         setattr(guest, k, v)
-    guest.is_guest, guest.guest_ip_hash = False, None
+    guest.is_guest, guest.guest_ip_hash, guest.session_key = False, None, secrets.token_hex(16)
     return guest
 
 
@@ -130,7 +111,7 @@ def _issue_signin_link(email, purpose, name=None):
     now = _utcnow_naive()
     since = now - SIGNIN_RATE_WINDOW
     ip = _client_ip()
-    recent = LoginToken.query.filter(LoginToken.created_at > since)
+    recent = LoginToken.query.filter(LoginToken.created_at > since, LoginToken.purpose != 'invite')
     if (recent.filter(LoginToken.email == email).count() >= SIGNIN_MAX_PER_EMAIL
             or (ip and recent.filter(LoginToken.request_ip == ip).count() >= SIGNIN_MAX_PER_IP)):
         return jsonify({'error': 'Too many sign-in emails requested. Try again in 15 minutes.'}), 429
@@ -141,7 +122,7 @@ def _issue_signin_link(email, purpose, name=None):
                               name=name, request_ip=ip, expires_at=now + SIGNIN_LINK_TTL,
                               guest_user_id=asker.id if asker and asker.is_guest else None))
     # Old rows only matter for rate limiting; keep the table small.
-    LoginToken.query.filter(LoginToken.created_at < now - timedelta(days=1)).delete()
+    LoginToken.query.filter(LoginToken.created_at < now - timedelta(days=1), LoginToken.expires_at < now).delete()
     db.session.commit()
     if not core.email_signin_link(email, f"{FRONTEND_URL}/auth/verify?token={token}", purpose):
         other = ' or sign in with Discord' if _discord_oauth_enabled() else ''
@@ -150,35 +131,26 @@ def _issue_signin_link(email, purpose, name=None):
 
 # ─── Routes: Auth ─────────────────────────────────────────────────────────────
 
+@app.route('/api/auth/invite/<token>')
+def look_at_invite(token):
+    """The club an emailed invite link is for."""
+    club = invites.look(token)
+    return jsonify({'club': club}) if club else (jsonify({'error': invites.EXPIRED, 'code': 'expired'}), 404)
+
+
 @app.route('/api/auth/accept-invite', methods=['POST'])
 def accept_invite():
-    data = request.json
-    token = data.get('token')
-    name = data.get('name', '').strip()
-
-    if not token or not name:
-        return jsonify({'error': 'Token and name required'}), 400
-
-    user = User.query.filter_by(invite_token=token).first()
-    if not user:
-        return jsonify({'error': 'Invalid invite token'}), 404
-
-    user.name = name
-    user.is_active = True
-    user.invite_token = None  # consume token
-    db.session.commit()
-
-    # The invite link was emailed to this address, so it proves ownership.
-    _start_session(user)
-
-    # Auto-add to groups if invited with a group association
-    # Check if there's a pending membership waiting
-    pending = GroupMembership.query.filter_by(user_id=user.id, status='pending').all()
-    for m in pending:
-        m.status = 'active'
-    db.session.commit()
-
-    return jsonify({'user': user.to_dict()})
+    """{token, name}: join by an emailed invite link, as whoever's signed in
+    here, or by making the invited address's account ({name} is for that)."""
+    data = request.json or {}
+    viewer = current_user()
+    joined, err = invites.accept(str(data.get('token') or ''), viewer, str(data.get('name') or ''))
+    if err:
+        return jsonify({'error': err[0], 'code': err[1]}), err[2]
+    user, club = joined
+    if user is not viewer:
+        _start_session(user)
+    return jsonify({'user': user.to_dict(), 'group_id': club.id})
 
 
 @app.route('/api/auth/login', methods=['POST'])
@@ -219,9 +191,10 @@ def signup():
 @app.route('/api/auth/verify', methods=['POST'])
 def verify_signin():
     """Step 2: redeem an emailed link (single use) and start the session. A
-    signup link creates the account — or activates a never-accepted invite."""
+    signup link creates the account, or activates one made for an invite."""
     token = ((request.json or {}).get('token') or '').strip()
-    rec = LoginToken.query.filter_by(token_hash=_hash_token(token)).first() if token else None
+    rec = LoginToken.query.filter(LoginToken.token_hash == _hash_token(token),
+                                  LoginToken.purpose.in_(('login', 'signup'))).first() if token else None
     now = _utcnow_naive()
     if not rec or rec.used_at or rec.expires_at < now:
         return jsonify({'error': 'This sign-in link is invalid, already used, or expired. '
@@ -244,18 +217,15 @@ def verify_signin():
             db.session.add(user)
             db.session.flush()
         elif not user.is_active:
-            # Orphaned invite: activate it, plus the group memberships it was invited to.
+            # Invited by a club before they signed up: the invites wait on their Clubs page.
             user.name = rec.name or user.name
             user.is_active = True
-            user.invite_token = None
-            for m in GroupMembership.query.filter_by(user_id=user.id, status='pending').all():
-                m.status = 'active'
     elif not user or not user.is_active:
         db.session.commit()
         return jsonify({'error': 'That account no longer exists.'}), 400
 
     if guest and guest.id != user.id:
-        absorb_guest(user, guest)
+        accounts.absorb_guest(user, guest)
     db.session.commit()
     _start_session(user)
     return jsonify({'user': user.to_dict()})
@@ -263,7 +233,7 @@ def verify_signin():
 
 @app.route('/api/auth/logout', methods=['POST'])
 def logout():
-    session.pop('user_id', None)
+    session.clear()
     return jsonify({'ok': True})
 
 
@@ -391,7 +361,7 @@ def discord_oauth_callback():
         if existing and existing.id != user.id:
             if existing.email is not None:
                 return back(discord_error='taken')
-            merge_users(user, existing)
+            accounts.merge(user, existing)
         user.discord_user_id = discord_id
         user.discord_username = (me.get('username') or '')[:40] or None
         follow_discord_avatar(user, avatar)
@@ -411,7 +381,7 @@ def discord_oauth_callback():
                     is_active=True)
         db.session.add(user)
     if guest:                              # signing into an existing account: bring the guest's plans
-        absorb_guest(user, guest)
+        accounts.absorb_guest(user, guest)
     if user.email is None:             # Discord-only accounts track Discord's name
         user.name = name
     follow_discord_avatar(user, avatar)

@@ -2,12 +2,11 @@
 period, the leaderboard's superlatives (each with a minimum), the Overview's
 club stats — and organizers managing theatres, games, join requests and game
 posts while the club's details stay with admins."""
-import time
 from datetime import datetime, timedelta
 
 import pytest
 
-from helpers import all_linked_present, setup_db
+from helpers import all_linked_present, client, setup_db
 
 NOW = datetime.now().replace(day=15, hour=23, minute=59, second=0, microsecond=0)   # mid-month, late
 
@@ -86,12 +85,7 @@ def season():
 
 
 def as_(season, name):
-    from app import app
-    c = app.test_client()
-    with c.session_transaction() as s:
-        s['user_id'] = season[name]
-        s['seen'] = int(time.time())
-    return c
+    return client(season[name])
 
 
 def board(season, period):

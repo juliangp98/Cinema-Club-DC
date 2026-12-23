@@ -1,17 +1,27 @@
 """Small helpers the tests share."""
 import os
+import time
 
 H = {'X-Internal-Token': os.environ['INTERNAL_API_TOKEN']}      # the bot's internal API header
+
+
+def sign_in(c, uid):
+    """Sign test client `c` in as `uid`, with what a real sign-in puts in its
+    session (routes/auth._start_session)."""
+    from app import User, app, db
+    with app.app_context():
+        u = db.session.get(User, uid)
+        key, guest = (u.session_key, bool(u.is_guest)) if u else (None, False)
+    with c.session_transaction() as s:
+        s.update(user_id=uid, key=key, guest=guest, seen=int(time.time()))
+    return c
 
 
 def client(uid=None):
     """A test client, signed in as `uid` (or a visitor)."""
     from app import app
     c = app.test_client()
-    if uid:
-        with c.session_transaction() as s:
-            s['user_id'] = uid
-    return c
+    return sign_in(c, uid) if uid else c
 
 
 def setup_db():

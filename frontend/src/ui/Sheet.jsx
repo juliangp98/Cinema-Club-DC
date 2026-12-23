@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { lockScroll } from "./scrollLock";
 
 // The one overlay panel: slides in from the right on desktop, up from the
 // bottom on phones (with a handle you can drag down to close). Escape, the
@@ -30,14 +31,13 @@ export default function Sheet({ onClose, label, children, className = "" }) {
       }
     }
     window.addEventListener("keydown", onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlock = lockScroll();
     const prevFocus = document.activeElement;
     panelRef.current?.focus({ preventScroll: true });
     return () => {
       openSheets.splice(openSheets.indexOf(me), 1);
       window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
+      unlock();
       prevFocus?.focus?.({ preventScroll: true });
     };
   }, []);

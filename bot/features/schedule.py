@@ -9,10 +9,10 @@ from discord import app_commands
 from api import ApiError
 import embeds
 from .shared import (GONE_MSG, SITE_NAME, SITE_URL, api, city_choices, client, club, club_city, club_now, club_of, date_choices, discord_identity,
-                     dynamic_date_ac, dynamic_end_ac, dynamic_theatre_ac, fetch_range, fetch_theatres, fetch_window, where_args,
+                     dynamic_date_ac, dynamic_end_ac, dynamic_theatre_ac, fetch_range, fetch_theatres, fetch_titles, where_args,
                      parse_iso_date, register, reply_failure, resolve_window, rsvp_date_autocomplete,
                      rsvp_end_autocomplete, rsvp_showtime_autocomplete, rsvp_theatre_autocomplete, tell,
-                     theatre_choices, theatre_match)
+                     theatre_choices)
 from . import alerts, threads      # used at call time, so the order they load in doesn't matter
 
 
@@ -66,21 +66,22 @@ async def showtimes(interaction: discord.Interaction, days: app_commands.Range[i
                                  start=start_iso[:10], end=end_iso[:10])
             await interaction.followup.send(embed=embeds.announced_embed(soon, f"🔜 Coming soon — {label}"))
             return
-        sts = await fetch_range(start_iso, end_iso, tickets=t, city=city)
+        week = await api.get('/api/internal/showtimes/by-day', **where_args(city), start=start_iso, end=end_iso,
+                             tickets=t, theatre=theatre)
+        sts = await fetch_range(start_iso, end_iso, tickets=t, city=city, theatre=theatre, planned=True) if going else None
     except Exception as e:
         await reply_failure(interaction, e, '/showtimes', ephemeral=False)
         return
-    sts, theatre_label = theatre_match(sts, theatre)
-    if going:
-        sts = [s for s in sts if s.get('attendees') or s.get('maybes') or s.get('attendees_more') or s.get('maybes_more')]
     title = ("🎟️ Who's going" if going else '🎬 Showtimes') + f' — {label}'
-    if theatre_label:
-        title += f" · {theatre_label}"
+    if week.get('theatre'):
+        title += f" · {week['theatre']}"
     if t:
         title += f" · {dict((c.value, c.name) for c in TICKET_CHOICES)[t]}"
-    empty = (f"No RSVPs yet for {label}. Be the first: `/rsvp` or {SITE_URL}/calendar" if going
-             else 'Nothing on the calendar for that window.')
-    await interaction.followup.send(embed=embeds.showtimes_embed(sts[:120], title, empty_text=empty))
+    if going:
+        await interaction.followup.send(embed=embeds.showtimes_embed(
+            sts, title, empty_text=f"No RSVPs yet for {label}. Be the first: `/rsvp` or {SITE_URL}/calendar"))
+        return
+    await interaction.followup.send(embed=embeds.schedule_embed(week, title, theatre=theatre))
 
 
 @showtimes.autocomplete('city')
@@ -114,28 +115,26 @@ async def movie(interaction: discord.Interaction, title: str,
                 theatre: str = None, date: str = None, end: str = None):
     await interaction.response.defer()
     start_iso, end_iso, label = resolve_window(30, date, end)
-    sts = await fetch_range(start_iso, end_iso, search=title)
-    sts, theatre_label = theatre_match(sts, theatre)
+    sts = await fetch_range(start_iso, end_iso, search=title, theatre=theatre)
     if not sts:
-        where = f" at {theatre_label}" if theatre_label else ''
+        where = f" at {theatre}" if theatre else ''
         # only mention the window when the user actually narrowed it
         window = '' if (date is None) else f" ({label})"
         await interaction.followup.send(f"Nothing matching **{title}**{where}{window}.")
         return
-    await interaction.followup.send(embed=embeds.movie_embed(sts[:60], sts[0]['movie']))
+    # One film: the one named, or else the first that has those words in its title.
+    film = next((s['movie'] for s in sts if s['movie']['title'].lower() == title.strip().lower()), sts[0]['movie'])
+    if any(s['movie']['id'] != film['id'] for s in sts):
+        sts = await fetch_range(start_iso, end_iso, movie_id=film['id'], theatre=theatre)
+    await interaction.followup.send(embed=embeds.movie_embed(sts, film))
 
 
 @movie.autocomplete('title')
 async def movie_autocomplete(interaction: discord.Interaction, current: str):
     try:
-        sts = await fetch_window(30, search=current or None)
+        titles = await fetch_titles(30, search=current or None)
     except Exception:
         return []
-    titles = []
-    for s in sts:
-        t = s['movie']['title']
-        if t not in titles:
-            titles.append(t)
     return [app_commands.Choice(name=t[:100], value=t[:100]) for t in titles[:25]]
 
 
@@ -296,14 +295,9 @@ async def watch_title_autocomplete(interaction: discord.Interaction, current: st
         return [app_commands.Choice(name=f['name'][:100], value=f['value'][:100]) for f in found[:25]]
     else:
         try:
-            sts = await fetch_window(60)
+            titles = await fetch_titles(60)
         except Exception:
-            sts = []
-        titles = []
-        for s in sts:
-            t = s['movie']['title']
-            if t not in titles:
-                titles.append(t)
+            titles = []
     matches = [t for t in titles if not cur or cur in t.lower()]
     return [app_commands.Choice(name=t[:100], value=t[:100]) for t in matches[:25]]
 

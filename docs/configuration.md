@@ -69,6 +69,7 @@ You don't set these; they're listed so nothing in the code is a mystery.
 | `TZ=America/New_York` | the Dockerfiles | The containers run on DC time (showtimes are stored in local time). |
 | `WARM_PUBLIC_CACHE=1` | `backend/entrypoint.sh` | Each server process rebuilds the public pages every few minutes, so no visitor waits. |
 | `BOT_API_BASE=http://backend:5001` | `docker-compose.yml` | Where the bot reaches the backend on the Docker network. |
+| `BACKUP_DIR=/app/backups` | `docker-compose.yml` | Where the backend keeps its copies of the database (`backups/` in the project folder; see [deploying](deploying.md#backups)). |
 | `HELP_JSON` | — | Where the backend finds Help's questions (the image copies `frontend/src/help.json` next to the app). |
 
 ## Settings that live in the site

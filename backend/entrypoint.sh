@@ -1,10 +1,11 @@
 #!/bin/bash
 set -e
 
-# Run database migrations and seed data on startup
+# Copy the database (backup.py), then run migrations and seed data on startup
 python -c "
 from app import prepare_db
-import config_check
+import backup, config_check
+backup.save('before-start')
 prepare_db()
 print('Database initialized.')
 config_check.report()

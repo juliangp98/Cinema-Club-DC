@@ -236,15 +236,27 @@ def current_user():
     return db.session.get(User, session['user_id']) if 'user_id' in session else None
 
 
+def signed_in(user):
+    """Whether this browser's session is `user`'s. The id alone isn't enough: a
+    deleted account's id goes to the next one made, and a guest profile that
+    became an account (its key changed) isn't the asker's any more unless they
+    opened the link."""
+    return bool(user and user.is_active and session.get('key') == user.session_key
+                and bool(session.get('guest')) == bool(user.is_guest))
+
+
 MEMBER_IDLE_LIMIT = timedelta(days=30)   # members: signed out after this long away
 
 
 @app.before_request
 def _session_upkeep():
-    """Members' sessions end after MEMBER_IDLE_LIMIT away (the cookie itself
-    lasts 90 days, for guests); guests' last visit is recorded, daily, for
-    expiry."""
+    """A session that isn't its account's is signed out (signed_in). Members'
+    end after MEMBER_IDLE_LIMIT away (the cookie itself lasts 90 days, for
+    guests); guests' last visit is recorded, daily, for expiry."""
     if 'user_id' not in session:
+        return
+    if not signed_in(current_user()):
+        session.clear()
         return
     now = int(time.time())
     if not session.get('guest') and now - session.get('seen', now) > MEMBER_IDLE_LIMIT.total_seconds():
@@ -298,61 +310,6 @@ def utc_iso(dt):
     if dt is None:
         return None
     return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).isoformat()
-
-
-def merge_users(keep, gone):
-    """Fold account `gone` (a Discord-only account) into `keep` when someone
-    links Discord to their site account. Everything moves over; where both
-    accounts have the same row (an RSVP to one screening, a vote in one
-    category) `keep`'s wins. Memberships merge to the stronger of the two."""
-    def move(model, *unique_cols):
-        for row in model.query.filter_by(user_id=gone.id).all():
-            clash = (model.query.filter_by(user_id=keep.id, **{c: getattr(row, c) for c in unique_cols}).first()
-                     if unique_cols else None)
-            if clash:
-                db.session.delete(row)
-            else:
-                row.user_id = keep.id
-
-    move(RSVP, 'showtime_id', 'group_id')
-    move(Attendance, 'showtime_id')
-    move(Watchlist, 'movie_id')
-    if LetterboxdWatch.query.filter_by(user_id=keep.id).first():   # their own import wins
-        LetterboxdWatch.query.filter_by(user_id=gone.id).delete()
-    else:
-        move(LetterboxdWatch)
-        if gone.letterboxd_watch_on:
-            keep.letterboxd_watch_on, keep.letterboxd_watch_imported_at = True, gone.letterboxd_watch_imported_at
-            if keep.letterboxd_watch_alerts is None:
-                keep.letterboxd_watch_alerts = gone.letterboxd_watch_alerts
-    move(Reaction, 'showtime_id', 'group_id', 'emoji')
-    move(Message)
-    move(PollVote, 'category_id', 'rank')
-    move(TasteItem, 'kind', 'key')
-    for m in GroupMembership.query.filter_by(user_id=gone.id).all():
-        mine = GroupMembership.query.filter_by(user_id=keep.id, group_id=m.group_id).first()
-        if not mine:
-            m.user_id = keep.id
-            continue
-        if m.status == 'active':
-            mine.status = 'active'
-        if m.role == 'admin':
-            mine.role = 'admin'
-        db.session.delete(m)
-    Group.query.filter_by(created_by=gone.id).update({'created_by': keep.id})
-    Poll.query.filter_by(created_by=gone.id).update({'created_by': keep.id})
-    for col in ('added_by', 'updated_by', 'deleted_by'):
-        Quote.query.filter(getattr(Quote, col) == gone.id).update({col: keep.id})
-
-    for col in ('bio', 'letterboxd_username', 'avatar_url'):
-        if not getattr(keep, col) and getattr(gone, col):
-            setattr(keep, col, getattr(gone, col))
-    discord_id, handle = gone.discord_user_id, gone.discord_username
-    gone.discord_user_id = None
-    db.session.flush()                 # free the unique Discord id first
-    keep.discord_user_id = discord_id
-    keep.discord_username = keep.discord_username or handle
-    db.session.delete(gone)
 
 
 # ─── Club roles (R5c) ─────────────────────────────────────────────────────────
@@ -1696,7 +1653,9 @@ def clear_poll_results(poll):
 def calc_user_kernels(user_id, group_id=None, since=None):
     """Total popcorn kernels + correct picks across scored polls (optionally one
     group's; with `since`, only polls scored since then)."""
+    import places
     total, correct = 0, 0
+    since = since and places.since_utc(since, group_id)
     votes = PollVote.query.filter_by(user_id=user_id).all()
     for vote in votes:
         cat = vote.category
@@ -1978,6 +1937,8 @@ def start_warming():
 if os.environ.get('WARM_PUBLIC_CACHE') == '1':      # the real server (not tests or scripts)
     start_warming()
     start_ai_check()
+    import backup
+    backup.start_nightly()
 
 
 from migrations import migrate, prepare_db, seed_theatres  # noqa: E402,F401 — re-exported

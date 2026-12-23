@@ -90,6 +90,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
 
   const pending = members.filter(m => m.status === "pending");
   const active = members.filter(m => m.status === "active");
+  const invited = members.filter(m => m.status === "invited");
   const shown = SECTIONS.filter(sec => isAdmin || !sec.admin);
   const set = (field, label) => v => run(() => update({ [field]: v }), label);
   const followed = allTheatres.filter(t => theatres.has(t.slug));
@@ -155,14 +156,27 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
 
         <SettingsSection id="settings-members" title="Members" intro="Who's in, who's asking to join, and what each member can do.">
           {isAdmin && (
-            <SettingRow label="Invite by email" hint={invite ? <>{invite.message}{invite.invite_url && <> · Link: <code className="club-code">{invite.invite_url}</code></>}</>
-              : "They get a link that signs them in and joins the club."}>
+            <SettingRow label="Invite by email" hint={invite?.message || "They get an email, and they're in once they say yes."}>
               <form className="settings-inline" onSubmit={sendInvite}>
                 <input className="share-input" type="email" placeholder="friend@example.com" value={inviteEmail}
                        onChange={e => setInviteEmail(e.target.value)} aria-label="Email to invite" />
                 <button className="btn btn-sm">Invite</button>
               </form>
             </SettingRow>
+          )}
+          {invited.length > 0 && (
+            <SettingsGroup title={`Invited (${invited.length})`}>
+              <ul className="club-rows">
+                {invited.map(m => (
+                  <li key={m.id} className="club-row">
+                    <span className="club-row-name">{m.user.name}</span>
+                    <span className="club-row-actions">
+                      <button className="btn btn-sm btn-ghost" onClick={() => run(async () => { await send(`${base}/invites/${m.id}`, "DELETE"); loadMembers(); }, "Invite withdrawn")}>Withdraw</button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </SettingsGroup>
           )}
           <SettingsGroup title={`Join requests (${pending.length})`}>
             {pending.length === 0 ? <p className="ui-hint">No one is waiting to join.</p> : (

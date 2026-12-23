@@ -124,6 +124,26 @@ def to_utc(local, city):
     return local.replace(tzinfo=zone).astimezone(timezone.utc).replace(tzinfo=None)
 
 
+def since_utc(since, group_id=None):
+    """A period's start on a club's clock (club_stats.since_of), as activity is
+    stored. Screenings and a game's days compare with `since` itself; gifts,
+    polls, comments and anything decided or answered compare with this."""
+    from app import db, Group
+    return to_utc(since, club_city(db.session.get(Group, group_id) if group_id else None))
+
+
+# Parts of a day, by when a showing starts: one after midnight is still that night's.
+NIGHT_ENDS, EVENING, LATE = 5, 17, (21, 30)
+
+
+def is_matinee(at):
+    return NIGHT_ENDS <= at.hour < EVENING
+
+
+def is_late(at, after=LATE):
+    return (at.hour, at.minute) >= after or at.hour < NIGHT_ENDS
+
+
 def from_utc(utc, city):
     """A naive UTC time (activity, poll deadlines) as a city's wall clock."""
     zone = cities.zone(cities.clean(city) or cities.DEFAULT_CITY)

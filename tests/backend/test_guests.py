@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from helpers import setup_db
+from helpers import setup_db, sign_in
 
 
 def browser(uid=None, ip='198.51.100.1'):
@@ -16,9 +16,7 @@ def browser(uid=None, ip='198.51.100.1'):
     c = app.test_client()
     c.environ_base['HTTP_CF_CONNECTING_IP'] = ip
     if uid:
-        with c.session_transaction() as s:
-            s['user_id'] = uid
-            s['seen'] = int(time.time())
+        sign_in(c, uid)
     return c
 
 

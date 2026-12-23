@@ -257,7 +257,7 @@ def _home_fill(card, user_id, keys, start, end):
             fits = (any(letterboxd.same_film(m, entry) for m in wanted) if k == 'watchlist'
                     else film_fits(k, e.year, e.genres, e.runtime, start.year))
             if fits:
-                out[k] = (datetime.combine(e.watched_on, datetime.min.time()), e)
+                out[k] = (e.created_at or datetime.combine(e.watched_on, datetime.min.time()), e)      # when we heard
     return out
 
 

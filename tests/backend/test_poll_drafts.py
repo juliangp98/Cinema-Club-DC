@@ -2,12 +2,11 @@
 linked to films; limits and roles; creating from it on the site or in
 Discord."""
 import json
-import time
 from datetime import datetime, timedelta
 
 import pytest
 
-from helpers import H, all_linked_present, setup_db
+from helpers import H, all_linked_present, client, setup_db
 
 SPOOKY = {'title': 'Spookiest of the season', 'description': 'Vote your scariest.', 'poll_type': 'standard',
           'scoring_mode': 'ranked', 'notes': '',
@@ -58,12 +57,7 @@ def club():
 
 
 def as_(club, who):
-    from app import app
-    c = app.test_client()
-    with c.session_transaction() as s:
-        s['user_id'] = club[who]
-        s['seen'] = int(time.time())
-    return c
+    return client(club[who])
 
 
 def draft(club, prompt='spookiest Halloween movies', who='org'):

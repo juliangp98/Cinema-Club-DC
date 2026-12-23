@@ -17,7 +17,6 @@ import places
 
 PERIODS = ('week', 'month', 'year', 'all')     # week: Play's "this week's movers"
 FILM_PRINT = re.compile(r'\b(16|35|70)\s*mm\b|nitrate', re.I)
-LATE = (21, 30)                  # a Night owl screening starts at 9:30 PM or later
 SHARPSHOOTER_MIN = 10            # trivia answers before accuracy can win anything
 CREW_MIN = 3                     # members at one screening for a crew night (as kernels.CREW_MIN)
 
@@ -34,7 +33,9 @@ SUPERLATIVES = (
 
 
 def since_of(period, now=None):
-    """The local datetime a period starts (None: all time)."""
+    """When a period starts, on the club's clock (None: all time). Compare it
+    with showtimes and days; for activity, which is kept in UTC, go through
+    places.since_utc."""
     now = now or places.now_in()
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     if period == 'week':
@@ -153,7 +154,7 @@ def _comments(group, user_ids, since):
     q = (db.session.query(Message.user_id, db.func.count(Message.id))
          .filter(Message.group_id == group.id, Message.user_id.in_(list(user_ids))))
     if since:
-        q = q.filter(Message.created_at >= since)
+        q = q.filter(Message.created_at >= places.since_utc(since, group.id))
     return dict(q.group_by(Message.user_id).all())
 
 
@@ -179,7 +180,7 @@ def member_stats(group, user_ids, since=None, now=None):
             'screenings': len(ss),
             'film_prints': sum(1 for s in ss if FILM_PRINT.search(f'{s.format_label or ""} {s.event_label or ""}')),
             'theatres': len({s.theatre_id for s in ss}),
-            'late': sum(1 for s in ss if (s.start_time.hour, s.start_time.minute) >= LATE),
+            'late': sum(1 for s in ss if places.is_late(s.start_time)),
             'crew_nights': sum(1 for s in ss if len(together.get(s.id, ())) >= CREW_MIN),
             'week_streak': _longest_run({(s.start_time - timedelta(days=s.start_time.weekday())).date() for s in ss}),
             'first_going': first.get(uid, 0),
@@ -219,7 +220,7 @@ def leaderboard(group, period='all', now=None):
     (and where they came from), correct poll picks, screenings, and stats.
     Each row's `place` is shared by everyone on the same kernels."""
     import kernels
-    since = since_of(period, now)
+    since = since_of(period, now or places.club_now(group))
     members = [m for m in group.memberships if m.status == 'active' and m.user]
     uids = [m.user_id for m in members]
     counts = kernels.breakdowns(uids, group.id, since)

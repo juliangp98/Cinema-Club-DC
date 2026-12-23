@@ -606,7 +606,7 @@ def kernels_for(user_ids, group_id=None, since=None):
         if group_id:
             q = q.filter(Tournament.group_id == group_id)
         if since:
-            q = q.filter(Tournament.decided_at >= since)
+            q = q.filter(Tournament.decided_at >= places.since_utc(since, group_id))
         for uid, n in q.group_by(model.user_id):
             out[uid] = out.get(uid, 0) + int(n or 0)
     return out
@@ -631,7 +631,7 @@ def titles(user_ids, group_id, since=None):
          .filter(Tournament.group_id == group_id, Tournament.status == 'done', TournamentPlayer.place == 1,
                  TournamentPlayer.user_id.in_(list(user_ids))))
     if since:
-        q = q.filter(Tournament.decided_at >= since)
+        q = q.filter(Tournament.decided_at >= places.since_utc(since, group_id))
     out = {uid: 0 for uid in user_ids}
     for p in q:
         out[p.user_id] += 1
@@ -860,12 +860,12 @@ def post_payload(t):
 
 def announce(t, user, choice=None):
     """Post a club-visible tournament in the club's Discord — the creator's
-    choice on the spot, or their "Challenges I start or play" setting."""
+    choice on the spot, else yes unless their "Challenges I start or play" is Never."""
     from app import DiscordPost, can_share, db, share_prefs
     if t.visibility != 'club' or not can_share(user, t.group_id):
         return False
     if choice not in ('now', 'none'):
-        choice = 'now' if share_prefs(user)['challenge'] == 'always' else 'none'
+        choice = 'none' if share_prefs(user)['challenge'] == 'never' else 'now'
     if choice == 'none':
         return False
     db.session.add(DiscordPost(group_id=t.group_id, kind='tournament', user_id=user.id, ref_id=t.id,

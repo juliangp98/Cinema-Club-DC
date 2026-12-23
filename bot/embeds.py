@@ -167,16 +167,98 @@ def showtimes_embed(showtimes, title, empty_text='Nothing on the calendar for th
         embed.description = empty_text
         return embed
 
-    for day, day_shows in list(group_showtimes_by_day(showtimes).items())[:24]:
-        heading = datetime.fromisoformat(day_shows[0]['start_time']).strftime('%A %-m/%-d')
-        lines = []
-        for s in day_shows:
-            line = _showtime_line(s)
-            if sum(len(l) + 1 for l in lines) + len(line) > 980:
-                lines.append('…')
+    _day_fields(embed, showtimes)
+    return embed
+
+
+EMBED_ROOM = 5700             # Discord refuses an embed over 6,000 characters in all
+MAX_DAYS = 24                 # and 25 fields
+
+
+def fit_lines(lines, room, more=lambda n: f'+{n} more'):
+    """As many whole lines as fit in `room` characters, then how many didn't."""
+    kept, used = [], 0
+    for i, line in enumerate(lines):
+        left = len(lines) - i - 1
+        if used + len(line) + 1 + (len(more(left)) + 1 if left else 0) > room:
+            return '\n'.join([*kept, more(len(lines) - i)])
+        kept.append(line)
+        used += len(line) + 1
+    return '\n'.join(kept)
+
+
+def _day_fields(embed, showtimes, days=MAX_DAYS):
+    """A field per day, a line per showing, sharing the room an embed has."""
+    by_day = list(group_showtimes_by_day(showtimes).items())
+    for i, (_, shows) in enumerate(by_day[:days]):
+        heading = datetime.fromisoformat(shows[0]['start_time']).strftime('%A %-m/%-d')
+        room = (EMBED_ROOM - len(embed)) // (min(len(by_day), days) - i) - len(heading)
+        embed.add_field(name=heading, value=fit_lines([_showtime_line(s) for s in shows], min(1000, room)), inline=False)
+    if len(by_day) > days:
+        embed.set_footer(text=f'And {len(by_day) - days} more days on the site')
+
+
+def _film_line(row, one_theatre=False):
+    """One film on one day: its times at a theatre, or where it's playing."""
+    names = [p['name'] for p in row['places']]
+    if len(names) == 1:
+        times = row['places'][0]['times']
+        gone = lambda x: ' *(off sale, likely sold out)*' if x['off_sale'] else ' *(sold out)*' if x['sold_out'] else ''
+        marks = {gone(x) for x in times}
+        shown = ' '.join(f"`{_fmt_time(x['at'])}`{gone(x) if len(marks) > 1 else ''}" for x in times[:4])
+        line = f"{shown}{f' +{len(times) - 4}' if len(times) > 4 else ''} **{row['title']}**" + \
+            ('' if one_theatre else f' @ {names[0]}')
+        formats = list(dict.fromkeys(x['format'] for x in times if x['format']))
+        line += (f" · {', '.join(formats[:2])}" if formats else '') + (marks.pop() if len(marks) == 1 else '')
+    else:
+        first = min(x['at'] for p in row['places'] for x in p['times'])
+        where = ', '.join(names) if len(names) <= 3 else f'{len(names)} theatres'
+        line = f"`{_fmt_time(first)}` **{row['title']}** @ {where} ({row['showings']} showings)"
+    if row['going'] or row['going_more']:
+        line += f" — 🎟️ {more_on_site(row['going'][:6], row['going_more'], max(0, len(row['going']) - 6))}"
+    return line
+
+
+def schedule_embed(week, title, theatre=None):
+    """/showtimes: every day in the window (listings.by_day). A day shows the films
+    that fit, in time order, and says how many it left out."""
+    days = week['days']
+    query = f'&theatres={theatre}' if theatre else ''
+    embed = discord.Embed(title=title[:256], colour=AMBER, url=f"{SITE_URL}/calendar{'?' + query[1:] if query else ''}")
+    if not days:
+        embed.description = 'Nothing on the calendar for that window.'
+        return embed
+    shown, cut = days[:MAX_DAYS], False
+    linked = len(shown) <= 10                                 # a link per day costs too much room beyond that
+    fields = []
+    room = EMBED_ROOM - len(embed) - 200
+    for i, d in enumerate(shown):
+        heading = datetime.fromisoformat(d['date']).strftime('%A %-m/%-d')
+        link = f"{SITE_URL}/calendar?view=agenda&only=1&date={d['date']}{query}"
+        more = lambda n: (f"[+{n} more film{'s' if n != 1 else ''}]({link})" if linked else f"+{n} more film{'s' if n != 1 else ''}")
+        space = min(1000, room // (len(shown) - i) - len(heading))
+        # As many as fit, best first; then in the order of the day.
+        keep, used = [], len(more(d['films'])) + 1
+        for row in d['rows']:
+            line = _film_line(row, one_theatre=bool(theatre))
+            if used + len(line) + 1 > space:
                 break
-            lines.append(line)
-        embed.add_field(name=heading, value='\n'.join(lines)[:1024], inline=False)
+            keep.append((min(x['at'] for p in row['places'] for x in p['times']), line))
+            used += len(line) + 1
+        lines = [line for _, line in sorted(keep)]
+        if len(keep) < d['films']:
+            cut = True
+            lines.append(more(d['films'] - len(keep)))
+        value = '\n'.join(lines)
+        room -= len(heading) + len(value)
+        fields.append((heading, value))
+    for name, value in fields:
+        embed.add_field(name=name, value=value, inline=False)
+    if cut:
+        embed.description = (f"{week['total']:,} showings of {week['films']} films. Shown here: what members want to see, "
+                             'then the films with the fewest showings.')
+    if len(days) > len(shown):
+        embed.set_footer(text=f"And {len(days) - len(shown)} more day{'s' if len(days) - len(shown) != 1 else ''} on the site")
     return embed
 
 
@@ -219,10 +301,7 @@ def movie_embed(showtimes, movie):
     if thumb:
         embed.set_thumbnail(url=thumb)
 
-    for day, day_shows in list(group_showtimes_by_day(showtimes).items())[:10]:
-        heading = datetime.fromisoformat(day_shows[0]['start_time']).strftime('%A %-m/%-d')
-        lines = [_showtime_line(s) for s in day_shows]
-        embed.add_field(name=heading, value='\n'.join(lines)[:1024], inline=False)
+    _day_fields(embed, showtimes, days=10)
     return embed
 
 
@@ -896,7 +975,7 @@ HELP_SECTIONS = [
     ]),
     ('📰 Extras', [
         ('/digest', "this week's digest (if your club has it on), or a preview just for you"),
-        ('/announcements', "which theatres' new showtimes post in the channel"),
+        ('/announcements', "which theatres' new showtimes post in the channel (organizers change it)"),
         ('/quote', 'a random line of cinematic wisdom, or `action:` add, fix, remove and find quotes'),
         ('/setup', "server admins: connect this server to your club, or move the bot's channel"),
     ]),

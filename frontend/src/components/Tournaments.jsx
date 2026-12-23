@@ -41,7 +41,7 @@ export function TournamentCard({ t, onOpen }) {
   const step = nextStep(t);
   const people = t.players.filter(p => !["declined", "expired"].includes(p.status));
   return (
-    <article className={`ch-card tour-card status-${t.status === "running" ? "open" : t.status}`}>
+    <article className={`ch-card tournament-card status-${t.status === "running" ? "open" : t.status}`}>
       <button type="button" className="ch-card-main" onClick={onOpen}>
         <span className={`ui-badge ${{ open: "go", running: "go", done: "gold" }[t.status] || ""}`}>{TOURNAMENT_STATUS[t.status]}</span>
         <span className="ch-card-title">🏆 {t.format_label}: {t.games_line}</span>

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, Suspense } from "react";
 import PageLoading from "./ui/Loading";
-import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation, useSearchParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import DiscoverPage from "./pages/DiscoverPage";       // home: in the main bundle
 import lazyPage from "./lazyPage";
 
@@ -14,6 +14,7 @@ const PollEditorPage = lazyPage(() => import("./pages/PollEditorPage"));
 const ChallengePage = lazyPage(() => import("./pages/ChallengePage"));
 const TournamentPage = lazyPage(() => import("./pages/TournamentPage"));
 const VerifySignin = lazyPage(() => import("./pages/VerifySignin"));
+const InvitePage = lazyPage(() => import("./pages/InvitePage"));
 const MePage = lazyPage(() => import("./pages/MePage"));
 const FilmPage = lazyPage(() => import("./pages/FilmPage"));
 const BrowsePage = lazyPage(() => import("./pages/BrowsePage"));
@@ -63,20 +64,13 @@ function Loading() {
 }
 
 // The sign-in page (/signin?next=…): back to where you were once signed in.
-function SignIn({ user, onLogin, apiBase }) {
+function SignIn({ user, apiBase }) {
   const [params] = useSearchParams();
   const target = safeNext(params.get("next")) || "/";
   if (user && !user.is_guest) return <Navigate to={target} replace />;
   rememberNext(target);
   // A guest here is keeping their profile: signing up or in brings it along.
-  return <Login onLogin={onLogin} apiBase={apiBase} next={target} keeping={!!user?.is_guest} />;
-}
-
-// Invite links: accept on sign-in, then home.
-function InviteRoute({ user, onLogin, apiBase }) {
-  const params = useParams();
-  if (user) return <Navigate to="/" replace />;
-  return <Login onLogin={onLogin} apiBase={apiBase} inviteToken={params.token} />;
+  return <Login apiBase={apiBase} next={target} keeping={!!user?.is_guest} />;
 }
 
 // Pages that need an account (your profile, a club's polls / members / board).
@@ -182,8 +176,8 @@ export default function App() {
       <Routes>
         {/* Emailed sign-in links land here. */}
         <Route path="/auth/verify" element={<VerifySignin apiBase={API_BASE} onLogin={handleLogin} />} />
-        <Route path="/signin" element={<SignIn user={user} onLogin={handleLogin} apiBase={API_BASE} />} />
-        <Route path="/invite/:token" element={<InviteRoute user={user} onLogin={handleLogin} apiBase={API_BASE} />} />
+        <Route path="/signin" element={<SignIn user={user} apiBase={API_BASE} />} />
+        <Route path="/invite/:token" element={<InvitePage user={user} onLogin={handleLogin} setGroupId={handleSetGroupId} apiBase={API_BASE} />} />
         {/* Every page shares the app shell; what's playing is public (R5a). */}
         <Route element={<AppShell user={user} setUser={setUser} apiBase={API_BASE} groupId={scopeGroupId} group={scopeGroup}
                                   groups={groups} setGroupId={handleSetGroupId} refreshGroups={fetchGroups} />}>

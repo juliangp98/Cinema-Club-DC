@@ -370,7 +370,7 @@ async def play_kernels(interaction: discord.Interaction):
     closes='When it closes (default: tonight)',
     scores='Show scores as each player finishes, or only once everyone has',
     club_visible='The club can see it and back players (default: yes)',
-    post='Post it in the channel (default: your sharing setting)')
+    post='Post it in the channel (default: yes, unless you said Never to sharing challenges)')
 @app_commands.rename(club_visible='club')
 @app_commands.choices(game=V.VERSUS_GAMES, closes=V.DEADLINES, scores=V.REVEALS)
 async def challenge_start(interaction: discord.Interaction, game: app_commands.Choice[str],
@@ -413,7 +413,7 @@ async def challenge_scout(interaction: discord.Interaction):
     prizes='Winner takes all, or 60 / 30 / 10',
     scores="Show each match's scores as each player finishes, or only once both have",
     club_visible='The club can see it and back players (default: yes)',
-    post='Post it in the channel (default: your sharing setting)')
+    post='Post it in the channel (default: yes, unless you said Never to sharing challenges)')
 @app_commands.rename(fmt='format', club_visible='club')
 @app_commands.choices(fmt=T.TOURNAMENT_FORMATS, game=V.VERSUS_GAMES, closes=V.DEADLINES,
                       match_time=T.TOURNAMENT_MATCH_TIMES, prizes=T.TOURNAMENT_PAYOUTS, scores=V.REVEALS)

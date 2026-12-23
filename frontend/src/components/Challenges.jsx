@@ -157,6 +157,7 @@ export function AnnounceChoice({ announce }) {
       <span className="share-label">Discord</span>
       <Segmented label="Discord" options={[{ status: "now", label: "Post it in the channel" }, { status: "none", label: "Don't post" }]}
                  value={announce.post} onChange={v => v && announce.setPost(v)} />
+      {announce.post === "none" && <p className="ui-hint">Then tell the people you invite yourself: it waits on their Play page.</p>}
     </>
   );
 }

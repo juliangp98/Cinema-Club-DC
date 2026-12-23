@@ -20,6 +20,19 @@ function files(dir, ext) {
 }
 const css = files(SRC, /\.css$/).map(path => [path, readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")]);
 
+test("a class that pins something to the screen belongs to one component", () => {
+  // The tour's .tour-card is position: fixed; tournament cards used the same
+  // name and floated over the Feed.
+  const pinned = new Set(css.flatMap(([, text]) => [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , body]) => /position:\s*fixed/.test(body))
+    .flatMap(([, selectors]) => selectors.split(",").map(s => (s.match(/\.([\w-]+)/g) || []).pop()?.slice(1)).filter(Boolean))));
+  expect(pinned.has("tour-card")).toBe(true);
+  const jsx = files(SRC, /\.jsx$/).map(path => [path, readFileSync(path, "utf8")]);
+  const shared = [...pinned].map(name => [name, jsx.filter(([, text]) => new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(text)).length])
+    .filter(([, n]) => n > 1);
+  expect(shared).toEqual([]);
+});
+
 test("a question asked in place is the one small card, with × to put it away", async () => {
   const onClose = vi.fn();
   render(<Prompt question="Share your RSVP in Discord?" label="Share in Discord" hint="Only club members see it."

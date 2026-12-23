@@ -3,12 +3,14 @@ watchlists, saved searches, account linking and the weekly digest.
 """
 import app as core
 import html as _html
+import accounts
 import cities
+import listings
 import places
 import taste
 from app import (DIGEST_CAPS, FRONTEND_URL, Message, Movie, PLAN_MIN_WATCHERS, Poll, Showtime, ShowtimeThread,
     Theatre, User, Watchlist, _as_int, _group_showtime_query, _utcnow_naive, app, apply_rsvp,
-    attended_showtime_ids, datetime, db, jsonify, merge_users, movie_for_tmdb, on_discord, poll_scores,
+    attended_showtime_ids, datetime, db, jsonify, movie_for_tmdb, on_discord, poll_scores,
     present_user_ids, public_showtimes, request, require_role, share_prefs, split_present, timedelta,
     tmdb_matches, watch_shared)
 from routes.internal.common import _discord_member, request_group, request_scope, require_internal, resolve_discord_user
@@ -36,40 +38,52 @@ def internal_films_find():
     return jsonify([{**o, 'name': o['name'][:100]} for o in out[:25]])
 
 
+def _listed(group):
+    """The showtimes a bot request asks for (listings.matching's filters, as query args)."""
+    a = request.args
+    return listings.matching(group, start=a.get('start'), end=a.get('end'), search=(a.get('q') or '').strip(),
+                             movie_id=a.get('movie_id', type=int), theatre=(a.get('theatre') or '').strip(),
+                             tickets=a.get('tickets'), planned=a.get('planned') == '1')
+
+
 @app.route('/api/internal/showtimes')
 @require_internal
 def internal_showtimes():
-    group_id = request.args.get('group_id', type=int)
     group = request_scope()
-    q = _group_showtime_query(group)
-
-    start_str = request.args.get('start')
-    end_str = request.args.get('end')
-    search = (request.args.get('q') or '').strip()
-    if start_str:
-        q = q.filter(Showtime.start_time >= datetime.fromisoformat(start_str))
-    if end_str:
-        q = q.filter(Showtime.start_time <= datetime.fromisoformat(end_str))
-    if search:
-        q = q.filter(Movie.title.ilike(f'%{search}%'))
-    movie_id = request.args.get('movie_id', type=int)
-    if movie_id:
-        q = q.filter(Showtime.movie_id == movie_id)
-    tickets = request.args.get('tickets')                # the Calendar's ticket chips (discover.TICKETS)
-    if tickets == 'available':
-        q = q.filter(Showtime.is_sold_out.isnot(True))
-    elif tickets == 'soldout':
-        q = q.filter(Showtime.is_sold_out.is_(True))
-
+    group_id = request.args.get('group_id', type=int)
     limit = min(request.args.get('limit', 200, type=int), 500)
-    showtimes = q.order_by(Showtime.start_time).limit(limit).all()
-    return jsonify([for_discord(s.to_dict(group_id=group_id), group_id or request_group()) for s in showtimes])
+    showtimes = _listed(group).order_by(Showtime.start_time).limit(limit).all()
+    return jsonify([for_discord(s.to_dict(group_id=group_id), group_id) for s in showtimes])
+
+
+@app.route('/api/internal/showtimes/by-day')
+@require_internal
+def internal_showtimes_by_day():
+    """/showtimes: every day in the window, counted in full, with the rows worth showing."""
+    group = request_scope()
+    theatre = (request.args.get('theatre') or '').strip()
+    out = listings.by_day(_listed(group), group)
+    if theatre:
+        t = Theatre.query.filter_by(slug=theatre).first()
+        names = {t.name} if t else {n for n, in _listed(group).with_entities(Theatre.name).distinct()}
+        out['theatre'] = names.pop() if len(names) == 1 else theatre
+    return jsonify(out)
+
+
+@app.route('/api/internal/showtimes/titles')
+@require_internal
+def internal_showtime_titles():
+    """The films in a window, for the title pickers: all of them count, not only the first day's."""
+    return jsonify(listings.titles(_listed(request_scope())))
 
 
 def for_discord(d, group_id):
     """A showtime dict as that club's server may show it: attendees / maybes
     name only members in its server (attendees_more / maybes_more count the
-    rest), and reactions are counts only."""
+    rest), and reactions are counts only. No club (a server that isn't
+    connected, another city's listings): nobody's plans, not even a count."""
+    if not group_id:
+        return {**d, 'attendees': [], 'maybes': [], 'attendees_more': 0, 'maybes_more': 0, 'reactions': {}, 'message_count': 0}
     shown = present_user_ids(group_id)
     for key in ('attendees', 'maybes'):
         people = d.get(key) or []
@@ -422,7 +436,7 @@ def internal_link_verify():
     other = User.query.filter_by(discord_user_id=discord_user_id).first()
     if other and other.id != user.id:
         if other.email is None:
-            merge_users(user, other)
+            accounts.merge(user, other)
         else:
             other.discord_user_id = None
             db.session.flush()

@@ -14,7 +14,7 @@ PUBLIC = {
     ('POST', '/api/auth/guest'), ('POST', '/api/auth/logout'), ('GET', '/api/auth/me'),
     ('GET', '/api/auth/providers'), ('GET', '/api/auth/discord/start'), ('GET', '/api/auth/discord/callback'),
     ('POST', '/api/auth/login'), ('POST', '/api/auth/signup'), ('POST', '/api/auth/verify'),
-    ('POST', '/api/auth/accept-invite'),
+    ('POST', '/api/auth/accept-invite'), ('GET', '/api/auth/invite/<token>'),      # the emailed token is the key
     ('GET', '/api/discover'), ('GET', '/api/discover/browse'), ('GET', '/api/discover/calendar'),
     ('GET', '/api/discover/doubles'), ('GET', '/api/discover/spotlights'), ('GET', '/api/discover/surprise'),
     ('GET', '/api/films/<int:movie_id>'), ('GET', '/api/search/suggest'),

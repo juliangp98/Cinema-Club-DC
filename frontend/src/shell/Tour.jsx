@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { bringIntoView } from "../arrive";
 import { SITE_NAME } from "../site";
+import { lockScroll } from "../ui/scrollLock";
 
 // The welcome tour (R11): a few slides with the essentials, then a spotlight
 // on the real navigation — each step opens the page it points at (`page`),
@@ -218,9 +219,8 @@ export default function Tour({ inClub, onFinish: finished, onTaste }) {
       if (e.key === "Escape") { e.preventDefault(); onFinish(); }
     };
     window.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+    const unlock = lockScroll();
+    return () => { window.removeEventListener("keydown", onKey); unlock(); };
   }, [onFinish]);
 
   return createPortal(

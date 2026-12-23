@@ -13,7 +13,7 @@ import embeds
 import llm
 import quotes
 from .shared import (SITE_NAME, SITE_URL, api, api_failure, client, club, club_for_guild, discord_identity, dm_club,
-                     register, reply_failure, tell, use_club)
+                     manages_server, register, reply_failure, tell, use_club)
 from . import threads      # used at call time, so the order they load in doesn't matter
 
 
@@ -674,10 +674,9 @@ async def quote_edit(interaction: discord.Interaction, quote: str):
 async def quote_remove(interaction: discord.Interaction, quote: str):
     """Remove a quote you added (server admins: any quote)."""
     await interaction.response.defer(ephemeral=True)
-    perms = getattr(interaction.user, 'guild_permissions', None)
     try:
         result = await api.delete(f'/api/internal/quotes/{int(quote)}', {
-            **discord_identity(interaction), 'is_admin': bool(perms and perms.manage_guild)})
+            **discord_identity(interaction), 'is_admin': manages_server(interaction)})
     except ValueError:
         await interaction.followup.send('Pick a quote from the list.', ephemeral=True)
         return

@@ -18,6 +18,8 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
   const multiCity = !!shell?.multiCity;
   const [query, setQuery] = useState("");
   const [myGroups, setMyGroups] = useState([]);
+  const [invites, setInvites] = useState([]);         // clubs that invited you, waiting for a yes
+  const [error, setError] = useState("");
 
   // Public groups with pagination
   const [publicGroups, setPublicGroups] = useState([]);
@@ -41,6 +43,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
 
   useEffect(() => {
     fetchMyGroups();
+    fetchInvites();
     fetchPublicGroups(1, "");
     fetchTheatres();
   }, []);
@@ -57,6 +60,25 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
     try {
       setMyGroups(await getJson(`${apiBase}/api/groups`));
     } catch { /* ignore */ }
+  }
+
+  async function fetchInvites() {
+    try {
+      setInvites(await getJson(`${apiBase}/api/me/invites`, { cache: false }));
+    } catch { /* the rest of the page still works */ }
+  }
+
+  async function answerInvite(club, accept) {
+    setError("");
+    try {
+      await send(`${apiBase}/api/groups/${club.slug}/invite`, "POST", { accept });
+      if (accept) setGroupId(club.id);
+      fetchMyGroups();
+      fetchPublicGroups(page, query);
+    } catch (e) {
+      setError(e.data?.error || "Couldn't save that. Try again.");
+    }
+    fetchInvites();
   }
 
   async function fetchPublicGroups(pageNum = 1, searchQuery = "") {
@@ -131,6 +153,24 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
       <PageHeader title="Clubs" meta={[myGroups.length > 0 && { icon: "🍿", label: `You're in ${plural(myGroups.length, "club")}` }]} />
       <div className="ui-split" style={{ "--split-side": "340px" }}>
         <div className="clubs-main">
+          {error && <p className="share-error" role="alert">{error}</p>}
+          {invites.length > 0 && (
+            <section className="clubs-section">
+              <SectionTitle>Invitations</SectionTitle>
+              <div className="clubs-grid">
+                {invites.map(g => (
+                  <Panel key={g.id} as="article" tone="gold" className="club-find-card"
+                         title={<><ClubBadge group={g} size={36} /> {g.name}</>} hint={`${plural(g.member_count, "member")}${inCity(g)}`}
+                         actions={<>
+                           <button className="btn btn-sm btn-primary" onClick={() => answerInvite(g, true)}>Join</button>
+                           <button className="btn btn-sm btn-ghost" onClick={() => answerInvite(g, false)}>No thanks</button>
+                         </>}>
+                    <p className="club-find-desc">{g.description || "Its members will see your name, plans and comments in the club."}</p>
+                  </Panel>
+                ))}
+              </div>
+            </section>
+          )}
           {myGroups.length > 0 && (
             <section className="clubs-section">
               <SectionTitle>Your clubs</SectionTitle>
@@ -169,6 +209,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
                            title={<><ClubBadge group={g} size={36} /> {g.name}</>} hint={plural(g.member_count, "member")}
                            actions={g.membership_status === "active" ? <span className="ui-badge go">Member</span>
                              : g.membership_status === "pending" ? <span className="ui-badge gold">Asked to join</span>
+                             : g.membership_status === "invited" ? <span className="ui-badge gold">Invited you</span>
                              : <button className="btn btn-sm btn-primary" onClick={() => handleJoin(g.slug)}>Ask to join</button>}>
                       {g.description && <p className="club-find-desc">{g.description}</p>}
                     </Panel>

@@ -103,8 +103,8 @@ def internal_challenge_action():
             return jsonify({'error': err}), 400
         from app import DiscordPost
         posted = DiscordPost.query.filter_by(kind='challenge', ref_id=ch.id).first() is not None
-        challenges.announce(new, user, 'now' if posted else None)
-        return jsonify(challenges.as_dict(new, user.id)), 201
+        posted = challenges.announce(new, user, 'now' if posted else 'none')
+        return jsonify({**challenges.as_dict(new, user.id), 'posted': posted}), 201
     err = {'respond': lambda: challenges.respond(ch, user, bool(data.get('accept'))),
            'join': lambda: challenges.join(ch, user),
            'back': lambda: challenges.back(ch, user, _as_int(data.get('user_id')), data.get('amount')),

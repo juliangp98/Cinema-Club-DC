@@ -25,6 +25,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 import challenges
+import places
 
 ROASTS_A_DAY = 3
 STAKES = (0, 1, 2, 3, 5, 10, 15, 20, 25, 50)      # the stakes the site's sheet offers
@@ -261,9 +262,9 @@ def habits(user, group):
     shows = Showtime.query.filter(Showtime.id.in_(list(seen))).all() if seen else []
     out = {'went': len(shows)}
     if shows:
-        late = sum(1 for s in shows if s.start_time.hour >= 21)
+        late = sum(1 for s in shows if places.is_late(s.start_time, after=(21, 0)))
         out['late_pct'] = _pct(late, len(shows))
-        out['matinee_pct'] = _pct(sum(1 for s in shows if s.start_time.hour < 17), len(shows))
+        out['matinee_pct'] = _pct(sum(1 for s in shows if places.is_matinee(s.start_time)), len(shows))
         where = Counter(s.theatre.name for s in shows if s.theatre)
         if where:
             out['usual_theatre'], out['usual_count'] = where.most_common(1)[0]

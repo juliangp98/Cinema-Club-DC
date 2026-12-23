@@ -513,6 +513,7 @@ export default function Feed({ user, apiBase, groupId, filter = null, limit = nu
   async function loadMore() {
     if (loadingMore) return;
     const forGroup = groupId;
+    setError(false);
     setLoadingMore(true);
     try {
       const page = await fetchPage(nextOffset);
@@ -531,13 +532,16 @@ export default function Feed({ user, apiBase, groupId, filter = null, limit = nu
     }
   }
 
-  // Endless scrolling: the next page loads as the end comes into view.
+  // Endless scrolling: the next page loads as the end comes into view. Not after
+  // a failure: that waits for a tap, or it would ask again without end.
+  const more = useRef(loadMore);
+  more.current = loadMore;
   useEffect(() => {
-    if (!endless || nextOffset == null || !sentinel.current || typeof IntersectionObserver === "undefined") return undefined;
-    const io = new IntersectionObserver(entries => { if (entries[0].isIntersecting) loadMore(); }, { rootMargin: "400px" });
+    if (!endless || error || loadingMore || nextOffset == null || !sentinel.current || typeof IntersectionObserver === "undefined") return undefined;
+    const io = new IntersectionObserver(entries => { if (entries[0].isIntersecting) more.current(); }, { rootMargin: "400px" });
     io.observe(sentinel.current);
     return () => io.disconnect();
-  });
+  }, [endless, error, loadingMore, nextOffset]);
 
   function toggleDiscussion(key) {
     // Closing a discussion refreshes its preview (new comments, counts).
@@ -631,7 +635,7 @@ export default function Feed({ user, apiBase, groupId, filter = null, limit = nu
 
       <div className="feed-main">
         {loading && !cards.length && <div className="feed-empty">Loading…</div>}
-        {error && <div className="feed-empty">Couldn't load the feed. <button type="button" className="attendance-link" onClick={reload}>Try again</button></div>}
+        {error && <div className="feed-empty">Couldn't load the feed. <button type="button" className="attendance-link" onClick={cards.length && nextOffset != null ? loadMore : reload}>Try again</button></div>}
         {!loading && !error && !cards.length && (filter ? (
           <div className="feed-empty"><p>Nothing like that in the last {days} days.</p></div>
         ) : (

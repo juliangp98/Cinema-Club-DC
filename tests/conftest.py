@@ -26,6 +26,9 @@ os.environ.update({
 })
 
 import pytest  # noqa: E402
+import offline  # noqa: E402
+
+offline.install()
 
 
 def _reset_state(instance_dir):

@@ -216,13 +216,14 @@ def test_a_film_opened_from_tmdb_search_joins_too(lib, monkeypatch):
 
 
 def test_merging_a_discord_account_keeps_the_import(lib):
-    from app import app, db, User, LetterboxdWatch, merge_users
+    import accounts
+    from app import app, db, User, LetterboxdWatch
     upload(lib['Ana'], CSV)
     with app.app_context():
         keep = User(name='Ana again', email='ana2@lbw.test', is_active=True)
         db.session.add(keep)
         db.session.flush()
-        merge_users(keep, db.session.get(User, lib['Ana']))
+        accounts.merge(keep, db.session.get(User, lib['Ana']))
         db.session.commit()
         assert LetterboxdWatch.query.filter_by(user_id=keep.id).count() == 6 and keep.letterboxd_watch_on
 

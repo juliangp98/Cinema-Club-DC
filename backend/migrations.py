@@ -15,6 +15,10 @@ def migrate():
         "ALTER TABLE user ADD COLUMN bio TEXT DEFAULT ''",
         "ALTER TABLE user ADD COLUMN favorite_genres TEXT DEFAULT ''",
         "ALTER TABLE user ADD COLUMN taste_public BOOLEAN DEFAULT 0",
+        # Sign-in: what a browser's session must carry; invites are emailed links that expire
+        "ALTER TABLE user ADD COLUMN session_key VARCHAR(32)",
+        "ALTER TABLE login_token ADD COLUMN group_id INTEGER REFERENCES 'group'(id)",
+        "ALTER TABLE login_token ADD COLUMN created_by INTEGER REFERENCES user(id)",
         "ALTER TABLE 'group' ADD COLUMN trivia_post VARCHAR(8) DEFAULT 'never'",
         "ALTER TABLE 'group' ADD COLUMN bingo_card_post VARCHAR(8) DEFAULT 'never'",
         "ALTER TABLE 'group' ADD COLUMN bingo_wins_post VARCHAR(8) DEFAULT 'never'",
@@ -200,6 +204,15 @@ def migrate():
     # R14: "post the question of the day in Discord" (a yes/no) is now Always.
     db.session.execute(db.text("UPDATE 'group' SET trivia_post = 'always' WHERE trivia_discord = 1"))
     db.session.execute(db.text("UPDATE 'group' SET trivia_discord = 0 WHERE trivia_discord = 1"))
+    db.session.commit()
+    # Invites wait for the person's yes ('invited'; 'pending' is asking to join),
+    # and their links expire: the ones sent before that did neither, so they stop
+    # working (signing up with the same email finds the invite).
+    db.session.execute(db.text("UPDATE group_membership SET status = 'invited' WHERE status = 'pending' "
+                               "AND user_id IN (SELECT id FROM user WHERE is_active = 0)"))
+    db.session.execute(db.text("UPDATE user SET invite_token = NULL WHERE invite_token IS NOT NULL"))
+    # Accounts nobody has signed in to yet get their session key now: no cookie from before opens them.
+    db.session.execute(db.text("UPDATE user SET session_key = lower(hex(randomblob(16))) WHERE is_active = 0 AND session_key IS NULL"))
     db.session.commit()
     _migrate_user_email_nullable()
     _backfill_title_normalized()

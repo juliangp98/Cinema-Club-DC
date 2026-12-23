@@ -21,6 +21,10 @@ backend/instance/cinemaclub_dev.db
 # Build output (Docker builds the frontend from source)
 frontend/dist/
 
+# Nightly database copies (the folder itself is kept: Docker on Synology won't make it)
+backups/*
+!backups/.gitkeep
+
 # Automatic pre-migration database backups
 backend/instance/*.bak
 

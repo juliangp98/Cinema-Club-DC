@@ -60,15 +60,30 @@ intents.members = True
 _registry = {'items': [], 'loops': [], 'startup': []}
 
 
+def _in_its_club(item):
+    """A button or menu works for the club whose server it's pressed in. Only
+    slash commands go through the tree's check, so without this everything
+    behind a button would ask about the home club."""
+    made = item.from_custom_id.__func__
+
+    async def from_custom_id(cls, interaction, base, match):
+        use_club(club_of(interaction))
+        return await made(cls, interaction, base, match)
+    item.from_custom_id = classmethod(from_custom_id)
+    return item
+
+
 def register(items=(), loops=(), startup=()):
-    _registry['items'].extend(items)
+    _registry['items'].extend(_in_its_club(item) for item in items)
     _registry['loops'].extend(loops)
     _registry['startup'].extend(startup)
 
 
 class CinemaClubBot(discord.Client):
     def __init__(self):
-        super().__init__(intents=intents)
+        # Nobody is pinged unless a post says so itself (the digest's tags, for
+        # people who chose them): names and what members type can hold a mention.
+        super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.tree = app_commands.CommandTree(self)
 
     async def setup_hook(self):
@@ -210,7 +225,7 @@ _cities = {'multi': False, 'default': 'dc', 'zone': DEFAULT_ZONE, 'short': {}, '
 _UNSET = object()
 # The club the current interaction (or loop pass) is for: set by the tree's
 # check, by discord_identity, and by the loops for each server — so helpers
-# deep in a command (fetch_window, autocompletes…) ask about the right club.
+# deep in a command (fetch_range, autocompletes…) ask about the right club.
 _club = contextvars.ContextVar('club', default=_UNSET)
 _dm_last = {}                    # Discord user id → (club, when): the last club picked in DMs
 DM_PICK_KEEP = 30 * 60           # buttons in a DM follow the pick for this long
@@ -356,6 +371,12 @@ NOT_CONNECTED_MSG = ("This server isn't connected to a club yet. A server admin 
                      "/surprise and /theatre work meanwhile.)")
 
 
+def manages_server(interaction):
+    """Whether they can manage the Discord server they're in (its admins)."""
+    perms = getattr(interaction.user, 'guild_permissions', None)
+    return bool(getattr(interaction, 'guild_id', None) and perms and perms.manage_guild)
+
+
 def discord_identity(interaction):
     """Identity fields every personal internal call sends, with the club it's
     for. Discord members need no site account: used inside a connected club's
@@ -440,39 +461,25 @@ async def reply_failure(interaction, e, what, fallback=None, missing=None, ephem
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
-async def fetch_window(days, search=None):
-    now = club_now()
-    if api_quick.get():                  # an autocomplete: a start that holds for 15 minutes, so its answer can be cached
-        now = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)
-    return await api.get(
-        '/api/internal/showtimes',
-        group_id=club(),
-        start=now.isoformat(timespec='seconds'),
-        end=(now + timedelta(days=days)).isoformat(timespec='seconds'),
-        q=search,
-    )
-
-
-async def fetch_range(start_iso, end_iso, search=None, limit=300, tickets=None, city=None):
+async def fetch_range(start_iso, end_iso, search=None, limit=300, tickets=None, city=None, theatre=None, planned=False,
+                      movie_id=None):
+    """Showtimes in a window, soonest first. Every filter is the server's: a
+    busy week has more showings than `limit`, so filtering what came back
+    would drop most of them."""
     return await api.get(
         '/api/internal/showtimes',
         **where_args(city),
-        start=start_iso, end=end_iso, q=search, limit=limit, tickets=tickets,
+        start=start_iso, end=end_iso, q=search, limit=limit, tickets=tickets, theatre=theatre,
+        planned='1' if planned else None, movie_id=movie_id,
     )
 
 
-def theatre_match(showtimes, theatre):
-    """Client-side theatre filter shared by the picker commands. Returns
-    (filtered, label) where label is the friendly theatre name for titles."""
-    if not theatre:
-        return showtimes, None
-    t = theatre.lower()
-    filtered = [s for s in showtimes
-                if t in s['theatre']['slug'].lower()
-                or t in s['theatre']['name'].lower()
-                or t in (s['theatre'].get('short_name') or '').lower()]
-    label = filtered[0]['theatre']['name'] if filtered else theatre
-    return filtered, label
+async def fetch_titles(days, search=None):
+    """Films playing in the next `days`, for a title picker."""
+    now = club_now()
+    now = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)      # so the answer can be cached
+    return await api.get('/api/internal/showtimes/titles', group_id=club(), q=search,
+                         start=now.isoformat(timespec='seconds'), end=(now + timedelta(days=days)).isoformat(timespec='seconds'))
 
 
 # Theatre list changes rarely; cache it so autocomplete (which fires per
@@ -687,8 +694,7 @@ async def rsvp_showtime_autocomplete(interaction: discord.Interaction, current: 
         start_iso = now.isoformat(timespec='seconds')
         end_iso = (now + timedelta(days=default_days)).isoformat(timespec='seconds')
     try:
-        sts = await fetch_range(start_iso, end_iso, search=current or None)
+        sts = await fetch_range(start_iso, end_iso, search=current or None, theatre=theatre, limit=25)
     except Exception:
         return []
-    sts, _ = theatre_match(sts, theatre)
     return [app_commands.Choice(name=_fmt_choice(s), value=str(s['id'])) for s in sts[:25]]

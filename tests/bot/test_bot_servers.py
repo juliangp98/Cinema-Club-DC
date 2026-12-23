@@ -156,7 +156,7 @@ def test_dms_ask_which_club_when_there_are_several(two):
 def test_drops_post_only_where_that_theatre_is_on(two):
     from app import app, db, ScrapeEvent, Theatre
     import json
-    client().post('/api/internal/alerts', headers=H, json={'group_id': two.G2, 'theatre_slug': 'afi', 'action': 'enable'})
+    client().post('/api/internal/alerts', headers=H, json={'group_id': two.G2, 'theatre_slug': 'afi', 'action': 'enable', 'is_admin': True})
     with app.app_context():
         afi = Theatre.query.filter_by(slug='afi').first()
         db.session.add(ScrapeEvent(theatre_id=afi.id, event_type='new_drop', payload_json=json.dumps(

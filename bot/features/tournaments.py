@@ -10,7 +10,7 @@ from discord import app_commands
 
 import embeds
 from api import ApiError
-from .challenges import AMOUNTS, ChallengeButton, _error
+from .challenges import AMOUNTS, ChallengeButton, _error, sent_note
 from .shared import SITE_URL, api, api_failure, discord_identity, register, reply_failure, tell
 
 TOURNAMENT_FORMATS = [app_commands.Choice(name='Double elimination (3–16 players)', value='double'),
@@ -86,8 +86,8 @@ async def tournament_act(interaction, tid, action, note, **body):
 class TournamentButton(discord.ui.DynamicItem[discord.ui.Button],
                        template=r'tour:(?P<act>view|accept|decline|join|back|start|cancel):(?P<tid>[0-9]+)'):
     """Everything a tournament's buttons do, for whoever taps them."""
-    def __init__(self, act, tid, label='🏆 Open it', style=discord.ButtonStyle.secondary):
-        super().__init__(discord.ui.Button(label=label[:80], style=style, custom_id=f'tour:{act}:{tid}'))
+    def __init__(self, act, tid, label='🏆 Open it', style=discord.ButtonStyle.secondary, row=None):
+        super().__init__(discord.ui.Button(label=label[:80], style=style, custom_id=f'tour:{act}:{tid}', row=row))
         self.act, self.tid = act, int(tid)
 
     @classmethod
@@ -185,8 +185,8 @@ async def tournament_flow(interaction, fmt, kind, people, stake=None, seats=None
     except Exception as e:
         await reply_failure(interaction, e, '/play tournament start')
         return
-    note = '🏆 Tournament set up' + (' and posted in the channel' if t.get('posted') else '') + \
-        '. It starts once everyone has answered and the seats are taken, or when you tap 🏁 Start.'
+    note = sent_note('🏆 Tournament set up', t) + \
+        ' It starts once everyone has answered and the seats are taken, or when you tap 🏁 Start.'
     await interaction.followup.send(embed=embeds.tournament_embed(t, note), view=tournament_view(t), ephemeral=True)
 
 

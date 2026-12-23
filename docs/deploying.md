@@ -146,13 +146,20 @@ Database changes apply themselves on start.
 
 ## Backups
 
-The database is one SQLite file in the `db-data` volume. Before a migration that rebuilds a table, the
-backend saves a copy next to it (`*.bak`). To take your own:
+The database is one SQLite file in the `db-data` volume. The backend copies it to `backups/` in the
+project folder every night at 4 (the newest 14 are kept) and before the day's first start, so before an
+update's migrations (the newest 5). Each copy is checked before it gets its name. They hold members' emails:
+`backups/` stays out of git and the images, so add it to Hyper Backup to have a copy off the NAS.
+`sudo docker logs cinemaclub-backend | grep -i backup` says when the last ones were made, or why one failed.
 
 ```bash
-sudo docker exec cinemaclub-backend python -c "import sqlite3; s=sqlite3.connect('instance/cinemaclub.db'); s.execute(\"VACUUM INTO 'instance/backup.db'\")"
-sudo docker cp cinemaclub-backend:/app/instance/backup.db ./cinemaclub-backup.db
+sudo docker exec cinemaclub-backend python backup.py                    # one now
+sudo docker exec cinemaclub-backend python backup.py restore cinemaclub-2026-12-30-nightly.db.gz
+sudo docker-compose restart backend bot                                 # after a restore
 ```
+
+A restore copies the current database first (`before-restore`). Uploaded pictures are in the same volume
+and aren't in these copies.
 
 `sudo docker-compose down -v` deletes the volume — and the database with it.
 

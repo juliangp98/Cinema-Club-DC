@@ -7,7 +7,7 @@ import places
 from app import (ActivityEvent, BotSetting, DiscordPost, DiscordServer, DiscordServerMember, Group,
     Notification, RSVP, SavedSearch, ScrapeEvent, Showtime, ShowtimeThread, Theatre, User, Watchlist,
     _group_showtime_query, _notify_settings, _utcnow_naive, app, attended_showtime_ids, build_leaderboard, db,
-    jsonify, on_discord, post_dict, render_post, request, set_share_pref, timedelta)
+    jsonify, on_discord, post_dict, render_post, request, require_role, set_share_pref, timedelta)
 from routes.internal.common import _present_changed, require_internal, resolve_discord_user
 
 
@@ -294,10 +294,19 @@ def internal_alerts():
 @app.route('/api/internal/alerts', methods=['POST'])
 @require_internal
 def internal_alerts_update():
+    """/announcements enable or disable. Like the site's switch, an organizer's
+    choice; `is_admin`: the bot saw they manage the Discord server."""
     data = request.json or {}
     group = db.session.get(Group, data.get('group_id')) if data.get('group_id') else None
     if not group:
         return jsonify({'error': 'Group not found'}), 404
+    if data.get('is_admin') is not True:
+        user, err = resolve_discord_user(data)
+        if err:
+            return err
+        _, err = require_role(user, group.id, 'organizer')
+        if err:
+            return err
     slug = (data.get('theatre_slug') or '').strip()
     action = (data.get('action') or '').lower()
     theatre = Theatre.query.filter_by(slug=slug).first()

@@ -24,6 +24,8 @@ services:
       dockerfile: Dockerfile.backend
     container_name: cinemaclub-backend
     env_file: .env.production
+    environment:
+      - BACKUP_DIR=/app/backups
     # Names: straight to the router, then the caching resolver, skipping
     # Docker's own forwarder (it failed 1 lookup in 5 on the NAS). The backend
     # only looks up outside names, so it doesn't need Docker's. See
@@ -35,6 +37,7 @@ services:
       - dns
     volumes:
       - db-data:/app/instance
+      - ./backups:/app/backups                 # copies of the database, outside it (backend/backup.py)
       - ./dns/resolv.backend.conf:/etc/resolv.conf:ro
     restart: unless-stopped
 

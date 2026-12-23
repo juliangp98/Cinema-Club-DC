@@ -1,11 +1,10 @@
 """R5c club roles (admin / organizer / member / read-only), the same rules
 through the bot, and bringing personal plans into a club."""
-import time
 from datetime import datetime, timedelta
 
 import pytest
 
-from helpers import H, all_linked_present, setup_db
+from helpers import H, all_linked_present, client, setup_db
 
 POLL = {'title': 'P', 'announce': 'none', 'categories': [{'title': 'C', 'options': [{'text': 'x'}, {'text': 'y'}]}]}
 
@@ -51,12 +50,7 @@ def club():
 
 
 def as_(club, name):
-    from app import app
-    c = app.test_client()
-    with c.session_transaction() as s:
-        s['user_id'] = club[name]
-        s['seen'] = int(time.time())
-    return c
+    return client(club[name])
 
 
 def code(r):

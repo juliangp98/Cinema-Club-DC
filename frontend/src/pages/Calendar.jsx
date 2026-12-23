@@ -25,22 +25,9 @@ const hydrate = d => (d?.movies ? { ...d, showtimes: d.showtimes.map(s => ({ ...
 // on a day is one entry. View, date and filters live in the URL; the filters
 // are Browse's (same names, applied by the same server code), plus who's going.
 
-// Deep links from Discord: /calendar?showtime=<id> opens the screening,
-// ?theatre=<slug> pre-filters. Captured once at module load (StrictMode
-// would otherwise consume them on its first mount).
-const DEEP_LINK = (() => {
-  const params = new URLSearchParams(window.location.search);
-  const link = { showtime: params.get("showtime"), theatre: params.get("theatre") };
-  if (link.showtime || link.theatre) {
-    params.delete("showtime");
-    params.delete("theatre");
-    if (link.theatre) params.set("theatres", link.theatre);
-    const rest = params.toString();
-    window.history.replaceState({}, "", window.location.pathname + (rest ? `?${rest}` : ""));
-  }
-  return link;
-})();
-
+// Deep links (Discord, screening notes): /calendar?showtime=<id> opens the
+// screening, ?theatre=<slug> pre-filters. Read whenever the address has them,
+// then dropped from it.
 const VIEWS = [{ status: "agenda", label: "Agenda" }, { status: "week", label: "Week" }, { status: "month", label: "Month" }];
 const MULTI = new Set(["theatres", "regions", "genres", "format", "members"]);
 const FILTER_KEYS = ["theatres", "regions", "genres", "decade", "format", "time", "rarity", "club", "runtime", "mood", "shelf", "q",
@@ -244,7 +231,6 @@ export default function Calendar({ user, apiBase, groupId }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [expanded, setExpanded] = useState(new Set());   // Week days showing every film
   const [allPills, setAllPills] = useState(false);       // phones: every smart pill
-  const deepLink = useRef(DEEP_LINK);
 
   const { start, end } = viewRange(view, anchor, dayOnly ? 1 : span);
   const startKey = ymd(start), lastKey = ymd(addDays(end, -1));
@@ -330,12 +316,13 @@ export default function Calendar({ user, apiBase, groupId }) {
       .then(s => { if (s) setSelected([s]); })
       .catch(() => {});
   }, [apiBase, groupId]);
+  const linkShowtime = params.get("showtime"), linkTheatre = params.get("theatre");
   useEffect(() => {
-    const id = deepLink.current.showtime;
-    if (!id) return;
-    deepLink.current.showtime = null;
-    openShowtime(id);
-  }, [openShowtime]);
+    if (!linkShowtime && !linkTheatre) return;
+    if (linkShowtime) openShowtime(linkShowtime);
+    update({ showtime: null, theatre: null, ...(linkTheatre ? { theatres: linkTheatre } : {}) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkShowtime, linkTheatre]);
 
   const visible = useMemo(() => data.showtimes.filter(s => passes(s, members_)),
     // eslint-disable-next-line react-hooks/exhaustive-deps

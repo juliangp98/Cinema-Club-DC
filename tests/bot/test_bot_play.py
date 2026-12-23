@@ -72,3 +72,29 @@ def test_play_with_trivia_and_bingo_on(bot):
     assert asyncio.run(press('play:trivia'))['embed'].title == '🧠 Question of the day'
     assert asyncio.run(press('play:bingo'))['embed'].title.startswith('🎱 Repertory bingo')
     assert asyncio.run(press('play:kernels'))['embed'].title == '🍿 Your kernels: 0'
+
+
+def test_play_with_a_challenge_and_a_tournament_waiting(bot):
+    """Someone who's been challenged can still open /play today: their
+    challenges and tournaments are buttons on it."""
+    from app import app, db, Group, GroupMembership, User
+    import challenges
+    import tournaments
+    with app.app_context():
+        g = db.session.get(Group, 1)
+        g.challenges_enabled = True
+        g.quizzes_json = '{"who_said": true, "higher_lower": true}'
+        others = [User(name=n, email=f'{n}@play.test', is_active=True) for n in ('Bo', 'Cy')]
+        db.session.add_all(others)
+        db.session.flush()
+        db.session.add_all([GroupMembership(user_id=u.id, group_id=1, status='active') for u in others])
+        db.session.commit()
+        ana = User.query.filter_by(discord_user_id='9801').one()
+        bo, cy = others
+        ch, err = challenges.create(g, bo, {'kind': 'higher_lower', 'opponents': [ana.id], 'deadline': 'tonight'})
+        assert not err, err
+        t, err = tournaments.create(g, bo, {'format': 'league', 'kind': 'higher_lower', 'players': [ana.id, cy.id], 'deadline': 'tonight'})
+        assert not err, err
+        cid, tid = ch.id, t.id
+    buttons = {b.custom_id: b for b in items_of(play(bot)['view'])}
+    assert buttons[f'chal:view:{cid}'].row == 3 and buttons[f'tour:view:{tid}'].row == 3

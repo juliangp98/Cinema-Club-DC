@@ -95,6 +95,18 @@ def question_view(q):
     return view
 
 
+def sent_note(head, c):
+    """What the creator reads once people are invited: that it's in the channel,
+    or — nothing pings anyone — that it's up to them to say so."""
+    if c.get('posted'):
+        return f'{head} and posted in the channel.'
+    names = [p['user']['name'] for p in c['players'] if p['status'] == 'invited' and p.get('user')]
+    if not names:
+        return f'{head}.'
+    who = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    return f"{head}. It isn't posted in the channel, so tell {who} yourself: it's waiting in their `/play today`."
+
+
 async def _send(interaction, embed, view, edit=False):
     if edit:
         await interaction.edit_original_response(embed=embed, view=view)
@@ -122,7 +134,7 @@ async def act(interaction, cid, action, note, **body):
     except Exception as e:
         await reply_failure(interaction, e, 'challenge')
         return
-    await _send(interaction, embeds.challenge_embed(c, note), challenge_view(c))
+    await _send(interaction, embeds.challenge_embed(c, note(c) if callable(note) else note), challenge_view(c))
 
 
 async def play(interaction, cid, edit=False, answered=None):
@@ -160,8 +172,8 @@ async def _show_question(interaction, r, edit, answered=None):
 class ChallengeButton(discord.ui.DynamicItem[discord.ui.Button],
                       template=r'chal:(?P<act>view|accept|decline|join|play|back|rematch|double|end|cancel):(?P<cid>[0-9]+)'):
     """Everything a challenge's buttons do, for whoever taps them."""
-    def __init__(self, act, cid, label='⚔️ Open it', style=discord.ButtonStyle.secondary):
-        super().__init__(discord.ui.Button(label=label[:80], style=style, custom_id=f'chal:{act}:{cid}'))
+    def __init__(self, act, cid, label='⚔️ Open it', style=discord.ButtonStyle.secondary, row=None):
+        super().__init__(discord.ui.Button(label=label[:80], style=style, custom_id=f'chal:{act}:{cid}', row=row))
         self.act, self.cid = act, int(cid)
 
     @classmethod
@@ -184,7 +196,7 @@ class ChallengeButton(discord.ui.DynamicItem[discord.ui.Button],
         elif a == 'join':
             await act(interaction, cid, 'join', "🪑 You took a seat. Tap ▶ Play when you're ready.")
         elif a in ('rematch', 'double'):
-            await act(interaction, cid, 'rematch', '🔁 Rematch on. The others are invited.', double=a == 'double')
+            await act(interaction, cid, 'rematch', lambda c: sent_note('🔁 Rematch on', c), double=a == 'double')
         elif a == 'end':
             await act(interaction, cid, 'end', 'Ended. Here are the results.')
         else:
@@ -314,7 +326,7 @@ async def versus_flow(interaction, kind, opponents, stake=None, seats=None, ques
     except Exception as e:
         await reply_failure(interaction, e, '/play challenge start')
         return
-    note = '⚔️ Challenge sent' + (' and posted in the channel' if c.get('posted') else '') + ". Tap ▶ Play when you're ready."
+    note = f"{sent_note('⚔️ Challenge sent', c)} Tap ▶ Play when you're ready."
     await interaction.followup.send(embed=embeds.challenge_embed(c, note), view=challenge_view(c), ephemeral=True)
 
 
@@ -407,7 +419,7 @@ class ScoutButton(discord.ui.DynamicItem[discord.ui.Button],
             except Exception as e:
                 await reply_failure(interaction, e, 'challenge')
                 return
-            await interaction.followup.send(embed=embeds.challenge_embed(c, "⚔️ Challenge sent. Tap ▶ Play when you're ready."),
+            await interaction.followup.send(embed=embeds.challenge_embed(c, f"{sent_note('⚔️ Challenge sent', c)} Tap ▶ Play when you're ready."),
                                             view=challenge_view(c), ephemeral=True)
             return
         try:

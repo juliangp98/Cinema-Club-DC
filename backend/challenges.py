@@ -783,7 +783,7 @@ def kernels_for(user_ids, group_id=None, since=None):
         if group_id:
             q = q.filter(Challenge.group_id == group_id)
         if since:
-            q = q.filter(Challenge.decided_at >= since)
+            q = q.filter(Challenge.decided_at >= places.since_utc(since, group_id))
         for uid, n in q.group_by(model.user_id):
             out[uid] = out.get(uid, 0) + int(n or 0)
     return out
@@ -795,7 +795,7 @@ def _decided(group_id, user_ids=None, since=None):
     if user_ids is not None:
         q = q.join(ChallengePlayer).filter(ChallengePlayer.user_id.in_(list(user_ids))).distinct()
     if since:
-        q = q.filter(Challenge.decided_at >= since)
+        q = q.filter(Challenge.decided_at >= places.since_utc(since, group_id))
     return q.order_by(Challenge.decided_at.desc()).all()
 
 
@@ -1097,12 +1097,13 @@ def post_payload(ch):
 def announce(ch, user, choice=None):
     """Post a club-visible challenge in the club's Discord. The creator's
     choice on the spot ('now' / 'none') wins, whatever their "Challenges I
-    start or play" setting; without one, the setting decides (Always posts)."""
+    start or play" setting; without one it posts unless the setting is Never.
+    (Nothing pings an invitee, so unposted means nobody knows.)"""
     from app import DiscordPost, can_share, db, share_prefs
     if ch.visibility != 'club' or not can_share(user, ch.group_id):
         return False
     if choice not in ('now', 'none'):
-        choice = 'now' if share_prefs(user)['challenge'] == 'always' else 'none'
+        choice = 'none' if share_prefs(user)['challenge'] == 'never' else 'now'
     if choice == 'none':
         return False
     db.session.add(DiscordPost(group_id=ch.group_id, kind='challenge', user_id=user.id, ref_id=ch.id,

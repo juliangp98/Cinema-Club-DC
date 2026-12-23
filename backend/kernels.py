@@ -122,7 +122,7 @@ def from_members(user_ids, group_id=None, since=None):
     if group_id:
         q = q.filter(KernelGift.group_id == group_id)
     if since:
-        q = q.filter(KernelGift.created_at >= since)
+        q = q.filter(KernelGift.created_at >= places.since_utc(since, group_id))
     return {uid: int(n or 0) for uid, n in q.group_by(KernelGift.recipient_id)}
 
 

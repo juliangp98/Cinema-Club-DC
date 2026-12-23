@@ -47,7 +47,8 @@ export async function getJson(url, { timeout = 25000, retries = 1, signal, cache
     const timer = setTimeout(abort, timeout);
     try {
       const r = await fetch(url, { credentials: "include", signal: ctl.signal });
-      const data = await r.json().catch(() => null);
+      // An answer cut off part-way is a failure, never "no data" (which would be remembered).
+      const data = r.ok && r.status !== 204 ? await r.json() : await r.json().catch(() => null);
       if (r.ok) {
         if (cache) remember(url, data);
         return data;
@@ -90,7 +91,7 @@ export function useJson(url, { keep = false, refreshOn = null } = {}) {
     setError(null);
     setLoading(true);
     getJson(url, { signal: ctl.signal })
-      .then(d => { setData(d); setLoading(false); })
+      .then(d => { if (!ctl.signal.aborted) { setData(d); setLoading(false); } })
       .catch(e => { if (!ctl.signal.aborted) { setError(e); setLoading(false); } });
     return () => ctl.abort();
   }, [url, tick, keep]);

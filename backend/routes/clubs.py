@@ -5,24 +5,22 @@ and the models are imported from app."""
 from html import escape as esc
 
 import app as core
-from app import (AVATAR_COLORS, ClubDigest, FRONTEND_URL, Group, GroupMembership, Message, Poll, PollCategory,
+import invites
+from app import (ClubDigest, FRONTEND_URL, Group, GroupMembership, LoginToken, Message, Poll, PollCategory,
     PollOption, PollVote, ROLES, RSVP, Reaction, SITE_NAME, ShowtimeThread, Theatre, User, _active_membership,
     _as_int, _screening_item, _upload, app, current_user, datetime, db, email_button, email_page,
-    guest_blocked, jsonify, random, re, request, require_auth, require_role, role_at_least, rsvp_changed,
-    secrets, timezone, upcoming_rsvps)
+    guest_blocked, jsonify, re, request, require_auth, require_role, role_at_least, rsvp_changed,
+    timezone, upcoming_rsvps)
+from routes import auth
 
 
 def email_invite(to_email, group_name, invite_url):
-    core.send_email(to_email, f"You're invited to {group_name} on {SITE_NAME}", email_page(
-        f"""<p>You've been invited to join <strong>{esc(group_name)}</strong> on {esc(SITE_NAME)}!</p>
-        {email_button(invite_url, 'Accept Invite')}
-        <p style="color:#888;font-size:13px;">Or copy this link: {invite_url}</p>"""))
-
-
-def email_added_to_group(to_email, group_name):
-    core.send_email(to_email, f"You've been added to {group_name}", email_page(
-        f"""<p>You've been added to <strong>{esc(group_name)}</strong>. Open {esc(SITE_NAME)} to check out
-        upcoming showtimes!</p>{email_button(FRONTEND_URL, f'Open {esc(SITE_NAME)}')}"""))
+    """False if it couldn't be sent."""
+    return core.send_email(to_email, f"You're invited to {group_name} on {SITE_NAME}", email_page(
+        f"""<p>You've been invited to join <strong>{esc(group_name)}</strong> on {esc(SITE_NAME)}. You're only in
+        if you say yes.</p>
+        {email_button(invite_url, 'See the invite')}
+        <p style="color:#888;font-size:13px;">Or copy this link: {invite_url}<br>Don't know this club? Ignore this email.</p>"""))
 
 
 def email_join_request(admin_email, requester_name, group_name):
@@ -36,6 +34,7 @@ def email_approved(to_email, group_name):
     core.send_email(to_email, f"Welcome to {group_name}!", email_page(
         f"""<p>Your request to join <strong>{esc(group_name)}</strong> has been approved! 🎉</p>
         {email_button(FRONTEND_URL, f'Open {esc(SITE_NAME)}')}"""))
+
 
 def slugify(text):
     slug = re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')
@@ -62,62 +61,28 @@ def create_invite():
     membership = _active_membership(current_user(), group.id)
     if not membership or membership.role != 'admin':
         return jsonify({'error': 'Admin access required'}), 403
-    group_name = group.name
-    existing = User.query.filter_by(email=email).first()
+    if not auth.EMAIL_RE.match(email):
+        return jsonify({'error': 'Enter a valid email address'}), 400
+    done, err = invites.send(group, current_user(), email, auth._client_ip())
+    return (jsonify({'error': err[0]}), err[1]) if err else jsonify(done)
 
-    if existing and existing.is_active:
-        # User already has an account — just add them to the group directly
-        if group_id:
-            membership = GroupMembership.query.filter_by(user_id=existing.id, group_id=group_id).first()
-            if not membership:
-                membership = GroupMembership(user_id=existing.id, group_id=group_id, role='member', status='active')
-                db.session.add(membership)
-                db.session.commit()
-            elif membership.status != 'active':
-                membership.status = 'active'
-                db.session.commit()
-        email_added_to_group(email, group_name)
-        return jsonify({'status': 'added', 'email': email, 'message': f'{email} added to {group_name}'})
 
-    if existing and not existing.is_active:
-        # Inactive user (previous invite that was removed, etc.) — reactivate path
-        token = secrets.token_urlsafe(32)
-        existing.invite_token = token
-        if group_id:
-            membership = GroupMembership.query.filter_by(user_id=existing.id, group_id=group_id).first()
-            if not membership:
-                membership = GroupMembership(user_id=existing.id, group_id=group_id, role='member', status='pending')
-                db.session.add(membership)
-            elif membership.status != 'active':
-                membership.status = 'pending'
-        db.session.commit()
-        invite_url = f"{FRONTEND_URL}/invite/{token}"
-        email_invite(email, group_name, invite_url)
-        return jsonify({'status': 'reinvited', 'email': email, 'invite_url': invite_url,
-                        'message': f'Invite re-sent to {email}'})
+@app.route('/api/me/invites')
+@require_auth
+def my_invites():
+    """The clubs that invited you and are waiting for an answer (the Clubs page)."""
+    return jsonify(invites.waiting(current_user()))
 
-    # Brand new user — create inactive with invite token
-    token = secrets.token_urlsafe(32)
-    user = User(
-        email=email,
-        name=email.split('@')[0],
-        invite_token=token,
-        avatar_color=random.choice(AVATAR_COLORS),
-        is_active=False
-    )
-    db.session.add(user)
-    db.session.flush()
 
-    if group_id:
-        membership = GroupMembership(user_id=user.id, group_id=group_id, role='member', status='pending')
-        db.session.add(membership)
-
-    db.session.commit()
-
-    invite_url = f"{FRONTEND_URL}/invite/{token}"
-    email_invite(email, group_name, invite_url)
-    return jsonify({'status': 'invited', 'email': email, 'invite_url': invite_url,
-                    'message': f'Invite sent to {email}'})
+@app.route('/api/groups/<slug>/invite', methods=['POST'])
+@require_auth
+def answer_invite(slug):
+    """{accept: true | false}: join a club that invited you, or say no."""
+    group = Group.query.filter_by(slug=slug).first()
+    status = invites.answer(current_user(), group, (request.json or {}).get('accept') is True) if group else None
+    if not status:
+        return jsonify({'error': 'That invite is gone. Ask the club for a new one.'}), 404
+    return jsonify({'status': status, 'group_id': group.id})
 
 
 # ─── Routes: Groups ──────────────────────────────────────────────────────────
@@ -236,7 +201,7 @@ def get_group(slug):
 
     user = current_user()
     membership = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
-    # Pending requesters see the group, not its member list.
+    # Someone who asked to join (or is invited) sees the group, not its member list.
     d = group.to_dict(include_members=bool(membership and membership.status == 'active'),
                       with_email=role_at_least(membership, 'admin'))
     if membership:
@@ -473,6 +438,8 @@ def delete_group(slug):
     Reaction.query.filter_by(group_id=group.id).delete()
     RSVP.query.filter_by(group_id=group.id).delete()
     ClubDigest.query.filter_by(group_id=group.id).delete()
+    # Its invites stop working, but still count toward the day's limits.
+    LoginToken.query.filter_by(group_id=group.id).update({'group_id': None, 'used_at': datetime.utcnow()})
     GroupMembership.query.filter_by(group_id=group.id).delete()
     import media
     media.delete(app.instance_path, group.photo_url)
@@ -494,6 +461,8 @@ def join_group(slug):
         return jsonify({'error': 'Group not found'}), 404
 
     existing = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
+    if existing and existing.status == 'invited':            # the club asked first: that's both sides
+        return jsonify({'message': "You're in", 'status': invites.answer(user, group, True)}), 200
     if existing:
         return jsonify({'error': 'Already a member or request pending', 'status': existing.status}), 409
     if not group.is_public:                  # invite-only: an admin's invite is the way in
@@ -530,8 +499,8 @@ def group_members(slug):
     members = GroupMembership.query.filter_by(group_id=group.id).all()
     result = []
     for m in members:
-        # Only admins can see pending members
-        if m.status == 'pending' and membership.role != 'admin':
+        # Join requests: whoever answers them. Invites: the admins who send them.
+        if m.status != 'active' and not role_at_least(membership, 'organizer' if m.status == 'pending' else 'admin'):
             continue
         result.append(m.to_dict(with_email=membership.role == 'admin'))   # emails: admins only
 
@@ -603,7 +572,8 @@ def remove_member(slug, uid):
         ).first()
         if not admin_membership:
             return jsonify({'error': 'Admin access required'}), 403
-        target = GroupMembership.query.filter_by(user_id=uid, group_id=group.id).first()
+        target = GroupMembership.query.filter(GroupMembership.user_id == uid, GroupMembership.group_id == group.id,
+                                              GroupMembership.status != 'invited').first()      # withdraw_invite does those
 
     if not target:
         return jsonify({'error': 'Member not found'}), 404
@@ -613,6 +583,25 @@ def remove_member(slug, uid):
     db.session.delete(target)
     db.session.commit()
     return jsonify({'message': 'Member removed'})
+
+
+@app.route('/api/groups/<slug>/invites/<int:invite_id>', methods=['DELETE'])
+@require_auth
+def withdraw_invite(slug, invite_id):
+    """An admin takes back an invite nobody answered (the membership's own id:
+    whose account it is isn't theirs to know yet)."""
+    group = Group.query.filter_by(slug=slug).first()
+    if not group:
+        return jsonify({'error': 'Group not found'}), 404
+    _, err = require_role(current_user(), group.id, 'admin')
+    if err:
+        return err
+    m = GroupMembership.query.filter_by(id=invite_id, group_id=group.id, status='invited').first()
+    if not m:
+        return jsonify({'error': 'That invite was already answered.'}), 404
+    db.session.delete(m)
+    db.session.commit()
+    return jsonify({'ok': True})
 
 
 def _is_last_admin(m):

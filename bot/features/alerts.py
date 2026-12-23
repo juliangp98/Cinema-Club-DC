@@ -11,7 +11,7 @@ from discord.ext import tasks
 from api import ApiError
 import embeds
 from .shared import (DEFAULT_GROUP_ID, DIGEST_OFF_MSG, GONE_MSG, SITE_URL, api, channel_for, client, club, club_now, connected_clubs,
-                     discord_identity, dm_owner, register, reply_failure, tell, theatre_choices, use_club, zone_now)
+                     discord_identity, dm_owner, manages_server, register, reply_failure, tell, theatre_choices, use_club, zone_now)
 from . import challenges, games, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
 
@@ -475,11 +475,12 @@ async def announcements(interaction: discord.Interaction,
     await interaction.response.defer(ephemeral=True)
     try:
         result = await api.post('/api/internal/alerts', {
-            'group_id': club(), 'theatre_slug': theatre, 'action': act,
+            **discord_identity(interaction), 'theatre_slug': theatre, 'action': act, 'is_admin': manages_server(interaction),
         })
     except ApiError as e:
-        msg = "I don't know that theatre. Pick one from the list." if e.status == 404 \
-            else f"Couldn't update announcements ({e.status})."
+        msg = ("I don't know that theatre. Pick one from the list." if e.status == 404
+               else 'Only club organizers and server admins can change this.' if e.status == 403
+               else f"Couldn't update announcements ({e.status}).")
         await interaction.followup.send(msg, ephemeral=True)
         return
     except Exception as e:

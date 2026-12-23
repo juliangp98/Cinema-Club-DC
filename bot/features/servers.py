@@ -14,7 +14,7 @@ import api as api_module
 import embeds
 from api import ApiError
 from .shared import (DEFAULT_GROUP_ID, NOT_CONNECTED_MSG, UNREACHABLE_MSG, _dm_last, api, api_error_text, backend_ready, client,
-                     club_for_guild, club_of, connected_clubs, fetch_theatres, fetch_window, movies_channel, refresh_servers,
+                     club_for_guild, club_of, connected_clubs, fetch_theatres, fetch_titles, movies_channel, refresh_servers,
                      register, tell, use_club)
 
 # Work in a server that isn't connected yet (everything they show is public).
@@ -202,7 +202,7 @@ async def warm_loop():
     api_module.quick.set(True)
     for group_id, _ in connected_clubs():
         use_club(group_id)
-        for fetch in (fetch_theatres, lambda: fetch_window(30), fetch_find_options, fetch_decades):
+        for fetch in (fetch_theatres, lambda: fetch_titles(30), fetch_find_options, fetch_decades):
             try:
                 await fetch()
             except Exception as e:

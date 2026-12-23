@@ -135,22 +135,39 @@ def _trivia(group, now):
                                            'answered': len(answers), 'correct': sum(x.correct for x in answers.values())})
 
 
+LAST_CARD_DAYS = 7                      # check-ins for the end of a month are often made in the next
+
+
 def _bingo(group, now):
     import bingo
-    from app import on_discord, share_prefs
+    from app import BingoCard
     if not group.bingo_enabled:
         return
-    card = bingo.card_for(group)
+    card = bingo.card_for(group, bingo.month_of(now))
     start = bingo.month_bounds(card.month)[0]
-    label = start.strftime('%B %Y')
     if mode(group, 'bingo_card') != 'never':
         _post(group, 'bingo_card', card.month)
-    since = datetime.utcnow() - timedelta(days=40)
-    told = _told('bingo_card', since, {'month': card.month, 'group': group.slug})
+    told = _told('bingo_card', _bingo_since(), {'month': card.month, 'group': group.slug})
     names = [bingo.SQUARES[k][1] for k in json.loads(card.squares_json)]
     players = _players(group)
     _notify([u for u in players if u.id not in told], 'bingo_card',
-            {'month': card.month, 'group': group.slug, 'month_label': label, 'squares': names})
+            {'month': card.month, 'group': group.slug, 'month_label': start.strftime('%B %Y'), 'squares': names})
+    _bingo_wins(group, card, players)
+    if now.day <= LAST_CARD_DAYS:
+        last = BingoCard.query.filter_by(group_id=group.id, month=bingo.month_of(start - timedelta(days=1))).first()
+        if last:
+            _bingo_wins(group, last, players)
+
+
+def _bingo_since():
+    return datetime.utcnow() - timedelta(days=40)
+
+
+def _bingo_wins(group, card, players):
+    """Tell people about new lines and full cards on one card (and the club, if it posts them)."""
+    import bingo
+    from app import on_discord, share_prefs
+    label = bingo.month_bounds(card.month)[0].strftime('%B %Y')
     rules = {'line': bingo.LINE_KERNELS, 'full': bingo.FULL_KERNELS}
     for u in players:
         p = bingo.progress(card, u.id)
@@ -159,7 +176,7 @@ def _bingo(group, now):
             if not at or at < datetime.utcnow() - WIN_FRESH:
                 continue
             key = {'month': card.month, 'group': group.slug, 'which': which}
-            if u.id not in _told('bingo_win', since, key):
+            if u.id not in _told('bingo_win', _bingo_since(), key):
                 _notify([u], 'bingo_win', {**key, 'month_label': label, 'kernels': rules[which]})
             if mode(group, 'bingo_win') == 'always':
                 _post(group, 'bingo_win', f'{card.month}:{u.id}:{which}',
