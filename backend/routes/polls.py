@@ -7,13 +7,12 @@ from flask import send_file
 import places
 import poll_rules
 import poster_colors
-from app import (DiscordPost, Group, Poll, PollCategory, PollDraft, PollOption, PollVote, POLL_TYPES, REVEALS,
-    SCORING_MODES, _active_membership, _as_int, _draft_poll, _live_post, announce_new_poll, app, apply_votes,
-    LIVE_DISCORD, TooManyLocks, finalize_poll, queue_poll_call, runs_poll, set_poll_answer, set_poll_status,
-    build_poll, can_share, clear_poll_results, close_due_polls, close_poll, current_user, datetime, db,
-    edit_poll_categories, jsonify, notify_poll_results, parse_closes_at, poll_open, poll_posts_changed, poll_scores,
-    poll_suggestions, poll_your_score, post_dict, queue_poll_post, request, require_auth, require_group_member, require_role,
-    role_at_least, share_prefs, timezone)
+from app import (DiscordPost, Group, Poll, PollCategory, PollDraft, PollVote, POLL_TYPES, REVEALS, SCORING_MODES,
+                 _active_membership, _as_int, _draft_poll, _live_post, announce_new_poll, app, apply_votes,
+                 LIVE_DISCORD, TooManyLocks, finalize_poll, runs_poll, set_poll_answer, set_poll_status, build_poll,
+                 can_share, clear_poll_results, close_due_polls, current_user, db, edit_poll_categories, jsonify,
+                 parse_closes_at, poll_open, poll_posts_changed, poll_scores, poll_suggestions, poll_your_score,
+                 post_dict, request, require_auth, require_group_member, require_role, role_at_least)
 
 
 def _require_group_member(group_id):

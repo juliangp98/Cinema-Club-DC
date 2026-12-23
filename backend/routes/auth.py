@@ -2,6 +2,13 @@
 
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
+import hashlib
+import random
+import re
+from urllib.parse import urlencode
+
+from flask import redirect
+
 import accounts
 import app as core
 import cities
@@ -9,8 +16,8 @@ import invites
 import places
 from app import (AVATAR_COLORS, FRONTEND_URL, LoginToken, User,
     _update_profile_fields, _utcnow_naive, app, current_user,
-    datetime, db, follow_discord_avatar, guest_blocked, hashlib, jsonify, random, re, redirect,
-    request, require_auth, secrets, session, time, timedelta, timezone, urlencode)
+    datetime, db, follow_discord_avatar, guest_blocked, jsonify,
+    request, require_auth, secrets, session, time, timedelta, timezone)
 
 
 DISCORD_API = 'https://discord.com/api/v10'

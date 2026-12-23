@@ -1,10 +1,12 @@
 """What every part of the bot's API uses: the internal-token check and the
 account behind a Discord user (made on first use in a club's server).
 """
+import random
+
 import app as core
 import club_names
 from app import (AVATAR_COLORS, DiscordServerMember, Group, GroupMembership, HOME_GROUP_ID, INTERNAL_API_TOKEN,
-    IntegrityError, User, _as_int, db, follow_discord_avatar, jsonify, on_discord, random, request, require_role, secrets, wraps, REMOVED)
+    IntegrityError, User, _as_int, db, follow_discord_avatar, jsonify, on_discord, request, require_role, secrets, wraps, REMOVED)
 
 
 def resolve_discord_user(data):

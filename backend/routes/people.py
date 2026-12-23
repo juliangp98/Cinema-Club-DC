@@ -4,10 +4,12 @@ Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
 import re
 
+from flask import send_from_directory
+
 import member_edits
 from app import (GroupMembership, User, Watchlist, _profile_target, _screening_item, _upload, app,
     compare_members, current_user, db, guest_blocked, jsonify, next_showings, request, require_auth,
-    role_at_least, send_from_directory, too_many, upcoming_rsvps)
+    role_at_least, too_many, upcoming_rsvps)
 
 
 @app.route('/api/media/<name>')

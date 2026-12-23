@@ -1,5 +1,7 @@
 """Names people choose go into emails as text, never as HTML (R9d), and a
 subject is always one line."""
+import smtplib
+
 from helpers import client, setup_db
 
 
@@ -57,7 +59,7 @@ def test_an_email_carries_a_plain_text_copy(monkeypatch):
             sent.append(raw)
     monkeypatch.setattr(A, 'SMTP_EMAIL', 'club@t.dev')
     monkeypatch.setattr(A, 'SMTP_PASSWORD', 'secret')
-    monkeypatch.setattr(A.smtplib, 'SMTP_SSL', Server)
+    monkeypatch.setattr(smtplib, 'SMTP_SSL', Server)
     assert A.email_signin_link('x@t.dev', 'https://club.test/auth/verify?token=abc', 'login') is True
     msg = email.message_from_string(sent[0])
     assert msg['Date'] and msg['Message-ID'].endswith('@t.dev>')
@@ -80,7 +82,7 @@ def test_sign_in_says_so_when_the_email_cant_be_sent(monkeypatch):
 
     def refuse(*a, **k):
         raise OSError('535 Username and Password not accepted')
-    monkeypatch.setattr(A.smtplib, 'SMTP_SSL', refuse)
+    monkeypatch.setattr(smtplib, 'SMTP_SSL', refuse)
     monkeypatch.setattr(routes.auth, '_discord_oauth_enabled', lambda: True)
     r = A.app.test_client().post('/api/auth/login', json={'email': ' Early@T.dev '})
     assert r.status_code == 503
@@ -134,7 +136,7 @@ def test_a_failed_lookup_is_tried_again_but_a_refused_password_isnt(monkeypatch)
             pass
     monkeypatch.setattr(A, 'SMTP_EMAIL', 'club@t.dev')
     monkeypatch.setattr(A, 'SMTP_PASSWORD', 'secret')
-    monkeypatch.setattr(A.smtplib, 'SMTP_SSL', Server)
+    monkeypatch.setattr(smtplib, 'SMTP_SSL', Server)
     monkeypatch.setattr(A.time, 'sleep', waits.append)
     error, fail_first = socket.gaierror(-3, 'Temporary failure in name resolution'), 2
     assert A.send_email('x@t.dev', 'Hi', '<p>hi</p>') is True and len(tries) == 3 and waits == [1, 3]

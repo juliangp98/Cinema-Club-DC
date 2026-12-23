@@ -10,6 +10,7 @@ until that person says yes.
 An invited person's name and picture stay out of the club until they join.
 Emails are capped per admin and per address (LoginToken rows are the count).
 """
+import random
 import secrets
 from datetime import timedelta
 
@@ -29,7 +30,7 @@ def _limited(admin, email, ip, now):
 
 def send(group, admin, email, ip=None):
     """Invite `email`. ({'status', 'message'}, None) or (None, (error, http status))."""
-    from app import AVATAR_COLORS, FRONTEND_URL, GroupMembership, LoginToken, REMOVED, User, _utcnow_naive, db, random
+    from app import AVATAR_COLORS, FRONTEND_URL, GroupMembership, LoginToken, REMOVED, User, _utcnow_naive, db
     from routes import auth, clubs
     now = _utcnow_naive()
     user = User.query.filter_by(email=email).first()

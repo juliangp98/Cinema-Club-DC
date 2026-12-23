@@ -57,7 +57,7 @@ def _reset_state(instance_dir):
 # Module-level settings a test may swap (e.g. the Discord group, the bot's
 # channel lookup) are put back afterwards. The bot is loaded first, whole: a part
 # that loads during a test would keep what that test swapped in it.
-SNAPSHOT_MODULES = ('app', 'discover', 'ai', 'poll_ai', 'search_ai', 'media', 'embeds', 'llm', 'api', 'scrapers.base', 'scrapers.sync')
+SNAPSHOT_MODULES = ('app', 'emails', 'ai_shared', 'sharing', 'screenings', 'attendance', 'polls', 'discover', 'ai', 'poll_ai', 'search_ai', 'media', 'embeds', 'llm', 'api', 'scrapers.base', 'scrapers.sync')
 
 
 @pytest.fixture(autouse=True)

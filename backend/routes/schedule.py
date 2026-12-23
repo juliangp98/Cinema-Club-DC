@@ -2,16 +2,19 @@
 
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
+import re
+
+from flask import abort, make_response
+
 import cities
 import places
 import poster_colors
 import stubs
-from flask import abort
 from app import (FRONTEND_URL, Group, GroupMembership, Movie, RARE_MIN_SCORE, RSVP, SITE_NAME, Showtime,
     Theatre, User, Watchlist, _active_membership, _ai, _ai_searches, _as_int, _brief_user,
     _group_showtime_query, active_members, ai_blocked, app, attended_by, club_showings, current_user, datetime,
-    db, guest_blocked, interest_counts, jsonify, make_response, movie_for_tmdb, public_cached,
-    public_showtimes, rarity, re, request, require_auth, require_group_member, secrets, site_pitch, time,
+    db, guest_blocked, interest_counts, jsonify, movie_for_tmdb, public_cached,
+    public_showtimes, rarity, request, require_auth, require_group_member, secrets, site_pitch, time,
     timedelta, tmdb_matches, too_many)
 
 

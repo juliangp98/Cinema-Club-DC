@@ -69,7 +69,9 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 
 ```
 ├── backend/
-│   ├── app.py                 # Flask app: config, sessions, shared helpers; imports the routes
+│   ├── app.py                 # Flask app: config, sessions, roles, shared helpers; hands on what the areas below define
+│   ├── screenings.py, attendance.py, sharing.py, polls.py   # Showtimes as people see them; watch history; what goes to Discord; polls
+│   ├── emails.py, ai_shared.py, warming.py   # Sending email, this server's AI, keeping the public pages warm
 │   ├── models.py              # The database tables
 │   ├── migrations.py          # Bringing the database up to date on start (prepare_db)
 │   ├── config_check.py        # Names unset settings at start
@@ -84,6 +86,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 │   ├── discord_servers.py     # Each club's Discord server: setup codes, connecting, the home server
 │   ├── club_news.py           # What the bot posts there by itself: what's on tonight, milestones
 │   ├── trivia.py, bingo.py, quizzes.py, play.py, kernels.py, club_stats.py   # Games and standings
+│   ├── challenges.py, tournaments.py, stakes.py   # Playing each other, and what both share: stakes, seats, backing
 │   ├── poll_ai.py, awards.py, poll_rules.py, poll_pictures.py, poll_sheets.py   # Polls: drafts, awards ballots, scoring, posters and photos
 │   ├── game_pages.py   # Play's Trivia, Higher or lower and Bingo pages: your numbers, history, the club's board
 │   ├── letterboxd.py, taste.py, help_ai.py, ai.py, …

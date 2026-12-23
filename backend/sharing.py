@@ -1,0 +1,309 @@
+"""What goes to Discord. Nothing done on the site posts to #movies unless the member chooses to: per
+kind, "ask" (a prompt after acting), "always" or "never" (a Share button is
+still there). Each post is a DiscordPost the bot works through; it stays in
+step with the site (edited when an RSVP or poll changes, deleted when what it
+shows is gone) and never @-pings anyone. Only clubs with a Discord server
+(connected with /setup; the home club always) have any of this.
+
+And only members who've linked Discord AND are in that club's server
+(on_discord) ever appear there: their own shares, comments, names in lists,
+pings. Anyone else is at most a count ("+2 on the site"), whatever their
+settings say. Every question here is about one club: in server A doesn't
+mean seen in club B's."""
+from datetime import datetime, timedelta
+
+import app as core
+import club_names
+import places
+from app import (Challenge, db, DiscordPost, DiscordServer, DiscordServerMember, GroupMembership, Poll, RSVP,
+                 SharedRsvp, Showtime, ShowtimeThread, Tournament, User)
+
+SHARE_KINDS = ('rsvp', 'poll', 'comment', 'watchlist', 'games', 'challenge', 'milestones')
+SHARE_CHOICES = ('ask', 'always', 'never')
+# Kinds where Ask makes no sense (it happens on its own) — and what they start as.
+SHARE_ONLY = {'games': ('always', 'never'),        # R14: a game win posted in #movies naming you
+              'milestones': ('always', 'never')}   # your 25th film of the year, the most visits to a theatre (club_news.py)
+SHARE_DEFAULT = {'games': 'never', 'milestones': 'always'}
+RSVP_BATCH_WAIT = timedelta(seconds=60)    # quick RSVPs in a row become one post...
+RSVP_BATCH_MAX = timedelta(minutes=5)      # ...but none waits longer than this
+LIVE_POSTS = ('pending', 'posted')
+MAX_SCHEDULE = timedelta(days=60)
+
+
+def share_prefs(user):
+    import json
+    try:
+        raw = json.loads(user.share_prefs or '{}')
+    except ValueError:
+        raw = {}
+    return {k: raw[k] if raw.get(k) in SHARE_ONLY.get(k, SHARE_CHOICES) else SHARE_DEFAULT.get(k, 'ask')
+            for k in SHARE_KINDS}
+
+
+def set_share_pref(user, kind, value):
+    import json
+    if kind in SHARE_KINDS and value in SHARE_ONLY.get(kind, SHARE_CHOICES):
+        prefs = share_prefs(user)
+        prefs[kind] = value
+        user.share_prefs = json.dumps(prefs)
+
+
+def _request_cache(name):
+    from flask import g, has_request_context
+    if not has_request_context():
+        return {}
+    if getattr(g, name, None) is None:
+        setattr(g, name, {})
+    return getattr(g, name)
+
+
+def discord_server(group_id):
+    """The Discord server connected to this club, or None (once per request)."""
+    cache = _request_cache('discord_servers')
+    if group_id not in cache:
+        cache[group_id] = DiscordServer.query.filter_by(group_id=group_id).first() if group_id else None
+    return cache[group_id]
+
+
+def discord_group(group_id):
+    """Does this club have a Discord server? (The home club always has.)"""
+    return bool(group_id) and (group_id == core.HOME_GROUP_ID or discord_server(group_id) is not None)
+
+
+def _present(group_id):
+    """(discord ids in this club's server, site user ids among them), once per
+    request. The home server's members from before it reported its id have
+    no guild (None) and count for the home club."""
+    cache = _request_cache('discord_present')
+    if group_id in cache:
+        return cache[group_id]
+    server = discord_server(group_id)
+    conds = [DiscordServerMember.guild_id == server.guild_id] if server else []
+    if group_id == core.HOME_GROUP_ID:
+        conds.append(DiscordServerMember.guild_id.is_(None))
+    ids = {r[0] for r in db.session.query(DiscordServerMember.discord_user_id).filter(db.or_(*conds))} if conds else set()
+    users = {r[0] for r in db.session.query(User.id).filter(User.discord_user_id.in_(ids))} if ids else set()
+    cache[group_id] = (ids, users)
+    return ids, users
+
+
+def on_discord(user, group_id):
+    """Linked to Discord and in this club's server: the only people its
+    Discord sees."""
+    return bool(user and user.discord_user_id and discord_group(group_id)
+                and user.discord_user_id in _present(group_id)[0])
+
+
+def present_user_ids(group_id):
+    return _present(group_id)[1]
+
+
+def discord_clubs(user):
+    """The clubs whose Discord server this member is in (active members only)."""
+    if not user or not user.discord_user_id:
+        return []
+    ids = [m.group_id for m in GroupMembership.query.filter_by(user_id=user.id, status='active')]
+    return [g for g in ids if on_discord(user, g)]
+
+
+def can_share(user, group_id):
+    """May this member's own actions go to that club's server at all?"""
+    return discord_group(group_id) and on_discord(user, group_id)
+
+
+def split_present(users, group_id):
+    """(people this club's Discord may see, how many others) — for name lists."""
+    shown = [u for u in users if u and u.id in present_user_ids(group_id)]
+    return shown, len(users) - len(shown)
+
+
+def watch_shared(w, group_id=None):
+    """May the digest name or ping this watchlist entry's owner — in this
+    club's server (or, with no club, any of theirs)? Only if they're there,
+    and their "watchlist" choice (or their answer for this film) says so."""
+    there = on_discord(w.user, group_id) if group_id else bool(discord_clubs(w.user))
+    if not there:
+        return False
+    pref = share_prefs(w.user)['watchlist']
+    if pref == 'never':
+        return False
+    return w.share_discord if w.share_discord is not None else pref == 'always'
+
+
+def post_dict(p):
+    return {'id': p.id, 'kind': p.kind, 'status': p.status, 'post_at': p.post_at.isoformat(),
+            'posted_at': p.posted_at.isoformat() if p.posted_at else None, 'jump_url': p.jump_url,
+            'note': p.note, 'by': {'id': p.user.id, 'name': p.user.name}}
+
+
+def queue_rsvp_share(user, showtime_id, group_id, now=None):
+    """Share an RSVP. Several in quick succession go out as one post."""
+    now = now or places.server_now()                 # the post queue's clock
+    item = (SharedRsvp.query.join(DiscordPost)
+            .filter(SharedRsvp.user_id == user.id, SharedRsvp.showtime_id == showtime_id,
+                    DiscordPost.group_id == group_id, DiscordPost.status.in_(LIVE_POSTS)).first())
+    if item:
+        return item.post
+    post = (DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.kind == 'rsvp',
+                                     DiscordPost.user_id == user.id, DiscordPost.status == 'pending',
+                                     DiscordPost.created_at >= now - RSVP_BATCH_MAX)
+            .order_by(DiscordPost.id.desc()).first())
+    if post:
+        post.post_at = min(now + RSVP_BATCH_WAIT, post.created_at + RSVP_BATCH_MAX)
+    else:
+        post = DiscordPost(group_id=group_id, kind='rsvp', user_id=user.id, post_at=now + RSVP_BATCH_WAIT,
+                           created_at=now)
+        db.session.add(post)
+    post.rsvps.append(SharedRsvp(user_id=user.id, showtime_id=showtime_id))
+    db.session.commit()
+    return post
+
+
+def unshare_rsvp(user_id, showtime_id, group_id):
+    """Take one screening out of someone's RSVP posts: dropped before it goes
+    out, or edited out of the Discord post (deleted if it was the last)."""
+    items = (SharedRsvp.query.join(DiscordPost)
+             .filter(SharedRsvp.user_id == user_id, SharedRsvp.showtime_id == showtime_id,
+                     DiscordPost.group_id == group_id, DiscordPost.status.in_(LIVE_POSTS)).all())
+    for it in items:
+        post = it.post
+        post.rsvps.remove(it)
+        if post.status == 'pending':
+            if not post.rsvps:
+                post.status = 'cancelled'
+        else:
+            post.dirty = True
+    return bool(items)
+
+
+def take_plans_along(user_id, group_id):
+    """Someone's no longer in a club: their upcoming plans there become their
+    own, off the club's lists and posts. Caller commits."""
+    for r in places.upcoming(RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id)
+                             .filter(RSVP.user_id == user_id, RSVP.group_id == group_id)).all():
+        rsvp_changed(user_id, r.showtime_id, group_id, None)
+        ShowtimeThread.query.filter_by(showtime_id=r.showtime_id, group_id=group_id).update({'card_dirty': True})
+        if RSVP.query.filter_by(user_id=user_id, showtime_id=r.showtime_id, group_id=None).first():
+            db.session.delete(r)
+        else:
+            r.group_id = None
+
+
+def rsvp_changed(user_id, showtime_id, group_id, status):
+    """Keep posts in step with an RSVP change (from the site or Discord)."""
+    if status not in ('going', 'maybe'):
+        unshare_rsvp(user_id, showtime_id, group_id)
+    else:
+        for it in (SharedRsvp.query.join(DiscordPost)
+                   .filter(SharedRsvp.user_id == user_id, SharedRsvp.showtime_id == showtime_id,
+                           DiscordPost.group_id == group_id, DiscordPost.status == 'posted')):
+            it.post.dirty = True
+    DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.kind == 'invite',
+                             DiscordPost.ref_id == showtime_id, DiscordPost.status == 'posted') \
+        .update({'dirty': True}, synchronize_session=False)
+
+
+def _brief_screening(s):
+    return {'showtime_id': s.id, 'title': s.movie.title, 'start_time': s.start_time.isoformat(),
+            'starts_at': places.starts_at(s),
+            'theatre': s.theatre.short_name or s.theatre.name, 'format_label': s.format_label}
+
+
+def render_post(p, now=None):
+    """What a post shows right now, or None when there's nothing left to show
+    (the bot then deletes it, or never posts it). `now`: tests fix the clock;
+    otherwise each screening is "started" by its own city's."""
+    with club_names.in_club(p.group_id):                  # one request renders posts for every club
+        return _render_post(p, now)
+
+
+def _render_post(p, now=None):
+    from polls import poll_call_payload, poll_payload
+    from screenings import screening_card
+    if p.status == 'removing':
+        return None
+    if p.kind == 'rsvp':
+        items = []
+        for it in p.rsvps:
+            r = RSVP.query.filter_by(user_id=it.user_id, showtime_id=it.showtime_id, group_id=p.group_id).first()
+            s = db.session.get(Showtime, it.showtime_id)
+            if r and s and r.status in ('going', 'maybe') and not s.is_cancelled:
+                items.append({**_brief_screening(s), 'status': r.status})
+        items.sort(key=lambda x: x['start_time'])
+        return {'user': p.user.name, 'items': items} if items and on_discord(p.user, p.group_id) else None
+    if p.kind in ('invite', 'thread'):
+        s = db.session.get(Showtime, p.ref_id or 0)
+        if not s or s.is_cancelled:
+            return None
+        if p.kind == 'thread':
+            return {'showtime_id': s.id}
+        card = screening_card(s, p.group_id)
+        for who in ('going', 'maybe'):
+            card[who] = [{'name': x['name']} for x in card[who]]      # names only: no pings
+        return {'by': p.user.name if on_discord(p.user, p.group_id) else None, 'note': p.note, 'card': card,
+                'started': s.start_time <= (now or places.now_at(s.theatre))}
+    if p.kind == 'challenge':
+        import challenges
+        ch = db.session.get(Challenge, p.ref_id or 0)
+        return challenges.post_payload(ch) if ch and ch.status != 'cancelled' else None
+    if p.kind == 'tournament':
+        import tournaments
+        t = db.session.get(Tournament, p.ref_id or 0)
+        return tournaments.post_payload(t) if t and t.status != 'cancelled' else None
+    poll = db.session.get(Poll, p.ref_id or 0)
+    if not poll:
+        return None
+    if p.kind == 'poll_call':
+        return poll_call_payload(poll, p)
+    if p.kind == 'poll':
+        return poll_payload(poll)
+    if p.kind == 'poll_results':
+        return poll_payload(poll, results=True) if poll.status == 'scored' else None
+    return None
+
+
+def _parse_post_at(value, now, city=None):
+    """'Now' (None) or a date-time from the site's picker, on the post queue's
+    clock (`now`, the server's): a time without a zone is the club's city's."""
+    if not value:
+        return now
+    try:
+        at = datetime.fromisoformat(str(value).replace('Z', ''))
+    except ValueError:
+        return None
+    if at.tzinfo:
+        at = at.astimezone().replace(tzinfo=None)
+    else:
+        at = places.to_server(at, city)
+    if at < now - timedelta(minutes=5) or at > now + MAX_SCHEDULE:
+        return None
+    return max(at, now)
+
+
+def _live_post(kind, ref_id, group_id):
+    return (DiscordPost.query.filter(DiscordPost.kind == kind, DiscordPost.ref_id == ref_id,
+                                     DiscordPost.group_id == group_id, DiscordPost.status.in_(LIVE_POSTS))
+            .order_by(DiscordPost.id.desc()).first())
+
+
+def discord_states(user, showtime_ids, group_id):
+    """{showtime_id: discord block} for the viewer: their shared RSVP post, any
+    "who's in?" invite, and whether a thread is being started. Nothing for
+    members who aren't in the club's Discord server: they can't share there."""
+    if not can_share(user, group_id) or not showtime_ids:
+        return {}
+    mine = {it.showtime_id: it.post for it in SharedRsvp.query.join(DiscordPost).filter(
+        SharedRsvp.user_id == user.id, SharedRsvp.showtime_id.in_(showtime_ids),
+        DiscordPost.group_id == group_id, DiscordPost.status.in_(LIVE_POSTS))}
+    invites, threads = {}, set()
+    for p in DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.kind.in_(('invite', 'thread')),
+                                      DiscordPost.ref_id.in_(showtime_ids), DiscordPost.status.in_(LIVE_POSTS)) \
+            .order_by(DiscordPost.id):
+        if p.kind == 'invite':
+            invites[p.ref_id] = p
+        elif p.status == 'pending':
+            threads.add(p.ref_id)
+    return {sid: {'my_share': post_dict(mine[sid]) if sid in mine else None,
+                  'invite': post_dict(invites[sid]) if sid in invites else None,
+                  'thread_pending': sid in threads}
+            for sid in showtime_ids}

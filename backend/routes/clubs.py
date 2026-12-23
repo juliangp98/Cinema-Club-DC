@@ -2,6 +2,7 @@
 
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
+import re
 import secrets
 from html import escape as esc
 
@@ -10,7 +11,7 @@ import invites
 import member_edits
 from app import (BotSetting, FRONTEND_URL, Group, GroupMembership, REMOVED, RSVP, SITE_NAME,
     ShowtimeThread, Theatre, User, _active_membership, _as_int, _screening_item, _upload, app, current_user, datetime,
-    db, email_button, email_page, guest_blocked, jsonify, re, request, require_auth, require_role, role_at_least,
+    db, email_button, email_page, guest_blocked, jsonify, request, require_auth, require_role, role_at_least,
     rsvp_changed, take_plans_along, timezone, upcoming_rsvps)
 from routes import auth
 
