@@ -6,7 +6,7 @@ import { DiscoverTabs } from "../components/SectionTabs";
 import FilterSheet, { listOf } from "../ui/FilterSheet";
 import ActiveFilters, { activeFilters } from "../ui/ActiveFilters";
 import Select from "../ui/Select";
-import { FilterIcon } from "../ui/icons";
+import Icon from "../ui/Icon";
 import SearchBox from "../ui/SearchBox";
 import Avatar from "../ui/Avatar";
 import { Segmented, soldOutLabel } from "../ui/TicketRow";
@@ -383,7 +383,7 @@ export default function Calendar({ user, apiBase, groupId }) {
         <Select label="View" className="cal-view" size="sm" options={VIEWS.map(v => ({ value: v.status, label: v.label }))} value={view} onChange={setView} />
         <button type="button" className="btn btn-sm cal-filters-btn" id="calendar-filters" onClick={() => setFiltersOpen(true)}
                 aria-label={nFilters ? `Filters, ${nFilters} on` : "Filters"}>
-          <FilterIcon /><span>Filters</span>{nFilters > 0 && <b>{nFilters}</b>}
+          <Icon name="filter" /><span>Filters</span>{nFilters > 0 && <b>{nFilters}</b>}
         </button>
       </div>
 

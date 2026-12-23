@@ -7,12 +7,11 @@
 // Run it after changing the shape or a color, and commit what it writes (the
 // build doesn't run it). Renaming the files matters when the picture changes:
 // browsers and Cloudflare keep a file for 30 days under the same name.
-import { execFileSync } from "child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { SITE_NAME } from "../src/site.js";
+import { png, sized } from "./draw.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), PUBLIC = join(HERE, "../public");
 const TILE = "#43101d", GOLD = "#dcb15c", CREAM = "#f5ecd7";
@@ -48,15 +47,6 @@ function mark(ink, plain = false) {
 const svg = (inner, box = "0 0 512 512") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">${inner}</svg>`;
 const tile = (radius, plain) => svg(`<rect width="512" height="512" rx="${radius}" fill="${TILE}"/>${mark(GOLD, plain)}`);
 
-function png(page, width, height = width) {
-  const dir = mkdtempSync(join(tmpdir(), "icons-")), html = join(dir, "page.html"), out = join(dir, "out.png");
-  writeFileSync(html, `<!doctype html><meta charset="utf-8"><style>body{margin:0}svg{display:block}</style>${page}`);
-  execFileSync(process.env.CHROME, ["--headless", "--disable-gpu", "--hide-scrollbars", "--default-background-color=00000000",
-    "--force-device-scale-factor=1", `--window-size=${width},${height}`, "--virtual-time-budget=8000",
-    `--user-data-dir=${join(dir, "profile")}`, `--screenshot=${out}`, `file://${html}`], { stdio: "ignore" });
-  return readFileSync(out);
-}
-const sized = (drawing, size) => drawing.replace("<svg ", `<svg width="${size}" height="${size}" `);
 const save = (name, data) => { writeFileSync(join(PUBLIC, name), data); console.log(name, data.length); };
 
 // An .ico is a list of PNGs: old browsers and link tools ask for /favicon.ico by name.

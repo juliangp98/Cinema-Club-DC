@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import Icon from "../ui/Icon";
 
 // "Add to Home Screen" (R7a). After a visit on a second day, a small card
 // offers to install the site as an app: one tap where the browser supports it
@@ -66,20 +67,12 @@ export default function InstallPrompt() {
         <strong>Add Cinema Club to your home screen</strong>
         {deferred
           ? <span>It opens like an app, full screen, one tap away.</span>
-          : <span>Tap <span className="install-share" aria-label="the Share button">Share <ShareGlyph /></span>, then <b>Add to Home Screen</b>.</span>}
+          : <span>Tap <span className="install-share" aria-label="the Share button">Share <Icon name="share" size={14} /></span>, then <b>Add to Home Screen</b>.</span>}
       </div>
       <div className="install-actions">
         {deferred && <button type="button" className="btn btn-sm btn-primary" onClick={install}>Install</button>}
         <button type="button" className="btn btn-sm btn-ghost" onClick={snooze}>{deferred ? "Not now" : "Got it"}</button>
       </div>
     </aside>
-  );
-}
-
-function ShareGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
-    </svg>
   );
 }

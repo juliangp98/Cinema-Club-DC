@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import Avatar from "../ui/Avatar";
 import Panel from "../ui/Panel";
-import { EditIcon, LogoutIcon, CompassIcon, HelpIcon, TheatreIcon } from "../ui/icons";
+import Icon from "../ui/Icon";
 import { ClubBadge } from "../ui/Avatar";
 import ProfileLists from "../components/ProfileLists";
 import Stubs from "../components/Stubs";
@@ -53,8 +53,8 @@ export default function MePage({ user, apiBase, groupId }) {
           <div className="me-sub">{accountLabel(user)}</div>
         </div>
         <div className="me-card-actions">
-          <button className="btn" onClick={() => setTab("settings")}><EditIcon /> Settings</button>
-          <button className="btn btn-ghost" onClick={logout}><LogoutIcon /> Sign out</button>
+          <button className="btn" onClick={() => setTab("settings")}><Icon name="edit" /> Settings</button>
+          <button className="btn btn-ghost" onClick={logout}><Icon name="logout" /> Sign out</button>
         </div>
       </section>
 
@@ -84,17 +84,17 @@ export default function MePage({ user, apiBase, groupId }) {
           <span>{group?.name || "Club page"}<small>What's next, the month so far, members and the feed</small></span>
         </button>
         <button className="me-link" onClick={() => navigate("/theatres")}>
-          <TheatreIcon /><span>Theatres<small>The map: who goes where, what plays, what's on tonight</small></span>
+          <Icon name="theatre" /><span>Theatres<small>The map: who goes where, what plays, what's on tonight</small></span>
         </button>
         <button className="me-link" onClick={() => navigate("/groups")}>
-          <CompassIcon /><span>Other clubs<small>Join or start another club</small></span>
+          <Icon name="compass" /><span>Other clubs<small>Join or start another club</small></span>
         </button>
       </div>
       </>)}
       {!user.is_guest && !groupId && (
         <div className="me-links">
           <button className="me-link" onClick={() => navigate("/groups")}>
-            <CompassIcon /><span>Find a club<small>See who's going, plan screenings, vote in polls</small></span>
+            <Icon name="compass" /><span>Find a club<small>See who's going, plan screenings, vote in polls</small></span>
           </button>
         </div>
       )}
@@ -102,11 +102,11 @@ export default function MePage({ user, apiBase, groupId }) {
       <div className="me-links tight">
         {!user.is_guest && (
           <button className="me-link" onClick={() => startTour?.()}>
-            <CompassIcon /><span>Take the tour<small>A quick look around the site</small></span>
+            <Icon name="compass" /><span>Take the tour<small>A quick look around the site</small></span>
           </button>
         )}
         <button className="me-link" onClick={() => navigate("/help")}>
-          <HelpIcon /><span>Help<small>How everything works, and answers to common questions</small></span>
+          <Icon name="help" /><span>Help<small>How everything works, and answers to common questions</small></span>
         </button>
       </div>
       </aside>

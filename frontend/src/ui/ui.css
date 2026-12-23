@@ -171,6 +171,15 @@ a.ui-panel:hover { border-color: var(--amber-dim); }
 .ui-panel-callout .ui-panel-body { flex: 1 1 22rem; min-width: 0; }
 .ui-panel-callout .ui-panel-body > p { color: var(--muted); font-size: var(--fs-sm); margin-top: 0.2rem; max-width: 60ch; }
 
+/* ── Icons (ui/Icon.jsx): beside a word, level with its small letters ──── */
+.ui-icon { flex-shrink: 0; vertical-align: -0.2em; }
+.styleguide-icons { list-style: none; margin: 0.6rem 0 1rem; padding: 0; display: grid; gap: 0.6rem 1rem;
+                    grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+.styleguide-icons li { display: flex; align-items: center; gap: 0.7rem; color: var(--amber); }
+.styleguide-icons span { display: flex; flex-direction: column; min-width: 0; }
+.styleguide-icons b { color: var(--cream); font-weight: 500; }
+.styleguide-icons small { color: var(--muted); font-size: var(--fs-xs); }
+
 /* ── Avatar ────────────────────────────────────────────────────────────── */
 .ui-avatar {
   border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;

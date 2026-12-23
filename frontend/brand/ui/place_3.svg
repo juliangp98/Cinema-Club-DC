@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <title>Third</title>
+  <mask id="cut"><rect width="24" height="24" fill="#fff" stroke="none"/><path d="M9.4 7h5.2l-3 3.9a3.05 3.05 0 1 1-2.6 4.9" stroke="#000" stroke-width="2.6"/></mask>
+  <circle cx="12" cy="12" r="10" fill="currentColor" stroke="none" mask="url(#cut)"/>
+</svg>

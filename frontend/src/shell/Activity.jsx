@@ -6,7 +6,7 @@ import Tabs from "../ui/Tabs";
 import Poster from "../ui/Poster";
 import lazyPage from "../lazyPage";
 import Loading, { CardState } from "../ui/Loading";
-import { BellIcon } from "../ui/icons";
+import Icon from "../ui/Icon";
 import { ago } from "../dates";
 import ActionError, { useAction } from "../ui/ActionError";
 import LetterboxdOwner, { answerOwner } from "../components/LetterboxdOwner";
@@ -69,7 +69,7 @@ export function ActivityBell({ unread, onOpen }) {
   const label = unread ? `Notifications, ${unread} new` : "Notifications";
   return (
     <button type="button" className="topbar-icon topbar-bell" onClick={() => onOpen()} aria-label={label} title="Notifications">
-      <BellIcon />
+      <Icon name="bell" />
       {unread > 0 && <span className="topbar-bell-count" aria-hidden="true">{unread > 9 ? "9+" : unread}</span>}
     </button>
   );

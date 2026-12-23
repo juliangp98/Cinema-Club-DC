@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import Menu, { MenuItem } from "./Menu";
-import { CalendarIcon } from "./icons";
+import Icon from "./Icon";
 import { TicketDiscord } from "./DiscordShare";
 import TheatreLink from "./TheatreLink";
 import { AttendanceAsk } from "./AlertPrompts";
@@ -107,7 +107,7 @@ export default function TicketRow({ showtime: s, apiBase, groupId, onRsvp, onAtt
                   Tickets ↗
                 </a>
               )}
-              <Menu label="Add to calendar" triggerClassName="btn btn-sm" trigger={<><CalendarIcon /> Add</>}>
+              <Menu label="Add to calendar" triggerClassName="btn btn-sm" trigger={<><Icon name="calendar" /> Add</>}>
                 <MenuItem onSelect={googleCalendar}>Google Calendar</MenuItem>
                 <MenuItem onSelect={() => { window.location.href = `${apiBase}/api/showtimes/${s.id}/ical`; }}>
                   Apple / Outlook (.ics)

@@ -34,6 +34,10 @@ database (`DATABASE_URL=sqlite:////path/to/copy.db`), never the one you work in.
   RouteTabs…) and the tokens in `index.css` — no
   new colors, no inline static styles, and no page widths: every page is `.page`, one width
   (`--page-max`). Admins see every piece live at `/styleguide`; a new kit piece goes there too.
+- **Icons, not emoji.** `<Icon name="stub" />` on the site; the drawings are in `frontend/brand/ui`, and
+  `frontend/brand/ui-icons.mjs` turns them into the site's icons and Discord's pictures. Most places need
+  neither: the words already say it. 🍿 stays next to a number of kernels. A test counts the emoji left in
+  each file, and the count only goes down (`tests/backend/test_emoji.py`).
 - **Tests** — pytest for the backend and bot, Vitest for components.
 - **The page tour** — `frontend/src/shell/pageTours.js` gets a step for anything new on a page.
 - **Help** — `frontend/src/help.json` gets the answer (links are `[words](place-id)` or

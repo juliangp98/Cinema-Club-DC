@@ -6,7 +6,7 @@ import ErrorBoundary from "../ui/ErrorBoundary";
 import Loading from "../ui/Loading";
 import Menu, { MenuItem, MenuDivider, MenuLabel } from "../ui/Menu";
 import Avatar from "../ui/Avatar";
-import { CalendarIcon, CompassIcon, HelpIcon, PlayIcon, UserIcon, UsersIcon, EditIcon, LogoutIcon, TheatreIcon } from "../ui/icons";
+import Icon from "../ui/Icon";
 import { useActivity, ActivityBell, ActivityPanel } from "./Activity";
 import { accountLabel } from "../accountLabel";
 import InstallPrompt from "./InstallPrompt";
@@ -37,18 +37,18 @@ export const useShell = () => useContext(ShellContext);
 // top (components/SectionTabs, Play's own): Discover holds the Calendar and
 // Browse; Club the Feed, the Theatres map, members and the leaderboard; Play
 // (R10) the games, polls and kernels. `also`: the addresses that belong to one.
-const DISCOVER = { to: "/", label: "Discover", icon: CompassIcon, end: true };
+const DISCOVER = { to: "/", label: "Discover", icon: "compass", end: true };
 const PUBLIC_NAV = [
   { ...DISCOVER, also: ["/browse", "/films", "/discover"] },
-  { to: "/calendar", label: "Calendar", icon: CalendarIcon },
-  { to: "/theatres", label: "Theatres", icon: TheatreIcon },
+  { to: "/calendar", label: "Calendar", icon: "calendar" },
+  { to: "/theatres", label: "Theatres", icon: "theatre" },
 ];
 const CLUB_NAV = [
   { ...DISCOVER, also: ["/browse", "/films", "/discover", "/calendar"] },
-  { to: "/club", label: "Club", icon: UsersIcon, also: ["/feed", "/theatres", "/people"] },
-  { to: "/play", label: "Play", icon: PlayIcon, also: ["/polls", "/challenges", "/tournaments"] },
+  { to: "/club", label: "Club", icon: "users", also: ["/feed", "/theatres", "/people"] },
+  { to: "/play", label: "Play", icon: "games", also: ["/polls", "/challenges", "/tournaments"] },
 ];
-const NO_CLUB_NAV = [...PUBLIC_NAV, { to: "/groups", label: "Clubs", icon: UsersIcon }];
+const NO_CLUB_NAV = [...PUBLIC_NAV, { to: "/groups", label: "Clubs", icon: "users" }];
 
 const linkClass = (base, also, pathname) => ({ isActive }) =>
   `${base}${isActive || also?.some(a => pathname === a || pathname.startsWith(`${a}/`)) ? " active" : ""}`;
@@ -186,13 +186,13 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
             trigger={<Avatar user={user} size={32} />}
           >
             <MenuLabel>{user.name} · {accountLabel(user)}</MenuLabel>
-            <MenuItem onSelect={() => navigate("/me")}><UserIcon /> {user.is_guest ? "Your plans & watchlist" : <>Your profile &amp; lists</>}</MenuItem>
-            {user.is_guest && <MenuItem onSelect={() => navigate("/signin?next=%2Fme")}><EditIcon /> Keep your profile</MenuItem>}
-            <MenuItem onSelect={() => navigate("/me?tab=settings")}><EditIcon /> Settings</MenuItem>
-            {!user.is_guest && <MenuItem onSelect={() => setTouring(true)}><CompassIcon /> Take the tour</MenuItem>}
-            <MenuItem onSelect={() => navigate("/help")}><HelpIcon /> Help</MenuItem>
+            <MenuItem onSelect={() => navigate("/me")}><Icon name="user" /> {user.is_guest ? "Your plans & watchlist" : <>Your profile &amp; lists</>}</MenuItem>
+            {user.is_guest && <MenuItem onSelect={() => navigate("/signin?next=%2Fme")}><Icon name="edit" /> Keep your profile</MenuItem>}
+            <MenuItem onSelect={() => navigate("/me?tab=settings")}><Icon name="edit" /> Settings</MenuItem>
+            {!user.is_guest && <MenuItem onSelect={() => setTouring(true)}><Icon name="compass" /> Take the tour</MenuItem>}
+            <MenuItem onSelect={() => navigate("/help")}><Icon name="help" /> Help</MenuItem>
             <MenuDivider />
-            <MenuItem danger onSelect={logout}><LogoutIcon /> Sign out</MenuItem>
+            <MenuItem danger onSelect={logout}><Icon name="logout" /> Sign out</MenuItem>
           </Menu>}
         </header>
 
@@ -203,9 +203,9 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
         </main>
 
         <nav className="tabbar" aria-label="Main">
-          {[...NAV, user ? { to: "/me", label: "Me", icon: UserIcon } : { to: signInLink, label: "Sign in", icon: UserIcon }].map(({ to, label, icon: Icon, end, also }) => (
+          {[...NAV, user ? { to: "/me", label: "Me", icon: "user" } : { to: signInLink, label: "Sign in", icon: "user" }].map(({ to, label, icon, end, also }) => (
             <NavLink key={to} to={to} end={end} className={linkClass("tabbar-link", also, pathname)}>
-              <Icon />{label}
+              <Icon name={icon} />{label}
             </NavLink>
           ))}
         </nav>

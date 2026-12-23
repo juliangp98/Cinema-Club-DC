@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <title>Play, and any game</title>
+  <path d="M8 7h8a5.5 5.5 0 0 1 0 11H8A5.5 5.5 0 0 1 8 7Z"/>
+  <path d="M7.7 10.4v4.2M5.6 12.5h4.2"/>
+  <circle cx="15" cy="14" r="1.15" fill="currentColor" stroke="none"/>
+  <circle cx="18" cy="11" r="1.15" fill="currentColor" stroke="none"/>
+</svg>

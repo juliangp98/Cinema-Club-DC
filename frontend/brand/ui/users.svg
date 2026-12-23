@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <title>A club, and its members</title>
+  <circle cx="9" cy="8" r="3.5"/>
+  <path d="M2.5 20c.9-3.4 3.4-5.2 6.5-5.2s5.6 1.8 6.5 5.2"/>
+  <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.9c2 .6 3.1 2.2 3.5 5.1"/>
+</svg>

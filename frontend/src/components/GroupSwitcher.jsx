@@ -1,7 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import Menu, { MenuItem, MenuLabel, MenuDivider } from "../ui/Menu";
 import { ClubBadge, shortNameOf } from "../ui/Avatar";
-import { UsersIcon, CompassIcon } from "../ui/icons";
+import Icon from "../ui/Icon";
 
 // The club pill in the top bar: the club's picture and name — the full name
 // on wide screens, its short name (or initials) when space is tight, only its
@@ -28,7 +28,7 @@ export default function GroupSwitcher({ groups, activeGroupId, setGroupId, cityN
       </>}
     >
       {active && <MenuLabel>{active.name}{cityName && ` · ${cityName}`}</MenuLabel>}
-      {active && <MenuItem onSelect={() => navigate("/club")}><UsersIcon /> Club page</MenuItem>}
+      {active && <MenuItem onSelect={() => navigate("/club")}><Icon name="users" /> Club page</MenuItem>}
       {groups.length > 1 && (
         <>
           <MenuDivider />
@@ -43,7 +43,7 @@ export default function GroupSwitcher({ groups, activeGroupId, setGroupId, cityN
         </>
       )}
       <MenuDivider />
-      <MenuItem onSelect={() => navigate("/groups")}><CompassIcon /> Find or start a club</MenuItem>
+      <MenuItem onSelect={() => navigate("/groups")}><Icon name="compass" /> Find or start a club</MenuItem>
     </Menu>
   );
 }

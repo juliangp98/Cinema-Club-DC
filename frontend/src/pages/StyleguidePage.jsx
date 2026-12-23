@@ -27,6 +27,8 @@ import BingoGrid from "../ui/BingoGrid";
 import DiaryNote from "../ui/DiaryNote";
 import PaperTicket, { PaperStrip, filmTicket } from "../ui/PaperTicket";
 import Poster from "../ui/Poster";
+import Icon from "../ui/Icon";
+import ICON_NAMES from "../../brand/ui/names.json";
 import TicketChips from "../ui/TicketChips";
 import TicketRow from "../ui/TicketRow";
 import ActiveFilters, { activeFilters } from "../ui/ActiveFilters";
@@ -140,6 +142,21 @@ export default function StyleguidePage() {
         <button type="button" className="btn btn-sm">Small</button>
         <button type="button" className="btn btn-lg">Large</button>
         <button type="button" className="linkish">A link-style button</button>
+      </div>
+
+      <SectionTitle>Icons</SectionTitle>
+      <p className="ui-hint">Our own, in place of emoji: &lt;Icon name="stub" /&gt;, drawn in frontend/brand/ui as if cut from the ticket in the
+        site's mark. An icon earns its place by standing in for words (a count, a tick, a lock), by marking which game something is where
+        several are mixed, or as navigation. Never beside a word that already says it, and one to a card, at the top. 🍿 stays, next to a
+        number of kernels and nowhere else. Alone, an icon needs a label.</p>
+      <ul className="styleguide-icons" aria-label="Every icon">
+        {Object.entries(ICON_NAMES).filter(([, n]) => n.site).map(([name, { means }]) => (
+          <li key={name}><Icon name={name} /><span><b>{name}</b><small>{means}</small></span></li>
+        ))}
+      </ul>
+      <div className="styleguide-row" aria-label="Icon sizes">
+        {[14, 16, 20, 24, 32].map(size => <Icon key={size} name="stub" size={size} label={`${size} pixels`} />)}
+        <span className="ui-hint">14 is for check, cross, lock, clock and stub only. 16 beside words, 20 in rows, 24 on tiles.</span>
       </div>
 
       <SectionTitle>Chips and badges</SectionTitle>

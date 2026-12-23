@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <title>An answer is in, or picks are locked</title>
+  <path d="M6 10.5h12a1.5 1.5 0 0 1 1.5 1.5v7.5A1.5 1.5 0 0 1 18 21H6a1.5 1.5 0 0 1-1.5-1.5V12A1.5 1.5 0 0 1 6 10.5Z"/>
+  <path d="M7.8 10.5V7.2a4.2 4.2 0 0 1 8.4 0v3.3"/>
+  <circle cx="12" cy="15.8" r="1.5" fill="currentColor" stroke="none"/>
+</svg>
