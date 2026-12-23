@@ -178,3 +178,22 @@ def test_a_double_tap_answers_once_and_says_nothing(bot):
     assert [k for k, *_ in press_(miss).sent] == ['defer']
     old = press_(re.sub(':t[0-9]+', '', miss))            # a button from before turns: say why
     assert old.last[0] == 'followup' and 'over' in old.last[1]
+
+
+def test_a_finished_round_marks_your_pick_and_the_answer(bot):
+    import embeds
+    r = {'kind': 'who_said', 'emoji': '🗣️', 'label': 'Who said it', 'each': 1, 'left_today': 4, 'done': False, 'last': None,
+         'quote': 'Here’s looking at you, kid.', 'film': {'title': 'Casablanca', 'year': 1942}, 'options': ['Ilsa', 'Rick', 'Sam', 'Ugarte']}
+    asked = embeds.quiz_round_embed({**r, 'picked': None}).description
+    assert '✅' not in asked and '❌' not in asked                                     # nothing's given away before
+    body = embeds.quiz_round_embed({**r, 'done': True, 'answer': 1, 'picked': 3, 'last': {'right': False}}).description
+    assert '**B.** Rick ✅' in body and '**D.** Ugarte ❌' in body and body.count('❌') == 2       # (one is "Not quite")
+    right = embeds.quiz_round_embed({**r, 'done': True, 'answer': 1, 'picked': 1, 'last': {'right': True, 'paid': 1}}).description
+    assert '**B.** Rick ✅' in right and '❌' not in right
+
+
+def test_a_bingo_post_says_what_it_paid(bot):
+    import embeds
+    win = {'name': 'Ana', 'which': 'line', 'month_label': 'June'}
+    assert embeds.bingo_win_embed({**win, 'kernels': 3}).description.startswith("+3 🍿 · June's repertory bingo")
+    assert embeds.bingo_win_embed(win).description.startswith("June's repertory bingo")          # one saved before it was kept

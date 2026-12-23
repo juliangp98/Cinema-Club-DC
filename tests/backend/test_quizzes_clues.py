@@ -69,18 +69,18 @@ def test_clues_never_name_the_film_or_its_people(club):
     from app import app, Movie
     with app.app_context():
         f = film_pool.from_movie(Movie.query.filter_by(tmdb_id=426).first())
-        banned = quizzes._banned_words(f)
-        assert {'vertigo', 'stewart', 'scottie', 'madeleine', 'hitchcock', '1958'} <= banned
-        assert quizzes.clue(REVIEWS[0], banned) == 'The score alone will follow you home.'   # not the "Stewart" one
-        assert quizzes.clue(REVIEWS[3], banned) is None                                   # all plot and names: skipped
-        assert quizzes.clue('Nobody does haunted obsession better than Novak.', banned) is None   # a name before a full stop
+        tells = quizzes._telling(f)
+        assert all(tells(f'I came for {w}, mostly') for w in ('Vertigo', 'Stewart', 'Scottie', 'Madeleine', 'Hitchcock', '1958'))
+        assert quizzes.clue(REVIEWS[0], tells) == 'The score alone will follow you home.'   # not the "Stewart" one
+        assert quizzes.clue(REVIEWS[3], tells) is None                                   # all plot and names: skipped
+        assert quizzes.clue('Nobody does haunted obsession better than Novak.', tells) is None   # a name before a full stop
     # "The Dude", "Mrs. Bates": a name's filler words aren't giveaways — or no sentence with "the" could be a clue.
     import types
-    dude = types.SimpleNamespace(title='The Big Lebowski', director='Joel Coen', cast=['Jeff Bridges'], year=1998,
+    dude = types.SimpleNamespace(title='The Big Lebowski', directors=['Joel Coen'], cast=['Jeff Bridges'], year=1998,
                                  characters=['The Dude', 'Mrs. Bates'])
-    banned = quizzes._banned_words(dude)
-    assert {'lebowski', 'dude', 'bates', 'bridges', '1998'} <= banned and not {'the', 'mrs'} & banned
-    assert quizzes.clue('The ending lands like a punch to the chest.', banned) == 'The ending lands like a punch to the chest.'
+    tells = quizzes._telling(dude)
+    assert all(tells(f'all about {w} here') for w in ('Lebowski', 'the dude', 'Bates', 'Bridges', '1998')) and not tells('the end, Mrs')
+    assert quizzes.clue('The ending lands like a punch to the chest.', tells) == 'The ending lands like a punch to the chest.'
 
 
 def test_reviews_pay_by_how_many_it_took(club, monkeypatch):
@@ -231,3 +231,72 @@ def test_play_again_brings_a_different_film(club, monkeypatch):
     films = [type('F', (), {'key': k})() for k in 'ab']
     assert [f.key for f in quizzes._fresh(films, {'a'})] == ['b']
     assert [f.key for f in quizzes._fresh(films, {'a', 'b'})] == ['a', 'b']          # had them all: a repeat beats nothing
+
+
+def stills(monkeypatch, loads, paths=('/a.jpg', '/b.jpg', '/c.jpg')):
+    """Each film's stills at TMDB, of which only the ones `loads` says yes to come back. Returns the ones asked for."""
+    import enrich
+    import quizzes
+    asked = []
+
+    class R:
+        content = make_jpeg()
+
+        def raise_for_status(self):
+            pass
+
+    def get(url, **_):
+        asked.append(url.rsplit('w1280', 1)[1])
+        if not loads(asked[-1]):
+            raise OSError('timed out')
+        return R()
+    monkeypatch.setattr(quizzes, '_image_cache', {})
+    monkeypatch.setattr(quizzes, '_backdrops', lambda tid: [f'/{tid}{p}' for p in paths])
+    monkeypatch.setattr(enrich._http, 'get', get)
+    return asked
+
+
+def test_a_still_that_wont_load_makes_way_for_another(club, monkeypatch):
+    """E18: another still of the film, then another film; and none of it is ever a server error."""
+    import quizzes
+    asked = stills(monkeypatch, lambda path: path.endswith('/b.jpg'), paths=('/a.jpg', '/b.jpg'))
+    r = play(club, 'still').json
+    assert client().get(r['image']).status_code == 200                          # whichever came first, /b.jpg is up
+    quizzes._image_cache.clear()                                                # a restart, and that one's gone too by now
+    monkeypatch.setattr(quizzes, '_picture', lambda path: None)
+    assert client().get(r['image']).status_code == 404
+    monkeypatch.undo()
+
+    from app import app, db, QuizRound
+    asked = stills(monkeypatch, lambda path: int(path.split('/')[1]) % 2 == 0)       # one film in two has none that load
+    made = []
+    for _ in range(12):
+        with app.app_context():
+            QuizRound.query.delete()
+            db.session.commit()
+        r = play(club, 'still')
+        assert r.status_code in (200, 400)                                      # (four films tried, all of them without: rare)
+        made += [client().get(r.json['image']).status_code] if r.status_code == 200 else []
+    assert set(made) == {200} and len(made) > 5
+    assert any(int(path.split('/')[1]) % 2 for path in asked)                   # some were tried, and passed over
+
+
+def test_a_still_that_stops_loading_partway_is_another_of_the_same_film(club, monkeypatch):
+    import quizzes
+    from app import app, QuizRound
+    stills(monkeypatch, lambda path: True)
+    r = play(club, 'still').json
+    with app.app_context():
+        first = json.loads(QuizRound.query.one().state_json)['path']
+    stills(monkeypatch, lambda path: path != first)
+    assert client().get(r['image']).status_code == 200
+
+
+def test_a_clue_has_no_markdown_left(club):
+    import quizzes
+    plain = quizzes._plain
+    assert plain('# Verdict\n**A _quiet_ marvel**, [as they say](https://x.test/a)') == 'Verdict\nA quiet marvel, as they say'
+    assert plain('> It is ***so*** good &amp; <em>long</em>') == 'It is so good & long'
+    assert plain('5 * 3 stars, snake_case_word and a lone * star') == '5 * 3 stars, snake_case_word and a lone * star'
+    text = '**Nothing prepares you** for how *gentle* the last half hour is.'
+    assert quizzes.clue(text, lambda s: False) == 'Nothing prepares you for how gentle the last half hour is.'

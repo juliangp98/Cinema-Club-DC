@@ -19,6 +19,8 @@ the club's trivia source (film_pool: ours, TMDB's best known, or both).
 """
 import json
 import random
+import re
+import time
 from datetime import datetime
 
 import film_pool
@@ -138,8 +140,12 @@ DECADE_FILMS = 12                   # a decade is a mode once the pool has this 
 
 
 def _hl_films(group, decade=None):
-    """The films a run draws from: any with a year, or (Phase 3) one decade's."""
-    return [f for f in _films(group)[0] if f.year and (not decade or f.year // 10 * 10 == decade)]
+    """The films a run draws from: any with a year, or (Phase 3) one decade's. None whose title another
+    film shares: the next one is shown without its year, so nobody could tell which it is."""
+    subjects, everyone = _films(group)
+    twice = film_pool.shared_titles(everyone)
+    return [f for f in subjects if f.year and (not decade or f.year // 10 * 10 == decade)
+            and film_pool.same_title(f.title) not in twice]
 
 
 def decades(group):
@@ -190,18 +196,46 @@ def _hl_view(state, done):
 
 # ─── Who said it ──────────────────────────────────────────────────────────────
 
-def _same_person(a, b):
-    """'Rick Blaine' and 'Rick' are the same character."""
-    wa = {w for w in a.lower().replace('.', '').split() if len(w) > 2}
-    wb = {w for w in b.lower().replace('.', '').split() if len(w) > 2}
-    return bool(wa & wb) or a.lower() == b.lower()
+TITLES = {'mr', 'mrs', 'ms', 'miss', 'dr', 'doctor', 'sir', 'don', 'captain', 'capt', 'colonel', 'col', 'lieutenant', 'lt',
+          'major', 'general', 'gen', 'sergeant', 'sgt', 'gunnery', 'professor', 'prof', 'president', 'king', 'queen', 'prince',
+          'princess', 'lord', 'lady', 'father', 'fr', 'sister', 'agent', 'detective', 'det', 'inspector', 'officer', 'judge',
+          'uncle', 'aunt', 'jr', 'sr', 'voice', 'the', 'a', 'an', 'of', 'and'}
+
+
+def _name(who):
+    """The words of a character's name that say who they are: "Don Vito Corleone (voice)" is vito corleone."""
+    ws = film_pool.words(re.sub(r'\(.*?\)', '', who or ''))
+    return [w for w in ws if w not in TITLES] or [w for w in ws if w not in ('the', 'a', 'an')]
+
+
+def _one_person(a, b):
+    """'Rick' and 'Rick Blaine' may be the same character, and so may Dave and David Bowman;
+    Vito and Michael Corleone aren't."""
+    x, y = sorted((set(_name(a)), set(_name(b))), key=len)
+    return x <= y or (bool(x & y) and all(any(w[:3] == v[:3] for v in y - x) for w in x - y))
+
+
+def _speaker(characters, said_by):
+    """Which of a film's characters our note on a quote means, by the film's own name for them (so the answer
+    doesn't stand out): the one it matches best. None when it could be two of them, or names two people."""
+    said_by = (said_by or '').split(',')[0]                     # "Daniel Plainview, last line"
+    if re.search(r'[/&]|\band\b', said_by):
+        return None
+    who = _name(said_by)
+    exact = [ch for ch in characters if _name(ch) == who]
+    if exact:
+        return exact[0] if len(exact) == 1 else None
+    alike = {ch: len(set(_name(ch)) & set(who)) for ch in characters}
+    alike = {ch: n for ch, n in alike.items() if n > 1 or (n and _one_person(ch, said_by))}
+    best = [ch for ch, n in alike.items() if n == max(alike.values())]
+    return best[0] if len(best) == 1 else None
 
 
 def _ws_start(group, rng, avoid=frozenset()):
     import discover
     from app import Quote
-    quotes = _fresh([q for q in Quote.seen_by(group.id) if q.movie and q.character],
-                    avoid, key=lambda q: q.text)
+    quotes = [q for q in Quote.seen_by(group.id) if q.movie and q.character]
+    quotes = [q for q in quotes if not {q.text, f'quote:{q.id}'} & avoid] or quotes      # had them all: a repeat
     if not quotes:
         return None
     _, everyone = _films(group)
@@ -213,18 +247,20 @@ def _ws_start(group, rng, avoid=frozenset()):
         if not films:
             continue
         f = film_pool.ensure_details(max(films, key=lambda x: x.votes))
-        right = next((ch for ch in f.characters if _same_person(ch, q.character)), None)
-        if not right:                   # the film's own name for them, so the answer doesn't stand out
+        right = _speaker(f.characters, q.character)
+        named = right and [' '.join(_name(n)) for n in (right, q.character)]
+        if not right or film_pool.giveaway('', names=named)(q.text):                       # "My name is Inigo Montoya"
             continue
         others = []
         for ch in f.characters:
-            if not _same_person(ch, q.character) and not any(_same_person(ch, o) for o in others):
+            if ch != right and not any(_one_person(ch, o) for o in [right, *others]):
                 others.append(ch)
         if len(others) < 3:
             continue
         options = [right, *rng.sample(others[:8], 3)]
         rng.shuffle(options)
-        return {'quote': q.text, 'film': _brief(f), 'options': options, 'answer': options.index(right)}
+        return {'quote': q.text, 'ref': f'quote:{q.id}', 'film': _brief(f), 'options': options,
+                'answer': options.index(right)}
     return None
 
 
@@ -268,11 +304,19 @@ def _still_start(group, rng, avoid=frozenset(), tries=4):
     import secrets
     subjects, everyone = _films(group)
     films = _fresh([f for f in subjects if f.tmdb_id], avoid)
+    until = time.monotonic() + STILL_SECONDS
     for f in rng.sample(films, min(tries, len(films))):
-        stills = _backdrops(f.tmdb_id)
+        if time.monotonic() > until:
+            break
+        stills = _backdrops(f.tmdb_id)[:5]
         options = stills and _options(rng, f, everyone)
-        if options:
-            return {'path': rng.choice(stills[:5]), 'focus': [rng.uniform(0.3, 0.7), rng.uniform(0.3, 0.7)],
+        if not options:
+            continue
+        rng.shuffle(stills)
+        good = next((p for p in stills[:STILL_TRIES] if _picture(p)), None)
+        if good:
+            return {'path': good, 'spare': [p for p in stills if p != good],
+                    'focus': [rng.uniform(0.3, 0.7), rng.uniform(0.3, 0.7)],
                     'token': secrets.token_hex(8), 'step': 1, 'film': _brief(f), 'options': options,
                     'answer': options.index(f.label)}
     return None
@@ -305,19 +349,39 @@ def still_image(r, token_step):
     return crop_still(state, step)
 
 
-def crop_still(state, step):
-    """A still ({path, focus}) at a step's zoom, as JPEG bytes — shared with
-    challenges, which check their own token and step first."""
+STILL_TRIES = 2                     # stills of one film tried before going on to another film
+STILL_SECONDS = 10                  # no more films after this long: TMDB is having a bad day
+
+
+def _picture(path):
+    """A still's bytes (kept for the process: the next step needs them too), or None if it won't load."""
     import io
     import enrich
     from PIL import Image
-    raw = _image_cache.get(state['path'])
+    raw = _image_cache.get(path)
     if raw is None:
-        resp = enrich._http.get(f"https://image.tmdb.org/t/p/w1280{state['path']}", timeout=15)
-        resp.raise_for_status()
-        raw = _image_cache[state['path']] = resp.content
+        try:
+            resp = enrich._http.get(f'https://image.tmdb.org/t/p/w1280{path}', timeout=6)
+            resp.raise_for_status()
+            raw = resp.content
+            Image.open(io.BytesIO(raw)).load()
+        except Exception as e:
+            print(f'  still: {path} failed: {e}')
+            return None
+        _image_cache[path] = raw
         while len(_image_cache) > 40:
             _image_cache.pop(next(iter(_image_cache)))
+    return raw
+
+
+def crop_still(state, step):
+    """A still ({path, focus}) at a step's zoom, as JPEG bytes, or None when neither it nor
+    a couple of the film's others (`spare`) will load. Shared with challenges, which check their own token and step first."""
+    import io
+    from PIL import Image
+    raw = next((r for r in map(_picture, [state['path'], *state.get('spare', [])[:STILL_TRIES]]) if r), None)
+    if not raw:
+        return None
     img = Image.open(io.BytesIO(raw)).convert('RGB')
     zoom = STILL_ZOOM[step]
     w, h = img.size
@@ -336,49 +400,44 @@ _image_cache = {}
 
 # ─── Guess from the reviews ───────────────────────────────────────────────────
 
-STOP = {'with', 'from', 'that', 'this', 'there', 'their', 'into', 'about', 'than', 'then', 'they', 'have', 'what',
-        'when', 'were', 'will', 'your', 'film', 'movie'}
-NAME_FILLER = {'the', 'and', 'mrs', 'von', 'van', 'der', 'del'}   # "The Dude", "Mrs. Bates": not giveaways
+def _telling(f):
+    """The check a clue has to pass: nothing from the title, not the year, nobody's name."""
+    return film_pool.giveaway(f.title, f.year, [*f.directors, *f.cast[:6], *f.characters[:6]])
 
 
-def _words(text):
-    """A text's words, lowercased, without accents or punctuation ("Novak." → novak)."""
-    import re as _re
-    import discover
-    return _re.findall(r'[a-z0-9]+', discover.normalize(text or ''))
-
-
-def _banned_words(f):
-    """Words a clue can't contain: the title's, the year, the people's names."""
-    words = {w for w in _words(f.title) if len(w) >= 4 and w not in STOP}
-    for name in [f.director or '', *f.cast[:6], *f.characters[:6]]:
-        words |= {w for w in _words(name) if len(w) >= 3 and w not in NAME_FILLER}
-    if f.year:
-        words.add(str(f.year))
-    return words
+def _plain(text):
+    """A review without its markdown: TMDB's have **bold**, _italics_, [links](…), # headings and > quotes."""
+    import html
+    text = re.sub(r'</?[a-zA-Z][^<>]{0,200}>', '', html.unescape(text or ''))
+    text = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', text)
+    text = re.sub(r'(?m)^\s*(?:#{1,6}\s+|>+\s*|[-*+]\s+|(?:[-*_]\s*){3,}$)', '', text)
+    for _ in range(2):                                          # ***both*** and **one inside *another***
+        text = re.sub(r'(?<![\w\\])(\*{1,3}|_{1,3}|~~|`{1,3})(?=\S)(.+?)(?<=[^\s\\])\1(?!\w)', r'\2', text)
+    text = re.sub(r'(?<!\w)(?:\*{2,}|_{2,}|`+)|(?:\*{2,}|_{2,}|`+)(?!\w)', '', text)       # one that never closed
+    return re.sub(r'\\([\\`*_{}\[\]()#+.!>~-])', r'\1', text)
 
 
 def _sentences(text):
-    import re as _re
-    return [x.strip() for x in _re.split(r'(?<=[.!?])\s+|\n+', text or '') if x.strip()]
+    return [x.strip() for x in re.split(r'(?<=[.!?])\s+|\n+', text or '') if x.strip()]
 
 
-def clues(text, banned, most=2):
+def clues(text, tells, most=2):
     """Up to `most` sentences of a review that hint without giving the film
-    away (none of `banned`), 25–220 characters, longest first — none when the
+    away (`tells`: _telling), 25–220 characters, longest first — none when the
     review is mostly names and plot."""
-    sentences = _sentences(text)
+    sentences = _sentences(_plain(text))
     if not sentences:
         return []
-    ok = [x for x in sentences if not set(_words(x)) & banned]
+    ok = [x for x in sentences if not tells(x)]
     if len(ok) < len(sentences) * 0.4:                          # mostly giveaways: skip the review
         return []
-    return sorted((x for x in ok if 25 <= len(x) <= 220), key=len, reverse=True)[:most]
+    return sorted((x for x in ok if 25 <= len(x) <= 220 and 'http' not in x and 'www.' not in x),
+                  key=len, reverse=True)[:most]
 
 
-def clue(text, banned):
+def clue(text, tells):
     """The best single clue in a review (clues()), or None."""
-    found = clues(text, banned, most=1)
+    found = clues(text, tells, most=1)
     return found[0] if found else None
 
 
@@ -472,11 +531,11 @@ def _reviews_start(group, rng, avoid=frozenset(), tries=REVIEW_TRIES):
         if looked >= tries and f.tmdb_id not in club:
             break
         film_pool.ensure_details(f)
-        banned = _banned_words(f)
-        found = [(c, 'club') for t in club.get(f.tmdb_id, []) for c in clues(t, banned)]
+        tells = _telling(f)
+        found = [(c, 'club') for t in club.get(f.tmdb_id, []) for c in clues(t, tells)]
         if len(found) < 3:
             looked += 1
-            found += [(c, 'tmdb') for t in _tmdb_reviews(f.tmdb_id) for c in clues(t, banned)]
+            found += [(c, 'tmdb') for t in _tmdb_reviews(f.tmdb_id) for c in clues(t, tells)]
         seen, unique = set(), []
         for c, src in found:
             if c.lower() not in seen:
@@ -510,8 +569,7 @@ EMOJI_SYSTEM = ("You turn film plots into emoji puzzles. Reply with 4 to 7 emoji
 def clean_emojis(text):
     """Only the emojis of an answer (letters, digits and punctuation dropped
     so nothing can spell the title); None unless 3–10 are left."""
-    import re as _re
-    left = _re.sub(r'[\w\s.,;:!?\'"()\[\]{}\-–—*#/\\|<>+=~`@$%^&]', '', text or '')
+    left = re.sub(r'[\w\s.,;:!?\'"()\[\]{}\-–—*#/\\|<>+=~`@$%^&]', '', text or '')
     marks = [c for c in left if ord(c) > 0x2000]
     joined = ''.join(marks)
     singles = [c for c in marks if ord(c) not in range(0xFE00, 0xFE10) and ord(c) != 0x200D
@@ -582,6 +640,14 @@ def turn(state):
     return str(len(state.get('chain', [])) or state.get('step', 1))
 
 
+def refuse(kind, choice, options=()):
+    """Why `choice` isn't an answer to the question (so nothing's lost by it), or None. Challenges ask too."""
+    if kind == 'higher_lower':
+        return None if choice in ('before', 'after') else 'Before or after?'
+    fits = isinstance(choice, int) and not isinstance(choice, bool) and 0 <= choice < len(options)
+    return None if fits else 'Pick one of the answers.'
+
+
 def as_dict(r):
     """A round as its player sees it — answers only once it's over."""
     emoji, label, _, each = GAMES[r.kind]
@@ -589,7 +655,7 @@ def as_dict(r):
     done = r.status == 'done'
     return {'id': r.id, 'turn': turn(state), 'kind': r.kind, 'label': label, 'emoji': emoji, 'done': done, 'score': r.score,
             'earned': r.earned, 'each': each, 'by_step': r.kind in BY_STEP, 'left_today': left_today(r),
-            'last': state.get('last'), **_view(r.kind, state, done, r.id)}
+            'last': state.get('last'), 'picked': state.get('picked') if done else None, **_view(r.kind, state, done, r.id)}
 
 
 def _view(kind, state, done, round_id):
@@ -653,6 +719,9 @@ def answer(group, user, round_id, choice, rng=None, on_turn=None):
         r.state_json = json.dumps(state)
         db.session.commit()
         return r, None
+    err = refuse(r.kind, choice, state.get('options', ()))
+    if err:
+        return None, err
     right, done = RULES[r.kind][1](group, state, choice, rng or random.Random())
     pay = 0
     if right:
@@ -660,7 +729,7 @@ def answer(group, user, round_id, choice, rng=None, on_turn=None):
         worth = STEP_PAY[state['step']] if r.kind in BY_STEP else GAMES[r.kind][3]
         pay = min(worth, left_today(r))
         r.earned += pay
-    state['last'] = {'right': right, 'paid': pay}
+    state['last'], state['picked'] = {'right': right, 'paid': pay}, choice
     r.state_json = json.dumps(state)
     if done:
         r.status, r.finished_at = 'done', datetime.utcnow()

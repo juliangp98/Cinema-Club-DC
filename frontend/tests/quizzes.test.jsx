@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import QuizGames from "../src/components/QuizGames";
 import ClubSettings from "../src/components/ClubSettings";
@@ -118,4 +118,34 @@ test("a round finished somewhere else: says so, and you can start another", asyn
   await userEvent.click(await screen.findByRole("button", { name: "After 1958 ➡️" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("That round is over. Start another.");
   expect(screen.getByRole("button", { name: "▶ Play" })).toBeEnabled();
+});
+
+const still = (extra = {}) => ({ id: 12, turn: "1", kind: "still", label: "Guess the still", emoji: "🖼️", done: false, score: 0, earned: 0, each: 3,
+                                 by_step: true, left_today: 5, last: null, picked: null, step: 1, steps: 3, worth: 3, image: "/api/quizzes/still/12/tok-1.jpg",
+                                 options: ["Vertigo (1958)", "Psycho (1960)", "The Birds (1963)", "Rear Window (1954)"], ...extra });
+const stillGame = { ...game, kind: "still", label: "Guess the still", emoji: "🖼️", each: 3, by_step: true };
+
+test("a wrong pick is marked, next to the right answer", async () => {
+  mockApi({
+    "GET /api/quizzes": { games: [{ ...stillGame, round: still() }] },
+    "POST /api/quizzes/answer": still({ done: true, answer: 0, picked: 2, film: { title: "Vertigo", year: 1958 }, last: { right: false, paid: 0 } }),
+  });
+  renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
+  await userEvent.click(await screen.findByRole("button", { name: /The Birds/ }));
+  expect(await screen.findByRole("status")).toHaveTextContent("❌ Not quite.");
+  expect(screen.getByRole("button", { name: /The Birds/ })).toHaveClass("wrong");
+  expect(screen.getByRole("button", { name: /Vertigo/ })).toHaveClass("right");
+  expect(screen.getByRole("button", { name: /Psycho/ })).not.toHaveClass("wrong");
+});
+
+test("a still that won't load shows a card in its place, and never names the film", async () => {
+  mockApi({ "GET /api/quizzes": { games: [{ ...stillGame, round: still() }] },
+            "POST /api/quizzes/answer": still({ step: 2, worth: 2, turn: "2", image: "/api/quizzes/still/12/tok-2.jpg" }) });
+  renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
+  const picture = await screen.findByRole("img", { name: "A still, close up" });
+  expect(picture).toHaveAttribute("src", "/api/quizzes/still/12/tok-1.jpg");
+  fireEvent.error(picture);
+  expect(screen.getByRole("img", { name: "This still won't load" })).toHaveClass("quiz-still", "poster-ph");
+  await userEvent.click(screen.getByRole("button", { name: "🔍 Zoom out (then worth 2)" }));       // the next one gets its own try
+  expect(await screen.findByRole("img", { name: "A still, close up" })).toHaveAttribute("src", "/api/quizzes/still/12/tok-2.jpg");
 });

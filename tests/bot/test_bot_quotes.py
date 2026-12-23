@@ -1,6 +1,7 @@
 """/quote random · add · edit · find · remove, over the seeded list of
 built-in quotes."""
 import asyncio
+import re
 import types
 
 import pytest
@@ -109,11 +110,11 @@ def test_seeding_the_built_in_quotes(bot):
     assert run(bot.random_quote()) in bot.quotes.QUOTES                       # before seeding: the built-in list
     run(bot.seed_quotes())
     rows = run(bot.api.get('/api/internal/quotes'))
-    assert len(rows) == 302
+    assert len(rows) == 303
     alien = next(r for r in rows if r['text'] == ALIEN)
     assert alien['movie'] == 'Alien' and alien['character'] == 'tagline'      # sources kept
     run(bot.seed_quotes())
-    assert len(run(bot.api.get('/api/internal/quotes'))) == 302                # again: no-op
+    assert len(run(bot.api.get('/api/internal/quotes'))) == 303                # again: no-op
 
 
 def test_adding_a_quote(seeded):
@@ -126,7 +127,7 @@ def test_adding_a_quote(seeded):
     assert ephemeral and content.startswith('Added ✓') and 'Mein Führer! I can walk!' in content    # trimmed
     assert '*Dr. Strangelove (Dr. Strangelove)*' in content
     picks = {run(seeded.random_quote()) for _ in range(400)}
-    assert 'Mein Führer! I can walk!' in picks or len(chat._quote_cache[1]['texts']) == 303          # /quote random can draw it
+    assert 'Mein Führer! I can walk!' in picks or len(chat._quote_cache[1]['texts']) == 304          # /quote random can draw it
 
 
 def test_duplicates_and_strangers_are_refused(seeded):
@@ -176,7 +177,7 @@ def test_who_can_remove_a_quote(seeded):
     assert call(seeded.quote_cmd, MOD, action=act('remove'), quote=str(alien['id']))[2] == f"Removed quote #{alien['id']}."  # admins: any
     assert "isn't in the list anymore" in call(seeded.quote_cmd, MOD, action=act('remove'), quote=str(alien['id']))[2]
     rows = run(seeded.api.get('/api/internal/quotes'))
-    assert len(rows) == 301 and all(r['id'] not in (new_id, alien['id']) for r in rows)
+    assert len(rows) == 302 and all(r['id'] not in (new_id, alien['id']) for r in rows)
     chat._quote_cache.clear()
     assert ALIEN not in {run(seeded.random_quote()) for _ in range(400)}       # /quote random stops drawing it
 
@@ -208,3 +209,12 @@ def test_quote_says_what_it_needs(bot):
     assert 'Fill in **quote**' in call(bot.quote_cmd, BEN, action=act('edit'))[2]
     assert 'Fill in **quote**' in call(bot.quote_cmd, BEN, action=act('remove'))[2]
     assert 'Fill in **search**' in call(bot.quote_cmd, BEN, action=act('find'))[2]
+
+
+def test_every_built_in_quote_is_one_line_with_its_film(bot):
+    """A missing comma once ran two of them together; the film is the comment beside each."""
+    entries = {q['text']: q for q in bot.quotes.seed_entries()}
+    assert entries['Klaatu barada nikto.']['movie'] == 'The Day the Earth Stood Still'
+    assert next(q for t, q in entries.items() if t.endswith('it even has a watermark.'))['movie'] == 'American Psycho'
+    assert entries["I'm gonna make him an offer he can't refuse."]['character'] == 'Vito Corleone'
+    assert not [t for t in entries if re.search(r'[a-z][.!?][A-Z][a-z]', t)]

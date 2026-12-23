@@ -10,7 +10,7 @@ import places
 MAX_BET = 10                 # kernels on one player
 RECENT_DAYS = 14             # decided ones stay listed this long
 LIVE = {'challenge': ('open',), 'tournament': ('open', 'running')}         # not decided yet
-IN = ('accepted', 'finished')                                              # their stake is in
+IN = ('accepted', 'finished', 'forfeit')                                   # their stake is in
 
 
 def now():

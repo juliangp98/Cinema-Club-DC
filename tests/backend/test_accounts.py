@@ -185,6 +185,26 @@ def test_kernels_and_wins_come_along(club):
         assert client(club['Ana']).get(path).status_code == 200, path
 
 
+@pytest.mark.parametrize('kept, gone', [('forfeit', 'finished'), ('finished', 'forfeit'), ('finished', 'finished'), ('forfeit', 'forfeit')])
+def test_both_accounts_in_a_decided_challenge_add_up(club, kept, gone):
+    """One of them quit (3 lost), the other finished (6 won): the account they become has both, and no kernel comes from nowhere."""
+    import accounts
+    from app import app, db, Challenge, ChallengePlayer, User
+    cid = decided(club, club['Bo'], club['Cy'])
+    with app.app_context():
+        ch = db.session.get(Challenge, cid)
+        for p in ch.players:
+            if p.user_id == club['Bo']:
+                p.status, p.net = gone, 6
+        db.session.add(ChallengePlayer(challenge_id=cid, user_id=club['Ana'], status=kept, net=-3))
+        db.session.commit()
+        accounts.merge(db.session.get(User, club['Ana']), db.session.get(User, club['Bo']))
+        db.session.commit()
+        db.session.refresh(ch)
+        assert {p.user_id: p.net for p in ch.players} == {club['Ana']: 3, club['Cy']: -3}
+        assert next(p.status for p in ch.players if p.user_id == club['Ana']) == ('forfeit' if kept == gone == 'forfeit' else 'finished')
+
+
 def test_an_open_challenge_goes_on(club):
     import challenges
     from app import app, db, Group, User
@@ -213,6 +233,25 @@ def test_both_accounts_in_one_live_challenge_calls_it_off(club):
         db.session.commit()
         db.session.refresh(ch)
         assert ch.status == 'cancelled' and [p.user_id for p in ch.players] == [club['Ana']] and [b.net for b in ch.bets] == [0]
+
+
+def test_a_stake_left_behind_when_leaving_a_club_comes_along(club):
+    """Bo left the club partway (forfeited, stake still in the pot) and is Ana's other account, only invited."""
+    from app import app, db, Challenge, ChallengePlayer, User
+    import accounts
+    import stakes
+    with app.app_context():
+        ch = Challenge(group_id=club['G'], created_by=club['Cy'], kind='who_said', stake=5, closes_at=datetime.utcnow() + timedelta(days=1))
+        db.session.add(ch)
+        db.session.flush()
+        db.session.add_all([ChallengePlayer(challenge_id=ch.id, user_id=club[n], status=s) for n, s in
+                            (('Cy', 'accepted'), ('Di', 'accepted'), ('Ana', 'invited'), ('Bo', 'forfeit'))])
+        db.session.commit()
+        accounts.merge(db.session.get(User, club['Ana']), db.session.get(User, club['Bo']))
+        db.session.commit()
+        assert {p.user_id: p.status for p in db.session.get(Challenge, ch.id).players} == {
+            club['Cy']: 'accepted', club['Di']: 'accepted', club['Ana']: 'forfeit'}
+        assert ch.status == 'open' and stakes.on_the_line(club['Ana'], club['G']) == 5
 
 
 def test_a_challenge_between_just_the_two_of_them_is_called_off(club):

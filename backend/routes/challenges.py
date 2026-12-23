@@ -146,6 +146,8 @@ def challenge_still(player_id, r, i, token_step):
     if i >= len(qs):
         return jsonify({'error': 'Not found'}), 404
     data = quizzes.crop_still(qs[i], int(step))
+    if data is None:
+        return jsonify({'error': 'Not found'}), 404
     return Response(data, mimetype='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
 
 

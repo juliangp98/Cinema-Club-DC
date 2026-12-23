@@ -17,7 +17,8 @@ LOOSE = [('TournamentMatch', 'a_id'), ('TournamentMatch', 'b_id'), ('TournamentM
          ('TournamentMatch', 'loser_id'), ('LoginToken', 'guest_user_id')]
 LIVE = ('open', 'running')
 IN_IT = ('accepted', 'finished')
-AROUND = ('invited', *IN_IT)                    # playing, or still could
+IN = (*IN_IT, 'forfeit')                        # or left the club partway: their stake is still in
+AROUND = ('invited', *IN)                       # playing, or still could
 # What someone connected or chose, moved together when the kept account has none of it.
 LETTERBOXD = ('letterboxd_username', 'letterboxd_sync', 'letterboxd_club_id', 'letterboxd_checkin', 'letterboxd_ratings', 'letterboxd_clues',
               'letterboxd_synced_at')
@@ -158,14 +159,18 @@ def _clash(mine, theirs, keep):
                 setattr(mine, col, getattr(theirs, col))
     elif kind == 'KernelGift':
         mine.amount += theirs.amount
-    elif kind in ('ChallengePlayer', 'TournamentPlayer') and theirs.status in IN_IT and mine.status not in IN_IT:
-        for col in mine.__table__.columns.keys():           # one of them was in it, the other only invited
-            if col not in ('id', 'user_id'):
-                setattr(mine, col, getattr(theirs, col))
-    elif kind in ('ChallengePlayer', 'ChallengeBet', 'TournamentPlayer', 'TournamentBet') and theirs.net is not None:
-        mine.net = (mine.net or 0) + theirs.net            # decided: what both won or lost
-        if getattr(theirs, 'place', None):
-            mine.place = min(mine.place or theirs.place, theirs.place)
+    elif kind in ('ChallengePlayer', 'ChallengeBet', 'TournamentPlayer', 'TournamentBet'):
+        nets = [x.net for x in (mine, theirs) if x.net is not None]
+        places = [x.place for x in (mine, theirs) if getattr(x, 'place', None)]
+        if kind.endswith('Player') and (theirs.status in IN_IT and mine.status not in IN_IT
+                                        or theirs.status == 'forfeit' and mine.status not in IN):
+            for col in mine.__table__.columns.keys():       # one of them was in it, the other only invited (or quit)
+                if col not in ('id', 'user_id'):
+                    setattr(mine, col, getattr(theirs, col))
+        if nets:                                            # decided: what both won or lost
+            mine.net = sum(nets)
+        if places:
+            mine.place = min(places)
 
 
 def _ballots(keep, gone):
@@ -183,7 +188,7 @@ def _shared_games(keep, gone):
     from app import Challenge, ChallengePlayer, Tournament, TournamentPlayer, _utcnow_naive
     import challenges
 
-    def shared(player, game, key, statuses=IN_IT):
+    def shared(player, game, key, statuses=IN):
         ids = lambda u: {getattr(p, key) for p in player.query.filter(player.user_id == u.id, player.status.in_(statuses))}
         both = ids(keep) & ids(gone)
         return game.query.filter(game.id.in_(both), game.status.in_(LIVE)).all() if both else []

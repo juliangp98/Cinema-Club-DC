@@ -309,7 +309,7 @@ def test_posts_are_plain():
         'poll, an answer': embeds.poll_call_embed({**poll, 'question': 'Best Drama', 'answer': 'X', 'right': [{'name': 'Ana', 'kernels': 2}], 'missed': [], 'decided': 1, 'of': 2}),
         'poll, results': embeds.poll_results_embed({**poll, 'top': [{'name': 'Ana', 'kernels': 4, 'correct': 2}], 'voters': 1}),
         'news': embeds.news_message([{'what': 'films', 'name': 'Ana', 'n': 25, 'year': None}, {'what': 'key', 'theatre': 'AFI', 'people': [['Bo', 4], ['Ana', 3]]}]),
-        'bingo win': embeds.bingo_win_embed({'name': 'Ana', 'which': 'full', 'month_label': 'June'}),
+        'bingo win': embeds.bingo_win_embed({'name': 'Ana', 'which': 'full', 'month_label': 'June', 'kernels': 10}),
         'trivia': embeds.trivia_embed(q, None, title='🧠 Question of the day'),
         'month': embeds.recap_text({'title': 'June', 'films': 26, 'together': 9, 'lines': [['Most films', 'Ana, 8'], ['Keys taken', 'AFI Silver by Bo']]}),
         'keys': embeds.keys_text({'held': [{'name': 'Ana', 'theatres': ['Suns']}], 'takes': 3}),

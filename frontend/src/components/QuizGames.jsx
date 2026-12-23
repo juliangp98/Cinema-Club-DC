@@ -24,6 +24,8 @@ export const QUIZ_GAMES = [
 ];
 const FROM = { club: "from a club member's diary", tmdb: "from a review on TMDB" };
 const LETTERS = "ABCD";
+// Once it's over: the right answer, and yours if it was another.
+const mark = (r, i) => !r.done ? "" : i === r.answer ? " right" : i === r.picked ? " wrong" : "";
 
 function Film({ f, hideYear }) {
   return (
@@ -75,7 +77,7 @@ function WhoSaid({ r, busy, onAnswer }) {
       <div className="trivia-options" role="group" aria-label="Characters">
         {r.options.map((o, i) => (
           <button key={o} type="button" disabled={r.done || busy} onClick={() => onAnswer(i)}
-                  className={`trivia-option${r.done && i === r.answer ? " right" : ""}`}>
+                  className={`trivia-option${mark(r, i)}`}>
             <span className="trivia-letter">{LETTERS[i]}</span> {o}
           </button>
         ))}
@@ -90,7 +92,7 @@ function Choices({ r, busy, onAnswer }) {
     <div className="trivia-options" role="group" aria-label="Which film?">
       {r.options.map((o, i) => (
         <button key={o} type="button" disabled={r.done || busy} onClick={() => onAnswer(i)}
-                className={`trivia-option${r.done && i === r.answer ? " right" : ""}`}>
+                className={`trivia-option${mark(r, i)}`}>
           <span className="trivia-letter">{LETTERS[i]}</span> {o}
         </button>
       ))}
@@ -107,7 +109,8 @@ function More({ r, busy, onAnswer, label }) {
 function Still({ r, busy, onAnswer, apiBase }) {
   return (
     <>
-      <img className="quiz-still" src={`${apiBase}${r.image}`} alt={r.done ? `A still from ${r.film.title}` : "A still, close up"} />
+      <Poster className="quiz-still" wide={560} loading="eager" alt={r.done ? `A still from ${r.film.title}` : "A still, close up"}
+              movie={{ poster_url: `${apiBase}${r.image}`, title: r.done ? r.film.title : "This still won't load" }} />
       <p className="ui-hint">{r.done ? `${r.film.title}${r.film.year ? ` (${r.film.year})` : ""}` : `Step ${r.step} of 3, worth ${r.worth} 🍿 now`}</p>
       <Choices r={r} busy={busy} onAnswer={onAnswer} />
       <More r={r} busy={busy} onAnswer={onAnswer} label="🔍 Zoom out" />

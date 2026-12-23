@@ -8,7 +8,8 @@ with kernels on the line — and members who aren't playing can back one.
     opponents and/or open seats anyone in the club can take, and a deadline.
   * Everyone gets the identical set: each question is made the first time a
     player reaches it (quizzes.RULES / trivia.make_question) and kept, so the
-    others get the same one. 30 seconds a question (QUESTION_SECONDS); running
+    others get the same one. When there's nothing more to ask in a game, that's
+    kept too: it ends there for everyone. 30 seconds a question (QUESTION_SECONDS); running
     out counts as a miss. Scored in kernels like the solo game: 1 a right
     call, 3/2/1 by how much of a still or the reviews you needed, trivia by
     difficulty. They decide the winner; the pot (and backing) is what changes
@@ -21,7 +22,7 @@ with kernels on the line — and members who aren't playing can back one.
     One game: the top score takes the pot (a tie splits it; an odd kernel
     goes to the first to finish). A gauntlet: each game's top scorer wins
     that game; most games won takes it, then kernels scored, then the least
-    time. Fewer than two players in: cancelled, nothing changes.
+    time. Fewer than two players in, or nobody played: cancelled, nothing changes.
   * Backing (club-visible challenges, if the club allows it): back one player
     with 1–MAX_BET kernels until the first player finishes. Whoever backed
     the winner splits the backing pot by what they put in; if nobody did,
@@ -108,7 +109,7 @@ def rounds(ch):
 
 def _hl_chain(group, rng):
     import quizzes
-    films = [f for f in quizzes._films(group)[0] if f.year]
+    films = quizzes._hl_films(group)
     if len(films) < 2:
         return None
     chain, seen = [rng.choice(films)], set()
@@ -122,10 +123,12 @@ def _hl_chain(group, rng):
     return [quizzes._brief(f) for f in chain] if len(chain) >= 2 else None
 
 
-def _key(kind, q):
-    if kind == 'trivia':
-        return q.get('ref')
-    return (q.get('film') or {}).get('key') or q.get('quote')
+def _keys(q):
+    """What a question was about: its film, its quote (trivia and Who said it ask from the same ones)."""
+    return {q.get('ref'), q.get('quote'), (q.get('film') or {}).get('key')} - {None}
+
+
+LINES = {'trivia', 'who_said'}
 
 
 def _made(state, r):
@@ -134,12 +137,13 @@ def _made(state, r):
 
 def _make(ch, group, r, i):
     """Question `i` of round `r`, made fresh (not yet saved) — nothing the
-    challenge has already asked in that game."""
+    challenge has already asked in that game, and no quote it has asked in any."""
     import quizzes
     import trivia
     kind = rounds(ch)[r]['kind']
     state = _state(ch)
-    used = {_key(kind, q) for rr, rd in enumerate(rounds(ch)) if rd['kind'] == kind for q in _made(state, rr)} - {None}
+    used = {key for rr, rd in enumerate(rounds(ch)) if rd['kind'] == kind or {rd['kind'], kind} <= LINES
+            for q in _made(state, rr) for key in _keys(q)}
     rng = random.Random(f'{ch.id}:{r}:{i}:{secrets.token_hex(4)}')
     if kind == 'trivia':
         return trivia.make_question(group, places.today_in(places.club_city(group)), rng=rng, recent=used)
@@ -148,7 +152,9 @@ def _make(ch, group, r, i):
 
 def question(ch, r, i):
     """Question `i` of round `r`: the one already made, or made now and kept —
-    if two players get there at once, the first one saved is everyone's."""
+    if two players get there at once, the first one saved is everyone's. None
+    when there's nothing left to ask, which is kept as well (`ended`): TMDB coming
+    back a minute later mustn't give the next player questions this one never had."""
     from app import db, Group
     if rounds(ch)[r]['kind'] == 'higher_lower':
         return {'i': i}
@@ -156,15 +162,16 @@ def question(ch, r, i):
     have = _made(state, r)
     if i < len(have):
         return have[i]
-    made = _make(ch, db.session.get(Group, ch.group_id), r, i)
-    if not made:
+    if str(r) in state.get('ended', {}):
         return None
-    new = json.dumps({**state, 'sets': {**state.get('sets', {}), str(r): [*have, made]}})
+    made = _make(ch, db.session.get(Group, ch.group_id), r, i)
+    new = json.dumps({**state, 'sets': {**state.get('sets', {}), str(r): [*have, made]}} if made else
+                     {**state, 'ended': {**state.get('ended', {}), str(r): i}})
     done = db.session.execute(db.text('UPDATE challenge SET state_json = :new WHERE id = :id AND state_json = :old'),
                               {'new': new, 'old': ch.state_json, 'id': ch.id}).rowcount
     db.session.commit()
     db.session.refresh(ch)
-    return question(ch, r, i) if not done else _made(_state(ch), r)[i]
+    return question(ch, r, i) if not done else made or None
 
 
 # ─── What a player sees ───────────────────────────────────────────────────────
@@ -181,7 +188,7 @@ def _round_len(ch, r):
     rd = rounds(ch)[r]
     if rd['kind'] == 'higher_lower':
         return len(_state(ch).get('chains', {}).get(str(r), [])) - 1
-    return rd['questions']
+    return _state(ch).get('ended', {}).get(str(r), rd['questions'])
 
 
 def round_points(p):
@@ -201,7 +208,8 @@ def _view(ch, p, r, i, q, step, answered, last):
     out = {'id': ch.id, 'challenge': True, 'kind': kind, 'emoji': emoji, 'label': name, 'done': answered,
            'turn': f'{r}-{i}-{step}', 'round': r, 'rounds': len(rounds(ch)), 'q': i, 'of': _round_len(ch, r), 'score': p.score,
            'round_score': round_points(p).get(r, 0), 'last': last, 'each': 1,
-           'by_step': kind in quizzes.BY_STEP, 'left_today': None}
+           'by_step': kind in quizzes.BY_STEP, 'left_today': None,
+           'picked': last.get('choice') if answered and last else None}
     if kind == 'higher_lower':
         chain = _state(ch)['chains'][str(r)]
         nxt = chain[i + 1]
@@ -324,11 +332,9 @@ def answer(ch, p, choice, now=None, on_turn=None):
         p.progress_json = json.dumps(prog)
         db.session.commit()
         return current(ch, p, now), None
-    if kind == 'higher_lower':
-        if choice not in ('before', 'after'):
-            return None, 'Before or after?'
-    elif not isinstance(choice, int) or not 0 <= choice < len(q['options']):
-        return None, 'Pick one of the answers.'
+    err = quizzes.refuse(kind, choice, q.get('options', ()))
+    if err:
+        return None, err
     step = prog.get('step', 1)
     late = _expired(prog, now)
     got = _record(ch, p, prog, q, None if late else choice, now, timeout=late)
@@ -337,13 +343,14 @@ def answer(ch, p, choice, now=None, on_turn=None):
     return shown, None
 
 
-def _finish(ch, p, now):
-    """A player is done: by their last answer, or (current()) the clock running
-    out while they were away. If nobody's left to play, that decides it."""
-    from app import db
-    if p.status == 'accepted':
-        p.status, p.finished_at = 'finished', now
-        db.session.commit()
+def _finish(ch, p, now, status='finished'):
+    """A player is done: by their last answer, (current()) the clock running out while they were away, or leaving
+    ('forfeit'). Two of those can land together: the first counts. If nobody's left to play, that decides it."""
+    from app import db, ChallengePlayer
+    first = ChallengePlayer.query.filter_by(id=p.id, status='accepted').update(
+        {'status': status, 'finished_at': now if status == 'finished' else None}, synchronize_session=False)
+    db.session.commit()
+    if first:
         posts_changed(ch)
         maybe_settle(ch, now)
 
@@ -353,6 +360,28 @@ def _finish(ch, p, now):
 def started(ch):
     """Someone has seen a question."""
     return any(_progress(p).get('shown_at') or _progress(p).get('answers') for p in ch.players)
+
+
+def left_club(user, group_id):
+    """They're out of the club, by their choice or an admin's: what they were playing there is forfeited now,
+    not at the deadline (its page is closed to them, and the others would be waiting for nobody), and
+    invites they hadn't answered are declined. Everyone's kernels end up as if they'd never played."""
+    from app import Challenge, ChallengePlayer, Tournament, TournamentPlayer, each_due
+    import tournaments
+    each_due(Challenge.query.join(ChallengePlayer).filter(
+        Challenge.group_id == group_id, Challenge.status == 'open', ChallengePlayer.user_id == user.id,
+        ChallengePlayer.status.in_(('accepted', 'invited'))), lambda ch: forfeit(ch, user))
+    each_due(Tournament.query.join(TournamentPlayer).filter(
+        Tournament.group_id == group_id, Tournament.status == 'open', TournamentPlayer.user_id == user.id,
+        TournamentPlayer.status == 'invited'), lambda t: tournaments.respond(t, user, False))
+
+
+def forfeit(ch, user, now=None):
+    p = player(ch, user.id)
+    if p.status == 'invited':
+        respond(ch, user, False, now)
+    elif p.status == 'accepted' and ch.status == 'open':
+        _finish(ch, p, now or _now(), 'forfeit')
 
 
 def in_game(ch):
@@ -498,11 +527,14 @@ def set_games(ch, user, data):
     state, err = _fresh_state(group, plan)
     if err:
         return err
+    before = ch.state_json, ch.kind, ch.questions
     ch.state_json = json.dumps(state)
     ch.kind = plan[0]['kind'] if len(plan) == 1 else 'gauntlet'
     ch.questions = plan[0]['questions'] or 0
     db.session.commit()
-    if question(ch, 0, 0) is None:
+    if question(ch, 0, 0) is None:                              # the games it had stay
+        ch.state_json, ch.kind, ch.questions = before
+        db.session.commit()
         return "There's nothing to play that with yet. Try another game."
     posts_changed(ch)
     return None
@@ -578,15 +610,17 @@ def settle(ch, now=None):
     if ch.status != 'open' or not stakes.take(ch, 'open'):
         return
     for p in ch.players:
+        db.session.refresh(p)                                 # a last answer may have landed since we looked
         if p.status == 'invited':
             p.status = 'expired'
         elif p.status == 'accepted':
             p.status = 'forfeit'
     players = in_game(ch)
+    played = [p for p in players if p.status == 'finished']   # whoever quit wins nothing, whatever they had scored
     stakes.return_bets(ch, {p.user_id for p in players})
     state = _state(ch)
-    if len(players) < 2:
-        ch.status, ch.decided_at = 'cancelled', now
+    if len(players) < 2 or not (ch.tournament_id or played):
+        ch.status, ch.decided_at = 'cancelled', now           # too few in, or none of them played: nothing changes hands
         db.session.commit()
         clear_invite(ch)
         posts_changed(ch)
@@ -595,25 +629,22 @@ def settle(ch, now=None):
     # Each game's top scorer wins it (a tie shares it). One game: the top
     # score wins (a tie splits the pot); a gauntlet: most games won, then
     # kernels scored, then the least time.
-    pts = {p.user_id: round_points(p) for p in players}
+    pts = {p.user_id: round_points(p) for p in played}
     round_winners = []
     for r in range(len(rounds(ch))):
-        top = max(pts[p.user_id].get(r, 0) for p in players)
-        round_winners.append(sorted(p.user_id for p in players if top > 0 and pts[p.user_id].get(r, 0) == top))
+        top = max((mine.get(r, 0) for mine in pts.values()), default=0)
+        round_winners.append(sorted(uid for uid, mine in pts.items() if top > 0 and mine.get(r, 0) == top))
     won_rounds = {p.user_id: sum(p.user_id in w for w in round_winners) for p in players}
     state['round_winners'] = round_winners
     state['standing'] = {str(p.user_id): {'rounds_won': won_rounds[p.user_id], 'score': p.score, 'ms': p.took_ms}
                          for p in players}
     rank = lambda p: _rank(ch, state, p.user_id)
-    played = [p for p in players if p.status == 'finished']    # someone who played beats someone who didn't
-    if played:
-        best = max(rank(p) for p in played)
-        winners = sorted((p for p in played if rank(p) == best), key=lambda p: p.finished_at or now)
-    else:                                                     # nobody played: everyone's stake comes back
-        winners = sorted(players, key=lambda p: p.id)
     if ch.tournament_id:                                      # a tournament match has one winner
         import tournaments
         winners = [tournaments.match_winner(ch, players, rank)]
+    else:                                                     # someone who played beats someone who didn't
+        best = max(rank(p) for p in played)
+        winners = sorted((p for p in played if rank(p) == best), key=lambda p: p.finished_at or now)
     pot = ch.stake * len(players)
     share, extra = divmod(pot, len(winners))
     for p in players:
@@ -641,6 +672,20 @@ def _rank(ch, state, uid):
     return (s['score'],) if len(rounds(ch)) == 1 else (s['rounds_won'], s['score'], -s['ms'])
 
 
+def standing_of(ch, state, p):
+    """Where a player came, to compare with another's (higher is better): whoever quit is last whatever they had
+    scored, then whoever won it, then _rank. Two who quit are even."""
+    if p.status != 'finished':
+        return (False,)
+    return (True, p.user_id in state.get('winners', []), _rank(ch, state, p.user_id))
+
+
+def games_won(ch, state):
+    """[[user id]]: who won each game. (Ones decided before Dec 2026 can name someone who then quit: nobody won those.)"""
+    played = {p.user_id for p in ch.players if p.status == 'finished'}
+    return [[uid for uid in w if uid in played] for w in state.get('round_winners', [])]
+
+
 def settle_due(now=None):
     """Challenges past their deadline are decided (the API's sweep runs this)."""
     from app import Challenge, each_due
@@ -651,8 +696,11 @@ def settle_due(now=None):
 # ─── Kernels and records ──────────────────────────────────────────────────────
 
 def _decided(group_id, user_ids=None, since=None):
+    """The ones that count in records and stats: decided, and someone played (a match nobody
+    turned up for still has to send one of the two on, but that's no win)."""
     from app import Challenge, ChallengePlayer
-    q = Challenge.query.filter(Challenge.group_id == group_id, Challenge.status == 'done')
+    q = Challenge.query.filter(Challenge.group_id == group_id, Challenge.status == 'done',
+                               Challenge.players.any(ChallengePlayer.status == 'finished'))
     if user_ids is not None:
         q = q.join(ChallengePlayer).filter(ChallengePlayer.user_id.in_(list(user_ids))).distinct()
     if since:
@@ -696,7 +744,7 @@ def head_to_head(group_id, a, b):
         if not pa or not pb or pa.status not in ('finished', 'forfeit') or pb.status not in ('finished', 'forfeit'):
             continue
         state = _state(ch)
-        ra, rb = _rank(ch, state, a), _rank(ch, state, b)
+        ra, rb = standing_of(ch, state, pa), standing_of(ch, state, pb)
         out['played'] += 1
         out['won' if ra > rb else 'lost' if ra < rb else 'tied'] += 1
     return out
@@ -755,11 +803,10 @@ def as_dict(ch, viewer_id):
     winners = set(state.get('winners', []))
     yours = ch.created_by == viewer_id and ch.status == 'open' and not ch.tournament_id
     rs = rounds(ch)
-    standing = state.get('standing', {})
     players = [{'user': p.user.public_dict(), 'status': p.status, 'seat': bool(p.seat),
                 'score': p.score if _show_scores(ch, p, viewer_id) else None,
                 'round_scores': [round_points(p).get(r, 0) for r in range(len(rs))] if _show_scores(ch, p, viewer_id) else None,
-                'rounds_won': standing.get(str(p.user_id), {}).get('rounds_won') if ch.status == 'done' else None,
+                'rounds_won': sum(p.user_id in w for w in games_won(ch, state)) if ch.status == 'done' else None,
                 'took_ms': p.took_ms if _show_scores(ch, p, viewer_id) else None,
                 'net': p.net if ch.status == 'done' else None, 'winner': p.user_id in winners,
                 'backers': sum(1 for b in ch.bets if b.backing_id == p.user_id)} for p in ch.players]
@@ -788,14 +835,14 @@ def as_dict(ch, viewer_id):
     out['game_choices'] = games(group) if out['you']['can_set_games'] else None
     if ch.status == 'done':
         answers = {p.user_id: {(a.get('r', 0), a['q']): a for a in _progress(p).get('answers', [])} for p in in_game(ch)}
-        round_winners = state.get('round_winners', [])
+        won = games_won(ch, state)
         out['results'] = []
         for r, rd in enumerate(rs):
             qs = _made(state, r)
             asked = sorted({q for by in answers.values() for (rr, q) in by if rr == r})
             out['results'].append({
                 'round': r, 'kind': rd['kind'], 'emoji': label(rd['kind'])[0], 'label': label(rd['kind'])[1],
-                'winners': round_winners[r] if r < len(round_winners) else [],
+                'winners': won[r] if r < len(won) else [],
                 'questions': [{'q': i, 'summary': _summary(ch, r, qs[i] if i < len(qs) else {}, i),
                                'answers': {str(uid): {k: a[k] for k in ('right', 'points', 'ms', 'timeout')}
                                            for uid, by in answers.items() if (a := by.get((r, i)))}}
@@ -861,11 +908,11 @@ def post_payload(ch):
     winners = set(state.get('winners', []))
     basics = stakes.post_basics(ch, betting_open(ch))
     rs = rounds(ch)
-    standing = state.get('standing', {})
     return {**basics, 'game': games_line(ch), 'kind': ch.kind, 'pot': ch.stake * len(in_game(ch)), 'reveal': ch.reveal,
             'questions': rs[0]['questions'] if len(rs) == 1 else None, 'games': len(rs),
             'players': [{'name': basics['by'] if p.user_id == ch.created_by else stakes.named(p.user, ch.group_id), 'status': p.status,
                          'score': p.score if (ch.status == 'done' or (ch.reveal == 'live' and p.status == 'finished')) else None,
                          'winner': p.user_id in winners, 'net': p.net if ch.status == 'done' else None,
-                         'rounds_won': standing.get(str(p.user_id), {}).get('rounds_won') if len(rs) > 1 else None}
+                         'rounds_won': (sum(p.user_id in w for w in games_won(ch, state))
+                                        if len(rs) > 1 and ch.status == 'done' else None)}
                         for p in ch.players if p.status not in ('declined', 'expired')]}

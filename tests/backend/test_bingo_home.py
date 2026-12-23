@@ -161,3 +161,42 @@ def test_the_switch_is_a_club_setting(card):
         db.session.commit()
     r = client(card['ana']).put(f'/api/groups/{slug}', json={'bingo_home': True})
     assert r.status_code == 200 and r.json['bingo']['home'] is True
+
+
+def test_the_notice_says_what_the_card_paid(card, monkeypatch):
+    """E17: 3 for a line that took a film at home, in the bell and in the club's post; 5 when none was needed."""
+    import game_posts
+    import notify
+    from app import app, db, Attendance, GamePost, Group, Notification
+    monkeypatch.setattr(game_posts, '_local_now', lambda *_: datetime.now().replace(hour=12))
+    with app.app_context():
+        g = db.session.get(Group, 1)
+        g.bingo_home, g.bingo_wins_post = True, 'always'
+        db.session.commit()
+        for how, worth in ((lambda: diary(card['ana'], 'OLD DOC', 1950, 'documentary'), 3),
+                           (lambda: went(card['ana'], 'OLD PRINT', 1948, 'documentary'), 5)):
+            Notification.query.delete()
+            GamePost.query.delete()
+            how()
+            Attendance.query.update({'answered_at': datetime.utcnow()})            # checked in just now, so it's news
+            db.session.commit()
+            game_posts.tick()
+            n = Notification.query.filter_by(user_id=card['ana'], kind='bingo_win').one()
+            assert json.loads(n.payload_json)['kernels'] == worth
+            assert notify.describe(n)['detail'].startswith(f'+{worth} kernels')
+            [post] = [game_posts.preview(p) for p in GamePost.query.filter_by(kind='bingo_win')]
+            assert (post['which'], post['kernels']) == ('line', worth)
+
+
+def test_a_full_card_is_worth_ten_with_a_film_at_home(card):
+    import bingo
+    from app import app, db, BingoCard
+    with app.app_context():
+        c = BingoCard.query.filter_by(group_id=1, month=bingo.month_of()).first()
+        c.squares_json = json.dumps(['pre1960', 'seventies', 'new', 'documentary', 'horror', 'comedy', 'long', 'watchlist'])
+        db.session.commit()
+        for args in (('A', 1950, 'documentary,horror'), ('B', 1975, 'comedy', 160), ('C', TODAY.year, 'drama')):
+            diary(card['ana'], *args)
+        diary(card['ana'], 'Wanted', 2001, 'drama', tmdb_id=77)
+        p = progress(card['ana'], home=True)
+        assert p['worth'] == {'line': 3, 'full': 10} and p['kernels'] == 13

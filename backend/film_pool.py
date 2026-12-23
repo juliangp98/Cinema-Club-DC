@@ -20,6 +20,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from itertools import islice
 
 SOURCES = ('local', 'tmdb', 'both')
 SIZE = 5000                                  # TMDB's most-voted films in the pool
@@ -40,13 +41,17 @@ class Film:
     votes: int
     movie_id: int | None = None
     tmdb_id: int | None = None
-    director: str | None = None
+    directors: list = field(default_factory=list)            # everyone credited, the first one first
     tagline: str | None = None
     cast: list = field(default_factory=list)
     characters: list = field(default_factory=list)            # who the top billed play (who said it, R15)
     overview: str | None = None                               # the plot (emoji plot, R15)
     poster_url: str | None = None
     pool: object = None                       # its PoolFilm row, if it has one
+
+    @property
+    def director(self):
+        return self.directors[0] if self.directors else None
 
     @property
     def label(self):
@@ -79,9 +84,20 @@ def _characters(cast_json, n=10):
             if isinstance(r, dict) and (r.get('character') or '').strip()]
 
 
+def _directors(names, crew_json=None):
+    """Everyone credited with directing: the names we keep ("Joel Coen, Ethan Coen"), then the rest of the crew's."""
+    try:
+        crew = json.loads(crew_json or '[]')
+    except ValueError:
+        crew = []
+    named = [n.strip() for n in (names or '').split(',')]
+    named += [c.get('name') or '' for c in crew if isinstance(c, dict) and c.get('job') == 'Director']
+    return list(dict.fromkeys(n for n in named if n))
+
+
 def from_pool(p):
     return Film(key=f'tmdb:{p.tmdb_id}', title=p.title, year=p.year, genres=_genres(p.genres), votes=p.vote_count or 0,
-                tmdb_id=p.tmdb_id, director=p.director, tagline=p.tagline, cast=_cast(p.cast_json),
+                tmdb_id=p.tmdb_id, directors=_directors(p.director), tagline=p.tagline, cast=_cast(p.cast_json),
                 characters=_characters(p.cast_json), overview=p.overview, poster_url=p.poster_url, pool=p)
 
 
@@ -89,7 +105,8 @@ def from_movie(m, pool_row=None):
     """One of our films, with the pool's title and fame when it's in the pool."""
     return Film(key=f'film:{m.id}', title=pool_row.title if pool_row else m.title,
                 year=_year(m.release_year), genres=_genres(m.genres), votes=(pool_row.vote_count or 0) if pool_row else 0,
-                movie_id=m.id, tmdb_id=m.tmdb_id, director=m.director, tagline=m.tagline, cast=_cast(m.cast_json),
+                movie_id=m.id, tmdb_id=m.tmdb_id, directors=_directors(m.director, m.crew_json), tagline=m.tagline,
+                cast=_cast(m.cast_json),
                 characters=_characters(m.cast_json), overview=m.description, poster_url=m.poster_url, pool=pool_row)
 
 
@@ -103,6 +120,112 @@ def films(source='both'):
     wider = [from_pool(p) for p in sorted(pool.values(), key=lambda p: p.tmdb_id) if p.tmdb_id not in have]
     subjects = ours if source == 'local' else wider if source == 'tmdb' else ours + wider
     return subjects, ours + wider
+
+
+# ─── Titles ───────────────────────────────────────────────────────────────────
+
+STOP = {'with', 'from', 'that', 'this', 'there', 'their', 'into', 'about', 'than', 'then', 'they', 'have', 'what',
+        'when', 'were', 'will', 'your', 'film', 'movie'}
+NAME_FILLER = {'the', 'and', 'mrs', 'von', 'van', 'der', 'del'}   # "The Dude", "Mrs. Bates": not giveaways
+LITTLE = {'a', 'an', 'the', 'of', 'and', 'or', 'in', 'on', 'at', 'to', 'for', 'by', 'with', 'from', 'vs', 's', 't', 'my', 'your',
+          'his', 'her', 'our', 'their', 'it', 'its', 'is', 'as', 'no', 'not', 'i', 'me', 'you', 'he', 'she', 'we', 'us', 'they',
+          'them', 'up', 'if', 'go', 'be', 'm'}
+SEQUEL = {'part', 'chapter', 'episode', 'volume', 'vol', 'one', 'two', 'three', 'four', 'five', 'six', 'ii', 'iii', 'iv', 'v',
+          'vi', 'vii', 'viii', 'ix', 'x'}
+# Series whose films don't share a title (TMDB's collections aren't kept here).
+SAGAS = (
+    ('star wars', 'empire strikes back', 'return of the jedi', 'revenge of the sith', 'attack of the clones',
+     'phantom menace', 'force awakens', 'last jedi', 'rise of skywalker', 'rogue one'),
+    ('lord of the rings', 'hobbit', 'fellowship of the ring', 'two towers', 'return of the king'),
+    ('batman', 'dark knight'), ('indiana jones', 'raiders of the lost ark'), ('rocky', 'creed'), ('rambo', 'first blood'),
+    ('dirty harry', 'magnum force', 'the enforcer', 'sudden impact', 'dead pool'),
+    ('silence of the lambs', 'hannibal', 'red dragon'),
+    ('fistful of dollars', 'few dollars more', 'good the bad and the ugly'),
+    ('dr no', 'from russia with love', 'goldfinger', 'thunderball', 'you only live twice', 'her majesty s secret service',
+     'diamonds are forever', 'live and let die', 'man with the golden gun', 'spy who loved me', 'moonraker',
+     'for your eyes only', 'octopussy', 'view to a kill', 'living daylights', 'licence to kill', 'goldeneye',
+     'tomorrow never dies', 'world is not enough', 'die another day', 'casino royale', 'quantum of solace', 'skyfall',
+     'spectre', 'no time to die'),
+)
+
+
+def words(text):
+    """A text's words, lowercased, without accents or punctuation ("Novak." → novak, "E.T." → et)."""
+    import discover
+    text = re.sub(r'\b(?:[A-Za-z]\.){2,}', lambda m: m.group().replace('.', '') + ' ', text or '')
+    return re.findall(r'[a-z0-9]+', discover.normalize(text))
+
+
+def same_title(title):
+    """What two films with one title have in common, however each is written (people's names too)."""
+    return ' '.join(words(title)) or (title or '').strip().casefold()          # one in another alphabet: as it is
+
+
+def shared_titles(films):
+    """The titles (same_title) more than one film has: Superman, from 1978 and from 2025."""
+    seen, twice = set(), set()
+    for f in films:
+        t = same_title(f.title)
+        (twice if t in seen else seen).add(t)
+    return twice
+
+
+def _single(w):
+    return w[:-1] if len(w) > 4 and w.endswith('s') and not w.endswith('ss') else w
+
+
+def _series(title):
+    """The words that say which series a film is in: no little words, no "Part II"."""
+    ws = [w for w in words(title) if w not in SEQUEL and not (w.isdigit() and len(w) < 3)]
+    return [_single(w) for w in ws if w not in LITTLE] or ws
+
+
+def _saga(title):
+    t = f' {same_title(title)} '
+    return next((n for n, names in enumerate(SAGAS) if any(f' {x} ' in t for x in names)), None)
+
+
+def same_series(a, b):
+    """Whether two titles look like one series: a number or a "Part II" apart, the same start ("Batman Begins", "Batman
+    Returns"), one inside the other, or the same end ("Dawn of the Dead", "Day of the Dead"). Titles are all we
+    have to go by, so it leaves out a film too many sooner than let a sequel through."""
+    if _saga(a) is not None and _saga(a) == _saga(b):
+        return True
+    x, y = _series(a), _series(b)
+    if not x or not y:
+        return same_title(a) == same_title(b)
+    end = lambda t: same_title(t).rpartition(' of the ')[2] if ' of the ' in same_title(t) else None
+    return (x[0] == y[0] or len(set(x) & set(y)) > 1 or set(x) <= set(y) or set(y) <= set(x)
+            or (end(a) is not None and end(a) == end(b)))
+
+
+def giveaway(title, year=None, names=()):
+    """A check for a text that's shown before the answer (a quote, a tagline, a review): does it name the film?
+    True for any word of the title that counts, the whole of a short title (Elf, Heat, Get Out), the year, or
+    anyone in `names`. A title that's an everyday word (It, Up) only counts written as a name: "scared of It"."""
+    ws = words(title)
+    main = words(re.split(r':| [-–] ', title or '')[0])
+    initials = {w for m in re.findall(r'\b(?:[A-Z]\.){2,}', title or '') for w in words(m)}
+    telling = {_single(w) for w in ws if (len(w) >= 4 and w not in STOP | LITTLE) or w in initials}
+    people = {w for n in names for w in words(n) if len(w) >= 3 and w not in NAME_FILLER}
+    whole, everyday = [], []
+    for part in (ws, main):
+        part = [w for w in part if w not in SEQUEL] or part
+        part = part[1:] if len(part) > 1 and part[0] in ('the', 'a', 'an') else part
+        if part and not {_single(w) for w in part} & telling:
+            (everyday if len(part) == 1 and part[0] in LITTLE else whole).append(' '.join(_single(w) for w in part))
+    joined = ''.join(ws[1:] if len(ws) > 1 and ws[0] in ('the', 'a', 'an') else ws)          # Spider-Man, Spiderman
+    named = [re.compile(rf'(?:[a-z,;]\s+|["“‘*_])(?:{w.capitalize()}|{w.upper()})\b') for w in everyday]
+
+    def check(text):
+        said = words(text)
+        one = {_single(w) for w in said}
+        return bool(one & telling or set(said) & people or (year and str(year) in said)
+                    or any(s.startswith(w) for w in telling if len(w) >= 5 for s in one)
+                    or any(f' {w} ' in f" {' '.join(_single(s) for s in said)} " for w in whole)
+                    or (len(joined) >= 6 and joined in ''.join(said))
+                    or any(rx.search(text or '') for rx in named))
+    return check
 
 
 # ─── Look-alikes and difficulty ───────────────────────────────────────────────
@@ -120,9 +243,9 @@ def lookalikes(subject, candidates, rng, k=3, ok=lambda f: True, top=12):
     """k films most like `subject` (picked at random among the closest `top`),
     different titles, none the subject, each passing `ok`."""
     seen = {subject.title.lower()}
-    ranked = sorted((c for c in candidates if c.key != subject.key and c.title.lower() not in seen and ok(c)),
+    ranked = sorted((c for c in candidates if c.key != subject.key and c.title.lower() not in seen),
                     key=lambda c: -similarity(subject, c))
-    pool = ranked[:top]
+    pool = list(islice((c for c in ranked if ok(c)), top))
     out = []
     for c in rng.sample(pool, len(pool)):
         if c.title.lower() not in seen:
@@ -159,12 +282,14 @@ def ensure_details(f):
     if d is None:
         return f
     p = f.pool
-    p.director, p.tagline, p.overview = d.get('director'), d.get('tagline'), d.get('description')
+    p.director = ', '.join(_directors(d.get('director'), d.get('crew_json'))) or None
+    p.tagline, p.overview = d.get('tagline'), d.get('description')
     p.cast_json = json.dumps([{'name': c['name'], 'character': c.get('character') or ''}
                               for c in json.loads(d.get('cast_json') or '[]') if c.get('name')])
     p.details_at = _utcnow_naive()
     db.session.commit()
-    f.director, f.tagline, f.cast, f.characters = p.director, p.tagline, _cast(p.cast_json), _characters(p.cast_json)
+    f.directors, f.tagline = _directors(p.director), p.tagline
+    f.cast, f.characters = _cast(p.cast_json), _characters(p.cast_json)
     f.overview = p.overview
     return f
 

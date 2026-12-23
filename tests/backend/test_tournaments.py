@@ -142,6 +142,30 @@ def test_round_robin_then_a_final_and_60_30_10(club):
     assert nets == {'Bo': (1, 7), 'Cy': (2, 0), 'Ana': (3, -3), 'Di': (None, -4)}      # pot 16: 11 (9 + what rounding leaves), 4, 1
 
 
+def test_a_match_someone_quit_adds_nothing_to_their_score(club):
+    """A match won each, so kernels scored decide the table. Cy's came in a match Cy never finished: Cy is last, not first."""
+    import tournaments
+    from app import app, db, Challenge, Tournament
+    tid = new(club, players=('Bo', 'Cy'), format='round_robin').json['id']
+    everyone_in(club, tid, ('Bo', 'Cy'))
+    won = {('Ana', 'Cy'): 'Ana', ('Bo', 'Cy'): 'Cy', ('Ana', 'Bo'): 'Bo'}
+    scored = {('Ana', 'Cy'): {'Ana': 2, 'Cy': 3}, ('Bo', 'Cy'): {'Bo': 0, 'Cy': 1}, ('Ana', 'Bo'): {'Ana': 1, 'Bo': 2}}
+    with app.app_context():
+        t = db.session.get(Tournament, tid)
+        for m in t.matches:
+            if m.section == 'league':
+                ch = db.session.get(Challenge, m.challenge_id)
+                names = tuple(sorted(p.user.name for p in ch.players))
+                for p in ch.players:
+                    p.score = scored[names][p.user.name]
+                    p.status = 'forfeit' if (names, p.user.name) == (('Ana', 'Cy'), 'Cy') else 'finished'
+                m.winner_id, m.decided_at = club[won[names]], datetime.utcnow()
+        db.session.flush()
+        table = [(r['user_id'], r['won'], r['score']) for r in tournaments.standings(t)]
+        assert table == [(club['Ana'], 1, 3), (club['Bo'], 1, 2), (club['Cy'], 1, 1)]
+        db.session.rollback()
+
+
 def test_entries_close_seats_and_no_shows(club):
     import challenges
     import tournaments
@@ -162,6 +186,38 @@ def test_entries_close_seats_and_no_shows(club):
     w = {m['key']: m for m in t['bracket']['winners']}
     seeds = {p['user']['id']: p['seed'] for p in t['players'] if p['seed']}
     assert w['W1-1']['status'] == 'done' and seeds[w['W1-1']['winner_id']] == 2           # the higher seed goes through
+
+
+@pytest.mark.parametrize('ana_plays', [False, True])
+def test_a_tournament_nobody_played_has_no_winner(big, ana_plays):
+    """E13: the top seed used to take the pot and the title without playing a match. One match finished is enough to win it."""
+    import challenges
+    from app import app
+    was = {n: kernels(big, n)['kernels'] for n in ('Ana', 'Bo', 'Cy', 'Di', 'Fay')}
+    tid = new(big, players=('Bo', 'Cy', 'Di'), stake=2).json['id']
+    everyone_in(big, tid, ('Bo', 'Cy', 'Di'))
+    seeds = {p['seed']: p['user']['name'] for p in get(big, 'Ana', tid)['players']}
+    top = seeds[1]
+    assert act(big, 'Fay', tid, 'back', user_id=big[top], amount=3).status_code == 200
+    if ana_plays:                                                    # (whoever is seeded first)
+        m = next(m for m in matches(get(big, 'Ana', tid)) if m['status'] == 'open' and big[top] in (m['a']['user']['id'], m['b']['user']['id']))
+        play(big, top, m['challenge_id'], [True])
+    later = datetime.utcnow()
+    for _ in range(12):
+        later += timedelta(days=5)
+        with app.app_context():
+            challenges.settle_due(later)
+    t = get(big, 'Ana', tid)
+    now = {n: kernels(big, n)['kernels'] - was[n] for n in was}
+    with app.app_context():
+        record = challenges.records([big[top]], big['G'])[big[top]]
+    bell = client(big['Fay']).get('/api/notifications').json['items'][0]
+    if ana_plays:
+        assert t['status'] == 'done' and now[top] == 6 and record['titles'] == 1 and record['won'] == record['played'] == 1
+        assert bell['headline'] == f'{top} won the tournament'
+    else:
+        assert t['status'] == 'cancelled' and t['places'] is None and not any(now.values()) and not any(record.values())
+        assert bell['headline'] == 'Called off: Double elimination' and 'nothing changed hands' in bell['detail']
 
 
 def test_backing_the_champion(big):
@@ -330,3 +386,50 @@ def test_a_bracket_that_stopped_partway_carries_on(club):
     t = get(club, 'Ana', tid)
     assert next(m for m in matches(t) if m['key'] == first['key'])['status'] != 'open'
     assert run(club, tid, ['Ana', 'Bo', 'Cy'])['status'] == 'done'
+
+
+@pytest.mark.parametrize('leaves', [False, True])
+def test_someone_who_leaves_the_club_forfeits_the_rest_of_the_bracket(big, leaves):
+    """E16: Cy and Di go after entries close. The places and the kernels are what they'd be if the two had just
+    never played (`leaves` False, waiting out every deadline); only the waiting is gone."""
+    import challenges
+    from app import app, db, Notification, Tournament
+    tid = new(big, players=('Bo', 'Cy', 'Di'), seeding='record').json['id']
+    everyone_in(big, tid, ('Bo', 'Cy', 'Di'))
+    if leaves:
+        with app.app_context():
+            before = Notification.query.filter(Notification.user_id.in_([big['Cy'], big['Di']]), Notification.kind == 'tournament_match').count()
+        for n in ('Cy', 'Di'):
+            assert client(big[n]).delete(f"/api/groups/{big['slug']}/members/{big[n]}").status_code == 200
+    names = {v: k for k, v in big.items() if isinstance(v, int)}
+    later = datetime.utcnow()
+    for _ in range(20):
+        t = get(big, 'Ana', tid)
+        if t['status'] == 'done':
+            break
+        todo = [m for m in matches(t) if m['status'] == 'open']
+        here = [m for m in todo if {names[m[s]['user']['id']] for s in 'ab'} & {'Ana', 'Bo'}]
+        assert here or not leaves, 'a match between two people who left is waiting'
+        for m in here:
+            for n in sorted({names[m[s]['user']['id']] for s in 'ab'} & {'Ana', 'Bo'}):
+                play(big, n, m['challenge_id'], [n == 'Ana'])
+        if not leaves:
+            later += timedelta(days=5)
+            with app.app_context():
+                challenges.settle_due(later)
+    assert t['status'] == 'done' and [names[u] if u else None for u in t['places'][:2]] == ['Ana', 'Bo']
+    assert {p['user']['name']: p['net'] for p in t['players']} == {'Ana': 9, 'Bo': -3, 'Cy': -3, 'Di': -3}
+    if leaves:
+        with app.app_context():
+            assert Notification.query.filter(Notification.user_id.in_([big['Cy'], big['Di']]),
+                                             Notification.kind == 'tournament_match').count() == before      # nobody calls them back
+
+
+def test_leaving_with_a_tournament_invite_answers_it(big):
+    from app import app, db, Tournament
+    tid = new(big, players=('Bo', 'Cy', 'Di')).json['id']
+    everyone_in(big, tid, ('Bo', 'Cy'))
+    assert client(big['Di']).delete(f"/api/groups/{big['slug']}/members/{big['Di']}").status_code == 200
+    with app.app_context():
+        t = db.session.get(Tournament, tid)
+        assert t.status == 'running' and {p.user.name: p.status for p in t.players}['Di'] == 'declined'       # the rest can start

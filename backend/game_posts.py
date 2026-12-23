@@ -175,7 +175,6 @@ def _bingo_wins(group, card, players):
     import bingo
     from app import on_discord, share_prefs
     label = bingo.month_bounds(card.month)[0].strftime('%B %Y')
-    rules = {'line': bingo.LINE_KERNELS, 'full': bingo.FULL_KERNELS}
     reads = bingo.Reads(group.id, [u.id for u in players])
     for u in players:
         p = bingo.progress(card, u.id, reads=reads)
@@ -185,10 +184,10 @@ def _bingo_wins(group, card, players):
                 continue
             key = {'month': card.month, 'group': group.slug, 'which': which}
             if u.id not in _told('bingo_win', _bingo_since(), key):
-                _notify([u], 'bingo_win', {**key, 'month_label': label, 'kernels': rules[which]})
+                _notify([u], 'bingo_win', {**key, 'month_label': label, 'kernels': p['worth'][which]})
             if mode(group, 'bingo_win') == 'always':
                 _post(group, 'bingo_win', f'{card.month}:{u.id}:{which}',
-                      {'user_id': u.id, 'which': which,
+                      {'user_id': u.id, 'which': which, 'kernels': p['worth'][which],
                        'named': share_prefs(u)['games'] == 'always' and on_discord(u, group.id)})
 
 
@@ -291,7 +290,7 @@ def preview(post):
     else:
         p = json.loads(post.payload_json or '{}')
         who = db.session.get(User, p.get('user_id'))
-        out.update(which=p.get('which'), name=who.name if who and p.get('named') else None,
+        out.update(which=p.get('which'), kernels=p.get('kernels'), name=who.name if who and p.get('named') else None,
                    month_label=bingo.month_bounds(post.ref.split(':')[0])[0].strftime('%B'))
     return out
 

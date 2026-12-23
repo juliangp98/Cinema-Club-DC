@@ -1364,8 +1364,9 @@ def bingo_win_embed(post):
     """A win in #movies (R14) — naming them only if they said Always."""
     who = post.get('name') or 'Someone'
     what = 'filled the whole card' if post.get('which') == 'full' else 'got bingo'
+    won = f"+{post['kernels']} 🍿 · " if post.get('kernels') else ''      # (a post from before Dec 2026 doesn't say)
     return discord.Embed(title=f"🎱 {who} {what}", colour=AMBER, url=f'{SITE_URL}/play/bingo',
-                         description=f"{post.get('month_label', 'This month')}'s repertory bingo · your card: /play solo")
+                         description=f"{won}{post.get('month_label', 'This month')}'s repertory bingo · your card: /play solo")
 
 
 LEVELS = {'easy': 'Easy', 'medium': 'Medium', 'hard': 'Hard'}
@@ -1398,8 +1399,8 @@ def quiz_round_embed(r):
             body = (f"{said + chr(10) if said else ''}{_year_film(cur)}\n\nDid **{nxt['title']}** come out before or after "
                     f"{cur['year']}?\n-# Streak: {r['score']}{', in the ' + r['decade'] if r.get('decade') else ''}")
     else:
-        opts = '\n'.join(f"**{LETTERS[i]}.** {o}" + (' ✅' if r['done'] and i == r.get('answer') else '')
-                         for i, o in enumerate(r['options']))
+        mark = {r.get('picked'): ' ❌', r.get('answer'): ' ✅'} if r['done'] else {}       # yours, and the right one
+        opts = '\n'.join(f"**{LETTERS[i]}.** {o}{mark.get(i, '')}" for i, o in enumerate(r['options']))
         if r['kind'] == 'who_said':
             body = f"{said + chr(10) if said else ''}“{r['quote']}”\n\nWho says it in {_year_film(r['film'])}?\n\n{opts}"
         elif r['kind'] == 'emoji':

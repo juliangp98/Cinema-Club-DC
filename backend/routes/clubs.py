@@ -7,6 +7,7 @@ import secrets
 from html import escape as esc
 
 import app as core
+import challenges
 import invites
 import member_edits
 from app import (BotSetting, FRONTEND_URL, Group, GroupMembership, REMOVED, RSVP, SITE_NAME,
@@ -630,7 +631,8 @@ def remove_member(slug, uid):
     if _is_last_admin(target):
         return jsonify({'error': "The club's only admin can't leave. Make someone else an admin first.", 'code': 'last_admin'}), 400
 
-    if target.status == 'active':
+    was_in = target.status == 'active'
+    if was_in:
         take_plans_along(uid, group.id)
         member_edits.left_club(target)
     if uid == user.id or target.status == 'pending':
@@ -639,6 +641,8 @@ def remove_member(slug, uid):
         target.status, target.role, target.calendar_token = REMOVED, 'member', None
         target.removed_at = datetime.utcnow()
     db.session.commit()
+    if was_in:
+        challenges.left_club(db.session.get(User, uid), group.id)
     return jsonify({'message': 'Member removed'})
 
 

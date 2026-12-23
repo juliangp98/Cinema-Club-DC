@@ -218,8 +218,8 @@ class Reads:
 def progress(card, user_id, home=None, reads=None):
     """Where a member is on a card: {squares: [(key, showtime, when, diary
     entry) or None for the free middle], filled, home, line_at, full_at,
-    kernels}. A square is filled by the first check-in (in the order they
-    were made) that fits; then, if the club counts home viewing (`home`, the
+    kernels, worth: {'line', 'full'}} (what each of the two is worth: less if it took a film at home).
+    A square is filled by the first check-in (in the order they were made) that fits; then, if the club counts home viewing (`home`, the
     club's switch when not given), by the month's diary entries. Pass `reads`
     when working out more than one."""
     import kernels
@@ -275,10 +275,10 @@ def progress(card, user_id, home=None, reads=None):
     line_at = min(t for t, _ in done_lines) if done_lines else None
     full_at = finished(range(9))
     in_person_line = any(not homes & set(line) for _, line in done_lines)
-    worth = ((LINE_KERNELS if in_person_line else HOME_LINE_KERNELS) if line_at else 0) + \
-        ((HOME_FULL_KERNELS if homes else FULL_KERNELS) if full_at else 0)
+    worth = {'line': (LINE_KERNELS if in_person_line else HOME_LINE_KERNELS) if line_at else 0,
+             'full': (HOME_FULL_KERNELS if homes else FULL_KERNELS) if full_at else 0}
     return {'squares': squares, 'filled': len(filled) - 1, 'home': len(homes), 'lines': len(done_lines),
-            'line_at': line_at, 'full_at': full_at, 'kernels': worth}
+            'line_at': line_at, 'full_at': full_at, 'kernels': sum(worth.values()), 'worth': worth}
 
 
 def _home_fill(reads, user_id, keys, start, end):

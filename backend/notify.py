@@ -534,7 +534,7 @@ def _describe_challenge(kind, p):
                 'link': link}
     net = f"{p.get('net', 0):+d} 🍿".replace('-', '−')
     if p.get('status') == 'cancelled':
-        return {'headline': f"Called off: {p.get('game', '')}", 'detail': "Not enough players, so nothing changed hands.", 'link': link}
+        return {'headline': f"Called off: {p.get('game', '')}", 'detail': "Not enough of you played, so nothing changed hands.", 'link': link}
     won = ', '.join(p.get('winners') or []) or 'Nobody'
     if p.get('backed') is not None:
         how = net if p.get('net') else f"nobody backed {won}, so your {p.get('amount', 0)} 🍿 came back"
@@ -561,6 +561,8 @@ def _describe_tournament(kind, p):
         return {'headline': f"{p.get('backer') or 'A member'} backed you to win it all", 'detail': f"{p.get('amount', 0)} 🍿 on you · {p.get('format', '')}",
                 'link': link}
     net = f"{p.get('net', 0):+d} 🍿".replace('-', '−')
+    if p.get('status') == 'cancelled':
+        return {'headline': f"Called off: {p.get('format', 'Tournament')}", 'detail': "Not enough of you played, so nothing changed hands.", 'link': link}
     won = p.get('winner') or 'Nobody'
     if p.get('backed') is not None:
         how = net if p.get('net') else f"nobody backed {won}, so your {p.get('amount', 0)} 🍿 came back"

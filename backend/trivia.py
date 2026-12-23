@@ -70,15 +70,16 @@ def _choose_detailed(rng, c, has):
 def _alike_people(rng, f, c, people_of, exclude, k=3, top=15):
     """k different people (directors, actors) from the films most like `f` —
     none of them in `exclude` — each with the film they're from."""
-    seen = {p.lower() for p in exclude}
+    who = film_pool.same_title                                    # "Bong Joon-ho", "Bong Joon Ho"
+    seen = {who(p) for p in exclude}
     ranked = sorted((x for x in c['everyone'] if x.key != f.key and people_of(x)),
                     key=lambda x: -film_pool.similarity(f, x))
     order = rng.sample(ranked[:top], min(top, len(ranked))) + ranked[top:]
     picks = []
     for x in order:
         for p in people_of(x):
-            if p and p.lower() not in seen:
-                seen.add(p.lower())
+            if p and who(p) not in seen:
+                seen.add(who(p))
                 picks.append((p, x))
                 break
         if len(picks) == k:
@@ -100,8 +101,8 @@ def _question(rng, kind, prompt, right, wrong, film=None, ref=None, difficulty=f
 
 
 def _director(rng, c):
-    f = _choose_detailed(rng, c, lambda x: bool(x.director))
-    picks = f and _alike_people(rng, f, c, lambda x: [x.director] if x.director else [], [f.director])
+    f = _choose_detailed(rng, c, lambda x: bool(x.directors))
+    picks = f and _alike_people(rng, f, c, lambda x: x.directors[:1], f.directors)      # no co-director as a wrong answer
     return picks and _question(rng, 'director', f'Who directed {f.label}?', f.director, [p for p, _ in picks], f,
                                difficulty=film_pool.difficulty(f, [x for _, x in picks], _known(f, c)))
 
@@ -117,16 +118,17 @@ def _cast_q(rng, c):
 
 
 def _first(rng, c, top=20):
-    f = _choose(rng, c['subjects'], c, ok=lambda x: bool(x.year))
+    twice = film_pool.shared_titles(c['everyone'])                # which Superman? The choices don't say
+    clear = lambda x: bool(x.year) and film_pool.same_title(x.title) not in twice
+    f = _choose(rng, c['subjects'], c, ok=clear)
     if not f:
         return None
-    ranked = sorted((x for x in c['everyone'] if x.year and x.key != f.key), key=lambda x: -film_pool.similarity(f, x))
-    picks, years, titles = [f], {f.year}, {f.title.lower()}
+    ranked = sorted((x for x in c['everyone'] if x.key != f.key and clear(x)), key=lambda x: -film_pool.similarity(f, x))
+    picks, years = [f], {f.year}
     for x in rng.sample(ranked[:top], min(top, len(ranked))) + ranked[top:]:
-        if x.year not in years and x.title.lower() not in titles:
+        if x.year not in years:
             picks.append(x)
             years.add(x.year)
-            titles.add(x.title.lower())
             if len(picks) == 4:
                 break
     if len(picks) < 4:
@@ -137,19 +139,22 @@ def _first(rng, c, top=20):
                      oldest, ref=f.key, difficulty=film_pool.difficulty(f, picks[1:], extra=close + _known(f, c)))
 
 
+def _others(rng, f, c):
+    """Wrong answers for a line from `f`: none from its own series, which could have the same one."""
+    return film_pool.lookalikes(f, c['everyone'], rng, ok=lambda x: not film_pool.same_series(f.title, x.title))
+
+
 def _tagline(rng, c):
-    def usable(x):
-        words = {w for w in x.title.lower().split() if len(w) > 3}
-        return bool(x.tagline) and not any(w in x.tagline.lower() for w in words)
-    f = _choose_detailed(rng, c, usable)
-    others = f and film_pool.lookalikes(f, c['everyone'], rng)
+    f = _choose_detailed(rng, c, lambda x: bool(x.tagline) and not film_pool.giveaway(x.title, x.year)(x.tagline))
+    others = f and _others(rng, f, c)
     return others and _question(rng, 'tagline', f'Which film’s tagline is “{f.tagline}”?', f.label,
                                 [x.label for x in others], f, difficulty=film_pool.difficulty(f, others, _known(f, c)))
 
 
 def _quote(rng, c):
     import discover
-    fresh = [x for x in c['quotes'] if x.movie and f'quote:{x.id}' not in c['recent']]
+    fresh = [x for x in c['quotes'] if x.movie and f'quote:{x.id}' not in c['recent']
+             and not film_pool.giveaway(x.movie)(x.text)]
     if not fresh:
         return None
     q = rng.choice(fresh)
@@ -158,10 +163,10 @@ def _quote(rng, c):
     f = max(films, key=lambda x: x.votes) if films else None
     prompt = f'Which film is this line from? “{q.text}”'
     if f:
-        others = film_pool.lookalikes(f, c['everyone'], rng)
+        others = _others(rng, f, c)
         return others and _question(rng, 'quote', prompt, f.label, [x.label for x in others], f, ref=f'quote:{q.id}',
                                     difficulty=film_pool.difficulty(f, others))
-    names = sorted({x.movie for x in c['quotes'] if x.movie and x.movie.lower() != q.movie.lower()})
+    names = sorted({x.movie for x in c['quotes'] if x.movie and not film_pool.same_series(q.movie, x.movie)})
     wrong = rng.sample(names, 3) if len(names) >= 3 else None
     return wrong and _question(rng, 'quote', prompt, q.movie, wrong, ref=f'quote:{q.id}')
 

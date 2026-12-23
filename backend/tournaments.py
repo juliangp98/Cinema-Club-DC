@@ -14,7 +14,8 @@ a prize pot (challenges.py plays each match).
     is the tournament's. A match opens as soon as both players are known and
     closes `match_time` later; a tie goes to the faster player, then the
     higher seed. Someone who doesn't play forfeits; if neither plays, the
-    higher seed goes through.
+    higher seed goes through. If that's how someone won it all, without a
+    match of their own played, it's called off and nothing changes hands.
   * Entries: named members are invited (they accept, putting in the entry
     stake, or decline) and/or open seats anyone in the club can take. It
     starts when nobody's left to answer and the seats are filled, when the
@@ -231,6 +232,7 @@ def cancel(t, user):
 
 
 def _call_off(t):
+    """Every entry and bet comes back."""
     from app import db
     t.status, t.decided_at = 'cancelled', _now()
     for b in t.bets:
@@ -420,8 +422,9 @@ def _seed_of(t, uid):
 
 
 def _open(t, group, m, now):
-    """A match's challenge: the two players, in already; its games drawn now."""
-    from app import db, User
+    """A match's challenge: the two players, in already; its games drawn now. Someone
+    who has left the club since is in the bracket still, and forfeits it right away."""
+    from app import db, member_ids, User
     ch, err = challenges.open_match(group, t, [m.a_id, m.b_id], rounds(t), _match_deadline(group, t.match_time, now), now)
     if err:                                                 # nothing to play it with: the higher seed goes through
         hi, lo = sorted((m.a_id, m.b_id), key=lambda u: _seed_of(t, u))
@@ -430,12 +433,17 @@ def _open(t, group, m, now):
         return
     m.challenge_id = ch.id
     db.session.commit()
+    gone = [uid for uid in (m.a_id, m.b_id) if uid not in member_ids(t.group_id)]
     for uid, other in ((m.a_id, m.b_id), (m.b_id, m.a_id)):
+        if uid in gone:
+            continue
         stakes.tell(db.session.get(User, uid), 'tournament_match', 'challenge_invite',
                            {**_about(t), 'challenge_id': ch.id, 'match': match_label(t, m),
                             'opponent': db.session.get(User, other).name,
                             'closes_at': ch.closes_at.isoformat() + 'Z'})
     db.session.commit()
+    for uid in gone:
+        challenges.forfeit(ch, db.session.get(User, uid), now)
 
 
 def match_winner(ch, players, rank):
@@ -468,7 +476,7 @@ def match_decided(ch, now=None):
 
 def standings(t):
     """The round robin's table: [{user_id, played, won, lost, score}] —
-    matches won, then kernels scored, then seed."""
+    matches won, then kernels scored (not in a match they quit), then seed."""
     from app import db, Challenge
     rows = {p.user_id: {'user_id': p.user_id, 'played': 0, 'won': 0, 'lost': 0, 'score': 0}
             for p in t.players if p.seed}
@@ -481,13 +489,16 @@ def standings(t):
                 rows[uid]['played'] += 1
                 rows[uid]['won' if uid == m.winner_id else 'lost'] += 1
         for p in (ch.players if ch else []):
-            if p.user_id in rows:
+            if p.user_id in rows and p.status == 'finished':
                 rows[p.user_id]['score'] += p.score
     return sorted(rows.values(), key=lambda r: (-r['won'], -r['score'], _seed_of(t, r['user_id'])))
 
 
 def places_of(t):
-    """[first, second, third] user ids (None where there isn't one yet)."""
+    """[first, second, third] user ids (None where there isn't one yet). Once it's decided, the ones who were paid."""
+    if t.status == 'done':
+        held = {p.place: p.user_id for p in t.players if p.place}
+        return [held.get(n) for n in (1, 2, 3)]
     by_key = _by_key(t)
     final = next(m for m in t.matches if m.section == 'final')
     first = final.winner_id if final.decided_at else None
@@ -509,6 +520,13 @@ def prizes(pot, payout):
     return shares
 
 
+def _has_played(t, uid):
+    """Whether they finished even one of their matches."""
+    from app import Challenge, ChallengePlayer
+    return bool(ChallengePlayer.query.join(Challenge).filter(
+        Challenge.tournament_id == t.id, ChallengePlayer.user_id == uid, ChallengePlayer.status == 'finished').first())
+
+
 def settle(t, now=None):
     """The final's decided: prizes from the pot, the backing pot to the champion's backers."""
     from app import db
@@ -518,6 +536,10 @@ def settle(t, now=None):
     people = [p for p in t.players if p.seed]
     pot = t.stake * len(people)
     top = places_of(t)
+    if not _has_played(t, top[0]):                               # sent through by seed every time: nobody won this
+        _call_off(t)
+        notify_results(t)
+        return
     shares = prizes(pot, t.payout)
     for p in people:
         p.net = -t.stake
@@ -669,17 +691,17 @@ def _about(t):
 
 
 def notify_results(t):
-    """Decided: every entrant and backer, with where they finished."""
+    """Decided (or called off): every entrant and backer, with where they finished."""
     from app import db, User
-    champ = db.session.get(User, places_of(t)[0] or 0)
+    champ = db.session.get(User, places_of(t)[0] or 0) if t.status == 'done' else None
     for p in t.players:
         if p.seed:
             stakes.tell(p.user, 'tournament_result', 'challenge_result',
-                               {**_about(t), 'place': p.place, 'of': len([x for x in t.players if x.seed]), 'net': p.net or 0,
+                               {**_about(t), 'status': t.status, 'place': p.place, 'of': len([x for x in t.players if x.seed]), 'net': p.net or 0,
                                 'winner': champ.name if champ else None}, channels=())
     for b in t.bets:
         stakes.tell(b.user, 'tournament_result', 'challenge_result',
-                           {**_about(t), 'backed': b.backing.name if b.backing else None, 'amount': b.amount,
+                           {**_about(t), 'status': t.status, 'backed': b.backing.name if b.backing else None, 'amount': b.amount,
                             'net': b.net or 0, 'winner': champ.name if champ else None}, channels=())
     db.session.commit()
 

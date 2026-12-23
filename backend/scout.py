@@ -55,7 +55,7 @@ def _games_by_member(group_id):
     out = {}
     for ch in challenges._decided(group_id):
         state = challenges._state(ch)
-        won = state.get('round_winners', [])
+        won = challenges.games_won(ch, state)
         for r, rd in enumerate(challenges.rounds(ch)):
             for p in challenges.in_game(ch):
                 row = out.setdefault(p.user_id, {}).setdefault(rd['kind'], [0, 0])
@@ -72,18 +72,14 @@ def _versus(group_id, viewer_id):
         if not me or me.status not in ('finished', 'forfeit'):
             continue
         state = challenges._state(ch)
-        mine = challenges._rank(ch, state, viewer_id)
-        winners = set(state.get('winners', []))
+        mine = challenges.standing_of(ch, state, me)
         for p in challenges.in_game(ch):
             if p.user_id == viewer_id:
                 continue
             row = out.setdefault(p.user_id, {'won': 0, 'lost': 0, 'tied': 0, 'played': 0})
             row['played'] += 1
-            if ch.tournament_id:                              # a match: one winner
-                row['won' if viewer_id in winners else 'lost'] += 1
-            else:
-                theirs = challenges._rank(ch, state, p.user_id)
-                row['won' if mine > theirs else 'lost' if mine < theirs else 'tied'] += 1
+            theirs = challenges.standing_of(ch, state, p)
+            row['won' if mine > theirs else 'lost' if mine < theirs else 'tied'] += 1
     return out
 
 

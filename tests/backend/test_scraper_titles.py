@@ -155,3 +155,67 @@ def test_a_listing_with_the_same_title_as_a_known_film_is_looked_up():
         found, new = _movie_for(db, Movie, MovieAlias, {'title': 'The Fly', 'release_year': '1958'}, lambda *a, **k: old)
         assert new and found.id != fly.id and found.tmdb_id == 999411
         assert _movie_for(db, Movie, MovieAlias, {'title': 'THE FLY'}, lambda *a, **k: None)[0].id == fly.id
+
+
+MERGED = ('Look at that subtle off-white coloring. The tasteful thickness of it. Oh my God, it even has a watermark.'
+          'Klaatu barada nikto.')
+OFFER = "I'm gonna make him an offer he can't refuse."
+
+
+def put_right(rows):
+    """What the one-time quote fix (E3) makes of a database with these quotes: {(text, film, who)}, run twice."""
+    import migrations
+    from app import app, db, BotSetting, Quote
+    setup_db()
+    with app.app_context():
+        Quote.query.delete()
+        db.session.add_all([Quote(**{'text': t, 'movie': m, 'character': c, **more}) for t, m, c, more in rows])
+        db.session.delete(db.session.get(BotSetting, 'two_quotes_put_right_done'))
+        db.session.commit()
+        migrations._two_quotes_put_right()
+        once = [(q.text, q.movie, q.character) for q in Quote.query.filter_by(deleted_at=None).order_by(Quote.id)]
+        migrations._two_quotes_put_right()
+        db.session.delete(db.session.get(BotSetting, 'two_quotes_put_right_done'))      # and again from the start
+        migrations._two_quotes_put_right()
+        assert [(q.text, q.movie, q.character) for q in Quote.query.filter_by(deleted_at=None).order_by(Quote.id)] == once
+        return once
+
+
+def test_two_quotes_run_together_are_split_once():
+    klaatu = ('Klaatu barada nikto.', 'The Day the Earth Stood Still', 'Klaatu')
+    bateman = (MERGED.removesuffix('Klaatu barada nikto.'), 'American Psycho', 'Patrick Bateman')
+    vito = (OFFER, 'The Godfather', 'Vito Corleone')
+    asked = [(MERGED, *klaatu[1:], {}), (OFFER, 'The Godfather', 'Michael Corleone', {})]
+    assert put_right(asked) == [klaatu, vito, bateman]
+    assert put_right([*asked, (*bateman, {})]) == [klaatu, vito, bateman]                    # one's there already
+    assert put_right([*asked, (*bateman, {}), (*klaatu, {})]) == [vito, bateman, klaatu]     # both are
+
+
+def test_a_quote_an_organizer_changed_or_removed_is_left_alone():
+    from datetime import datetime
+    gone = {'deleted_at': datetime(2026, 11, 1)}
+    edited = [(MERGED + ' (?)', 'The Day the Earth Stood Still', 'Klaatu', {}), (MERGED, 'American Psycho', 'Bateman', {}),
+              (OFFER, 'The Godfather', 'Don Corleone', {}), (OFFER, 'The Godfather Part II', 'Michael Corleone', {})]
+    assert put_right(edited) == [row[:3] for row in edited]
+    assert put_right([(MERGED, 'The Day the Earth Stood Still', 'Klaatu', gone), (OFFER, 'The Godfather', 'Michael Corleone', gone)]) == []
+    removed = ('Klaatu barada nikto.', 'The Day the Earth Stood Still', 'Klaatu', gone)       # taken out on purpose: not added back
+    assert [q[1] for q in put_right([(MERGED, 'The Day the Earth Stood Still', 'Klaatu', {}), removed])] == ['American Psycho']
+
+
+def test_no_copy_no_quote_fix(monkeypatch):
+    import backup
+    import migrations
+    from app import app, db, BotSetting, Quote
+    setup_db()
+    with app.app_context():
+        db.session.add(Quote(text=OFFER, movie='The Godfather', character='Michael Corleone'))
+        db.session.delete(db.session.get(BotSetting, 'two_quotes_put_right_done'))
+        db.session.commit()
+        copies = []
+        monkeypatch.setattr(backup, 'folder', lambda: '/backups')
+        monkeypatch.setattr(backup, 'save', lambda kind: copies.append(kind))
+        migrations._two_quotes_put_right()
+        assert copies == ['before-update'] and Quote.query.filter_by(text=OFFER, character='Michael Corleone').count() == 1
+        monkeypatch.setattr(backup, 'save', lambda kind: f'/backups/{kind}.db.gz')
+        migrations._two_quotes_put_right()
+        assert Quote.query.filter_by(text=OFFER).one().character == 'Vito Corleone'

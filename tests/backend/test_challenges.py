@@ -5,6 +5,8 @@ and who hears about it, on the site and in Discord."""
 import json
 from datetime import datetime, timedelta
 
+import pytest
+
 from helpers import client
 
 
@@ -102,6 +104,28 @@ def test_a_tie_splits_the_pot_and_a_no_show_forfeits(club):
     assert by['Cy']['status'] == 'forfeit' and by['Cy']['net'] == -5
     assert sorted((by['Ana']['net'], by['Bo']['net'])) == [2, 3]       # 15 split two ways: the odd one to whoever finished first
     assert by['Ana']['net'] == 3
+
+
+def test_if_nobody_plays_every_stake_comes_back_and_nobody_won(club):
+    """E12: it used to count as a win, and a streak, for all of them. Bo starts but doesn't finish; Di backed Ana."""
+    import challenges
+    from app import app
+    was = {n: kernels(club, n)['kernels'] for n in ('Ana', 'Bo', 'Cy', 'Di')}
+    cid = make(club, stake=5).json['id']
+    for who in ('Bo', 'Cy'):
+        act(club, who, cid, 'respond', accept=True)
+    assert act(club, 'Di', cid, 'back', user_id=club['Ana'], amount=4).status_code == 200
+    play(club, 'Bo', cid, [True])
+    with app.app_context():
+        challenges.settle_due(datetime.utcnow() + timedelta(days=4))
+        assert all(r['played'] == r['won'] == r['streak'] == 0
+                   for r in challenges.records([club[n] for n in ('Ana', 'Bo', 'Cy')], club['G']).values())
+        assert all(challenges.stakes.on_the_line(club[n], club['G']) == 0 for n in was)
+    c = client(club['Ana']).get(f'/api/challenges/{cid}').json
+    assert c['status'] == 'cancelled' and not any(p['winner'] or p['net'] for p in c['players'])
+    assert {n: kernels(club, n)['kernels'] for n in was} == was
+    bell = client(club['Di']).get('/api/notifications').json['items'][0]
+    assert bell['headline'].startswith('Called off') and bell['detail'] == 'Not enough of you played, so nothing changed hands.'
 
 
 def test_live_scores_show_as_each_player_finishes(club):
@@ -337,6 +361,7 @@ def test_posting_in_discord_is_the_creators_call_on_the_spot(club):
 def test_a_challenge_still_is_each_players_own(club, monkeypatch):
     import quizzes
     monkeypatch.setattr(quizzes, '_backdrops', lambda tid: ['/still.jpg'])
+    monkeypatch.setattr(quizzes, '_picture', lambda path: b'jpeg')
     monkeypatch.setattr(quizzes, 'crop_still', lambda state, step: b'jpeg-' + str(step).encode())
     cid = make(club, kind='still', opponents=[club['Bo']]).json['id']
     act(club, 'Bo', cid, 'respond', accept=True)
@@ -380,6 +405,7 @@ def test_a_gauntlet_is_won_on_games_then_points(club):
 def test_games_can_be_random_and_any_length(club, monkeypatch):
     import quizzes
     monkeypatch.setattr(quizzes, '_backdrops', lambda tid: ['/still.jpg'])
+    monkeypatch.setattr(quizzes, '_picture', lambda path: b'jpeg')
     c = make(club, kind='gauntlet', games=3, questions=12).json
     kinds = [x['kind'] for x in c['rounds']]
     assert sorted(kinds) == ['higher_lower', 'still', 'who_said']    # random: each of the club's games once
@@ -392,6 +418,7 @@ def test_games_can_be_random_and_any_length(club, monkeypatch):
 def test_the_games_can_be_picked_again_until_someone_plays(club, monkeypatch):
     import quizzes
     monkeypatch.setattr(quizzes, '_backdrops', lambda tid: ['/still.jpg'])          # if Guess the still comes up
+    monkeypatch.setattr(quizzes, '_picture', lambda path: b'jpeg')
     cid = make(club, kind='gauntlet', games=2).json['id']
     r = act(club, 'Ana', cid, 'games', rounds=[{'kind': 'who_said', 'questions': 4}])
     assert r.status_code == 200 and [x['kind'] for x in r.json['rounds']] == ['who_said'] and not r.json['gauntlet']
@@ -524,3 +551,211 @@ def test_one_bad_challenge_doesnt_hold_up_the_rest(club, monkeypatch):
         db.session.commit()
         challenges.settle_due()
         assert [db.session.get(Challenge, cid).status for cid in ids] == ['open', 'cancelled']
+
+
+def add_quotes(texts, character='Rick'):
+    from app import app, db, Quote
+    with app.app_context():
+        db.session.add_all([Quote(text=t, movie='Casablanca', character=character) for t in texts])
+        db.session.commit()
+
+
+LINES = ['We’ll always have Paris.', 'Round up the usual suspects.', 'I stick my neck out for nobody.']
+
+
+def test_no_quote_comes_up_twice_while_others_are_left(club):
+    """E15: across a challenge's games, and trivia and Who said it draw from the same quotes."""
+    import trivia
+    from app import app, db, Challenge, Group
+    add_quotes(LINES)                                                            # four in all, with the fixture's
+    for _ in range(3):
+        cid = make(club, opponents=[club['Bo']], rounds=[{'kind': 'who_said', 'questions': 2}] * 2).json['id']
+        assert len({q['quote'] for q in play(club, 'Ana', cid, [True] * 4)}) == 4
+    with app.app_context():
+        db.session.get(Group, club['G']).trivia_enabled = True
+        db.session.commit()
+    builders, trivia.BUILDERS = trivia.BUILDERS, (trivia._quote,)
+    try:
+        for _ in range(3):
+            cid = make(club, opponents=[club['Bo']], rounds=[{'kind': 'trivia', 'questions': 2}, {'kind': 'who_said', 'questions': 2}]).json['id']
+            assert len(play(club, 'Ana', cid, [True] * 4)) == 4
+            with app.app_context():
+                sets = json.loads(db.session.get(Challenge, cid).state_json)['sets']
+            assert len({q['ref'] for qs in sets.values() for q in qs}) == 4
+    finally:
+        trivia.BUILDERS = builders
+
+
+def test_a_game_that_runs_dry_ends_there_for_everyone(club, monkeypatch):
+    """E11: TMDB went down for Ana after one still and was back for Bo, who got more questions (and won)."""
+    import quizzes
+    up = [True]
+    monkeypatch.setattr(quizzes, '_backdrops', lambda tid: ['/still.jpg'] if up[0] else [])
+    monkeypatch.setattr(quizzes, '_picture', lambda path: b'jpeg')
+    cid = make(club, opponents=[club['Bo']], rounds=[{'kind': 'still', 'questions': 4}, {'kind': 'who_said', 'questions': 1}]).json['id']
+    act(club, 'Bo', cid, 'respond', accept=True)
+    first = client(club['Ana']).get(f'/api/challenges/{cid}/play').json['question']
+    up[0] = False
+    a = [first, *play(club, 'Ana', cid, [True] * 5)[1:]]
+    up[0] = True
+    b = play(club, 'Bo', cid, [True] * 5)
+    assert [q['kind'] for q in a] == [q['kind'] for q in b] == ['still', 'who_said']
+    assert [q['options'] for q in a] == [q['options'] for q in b] and b[0]['of'] == 1             # and it says so
+    done = client(club['Ana']).get(f'/api/challenges/{cid}').json
+    assert done['status'] == 'done' and {p['score'] for p in done['players']} == {4} and [len(r['questions']) for r in done['results']] == [1, 1]
+
+
+def test_games_there_is_nothing_for_leave_the_old_ones_in_place(club, monkeypatch):
+    import quizzes
+    monkeypatch.setattr(quizzes, '_backdrops', lambda tid: [])
+    cid = make(club, opponents=[club['Bo']]).json['id']
+    r = act(club, 'Ana', cid, 'games', rounds=[{'kind': 'still', 'questions': 3}])
+    assert r.status_code == 400 and 'nothing to play that with' in r.json['error']
+    assert [x['kind'] for x in client(club['Ana']).get(f'/api/challenges/{cid}').json['rounds']] == ['who_said']
+    assert len(play(club, 'Ana', cid, [True] * 3)) == 3
+
+
+def test_quitting_while_ahead_isnt_a_win(club):
+    """E14: Bo was ahead and never finished. Ana took the pot, so Ana's ahead in their record too, and Bo won no game."""
+    import challenges
+    import scout
+    from app import app, db, Challenge
+    cid = make(club, opponents=[club['Bo']], rounds=[{'kind': 'who_said', 'questions': 2}, {'kind': 'who_said', 'questions': 2}]).json['id']
+    act(club, 'Bo', cid, 'respond', accept=True)
+    play(club, 'Bo', cid, [True, True, True])
+    play(club, 'Ana', cid, [False, False, False, True])
+    with app.app_context():
+        challenges.settle_due(datetime.utcnow() + timedelta(days=4))
+        assert challenges.head_to_head(club['G'], club['Bo'], club['Ana']) == {'won': 0, 'lost': 1, 'tied': 0, 'played': 1}
+        assert challenges.head_to_head(club['G'], club['Ana'], club['Bo']) == {'won': 1, 'lost': 0, 'tied': 0, 'played': 1}
+        assert scout._versus(club['G'], club['Bo'])[club['Ana']] == {'won': 0, 'lost': 1, 'tied': 0, 'played': 1}
+        assert scout._games_by_member(club['G'])[club['Bo']] == {'who_said': [2, 0]}
+        [post] = [challenges.post_payload(db.session.get(Challenge, cid))]
+        assert {p['net']: p['rounds_won'] for p in post['players']} == {3: 1, -3: 0}
+    done = client(club['Ana']).get(f'/api/challenges/{cid}').json
+    assert [r['winners'] for r in done['results']] == [[], [club['Ana']]]
+    assert {p['user']['name']: (p['rounds_won'], p['net']) for p in done['players']} == {'Ana': (1, 3), 'Bo': (0, -3)}
+
+
+def test_two_who_quit_are_even(club):
+    import challenges
+    from app import app
+    cid = make(club).json['id']
+    for who in ('Bo', 'Cy'):
+        act(club, who, cid, 'respond', accept=True)
+    play(club, 'Bo', cid, [True])
+    play(club, 'Cy', cid, [False] * 3)
+    with app.app_context():
+        challenges.settle_due(datetime.utcnow() + timedelta(days=4))
+        assert challenges.head_to_head(club['G'], club['Ana'], club['Bo'])['tied'] == 1
+        assert challenges.head_to_head(club['G'], club['Cy'], club['Bo'])['won'] == 1
+
+
+def test_your_wrong_pick_is_shown_and_a_choice_off_the_list_is_refused(club):
+    cid = make(club, opponents=[club['Bo']]).json['id']
+    client(club['Ana']).get(f'/api/challenges/{cid}/play')
+    for choice in (4, -1, None, True):
+        assert client(club['Ana']).post(f'/api/challenges/{cid}/play', json={'choice': choice}).status_code == 400
+    wrong = (truth(cid, 0, 0) + 1) % 4
+    r = client(club['Ana']).post(f'/api/challenges/{cid}/play', json={'choice': wrong}).json
+    assert r['answered']['picked'] == wrong and r['answered']['answer'] != wrong and r['question']['picked'] is None
+
+
+def leave(c, who, by=None):
+    from app import app, db, GroupMembership
+    if by:
+        with app.app_context():
+            GroupMembership.query.filter_by(user_id=c[by], group_id=c['G']).one().role = 'admin'
+            db.session.commit()
+    r = client(c[by or who]).delete(f"/api/groups/{c['slug']}/members/{c[who]}")
+    assert r.status_code == 200, r.json
+
+
+@pytest.mark.parametrize('when', ['never', 'first', 'last', 'removed'])
+def test_leaving_the_club_costs_what_never_playing_does(club, when):
+    """E16: Cy answers one and goes. Whether Cy just never comes back (what always happened), leaves or is
+    removed, everyone's kernels end up the same: only the wait for the deadline is gone."""
+    import challenges
+    import stakes
+    from app import app, db, Challenge
+    cid = make(club).json['id']
+    for who in ('Bo', 'Cy'):
+        act(club, who, cid, 'respond', accept=True)
+    assert act(club, 'Di', cid, 'back', user_id=club['Cy'], amount=4).status_code == 200
+    play(club, 'Cy', cid, [True])
+    if when == 'first':
+        leave(club, 'Cy')
+        with app.app_context():
+            assert stakes.on_the_line(club['Cy'], club['G']) == 3                       # still in the pot
+            assert not challenges.betting_open(db.session.get(Challenge, cid)) or act(club, 'Gift', cid, 'back', user_id=club['Cy'], amount=1).status_code == 400
+    play(club, 'Ana', cid, [True, True, False])
+    play(club, 'Bo', cid, [True, False, False])
+    if when in ('last', 'removed'):
+        assert client(club['Ana']).get(f'/api/challenges/{cid}').json['status'] == 'open'
+        leave(club, 'Cy', by='Ana' if when == 'removed' else None)
+    if when == 'never':
+        with app.app_context():
+            challenges.settle_due(datetime.utcnow() + timedelta(days=4))
+    with app.app_context():
+        ch = db.session.get(Challenge, cid)
+        assert ch.status == 'done'                                                      # and nobody had to wait
+        assert {p.user.name: (p.status, p.net) for p in ch.players} == {'Ana': ('finished', 6), 'Bo': ('finished', -3), 'Cy': ('forfeit', -3)}
+        assert [(b.user_id, b.net) for b in ch.bets] == [(club['Di'], 0)]
+
+
+@pytest.mark.parametrize('cy', ['never plays', 'leaves', 'stops'])
+def test_who_quits_a_gauntlet_wins_none_of_its_games(club, cy):
+    """Cy scored the most in game one, then quit. The pot goes where it would have if Cy hadn't played a question:
+    a game each, and Ana scored more."""
+    import challenges
+    from app import app, db, Challenge
+    cid = make(club, rounds=[{'kind': 'who_said', 'questions': 3}, {'kind': 'who_said', 'questions': 1}]).json['id']
+    for who in ('Bo', 'Cy'):
+        act(club, who, cid, 'respond', accept=True)
+    if cy != 'never plays':
+        play(club, 'Cy', cid, [True, True, True])
+    if cy == 'leaves':
+        leave(club, 'Cy')
+    play(club, 'Ana', cid, [True, True, False, False])
+    play(club, 'Bo', cid, [False, False, False, True])
+    with app.app_context():
+        challenges.settle_due(datetime.utcnow() + timedelta(days=4))
+        ch = db.session.get(Challenge, cid)
+        assert {p.user.name: p.net for p in ch.players} == {'Ana': 6, 'Bo': -3, 'Cy': -3}
+        assert json.loads(ch.state_json)['round_winners'] == [[club['Ana']], [club['Bo']]]
+
+
+@pytest.mark.parametrize('first', ['finished', 'forfeit'])
+def test_leaving_as_the_last_answer_lands_counts_once(club, first):
+    """An admin's removal and Bo's last answer, both sure Bo is still playing: whichever is saved first stands."""
+    import challenges
+    from app import app, db, Challenge, ChallengePlayer, User
+    cid = make(club, opponents=[club['Bo']]).json['id']
+    act(club, 'Bo', cid, 'respond', accept=True)
+    with app.app_context():
+        ch, bo = db.session.get(Challenge, cid), db.session.get(User, club['Bo'])
+        p = challenges.player(ch, club['Bo'])
+        assert p.status == 'accepted'
+        ChallengePlayer.query.filter_by(id=p.id).update({'status': first}, synchronize_session=False)      # the other request
+        if first == 'finished':
+            challenges.forfeit(ch, bo)
+        else:
+            challenges._finish(ch, p, datetime.utcnow())
+        db.session.expire_all()
+        assert (p.status, p.finished_at, ch.status) == (first, None, 'open')
+
+
+def test_leaving_with_an_invite_or_everyone_gone(club):
+    from app import app, db, Challenge
+    invited = make(club, opponents=[club['Bo']]).json['id']                             # Bo never answered
+    played = make(club, opponents=[club['Bo']], stake=2).json['id']
+    act(club, 'Bo', played, 'respond', accept=True)
+    play(club, 'Bo', played, [False] * 3)                                               # Bo finished: that one stands
+    other = make(club, opponents=[club['Cy']]).json['id']
+    leave(club, 'Bo')
+    status = lambda cid: client(club['Ana']).get(f'/api/challenges/{cid}').json['status']
+    assert (status(invited), status(played), status(other)) == ('cancelled', 'open', 'open')
+    play(club, 'Ana', played, [True] * 3)
+    with app.app_context():
+        assert {p.user.name: p.net for p in db.session.get(Challenge, played).players} == {'Ana': 2, 'Bo': -2}
+        assert {p.net for p in db.session.get(Challenge, invited).players} == {None}     # nothing changed hands

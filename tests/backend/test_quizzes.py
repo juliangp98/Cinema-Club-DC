@@ -231,3 +231,53 @@ def test_another_clubs_quotes_stay_out_of_the_games(club):
         for n in range(40):
             q = trivia.make_question(db.session.get(Group, club['G']), None, rng=random.Random(n), recent=set())
             assert not q or q['kind'] != 'quote'
+
+
+def test_who_said_it_is_the_best_match_or_nobody():
+    """E2: sharing a surname, a title or a small word doesn't make two characters one."""
+    from quizzes import _speaker
+    corleones = ['Don Vito Corleone', 'Michael Corleone', 'Sonny Corleone', 'Tom Hagen']
+    assert _speaker(corleones, 'Michael Corleone') == 'Michael Corleone'
+    assert _speaker(corleones, 'Vito Corleone') == 'Don Vito Corleone'
+    assert _speaker(corleones, 'Corleone') is None                              # which one?
+    assert _speaker(['The Wicked Witch', 'Dorothy', 'The Scarecrow'], 'The Wizard') is None
+    assert _speaker(['Mr. Pink', 'Mr. White', 'Mr. Orange'], 'Mr. White') == 'Mr. White'
+    assert _speaker(['Mr. Pink', 'Mr. White'], 'Mr. Blonde') is None
+    assert _speaker(['Thomas Howard', 'Thomas Wake'], 'Thomas Wake') == 'Thomas Wake'
+    assert _speaker(['Rick Blaine', 'Ilsa Lund'], 'Rick') == 'Rick Blaine'
+    assert _speaker(['Dr. David Bowman', 'HAL 9000 (voice)'], 'Dave Bowman') == 'Dr. David Bowman'
+    assert _speaker(['Daniel Plainview', 'Eli Sunday'], 'Daniel Plainview, last line') == 'Daniel Plainview'
+    assert _speaker(['Buzz Lightyear', 'Woody'], 'Woody & Buzz') is None
+
+
+def test_a_quote_that_names_its_speaker_isnt_asked(club):
+    from app import app, db, Quote
+    turn_on(club, who_said=True)
+    with app.app_context():
+        Quote.query.delete()
+        db.session.add(Quote(text='They call me Rick around here.', movie='Casablanca', character='Rick'))
+        db.session.commit()
+    assert start(club, 'who_said').status_code == 400
+
+
+def test_an_answer_that_isnt_one_of_the_choices_costs_nothing(club):
+    turn_on(club, who_said=True, higher_lower=True)
+    r = start(club, 'who_said').json
+    for choice in (4, -1, None, 'x', True):
+        assert (answer(club, r['id'], choice).status_code, answer(club, r['id'], choice).json) == (400, {'error': 'Pick one of the answers.'})
+    r = answer(club, r['id'], (r['options'].index('Rick Blaine') + 1) % 4).json         # still there to answer
+    assert r['done'] and r['picked'] == (r['answer'] + 1) % 4 and r['last']['right'] is False
+    run = start(club, 'higher_lower').json
+    assert answer(club, run['id'], 2).json == {'error': 'Before or after?'} and 'picked' in run and run['picked'] is None
+
+
+def test_higher_or_lower_leaves_out_a_title_two_films_share(club):
+    """E6: the next film is shown without its year, so nobody could tell which one it is."""
+    import quizzes
+    from app import app, db, Group, Movie
+    with app.app_context():
+        db.session.add_all([Movie(title='Alpha', release_year='2018', tmdb_id=971000, genres='drama'),
+                            Movie(title='Kilo', release_year='1988', tmdb_id=971001, genres='drama')])
+        db.session.commit()
+        titles = [f.title.lower() for f in quizzes._hl_films(db.session.get(Group, club['G']))]
+    assert 'alpha' not in titles and {'kilo', 'bravo'} <= set(titles)

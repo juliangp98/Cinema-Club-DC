@@ -265,6 +265,8 @@ def migrate():
                            {'g': HOME_GROUP_ID})
         db.session.add(BotSetting(key='quotes_per_club_done', value='1'))
         db.session.commit()
+    _two_quotes_put_right()
+    _codirectors_looked_up()
 
 
 def _index_lookups():
@@ -375,6 +377,53 @@ def _titles_out_of_capitals():
             labels.add(m.title)
         m.title, m.title_normalized = title, normalize_title(title)
     db.session.add(BotSetting(key='titles_out_of_capitals_done', value='1'))
+    db.session.commit()
+
+
+WATERMARK = ('Look at that subtle off-white coloring. The tasteful thickness of it. Oh my God, it even has a watermark.',
+             'American Psycho', 'Patrick Bateman')
+KLAATU = ('Klaatu barada nikto.', 'The Day the Earth Stood Still', 'Klaatu')
+OFFER = ("I'm gonna make him an offer he can't refuse.", 'The Godfather')
+
+
+def _two_quotes_put_right():
+    """Once (Dec 2026): a missing comma in the bot's list had run two of its quotes together, and the Godfather's
+    offer is Vito's line, not Michael's. Only rows still exactly as the list had them change (one that's
+    been edited or removed is somebody's choice), and no line is added that's there already, removed ones
+    included. The database is copied first. No copy, no change: the next start tries again."""
+    if db.session.get(BotSetting, 'two_quotes_put_right_done'):
+        return
+    import backup
+    from app import Quote, _utcnow_naive
+    ours = lambda text, movie, who: Quote.query.filter_by(text=text, movie=movie, character=who, group_id=None, added_by=None,
+                                                         deleted_at=None).all()
+    merged = ours(WATERMARK[0] + KLAATU[0], *KLAATU[1:])
+    offers = ours(*OFFER, 'Michael Corleone')
+    if (merged or offers) and backup.folder() and not backup.save('before-update'):
+        return
+    for q in merged:
+        there = {text.lower() for text, in db.session.query(Quote.text)}
+        missing = [line for line in (KLAATU, WATERMARK) if line[0].lower() not in there]
+        if not missing:                                     # both are there on their own: this one can go
+            q.deleted_at = _utcnow_naive()
+            continue
+        q.text, q.movie, q.character = missing[0]
+        for text, movie, who in missing[1:]:
+            db.session.add(Quote(text=text, movie=movie, character=who))
+    for q in offers:
+        q.character = 'Vito Corleone'
+    db.session.add(BotSetting(key='two_quotes_put_right_done', value='1'))
+    db.session.commit()
+    print(f'Quotes put right: {len(merged)} run together, {len(offers)} given to the wrong Corleone')
+
+
+def _codirectors_looked_up():
+    """Once (Dec 2026): TMDB's films kept only their first director, so a co-director could be offered as a wrong
+    answer. The ones looked up so far are looked up again, each the next time a question needs it."""
+    if db.session.get(BotSetting, 'codirectors_done'):
+        return
+    db.session.execute(db.text('UPDATE pool_film SET details_at = NULL WHERE director IS NOT NULL'))
+    db.session.add(BotSetting(key='codirectors_done', value='1'))
     db.session.commit()
 
 
