@@ -34,6 +34,7 @@ from datetime import date, timedelta
 
 import check_ins
 import club_names
+import club_news
 import letterboxd
 import places
 import stubs
@@ -346,10 +347,11 @@ def answer_letterboxd(user, mine):
         raise Refused('That was answered already.', 409)
     e = _guess(user)
     if mine:
-        letterboxd.claim(user)
-        _read(e)
-        db.session.commit()
-        stubs.adopt(user)                                # what was posted about it in their other clubs
+        with club_news.quietly(user):
+            letterboxd.claim(user)
+            _read(e)
+            db.session.commit()
+            stubs.adopt(user)                            # what was posted about it in their other clubs
     elif e:
         undo(user, e)
     else:

@@ -6,11 +6,12 @@ import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
 // Club settings → Discord: the club's Discord server. Admins connect one in
 // two steps — add the bot (Discord's invite), then run /setup with a one-time
 // code in the channel it should use (we check back every few seconds until it
-// connects) — or disconnect it, and say whether films people post there count
-// (`onCount`). Organizers see where things stand.
+// connects) — or disconnect it, and say whether films people post there count.
+// Organizers see where things stand. Both choose what the bot posts there by
+// itself. `onSwitch(field)`: what saves one of the club's switches.
 const WATCH_EVERY = 5000;
 
-export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected, onCount }) {
+export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected, onSwitch }) {
   const base = `${apiBase}/api/groups/${group.slug}/discord`;
   const [info, setInfo, lost, reload] = useEditable(base);
   const [code, setCode] = useState(null);
@@ -43,10 +44,21 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
     run(async () => { setInfo(await send(base, "DELETE")); onConnected?.(); }, "Disconnected");
   };
 
-  const films = (
-    <SwitchRow label="Count films people post" checked={!!group.count_posts} onChange={onCount} disabled={!isAdmin}
-               hint="“Saw Heat at AFI last night”, or a photo of the ticket or the marquee, goes in their watch history, and the bot answers with emojis.
-                     Photos in the channel, and titles it doesn't know, are read by an AI service (Groq). The site doesn't keep the pictures. What was posted before counts too: it's read a bit each day, with no emojis." />
+  const channel = (
+    <>
+      <SwitchRow label="Count films people post" checked={!!group.count_posts} onChange={onSwitch("count_posts")} disabled={!isAdmin}
+                 hint="“Saw Heat at AFI last night”, or a photo of the ticket or the marquee, goes in their watch history, and the bot answers with emojis.
+                       Photos in the channel, and titles it doesn't know, are read by an AI service (Groq). The site doesn't keep the pictures. What was posted before counts too: it's read a bit each day, with no emojis." />
+      <SettingsGroup title="What the bot posts by itself">
+        <SwitchRow label="A pinned message with buttons" checked={!!group.pin_post} onChange={onSwitch("pin_post")}
+                   hint="What's on tonight, My stubs, Leaderboard and Add my Letterboxd, one tap away in the channel's pins. Only the person who taps sees the answer. If someone deletes the message, this turns off." />
+        {info.pin_failed && <p className="ui-hint" role="note">⚠️ Discord didn't let the bot pin it, so it's off. Check the bot has Pin Messages and the channel has room for another pin, then turn it on again.</p>}
+        <SwitchRow label="What's on tonight" checked={!!group.tonight_post} onChange={onSwitch("tonight_post")}
+                   hint="At noon, and only on a day someone is Going or Maybe, or a film on someone's watchlist has just a few showings left." />
+        <SwitchRow label="Milestones" checked={!!group.milestones_post} onChange={onSwitch("milestones_post")}
+                   hint="Someone's 10th, 25th or 50th film of the year, and who has been to a theatre the most. Members can keep their name out of these in their own settings." />
+      </SettingsGroup>
+    </>
   );
   if (info.server) {
     const s = info.server;
@@ -63,7 +75,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
           </p>
         )}
         {info.home && <p className="ui-hint">This is the site's own server: the bot's home, set in its settings.</p>}
-        {films}
+        {channel}
       </>
     );
   }
@@ -71,7 +83,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
     return (
       <>
         <p className="ui-hint" id="club-settings-discord-server">Connected to the site's own server. The bot registers it when it starts.</p>
-        {films}
+        {channel}
       </>
     );
   }

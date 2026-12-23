@@ -2,9 +2,12 @@
 people type and photograph themselves, the 🎟️ and 🏠 taps on them, and "Fix this film".
 """
 import json
+from contextlib import nullcontext
 
+import club_news
 import filmlinkd
 import photos
+import pinned
 import places
 import stubs
 import typed
@@ -96,7 +99,9 @@ def internal_stub_history():
     {after: the message to read on from}. Nothing is ever reacted to or said about these."""
     data = request.json or {}
     posts = data.get('posts') if isinstance(data.get('posts'), list) else []
-    return jsonify({'after': stubs.look_back(_club(data), str(data.get('channel_id') or '')[:30], posts[:100], data.get('upto'))})
+    club, channel = _club(data), str(data.get('channel_id') or '')[:30]
+    with club_news.quietly() if posts else nullcontext():
+        return jsonify({'after': stubs.look_back(club, channel, posts[:100], data.get('upto'))})
 
 
 @app.route('/api/internal/stubs/older', methods=['POST'])
@@ -123,7 +128,8 @@ def internal_stubs_older():
             db.session.commit()
         return user if not err and on_discord(user, group.id) else None
     messages = [m for m in data.get('messages') or [] if isinstance(m, dict)][:25]
-    return jsonify(stubs.read_older(group, str(data.get('channel_id') or '')[:30], what, messages, data.get('upto'), whose))
+    with club_news.quietly() if messages else nullcontext():
+        return jsonify(stubs.read_older(group, str(data.get('channel_id') or '')[:30], what, messages, data.get('upto'), whose))
 
 
 @app.route('/api/internal/stubs/tap', methods=['POST'])
@@ -175,6 +181,9 @@ def s_name(s):
 @app.route('/api/internal/stubs/gone', methods=['POST'])
 @require_internal
 def internal_stub_gone():
-    """{message_ids}: deleted in the channel."""
+    """{message_ids}: deleted in the channel. The bot's pinned message can be one of them."""
     ids = (request.json or {}).get('message_ids')
-    return jsonify({'gone': stubs.messages_gone(ids) if isinstance(ids, list) else 0})
+    if not isinstance(ids, list):
+        return jsonify({'gone': 0})
+    pinned.deleted(ids)
+    return jsonify({'gone': stubs.messages_gone(ids)})

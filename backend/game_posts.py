@@ -16,8 +16,9 @@ Personal notices (notify.TYPES, each person's own switch): the question of
 the day, yesterday's answer, a new card, your bingo, and — for organizers and admins — a
 post waiting for their OK.
 
-tick() does all of it and is safe to run any number of times: after each
-scrape run, and (at most every few minutes) when the bot asks what to post.
+tick() does all of it, and what's on tonight and milestones (club_news.py), and is
+safe to run any number of times: after each scrape run, and (at most every few
+minutes) when the bot asks what to post.
 """
 import json
 from datetime import datetime, timedelta
@@ -27,6 +28,7 @@ MODES = {'trivia': ('never', 'ask', 'always'), 'bingo_card': ('never', 'ask', 'a
 TRIVIA_HOURS = (11, 22)                 # the question of the day posts (and is announced) in this window
 WIN_FRESH = timedelta(hours=24)         # a win older than this when first seen isn't news
 TICK_EVERY = timedelta(minutes=5)       # how often the bot's checks run tick()
+NEWS = ('tonight', 'news')              # the club's own posts, which go out the same way (club_news.py)
 
 
 def _club(post):
@@ -80,24 +82,29 @@ def _notify(users, kind, payload, type_=None):
             notify._make(db, Notification, u, kind, None, None, payload, ready=True)
 
 
-def _post(group, kind, ref, payload=None):
-    """The GamePost for (group, kind, ref), made on first sight: approved when
-    the club says Always; waiting (and its organizers and admins told) when it says Ask."""
+def put(group, kind, ref, payload, status):
+    """(the GamePost for (group, kind, ref), was it made just now)."""
     from sqlalchemy.exc import IntegrityError
     from app import db, GamePost
-    post = GamePost.query.filter_by(group_id=group.id, kind=kind, ref=ref).first()
+    find = GamePost.query.filter_by(group_id=group.id, kind=kind, ref=ref)
+    post = find.first()
     if post:
-        return post
-    m = mode(group, kind)
-    post = GamePost(group_id=group.id, kind=kind, ref=ref, status='approved' if m == 'always' else 'waiting',
-                    payload_json=json.dumps(payload) if payload else None)
+        return post, False
+    post = GamePost(group_id=group.id, kind=kind, ref=ref, status=status, payload_json=json.dumps(payload) if payload else None)
     db.session.add(post)
     try:
         db.session.flush()
     except IntegrityError:
         db.session.rollback()
-        return GamePost.query.filter_by(group_id=group.id, kind=kind, ref=ref).first()
-    if post.status == 'waiting':
+        return find.first(), False
+    return post, True
+
+
+def _post(group, kind, ref, payload=None):
+    """A game's post, made on first sight: approved when the club says Always;
+    waiting (and its organizers and admins told) when it says Ask."""
+    post, new = put(group, kind, ref, payload, 'approved' if mode(group, kind) == 'always' else 'waiting')
+    if new and post.status == 'waiting':
         import bingo
         label = bingo.month_bounds(ref)[0].strftime('%B') if kind == 'bingo_card' else None
         _notify(_reviewers(group), 'game_review', {'post_id': post.id, 'post_kind': kind, 'month_label': label,
@@ -190,6 +197,9 @@ def _late(post, now):
     it's already on its way, after 10 PM); the card once its month is over; a
     win on it a week after that."""
     import bingo
+    import club_news
+    if post.kind in NEWS:
+        return club_news.late(post, now)
     if post.kind == 'trivia':
         return post.ref < now.date().isoformat() or (post.status != 'approved' and now.hour >= TRIVIA_HOURS[1])
     if post.kind == 'bingo_win':
@@ -208,20 +218,28 @@ def _expire(group, now):
 
 
 def tick(now=None):
-    """Everything due for every club with a game on. Returns how many clubs.
+    """Everything due for every club with a game or its own news on. Returns how many clubs.
     Works from a request (the bot's check) or on its own (the scraper)."""
     from flask import has_app_context
+    import club_news
     from app import app, db, Group
     if not has_app_context():
         with app.app_context():
             return tick(now)
-    groups = Group.query.filter((Group.trivia_enabled.is_(True)) | (Group.bingo_enabled.is_(True))).all()
+    groups = Group.query.filter(db.or_(Group.trivia_enabled.is_(True), Group.bingo_enabled.is_(True),
+                                       Group.tonight_post.is_(True), Group.milestones_post.is_(True))).all()
     for g in groups:
         at = now or _local_now(g)               # each club on its own city's clock
         _trivia(g, at)
         _bingo(g, at)
         _expire(g, at)
-    db.session.commit()
+        db.session.commit()
+        try:
+            club_news.tick(g, at)
+            db.session.commit()
+        except Exception as e:                  # the games go on without it
+            db.session.rollback()
+            print(f'club news (club {g.id}): {e!r}')
     return len(groups)
 
 
@@ -253,6 +271,8 @@ def preview(post):
     from app import db, Group, TriviaAnswer, TriviaQuestion, User
     group = db.session.get(Group, post.group_id)
     out = {'id': post.id, 'kind': post.kind, 'status': post.status, 'ref': post.ref}
+    if post.kind in NEWS:                       # nobody's asked about these (club_news.to_post)
+        return out
     if post.status == 'skipped' and not _late(post, _local_now(_club(post))):        # it can still go up, until…
         out['until'] = '10 PM' if post.kind == 'trivia' else f"the end of {bingo.month_bounds(post.ref)[0].strftime('%B')}"
     if post.kind == 'trivia':
@@ -277,20 +297,24 @@ def preview(post):
 
 
 def ready_to_post(group):
-    """Approved posts the bot should put in #movies now (the question only in its hours)."""
+    """Approved posts the bot should put in #movies now (the question only in its hours), and the club's own news."""
+    import club_news
     from app import GamePost
     now = _local_now(group)
-    out = []
-    for post in GamePost.query.filter_by(group_id=group.id, status='approved').order_by(GamePost.id):
+    out = club_news.to_post(group, now)
+    for post in GamePost.query.filter(GamePost.group_id == group.id, GamePost.status == 'approved', GamePost.kind.notin_(NEWS)).order_by(GamePost.id):
         if post.kind == 'trivia' and (post.ref != now.date().isoformat() or not TRIVIA_HOURS[0] <= now.hour < TRIVIA_HOURS[1]):
             continue
         out.append(preview(post))
     return out
 
 
-def posted(post, message_id):
+def posted(post, message_id, shown=None):
+    """It's up (no message: someone has deleted it). `shown`: what a Tonight post says now (club_news)."""
     from app import db, TriviaQuestion
-    post.status, post.posted_at, post.message_id = 'posted', datetime.utcnow(), str(message_id or '')[:30] or None
+    post.status, post.posted_at, post.message_id = 'posted', post.posted_at or datetime.utcnow(), str(message_id or '')[:30] or None
+    if post.kind == 'tonight' and isinstance(shown, dict):
+        post.payload_json = json.dumps(shown)
     if post.kind == 'trivia':
         q = TriviaQuestion.query.filter_by(group_id=post.group_id, slot='daily',
                                            day=datetime.fromisoformat(post.ref).date()).first()

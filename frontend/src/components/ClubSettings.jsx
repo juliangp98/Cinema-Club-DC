@@ -305,7 +305,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
         <SettingsSection id="settings-discord" title="Discord"
                          intro="The club's Discord server: the bot posts there (what you choose here), and members use its commands. Anyone who does joins the club.">
           <ClubDiscord group={group} apiBase={apiBase} isAdmin={isAdmin} run={run} onConnected={() => onChanged?.()}
-                       onCount={set("count_posts")} />
+                       onSwitch={set} />
         </SettingsSection>
 
         <SettingsSection id="settings-games" title="Games"

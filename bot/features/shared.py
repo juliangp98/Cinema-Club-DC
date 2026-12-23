@@ -257,7 +257,7 @@ async def refresh_servers():
         if str(r.get('guild_id') or '').isdigit():
             _servers[int(r['guild_id'])] = {'group_id': r.get('group_id'), 'home': bool(r.get('home')),
                                             'channel_id': int(r['channel_id']) if str(r.get('channel_id') or '').isdigit() else None,
-                                            'city': r.get('city'), 'tz': r.get('tz')}
+                                            'city': r.get('city'), 'tz': r.get('tz'), 'pin': bool(r.get('pin'))}
     try:
         got = await api.get('/api/cities')
         first = next((c for c in got['cities'] if c['slug'] == got.get('default')), got['cities'][0])

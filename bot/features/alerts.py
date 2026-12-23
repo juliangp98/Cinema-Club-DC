@@ -333,6 +333,11 @@ class NotifyView(InItsClub, discord.ui.View):
                                   style=discord.ButtonStyle.success if on else discord.ButtonStyle.secondary)
             b.callback = self._toggle(key, not on)
             self.add_item(b)
+        named = settings['milestones']
+        b = discord.ui.Button(label=f"Milestones: {'on' if named else 'off'}", row=0,
+                              style=discord.ButtonStyle.success if named else discord.ButtonStyle.secondary)
+        b.callback = self._milestones(not named)
+        self.add_item(b)
         types = discord.ui.Select(placeholder='Which alerts you get', min_values=0, row=1,
                                   max_values=len(settings['types_info']),
                                   options=[discord.SelectOption(label=t['label'][:100], value=t['key'],
@@ -351,6 +356,11 @@ class NotifyView(InItsClub, discord.ui.View):
     def _toggle(self, key, value):
         async def callback(interaction):
             await self.save(interaction, {'channels': {key: value}})
+        return callback
+
+    def _milestones(self, value):
+        async def callback(interaction):
+            await self.save(interaction, {'milestones': value})
         return callback
 
     def _stop(self, select):

@@ -177,6 +177,7 @@ def find(raw, user, reader, limit=None):
 
 def link(user, name, entries, club_id=None):
     """Connect a diary find() answered with, and read it. Commits."""
+    import club_news
     import stubs
     from app import db, LetterboxdEntry
     if (user.letterboxd_username or '').lower() != name.lower():
@@ -184,8 +185,9 @@ def link(user, name, entries, club_id=None):
         LetterboxdEntry.query.filter_by(user_id=user.id).delete()
     user.letterboxd_username, user.letterboxd_sync, user.letterboxd_club_id = name, True, club_id
     db.session.commit()
-    sync(user, entries)
-    stubs.adopt(user)
+    with club_news.quietly(user):
+        sync(user, entries)
+        stubs.adopt(user)
 
 
 def connect(user, raw):

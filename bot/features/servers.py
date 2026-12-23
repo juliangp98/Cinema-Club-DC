@@ -17,6 +17,8 @@ from .shared import (DEFAULT_GROUP_ID, NOT_CONNECTED_MSG, UNREACHABLE_MSG, _dm_l
                      club_for_guild, club_of, connected_clubs, fetch_theatres, fetch_titles, movies_channel, refresh_servers,
                      register, tell, use_club)
 
+from . import front_desk, shared               # used at call time, so the order they load in doesn't matter
+
 # Work in a server that isn't connected yet (everything they show is public).
 PUBLIC_COMMANDS = {'showtimes', 'movie', 'find', 'theatre', 'help', 'setup'}
 NO_CLUB_COMMANDS = {'help', 'setup'}            # never about a club: no menu in DMs
@@ -117,7 +119,16 @@ def missing_permissions(channel):
     if channel is None or me is None:
         return []
     perms = channel.permissions_for(me)
-    return [label for attr, label in NEEDED if not getattr(perms, attr, False)]
+    pins = any(s['channel_id'] == channel.id and s.get('pin') for s in shared._servers.values())
+    return [label for attr, label in NEEDED if not getattr(perms, attr, False)] + (
+        ['Pin Messages'] if pins and not front_desk.can_pin(channel) else [])
+
+
+def wants_pins(group_id):
+    """The club has its pinned message on (refresh_servers says so too, but only every half hour)."""
+    for s in shared._servers.values():
+        if s['group_id'] == group_id:
+            s['pin'] = True
 
 
 @client.tree.command(name='setup', description="Connect this server to your club, posting in this channel (server admins)")
@@ -169,8 +180,7 @@ async def _report(guild_id, guild, channel, missing):
 
 async def report_club(group_id):
     """Report a club's server now (e.g. threads just hit a missing permission)."""
-    from .shared import _servers
-    for guild_id, s in list(_servers.items()):
+    for guild_id, s in list(shared._servers.items()):
         if s['group_id'] == group_id:
             channel = client.get_channel(s['channel_id']) if s['channel_id'] else None
             await _report(guild_id, client.get_guild(guild_id), channel, missing_permissions(channel))
@@ -180,8 +190,7 @@ async def report_club(group_id):
 async def servers_loop():
     """Keep the map current and tell the backend what the bot sees in each server."""
     await refresh_servers()
-    from .shared import _servers
-    for guild_id, s in list(_servers.items()):
+    for guild_id, s in list(shared._servers.items()):
         guild = client.get_guild(guild_id)
         channel = client.get_channel(s['channel_id']) if s['channel_id'] else None
         if guild is not None:

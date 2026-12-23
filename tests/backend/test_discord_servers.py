@@ -130,13 +130,15 @@ def test_the_home_server_registers_itself_and_keeps_its_members(clubs):
     r = bot_post('/api/internal/servers/hello', application_id='123456',
                  home={'guild_id': HOME_GUILD, 'channel_id': '901', 'name': 'Cinema Club', 'channel_name': 'movies'})
     assert r.json == [{'guild_id': HOME_GUILD, 'group_id': 1, 'channel_id': '901', 'home': True,
-                       'city': 'dc', 'tz': 'America/New_York'}]
+                       'city': 'dc', 'tz': 'America/New_York', 'pin': True}]
     with app.app_context():
         assert db.session.get(DiscordServer, HOME_GUILD).home
         assert [m.guild_id for m in DiscordServerMember.query] == [HOME_GUILD]          # moved to it
         assert on_discord(db.session.get(User, clubs['Ana']), 1)
     status = client(clubs['Fay']).get(f"/api/groups/{clubs['slug']}/discord").json
     assert status['invite_url'].startswith('https://discord.com/oauth2/authorize?client_id=123456&permissions=')
+    asked = int(status['invite_url'].split('permissions=')[1].split('&')[0])
+    assert asked & 1 << 51                                                           # Pin Messages, a permission of its own now
     # The home club can't be taken over by a code from another server.
     bot_post('/api/internal/servers/hello', home={'guild_id': '999', 'channel_id': '1'})
     with app.app_context():

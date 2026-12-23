@@ -769,7 +769,7 @@ def ballot_embed(ballot, idx, note=None):
     live = poll.get('reveal') == 'live' and mode != 'none'
     footer = {'open': 'Picks save as you go. Finish any time, here or on the site.'
                       + (' Answers show as they come in.' if live else ''),
-              'closed': 'Voting has closed — ' + ('answers show as they come in.' if live else 'results come once it’s scored.'),
+              'closed': 'Voting has closed. ' + ('Answers show as they come in.' if live else 'Results come once it’s scored.'),
               'scored': 'Final results.'}.get(status, '')
     embed.set_footer(text=f"{poll.get('how') or ''} {footer}".strip() if status == 'open' else footer)
     _sheet(embed, cat.get('sheet'))
@@ -1129,7 +1129,7 @@ HELP_SECTIONS = [
     ('📅 Go with people', [
         ('/rsvp', "Going, Maybe or Can't go"),
         ('/discuss', "a screening's thread"),
-        ('/notifications', 'what alerts you get, and where'),
+        ('/notifications', 'what alerts you get and where, and if milestones can name you'),
     ]),
     ('🎮 Play', [
         ('/play today', "what's waiting on you, and every game a tap away"),
@@ -1277,6 +1277,8 @@ def notify_settings_embed(s):
     embed.add_field(name='Where', value='\n'.join(where), inline=False)
     embed.add_field(name='What', inline=False, value='\n'.join(
         f"{'✅' if s['types'][t['key']] else '⬜'} {t['label']}" for t in s['types_info']))
+    embed.add_field(name='In the channel', inline=False, value=(
+        f"{'✅' if s['milestones'] else '⬜'} Milestones can name you: your 25th film of the year, the most visits to a theatre"))
     searches = s.get('searches') or []
     embed.add_field(name=f'Saved searches ({len(searches)})', inline=False, value=(
         '\n'.join(f"• [{x['label']}]({SITE_URL}{x['path']})" for x in searches)[:1000] if searches
@@ -1346,10 +1348,10 @@ def trivia_embed(q, yesterday=None, title='🧠 Daily trivia'):
 def bingo_card_post_embed(post):
     """The month's card in #movies (R14): its eight squares around the free middle."""
     sq = post['squares']
-    lines = [f"{s['emoji']} **{s['label']}** — *{s['hint']}*" for s in sq]
+    lines = [f"{s['emoji']} **{s['label']}**: {s['hint']}" for s in sq]
     embed = discord.Embed(title=f"🎱 {post['month_label']}'s repertory bingo card", colour=AMBER, url=f'{SITE_URL}/play/bingo',
-                          description='Fills in by itself when you check in ("Went") to screenings this month. '
-                                      'the middle is free.\n\n' + '\n'.join(lines))
+                          description='Fills in by itself as you see films this month. '
+                                      'The middle is free.\n\n' + '\n'.join(lines))
     embed.set_footer(text=f"A line of 3 is bingo: +{post['rules']['line']} 🍿 · the full card +{post['rules']['full']} 🍿 · yours: /play solo")
     return embed
 
@@ -1357,7 +1359,7 @@ def bingo_card_post_embed(post):
 def bingo_win_embed(post):
     """A win in #movies (R14) — naming them only if they said Always."""
     who = post.get('name') or 'Someone'
-    what = 'filled the whole card 🎉🎉' if post.get('which') == 'full' else 'got bingo 🎉'
+    what = 'filled the whole card' if post.get('which') == 'full' else 'got bingo'
     return discord.Embed(title=f"🎱 {who} {what}", colour=AMBER, url=f'{SITE_URL}/play/bingo',
                          description=f"{post.get('month_label', 'This month')}'s repertory bingo · your card: /play solo")
 
@@ -1438,7 +1440,7 @@ def challenge_embed(c, note=None):
     status = {'open': '⚔️', 'done': '🏆', 'cancelled': '✖️'}.get(c['status'], '⚔️')
     if c.get('gauntlet'):
         length = (f"{len(c['rounds'])} games: " + ', '.join(f"{r['emoji']} {r['label']}" for r in c['rounds'])
-                  + ' — most games won takes it')
+                  + '. Most games won takes it.')
     else:
         length = f"{c['questions']} questions" if c.get('questions') else 'one run, longest streak wins'
     lines = [f"Started by **{c['created_by']['name']}** · {length}", _stakes(c)]
@@ -1451,9 +1453,9 @@ def challenge_embed(c, note=None):
         lines.append('Called off. Nothing changed hands.')
     rows = []
     for p in c['players']:
-        score = f" — **{p['score']}**" if p.get('score') is not None else ''
+        score = f": **{p['score']}**" if p.get('score') is not None else ''
         if c.get('gauntlet') and p.get('rounds_won') is not None:
-            score = f" — **{p['rounds_won']} game{'s' if p['rounds_won'] != 1 else ''}** ({p['score']} 🍿 scored)"
+            score = f": **{p['rounds_won']} game{'s' if p['rounds_won'] != 1 else ''}** ({p['score']} 🍿 scored)"
         net = f" ({_signed(p['net'])} 🍿)" if p.get('net') is not None and c['stake'] else ''
         crown = '🏆 ' if p.get('winner') else ''
         rows.append(f"{STATUS_ICONS.get(p['status'], '')} {crown}{p['user']['name']} · {STATUS_WORDS.get(p['status'], p['status'])}{score}{net}")
@@ -1491,9 +1493,9 @@ def challenge_post_embed(p):
         lines.append(closes_line(p['closes_at']).replace('Voting closes', 'Closes'))
     rows = []
     for x in sorted(p['players'], key=lambda x: -(x['score'] if x.get('score') is not None else -1)):
-        score = f" — **{x['score']}**" if x.get('score') is not None else ''
+        score = f": **{x['score']}**" if x.get('score') is not None else ''
         if x.get('rounds_won') is not None and p['status'] == 'done':
-            score = f" — **{x['rounds_won']} game{'s' if x['rounds_won'] != 1 else ''}**"
+            score = f": **{x['rounds_won']} game{'s' if x['rounds_won'] != 1 else ''}**"
         net = f" ({_signed(x['net'])} 🍿)" if x.get('net') is not None and p['stake'] else ''
         rows.append(f"{STATUS_ICONS.get(x['status'], '')} {'🏆 ' if x.get('winner') else ''}{who(x)} · "
                     f"{STATUS_WORDS.get(x['status'], x['status'])}{score}{net}")
@@ -1547,7 +1549,7 @@ def tournament_embed(t, note=None):
         shown = [m for m in played if m['status'] == 'open'] + [m for m in played if m['status'] == 'done'][-6:]
         lines += ['', '**Matches**', *[_match_line(m) for m in shown[:10]]]
     if t.get('standings'):
-        lines += ['', '**Standings**', *[f"{n}. {r['user']['name']} — {r['won']}–{r['lost']} ({r['score']} 🍿 scored)"
+        lines += ['', '**Standings**', *[f"{n}. {r['user']['name']}: {r['won']}–{r['lost']} ({r['score']} 🍿 scored)"
                                          for n, r in enumerate(t['standings'], 1) if r.get('user')]]
     b = t['backing']
     if b['allowed'] and (b['count'] or b['open']):
@@ -1751,6 +1753,58 @@ def help_embed(admin=False):
     return embed
 
 
+# ─── The channel's own posts (features/front_desk.py) ─────────────────────────
+
+NAMES_SHOWN = 8
+
+
+def desk_embed(channel, counts):
+    """The pinned message. `counts`: films people type about or photograph count in this club."""
+    if not counts:
+        return discord.Embed(colour=AMBER, description="What's on, what you've seen, and who's seen the most. Only you see what these show.")
+    embed = discord.Embed(colour=AMBER, description=f'Saw something? Post the ticket in {channel.mention}, or just type it.')
+    embed.set_footer(text='Photos are read by an AI service (Groq) and not kept. Cover barcodes and anything private.')
+    return embed
+
+
+def _clocks(shows):
+    """When each one starts: 7:15, or 7:15 PM if they aren't all in the evening."""
+    at = [datetime.fromisoformat(s['start_time']) for s in shows]
+    evening = all(t.hour >= 17 for t in at)
+    return [t.strftime('%-I:%M' if evening else '%-I:%M %p') for t in at], evening or all(t.hour >= 17 or t.hour < 5 for t in at)
+
+
+def tonight_embed(shows):
+    """What's on tonight that someone here is going to, or wants to see."""
+    clocks, evening = _clocks(shows)
+    lines = []
+    for s, clock in zip(shows, clocks):
+        what = [f"[{plain(s['title'])}]({SITE_URL}/calendar?showtime={s['showtime_id']})", s['theatre'], s['format_label'], s['note']]
+        lines.append(f"**{clock}** " + ', '.join(w for w in what if w))
+        who = [f'{label}: ' + more_on_site([plain(n) for n in s[key][:NAMES_SHOWN]], s[f'{key}_more'], len(s[key][NAMES_SHOWN:]))
+               for key, label in (('going', 'Going'), ('maybe', 'Maybe'), ('watch', 'Watchlist')) if s[key] or s[f'{key}_more']]
+        lines.append('. '.join(who) + '\n' if who else '')
+    return discord.Embed(title='Tonight' if evening else 'Today', colour=AMBER, description='\n'.join(lines).strip()[:4000])
+
+
+def im_in(shows):
+    """The button for each: "I'm in, 7:15", or the film's title when two start together."""
+    clocks, _ = _clocks(shows)
+    return [f"I'm in, {clock if clocks.count(clock) == 1 else s['title']}"[:80] for s, clock in zip(shows, clocks)]
+
+
+def news_message(posts):
+    """Milestones, a line each: how many films, or who's been to a theatre the most."""
+    lines = []
+    for p in posts:
+        if p['what'] == 'films':
+            lines.append(f"🎬 **{plain(p['name'])}**: {p['n']} films " + (f"in {p['year']}" if p['year'] else 'this year'))
+        else:
+            (first, n), *others = p['people']
+            lines.append(f"🔑 {p['theatre']}: " + ', '.join([f'**{plain(first)}** {n}', *(f'{plain(name)} {k}' for name, k in others)]))
+    return '\n'.join(lines)[:2000]
+
+
 # ─── Servers (/setup) ─────────────────────────────────────────────────────────
 
 def setup_done_embed(club_name, channel, missing, connected):
@@ -1758,8 +1812,8 @@ def setup_done_embed(club_name, channel, missing, connected):
     mention = getattr(channel, 'mention', '#this-channel')
     title = f'✅ Connected to {club_name}' if connected else f'✅ {club_name} posts here now'
     embed = discord.Embed(title=title, colour=AMBER, url=f'{SITE_URL}/club?tab=settings#club-settings-discord-server')
-    embed.description = (f"I'll post in {mention}: schedule drops for the theatres the club turns on, the Monday "
-                         "digest, game posts and screening threads, whatever the club chooses in Club settings.\n"
+    embed.description = (f"I'll post in {mention}, only what the club turns on in Club settings: a pinned message with buttons, "
+                         "what's on tonight, milestones, new showtimes, the Monday digest, games and screening threads.\n"
                          "Anyone here who uses a command joins the club; nobody needs a site account.")
     if missing:
         embed.add_field(name="⚠️ I can't do everything here yet", inline=False,

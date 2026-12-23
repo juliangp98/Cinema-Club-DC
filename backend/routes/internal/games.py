@@ -342,27 +342,43 @@ def internal_bingo():
 @app.route('/api/internal/games/posts')
 @require_internal
 def internal_game_posts():
-    """What the bot should post in #movies now (the question of the day, the
-    month's card, wins) — after bringing everything due up to date."""
+    """What the bot should post in #movies now (the question of the day, the month's card, wins,
+    Tonight, milestones) and its pinned message as it should be (pinned.wanted), after bringing
+    everything due up to date: {posts, pin}."""
     import digest
     import game_posts
+    import pinned
     game_posts.tick_if_due()
     digest.publish_due()                 # Monday's digest on the site, if it's due
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
     if not group or not discord_group(group.id):
-        return jsonify({'posts': []})
-    return jsonify({'posts': game_posts.ready_to_post(group)})
+        return jsonify({'posts': [], 'pin': None})
+    return jsonify({'posts': game_posts.ready_to_post(group), 'pin': pinned.wanted(group)})
+
+
+@app.route('/api/internal/pin', methods=['POST'])
+@require_internal
+def internal_pin():
+    """How it went with the pinned message: {group_id, what: up | down | gone | failed, message_id, channel_id}."""
+    import pinned
+    data = request.json or {}
+    group = db.session.get(Group, _as_int(data.get('group_id')) or 0)
+    if not group or data.get('what') not in ('up', 'down', 'gone', 'failed'):
+        return jsonify({'error': 'Not found'}), 404
+    pinned.done(group, data['what'], data.get('message_id'), data.get('channel_id'))
+    return jsonify({'ok': True})
 
 
 @app.route('/api/internal/games/posted', methods=['POST'])
 @require_internal
 def internal_game_posted():
+    """{post_id, message_id (none: someone has deleted it), shown: what a Tonight post says now}."""
     import game_posts
     data = request.json or {}
     post = db.session.get(GamePost, _as_int(data.get('post_id')) or 0)
     if not post:
         return jsonify({'error': 'Not found'}), 404
-    game_posts.posted(post, data.get('message_id'))
+    game_posts.posted(post, data.get('message_id'), data.get('shown'))
     return jsonify({'ok': True})
 
 

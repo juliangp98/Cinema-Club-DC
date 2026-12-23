@@ -9,7 +9,7 @@ from discord.ext import tasks
 import embeds
 from .shared import (SITE_URL, api, channel_for, client, club, club_now, connected_clubs, discord_identity, marked, register,
                      reply_failure, send_once, use_club)
-from . import challenges, polls, threads, tournaments      # used at call time, so the order they load in doesn't matter
+from . import challenges, front_desk, polls, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
 
 LEADERBOARD_PERIODS = [app_commands.Choice(name=n, value=v) for v, n in (
@@ -475,18 +475,25 @@ def game_post_message(post):
 
 @tasks.loop(minutes=1)
 async def games_loop():
-    """Each connected club's game posts, in its own server."""
+    """Each connected club's posts, in its own server: the games', and its own news and pinned message (front_desk.py)."""
     for group_id, _ in connected_clubs():
         channel = channel_for(group_id)
         if channel is None:
             continue
         use_club(group_id)
         try:
-            posts = (await api.get('/api/internal/games/posts', group_id=group_id)).get('posts') or []
+            due = await api.get('/api/internal/games/posts', group_id=group_id)
         except Exception as e:
             print(f'games_loop (club {group_id}): {e}')
             continue
-        for post in posts:
+        posts = due.get('posts') or []
+        own = [p for p in posts if p['kind'] in ('tonight', 'news')]
+        for what, doing in (('pinned message', front_desk.keep_pinned(group_id, channel, due.get('pin'))), ('own posts', front_desk.show(channel, own))):
+            try:
+                await doing
+            except Exception as e:
+                print(f'games_loop: {what} (club {group_id}): {e!r}')
+        for post in [p for p in posts if p not in own]:
             try:
                 embed, view = game_post_message(post)
                 msg = await send_once(('game', post['id']), lambda: channel.send(

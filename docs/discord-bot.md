@@ -22,6 +22,14 @@ joins it to a site account later.
 - **Screening threads** — a card in the channel (poster, time, who's going, Going / Maybe buttons) with a
   thread mirrored both ways with the site's discussion: site comments appear under the commenter's name
   through a webhook, messages in the thread become site comments, edits and deletions follow.
+- **A pinned message** — what to do in the channel, and buttons that answer privately: What's on tonight, My stubs, Leaderboard,
+  Add my Letterboxd, the site. Needs **Pin Messages**, which Discord made a permission of its own in 2026 (Manage Messages
+  isn't enough): a server that added the bot before then has to give it to the bot's role. Deleting the message turns it off.
+- **What's on tonight** — at noon on the club's clock, and only if someone's Going or Maybe, or a watchlisted film has just a few
+  showings left (`FEW_LEFT`). "I'm in" buttons; later answers change the same post. Nothing to say: no post.
+- **Milestones** — someone's 10th, 25th, 50th, 100th film of the year (then every 50), and 🔑 who's been to a theatre the most
+  this year (`backend/club_news.py`). 9 AM to 11 PM, several in one message, and only for what happens from now on: old posts
+  and newly connected diaries are counted without a word. Members can keep their name out ("My milestones": Never).
 - **Game posts** — the question of the day and bingo cards and wins, as each club
   chooses (Never / Ask first, where an admin approves each by DM / Always).
 - **What members share** — RSVPs, "who's in?" invites and polls, only for members who choose to share. A poll's
@@ -43,7 +51,7 @@ joins it to a site account later.
 | | |
 |---|---|
 | **Find something to see** | `/showtimes` what's playing (days, a date, a theatre, tickets; `going:True` for who's going; `city:` another city's) · `/movie` any film: about it, its showtimes, and + Watchlist · `/find type:` For you (picks from Your taste), My watchlist, Surprise me (one random pick) or a kind of film (🔔 Alert me saves the search) · `/theatre` where it is, what's on, members' notes |
-| **Make plans** | `/rsvp` Going / Maybe / Can't go · `/discuss` open a screening's thread · `/notifications` your alerts and where they go |
+| **Make plans** | `/rsvp` Going / Maybe / Can't go · `/discuss` open a screening's thread · `/notifications` your alerts and where they go, and whether milestones can name you |
 | **Play, polls & kernels** | `/play today` the games hub (what's waiting on you, a button for each game) · `/play solo game:` straight into trivia (`level:` easy, medium or hard for an anytime question), your bingo card or a quiz game (Higher or lower: `decade:`, the club's decades with enough films) · `/play challenge start game:` one game, 🎲 a random one or a 🧩 gauntlet (`games:`), with `opponent`…`opponent3`, `questions` (1–10), `stake`, `seats`, `closes`, `scores`, `club`, `post` · `/play challenge list which:` yours or the club's open ones · `/play challenge scout` who you should challenge, with 🔥 Roast and ⚔️ Challenge buttons · `/play tournament start format:` double elimination or round robin + final, with `game`, `player`…`player5`, `entry`, `seats`, `prizes`, `closes`, `match_time`, the rest as a challenge · `/play tournament list` ([challenges.md](challenges.md)) · `/poll vote poll:` your private ballot (`post:True` puts the open polls in the channel) · `/poll make request:` describe it and the AI drafts it, or pick one of the season's ready-made awards ballots (organizers; `scoring`, `wrong_picks` lose points or cost nothing, `answers` all at once or live, `in_discord` for a live poll: its post updates, a reply per answer, or both) · `/poll answers poll:` mark the answers, close, reopen and finalize (whoever runs it: organizers, admins, its maker) · `/leaderboard` films watched this month, with `period:` this year or all time and `by:` kernels; 🍿 My kernels under it is yours alone |
 | **You and the club** | `/profile` yours or @someone's (history, watchlist, compare, give kernels; take films off your own watchlist there) · `/letterboxd username:` connect your diary, or see, change and disconnect it · `/club` the club at a glance · `/link` connect an existing site account |
 | **Extras** | `/quote` a random line, or `action:` add, fix, remove and find quotes |
@@ -73,12 +81,12 @@ looked after from the home server.
 For a club on this site (a club admin and a server admin — often the same person):
 
 1. **Club → Settings → Discord → Add to Discord.** Discord asks which server; you need Manage Server there.
-   The invite asks for what the bot needs: View Channel, Send Messages, Embed Links, Read Message History,
-   Manage Webhooks, Create Public Threads and Send Messages in Threads.
+   The invite asks for what the bot needs: View Channel, Send Messages, Embed Links, Add Reactions, Read
+   Message History, Manage Webhooks, Create Public Threads, Send Messages in Threads and Pin Messages.
 2. **Make a code** in the same place (it works once, for 30 minutes), and in the channel the bot should post
    in, run `/setup code:…`. The page updates when it's connected.
 3. **Choose what it posts** in Club settings: the Monday digest and which theatres' new showtimes
-   (Theatres), and each game's posts (Games). Members choose what they share themselves. Everything starts off.
+   (Theatres), the pinned message, what's on tonight and milestones (Discord), and each game's posts (Games). Members choose what they share themselves. Everything starts off.
 
 Move the bot to another channel: run `/setup` there (no code needed). Disconnect: Club settings → Discord
 (the bot stays in the server, unconnected; your choices are kept). Removing the bot from the server also
@@ -146,9 +154,10 @@ when it starts; other clubs on your site then add the bot to their servers as ab
 3. **Make it public** (Bot → Public Bot), so your clubs' admins can add it to their servers, and **invite
    it to your home server** (OAuth2 → URL Generator): scopes `bot` and `applications.commands`; permissions
    — at least in its channel — View Channel, Send Messages, Embed Links, Add Reactions, Read Message History, **Manage
-   Webhooks**, **Create Public Threads** and **Send Messages in Threads** (the last three are for screening
-   threads; without them the bot DMs its owner once to say what's missing). Once the bot has started, Club
-   settings → Discord shows the same invite for everyone else.
+   Webhooks**, **Create Public Threads** and **Send Messages in Threads** (those three are for screening
+   threads; without them the bot DMs its owner once to say what's missing), and **Pin Messages** (for the pinned
+   message with buttons; Manage Messages doesn't cover it). Once the bot has started, Club settings → Discord
+   shows the same invite for everyone else.
 4. **Settings** in `.env.production`: `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` (Developer Mode on, then
    right-click the channel → Copy Channel ID), `INTERNAL_API_TOKEN` (the same file feeds the backend),
    `DEFAULT_GROUP_ID` (`1` for a fresh install's club), `SITE_URL`, and optionally `GROQ_API_KEY`.
@@ -185,6 +194,7 @@ bot/
 │   ├── stubs.py     # films people watched: Filmlinkd's posts, what members type and photograph, the emojis, Fix this film
 │   ├── polls.py     # /poll vote|make|answers: ballots, drafts, and running a poll (answers, close, finalize)
 │   ├── games.py     # trivia, bingo, quiz games, the /play tree, /leaderboard, game posts
+│   ├── front_desk.py # the pinned message and its buttons, what's on tonight, milestones
 │   ├── challenges.py # /play challenge start|list|scout's flows, a challenge's buttons and channel post, invite and match DMs
 │   ├── tournaments.py # /play tournament start's flow, a tournament's buttons and channel post, invite DMs
 │   ├── club.py      # /club, /help, who's in the server

@@ -113,8 +113,9 @@ def delete_club(group):
         else:
             _delete(table, col.in_([gid]))
     _forget_alerts(gid, group.slug, games)
-    for kept in ('join_email', 'stubs_read'):
+    for kept in ('join_email', 'stubs_read', 'stubs_older_typed', 'stubs_older_photos', 'stubs_tries_typed', 'stubs_tries_photos'):
         BotSetting.query.filter(BotSetting.key.like(f'{kept}:{gid}:%')).delete(synchronize_session=False)
+    BotSetting.query.filter(BotSetting.key.in_((f'news:{gid}', f'pinned:{gid}'))).delete(synchronize_session=False)
     media.delete(app.instance_path, group.photo_url)
     db.session.expire_all()
     db.session.delete(group)

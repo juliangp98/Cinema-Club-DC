@@ -217,7 +217,7 @@ test("connecting a club's Discord server", async () => {
     "DELETE /api/groups/film-friends/discord": () => { connected = false; return status(); },
   });
   const run = (fn) => fn();
-  const { unmount } = renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={run} />);
+  const { unmount } = renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={run} onSwitch={() => () => {}} />);
   const add = await screen.findByRole("link", { name: "Add to Discord ↗" });
   expect(add).toHaveAttribute("href", "https://discord.com/oauth2/authorize?client_id=1");
   await userEvent.click(screen.getByRole("button", { name: "Make a code" }));
@@ -226,7 +226,7 @@ test("connecting a club's Discord server", async () => {
   unmount();
 
   connected = true;
-  const second = renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={run} />);
+  const second = renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={run} onSwitch={() => () => {}} />);
   expect(await screen.findByText(/Posts in #films · 3 members here are in the server/)).toBeInTheDocument();
   expect(screen.getByRole("note")).toHaveTextContent("Give it: Manage Webhooks");
   vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -236,13 +236,13 @@ test("connecting a club's Discord server", async () => {
   window.confirm.mockRestore();
   second.unmount();
 
-  const third = renderPage(<ClubDiscord group={group} apiBase="" isAdmin={false} run={run} />);   // organizers: where things stand
+  const third = renderPage(<ClubDiscord group={group} apiBase="" isAdmin={false} run={run} onSwitch={() => () => {}} />);   // organizers: where things stand
   expect(await screen.findByText(/A club admin can connect one here/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Make a code" })).toBeNull();
   third.unmount();
 
   mockApi({ "GET /api/groups/film-friends/discord": { connected: true, home: true, invite_url: null } });
-  renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={run} />);                     // home, not registered yet
+  renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={run} onSwitch={() => () => {}} />);                     // home, not registered yet
   expect(await screen.findByText(/The bot registers it when it starts/)).toBeInTheDocument();
 });
 
@@ -250,13 +250,27 @@ test("whether films people post in Discord count is a club admin's choice", asyn
   mockApi({ "GET /api/groups/film-friends/discord": { connected: true, home: false, server: { name: "Film Friends", channel: "films", missing: [], members: 12, linked: 3 } } });
   const onCount = vi.fn();
   const group = { id: 2, slug: "film-friends", name: "Film Friends", count_posts: false };
-  const { unmount } = renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={fn => fn()} onCount={onCount} />);
+  const onSwitch = field => v => onCount(field, v);
+  const { unmount } = renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={fn => fn()} onSwitch={onSwitch} />);
   const films = await screen.findByRole("switch", { name: "Count films people post" });
   expect(films).not.toBeChecked();
   expect(screen.getByText(/read by an AI service \(Groq\)/)).toBeInTheDocument();
   await userEvent.click(films);
-  expect(onCount).toHaveBeenCalledWith(true);
+  expect(onCount).toHaveBeenCalledWith("count_posts", true);
   unmount();
-  renderPage(<ClubDiscord group={{ ...group, count_posts: true }} apiBase="" isAdmin={false} run={fn => fn()} onCount={onCount} />);
+  renderPage(<ClubDiscord group={{ ...group, count_posts: true }} apiBase="" isAdmin={false} run={fn => fn()} onSwitch={onSwitch} />);
   expect(await screen.findByRole("switch", { name: "Count films people post" })).toBeDisabled();
+});
+
+test("organizers choose what the bot posts by itself, and hear when Discord wouldn't pin it", async () => {
+  mockApi({ "GET /api/groups/film-friends/discord": { connected: true, home: false, pin_failed: true, server: { name: "Film Friends", channel: "films", missing: [], members: 12, linked: 3 } } });
+  const saved = vi.fn();
+  const group = { id: 2, slug: "film-friends", name: "Film Friends", tonight_post: true };
+  renderPage(<ClubDiscord group={group} apiBase="" isAdmin={false} run={fn => fn()} onSwitch={field => v => saved(field, v)} />);
+  expect(await screen.findByRole("switch", { name: "What's on tonight" })).toBeChecked();
+  expect(screen.getByText(/didn't let the bot pin it/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("switch", { name: "What's on tonight" }));
+  await userEvent.click(screen.getByRole("switch", { name: "Milestones" }));
+  await userEvent.click(screen.getByRole("switch", { name: "A pinned message with buttons" }));
+  expect(saved.mock.calls).toEqual([["tonight_post", false], ["milestones_post", true], ["pin_post", true]]);
 });

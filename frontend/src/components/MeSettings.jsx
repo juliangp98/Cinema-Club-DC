@@ -37,12 +37,13 @@ export const SETTINGS_SECTIONS = [
 const AVATAR_COLORS = ["#e8a838", "#c45c3a", "#4a7c6f", "#7b5ea7", "#3a6bb5", "#b5503a"];
 
 const SHARE_KINDS = [
-  ["rsvp", "My RSVPs", "Never still leaves a Share button on each screening."],
+  ["rsvp", "My RSVPs", "Never keeps your name out of the bot's posts about who's going, and still leaves a Share button on each screening."],
   ["poll", "Polls I create", "Announcements and results (organizers and admins)."],
   ["comment", "My comments", "Only where a screening has a Discord thread. Ask = remember my last choice."],
   ["watchlist", "My watchlist", "Whether the weekly digest names (and pings) you when a film you want is playing."],
   ["games", "My game wins", "Whether a bingo win posted in your club's Discord names you (if the club posts wins).", ALWAYS_NEVER],
   ["challenge", "Challenges and tournaments I start or play", "The ones you start are posted in the channel, so the people you invite see them, unless you say Never here or don't post that one. Never also keeps your name out of others' posts."],
+  ["milestones", "My milestones", "Your 25th film of the year, or the most visits to a theatre, in clubs that post them.", ALWAYS_NEVER],
 ];
 // Why sharing isn't on offer: only members who've linked Discord and are in
 // the club's server ever appear there.
@@ -303,7 +304,7 @@ function SharingRows({ user, apiBase, onUpdate, save }) {
   });
   return (
     <>
-      <p className="ui-hint">Nothing you do here posts to your clubs' Discord servers unless you choose to. Shared posts never ping anyone.</p>
+      <p className="ui-hint">What you do here posts to your clubs' Discord servers only if you choose to. Milestones, where a club has them on, name you unless you say Never. None of it pings anyone else.</p>
       {SHARE_KINDS.map(([kind, label, hint, options = ASK_ALWAYS_NEVER]) => (
         <SettingRow key={kind} label={label} hint={hint}>
           <Segmented label={label} options={options} value={state.prefs[kind]} onChange={v => choose(kind, v)} />

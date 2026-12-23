@@ -213,6 +213,10 @@ class Group(db.Model):
     notes_enabled = db.Column(db.Boolean, default=False)
     # Films people type about or post photos of in the club's channel count (stubs.py). Photos go to the AI.
     count_posts = db.Column(db.Boolean, default=False)
+    # What the bot says there on its own: a pinned message with buttons (pinned.py), what's on tonight, milestones (club_news.py).
+    pin_post = db.Column(db.Boolean, default=False)
+    tonight_post = db.Column(db.Boolean, default=False)
+    milestones_post = db.Column(db.Boolean, default=False)
     # The Monday digest: in the Feed and the bell, and in the club's Discord
     # server. Off for new clubs; on for the home club, which always had it.
     digest_enabled = db.Column(db.Boolean, default=False)
@@ -240,6 +244,7 @@ class Group(db.Model):
                       'wins_post': self.bingo_wins_post or 'never', 'home': bool(self.bingo_home)},
             'notes': {'enabled': bool(self.notes_enabled)},
             'count_posts': bool(self.count_posts),
+            'pin_post': bool(self.pin_post), 'tonight_post': bool(self.tonight_post), 'milestones_post': bool(self.milestones_post),
             'digest': {'enabled': bool(self.digest_enabled)},
             'quizzes': __import__('quizzes').switches(self),
             'challenges': {'enabled': bool(self.challenges_enabled), 'max_stake': self.challenge_max_stake or 10,
@@ -837,17 +842,18 @@ class LetterboxdWatch(db.Model):
 
 
 class GamePost(db.Model):
-    """Something a club game posts in Discord (R14, game_posts.py): today's
-    trivia question (ref: the day), the month's bingo card (ref: the month) or
-    a member's win (ref: month:user:line|full). 'waiting' for an admin's OK
+    """Something a club posts in Discord by itself (R14, game_posts.py): today's
+    trivia question (ref: the day), the month's bingo card (ref: the month), a
+    member's win (ref: month:user:line|full), what's on tonight (ref: the day) or
+    a milestone ('news'; both club_news.py). 'waiting' for an admin's OK
     (Ask first), 'approved' (the bot posts it), 'posted', 'skipped' (by an
     admin) or 'expired' (nobody said yes in time)."""
     id = db.Column(db.Integer, primary_key=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
-    kind = db.Column(db.String(12), nullable=False)          # 'trivia' | 'bingo_card' | 'bingo_win'
+    kind = db.Column(db.String(12), nullable=False)          # 'trivia' | 'bingo_card' | 'bingo_win' | 'tonight' | 'news'
     ref = db.Column(db.String(60), nullable=False)
     status = db.Column(db.String(10), nullable=False, default='waiting')
-    payload_json = db.Column(db.Text)                        # wins: {user_id, which}
+    payload_json = db.Column(db.Text)                        # wins: {user_id, which}; tonight: what's up there; news: what it says
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     decided_by = db.Column(db.Integer, db.ForeignKey('user.id'))
     decided_at = db.Column(db.DateTime)

@@ -37,6 +37,7 @@ from datetime import date, datetime, time, timedelta
 from typing import NamedTuple
 
 import check_ins
+import club_news
 import letterboxd
 import places
 import typed
@@ -877,10 +878,14 @@ def adopt(user):
         return
     clubs = {user.letterboxd_club_id} if user.letterboxd_club_id else {
         m.group_id for m in GroupMembership.query.filter_by(user_id=user.id, status='active')}
-    for p in StubPost.query.filter(StubPost.stub_id.is_(None), StubPost.read_json.isnot(None), StubPost.group_id.in_(clubs),
-                                   db.func.lower(StubPost.username) == user.letterboxd_username.lower()).order_by(StubPost.created_at).all():
-        read = json.loads(p.read_json)
-        from_post(db.session.get(Group, p.group_id), p.message_id, {**read, 'watched_on': read['watched_on'] and date.fromisoformat(read['watched_on'])})
+    posts = StubPost.query.filter(StubPost.stub_id.is_(None), StubPost.read_json.isnot(None), StubPost.group_id.in_(clubs),
+                                  db.func.lower(StubPost.username) == user.letterboxd_username.lower()).order_by(StubPost.created_at).all()
+    if not posts:
+        return
+    with club_news.quietly(user):
+        for p in posts:
+            read = json.loads(p.read_json)
+            from_post(db.session.get(Group, p.group_id), p.message_id, {**read, 'watched_on': read['watched_on'] and date.fromisoformat(read['watched_on'])})
 
 
 def _read_up_to(group, channel):

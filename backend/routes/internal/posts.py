@@ -360,6 +360,8 @@ def internal_notification_settings():
         notify.set_prefs(user, data)
     if isinstance(data.get('digest_mentions'), bool):       # "mention me in the Monday digest"
         set_share_pref(user, 'watchlist', 'always' if data['digest_mentions'] else 'never')
+    if isinstance(data.get('milestones'), bool):            # "name me in milestones" (club_news.py)
+        set_share_pref(user, 'milestones', 'always' if data['milestones'] else 'never')
     if isinstance(data.get('remove_search'), int):           # "stop alerts for" a saved search
         SavedSearch.query.filter_by(id=data['remove_search'], user_id=user.id).delete()
     db.session.commit()

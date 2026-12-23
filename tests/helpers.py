@@ -63,12 +63,14 @@ def patch_bot_api():
                   servers._dm_clubs, chat._quote_cache, schedule._find_options_cache):
         cache.clear()
     shared._club.set(shared._UNSET)          # no club carried over from another test's interaction
+    for name in ('get_channel', 'get_guild', 'fetch_user'):      # what another test had Discord answer with
+        vars(shared.client).pop(name, None)
     return bot
 
 
 BOT_MODULES = ('bot', 'features.shared', 'features.chat', 'features.alerts', 'features.schedule', 'features.threads',
                'features.profile', 'features.polls', 'features.admin', 'features.games', 'features.challenges', 'features.tournaments', 'features.club',
-               'features.servers', 'features.members', 'features.stubs')
+               'features.servers', 'features.members', 'features.stubs', 'features.front_desk')
 
 
 def patch_bot(**names):

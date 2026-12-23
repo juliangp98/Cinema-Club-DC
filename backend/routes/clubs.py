@@ -239,13 +239,13 @@ def get_group(slug):
     return jsonify(d)
 
 
-# What organizers may change in a club's settings (R15): its theatres and its
-# games (switches and what they post in Discord). The rest — name, picture,
+# What organizers may change in a club's settings (R15): its theatres, its
+# games and what the bot posts in Discord. The rest — name, picture,
 # details — is admins'.
 def organizer_fields():
     import game_posts
     return {'theatres', 'trivia_enabled', 'trivia_anytime', 'trivia_source', 'quizzes', 'bingo_enabled', 'bingo_home',
-            'notes_enabled', 'digest_enabled', 'announce_theatres',
+            'notes_enabled', 'digest_enabled', 'announce_theatres', 'pin_post', 'tonight_post', 'milestones_post',
             'challenges_enabled', 'challenge_max_stake', 'challenge_backing',
             *game_posts.SETTINGS.values()}
 
@@ -322,6 +322,16 @@ def update_group(slug):
         group.notes_enabled = data['notes_enabled']
     if isinstance(data.get('count_posts'), bool):             # films typed about and photographed in its channel: an admin's choice, since photos go to the AI
         group.count_posts = data['count_posts']
+    import club_news
+    import pinned
+    if isinstance(data.get('tonight_post'), bool):            # what the bot says in its channel by itself, all off by default
+        group.tonight_post = data['tonight_post']
+    if isinstance(data.get('milestones_post'), bool):
+        group.milestones_post = data['milestones_post']
+        if not group.milestones_post:
+            club_news.forget(group)
+    if isinstance(data.get('pin_post'), bool):
+        pinned.switch(group, data['pin_post'])
     if isinstance(data.get('challenges_enabled'), bool):      # challenges, off by default
         group.challenges_enabled = data['challenges_enabled']
     if isinstance(data.get('challenge_backing'), bool):

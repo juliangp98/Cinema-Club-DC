@@ -710,11 +710,12 @@ def apply_rsvp(user, showtime_id, status, group_id):
 # The home club: the bot's first server (DEFAULT_GROUP_ID, shared with the
 # bot). It counts as connected even before the bot reports its server's id.
 HOME_GROUP_ID = int(os.environ.get('DEFAULT_GROUP_ID', '1') or 1)
-SHARE_KINDS = ('rsvp', 'poll', 'comment', 'watchlist', 'games', 'challenge')
+SHARE_KINDS = ('rsvp', 'poll', 'comment', 'watchlist', 'games', 'challenge', 'milestones')
 SHARE_CHOICES = ('ask', 'always', 'never')
 # Kinds where Ask makes no sense (it happens on its own) — and what they start as.
-SHARE_ONLY = {'games': ('always', 'never')}        # R14: a game win posted in #movies naming you
-SHARE_DEFAULT = {'games': 'never'}
+SHARE_ONLY = {'games': ('always', 'never'),        # R14: a game win posted in #movies naming you
+              'milestones': ('always', 'never')}   # your 25th film of the year, the most visits to a theatre (club_news.py)
+SHARE_DEFAULT = {'games': 'never', 'milestones': 'always'}
 RSVP_BATCH_WAIT = timedelta(seconds=60)    # quick RSVPs in a row become one post...
 RSVP_BATCH_MAX = timedelta(minutes=5)      # ...but none waits longer than this
 LIVE_POSTS = ('pending', 'posted')
@@ -1350,6 +1351,7 @@ def _notify_settings(user):
     import notify
     roles = {m.role for m in GroupMembership.query.filter_by(user_id=user.id, status='active')}
     return {**notify.prefs(user), 'available': notify.available(user), 'push_ready': bool(VAPID_PUBLIC_KEY),
+            'milestones': share_prefs(user)['milestones'] == 'always',
             'types_info': [{'key': k, 'label': label, 'hint': hint, 'group': notify.GROUP_OF[k][0], 'group_label': notify.GROUP_OF[k][1],
                             'needs': notify.NEEDS.get(k)}
                            for k, (label, hint) in notify.TYPES.items()

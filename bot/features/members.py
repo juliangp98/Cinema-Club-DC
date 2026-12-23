@@ -73,9 +73,9 @@ LETTERBOXD_BUTTONS = {'connect': ('Connect Letterboxd', GREEN), 'change': ('Chan
 
 class LetterboxdButton(discord.ui.DynamicItem[discord.ui.Button], template=r'lb:(?P<what>connect|change|off|mine|not|theatre)'):
     """The buttons about your own Letterboxd: whoever presses it, it's theirs."""
-    def __init__(self, what, row=None):
-        label, style = LETTERBOXD_BUTTONS[what]
-        super().__init__(discord.ui.Button(label=label, style=style, custom_id=f'lb:{what}', row=row))
+    def __init__(self, what, row=None, label=None):
+        name, style = LETTERBOXD_BUTTONS[what]
+        super().__init__(discord.ui.Button(label=label or name, style=style, custom_id=f'lb:{what}', row=row))
         self.what = what
 
     @classmethod
