@@ -4,9 +4,7 @@
     {
       "name": "backend",
       "runtimeExecutable": "./venv/bin/python",
-      "runtimeArgs": [
-        "app.py"
-      ],
+      "runtimeArgs": ["app.py"],
       "port": 5001,
       "cwd": "backend",
       "autoPort": false
@@ -14,22 +12,9 @@
     {
       "name": "frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "run",
-        "dev"
-      ],
+      "runtimeArgs": ["run", "dev"],
       "port": 5173,
       "cwd": "frontend"
-    },
-    {
-      "name": "scratch-backend",
-      "runtimeExecutable": "./venv/bin/python",
-      "runtimeArgs": [
-        "/private/tmp/claude-501/s/344374797708/scratchpad/demo/serve_ballot.py"
-      ],
-      "port": 5001,
-      "cwd": "backend",
-      "autoPort": false
     }
   ]
 }
