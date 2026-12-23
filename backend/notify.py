@@ -50,6 +50,7 @@ NEEDS = {'digest_out': 'digest'}
 CHANNELS = ('discord', 'email', 'push')
 REALERT_AFTER = timedelta(days=3)         # a theatre's listing flickering doesn't re-alert
 RELEASE_AFTER = timedelta(minutes=30)     # a crashed scrape run still gets its alerts out
+EMAIL_RETRY_FOR = timedelta(days=3)       # an email the mail server refused is old news after this
 
 
 def _now():
@@ -627,31 +628,85 @@ def release(now=None):
         return emailed
 
 
-def send_emails(now=None):
-    """One email per person with everything ready for them."""
-    from app import db, Notification, send_email, email_page, FRONTEND_URL
-    now = now or _now()
-    pending = Notification.query.filter(_ready(Notification, now), Notification.email_at.is_(None),
-                                        Notification.channels.like('%email%')).order_by(Notification.created_at).all()
-    by_user = {}
+def _each_person(pending, stamp, now, send):
+    """`send(user, their alerts)` for everyone in `pending`, person by person.
+    Theirs are marked sent just before they go, so two scrapes finishing at once
+    don't both tell them, and a crash re-sends nothing. False means it didn't go:
+    they're unmarked, and tried again with the next release."""
+    from app import db, Notification
+    by_user, sent = {}, 0
     for n in pending:
         by_user.setdefault(n.user_id, []).append(n)
-    for ns in by_user.values():
-        user = ns[0].user
-        from html import escape as esc
+
+    def mark(ns, at):
+        """Mark these sent, or (None) not sent after all. Only the ones that
+        changed come back: another process may have got to the rest first."""
+        sent_at = getattr(Notification, stamp)
+        done = [n for n in ns if Notification.query.filter(Notification.id == n.id, sent_at.is_(None) if at else sent_at.isnot(None))
+                .update({stamp: at}, synchronize_session=False)]
+        db.session.commit()
+        return done
+
+    for uid, ns in by_user.items():
+        try:
+            ns = mark(ns, now)
+            user = ns[0].user if ns else None
+            if user is None or not user.is_active:             # already told, or nobody to tell
+                continue
+            try:
+                went = send(user, ns) is not False
+            except Exception:
+                db.session.rollback()
+                mark(ns, None)
+                raise
+            if not went:
+                mark(ns, None)
+            sent += went
+        except Exception as e:
+            db.session.rollback()
+            print(f'alerts for user {uid} failed: {type(e).__name__}: {e}')
+    return sent
+
+
+def send_emails(now=None):
+    """One email per person with everything ready for them."""
+    from html import escape as esc
+    from app import Notification, send_email, email_page, FRONTEND_URL
+    now = now or _now()
+    pending = Notification.query.filter(_ready(Notification, now), Notification.email_at.is_(None),
+                                        Notification.created_at > now - EMAIL_RETRY_FOR,
+                                        Notification.channels.like('%email%')).order_by(Notification.created_at).all()
+
+    def send(user, ns):
+        if not user.email:
+            return None
         rows = ''.join(
             f'<li style="margin-bottom:10px;"><a href="{FRONTEND_URL}{d["link"]}" style="color:#e8a838;font-weight:bold;">'
             f'{esc(d["headline"])}</a><br><span style="color:#666;">{esc(d["detail"])}</span></li>'
             for d in map(describe, ns))
         subject = describe(ns[0])['headline'] if len(ns) == 1 else bundle_title(ns)
-        send_email(user.email, subject,
-                   email_page(f"""<ul style="padding-left:18px;">{rows}</ul>
-                   <p style="color:#888;font-size:12px;">Change where you get alerts in your profile menu →
-                   Notifications on <a href="{FRONTEND_URL}" style="color:#888;">the site</a>.</p>"""))
-        for n in ns:
-            n.email_at = now
-    db.session.commit()
-    return len(by_user)
+        return send_email(user.email, subject,
+                          email_page(f"""<ul style="padding-left:18px;">{rows}</ul>
+                          <p style="color:#888;font-size:12px;">Change where you get alerts in your profile menu →
+                          Notifications on <a href="{FRONTEND_URL}" style="color:#888;">the site</a>.</p>"""))
+    return _each_person(pending, 'email_at', now, send)
+
+
+# The services browsers hand out push addresses for. Anything else could be a
+# machine on our own network that someone wants this server to call.
+PUSH_SERVICES = ('fcm.googleapis.com', 'android.googleapis.com', 'push.services.mozilla.com', 'push.apple.com', 'notify.windows.com')
+
+
+def push_service(endpoint):
+    """Is this address one a browser would give for push?"""
+    from urllib.parse import urlsplit
+    try:
+        url = urlsplit(str(endpoint or ''))
+        host, port = (url.hostname or '').lower(), url.port
+    except ValueError:
+        return False
+    return url.scheme == 'https' and port in (None, 443) and not url.username \
+        and any(host == s or host.endswith('.' + s) for s in PUSH_SERVICES)
 
 
 def push_to(user, message):
@@ -663,6 +718,9 @@ def push_to(user, message):
     from pywebpush import webpush, WebPushException
     sent = 0
     for sub in PushSubscription.query.filter_by(user_id=user.id).all():
+        if not push_service(sub.endpoint):
+            db.session.delete(sub)
+            continue
         try:
             webpush({'endpoint': sub.endpoint, 'keys': {'p256dh': sub.p256dh, 'auth': sub.auth}},
                     json.dumps(message), vapid_private_key=VAPID_PRIVATE_KEY,
@@ -681,23 +739,18 @@ def push_to(user, message):
 
 def send_pushes(now=None):
     """One push per person with everything ready for them."""
-    from app import db, Notification
+    from app import Notification
     now = now or _now()
     pending = Notification.query.filter(_ready(Notification, now), Notification.push_at.is_(None),
                                         Notification.channels.like('%push%')).order_by(Notification.created_at).all()
-    by_user = {}
-    for n in pending:
-        by_user.setdefault(n.user_id, []).append(n)
-    for ns in by_user.values():
+
+    def send(user, ns):
         first = describe(ns[0])
         message = ({'title': first['headline'], 'body': first['detail'], 'url': first['link']} if len(ns) == 1 else
                    {'title': bundle_title(ns),
                     'body': ' · '.join(describe(n)['headline'] for n in ns[:4]), 'url': '/?alerts=1'})
-        push_to(ns[0].user, {**message, 'tag': f'alerts-{ns[-1].id}'})
-        for n in ns:
-            n.push_at = now
-    db.session.commit()
-    return len(by_user)
+        push_to(user, {**message, 'tag': f'alerts-{ns[-1].id}'})
+    return _each_person(pending, 'push_at', now, send)
 
 
 def pending_dms(now=None):

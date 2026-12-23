@@ -1,6 +1,6 @@
 """The quiz games (R15, quizzes.py): what a club has on, starting a round,
 answering it — on the site and, through the internal API, in Discord."""
-from app import Group, _as_int, app, current_user, db, jsonify, request, require_auth, require_group_member
+from app import Group, _as_int, answer_error, app, current_user, db, jsonify, request, require_auth, require_group_member
 from routes.internal.common import require_internal, resolve_discord_user
 
 
@@ -11,7 +11,7 @@ def _group(data):
 def _round(r, err):
     import quizzes
     if err:
-        return jsonify({'error': err}), 400
+        return answer_error(err)
     return jsonify(quizzes.as_dict(r))
 
 
@@ -58,10 +58,11 @@ def game_page(game):
 @app.route('/api/quizzes/answer', methods=['POST'])
 @require_auth
 def quiz_answer():
-    """{group_id, round_id, choice}: answer your round."""
+    """{group_id, round_id, choice, turn}: answer your round (`turn` as the round gave it)."""
     import quizzes
     data = request.json or {}
-    return _round(*quizzes.answer(_group(data), current_user(), _as_int(data.get('round_id')), data.get('choice')))
+    return _round(*quizzes.answer(_group(data), current_user(), _as_int(data.get('round_id')), data.get('choice'),
+                                  on_turn=data.get('turn')))
 
 
 @app.route('/api/quizzes/still/<int:round_id>/<token_step>.jpg')
@@ -82,7 +83,7 @@ def quiz_still(round_id, token_step):
 @require_internal
 def internal_quizzes():
     """The bot's /games: GET the club's games (with your rounds); POST
-    {action: start, kind, decade?} or {action: answer, round_id, choice}."""
+    {action: start, kind, decade?} or {action: answer, round_id, choice, turn}."""
     import quizzes
     data = (request.json or {}) if request.method == 'POST' else request.args
     user, err = resolve_discord_user(data)
@@ -95,7 +96,7 @@ def internal_quizzes():
         return jsonify({'games': quizzes.summary(group, user)})
     if data.get('action') == 'start':
         return _round(*quizzes.start(group, user, data.get('kind'), source='discord', decade=_as_int(data.get('decade'))))
-    return _round(*quizzes.answer(group, user, _as_int(data.get('round_id')), data.get('choice')))
+    return _round(*quizzes.answer(group, user, _as_int(data.get('round_id')), data.get('choice'), on_turn=data.get('turn')))
 
 
 @app.route('/api/internal/quizzes/decades')

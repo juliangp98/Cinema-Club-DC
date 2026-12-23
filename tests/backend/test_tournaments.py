@@ -277,3 +277,56 @@ def test_a_random_game_with_nothing_to_ask_is_drawn_again(club, monkeypatch):
     everyone_in(club, tid, ('Bo', 'Cy'))
     m = next(m for m in matches(get(club, 'Ana', tid)) if m['key'] == 'W1-1')
     assert m['status'] == 'open' and m['games'] == '🗣️ Who said it'
+
+
+def _sweep(minutes=0):
+    from app import app
+    import tournaments
+    with app.app_context():
+        tournaments.start_due(datetime.utcnow() + timedelta(minutes=minutes))
+
+
+def test_a_match_that_failed_to_open_is_tried_again(club, monkeypatch):
+    """The database was busy as the bracket opened: it used to say "running" for good, stakes held."""
+    import challenges
+    real, failed = challenges.open_match, []
+
+    def busy_once(*a, **k):
+        if not failed:
+            failed.append(1)
+            raise RuntimeError('database is locked')
+        return real(*a, **k)
+    monkeypatch.setattr(challenges, 'open_match', busy_once)
+    tid = new(club).json['id']
+    act(club, 'Bo', tid, 'respond', accept=True)
+    with pytest.raises(RuntimeError):
+        act(club, 'Cy', tid, 'respond', accept=True)
+    _sweep()
+    assert run(club, tid, ['Ana', 'Bo', 'Cy'])['status'] == 'done'
+
+
+def test_a_bracket_that_stopped_partway_carries_on(club):
+    """A restart between two steps: a match claimed with no challenge, a
+    challenge made but not written down, and one decided the bracket never heard about."""
+    from app import app, db, Challenge, TournamentMatch
+    tid = new(club).json['id']
+    everyone_in(club, tid, ('Bo', 'Cy'))
+    first = next(m for m in matches(get(club, 'Ana', tid)) if m['status'] == 'open')
+    row = lambda: TournamentMatch.query.filter_by(tournament_id=tid, key=first['key']).one()
+    with app.app_context():
+        row().challenge_id = 0         # made, not written down
+        db.session.commit()
+    _sweep()
+    with app.app_context():
+        assert row().challenge_id == 0  # it may be opening right now
+    _sweep(2)
+    with app.app_context():
+        assert row().challenge_id == first['challenge_id']
+        assert Challenge.query.filter_by(tournament_id=tid).count() == 1       # the same one, not a second
+        ch = db.session.get(Challenge, first['challenge_id'])                  # decided, and then the restart
+        ch.status, ch.state_json = 'done', json.dumps({**json.loads(ch.state_json), 'winners': [ch.players[0].user_id]})
+        db.session.commit()
+    _sweep(3)
+    t = get(club, 'Ana', tid)
+    assert next(m for m in matches(t) if m['key'] == first['key'])['status'] != 'open'
+    assert run(club, tid, ['Ana', 'Bo', 'Cy'])['status'] == 'done'

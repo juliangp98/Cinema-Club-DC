@@ -2,7 +2,8 @@ import { useState, useEffect } from "react";
 
 // While films load (R7b): a spinning reel and a movie line that fits where
 // you are, changing every few seconds. Still for people who prefer reduced
-// motion. LoadError is the matching "that didn't work. Try again".
+// motion. LoadError is the matching "that didn't work. Try again". CardState
+// is both for one card or list inside a page: a quiet line in its place.
 
 const LINES = {
   discover: [["Round up the usual suspects.", "Casablanca"], ["Show me the movies!", "after Jerry Maguire"],
@@ -60,6 +61,16 @@ export function LoadError({ what = "this", onRetry }) {
       <p className="loading-quote">“Houston, we have a problem.” <cite>— Apollo 13</cite></p>
       <p className="loading-error-text">Couldn't load {what}.</p>
       {onRetry && <button type="button" className="btn btn-sm btn-primary" onClick={onRetry}>Try again</button>}
+    </div>
+  );
+}
+
+// `error`: it couldn't load (else it's still coming). `what`: "your bingo card".
+export function CardState({ what = "this", error, onRetry }) {
+  return (
+    <div className="card-state" role={error ? "alert" : undefined}>
+      {error ? <span>Couldn't load {what}.</span> : <><Reel size={18} /><span>Loading…</span></>}
+      {error && onRetry && <button type="button" className="btn btn-sm" onClick={onRetry}>Try again</button>}
     </div>
   );
 }

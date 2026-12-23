@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import ActionError from "./ActionError";
 import { runsClub } from "../roles";
 import { changed, useJson, send } from "../api";
 import Panel from "./Panel";
-import Loading from "./Loading";
+import Loading, { CardState } from "./Loading";
 import { Segmented } from "./TicketRow";
 
 // Club trivia (R10d), only once a club organizer or admin turns it on (they see
@@ -18,12 +19,12 @@ const LEVELS = [{ status: "any", label: "Any" }, { status: "easy", label: "Easy"
                 { status: "hard", label: "Hard" }];
 
 export default function TriviaCard({ apiBase, groupId, role, offNote = false }) {
-  const { data, reload } = useJson(`${apiBase}/api/trivia/today?group_id=${groupId}`);
+  const { data, error: lost, reload } = useJson(`${apiBase}/api/trivia/today?group_id=${groupId}`);
   const [shown, setShown] = useState(null);          // a question answered or asked for since loading
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);            // "another" (a question coming) or "answer"
   const [level, setLevel] = useState("any");
-  if (!data) return null;
+  if (!data) return <CardState what="trivia" error={lost} onRetry={reload} />;
   if (!data.enabled) {
     return runsClub(role) ? (
       <p className="ui-note">🧠 Movie trivia is off for the club. <Link to="/club?tab=settings#settings-games">Turn it on in Club settings</Link></p>
@@ -63,7 +64,7 @@ export default function TriviaCard({ apiBase, groupId, role, offNote = false }) 
       <Panel tone="gold" className="trivia-card" aria-label="Movie trivia" title="🎲 Movie trivia"
              hint="A question whenever you like, +1 🍿 for a right one (up to 5 a day)">
         {busy === "another" ? <Loading context="games" label="Finding a question" compact /> : another}
-        {error && <p className="trivia-error" role="status">{error}</p>}
+        <ActionError>{error}</ActionError>
       </Panel>
     );
   }
@@ -98,7 +99,7 @@ export default function TriviaCard({ apiBase, groupId, role, offNote = false }) 
       )}
       {answered && (busy === "another" ? <Loading context="games" label="Finding a question" compact /> : another)}
       {!canPlay && !answered && <p className="ui-hint">Read-only members can't answer.</p>}
-      {error && <p className="trivia-error" role="status">{error}</p>}
+      <ActionError>{error}</ActionError>
       {y && !q.anytime && (
         <p className="ui-hint">
           Yesterday: {y.prompt} → <strong>{y.options[y.answer]}</strong> ({y.stats.correct} of {y.stats.answered} got it)

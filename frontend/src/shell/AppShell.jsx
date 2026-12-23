@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useCallback, useEffect, useLayoutE
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import GroupSwitcher from "../components/GroupSwitcher";
 import lazyPage from "../lazyPage";
+import ErrorBoundary from "../ui/ErrorBoundary";
 import Loading from "../ui/Loading";
 import Menu, { MenuItem, MenuDivider, MenuLabel } from "../ui/Menu";
 import Avatar from "../ui/Avatar";
@@ -12,6 +13,7 @@ import InstallPrompt from "./InstallPrompt";
 import { clearCache, send, setRequestCity } from "../api";
 import { DEFAULT_CITY, guessCity, readCity, useCities, writeCity } from "../places";
 import { SITE_NAME } from "../site";
+import { keep, recall } from "../storage";
 import CityMenu from "./CityMenu";
 import useArrival from "../arrive";
 import { routeMeta, setPageMeta, setSeoCity } from "../seo";
@@ -58,14 +60,17 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
   // Your city (the backend's cities.py): a club's pages are its city's;
   // without one, the city you picked in the city menu (your account's, else
   // this device's), else a guess from your time zone. Every API call names it
-  // (api.js), and pages start over when it changes.
+  // (api.js), and pages start over when it changes. So until the list of
+  // cities is in, yours is taken at its word (and the last guess stands in).
   const cityData = useCities(apiBase);
   const cityList = cityData?.cities || [];
   const [picked, setPicked] = useState(readCity);
-  const known = slug => (cityList.some(c => c.slug === slug) ? slug : null);
+  const known = slug => (!cityData || cityList.some(c => c.slug === slug) ? slug || null : null);
+  const guess = cityData ? guessCity(cityList) : recall("cinemaclub_city_guess");
+  useEffect(() => { if (cityData) keep("cinemaclub_city_guess", guess); }, [cityData, guess]);
   const homeCity = cityData?.default || DEFAULT_CITY;
   const city = (group?.city && (known(group.city) || group.city)) || known(user?.city) || known(picked)
-    || (cityData ? guessCity(cityList) : null) || homeCity;
+    || guess || homeCity;
   setRequestCity(city);
   const pickCity = useCallback(slug => {
     setPicked(slug);
@@ -107,11 +112,10 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
   }, [user, apiBase, setUser]);
 
   // A visitor's first RSVP / watchlist add / reaction makes a private guest
-  // profile (R5b); returns the signed-in user either way, or null if refused.
+  // profile (R5b); returns the signed-in user either way, and throws if it couldn't.
   const ensureProfile = useCallback(async () => {
     if (user) return user;
-    const u = (await send(`${apiBase}/api/auth/guest`).catch(() => null))?.user;
-    if (!u) return null;
+    const u = (await send(`${apiBase}/api/auth/guest`)).user;
     setUser(u);
     return u;
   }, [user, apiBase, setUser]);
@@ -198,7 +202,9 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
         </header>
 
         <main className="shell-main">
-          <Suspense key={city === homeCity ? "home-city" : city} fallback={<div className="page"><Loading /></div>}><Outlet /></Suspense>
+          <ErrorBoundary page at={pathname}>
+            <Suspense key={city === homeCity ? "home-city" : city} fallback={<div className="page"><Loading /></div>}><Outlet /></Suspense>
+          </ErrorBoundary>
         </main>
 
         <nav className="tabbar" aria-label="Main">

@@ -6,6 +6,9 @@ import Panel from "../ui/Panel";
 import Prompt from "../ui/Prompt";
 import ToggleChip, { RemovableChip } from "../ui/ToggleChip";
 import { Segmented, ASK_ALWAYS_NEVER, POST_MODES } from "../ui/TicketRow";
+import ActionError, { useAction } from "../ui/ActionError";
+import { CardState } from "../ui/Loading";
+import NumberInput from "../ui/NumberInput";
 import Avatar, { ClubBadge } from "../ui/Avatar";
 import SearchField, { SearchAction } from "../ui/SearchField";
 import Select from "../ui/Select";
@@ -63,6 +66,8 @@ export default function StyleguidePage() {
   const [pick, setPick] = useState("random");
   const [role, setRole] = useState("member");
   const [picks, setPicks] = useState(["afi"]);
+  const [num, setNum] = useState(5);
+  const [error, run] = useAction();
   if (!shell?.group) return null;
   if (shell.role !== "admin") return <Navigate to="/club" replace />;
   const me = { name: "Your Name", id: 1 };
@@ -128,6 +133,11 @@ export default function StyleguidePage() {
         <ToggleChip on>Chip beside it</ToggleChip>
       </div>
       <p className="ui-hint">Dropdowns (ui/Select): the field look with the chevron inside; size "sm" is chip-sized for rows and filter bars.</p>
+      <div className="styleguide-row">
+        <label htmlFor="sg-number">Questions, 3 to 10</label>
+        <NumberInput id="sg-number" value={num} min={3} max={10} onChange={setNum} />
+      </div>
+      <p className="ui-hint">NumberInput: a whole number, held to its limits when you leave the box, so it can be cleared and retyped.</p>
 
       <SectionTitle>Search</SectionTitle>
       <p className="ui-hint">One search bar everywhere (ui/SearchField): Discover, Browse, the Calendar, Help, Your taste, Find a club. Enter searches; ✨ is an optional action.</p>
@@ -187,6 +197,18 @@ export default function StyleguidePage() {
                 <button type="button" className="btn btn-sm btn-primary">Yes</button>
                 <button type="button" className="btn btn-sm">Not now</button>
               </>} />
+
+      <SectionTitle>Loading and errors</SectionTitle>
+      <p className="ui-hint">CardState: one card or list still loading, or that couldn't load. A whole page uses Loading and LoadError.
+        useAction with ActionError: something you did that didn't work, said beside the button. Nothing fails without saying so.</p>
+      <div className="styleguide-grid">
+        <Panel title="Still loading"><CardState what="this card" /></Panel>
+        <Panel title="Couldn't load"><CardState what="this card" error onRetry={() => {}} /></Panel>
+        <Panel title="Didn't save">
+          <button type="button" className="btn btn-sm" onClick={() => run(async () => { throw new Error("sample"); }, "Couldn't save that. Try again.")}>Try to save</button>
+          <ActionError>{error}</ActionError>
+        </Panel>
+      </div>
 
       <SectionTitle>Tabs</SectionTitle>
       <p className="ui-hint">RouteTabs: tabs that are pages, each with its own address (Play's Today, Challenges, Trivia…).

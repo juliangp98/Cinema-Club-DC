@@ -67,3 +67,23 @@ test("useJson: a late answer for the last page doesn't replace this one's", asyn
   await new Promise(r => setTimeout(r, 20));
   expect(result.current.data).toEqual({ page: "b" });
 });
+
+test("send: a request that never answers gives up, so its button comes back", async () => {
+  vi.useFakeTimers();
+  try {
+    globalThis.fetch = vi.fn(() => new Promise(() => {}));
+    let err;
+    send("/api/rsvp", "POST", {}).catch(e => { err = e; });
+    await vi.advanceTimersByTimeAsync(59000);
+    expect(err).toBeUndefined();                                          // an AI answer can take a while
+    await vi.advanceTimersByTimeAsync(2000);
+    expect([err.status, err.data.error]).toEqual([0, "That's taking too long. Check your connection and try again."]);
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+    // An answer that starts and then stalls is the same.
+    err = undefined;
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: () => new Promise(() => {}) }));
+    send("/api/rsvp", "POST", {}).catch(e => { err = e; });
+    await vi.advanceTimersByTimeAsync(61000);
+    expect(err.status).toBe(0);
+  } finally { vi.useRealTimers(); }
+});

@@ -9,7 +9,7 @@ import discord
 from discord import app_commands
 from api import ApiError
 import embeds
-from .shared import SITE_URL, api, api_failure, client, club, discord_identity, register, reply_failure, tell
+from .shared import AI_WAIT, SITE_URL, api, api_failure, client, club, discord_identity, register, reply_failure, server_words, tell
 
 
 # ─── /poll vote ───────────────────────────────────────────────────────────────
@@ -306,6 +306,9 @@ class DraftCreateButton(discord.ui.DynamicItem[discord.ui.Button], template=r'po
                    else api_failure(e, "Couldn't create it ({status})."))
             await interaction.followup.send(msg, ephemeral=True)
             return
+        except Exception as e:
+            await reply_failure(interaction, e, 'poll create')
+            return
         said = ("it'll be announced in the club's channel in a moment" if poll.get('announced')
                 else "not announced (your setting for polls you create says Never; share it from the site any time)")
         await interaction.followup.send(f"✓ **{poll['title']}** is open: {said}. {SITE_URL}/polls/{poll['id']}",
@@ -319,16 +322,12 @@ async def poll_make(interaction: discord.Interaction, request: str, based_on: ap
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
         d = await api.post('/api/internal/polls/draft', {**discord_identity(interaction), 'prompt': request,
-                                                         'scope': based_on.value if based_on else 'playing', **(picked or {})})
+                                                         'scope': based_on.value if based_on else 'playing', **(picked or {})},
+                           timeout=AI_WAIT)
     except ApiError as e:
-        try:
-            msg = json.loads(e.body or '{}').get('error')
-        except ValueError:
-            msg = None
-        if e.status == 403:
-            msg = 'Only organizers and admins can make polls. Ask an admin for the Organizer role.'
-        await interaction.followup.send(msg if e.status == 403 else api_failure(e, msg or "Couldn't draft that ({status})."),
-                                        ephemeral=True)
+        msg = ('Only organizers and admins can make polls. Ask an admin for the Organizer role.' if e.status == 403
+               else api_failure(e, server_words(e) or "Couldn't draft that ({status})."))
+        await interaction.followup.send(msg, ephemeral=True)
         return
     except Exception as e:
         await reply_failure(interaction, e, '/poll make')

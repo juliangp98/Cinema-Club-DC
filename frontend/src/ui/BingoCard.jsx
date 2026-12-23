@@ -2,14 +2,15 @@ import { Link } from "react-router-dom";
 import { runsClub } from "../roles";
 import { useJson } from "../api";
 import BingoGrid from "./BingoGrid";
+import { CardState } from "./Loading";
 import Panel from "./Panel";
 
 // Repertory bingo (R10e): this month's club card, filled in from your
 // check-ins — only once a club organizer or admin turns bingo on (they see where
 // to do that; everyone else sees nothing).
 export default function BingoCard({ apiBase, groupId, role, offNote = false }) {
-  const { data } = useJson(`${apiBase}/api/bingo?group_id=${groupId}`);
-  if (!data) return null;
+  const { data, error, reload } = useJson(`${apiBase}/api/bingo?group_id=${groupId}`);
+  if (!data) return <CardState what="the bingo card" error={error} onRetry={reload} />;
   if (!data.enabled) {
     return runsClub(role) ? (
       <p className="ui-note">🎱 Repertory bingo is off for the club. <Link to="/club?tab=settings#settings-games">Turn it on in Club settings</Link></p>

@@ -105,3 +105,14 @@ def test_watch_any_film_from_discord(tmdb):
     typed = client().post('/api/internal/watch', headers=H,
                           json={'discord_user_id': '8801', 'title': 'stalker', 'action': 'remove'}).json
     assert typed['watching'] is False
+
+
+def test_adding_films_has_a_limit(tmdb, monkeypatch):
+    """Each new one costs a lookup and a row; opening one we have doesn't count."""
+    import enrich
+    from routes import schedule
+    monkeypatch.setattr(schedule, 'FILMS_PER_HOUR', 2)
+    monkeypatch.setattr(enrich, 'enrich_by_tmdb_id', lambda tid, title='': {'tmdb_title': f'Film {tid}', 'tmdb_id': tid})
+    c = client(tmdb['ana'])
+    add = lambda tid: c.post('/api/films/from-tmdb', json={'tmdb_id': tid}).status_code
+    assert [add(1), add(1), add(1), add(2), add(3), add(1)] == [200, 200, 200, 200, 429, 200]

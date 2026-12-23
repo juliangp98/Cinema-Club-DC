@@ -8,6 +8,7 @@ import Avatar from "../ui/Avatar";
 import { Segmented, soldOutLabel } from "../ui/TicketRow";
 import ShowtimeDrawer from "../components/ShowtimeDrawer";
 import AttendancePrompt from "../components/AttendancePrompt";
+import { useOpenShowtime } from "../shell/useShowtimeSheet";
 import "./DiscoverPage.css";        // the Filters sheet looks the same as Browse's
 import "./Calendar.css";
 import { groupParam } from "../scope";
@@ -311,11 +312,7 @@ export default function Calendar({ user, apiBase, groupId }) {
   useEffect(() => { fetchShowtimes(); }, [fetchShowtimes]);
 
   // Deep link: open one screening.
-  const openShowtime = useCallback(id => {
-    getJson(`${apiBase}/api/showtimes/${id}?${groupParam(groupId)}`)
-      .then(s => { if (s) setSelected([s]); })
-      .catch(() => {});
-  }, [apiBase, groupId]);
+  const [openShowtime, trouble] = useOpenShowtime({ apiBase, groupId, onOpen: s => setSelected([s]) });
   const linkShowtime = params.get("showtime"), linkTheatre = params.get("theatre");
   useEffect(() => {
     if (!linkShowtime && !linkTheatre) return;
@@ -338,15 +335,14 @@ export default function Calendar({ user, apiBase, groupId }) {
     setData(prev => ({ ...prev, showtimes: prev.showtimes.map(s => (s.id === updated.id ? { ...s, ...updated } : s)) }));
     setSelected(prev => (prev ? prev.map(s => (s.id === updated.id ? { ...s, ...updated } : s)) : prev));
   };
+  // Both throw when the server says no: the ticket says why.
   async function handleRsvp(id, status) {
-    const d = await rsvp(apiBase, id, status, groupId).catch(() => null);
-    if (d) patch(d);
+    patch(await rsvp(apiBase, id, status, groupId));
   }
   async function handleAttendance(id, status) {
-    if (!(await attend(apiBase, id, status).catch(() => null))) return false;
+    await attend(apiBase, id, status);
     patch({ id, user_attendance: status });
     setAttendanceKey(k => k + 1);
-    return true;
   }
 
   const rangeLabel = view === "month"
@@ -359,7 +355,7 @@ export default function Calendar({ user, apiBase, groupId }) {
 
   return (
     <div className={`page calendar view-${view}`}>
-      <PageHeader title={title} tour="calendar" meta={[{ icon: "🎬", label: loading ? "Loading…" : `${filmCount} film${filmCount === 1 ? "" : "s"}` },
+      <PageHeader title={title} tour="calendar" meta={!failed && [{ icon: "🎬", label: loading ? "Loading…" : `${filmCount} film${filmCount === 1 ? "" : "s"}` },
                                        !loading && filmCount > 0 && { label: "Browse them →", to: browseLink, more: true }]} />
 
       <div className="cal-bar">
@@ -532,6 +528,7 @@ export default function Calendar({ user, apiBase, groupId }) {
         <ShowtimeDrawer showtimes={selected} user={user} groupId={groupId} apiBase={apiBase}
                         onClose={() => setSelected(null)} onRsvp={handleRsvp} onAttendance={handleAttendance} />
       )}
+      {trouble}
     </div>
   );
 }

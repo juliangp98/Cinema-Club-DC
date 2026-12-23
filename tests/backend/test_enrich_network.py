@@ -102,3 +102,13 @@ def test_no_such_film_on_omdb_counts_as_answered(monkeypatch):
     monkeypatch.setattr(enrich, 'enrich_from_omdb', lambda *a, **k: enrich.OMDB_FAILED)
     r = enrich.enrich_by_tmdb_id(5)
     assert r['omdb_ok'] is False and r['genres'] == 'drama'                       # TMDB's details still used
+
+
+def test_a_placeholder_title_is_not_a_film():
+    """"Surprise Film" isn't the short called Surprise."""
+    import enrich
+    for query, hit, same in (('Surprise Film', 'Surprise', False), ('Secret Screening', 'Secret', False),
+                             ('The Godfather Part II', 'The Godfather Part II', True), ('Dr. Strangelove', 'Dr. Strangelove or: How I '
+                              'Learned to Stop Worrying and Love the Bomb', True), ('Blade Runner Final Cut', 'Blade Runner', True), ('Holiday Movie', 'Holiday', False), ('Suspiria Restored', 'Suspiria', True),
+                             ('Alien Romulus Imax', 'Alien: Romulus', True)):
+        assert enrich._title_ok(query, hit) is same, query

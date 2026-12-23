@@ -36,7 +36,7 @@ export default function VerifySignin({ apiBase, onLogin }) {
         <p className="auth-subtitle">Sign In</p>
         {error ? (
           <>
-            <div className="auth-error">{error}</div>
+            <div className="auth-error" role="alert">{error}</div>
             <button className="btn btn-primary btn-block btn-lg" type="button" onClick={() => navigate("/", { replace: true })}>
               Back to sign in
             </button>

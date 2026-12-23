@@ -108,7 +108,7 @@ def push_subscribe():
     user = current_user()
     data = request.json or {}
     endpoint, keys = str(data.get('endpoint') or ''), data.get('keys') or {}
-    if not core.VAPID_PUBLIC_KEY or not endpoint.startswith('https://') or not keys.get('p256dh') or not keys.get('auth'):
+    if not core.VAPID_PUBLIC_KEY or not notify.push_service(endpoint) or not keys.get('p256dh') or not keys.get('auth'):
         return jsonify({'error': "Couldn't turn on push for this device."}), 400
     sub = PushSubscription.query.filter_by(endpoint=endpoint[:800]).first() \
         or PushSubscription(endpoint=endpoint[:800], user_id=user.id, p256dh='', auth='')

@@ -171,3 +171,85 @@ def test_nothing_pings_unless_the_post_says_so(bot):
     from features.shared import client as discord_client
     m = discord_client.allowed_mentions
     assert (m.everyone, m.roles, m.users, m.replied_user) == (False, False, False, False)
+
+
+# ─── Typed instead of picked ─────────────────────────────────────────────────
+
+def test_a_typed_date_is_read_or_refused_never_ignored(busy):
+    bot, ids = busy
+    e = post(bot, date=f'{ids.day.strftime("%A")} {ids.day.month}/{ids.day.day}', theatre='afi')
+    assert [f.name for f in e.fields] == [heading(ids.day)]
+    for cmd, kw in ((bot.showtimes, {}), (bot.movie, {'title': 'THE RARE ONE'}), (bot.watch, {'action': NS(value='show')})):
+        it = FakeInteraction()
+        run(cmd.callback(it, date='whenever', **kw))
+        [(kind, content, kw)] = it.sent                                          # privately: nothing public was started
+        assert kind == 'message' and kw['ephemeral'] and content.startswith("I couldn't read “whenever” as a date.")
+
+
+@pytest.mark.parametrize('typed, day', [
+    ('2026-12-25', (2026, 12, 25)), ('today', (2026, 12, 22)), ('Tonight', (2026, 12, 22)), ('tomorrow', (2026, 12, 23)),
+    ('Friday', (2026, 12, 25)), ('tue', (2026, 12, 22)), ('12/25', (2026, 12, 25)), ('1/3', (2027, 1, 3)), ('12/25/26', (2026, 12, 25)),
+    ('Dec 25th', (2026, 12, 25)), ('december 25', (2026, 12, 25)), ('Fri, Dec 25', (2026, 12, 25)), ('2/30', None), ('soon', None), ('', None)])
+def test_dates_people_type(monkeypatch, typed, day):
+    from datetime import date
+    from features import shared
+    monkeypatch.setattr(shared, 'club_now', lambda *a: datetime(2026, 12, 22, 15, 0))          # a Tuesday
+    assert shared.parse_day(typed) == (date(*day) if day else None)
+
+
+def test_an_end_date_starts_from_the_first_one(busy):
+    bot, ids = busy
+    first = (datetime.now() + timedelta(days=20)).date().isoformat()                             # nothing is playing by then
+    for cmd in (bot.showtimes, bot.movie, bot.rsvp, bot.watch):
+        it = FakeInteraction()
+        it.namespace = NS(date=first, end=None, theatre=None, title=None, action='show')
+        picks = [c.value for c in run(cmd._params['end'].autocomplete(it, ''))]
+        assert picks and min(picks) == first, cmd.name
+
+
+def test_rsvp_without_a_picked_screening_is_answered_privately(busy):
+    bot, _ = busy
+    for typed in (None, 'THE RARE ONE'):
+        it = FakeInteraction()
+        run(bot.rsvp.callback(it, showtime=typed))
+        [(kind, content, kw)] = it.sent
+        assert kind == 'message' and kw['ephemeral'] and 'Pick a screening' in content
+
+
+# ─── /watch ──────────────────────────────────────────────────────────────────
+
+def watch(bot, action, uid=501, **kw):
+    it = FakeInteraction(uid=uid, name='ana')
+    run(bot.watch.callback(it, action=NS(value=action), **kw))
+    return it
+
+
+@pytest.fixture
+def dunes(bot):
+    """Two Dunes in the catalog; Ana (501) is watching for the second."""
+    from app import app, db, Movie
+    with app.app_context():
+        db.session.add_all([Movie(title='DUNE', release_year='1984'), Movie(title='DUNE: PART TWO', release_year='2024')])
+        db.session.commit()
+    watch(bot, 'add', title='DUNE: PART TWO')
+    return bot
+
+
+def test_remove_means_the_one_on_your_list(dunes):
+    assert watch(dunes, 'remove', title='dune').last[1] == 'Removed **DUNE: PART TWO** from your watchlist.'
+    it = watch(dunes, 'remove', title='dune')
+    assert it.last[1] == "**DUNE** wasn't on your watchlist." and it.last[2]['ephemeral']
+
+
+def test_remove_suggests_your_watchlist(dunes):
+    it = FakeInteraction(uid=501, name='ana')
+    it.namespace = NS(action='remove')
+    assert [c.value for c in run(dunes.watch._params['title'].autocomplete(it, ''))] == ['DUNE: PART TWO']
+
+
+def test_watch_says_what_it_couldnt_find(dunes):
+    it = watch(dunes, 'add', title='movie:999999')                                # the list's code for a film, never shown
+    assert it.last[1].startswith("Couldn't find that film.")
+    it = watch(dunes, 'show', member='Bobb')                                      # typed, not picked: used to show your own list
+    [(kind, content, kw)] = it.sent
+    assert kind == 'message' and kw['ephemeral'] and content.startswith("I don't know who “Bobb” is.")

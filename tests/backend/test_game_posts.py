@@ -248,3 +248,22 @@ def test_a_skipped_question_lapses_at_10_pm(club, monkeypatch):
     from app import app, db, GamePost
     with app.app_context():
         assert db.session.get(GamePost, p['id']).status == 'expired'
+
+
+def test_an_old_win_nobody_approved_lapses(club):
+    """A line from October isn't news in December."""
+    import bingo
+    from app import app, db, GamePost
+    settings(club, bingo_enabled=True, bingo_wins_post='ask')
+    start = NOON.replace(day=1)
+    last, older = (bingo.month_of(start - timedelta(days=d)) for d in (1, 40))
+    with app.app_context():
+        db.session.add_all([GamePost(group_id=1, kind='bingo_win', ref=f'{m}:line:{club["Bo"]}', status='waiting') for m in (last, older)])
+        db.session.commit()
+    state = lambda: ({p.ref[:7]: p.status for p in GamePost.query.filter_by(kind='bingo_win')})
+    tick(start.replace(day=3))
+    with app.app_context():
+        assert state() == {last: 'waiting', older: 'expired'}               # the end of a month is often checked in a few days later
+    tick(start.replace(day=20))
+    with app.app_context():
+        assert state() == {last: 'expired', older: 'expired'}

@@ -431,3 +431,57 @@ def test_missing_permissions(started, monkeypatch):
     started.ch.forbid = False
     discussion(started)
     assert started.t.sent[-1][3] == 'perm test'                                              # the waiting comment goes through
+
+
+# ── one failure doesn't stop the rest ──
+
+def test_one_failed_delete_doesnt_stop_the_rest(started, site_down):
+    from app import app, db, Message, ShowtimeThread
+    for text in ('Second thought', 'Third thought'):
+        comment(started, text)
+    discussion(started)
+    with app.app_context():
+        mine = [Message.query.filter_by(showtime_id=started.s1, body=b).first() for b in ('Second thought', 'Third thought')]
+        gone = [(m.id, int(m.discord_message_id)) for m in mine]
+        t = ShowtimeThread.query.filter_by(showtime_id=started.s1).first()
+        t.card_dirty, t.card_refreshed_at = True, t.card_refreshed_at - timedelta(minutes=5)
+        db.session.commit()
+    for mid, _ in gone:
+        client(started.bo).delete(f'/api/messages/{mid}')
+    from helpers import H
+    box = lambda club: client().get(f'/api/internal/discussion/outbox?group_id={club}', headers=H).json['deletions']
+    assert len(box(1)) == 2 and box(2) == []                                                 # each club's bot, its own threads
+    hook, first = started.ch.hooks[0], []
+    real = hook.delete_message
+
+    async def flaky(mid, thread=None):
+        if mid == gone[0][1] and not first:
+            first.append(mid)
+            raise discord.HTTPException(types.SimpleNamespace(status=500, reason='Server Error'), 'try later')
+        await real(mid, thread=thread)
+    hook.delete_message = flaky
+    edits = len(started.card.edits)
+    discussion(started)                                                                      # used to end the loop for good
+    assert [m for m, _ in hook.deleted] == [gone[1][1]] and len(started.card.edits) == edits + 1
+    discussion(started)
+    assert [m for m, _ in hook.deleted] == [gone[1][1], gone[0][1]]                          # tried again
+
+
+def test_the_discussion_loop_outlives_a_crash(started, monkeypatch):
+    async def crash(*a, **k):
+        raise KeyError('thread_id')
+    monkeypatch.setattr(threads, '_discussion_pass', crash)
+    discussion(started)
+
+
+def test_a_comment_or_thread_the_site_couldnt_mark_goes_up_once(world, site_down):
+    comment(world, 'Who is in for 70mm?')
+    down = site_down(world.bot, '/mirrored')
+    start_thread(world, world.s1)
+    comment(world, 'Second thought')
+    discussion(world)
+    discussion(world)
+    down.clear()
+    discussion(world)
+    assert [h[3] for h in hooks(thread_for(world.s1))].count('Second thought') == 1
+    assert site_comments(world.s1)[-1][2]                                                    # and it's linked by now

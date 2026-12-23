@@ -443,3 +443,84 @@ def test_your_turn_says_who_its_against(club):
     assert [(c['id'], c['against']) for c in turn()] == [(cid, 'Bo, Cy')]
     act(club, 'Cy', cid, 'respond', accept=False)
     assert turn()[0]['against'] == 'Bo'
+
+
+def test_a_double_tap_never_answers_the_next_question(club):
+    """The same answer sent three times used to answer three questions, each with kernels on it."""
+    cid = make(club).json['id']
+    act(club, 'Bo', cid, 'respond', accept=True)
+    ana = client(club['Ana'])
+    q = ana.get(f'/api/challenges/{cid}/play').json['question']
+    tap = {'choice': 0, 'turn': q['turn']}
+    first = ana.post(f'/api/challenges/{cid}/play', json=tap)
+    assert first.status_code == 200 and first.json['question']['q'] == 1
+    again = [ana.post(f'/api/challenges/{cid}/play', json=tap) for _ in range(2)]
+    assert [(r.status_code, r.json['code']) for r in again] == [(409, 'stale')] * 2
+    assert ana.get(f'/api/challenges/{cid}/play').json['question']['q'] == 1
+    assert 0 < first.json['question']['left_ms'] <= 30_000                  # the clock without trusting the phone's
+
+
+def test_backing_someone_who_declines_comes_back(club):
+    cid = make(club, opponents=[club['Bo'], club['Cy']], stake=0).json['id']
+    act(club, 'Bo', cid, 'respond', accept=True)
+    assert act(club, 'Di', cid, 'back', user_id=club['Cy'], amount=4).status_code == 200
+    act(club, 'Cy', cid, 'respond', accept=False)
+    di = client(club['Di'])
+    assert di.get(f"/api/challenges?group_id={club['G']}").json['on_the_line'] == 0          # at once, not when it's decided
+    assert act(club, 'Di', cid, 'back', user_id=club['Bo'], amount=2).status_code == 200     # and free to back someone else
+
+
+def test_backing_someone_who_never_answers_comes_back(club):
+    from app import app, db, Challenge
+    from challenges import settle
+    cid = make(club, opponents=[club['Bo'], club['Cy']], stake=0).json['id']
+    act(club, 'Bo', cid, 'respond', accept=True)
+    act(club, 'Di', cid, 'back', user_id=club['Cy'], amount=4)
+    play(club, 'Ana', cid, [True, True, True])
+    with app.app_context():
+        settle(db.session.get(Challenge, cid))
+    assert kernels(club, 'Di')['challenges'] == 0
+
+
+def test_the_gauntlet_winners_note_says_first(club):
+    """Games won decide it, so the winner is 1st even with fewer points."""
+    from app import app, Notification
+    r = make(club, opponents=[club['Bo']], rounds=[{'kind': 'who_said', 'questions': n} for n in (1, 1, 3)])
+    assert r.status_code == 201, r.json
+    cid = r.json['id']
+    act(club, 'Bo', cid, 'respond', accept=True)
+    play(club, 'Ana', cid, [True, True, False, False, False])
+    play(club, 'Bo', cid, [False, False, True, True, True])
+    with app.app_context():
+        notes = {n.user_id: json.loads(n.payload_json) for n in Notification.query.filter_by(kind='challenge_result')}
+    assert (notes[club['Ana']]['place'], notes[club['Bo']]['place']) == (1, 2)
+    assert notes[club['Ana']]['score'] < notes[club['Bo']]['score']
+
+
+def test_a_challenge_is_decided_once(club):
+    """Two requests get there together: the second changes nothing and tells nobody again."""
+    from app import app, db, Challenge, Notification
+    import challenges
+    cid = make(club, opponents=[club['Bo']]).json['id']
+    act(club, 'Bo', cid, 'respond', accept=True)
+    with app.app_context():
+        ch = db.session.get(Challenge, cid)
+        assert ch.status == 'open'                                          # what the slower request read
+        with db.engine.begin() as other:
+            other.exec_driver_sql("UPDATE challenge SET status = 'done' WHERE id = ?", (cid,))
+        challenges.settle(ch)
+        assert not Notification.query.filter_by(kind='challenge_result').count()
+
+
+def test_one_bad_challenge_doesnt_hold_up_the_rest(club, monkeypatch):
+    from app import app, db, Challenge
+    import challenges
+    ids = [make(club, opponents=[club['Bo']]).json['id'] for _ in range(2)]
+    real = challenges.in_game
+    monkeypatch.setattr(challenges, 'in_game', lambda ch: 1 / 0 if ch.id == ids[0] else real(ch))
+    with app.app_context():
+        for cid in ids:
+            db.session.get(Challenge, cid).closes_at = datetime.utcnow() - timedelta(minutes=1)
+        db.session.commit()
+        challenges.settle_due()
+        assert [db.session.get(Challenge, cid).status for cid in ids] == ['open', 'cancelled']

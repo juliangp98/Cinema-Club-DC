@@ -1,5 +1,7 @@
-import { useState, useEffect } from "react";
-import { getJson, send } from "../api";
+import { useState } from "react";
+import { send, useEditable } from "../api";
+import { CardState } from "../ui/Loading";
+import ActionError from "../ui/ActionError";
 
 const webcal = url => url.replace(/^https?:\/\//, "webcal://");
 const google = url => `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal(url))}`;
@@ -8,15 +10,10 @@ const google = url => `https://calendar.google.com/calendar/r?cid=${encodeURICom
 // clubs' plans. Calendar apps re-check the link (about hourly), so new plans
 // appear and changed ones update. `clubId` shows just that club's link.
 export default function CalendarLinks({ apiBase, clubId }) {
-  const [links, setLinks] = useState(null);
+  const [links, setLinks, lost, reload] = useEditable(`${apiBase}/api/me/calendar`);
   const [copied, setCopied] = useState("");
   const [error, setError] = useState("");
-  useEffect(() => {
-    getJson(`${apiBase}/api/me/calendar`)
-      .then(setLinks)
-      .catch(() => setLinks(null));
-  }, [apiBase]);
-  if (!links) return null;
+  if (!links) return <CardState what="your calendar links" error={lost} onRetry={reload} />;
 
   async function copy(url, key) {
     try { await navigator.clipboard.writeText(url); setCopied(key); setTimeout(() => setCopied(""), 2000); }
@@ -54,7 +51,7 @@ export default function CalendarLinks({ apiBase, clubId }) {
         </div>
       ))}
       <p className="ui-hint">Anyone with a link can see what's on it, so keep it to yourself. "New link" turns the old one off.</p>
-      {error && <p className="share-error">{error}</p>}
+      <ActionError>{error}</ActionError>
     </div>
   );
 }

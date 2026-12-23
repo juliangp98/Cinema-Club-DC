@@ -9,6 +9,7 @@ import Poster from "../ui/Poster";
 import Loading, { LoadError } from "../ui/Loading";
 import TheatreLink from "../ui/TheatreLink";
 import { useJson, toggleWatch } from "../api";
+import ActionError, { useAction } from "../ui/ActionError";
 import { metaLine, RatingBadges, Awards, CastScroll, Trailer, parseAwards } from "../components/film/FilmInfo";
 import "./FilmPage.css";
 import { groupParam } from "../scope";
@@ -48,6 +49,7 @@ export default function FilmPage({ user, apiBase, groupId }) {
   const [showAll, setShowAll] = useState(false);       // a crowded film's every showtime at once
   const [watching, setWatching] = useState(false);
   const [watchPrompt, setWatchPrompt] = useState(null);     // {alerts, digest}: what to ask after a watchlist add
+  const [watchError, runWatch] = useAction();
   const [copied, setCopied] = useState(false);
   const [cityPick, setCityPick] = useState(null);       // a film playing in more than one city: which city's showings
   const shell = useShell();
@@ -111,15 +113,23 @@ export default function FilmPage({ user, apiBase, groupId }) {
   }, [showtimes, theatre]);
 
   async function onWatch() {      // (not "toggleWatch": that's the shared call it makes)
-    if (!user && !(await shell.ensureProfile())) return;      // a visitor's first save makes a guest profile
-    const next = !watching;
-    setWatching(next);
-    const d = await toggleWatch(apiBase, Number(id)).catch(() => null);
+    const was = watching;
+    const d = await runWatch(async () => {
+      if (!user) await shell.ensureProfile();                 // a visitor's first save makes a guest profile
+      setWatching(!was);
+      return toggleWatch(apiBase, Number(id));
+    }, "Couldn't change your watchlist. Try again.");
+    setWatching(d ? d.watching : was);
     if (d) {
-      setWatching(d.watching);
       setWatchPrompt(watchPromptOf(d));
       load();
-    } else setWatching(!next);
+    }
+  }
+
+  // Down to the trailer without a step in the history: Back still leaves the page.
+  function toTrailer(e) {
+    e.preventDefault();
+    document.getElementById("trailer")?.scrollIntoView();
   }
 
   async function share() {
@@ -176,9 +186,10 @@ export default function FilmPage({ user, apiBase, groupId }) {
                 </button>
                 <button className="btn" onClick={share}>{copied ? "Link copied" : "Share"}</button>
                 {(movie.trailer_key || movie.trailer_link) && (
-                  <a className="btn btn-ghost" href="#trailer">▶ Trailer</a>
+                  <a className="btn btn-ghost" href="#trailer" onClick={toTrailer}>▶ Trailer</a>
                 )}
               </div>
+              <ActionError>{watchError}</ActionError>
               <TourOffer page="film" />
               {watching && watchPrompt && (
                 (watchPrompt.alerts

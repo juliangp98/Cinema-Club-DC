@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useId } from "react";
 import { useNavigate } from "react-router-dom";
 import { getJson, send } from "../api";
 import { useShell } from "../shell/AppShell";
+import ActionError from "./ActionError";
 import Poster from "./Poster";
 import SearchField, { SearchAction } from "./SearchField";
 import { dayDate } from "../dates";
@@ -33,7 +34,9 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const listId = useId();
-  const typed = useRef(false);            // only suggest after the person types (not for `initial`)
+  // Only suggest after the person types (not for `initial`), and not once
+  // they've searched: a lookup still on its way then is dropped.
+  const typed = useRef(false);
   const user = shell?.user;
   const canAi = ai && user && !user.is_guest && !!shell?.groupId;          // ✨ is for club members (it spends the club's AI allowance)
 
@@ -44,9 +47,10 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
     if (!typed.current || text.length < 2) { setResults(null); return undefined; }
     const ctl = new AbortController();
     const timer = setTimeout(() => {
+      if (!typed.current) return;
       const qs = new URLSearchParams({ q: text, ...(groupId ? { group_id: groupId } : {}) });
       getJson(`${apiBase}/api/search/suggest?${qs}`, { signal: ctl.signal, retries: 0, cache: false })
-        .then(d => { if (d) { setResults(d); setActive(-1); setOpen(true); } })
+        .then(d => { if (d && typed.current) { setResults(d); setActive(-1); setOpen(true); } })
         .catch(() => {});
     }, 140);
     return () => { clearTimeout(timer); ctl.abort(); };
@@ -60,8 +64,9 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
     if (!user || !typed.current || text.length < 3) { setTmdb([]); return undefined; }
     const ctl = new AbortController();
     const timer = setTimeout(() => {
+      if (!typed.current) return;
       getJson(`${apiBase}/api/films/tmdb-search?${new URLSearchParams({ q: text })}`, { signal: ctl.signal, retries: 0, cache: false })
-        .then(d => { if (d) { setTmdb(d.results || []); setOpen(true); } })
+        .then(d => { if (d && typed.current) { setTmdb(d.results || []); setOpen(true); } })
         .catch(() => {});
     }, 450);
     return () => { clearTimeout(timer); ctl.abort(); };
@@ -94,6 +99,7 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
     e.preventDefault();
     if (showList && active >= 0) { pick(items[active]); return; }
     setOpen(false);
+    typed.current = false;
     setNote("");
     onSearch?.(q.trim());
   }
@@ -107,6 +113,7 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
     setThinking(true);
     setError("");
     setOpen(false);
+    typed.current = false;
     let d;
     try {
       d = await send(`${apiBase}/api/search/ai`, "POST", { q: q.trim(), ...(groupId ? { group_id: groupId } : {}) });
@@ -115,7 +122,6 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
       return;
     } finally { setThinking(false); }
     const text = `${d.ai ? "✨ " : ""}Showing: ${d.explain}${d.note ? ` — ${d.note}` : ""}`;
-    typed.current = false;
     setNote(text);
     apply(d.params, { replace: true, note: text });
   }
@@ -181,7 +187,8 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
           )}
         </div>
       )}
-      {((showNote && note) || error) && <p className={error ? "share-error searchbox-note" : "searchbox-note"} role="status">{error || note}</p>}
+      {showNote && note && !error && <p className="searchbox-note" role="status">{note}</p>}
+      <ActionError className="searchbox-note">{error}</ActionError>
     </div>
   );
 }

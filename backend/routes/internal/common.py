@@ -2,7 +2,7 @@
 account behind a Discord user (made on first use in a club's server).
 """
 from app import (AVATAR_COLORS, DiscordServerMember, Group, GroupMembership, HOME_GROUP_ID, INTERNAL_API_TOKEN,
-    IntegrityError, User, _as_int, db, follow_discord_avatar, jsonify, on_discord, random, request, secrets, wraps)
+    IntegrityError, User, _as_int, db, follow_discord_avatar, jsonify, on_discord, random, request, secrets, wraps, REMOVED)
 
 
 def resolve_discord_user(data):
@@ -49,7 +49,7 @@ def resolve_discord_user(data):
         membership = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
         if not membership:
             db.session.add(GroupMembership(user_id=user.id, group_id=group.id, role='member', status='active'))
-        elif membership.status != 'active':
+        elif membership.status not in ('active', REMOVED) and not membership.removed_at:         # an admin's no stands
             membership.status = 'active'
         guild = str(data.get('guild_id') or '') or None
         if guild and group.id == HOME_GROUP_ID:          # the home server's first use registers it

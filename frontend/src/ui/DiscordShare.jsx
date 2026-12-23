@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import ActionError from "./ActionError";
 import Sheet, { SheetTitle } from "./Sheet";
 import { dayDateAt } from "../dates";
 import { send } from "../api";
@@ -17,7 +18,6 @@ export const unshareFromDiscord = (apiBase, id, showtimeId) =>
   call(apiBase, `/api/discord/shares/${id}${showtimeId ? `?showtime_id=${showtimeId}` : ""}`, "DELETE");
 export const postNow = (apiBase, id) => call(apiBase, `/api/discord/shares/${id}/now`, "POST");
 export const setSharePrefs = (apiBase, prefs) => call(apiBase, "/api/discord/prefs", "PUT", prefs);
-export const getSharePrefs = apiBase => call(apiBase, "/api/discord/prefs");
 
 const at = dayDateAt;
 // Scheduled for later (beyond the minute an RSVP waits to batch).
@@ -89,7 +89,7 @@ function InviteSheet({ showtime, apiBase, groupId, onClose, onDone }) {
                onChange={e => setNote(e.target.value)} />
         <span className="share-label">When</span>
         <ShareWhen value={when} onChange={setWhen} />
-        {error && <p className="share-error">{error}</p>}
+        <ActionError>{error}</ActionError>
         <div className="share-sheet-foot">
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button type="button" className="btn btn-primary" onClick={postInvite} disabled={busy || (when.when === "later" && !when.at)}>
@@ -184,7 +184,7 @@ export function TicketDiscord({ showtime: s, apiBase, groupId }) {
           <button type="button" className="share-link" onClick={() => setInviting(true)}>Ask who's in on Discord…</button>
         )}
       </div>
-      {error && <p className="share-error">{error}</p>}
+      <ActionError>{error}</ActionError>
       {inviting && (
         <InviteSheet showtime={s} apiBase={apiBase} groupId={groupId} onClose={() => setInviting(false)}
                      onDone={post => setD(prev => ({ ...prev, invite: post }))} />
@@ -219,7 +219,7 @@ export function WatchDiscordPrompt({ apiBase, movieId, onDone }) {
         <button type="button" className="linkish" onClick={() => answer(false, true)}>Never ask</button>
         {" · "}<Link to="/me?tab=settings#profile-sharing">Settings</Link>
       </p>
-      {error && <p className="share-error">{error}</p>}
+      <ActionError>{error}</ActionError>
     </Prompt>
   );
 }
@@ -286,7 +286,7 @@ export function PollDiscord({ poll, apiBase, onChange }) {
           )}
         </div>
       )}
-      {error && <p className="share-error">{error}</p>}
+      <ActionError>{error}</ActionError>
     </section>
   );
 }

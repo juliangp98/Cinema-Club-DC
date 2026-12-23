@@ -59,30 +59,21 @@ def _longest_run(weeks):
 
 def _club_screenings(group, user_ids, since, now):
     """{uid: [Showtime]} — the screenings each member saw in the period."""
-    from app import db, Showtime, attended_showtime_ids
-    out = {}
-    for uid in user_ids:
-        ids = attended_showtime_ids(uid, {group.id})
-        shows = [s for s in (db.session.get(Showtime, i) for i in ids) if s and s.start_time < now
-                 and (since is None or s.start_time >= since)]
-        out[uid] = sorted(shows, key=lambda s: s.start_time)
-    return out
-
-
-def _first_going(group, members, since):
-    """{uid: screenings where they said "going" first and another member joined}."""
-    from app import RSVP, Showtime
-    going = {}
-    q = (RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id)
-         .filter(RSVP.group_id == group.id, RSVP.status == 'going'))
+    from app import Showtime, attended_by
+    saw = attended_by(user_ids, {group.id})
+    q = Showtime.query.filter(Showtime.id.in_(set().union(*saw.values())), Showtime.start_time < now)
     if since:
         q = q.filter(Showtime.start_time >= since)
-    for r in q.order_by(RSVP.created_at, RSVP.id):
-        if r.user_id in members:
-            going.setdefault(r.showtime_id, []).append(r.user_id)
-    out = {}
-    for uids in going.values():
-        if len(set(uids)) > 1:
+    shows = q.order_by(Showtime.start_time, Showtime.id).all()
+    return {uid: [s for s in shows if s.id in ids] for uid, ids in saw.items()}
+
+
+def _first_going(group, members, since, now):
+    """{uid: screenings where they said "going" first and another member joined}."""
+    import kernels
+    in_period, out = kernels._in_period(since, now), {}
+    for sid, uids in kernels.going_order(group.id, members).items():
+        if len(uids) > 1 and in_period(sid):
             out[uids[0]] = out.get(uids[0], 0) + 1
     return out
 
@@ -121,11 +112,12 @@ def _bingo(group, user_ids, since):
     from app import BingoCard
     first = bingo.month_of(since) if since else None
     out = {uid: {'lines': 0, 'cards': 0} for uid in user_ids}
+    reads = bingo.Reads(group.id, user_ids)
     for card in BingoCard.query.filter_by(group_id=group.id):
         if first and card.month < first:
             continue
         for uid in user_ids:
-            p = bingo.progress(card, uid)
+            p = bingo.progress(card, uid, reads=reads)
             out[uid]['lines'] += bool(p['line_at'])
             out[uid]['cards'] += bool(p['full_at'])
     return out
@@ -169,7 +161,7 @@ def member_stats(group, user_ids, since=None, now=None):
     for uid, ss in shows.items():
         for s in ss:
             together.setdefault(s.id, set()).add(uid)
-    first, quiz = _first_going(group, member_ids(group.id), since), _trivia(group, user_ids, since)
+    first, quiz = _first_going(group, member_ids(group.id), since, now), _trivia(group, user_ids, since)
     cards, talk = _bingo(group, user_ids, since), _comments(group, user_ids, since)
     played = _quizzes(group, user_ids, since)
     versus = __import__('challenges').records(user_ids, group.id, since)
@@ -223,7 +215,7 @@ def leaderboard(group, period='all', now=None):
     since = since_of(period, now or places.club_now(group))
     members = [m for m in group.memberships if m.status == 'active' and m.user]
     uids = [m.user_id for m in members]
-    counts = kernels.breakdowns(uids, group.id, since)
+    counts = kernels.breakdowns(uids, group.id, since, now)
     stats = member_stats(group, uids, since, now)
     rows = [{'user': m.user.public_dict(), 'kernels': counts[m.user_id]['kernels'],
              'correct': counts[m.user_id]['correct'], 'attendance': stats[m.user_id]['screenings'],
@@ -255,15 +247,14 @@ def overview(group, now=None):
     for w in Watchlist.query.filter(Watchlist.user_id.in_(list(members))) if members else []:
         wanted[w.movie_id] = wanted.get(w.movie_id, 0) + 1
     most_wanted = None
-    for movie_id, n in sorted(wanted.items(), key=lambda kv: -kv[1]):
-        nxt = (_group_showtime_query(group).filter(Showtime.movie_id == movie_id, Showtime.start_time >= now)
-               .order_by(Showtime.start_time).first())
-        if nxt:
-            m = nxt.movie
-            most_wanted = {'movie': {'id': m.id, 'title': m.title, 'poster_url': m.poster_url,
-                                     'release_year': m.release_year},
-                           'wanters': n, 'next': nxt.start_time.isoformat(), 'showtime_id': nxt.id}
-            break
+    coming = (_group_showtime_query(group).filter(Showtime.movie_id.in_(list(wanted)), Showtime.start_time >= now)
+              .order_by(Showtime.start_time).all()) if wanted else []
+    if coming:
+        nxt = max(coming, key=lambda s: wanted[s.movie_id])          # the most wanted film's next showing
+        m = nxt.movie
+        most_wanted = {'movie': {'id': m.id, 'title': m.title, 'poster_url': m.poster_url,
+                                 'release_year': m.release_year},
+                       'wanters': wanted[m.id], 'next': nxt.start_time.isoformat(), 'showtime_id': nxt.id}
     busiest = None
     if by_theatre:
         tid, n = max(by_theatre.items(), key=lambda kv: kv[1])

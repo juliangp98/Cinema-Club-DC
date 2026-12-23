@@ -183,3 +183,51 @@ def test_higher_or_lower_in_a_decade_and_its_page(club, monkeypatch):
     assert [(b['user']['name'], b['best'], b['runs']) for b in p['board']] == [('Bo', 1, 2)]
     odd = client(club['bo']).post('/api/quizzes/start', json={'group_id': club['G'], 'kind': 'higher_lower', 'decade': 1890}).json
     assert odd['decade'] is None                                                    # not a mode: classic
+
+
+def test_a_double_tap_never_answers_the_next_film(club):
+    turn_on(club, higher_lower=True)
+    r = start(club, 'higher_lower').json
+    choice = 'before' if truth(r['id']) == 'before' else 'after'
+    tap = {'group_id': club['G'], 'round_id': r['id'], 'turn': r['turn'], 'choice': choice}
+    bo = client(club['bo'])
+    first = bo.post('/api/quizzes/answer', json=tap).json
+    assert first['score'] == 1 and first['turn'] != r['turn']
+    again = bo.post('/api/quizzes/answer', json=tap)
+    assert again.status_code == 409 and again.json['code'] == 'stale'
+    assert start(club, 'higher_lower').json['score'] == 1                   # still the same run, one answer in
+
+
+def test_a_round_carried_past_midnight_keeps_its_cap(club, monkeypatch):
+    """Five kernels a day from a game: a run started before midnight isn't a way round it."""
+    import quizzes
+    from datetime import date
+    turn_on(club, higher_lower=True)
+    monkeypatch.setattr(quizzes, 'today', lambda group=None: date(2026, 12, 21))
+    r = start(club, 'higher_lower').json
+    monkeypatch.setattr(quizzes, 'today', lambda group=None: date(2026, 12, 22))
+    for _ in range(7):
+        r = answer(club, r['id'], truth(r['id'])).json
+        if r['done']:
+            break
+    assert r['score'] > quizzes.DAILY_CAP and r['earned'] == quizzes.DAILY_CAP and r['left_today'] == 0
+
+
+def test_another_clubs_quotes_stay_out_of_the_games(club):
+    from app import app, db, Group, Quote
+    import quizzes
+    import random
+    import trivia
+    turn_on(club, who_said=True)
+    with app.app_context():
+        other = Group(name='Other Club', slug='other-club', is_public=False)
+        db.session.add(other)
+        db.session.flush()
+        for q in Quote.query:                                               # only the other club's is left
+            q.group_id = other.id
+        db.session.commit()
+        assert quizzes._ws_start(db.session.get(Group, club['G']), random.Random(1)) is None
+        assert quizzes._ws_start(db.session.get(Group, other.id), random.Random(1))['quote'].startswith('Here')
+        for n in range(40):
+            q = trivia.make_question(db.session.get(Group, club['G']), None, rng=random.Random(n), recent=set())
+            assert not q or q['kind'] != 'quote'

@@ -2,15 +2,15 @@
 
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
+import secrets
 from html import escape as esc
 
 import app as core
 import invites
-from app import (ClubDigest, FRONTEND_URL, Group, GroupMembership, LoginToken, Message, Poll, PollCategory,
-    PollOption, PollVote, ROLES, RSVP, Reaction, SITE_NAME, ShowtimeThread, Theatre, User, _active_membership,
-    _as_int, _screening_item, _upload, app, current_user, datetime, db, email_button, email_page,
-    guest_blocked, jsonify, re, request, require_auth, require_role, role_at_least, rsvp_changed,
-    timezone, upcoming_rsvps)
+from app import (BotSetting, FRONTEND_URL, Group, GroupMembership, REMOVED, ROLES, RSVP, SITE_NAME,
+    ShowtimeThread, Theatre, User, _active_membership, _as_int, _screening_item, _upload, app, current_user, datetime,
+    db, email_button, email_page, guest_blocked, jsonify, re, request, require_auth, require_role, role_at_least,
+    rsvp_changed, take_plans_along, timezone, upcoming_rsvps)
 from routes import auth
 
 
@@ -38,7 +38,33 @@ def email_approved(to_email, group_name):
 
 def slugify(text):
     slug = re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')
-    return slug[:50]
+    return slug[:50].rstrip('-')
+
+
+TAKEN_ADDRESSES = {'discover', 'by-id'}          # /api/groups/… of our own
+CLUB_DELETES_PER_DAY = 3
+
+
+def _membership(user, group):
+    """Their membership as they know it: one an admin ended is none."""
+    m = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
+    return None if m and m.status == REMOVED else m
+
+
+def _visible_club(user, group):
+    """(their membership, error): an invite-only club shows itself to the people
+    in it, and to those it invited or who asked."""
+    m = _membership(user, group) if group else None
+    if not group or not (m or group.is_public):
+        return None, (jsonify({'error': 'Group not found'}), 404)
+    return m, None
+
+
+def _club(slug):
+    """The club at this address; None if there isn't one, or if it's an invite-only
+    club the person asking isn't in (they get the same "not found")."""
+    group = Group.query.filter_by(slug=slug).first()
+    return None if _visible_club(current_user(), group)[1] else group
 
 
 # ─── Routes: Admin ────────────────────────────────────────────────────────────
@@ -78,7 +104,7 @@ def my_invites():
 @require_auth
 def answer_invite(slug):
     """{accept: true | false}: join a club that invited you, or say no."""
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     status = invites.answer(current_user(), group, (request.json or {}).get('accept') is True) if group else None
     if not status:
         return jsonify({'error': 'That invite is gone. Ask the club for a new one.'}), 404
@@ -107,13 +133,15 @@ def create_group():
     blocked = guest_blocked(user)
     if blocked:
         return blocked
-    data = request.json
-    name = data.get('name', '').strip()
+    data = request.json or {}
+    name = str(data.get('name') or '').strip()[:100]
     if not name:
         return jsonify({'error': 'Group name required'}), 400
 
     slug = slugify(name)
-    if Group.query.filter_by(slug=slug).first():
+    if slug in TAKEN_ADDRESSES:
+        slug += '-club'
+    if slug and Group.query.filter_by(slug=slug).first():
         return jsonify({'error': 'A group with this name already exists'}), 409
 
     # Its home city (yours unless it says), and its theatres — any city's;
@@ -126,15 +154,18 @@ def create_group():
 
     group = Group(
         name=name,
-        slug=slug,
-        description=data.get('description', ''),
+        slug=slug or f'new-{secrets.token_hex(8)}',
+        description=str(data.get('description') or '').strip()[:500],
         created_by=user.id,
-        is_public=data.get('is_public', True),
+        is_public=data.get('is_public') is not False,
         theatres=theatres_str,
         city=city,
     )
     db.session.add(group)
     db.session.flush()
+    if not slug:                                  # a name with no letters or digits an address can use
+        plain = f'club-{group.id}'
+        group.slug = group.slug if Group.query.filter_by(slug=plain).first() else plain
 
     membership = GroupMembership(user_id=user.id, group_id=group.id, role='admin', status='active')
     db.session.add(membership)
@@ -161,7 +192,7 @@ def discover_groups():
         page=page, per_page=per_page, error_out=False
     )
 
-    user_memberships = {m.group_id: m.status for m in GroupMembership.query.filter_by(user_id=user.id).all()}
+    user_memberships = {m.group_id: m.status for m in GroupMembership.query.filter_by(user_id=user.id) if m.status != REMOVED}
 
     result = []
     for g in pagination.items:
@@ -182,10 +213,9 @@ def discover_groups():
 @require_auth
 def get_group_by_id(group_id):
     group = db.session.get(Group, group_id)
-    if not group:
-        return jsonify({'error': 'Group not found'}), 404
-    user = current_user()
-    membership = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
+    membership, err = _visible_club(current_user(), group)
+    if err:
+        return err
     d = group.to_dict()
     if membership:
         d['role'] = membership.role
@@ -196,11 +226,9 @@ def get_group_by_id(group_id):
 @require_auth
 def get_group(slug):
     group = Group.query.filter_by(slug=slug).first()
-    if not group:
-        return jsonify({'error': 'Group not found'}), 404
-
-    user = current_user()
-    membership = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
+    membership, err = _visible_club(current_user(), group)
+    if err:
+        return err
     # Someone who asked to join (or is invited) sees the group, not its member list.
     d = group.to_dict(include_members=bool(membership and membership.status == 'active'),
                       with_email=role_at_least(membership, 'admin'))
@@ -224,7 +252,7 @@ def organizer_fields():
 @app.route('/api/groups/<slug>', methods=['PUT'])
 @require_auth
 def update_group(slug):
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
 
@@ -317,7 +345,7 @@ def update_group(slug):
 @require_auth
 def club_game_posts(slug):
     import game_posts
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
     _, err = require_role(current_user(), group.id, 'organizer')
@@ -332,7 +360,7 @@ def decide_game_post(slug, post_id):
     """{action: post | skip | another | reshuffle}"""
     import game_posts
     from app import GamePost
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     post = db.session.get(GamePost, post_id)
     if not group or not post or post.group_id != group.id:
         return jsonify({'error': 'Not found'}), 404
@@ -349,7 +377,7 @@ def decide_game_post(slug, post_id):
 # channel) or disconnect it; organizers see where things stand.
 
 def _club_for(slug, role):
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     if not group:
         return None, (jsonify({'error': 'Group not found'}), 404)
     _, err = require_role(current_user(), group.id, role)
@@ -396,7 +424,7 @@ def club_discord_disconnect(slug):
 def upload_group_picture(slug):
     """An admin uploads the club's photo (multipart 'file'); it replaces any emoji."""
     import media
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
     _, err = require_role(current_user(), group.id, 'admin')
@@ -414,7 +442,11 @@ def upload_group_picture(slug):
 @app.route('/api/groups/<slug>', methods=['DELETE'])
 @require_auth
 def delete_group(slug):
-    group = Group.query.filter_by(slug=slug).first()
+    """Everything the club has goes with it (references.py), after a copy of the
+    database is kept."""
+    import backup
+    import references
+    group = _club(slug)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
 
@@ -425,25 +457,14 @@ def delete_group(slug):
     if not admin_membership:
         return jsonify({'error': 'Admin access required'}), 403
 
-    # Delete all group-scoped data in FK-safe order
-    # Delete poll data first (votes → options → categories → polls)
-    for poll in Poll.query.filter_by(group_id=group.id).all():
-        for cat in poll.categories:
-            PollVote.query.filter_by(category_id=cat.id).delete()
-            PollOption.query.filter_by(category_id=cat.id).delete()
-        PollCategory.query.filter_by(poll_id=poll.id).delete()
-    Poll.query.filter_by(group_id=group.id).delete()
-    Message.query.filter_by(group_id=group.id).delete()
-    ShowtimeThread.query.filter_by(group_id=group.id).delete()   # threads stay in Discord, unlinked
-    Reaction.query.filter_by(group_id=group.id).delete()
-    RSVP.query.filter_by(group_id=group.id).delete()
-    ClubDigest.query.filter_by(group_id=group.id).delete()
-    # Its invites stop working, but still count toward the day's limits.
-    LoginToken.query.filter_by(group_id=group.id).update({'group_id': None, 'used_at': datetime.utcnow()})
-    GroupMembership.query.filter_by(group_id=group.id).delete()
-    import media
-    media.delete(app.instance_path, group.photo_url)
-    db.session.delete(group)
+    if group.id == core.HOME_GROUP_ID:
+        return jsonify({'error': "This is the site's home club, so it stays."}), 400
+    if core.too_many('delete a club', user.id, CLUB_DELETES_PER_DAY, 86400):      # each one keeps a copy of the whole site
+        return jsonify({'error': "That's enough clubs deleted for today. Try again tomorrow."}), 429
+    if backup.folder() and not backup.save('before-delete'):
+        return jsonify({'error': "Couldn't back up the site first, so nothing was deleted. Try again in a minute."}), 503
+
+    references.delete_club(group)
     db.session.commit()
 
     return jsonify({'message': 'Group deleted'})
@@ -456,25 +477,33 @@ def join_group(slug):
     blocked = guest_blocked(user)
     if blocked:
         return blocked
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
 
     existing = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
+    ended = existing if existing and existing.status == REMOVED else None       # they may ask to come back
+    existing = None if ended else existing
     if existing and existing.status == 'invited':            # the club asked first: that's both sides
         return jsonify({'message': "You're in", 'status': invites.answer(user, group, True)}), 200
     if existing:
         return jsonify({'error': 'Already a member or request pending', 'status': existing.status}), 409
-    if not group.is_public:                  # invite-only: an admin's invite is the way in
-        return jsonify({'error': "This club is invite-only. Ask one of its admins for an invite."}), 403
-
-    membership = GroupMembership(user_id=user.id, group_id=group.id, role='member', status='pending')
+    membership = ended or GroupMembership(user_id=user.id, group_id=group.id)
+    membership.role, membership.status = 'member', 'pending'       # (an invite-only club was "not found" above)
     db.session.add(membership)
     db.session.commit()
 
     # Email the club's admins about the request — and its organizers who
-    # asked for these emails (R15; off until they turn it on).
+    # asked for these emails (R15; off until they turn it on). Once a day
+    # each: asking, leaving and asking again doesn't send another.
     import notify
+    today = datetime.utcnow().date().isoformat()
+    asked = db.session.get(BotSetting, f'join_email:{group.id}:{user.id}') or BotSetting(key=f'join_email:{group.id}:{user.id}')
+    if asked.value == today:
+        return jsonify({'message': 'Join request sent', 'status': 'pending'}), 202
+    asked.value = today
+    db.session.add(asked)
+    db.session.commit()
     for m in GroupMembership.query.filter(GroupMembership.group_id == group.id, GroupMembership.status == 'active',
                                           GroupMembership.role.in_(('admin', 'organizer'))):
         who = db.session.get(User, m.user_id)
@@ -488,7 +517,7 @@ def join_group(slug):
 @require_auth
 def group_members(slug):
     user = current_user()
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
 
@@ -496,10 +525,9 @@ def group_members(slug):
     if not membership:
         return jsonify({'error': 'Not a member'}), 403
 
-    members = GroupMembership.query.filter_by(group_id=group.id).all()
     result = []
-    for m in members:
-        # Join requests: whoever answers them. Invites: the admins who send them.
+    for m in GroupMembership.query.filter_by(group_id=group.id):
+        # Join requests: whoever answers them. Invites, and people an admin removed: admins.
         if m.status != 'active' and not role_at_least(membership, 'organizer' if m.status == 'pending' else 'admin'):
             continue
         result.append(m.to_dict(with_email=membership.role == 'admin'))   # emails: admins only
@@ -510,25 +538,31 @@ def group_members(slug):
 @app.route('/api/groups/<slug>/members/<int:uid>/approve', methods=['POST'])
 @require_auth
 def approve_member(slug, uid):
+    """Say yes to someone who asked to join. An admin can also let back someone an
+    admin removed, whether or not they've asked (in an invite-only club they can't)."""
     user = current_user()
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
 
-    _, err = require_role(user, group.id, 'organizer')       # organizers answer join requests too (R15)
+    membership, err = require_role(user, group.id, 'organizer')       # organizers answer join requests too (R15)
     if err:
         return err
 
-    target = GroupMembership.query.filter_by(user_id=uid, group_id=group.id, status='pending').first()
+    target = GroupMembership.query.filter(GroupMembership.user_id == uid, GroupMembership.group_id == group.id,
+                                          GroupMembership.status.in_(('pending', REMOVED))).first()
     if not target:
         return jsonify({'error': 'No pending request found'}), 404
+    if target.removed_at and not role_at_least(membership, 'admin'):
+        return jsonify({'error': 'An admin removed them before, so an admin has to let them back in.', 'code': 'role'}), 403
 
+    asked = target.status == 'pending'
     target.status = 'active'
     db.session.commit()
 
     # Email the approved user
     approved_user = db.session.get(User, uid)
-    if approved_user:
+    if approved_user and asked:
         email_approved(approved_user.email, group.name)
 
     return jsonify({'message': 'Member approved'})
@@ -538,7 +572,7 @@ def approve_member(slug, uid):
 @require_auth
 def deny_member(slug, uid):
     user = current_user()
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
 
@@ -550,7 +584,7 @@ def deny_member(slug, uid):
     if not target:
         return jsonify({'error': 'No pending request found'}), 404
 
-    db.session.delete(target)
+    target.end()
     db.session.commit()
     return jsonify({'message': 'Request denied'})
 
@@ -559,13 +593,13 @@ def deny_member(slug, uid):
 @require_auth
 def remove_member(slug, uid):
     user = current_user()
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
 
     # User can remove themselves, or admin can remove others
     if uid == user.id:
-        target = GroupMembership.query.filter_by(user_id=uid, group_id=group.id).first()
+        target = _membership(user, group)
     else:
         admin_membership = GroupMembership.query.filter_by(
             user_id=user.id, group_id=group.id, role='admin', status='active'
@@ -573,14 +607,20 @@ def remove_member(slug, uid):
         if not admin_membership:
             return jsonify({'error': 'Admin access required'}), 403
         target = GroupMembership.query.filter(GroupMembership.user_id == uid, GroupMembership.group_id == group.id,
-                                              GroupMembership.status != 'invited').first()      # withdraw_invite does those
+                                              GroupMembership.status.in_(('active', 'pending'))).first()   # invites: withdraw_invite
 
     if not target:
         return jsonify({'error': 'Member not found'}), 404
     if _is_last_admin(target):
         return jsonify({'error': "The club's only admin can't leave. Make someone else an admin first.", 'code': 'last_admin'}), 400
 
-    db.session.delete(target)
+    if target.status == 'active':
+        take_plans_along(uid, group.id)
+    if uid == user.id or target.status == 'pending':
+        target.end()
+    else:
+        target.status, target.role, target.calendar_token = REMOVED, 'member', None
+        target.removed_at = datetime.utcnow()
     db.session.commit()
     return jsonify({'message': 'Member removed'})
 
@@ -590,7 +630,7 @@ def remove_member(slug, uid):
 def withdraw_invite(slug, invite_id):
     """An admin takes back an invite nobody answered (the membership's own id:
     whose account it is isn't theirs to know yet)."""
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
     _, err = require_role(current_user(), group.id, 'admin')
@@ -599,7 +639,7 @@ def withdraw_invite(slug, invite_id):
     m = GroupMembership.query.filter_by(id=invite_id, group_id=group.id, status='invited').first()
     if not m:
         return jsonify({'error': 'That invite was already answered.'}), 404
-    db.session.delete(m)
+    m.end()
     db.session.commit()
     return jsonify({'ok': True})
 
@@ -653,7 +693,7 @@ def clear_member_letterboxd(slug, uid):
     """A club admin clears a member's Letterboxd diary link (R10f) — for when
     someone connected a diary that isn't theirs."""
     from app import LetterboxdEntry, User
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
     _, err = require_role(current_user(), group.id, 'admin')
@@ -672,7 +712,7 @@ def clear_member_letterboxd(slug, uid):
 @require_auth
 def set_member_role(slug, uid):
     # Admins grant or revoke roles; a club always keeps at least one admin.
-    group = Group.query.filter_by(slug=slug).first()
+    group = _club(slug)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
     _, err = require_role(current_user(), group.id, 'admin')

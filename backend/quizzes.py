@@ -77,6 +77,12 @@ def earned_today(user_id, group_id, kind):
     return sum(r.earned for r in QuizRound.query.filter_by(user_id=user_id, group_id=group_id, kind=kind, day=day))
 
 
+def left_today(r):
+    """What round `r`'s game can still pay today. A round carried past midnight
+    counts for the day it began, so its own kernels are held to the cap too."""
+    return max(0, DAILY_CAP - max(earned_today(r.user_id, r.group_id, r.kind), r.earned or 0))
+
+
 def kernels_for(user_ids, group_id=None, since=None):
     """{uid: kernels from the quiz games} (one club's, or all; since a date)."""
     from app import db, QuizRound
@@ -192,7 +198,7 @@ def _same_person(a, b):
 def _ws_start(group, rng, avoid=frozenset()):
     import discover
     from app import Quote
-    quotes = _fresh([q for q in Quote.query.filter(Quote.deleted_at.is_(None)) if q.movie and q.character],
+    quotes = _fresh([q for q in Quote.seen_by(group.id) if q.movie and q.character],
                     avoid, key=lambda q: q.text)
     if not quotes:
         return None
@@ -564,13 +570,22 @@ RULES = {
 
 # ─── Playing ──────────────────────────────────────────────────────────────────
 
+STALE = "That one's already answered."          # an answer to a question you've moved on from (routes send it as a 409)
+
+
+def turn(state):
+    """Which question a round is on: it changes with every answer and every "show more".
+    An answer that names another turn (a double tap, an old screen) is refused."""
+    return str(len(state.get('chain', [])) or state.get('step', 1))
+
+
 def as_dict(r):
     """A round as its player sees it — answers only once it's over."""
     emoji, label, _, each = GAMES[r.kind]
     state = json.loads(r.state_json)
     done = r.status == 'done'
-    return {'id': r.id, 'kind': r.kind, 'label': label, 'emoji': emoji, 'done': done, 'score': r.score,
-            'earned': r.earned, 'each': each, 'by_step': r.kind in BY_STEP, 'left_today': max(0, DAILY_CAP - earned_today(r.user_id, r.group_id, r.kind)),
+    return {'id': r.id, 'turn': turn(state), 'kind': r.kind, 'label': label, 'emoji': emoji, 'done': done, 'score': r.score,
+            'earned': r.earned, 'each': each, 'by_step': r.kind in BY_STEP, 'left_today': left_today(r),
             'last': state.get('last'), **_view(r.kind, state, done, r.id)}
 
 
@@ -613,8 +628,8 @@ def start(group, user, kind, source='site', rng=None, decade=None):
     return r, None
 
 
-def answer(group, user, round_id, choice, rng=None):
-    """Answer your open round. Returns (round, error); the round says whether
+def answer(group, user, round_id, choice, rng=None, on_turn=None):
+    """Answer your open round (`on_turn`: the turn you were looking at). Returns (round, error); the round says whether
     it was right ('last'), what it paid, and whether it's over."""
     from app import db, QuizRound
     r = db.session.get(QuizRound, round_id) if isinstance(round_id, int) else None
@@ -626,6 +641,8 @@ def answer(group, user, round_id, choice, rng=None):
     if r.status == 'done':
         return None, "That round is over. Start another."
     state = json.loads(r.state_json)
+    if on_turn is not None and str(on_turn) != turn(state):
+        return None, STALE
     if choice == 'more':                                       # still / reviews: show more instead of answering
         if r.kind not in BY_STEP or state['step'] >= 3:
             return None, "That's everything there is to see."
@@ -638,7 +655,7 @@ def answer(group, user, round_id, choice, rng=None):
     if right:
         r.score += 1
         worth = STEP_PAY[state['step']] if r.kind in BY_STEP else GAMES[r.kind][3]
-        pay = min(worth, max(0, DAILY_CAP - earned_today(user.id, group.id, r.kind)))
+        pay = min(worth, left_today(r))
         r.earned += pay
     state['last'] = {'right': right, 'paid': pay}
     r.state_json = json.dumps(state)

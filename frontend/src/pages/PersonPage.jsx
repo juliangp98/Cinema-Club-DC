@@ -1,7 +1,7 @@
 import { Link, Navigate, useParams } from "react-router-dom";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import Avatar from "../ui/Avatar";
-import Loading from "../ui/Loading";
+import Loading, { LoadError } from "../ui/Loading";
 import TasteChips, { TasteMatch } from "../ui/TasteChips";
 import ProfileLists from "../components/ProfileLists";
 import useShowtimeSheet from "../shell/useShowtimeSheet";
@@ -21,12 +21,15 @@ export default function PersonPage({ user, apiBase, groupId }) {
   const shell = useShell() || {};
   const id = Number(useParams().id);
   const own = user && id === user.id;
-  const { data: person, error } = useJson(own || !id ? null : `${apiBase}/api/users/${id}/profile`);
+  const { data: person, error, reload } = useJson(own || !id ? null : `${apiBase}/api/users/${id}/profile`);
   const { data: kernels } = useJson(own || !id ? null : `${apiBase}/api/users/${id}/kernels`);
   const { openShowtime, sheet } = useShowtimeSheet({ user, apiBase, groupId });
 
   if (own) return <Navigate to="/me" replace />;
-  if (error || !id) {
+  if (error && !person && ![403, 404].includes(error.status)) {
+    return <div className="page"><PageHeader title="Member" back={BACK} /><LoadError what="this member" onRetry={reload} /></div>;
+  }
+  if ((error && !person) || !id) {
     const hidden = error?.status === 403;
     return (
       <div className="page">

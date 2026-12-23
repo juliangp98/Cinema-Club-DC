@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import ActionError from "./ActionError";
 import { send } from "../api";
 
 const QUICK = ["🎬", "🍿", "🎞️", "🎥", "📽️", "🎟️", "🌙", "👻", "🦇", "🌹", "🐈‍⬛", "⭐"];
@@ -47,7 +48,7 @@ export default function PicturePicker({ preview, onUpload, onEmoji, onClear, cle
         </form>
       </div>
       <p className="picture-picker-note">{uploadNote || "Photos: JPEG, PNG, WebP or GIF up to 5 MB. They're cropped square, and location details are removed."}</p>
-      {error && <p className="share-error">{error}</p>}
+      <ActionError>{error}</ActionError>
     </div>
   );
 }

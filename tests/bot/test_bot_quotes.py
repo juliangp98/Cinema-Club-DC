@@ -186,7 +186,21 @@ def test_quote_random_posts_a_line(bot):
     it = FakeInteraction()
     run(bot.quote_cmd.callback(it))
     kind, content, kw = it.last
-    assert kind == 'message' and content in bot.quotes.QUOTES and not kw.get('ephemeral')   # posted for the channel
+    assert it.sent[0] == ('defer', None, {})                                                # answered before looking anything up
+    assert kind == 'followup' and content in bot.quotes.QUOTES and not kw.get('ephemeral')  # posted for the channel
+
+
+def test_fixing_a_quote_when_the_site_is_slow(bot, monkeypatch):
+    """The form has to open within Discord's 3 seconds, or they're told privately."""
+    from helpers import FakeInteraction
+
+    async def slow(*a, **k):
+        await asyncio.sleep(5)
+    monkeypatch.setattr(chat, 'FORM_WAIT', 0.01, raising=False)
+    monkeypatch.setattr(bot.api, 'get', slow)
+    it = FakeInteraction()
+    run(asyncio.wait_for(chat.quote_edit(it, '3'), 1))
+    assert it.sent == [('message', bot.UNREACHABLE_MSG, {'ephemeral': True})]
 
 
 def test_quote_says_what_it_needs(bot):

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { PushDevice } from "../components/NotifySettings";
 import { getJson, send } from "../api";
 import { Link } from "react-router-dom";
+import ActionError, { useAction } from "./ActionError";
 import Prompt from "./Prompt";
 import { SettingRow, SwitchRow } from "./Settings";
 
@@ -23,6 +24,7 @@ export function WatchAlertPrompt({ apiBase, movieId, digest, onDone,
   const [s, setS] = useState(null);
   const [pick, setPick] = useState({ discord: false, email: false, mention: false });
   const [busy, setBusy] = useState(false);
+  const [error, run] = useAction();
   useEffect(() => {
     getJson(`${apiBase}/api/me/notifications`, { cache: false }).then(setS).catch(() => setS(null));
   }, [apiBase]);
@@ -32,10 +34,12 @@ export function WatchAlertPrompt({ apiBase, movieId, digest, onDone,
   async function save() {
     setBusy(true);
     const channels = Object.fromEntries(ways.filter(([k]) => pick[k]).map(([k]) => [k, true]));
-    if (Object.keys(channels).length) await put(apiBase, "/api/me/notifications", { channels }).catch(() => {});
-    if (digest) await put(apiBase, `/api/watchlist/${movieId}/discord`, { share: pick.mention, remember: true }).catch(() => {});
+    const saved = await run(async () => {
+      if (Object.keys(channels).length) await put(apiBase, "/api/me/notifications", { channels });
+      if (digest) await put(apiBase, `/api/watchlist/${movieId}/discord`, { share: pick.mention, remember: true });
+    }, "Couldn't save that. Try again.");
     setBusy(false);
-    onDone?.();
+    if (saved) onDone?.();
   }
   return (
     <Prompt question={question} label="How to get alerts" onClose={() => onDone?.()}
@@ -52,6 +56,7 @@ export function WatchAlertPrompt({ apiBase, movieId, digest, onDone,
                               onChange={v => setPick(p => ({ ...p, mention: v }))} />}
         {s.push_ready && <SettingRow label="Push on this device"><PushDevice apiBase={apiBase} onSettings={setS} /></SettingRow>}
         <p className="ui-hint">Change it any time in <Link to="/me?tab=settings#settings-notify">Settings → Notifications</Link>.</p>
+        <ActionError>{error}</ActionError>
       </div>
     </Prompt>
   );
@@ -60,17 +65,18 @@ export function WatchAlertPrompt({ apiBase, movieId, digest, onDone,
 // After a first "Going" (Discord members): "Did you make it?" DMs.
 export function AttendanceAsk({ apiBase }) {
   const [done, setDone] = useState(false);
+  const [error, run] = useAction();
   if (done) return null;
-  const answer = async yes => {
-    setDone(true);
-    if (yes) await put(apiBase, "/api/me/notifications", { types: { attendance: true } }).catch(() => {});
-  };
+  const yes = async () => setDone(!!(await run(() => put(apiBase, "/api/me/notifications", { types: { attendance: true } }),
+                                               "Couldn't turn that on. Try again.")));
   return (
     <Prompt question="A Discord DM after screenings you're going to?" label="Did you make it? DMs"
             hint="To log whether you made it, in one tap. Nothing is sent unless you say yes." onClose={() => setDone(true)}
             actions={<>
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => answer(true)}>Yes, DM me</button>
-              <button type="button" className="btn btn-sm" onClick={() => answer(false)}>No thanks</button>
-            </>} />
+              <button type="button" className="btn btn-sm btn-primary" onClick={yes}>Yes, DM me</button>
+              <button type="button" className="btn btn-sm" onClick={() => setDone(true)}>No thanks</button>
+            </>}>
+      <ActionError>{error}</ActionError>
+    </Prompt>
   );
 }

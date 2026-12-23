@@ -6,6 +6,7 @@ import TheatreLink from "./TheatreLink";
 import { AttendanceAsk } from "./AlertPrompts";
 import { hasStarted, weekday, monthDay, time } from "../dates";
 import { getJson } from "../api";
+import ActionError, { useAction } from "./ActionError";
 
 const RSVP = [
   { status: "going", label: "Going" },
@@ -63,15 +64,15 @@ export function Segmented({ options, value, onChange, label }) {
 // billing in the body; RSVP (or, once it has started, Went / Didn't go),
 // tickets and add-to-calendar as actions; then what to share in Discord.
 // Outside a club, `rsvpNote` ({text, to?, label?}) says who sees your RSVP.
+// onRsvp and onAttendance throw when it didn't save; it's said here.
 export default function TicketRow({ showtime: s, apiBase, groupId, onRsvp, onAttendance, rsvpNote, showTheatre = true }) {
   const start = new Date(s.start_time);
   const started = hasStarted(s);
 
-  async function googleCalendar() {
-    try {
-      window.open((await getJson(`${apiBase}/api/showtimes/${s.id}/gcal-url`)).url, "_blank", "noopener");
-    } catch { /* ignore */ }
-  }
+  const [error, run] = useAction();
+  const googleCalendar = () => run(async () => {
+    window.open((await getJson(`${apiBase}/api/showtimes/${s.id}/gcal-url`)).url, "_blank", "noopener");
+  }, "Couldn't open Google Calendar. Try again.");
 
   return (
     <div className={`ticket${s.is_sold_out && !started ? " sold-out" : ""}`}>
@@ -92,9 +93,10 @@ export default function TicketRow({ showtime: s, apiBase, groupId, onRsvp, onAtt
         <div className="ticket-actions">
           {started ? (
             onAttendance && <Segmented label="Did you go?" options={ATTENDED} value={s.user_attendance}
-                                       onChange={v => onAttendance(s.id, v)} />
+                                       onChange={v => run(() => onAttendance(s.id, v), "Couldn't save that. Try again.")} />
           ) : onRsvp && (
-            <Segmented label="Your RSVP" options={RSVP} value={s.user_rsvp} onChange={v => onRsvp(s.id, v)} />
+            <Segmented label="Your RSVP" options={RSVP} value={s.user_rsvp}
+                       onChange={v => run(() => onRsvp(s.id, v), "Couldn't save your RSVP. Try again.")} />
           )}
           {!started && (
             <div className="ticket-links">
@@ -112,6 +114,7 @@ export default function TicketRow({ showtime: s, apiBase, groupId, onRsvp, onAtt
             </div>
           )}
         </div>
+        <ActionError>{error}</ActionError>
         {!started && rsvpNote && (
           <span className="ticket-cta">{rsvpNote.text}{rsvpNote.to && <> <Link to={rsvpNote.to}>{rsvpNote.label} →</Link></>}</span>
         )}

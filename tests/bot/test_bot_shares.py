@@ -218,3 +218,13 @@ def test_starting_a_thread(world):
     client(world.bo).post('/api/discord/shares', json={'kind': 'thread', 'group_id': 1, 'showtime_id': world.s2})
     world.tick()
     assert made == [world.s2]
+
+
+def test_a_share_the_site_couldnt_mark_is_posted_once(world, site_down):
+    assert client(world.bo).post('/api/discord/shares', json={'kind': 'invite', 'group_id': 1, 'showtime_id': world.s1}).status_code < 300
+    down = site_down(world.bot, '/done')
+    for _ in range(3):
+        world.tick()
+    down.clear()
+    world.tick()
+    assert [x[0] for x in world.ch.log] == ['send']

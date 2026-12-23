@@ -1,7 +1,9 @@
-import { screen, within } from "@testing-library/react";
-import { Route, Routes } from "react-router-dom";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Route, Routes, useLocation } from "react-router-dom";
 import PollDetailPage from "../src/pages/PollDetailPage";
-import { mockApi, renderPage } from "./support";
+import PollList from "../src/components/PollList";
+import { mockApi, renderPage, reply } from "./support";
 
 // A live poll part way through, from a member's side: your score as facts
 // (kernels, right, place, how many are answered so far), each locked
@@ -31,4 +33,104 @@ test("a live poll part way through: your score, a locked answer, the split", asy
   expect(screen.getAllByText("3 (75%)")).toHaveLength(1);                          // the split, count and share
   expect(screen.getAllByText("2 (50%)")).toHaveLength(2);
   expect(screen.queryByText(/ · /)).toBeNull();                                   // no dot-joined lines
+});
+
+// The ballot: an open poll with two categories.
+const cat = (id, a, b, extra = {}) => ({ id, title: `Best ${id}`, options: [{ id: a, text: `Film ${a}` }, { id: b, text: `Film ${b}` }], ...extra });
+const OPEN = { ...POLL, title: "Oscars", reveal: "final", decided: 0, your_score: null, categories: [cat(10, 100, 101), cat(11, 102, 103)] };
+const GROUPS = { "GET /api/groups": [{ id: 1, role: "member" }] };
+const Where = () => <p data-testid="where">{useLocation().pathname}</p>;
+const openPoll = () => renderPage(
+  <><Routes><Route path="/polls/:pollId" element={<PollDetailPage user={{ id: 1 }} apiBase="" />} /><Route path="*" element={null} /></Routes><Where /></>,
+  { route: "/polls/3" });
+const later = () => { let go; const p = new Promise(r => { go = r; }); return [p, go]; };
+
+test("a poll that couldn't be loaded says so where you are, with another go", async () => {
+  let up = false;
+  mockApi({ ...GROUPS, "GET /api/polls/3": () => (up ? OPEN : reply(400, {})) });
+  openPoll();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load this poll.");
+  expect(screen.getByTestId("where")).toHaveTextContent("/polls/3");
+  up = true;
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("heading", { name: "Oscars" })).toBeInTheDocument();
+});
+
+test("a deleted poll says it's gone", async () => {
+  mockApi({ ...GROUPS, "GET /api/polls/3": reply(404, { error: "Poll not found" }) });
+  openPoll();
+  expect(await screen.findByText("That poll isn't here. It may have been deleted.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Play/ })).toHaveAttribute("href", "/play/polls");
+});
+
+test("half picked: the ballot is open; closing the voting keeps the page up while it changes", async () => {
+  let status = "open";
+  const [slow, go] = later();
+  let asked = 0;
+  mockApi({ ...GROUPS, "PUT /api/polls/3": () => { status = "closed"; return {}; },
+            "GET /api/polls/3": async () => { if (asked++) await slow; return { ...OPEN, status, you_run: true, categories: [cat(10, 100, 101, { user_vote: { option_id: 100 } }), cat(11, 102, 103)] }; } });
+  openPoll();
+  expect(await screen.findByText(/1 of 2 picked, saved as you go/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Close voting" }));
+  expect(screen.getByRole("heading", { name: "Oscars" })).toBeInTheDocument();          // no blank page in between
+  await act(async () => go());
+  expect(await screen.findByRole("button", { name: "Reopen voting" })).toBeInTheDocument();
+  expect(screen.queryByText(/saved as you go/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Results" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("ranked picks save one after another, so the last ones you tapped are the ones kept", async () => {
+  const [slow, go] = later();
+  const calls = mockApi({ ...GROUPS, "GET /api/polls/3": { ...OPEN, scoring_mode: "ranked" },
+                          "POST /api/polls/3/vote": async () => { await slow; return {}; } });
+  openPoll();
+  const saved = () => calls.filter(c => c.method === "POST").map(c => c.body.votes.map(v => v.option_id));
+  await userEvent.click(await screen.findByRole("button", { name: /Film 100/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Film 101/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Film 100/ }));               // changed your mind
+  expect(saved()).toEqual([[100]]);                                                       // the rest wait their turn
+  await act(async () => go());
+  await waitFor(() => expect(saved()).toEqual([[100], [101]]));
+  expect(await screen.findByText("Saved ✓")).toBeInTheDocument();
+});
+
+test("a confidence just set is saved even if you leave straight away", async () => {
+  const calls = mockApi({ ...GROUPS, "POST /api/polls/3/vote": {},
+                          "GET /api/polls/3": { ...OPEN, scoring_mode: "confidence", categories: [cat(10, 100, 101, { user_vote: { option_id: 100, confidence: 2 } }), cat(11, 102, 103)] } });
+  const { unmount } = openPoll();
+  fireEvent.change(await screen.findByRole("slider"), { target: { value: "8" } });
+  expect(calls.filter(c => c.method === "POST")).toHaveLength(0);
+  unmount();
+  expect(calls.at(-1)).toMatchObject({ method: "POST", body: { votes: [{ category_id: 10, option_id: 100, confidence: 8 }] } });
+});
+
+test("a pick that couldn't be saved: try it again from there", async () => {
+  let up = false;
+  mockApi({ ...GROUPS, "GET /api/polls/3": OPEN, "POST /api/polls/3/vote": () => (up ? {} : reply(500, {})) });
+  openPoll();
+  await userEvent.click(await screen.findByRole("button", { name: /Film 100/ }));
+  up = true;
+  await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Saved ✓")).toBeInTheDocument();
+});
+
+test("the list's button opens what it says: Change picks, the ballot", async () => {
+  mockApi({ ...GROUPS, "GET /api/groups/1/polls": [{ id: 3, title: "Oscars", status: "open", poll_type: "prediction", scoring_mode: "single", category_count: 1, you_picked: 1 }],
+            "GET /api/polls/3": { ...OPEN, categories: [cat(10, 100, 101, { user_vote: { option_id: 100 } })] } });
+  renderPage(<Routes>
+    <Route path="/play/polls" element={<PollList apiBase="" groupId={1} />} />
+    <Route path="/polls/:pollId" element={<PollDetailPage user={{ id: 1 }} apiBase="" />} />
+  </Routes>, { route: "/play/polls" });
+  await userEvent.click(await screen.findByRole("button", { name: "Change picks" }));
+  expect(await screen.findByText(/All picked ✓/)).toBeInTheDocument();
+});
+
+test("a list of polls that couldn't be loaded has another go", async () => {
+  let up = false;
+  mockApi({ "GET /api/groups/1/polls": () => (up ? [] : reply(400, {})) });
+  renderPage(<PollList apiBase="" groupId={1} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load polls.");
+  up = true;
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("No open polls.")).toBeInTheDocument();
 });

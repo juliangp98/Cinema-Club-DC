@@ -30,15 +30,14 @@ export const listOf = v => (v ? v.split(",").filter(Boolean) : []);
  * children: extra sections (e.g. the Calendar's "Who's going")
  * note: a line above the buttons (e.g. a link to Browse)
  * search: a search box at the top (the Calendar's, R6c)
+ * total: how many fit (null while that's being counted)
  * club: show "The club" filters (only in club mode)
  */
 export default function FilterSheet({ query, multi, meta, theatreNames, total, onToggle, onClear, onClose, children, note, search, club = true }) {
-  const Choice = ({ k, v, children: label, count }) => {
-    const on = multi.has(k) ? listOf(query[k]).includes(v) : query[k] === v;
-    return (
-      <ToggleChip on={on} count={count} onClick={() => onToggle(k, v)}>{label}</ToggleChip>
-    );
-  };
+  const chip = (k, v, label, count) => (
+    <ToggleChip key={v} on={multi.has(k) ? listOf(query[k]).includes(v) : query[k] === v} count={count}
+                onClick={() => onToggle(k, v)}>{label}</ToggleChip>
+  );
 
   const facetGenres = Object.entries(meta?.facets?.genres || {}).sort((a, b) => b[1] - a[1]);
   for (const g of listOf(query.genres)) if (!facetGenres.some(([x]) => x === g)) facetGenres.push([g, 0]);
@@ -66,21 +65,21 @@ export default function FilterSheet({ query, multi, meta, theatreNames, total, o
         {facetGenres.length > 0 && (
           <fieldset><legend>Genre</legend>
             <div className="filter-chips">
-              {facetGenres.map(([g, n]) => <Choice key={g} k="genres" v={g} count={n}>{g}</Choice>)}
+              {facetGenres.map(([g, n]) => chip("genres", g, g, n))}
             </div>
           </fieldset>
         )}
         <fieldset><legend>Mood</legend>
-          <div className="filter-chips">{FILTER_OPTIONS.mood.map(([v, l]) => <Choice key={v} k="mood" v={v}>{l}</Choice>)}</div>
+          <div className="filter-chips">{FILTER_OPTIONS.mood.map(([v, l]) => chip("mood", v, l))}</div>
         </fieldset>
         {decades.length > 0 && (
           <fieldset><legend>Decade</legend>
-            <div className="filter-chips">{decades.map(([d, n]) => <Choice key={d} k="decade" v={d} count={n}>{d}s</Choice>)}</div>
+            <div className="filter-chips">{decades.map(([d, n]) => chip("decade", d, `${d}s`, n))}</div>
           </fieldset>
         )}
         {["tickets", "format", "time", "rarity", ...(club ? ["club"] : []), "runtime"].map(k => (
           <fieldset key={k}><legend>{{ tickets: "Tickets", format: "Format", time: "Time of day", rarity: "Rarity", club: "The club", runtime: "Length" }[k]}</legend>
-            <div className="filter-chips">{FILTER_OPTIONS[k].map(([v, l]) => <Choice key={v} k={k} v={v}>{l}</Choice>)}</div>
+            <div className="filter-chips">{FILTER_OPTIONS[k].map(([v, l]) => chip(k, v, l))}</div>
           </fieldset>
         ))}
         {children}
@@ -88,7 +87,7 @@ export default function FilterSheet({ query, multi, meta, theatreNames, total, o
         <div className="filters-foot">
           <button className="btn btn-ghost" onClick={onClear}>Clear all</button>
           <button className="btn btn-primary" onClick={onClose}>
-            Show {total ?? 0} film{total === 1 ? "" : "s"}
+            Show {total == null ? "films" : `${total} film${total === 1 ? "" : "s"}`}
           </button>
         </div>
       </div>

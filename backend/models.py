@@ -206,6 +206,7 @@ class Group(db.Model):
             'emoji': self.emoji,
             'short_name': self.short_name or '',
             'discord': core.discord_group(self.id),        # the club's Discord server's group
+            'is_home': self.id == core.HOME_GROUP_ID,      # the site's own club: it can't be deleted
             'trivia': {'enabled': bool(self.trivia_enabled), 'anytime': bool(self.trivia_anytime),
                        'post': self.trivia_post or 'never', 'source': self.trivia_source or 'both'},
             'bingo': {'enabled': bool(self.bingo_enabled), 'card_post': self.bingo_card_post or 'never',
@@ -228,11 +229,27 @@ class GroupMembership(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False)
     role = db.Column(db.String(20), default='member')  # see ROLE_RANK: viewer, member, organizer, admin
-    status = db.Column(db.String(20), default='active')  # 'active' · 'pending': asked to join · 'invited': hasn't said yes
+    # 'active' · 'pending': asked to join · 'invited': hasn't said yes · 'removed': an admin took them out
+    status = db.Column(db.String(20), default='active')
     joined_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     calendar_token = db.Column(db.String(64), unique=True)   # R7a: this member's club-plans link
+    removed_at = db.Column(db.DateTime)                      # an admin took them out: only an admin lets them back in
     user = db.relationship('User', lazy=True)
     __table_args__ = (db.UniqueConstraint('user_id', 'group_id'),)
+
+    @db.validates('status')
+    def _back_in(self, _, status):
+        if status == 'active':
+            self.removed_at = None
+        return status
+
+    def end(self):
+        """They left, or the request or invite came to nothing: the row goes. One an
+        admin took out before stays on record, so using the bot doesn't let them in."""
+        if self.removed_at:
+            self.status = core.REMOVED
+        else:
+            db.session.delete(self)
 
     def to_dict(self, with_email=False):
         """A membership as other members see it; emails only for club admins.
@@ -247,6 +264,7 @@ class GroupMembership(db.Model):
             'role': self.role,
             'status': self.status,
             'joined_at': self.joined_at.isoformat() if self.joined_at else None,
+            **({'was_removed': True} if self.removed_at else {}),      # shown to whoever answers their request
         }
 
 
@@ -297,7 +315,7 @@ class Movie(db.Model):
     title_normalized = db.Column(db.String(220), index=True)
     last_updated = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     # TMDB / OMDb enrichment fields
-    tmdb_id = db.Column(db.Integer)
+    tmdb_id = db.Column(db.Integer, index=True)
     imdb_id = db.Column(db.String(20))
     backdrop_url = db.Column(db.String(500))
     tagline = db.Column(db.String(500))
@@ -354,9 +372,9 @@ class MovieAlias(db.Model):
 
 class Showtime(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    movie_id = db.Column(db.Integer, db.ForeignKey('movie.id'), nullable=False)
+    movie_id = db.Column(db.Integer, db.ForeignKey('movie.id'), nullable=False, index=True)
     theatre_id = db.Column(db.Integer, db.ForeignKey('theatre.id'), nullable=False)
-    start_time = db.Column(db.DateTime, nullable=False)
+    start_time = db.Column(db.DateTime, nullable=False, index=True)
     end_time = db.Column(db.DateTime)
     purchase_link = db.Column(db.String(500))
     is_sold_out = db.Column(db.Boolean, default=False)
@@ -516,6 +534,12 @@ class Quote(db.Model):
     updated_at = db.Column(db.DateTime)
     deleted_at = db.Column(db.DateTime)
     author = db.relationship('User', foreign_keys=[added_by], lazy=True)
+
+    @classmethod
+    def seen_by(cls, group_id):
+        """The quotes a club may see, in its server and its games: the classics, and its own."""
+        ours = cls.group_id.is_(None)
+        return cls.query.filter(cls.deleted_at.is_(None), db.or_(ours, cls.group_id == group_id) if group_id else ours)
 
     def to_dict(self):
         return {
@@ -1019,12 +1043,14 @@ class Notification(db.Model):
 class RSVP(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False)
+    showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False, index=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'))
     status = db.Column(db.String(20), nullable=False)  # 'going', 'maybe', 'not_going'
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))  # last status change
-    __table_args__ = (db.UniqueConstraint('user_id', 'showtime_id', 'group_id'),)
+    __table_args__ = (db.UniqueConstraint('user_id', 'showtime_id', 'group_id'),
+                      db.Index('ux_rsvp_personal', 'user_id', 'showtime_id', unique=True,       # one personal plan each
+                               sqlite_where=db.text('group_id IS NULL')))
 
 
 class Attendance(db.Model):
@@ -1033,7 +1059,7 @@ class Attendance(db.Model):
     asked by DM and there's no answer yet."""
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False)
+    showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False, index=True)
     status = db.Column(db.String(10))          # 'went' | 'missed' | None
     source = db.Column(db.String(10))          # 'site' | 'discord'
     prompted_at = db.Column(db.DateTime)       # when the bot DMed about it
@@ -1056,7 +1082,7 @@ class Reaction(db.Model):
 class Message(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False)
+    showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False, index=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'))
     body = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
@@ -1272,7 +1298,7 @@ class PollCategory(db.Model):
 
 class PollOption(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    category_id = db.Column(db.Integer, db.ForeignKey('poll_category.id'), nullable=False)
+    category_id = db.Column(db.Integer, db.ForeignKey('poll_category.id'), nullable=False, index=True)
     text = db.Column(db.String(300), nullable=False)
     sort_order = db.Column(db.Integer, default=0)
     extra_data = db.Column(db.Text, nullable=True)  # JSON: poster_url, details, etc.

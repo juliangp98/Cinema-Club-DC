@@ -75,6 +75,10 @@ def _norm(s):
     return ' '.join(re.sub(r'[^\w\s]', ' ', s).casefold().split())
 
 
+# Words that say it's a screening, not which one
+NO_TITLE = {'film', 'films', 'movie', 'movies', 'screening', 'screenings', 'feature', 'show', 'night', 'matinee'}
+
+
 def _title_ok(query, candidate):
     """Guard against loose search hits: accept a TMDB result only when its title
     plausibly is the film asked for. TMDB search is fuzzy — "Surprise Film"
@@ -88,7 +92,7 @@ def _title_ok(query, candidate):
     if qt <= ct:                               # query is a shortened full title
         return True
     if ct <= qt and len(ct) * 2 >= len(qt):    # a few extra words in the query
-        return True
+        return len(ct) > 1 or not (qt - ct) <= NO_TITLE       # "Holiday Movie" isn't Holiday
     return SequenceMatcher(None, q, c).ratio() >= 0.85   # venue typos
 
 

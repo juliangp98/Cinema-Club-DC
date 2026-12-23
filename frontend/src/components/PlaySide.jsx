@@ -1,4 +1,6 @@
 import { Link } from "react-router-dom";
+import ActionError from "../ui/ActionError";
+import { CardState } from "../ui/Loading";
 import Panel from "../ui/Panel";
 import Avatar from "../ui/Avatar";
 import PersonLink from "../ui/PersonLink";
@@ -134,14 +136,15 @@ export function KernelStrip({ k, month, viewerId }) {
 // For organizers and admins: what's waiting for an OK, what was skipped but
 // can still go up, and where the game settings are.
 export function GamesRunPanel({ apiBase, slug }) {
-  const { posts, busy, act, error } = useGamePosts(apiBase, slug);
+  const { posts, lost, reload, busy, act, error } = useGamePosts(apiBase, slug);
   const waiting = posts?.waiting.length || 0;
   return (
     <Panel as="div" tone="tile" title="Running the games" kicker className="play-run">
       {waiting > 0 ? (
         <Link to="/club?tab=settings#game-posts" className="chip gold">👀 {waiting} waiting for your OK →</Link>
       ) : posts && <span className="ui-hint">Nothing waiting for an OK.</span>}
-      {error && <p className="share-error" role="alert">{error}</p>}
+      {lost && <CardState what="what's waiting for your OK" error={lost} onRetry={reload} />}
+      <ActionError>{error}</ActionError>
       <SkippedPosts skipped={posts?.skipped} busy={busy} act={act} />
       <span className="play-run-links">
         <Link to="/club?tab=settings#settings-games">Game switches</Link> ·{" "}

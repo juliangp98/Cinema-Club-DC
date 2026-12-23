@@ -297,6 +297,28 @@ def member_ids(group_id):
     return {m.user_id for m in GroupMembership.query.filter_by(group_id=group_id, status='active')}
 
 
+def answer_error(err):
+    """A refused answer: 409 `stale` when it was for a question already answered."""
+    import quizzes
+    return (jsonify({'error': err, 'code': 'stale'}), 409) if err == quizzes.STALE else (jsonify({'error': err}), 400)
+
+
+_tries = {}
+
+
+def too_many(what, who, limit, seconds=3600):
+    """True when `who` has already done `what` `limit` times in the last
+    `seconds`; otherwise it counts this one. (Each server process counts for itself.)"""
+    now = time.monotonic()
+    if len(_tries) > 5000:
+        _tries.clear()
+    recent = [t for t in _tries.get((what, who), []) if now - t < seconds]
+    if len(recent) >= limit:
+        return True
+    _tries[what, who] = recent + [now]
+    return False
+
+
 def _as_int(value):
     try:
         return int(value)
@@ -318,6 +340,7 @@ def utc_iso(dt):
 #   member     + RSVP, vote, comment, react, "who's in?" and thread starts
 #   organizer  + create / run / score / delete polls and post them to Discord
 #   admin      + members, invites, roles, club settings, deleting the club
+REMOVED = 'removed'                # a membership an admin ended: kept, so using the bot in the server doesn't undo it
 ROLES = ('viewer', 'member', 'organizer', 'admin')
 ROLE_RANK = {r: i for i, r in enumerate(ROLES)}
 ROLE_LABELS = {'viewer': 'Read-only', 'member': 'Member', 'organizer': 'Organizer', 'admin': 'Admin'}
@@ -520,8 +543,8 @@ def public_cached(key, build):
     loop below rebuilds the common ones before they expire)."""
     hit = _public_cache.get(key)
     now = time.monotonic()
-    rewarm = bool(INTERNAL_API_TOKEN) and request.headers.get('X-Internal-Token') == INTERNAL_API_TOKEN \
-        and request.headers.get('X-Warm') == '1'
+    rewarm = request.headers.get('X-Warm') == '1' and bool(INTERNAL_API_TOKEN) \
+        and secrets.compare_digest(request.headers.get('X-Internal-Token', ''), INTERNAL_API_TOKEN)
     if hit and now - hit[0] < PUBLIC_CACHE_SECONDS and not rewarm:
         return hit[1]
     value = build()
@@ -542,7 +565,7 @@ def public_cached(key, build):
 
 TMDB_SEARCHES_PER_HOUR = 120
 TMDB_CACHE_SECONDS = 3600
-_tmdb_searches, _tmdb_cache = {}, {}
+_tmdb_cache = {}
 
 
 def tmdb_matches(q, who):
@@ -554,10 +577,8 @@ def tmdb_matches(q, who):
     now = time.monotonic()
     hit = _tmdb_cache.get(key)
     if not hit or now - hit[0] > TMDB_CACHE_SECONDS:
-        recent = [t for t in _tmdb_searches.get(who, []) if now - t < 3600]
-        if len(recent) >= TMDB_SEARCHES_PER_HOUR:
+        if too_many('tmdb search', who, TMDB_SEARCHES_PER_HOUR):
             return None
-        _tmdb_searches[who] = recent + [now]
         if len(_tmdb_cache) > 2000:
             _tmdb_cache.clear()
         hit = _tmdb_cache[key] = (now, tmdb_search_list(q))
@@ -580,11 +601,12 @@ def movie_for_tmdb(tmdb_id):
     movie = Movie(title=(details.get('tmdb_title') or '')[:200] or 'Untitled')
     _apply_movie_fields(movie, {}, details)
     db.session.add(movie)
-    try:
+    db.session.commit()
+    first = Movie.query.filter_by(tmdb_id=tmdb_id).order_by(Movie.id).first()
+    if first is not movie:                       # added by a simultaneous request
+        db.session.delete(movie)
         db.session.commit()
-    except IntegrityError:                       # added by a simultaneous request
-        db.session.rollback()
-        return Movie.query.filter_by(tmdb_id=tmdb_id).first()
+        return first
     import letterboxd
     if letterboxd.match_films([movie]):          # on someone's imported Letterboxd list
         db.session.commit()
@@ -596,6 +618,18 @@ _ai_searches = {}            # user id -> recent search times (per server proces
 
 # ─── Routes: RSVP ─────────────────────────────────────────────────────────────
 
+def save_twice_ok(change):
+    """Make a change and commit it. If the same tap arrived twice and the other
+    request added the row first, look again: this time it's there to change."""
+    change()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        change()
+        db.session.commit()
+
+
 def apply_rsvp(user, showtime_id, status, group_id):
     """Shared RSVP logic for the web route and the Discord bot's internal route.
     Returns (showtime, error_response)."""
@@ -606,23 +640,21 @@ def apply_rsvp(user, showtime_id, status, group_id):
     if not showtime:
         return None, (jsonify({'error': 'Showtime not found'}), 404)
 
-    existing = RSVP.query.filter_by(user_id=user.id, showtime_id=showtime_id, group_id=group_id).first()
+    if status not in ('going', 'maybe', 'not_going', None):
+        return None, (jsonify({'error': 'Invalid status'}), 400)
 
-    if status is None:
-        if existing:
-            db.session.delete(existing)
-            db.session.commit()
-    elif status in ('going', 'maybe', 'not_going'):
-        if existing:
+    def save():
+        existing = RSVP.query.filter_by(user_id=user.id, showtime_id=showtime_id, group_id=group_id).first()
+        if status is None:
+            if existing:
+                db.session.delete(existing)
+        elif existing:
             if existing.status != status:
                 existing.updated_at = datetime.now(timezone.utc)   # bumps it in the Feed
             existing.status = status
         else:
-            new_rsvp = RSVP(user_id=user.id, showtime_id=showtime_id, group_id=group_id, status=status)
-            db.session.add(new_rsvp)
-        db.session.commit()
-    else:
-        return None, (jsonify({'error': 'Invalid status'}), 400)
+            db.session.add(RSVP(user_id=user.id, showtime_id=showtime_id, group_id=group_id, status=status))
+    save_twice_ok(save)
 
     # The screening's thread card in Discord lists who's going: refresh it,
     # and any shared RSVP post or "who's in?" invite showing this screening.
@@ -808,6 +840,19 @@ def unshare_rsvp(user_id, showtime_id, group_id):
     return bool(items)
 
 
+def take_plans_along(user_id, group_id):
+    """Someone's no longer in a club: their upcoming plans there become their
+    own, off the club's lists and posts. Caller commits."""
+    for r in places.upcoming(RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id)
+                             .filter(RSVP.user_id == user_id, RSVP.group_id == group_id)).all():
+        rsvp_changed(user_id, r.showtime_id, group_id, None)
+        ShowtimeThread.query.filter_by(showtime_id=r.showtime_id, group_id=group_id).update({'card_dirty': True})
+        if RSVP.query.filter_by(user_id=user_id, showtime_id=r.showtime_id, group_id=None).first():
+            db.session.delete(r)
+        else:
+            r.group_id = None
+
+
 def rsvp_changed(user_id, showtime_id, group_id, status):
     """Keep posts in step with an RSVP change (from the site or Discord)."""
     if status not in ('going', 'maybe'):
@@ -905,7 +950,8 @@ def finalize_poll(poll, user, winners=None, post_results=None):
     first_scoring = poll.status != 'scored'
     poll.status = 'scored'
     poll.closed_at = poll.closed_at or datetime.now(timezone.utc)
-    poll.scored_at = datetime.now(timezone.utc)
+    if first_scoring or not poll.scored_at:                            # a correction keeps its month
+        poll.scored_at = datetime.now(timezone.utc)
     poll_posts_changed(poll.id)
     notify_poll_results(poll)
     db.session.commit()
@@ -1114,16 +1160,21 @@ def attended_showtime_ids(user_id, group_ids=None):
     """Screenings someone saw: confirmed 'went', plus past 'going' RSVPs they
     haven't answered about, minus any they said they missed. group_ids limits
     which groups' RSVPs count (confirmed answers are personal and always do)."""
-    q = places.started(RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id)
-                       .filter(RSVP.user_id == user_id, RSVP.status == 'going', Showtime.is_cancelled.isnot(True)))
+    return attended_by([user_id], group_ids)[user_id]
+
+
+def attended_by(user_ids, group_ids=None):
+    """{uid: showtime ids}: attended_showtime_ids for several people at once."""
+    ids = {uid: set() for uid in user_ids}
+    q = places.started(db.session.query(RSVP.user_id, RSVP.showtime_id).join(Showtime, RSVP.showtime_id == Showtime.id)
+                       .filter(RSVP.user_id.in_(list(ids)), RSVP.status == 'going', Showtime.is_cancelled.isnot(True)))
     if group_ids is not None:
         q = q.filter(RSVP.group_id.in_(list(group_ids)))
-    ids = {r.showtime_id for r in q}
-    for a in Attendance.query.filter(Attendance.user_id == user_id, Attendance.status.isnot(None)):
-        if a.status == 'went':
-            ids.add(a.showtime_id)
-        else:
-            ids.discard(a.showtime_id)
+    for uid, sid in q:
+        ids[uid].add(sid)
+    for uid, sid, status in (db.session.query(Attendance.user_id, Attendance.showtime_id, Attendance.status)
+                             .filter(Attendance.user_id.in_(list(ids)), Attendance.status.isnot(None))):
+        (ids[uid].add if status == 'went' else ids[uid].discard)(sid)
     return ids
 
 
@@ -1158,17 +1209,21 @@ def set_attendance(user, showtime_id, status, source):
         return None, (jsonify({'error': "That screening hasn't happened yet"}), 400)
     if status not in ('went', 'missed', None):
         return None, (jsonify({'error': 'status must be went, missed, or null'}), 400)
-    row = Attendance.query.filter_by(user_id=user.id, showtime_id=showtime.id).first()
-    if status is None:
-        if row and row.prompted_at:
-            row.status = row.answered_at = None   # keep the "already asked" marker
-        elif row:
-            db.session.delete(row)
-    else:
-        row = row or Attendance(user_id=user.id, showtime_id=showtime.id)
-        row.status, row.source, row.answered_at = status, source, _utcnow_naive()
-        db.session.add(row)
-    db.session.commit()
+
+    def save():
+        row = Attendance.query.filter_by(user_id=user.id, showtime_id=showtime.id).first()
+        if status is None:
+            if row and row.prompted_at:
+                row.status = row.answered_at = None   # keep the "already asked" marker
+            elif row:
+                db.session.delete(row)
+        else:
+            row = row or Attendance(user_id=user.id, showtime_id=showtime.id)
+            if row.status != status or not row.answered_at:        # saying it again doesn't move when you checked in
+                row.source, row.answered_at = source, _utcnow_naive()
+            row.status = status
+            db.session.add(row)
+    save_twice_ok(save)
     return showtime, None
 
 
@@ -1587,6 +1642,18 @@ POLL_SWEEP_EVERY = 20             # seconds between checks for polls past their 
 _poll_sweep = {'at': 0.0}
 
 
+def each_due(due, act):
+    """Run `act` on each row of a query, one at a time: one that fails is logged
+    and doesn't hold up the rest."""
+    for row in due.all():
+        what = f'{type(row).__name__} {row.id}'
+        try:
+            act(row)
+        except Exception as e:
+            db.session.rollback()
+            print(f'{what} failed, the rest go on: {type(e).__name__}: {e}')
+
+
 def close_due_polls(force=False):
     """Polls past their deadline close, challenges past theirs are decided,
     and tournaments whose entries have closed start (their Discord posts
@@ -1650,27 +1717,27 @@ def clear_poll_results(poll):
             db.session.delete(n)
 
 
-def calc_user_kernels(user_id, group_id=None, since=None):
-    """Total popcorn kernels + correct picks across scored polls (optionally one
+def poll_kernels(user_ids, group_id=None, since=None):
+    """{uid: (kernels, correct picks)} across scored polls (optionally one
     group's; with `since`, only polls scored since then)."""
     import places
-    total, correct = 0, 0
-    since = since and places.since_utc(since, group_id)
-    votes = PollVote.query.filter_by(user_id=user_id).all()
-    for vote in votes:
-        cat = vote.category
-        if not cat or not cat.correct_option_id:
-            continue
-        poll = cat.poll
-        if not poll or poll.status != 'scored':
-            continue
-        if group_id and poll.group_id != group_id:
-            continue
-        if since and (poll.scored_at or poll.closed_at or poll.created_at) < since:
-            continue
-        total += vote_kernels(poll.scoring_mode, vote, cat.correct_option_id)
-        correct += vote.option_id == cat.correct_option_id
-    return total, correct
+    out = {uid: (0, 0) for uid in user_ids}
+    q = (db.session.query(PollVote, PollCategory.correct_option_id, Poll.scoring_mode)
+         .join(PollCategory, PollVote.category_id == PollCategory.id).join(Poll, PollCategory.poll_id == Poll.id)
+         .filter(PollVote.user_id.in_(list(out)), PollCategory.correct_option_id.isnot(None), Poll.status == 'scored'))
+    if group_id:
+        q = q.filter(Poll.group_id == group_id)
+    if since:
+        q = q.filter(db.func.coalesce(Poll.scored_at, Poll.closed_at, Poll.created_at) >= places.since_utc(since, group_id))
+    for vote, right, mode in q:
+        total, correct = out[vote.user_id]
+        out[vote.user_id] = total + vote_kernels(mode, vote, right), correct + (vote.option_id == right)
+    return out
+
+
+def calc_user_kernels(user_id, group_id=None, since=None):
+    """One member's (kernels, correct picks) from scored polls."""
+    return poll_kernels([user_id], group_id, since)[user_id]
 
 
 def build_leaderboard(group, period='all'):

@@ -97,6 +97,37 @@ def test_surprise_with_nothing_playing(bot_with_films):
     assert it.last[0] == 'followup' and "Nothing's playing" in it.last[1]
 
 
+class Public(FakeInteraction):
+    """One that can take back its "thinking…" message."""
+    async def delete_original_response(self):
+        self.sent.append(('taken back', None, {}))
+
+
+def test_a_failure_meant_for_you_isnt_posted_for_everyone(bot_with_films, monkeypatch):
+    """Discord makes the first reply after a public "thinking…" public too, whatever it asks for:
+    that message goes first, then the reply is really private."""
+    bot, _ = bot_with_films
+    told = []
+    it = Public()
+    run(bot.surprise.callback(it, when=None, where='region:virginia', private=False))
+    told.append(it)
+    it = Public()
+    run(bot.theatre_cmd.callback(it, theatre='nowhere'))
+    told.append(it)
+    it = Public()
+    run(bot.rsvp.callback(it, showtime='999999'))
+    told.append(it)
+
+    async def down(*a, **k):
+        raise OSError('down')
+    monkeypatch.setattr(bot.api, 'get', down)
+    it = Public()
+    run(bot.find.callback(it))
+    told.append(it)
+    for it in told:
+        assert [k for k, *_ in it.sent] == ['defer', 'taken back', 'followup'] and it.last[2]['ephemeral'], it.sent
+
+
 def test_alert_me_saves_the_search_and_asks_how_once(bot_with_films):
     """🔔 Alert me reads the search back from the card's link; the first time, it asks about DMs (opt-in)."""
     from types import SimpleNamespace

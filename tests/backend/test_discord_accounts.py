@@ -131,6 +131,15 @@ def test_link_merges_the_discord_only_account(linked):
         assert __import__('taste').genres(site) == ['film-noir', 'horror'] and site.letterboxd_username == 'anad' and site.name == 'Ana Site'
 
 
+def test_link_codes_cant_be_guessed(linked):
+    """A code opens an account, so one Discord account gets a few tries an hour."""
+    from routes.internal.schedule import LINK_TRIES
+    tried = [client().post('/api/internal/link/verify', json={'code': f'ZZZZ{n:02}', 'discord_user_id': '6666'}, headers=H) for n in range(LINK_TRIES + 1)]
+    assert [r.status_code for r in tried] == [404] * LINK_TRIES + [429] and 'Too many tries' in tried[-1].json['error']
+    other = client().post('/api/internal/link/verify', json={'code': 'ZZZZZZ', 'discord_user_id': '6667'}, headers=H)
+    assert other.status_code == 404                                                 # nobody else waits
+
+
 @pytest.fixture
 def discord_oauth(monkeypatch):
     """Discord's OAuth endpoints faked; `me` is who Discord says you are."""

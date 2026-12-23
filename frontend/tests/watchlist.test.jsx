@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import FilmPage from "../src/pages/FilmPage";
 import { WatchlistTab } from "../src/components/ProfileLists";
-import { mockApi, renderPage } from "./support";
+import { mockApi, renderPage, reply } from "./support";
 
 // The watchlist button (Oct 2026 fix): its click handler was named like the
 // shared toggleWatch() call it makes, so it called itself and never reached
@@ -35,4 +35,26 @@ test("films from a Letterboxd watchlist are marked on the list", async () => {
   const stalker = (await screen.findByText(/STALKER/)).closest("button");
   expect(within(stalker).getByText("📓 Letterboxd")).toBeInTheDocument();
   expect(within(screen.getByText(/VERTIGO/).closest("button")).queryByText("📓 Letterboxd")).toBeNull();
+});
+
+test("a watchlist change that didn't save says so on the film's page", async () => {
+  mockApi({ "GET /api/films/5": FILM, "POST /api/watchlist": reply(500, {}) });
+  renderPage(<Routes><Route path="/films/:id" element={<FilmPage user={{ id: 1 }} apiBase="" />} /></Routes>,
+             { route: "/films/5", shell: { user: { id: 1 } } });
+  await userEvent.click(await screen.findByRole("button", { name: "＋ Watchlist" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't change your watchlist. Try again.");
+  expect(screen.getByRole("button", { name: "＋ Watchlist" })).toBeInTheDocument();
+});
+
+test("▶ Trailer goes down the page without adding a step to Back", async () => {
+  mockApi({ "GET /api/films/5": { ...FILM, movie: { ...FILM.movie, trailer_key: "abc" } } });
+  Element.prototype.scrollIntoView = vi.fn();
+  renderPage(<Routes><Route path="/films/:id" element={<FilmPage user={{ id: 1 }} apiBase="" />} /></Routes>,
+             { route: "/films/5", shell: { user: { id: 1 } } });
+  const before = window.history.length;
+  await userEvent.click(await screen.findByRole("link", { name: "▶ Trailer" }));
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  expect(window.location.hash).toBe("");
+  expect(window.history.length).toBe(before);
+  delete Element.prototype.scrollIntoView;
 });

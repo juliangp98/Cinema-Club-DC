@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useJson } from "../api";
 import { dayDate, monthYear } from "../dates";
 import Facts, { MetaRow } from "../ui/Facts";
-import Loading, { LoadError } from "../ui/Loading";
+import Loading, { CardState, LoadError } from "../ui/Loading";
 import MiniBingo from "../ui/MiniBingo";
 import PersonLink from "../ui/PersonLink";
 import Select from "../ui/Select";
@@ -132,7 +132,7 @@ export function HigherLowerPage({ apiBase, groupId, viewerId, canRun }) {
   const [period, setPeriod] = useState("month");
   const [decade, setDecade] = useState("");                 // "": classic, any year
   const { data, error, reload } = usePage(apiBase, groupId, "higher-lower", period);
-  const { data: games } = useJson(`${apiBase}/api/quizzes?group_id=${groupId}`);
+  const { data: games, error: gameLost, reload: reloadGame } = useJson(`${apiBase}/api/quizzes?group_id=${groupId}`);
   const g = games?.games.find(x => x.kind === "higher_lower");
   if (data && !data.enabled) {
     return canRun ? (
@@ -150,6 +150,7 @@ export function HigherLowerPage({ apiBase, groupId, viewerId, canRun }) {
           <span className="ui-hint">A new run uses it; one you're in the middle of keeps its own.</span>
         </div>
       )}
+      {!games && gameLost && <CardState what="the game" error={gameLost} onRetry={reloadGame} />}
       {g && <Game g={g} apiBase={apiBase} groupId={groupId} decade={decade ? Number(decade) : null} />}
       <Numbers data={data} error={error} reload={reload} what="your runs">
         {data && (<>

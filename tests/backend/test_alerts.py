@@ -1,6 +1,7 @@
 """Personal alerts (R8a): one notification setting per person, the
 "your watchlist film is playing" alert from a scrape, the bell, and bundled
 delivery by email and Discord DM."""
+import json
 from datetime import datetime, timedelta
 
 import pytest
@@ -196,3 +197,104 @@ def test_attendance_dms_follow_the_setting(world):
     assert ask() == []                                               # opt-in
     client(world['ana']).put('/api/me/notifications', json={'types': {'attendance': True}})
     assert ask() == ['9001']
+
+
+# ─── Emails that don't go through ─────────────────────────────────────────────
+
+def ready(uid, *titles, channel='email', made=None):
+    """Alerts ready to go out to `uid`."""
+    from app import app, db, Notification
+    with app.app_context():
+        for t in titles:
+            db.session.add(Notification(user_id=uid, kind='showings', channels=channel, ready_at=datetime.utcnow(),
+                                        created_at=made or datetime.utcnow(),
+                                        payload_json=json.dumps({'title': t, 'theatre': 'Suns', 'first': '2026-12-24T19:00:00', 'count': 1})))
+        db.session.commit()
+
+
+def still_waiting(stamp='email_at'):
+    from app import app, Notification
+    with app.app_context():
+        return sorted(json.loads(n.payload_json)['title'] for n in Notification.query.all() if getattr(n, stamp) is None)
+
+
+def test_an_email_the_server_refused_goes_with_the_next_release(world, monkeypatch):
+    import app as A
+    import notify
+    ready(world['bo'], 'A'), ready(world['cy'], 'C')
+    got = []
+    monkeypatch.setattr(A, 'send_email', lambda to, *a: got.append(to) or to != 'bo@t.dev')
+    with A.app.app_context():
+        assert notify.send_emails() == 1
+    assert still_waiting() == ['A']
+    monkeypatch.setattr(A, 'send_email', lambda to, *a: got.append(to) or True)
+    with A.app.app_context():
+        notify.send_emails(), notify.send_emails()
+    assert got == ['bo@t.dev', 'cy@t.dev', 'bo@t.dev'] and still_waiting() == []
+
+
+def test_one_failure_partway_never_repeats_anyones_email(world, monkeypatch):
+    import app as A
+    import notify
+    ready(world['bo'], 'A'), ready(999999, 'NOBODY'), ready(world['cy'], 'C'), ready(world['dee'], 'D')
+    got = []
+
+    def send(to, *a):
+        if to == 'cy@t.dev':
+            raise OSError('the line dropped')
+        got.append(to)
+        return True
+    monkeypatch.setattr(A, 'send_email', send)
+    with A.app.app_context():
+        notify.send_emails(), notify.send_emails()
+    assert got == ['bo@t.dev', 'dee@t.dev'] and still_waiting() == ['C']
+
+
+def test_two_scrapes_finishing_at_once_tell_people_once(world, monkeypatch):
+    import threading
+    import app as A
+    import notify
+    ready(world['bo'], 'A'), ready(world['cy'], 'C'), ready(world['dee'], 'D')
+    got = []
+
+    def other_run():
+        with A.app.app_context():
+            notify.send_emails()
+
+    def send(to, *a):
+        got.append(to)
+        if len(got) == 1:
+            t = threading.Thread(target=other_run)
+            t.start(), t.join()
+        return True
+    monkeypatch.setattr(A, 'send_email', send)
+    with A.app.app_context():
+        notify.send_emails()
+    assert sorted(got) == ['bo@t.dev', 'cy@t.dev', 'dee@t.dev'] and still_waiting() == []
+
+
+def test_nobody_waits_on_the_mail_server(world, monkeypatch):
+    """The site can save while an email is going out."""
+    import sqlite3
+    import app as A
+    import notify
+    ready(world['bo'], 'A'), ready(world['cy'], 'C')
+    with A.app.app_context():
+        path = A.db.engine.url.database
+
+    def send(to, *a):
+        con = sqlite3.connect(path, timeout=0.2)
+        con.execute('UPDATE user SET name = name'), con.commit(), con.close()
+        return True
+    monkeypatch.setattr(A, 'send_email', send)
+    with A.app.app_context():
+        assert notify.send_emails() == 2
+
+
+def test_an_old_email_is_let_go(world, monkeypatch):
+    import app as A
+    import notify
+    ready(world['bo'], 'OLD', made=datetime.utcnow() - timedelta(days=4))
+    monkeypatch.setattr(A, 'send_email', lambda *a: pytest.fail('news from last week'))
+    with A.app.app_context():
+        assert notify.send_emails() == 0

@@ -161,3 +161,16 @@ def test_skipped_in_the_dm_then_posted_after_all(bot):
     assert edits[-1][0].startswith('✅ Approved')
     run(bot.games_loop.coro())
     assert len(bot.sent) == 1                                                 # it went up
+
+
+def test_a_post_the_site_couldnt_mark_isnt_posted_again(bot, site_down):
+    switch(bot, trivia_enabled=True, trivia_post='always')
+    down = site_down(bot, '/games/posted')
+    for _ in range(3):
+        run(bot.games_loop.coro())
+    down.clear()
+    run(bot.games_loop.coro())
+    assert len(bot.sent) == 1
+    from app import app, GamePost
+    with app.app_context():
+        assert GamePost.query.filter_by(kind='trivia').one().message_id == '4243'     # that message, marked

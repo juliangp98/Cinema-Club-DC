@@ -1,10 +1,11 @@
-import { screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import MeSettings from "../src/components/MeSettings";
 import ClubSettings from "../src/components/ClubSettings";
 import ClubDiscord from "../src/components/ClubDiscord";
 import { SwitchRow } from "../src/ui/Settings";
-import { mockApi, renderPage } from "./support";
+import { mockApi, renderPage, reply } from "./support";
 
 // Settings (7g): one standard (ui/Settings — sections, rows, switches, one
 // "Saved"), your Settings by category on Me, and a club's by category.
@@ -83,6 +84,83 @@ test("a club's theatres: follow them, and choose which announce new showtimes in
   expect(calls.at(-1).body).toEqual({ announce_theatres: ["suns", "afi"] });
   await userEvent.click(within(screen.getByRole("group", { name: "Followed theatres" })).getByRole("button", { name: "AFI" }));
   expect(calls.at(-1).body).toEqual({ theatres: ["suns"] });                   // saved as you pick (no Save button)
+});
+
+// A club whose page refreshes after every save, as it does in the app.
+function clubAt(put) {
+  let group = { id: 1, slug: "club", name: "Club", description: "", discord: true, theatres: ["afi", "suns"], announce_theatres: [],
+                trivia: { enabled: false }, bingo: { enabled: false }, notes: { enabled: false }, quizzes: {} };
+  const calls = mockApi({ "GET /api/theatres": [{ slug: "afi", name: "AFI Silver", short_name: "AFI" }, { slug: "suns", name: "Suns Cinema", short_name: "SUNS" }],
+                          "GET /api/groups/club/members": [], "GET /api/groups/club/game-posts": { waiting: [], skipped: [] },
+                          "PUT /api/groups/club": put || (body => ({ ...body })) });
+  function Club() {
+    const [g, setG] = useState(group);
+    return <ClubSettings group={g} apiBase="" viewerId={1} isAdmin onChanged={d => setG(prev => ({ ...prev, ...d }))} />;
+  }
+  renderPage(<Club />);
+  return calls;
+}
+
+test("a club's settings: saving one doesn't wipe what you're typing in another", async () => {
+  let go;
+  clubAt(async body => { await new Promise(r => { go = r; }); return body; });
+  await userEvent.click(screen.getByRole("switch", { name: "Listed on the Clubs page" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Description" }), "Noir on Tuesdays");
+  await act(async () => go());
+  expect(await screen.findByText("✓ Saved")).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("Noir on Tuesdays");
+});
+
+test("the site's home club has no Delete button; any other club does", async () => {
+  clubAt();
+  expect(await screen.findByRole("button", { name: "Delete club" })).toBeInTheDocument();
+  cleanup();
+  renderPage(<ClubSettings group={{ id: 1, slug: "club", name: "Club", is_home: true, theatres: [], announce_theatres: [], trivia: {}, bingo: {}, notes: {}, quizzes: {} }}
+                           apiBase="" viewerId={1} isAdmin onChanged={() => {}} />);
+  expect(await screen.findByText("This is the site's home club, so it stays.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Delete club" })).toBeNull();
+});
+
+test("someone an admin removed: an admin lets them back in; an organizer can't", async () => {
+  const members = [{ id: 1, user: { id: 5, name: "Rae" }, status: "removed", role: "member", was_removed: true },
+                   { id: 2, user: { id: 6, name: "Sol" }, status: "pending", role: "member", was_removed: true }];
+  const group = { id: 1, slug: "club", name: "Club", theatres: [], announce_theatres: [], trivia: {}, bingo: {}, notes: {}, quizzes: {} };
+  const calls = mockApi({ "GET /api/theatres": [], "GET /api/groups/club/members": members, "GET /api/groups/club/game-posts": { waiting: [], skipped: [] },
+                          "POST /api/groups/club/members/5/approve": {} });
+  const page = admin => renderPage(<ClubSettings group={group} apiBase="" viewerId={1} isAdmin={admin} onChanged={() => {}} />);
+  page(true);
+  await userEvent.click(await screen.findByRole("button", { name: "Let back in" }));
+  expect(calls.some(c => c.path.endsWith("/members/5/approve"))).toBe(true);
+  expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+  cleanup();
+  members.shift();                      // the server doesn't list removed people to organizers
+  page(false);
+  expect(await screen.findByText(/an admin answers this one/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
+
+test("a club's settings: two quick switches both stick, one save after the other", async () => {
+  const waiting = [];
+  const calls = clubAt(async body => { await new Promise(r => waiting.push(r)); return body; });
+  const saves = () => calls.filter(c => c.method === "PUT").map(c => c.body);
+  const posts = within(await screen.findByRole("group", { name: "New showtimes in Discord" }));
+  await userEvent.click(posts.getByRole("switch", { name: "AFI Silver" }));
+  await userEvent.click(posts.getByRole("switch", { name: "Suns Cinema" }));
+  expect(saves()).toEqual([{ announce_theatres: ["afi"] }]);
+  await act(async () => waiting[0]());
+  await waitFor(() => expect(saves()).toEqual([{ announce_theatres: ["afi"] }, { announce_theatres: ["afi", "suns"] }]));
+  expect(posts.getByRole("switch", { name: "Suns Cinema" })).toBeChecked();         // the first answer didn't undo it
+  await act(async () => waiting[1]());
+  expect(posts.getByRole("switch", { name: "AFI Silver" })).toBeChecked();
+  expect(posts.getByRole("switch", { name: "Suns Cinema" })).toBeChecked();
+});
+
+test("a club's settings: a theatre that didn't save goes back", async () => {
+  clubAt(() => reply(400, { error: "Pick at least one theatre." }));
+  const followed = within(await screen.findByRole("group", { name: "Followed theatres" }));
+  await userEvent.click(followed.getByRole("button", { name: "AFI" }));
+  expect(await screen.findByText("Pick at least one theatre.")).toBeInTheDocument();
+  expect(followed.getByRole("button", { name: "AFI" })).toHaveAttribute("aria-pressed", "true");
 });
 
 // The Letterboxd watchlist (Connections → Letterboxd → Watchlist): upload the

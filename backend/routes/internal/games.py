@@ -378,15 +378,8 @@ def _quote_fields(data):
             'character': (data.get('character') or '').strip()[:200] or None}, None
 
 
-def _visible(query, group_id):
-    """Quotes a club's server sees: the classics, and its own."""
-    return query.filter(Quote.deleted_at.is_(None),
-                        db.or_(Quote.group_id.is_(None), Quote.group_id == group_id) if group_id
-                        else Quote.group_id.is_(None))
-
-
 def _duplicate_quote(text, group_id, exclude_id=None):
-    q = _visible(Quote.query, group_id).filter(db.func.lower(Quote.text) == text.lower())
+    q = Quote.seen_by(group_id).filter(db.func.lower(Quote.text) == text.lower())
     if exclude_id:
         q = q.filter(Quote.id != exclude_id)
     return q.first()
@@ -412,7 +405,7 @@ def internal_quotes():
     `newest=1` puts recent additions first."""
     q = (request.args.get('q') or '').strip()
     limit = min(request.args.get('limit', 5000, type=int), 5000)
-    query = _visible(Quote.query, _quote_group())
+    query = Quote.seen_by(_quote_group())
     if q:
         like = f'%{q}%'
         query = query.filter(db.or_(Quote.text.ilike(like), Quote.movie.ilike(like),
@@ -424,7 +417,7 @@ def internal_quotes():
 @app.route('/api/internal/quotes/<int:quote_id>')
 @require_internal
 def internal_quote(quote_id):
-    quote = _visible(Quote.query, _quote_group()).filter(Quote.id == quote_id).first()
+    quote = Quote.seen_by(_quote_group()).filter(Quote.id == quote_id).first()
     if not quote:
         return jsonify({'error': 'Quote not found'}), 404
     return jsonify(quote.to_dict())
@@ -462,7 +455,7 @@ def internal_quote_edit(quote_id):
     if err:
         return err
     group_id = _quote_group()
-    quote = _visible(Quote.query, group_id).filter(Quote.id == quote_id).first()
+    quote = Quote.seen_by(group_id).filter(Quote.id == quote_id).first()
     if not quote:
         return jsonify({'error': 'Quote not found'}), 404
     if not _may_change(quote, group_id):
@@ -492,7 +485,7 @@ def internal_quote_remove(quote_id):
     if err:
         return err
     group_id = _quote_group()
-    quote = _visible(Quote.query, group_id).filter(Quote.id == quote_id).first()
+    quote = Quote.seen_by(group_id).filter(Quote.id == quote_id).first()
     if not quote:
         return jsonify({'error': 'Quote not found'}), 404
     if not _may_change(quote, group_id):

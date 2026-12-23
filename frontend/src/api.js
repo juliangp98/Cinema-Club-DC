@@ -111,25 +111,60 @@ export function useJson(url, { keep = false, refreshOn = null } = {}) {
   return { data, error, loading, reload };
 }
 
-// Sending (R9b): one way to POST / PUT / DELETE — the session cookie, JSON
-// both ways (or a FormData upload), and the server's own message when it
-// says no (an HttpError).
-export async function send(url, method = "POST", body) {
-  const form = body instanceof FormData;
-  let r;
-  try {
-    r = await fetch(withCity(url), {
-      method, credentials: "include",
-      headers: body === undefined || form ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined || form ? body : JSON.stringify(body),
-    });
-  } catch {
-    throw new HttpError(0, { error: "Couldn't reach the server. Try again." });
-  }
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new HttpError(r.status, data);
-  return data;
+// Something you load and then change in place (settings, your alerts):
+// [data, setData, error, reload]. Always a fresh copy: the remembered one is
+// from before your change.
+export function useEditable(url) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const now = useRef(url);
+  now.current = url;
+  const reload = useCallback(() => {
+    if (!url) return;
+    setError(null);
+    getJson(url, { cache: false })
+      .then(d => { if (now.current === url) setData(d); })
+      .catch(e => { if (now.current === url) setError(e); });
+  }, [url]);
+  useEffect(() => { setData(null); reload(); }, [reload, url]);
+  return [data, setData, error, reload];
 }
+
+// Sending (R9b): one way to POST / PUT / DELETE: the session cookie, JSON
+// both ways (or a FormData upload), and the server's own message when it
+// says no (an HttpError). A request that stalls gives up too, so the button
+// that sent it comes back: after a minute (the AI ones are slow), longer for
+// an upload. `keepalive`: it still arrives if you leave the page right after.
+export async function send(url, method = "POST", body, { timeout, keepalive } = {}) {
+  const form = body instanceof FormData;
+  const ctl = new AbortController();
+  let timer;
+  const late = new Promise((_, no) => {
+    timer = setTimeout(() => {
+      ctl.abort();
+      no(new HttpError(0, { error: "That's taking too long. Check your connection and try again." }));
+    }, timeout ?? (form ? 180000 : 60000));
+  });
+  const answer = (async () => {
+    let r;
+    try {
+      r = await fetch(withCity(url), {
+        method, credentials: "include", signal: ctl.signal, keepalive,
+        headers: body === undefined || form ? undefined : { "Content-Type": "application/json" },
+        body: body === undefined || form ? body : JSON.stringify(body),
+      });
+    } catch {
+      throw new HttpError(0, { error: "Couldn't reach the server. Try again." });
+    }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new HttpError(r.status, data);
+    return data;
+  })();
+  try { return await Promise.race([answer, late]); }
+  finally { clearTimeout(timer); }
+}
+
+export const AI_WAIT = { timeout: 120000 };        // an answer the AI writes: a slow model is tried again, then another
 
 // The actions many pages share.
 // Both can move kernels (a check-in, being first going), so kernel widgets refresh.

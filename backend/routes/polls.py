@@ -253,6 +253,10 @@ def user_kernels(user_id):
     """Someone's kernels across their clubs (R10b): the total, and where it
     came from (polls · going out · from members)."""
     import kernels
+    from app import _profile_target
+    _, _, _, err = _profile_target(user_id)
+    if err:
+        return err
     k = kernels.breakdown(user_id)
     return jsonify({'user_id': user_id, 'kernels': k['kernels'],
                     'breakdown': {part: k[part] for part in kernels.PARTS}})

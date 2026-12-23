@@ -6,7 +6,7 @@ import re
 
 from app import (GroupMembership, User, Watchlist, _profile_target, _screening_item, _upload, app,
     compare_members, current_user, db, guest_blocked, jsonify, next_showings, request, require_auth,
-    role_at_least, send_from_directory, upcoming_rsvps)
+    role_at_least, send_from_directory, too_many, upcoming_rsvps)
 
 
 @app.route('/api/media/<name>')
@@ -145,6 +145,9 @@ def user_compare(user_id):
 
 # ─── Letterboxd diary sync (R10f) ─────────────────────────────────────────────
 
+LETTERBOXD_PER_HOUR = 12
+SLOW_DOWN = 'Letterboxd was just read a lot of times. Try again in a while.'
+
 @app.route('/api/me/letterboxd', methods=['GET', 'POST', 'PUT', 'DELETE'])
 @require_auth
 def my_letterboxd():
@@ -167,6 +170,8 @@ def my_letterboxd():
         if taken:
             return jsonify({'error': 'That Letterboxd account is already connected to another member. '
                                      'If it\'s yours, ask a club admin to clear it.'}), 409
+        if too_many('read letterboxd', user.id, LETTERBOXD_PER_HOUR):
+            return jsonify({'error': SLOW_DOWN}), 429
         entries, error = letterboxd.fetch(name)
         if error == 'not_found':
             return jsonify({'error': f'There\'s no Letterboxd member called "{name}".'}), 400
@@ -230,6 +235,8 @@ def sync_my_letterboxd():
     user = current_user()
     if not user.letterboxd_sync:
         return jsonify({'error': 'Connect your Letterboxd diary first.'}), 400
+    if too_many('read letterboxd', user.id, LETTERBOXD_PER_HOUR):
+        return jsonify({'error': SLOW_DOWN}), 429
     result = letterboxd.sync(user)
     if 'error' in result:
         return jsonify({'error': "Couldn't read your diary just now. Try again in a bit."}), 502

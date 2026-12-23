@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useJson } from "../api";
 import { MetaRow } from "../ui/Facts";
+import { CardState } from "../ui/Loading";
 import "../pages/Polls.css";
 
 export const SCORING_LABELS = {
@@ -33,15 +34,14 @@ const PAST_SHOWN = 3;
 // as cards with your progress, then the latest past ones, the rest a tap away.
 export default function PollList({ apiBase, groupId, canRun }) {
   const navigate = useNavigate();
-  const { data: polls, error } = useJson(groupId ? `${apiBase}/api/groups/${groupId}/polls` : null);
+  const { data: polls, error, reload } = useJson(groupId ? `${apiBase}/api/groups/${groupId}/polls` : null);
   const [allPast, setAllPast] = useState(false);
-  if (error) return <p className="pv-empty">Couldn't load polls right now.</p>;
-  if (!polls) return <p className="pv-empty">Loading…</p>;
+  if (!polls) return <CardState what="polls" error={error} onRetry={reload} />;
 
   const open = polls.filter(p => p.status === "open");
   const past = polls.filter(p => p.status !== "open");
   const shownPast = allPast ? past : past.slice(0, PAST_SHOWN);
-  const card = p => <PollCard key={p.id} poll={p} onOpen={() => navigate(`/polls/${p.id}`)} />;
+  const card = p => <PollCard key={p.id} poll={p} onOpen={state => navigate(`/polls/${p.id}`, { state })} />;
   return (
     <>
       {open.length === 0 ? (
@@ -69,7 +69,7 @@ function PollCard({ poll: p, onOpen }) {
   const action = !open ? (p.status === "scored" ? "See results" : "See votes") : picked === 0 ? "Vote" : picked < total ? "Continue" : "Change picks";
   return (
     <article className={`pv-card status-${p.status}`}>
-      <button type="button" className="pv-card-main" onClick={onOpen}>
+      <button type="button" className="pv-card-main" onClick={() => onOpen()}>
         <span className={`ui-badge ${{ open: "go", scored: "gold" }[p.status] || ""}`}>{POLL_STATUS[p.status] || p.status}</span>
         <span className="pv-card-title">{p.title}</span>
         <MetaRow label="About it" items={[
@@ -87,7 +87,7 @@ function PollCard({ poll: p, onOpen }) {
           </span>
         )}
       </button>
-      <button type="button" className={`btn btn-sm${open && picked < total ? " btn-primary" : ""}`} onClick={onOpen}>{action}</button>
+      <button type="button" className={`btn btn-sm${open && picked < total ? " btn-primary" : ""}`} onClick={() => onOpen({ vote: open })}>{action}</button>
     </article>
   );
 }

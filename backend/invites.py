@@ -29,7 +29,7 @@ def _limited(admin, email, ip, now):
 
 def send(group, admin, email, ip=None):
     """Invite `email`. ({'status', 'message'}, None) or (None, (error, http status))."""
-    from app import AVATAR_COLORS, FRONTEND_URL, GroupMembership, LoginToken, User, _utcnow_naive, db, random
+    from app import AVATAR_COLORS, FRONTEND_URL, GroupMembership, LoginToken, REMOVED, User, _utcnow_naive, db, random
     from routes import auth, clubs
     now = _utcnow_naive()
     user = User.query.filter_by(email=email).first()
@@ -48,6 +48,8 @@ def send(group, admin, email, ip=None):
         user = User(email=email, name=email.split('@')[0], avatar_color=random.choice(AVATAR_COLORS), is_active=False)
         db.session.add(user)
         db.session.flush()
+    if member and member.status == REMOVED:                    # asked back
+        member.status, member.role = 'invited', 'member'
     if not member:
         db.session.add(GroupMembership(user_id=user.id, group_id=group.id, role='member', status='invited'))
     # One live link per club and address: an earlier one stops working.
@@ -80,7 +82,7 @@ def answer(user, group, yes):
     if yes:
         m.status = 'active'
     else:
-        db.session.delete(m)
+        m.end()
     db.session.commit()
     return 'active' if yes else 'declined'
 
@@ -119,6 +121,8 @@ def accept(token, viewer, name=None):
     guest = viewer if viewer and viewer.is_guest else None
     if viewer and not guest:
         mine = GroupMembership.query.filter_by(user_id=viewer.id, group_id=group.id).first()
+        if mine and mine.removed_at and viewer.id != invited.id:      # someone else's invite isn't a way back in
+            return None, ('This invite was sent to someone else. To come back, ask one of the club\'s admins.', 'removed', 403)
         if viewer.id == invited.id or not mine:
             member.user_id = viewer.id
             mine = member

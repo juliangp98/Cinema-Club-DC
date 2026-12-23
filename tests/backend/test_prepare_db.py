@@ -35,3 +35,45 @@ def test_the_scripts_prepare_the_database_first(monkeypatch):
     assert calls == ['backfill']
     src = open(A.__file__.replace('app.py', 'scraper.py')).read()
     assert 'prepare_db()' in src and open(A.__file__.replace('app.py', 'entrypoint.sh')).read().count('prepare_db()') == 1
+
+
+def test_the_indexes_reach_a_database_from_before(tmp_path):
+    """The live database gets them on its next start, not only new ones; and a
+    plan stored twice (possible before the rule) becomes one, the latest."""
+    from datetime import datetime
+    from app import app, db, Movie, RSVP, Showtime, Theatre, User, migrate, prepare_db
+    from helpers import setup_db
+    setup_db()
+    want = {'ix_showtime_start_time', 'ix_showtime_movie_id', 'ix_rsvp_showtime_id', 'ix_attendance_showtime_id',
+            'ix_message_showtime_id', 'ix_poll_option_category_id', 'ix_movie_tmdb_id', 'ux_rsvp_personal'}
+    have = lambda: {r[0] for r in db.session.execute(db.text("SELECT name FROM sqlite_master WHERE type = 'index'"))}
+    with app.app_context():
+        assert want <= have()
+        for name in want:
+            db.session.execute(db.text(f'DROP INDEX {name}'))
+        u, m = User(name='Twice', email='twice@db.test', is_active=True), Movie(title='TWICE')
+        db.session.add_all([u, m, Movie(title='TWICE: A SUNDAY SPECIAL', tmdb_id=5), Movie(title='TWICE IN 35MM', tmdb_id=5)])
+        db.session.flush()
+        s = Showtime(movie_id=m.id, theatre_id=Theatre.query.first().id, start_time=datetime(2026, 12, 30, 19))
+        db.session.add(s)
+        db.session.flush()
+        v = User(name='Double tap', email='tap@db.test', is_active=True)
+        db.session.add(v)
+        db.session.flush()
+        day = lambda n: datetime(2026, 12, n)
+        db.session.add_all([RSVP(user_id=u.id, showtime_id=s.id, status=x, updated_at=day(d)) for x, d in (('not_going', 20), ('going', 1))]
+                           + [RSVP(user_id=v.id, showtime_id=s.id, status=x, updated_at=day(1)) for x in ('maybe', 'going')])
+        db.session.commit()
+    prepare_db()
+    with app.app_context():
+        assert want <= have()
+        kept = lambda name: [r.status for r in RSVP.query.join(User).filter(User.name == name)]
+        assert kept('Twice') == ['not_going'] and kept('Double tap') == ['maybe']       # changed last; else the one the site showed
+        assert [x.title for x in Movie.query.filter_by(tmdb_id=5)] == ['TWICE IN 35MM']        # one film again
+
+
+def test_a_film_merge_that_fails_doesnt_stop_the_site(monkeypatch, capsys):
+    import migrations
+    monkeypatch.setattr(migrations, 'merge_same_films', lambda: 1 / 0)
+    migrations.prepare_db()
+    assert 'Merging repeated films failed: ZeroDivisionError' in capsys.readouterr().out

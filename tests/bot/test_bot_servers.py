@@ -257,3 +257,75 @@ def test_start_up_waits_for_the_backend(monkeypatch):
         ran.append(1)
     run(shared._after_backend(job))                    # no start-up check running (tests): straight on
     assert ran == [1]
+
+
+# ─── One club's trouble stays its own; nothing goes out twice ────────────────
+
+def drop(two, clubs):
+    from app import app, db, ScrapeEvent, Theatre
+    import json
+    for gid in clubs:
+        client().post('/api/internal/alerts', headers=H, json={'group_id': gid, 'theatre_slug': 'afi', 'action': 'enable', 'is_admin': True})
+    with app.app_context():
+        afi = Theatre.query.filter_by(slug='afi').first()
+        db.session.add(ScrapeEvent(theatre_id=afi.id, event_type='new_drop', payload_json=json.dumps(
+            {'theatre_slug': 'afi', 'theatre_name': 'AFI Silver', 'new_showtime_count': 12})))
+        db.session.commit()
+
+
+def test_a_channel_the_bot_cant_post_in_doesnt_repeat_the_others(two):
+    drop(two, (1, two.G2))
+
+    async def closed(*a, **k):
+        raise discord.Forbidden(types.SimpleNamespace(status=403, reason='Forbidden'), 'Missing Permissions')
+    two.other_ch.send = closed
+    for _ in range(3):
+        run(two.bot.announce_loop.coro())
+    assert len(two.home_ch.sent) == 1
+
+
+def test_a_drop_the_site_couldnt_mark_isnt_posted_again(two, site_down):
+    drop(two, (1, two.G2))
+    down = site_down(two.bot, '/announced')
+    for _ in range(3):
+        run(two.bot.announce_loop.coro())
+    down.clear()
+    run(two.bot.announce_loop.coro())
+    assert (len(two.home_ch.sent), len(two.other_ch.sent)) == (1, 1)
+    drop(two, ())                                                                    # the next one still goes out
+    run(two.bot.announce_loop.coro())
+    assert (len(two.home_ch.sent), len(two.other_ch.sent)) == (2, 2)
+
+
+def test_a_members_profile_is_looked_up_in_that_servers_club(two):
+    from features import shared
+    shared.use_club(two.G2)
+    it = interaction(802, OTHER, 'profile')
+    run(two.bot.profile.callback(it, types.SimpleNamespace(id=803, display_name='Fay')))      # Fay's only in Film Friends
+    _, content, embed, ephemeral = it.log[-1]
+    assert ephemeral and embed and 'Fay' in (embed.title or '') + (embed.author.name or ''), content
+
+
+def test_every_menu_and_form_runs_in_its_servers_club(two):
+    """The bot's own views and forms, like its buttons (test_every_button_sets_its_club).
+    ClubPicker is the one that asks which club."""
+    from features import servers, shared, threads
+
+    def all_of(cls):
+        return {c for s in cls.__subclasses__() for c in {s, *all_of(s)} if c.__module__.startswith('features.')}
+    found = all_of(discord.ui.View) | all_of(discord.ui.Modal)
+    assert {c.__name__ for c in found} >= {'AskView', 'NotifyView', 'ProfileView', 'ProfileModal', 'DiscussModal', 'QuoteModal'}
+    for cls in found - {servers.ClubPicker}:
+        assert cls.interaction_check is not discord.ui.View.interaction_check \
+            and cls.interaction_check is not discord.ui.Modal.interaction_check, cls
+    asked = []
+
+    async def submit(guild_id):
+        form = threads.DiscussModal(5)
+        shared._club.set(shared._UNSET)
+        it = interaction(803, guild_id)
+        if await form.interaction_check(it):
+            asked.append(shared.club())
+    run(submit(OTHER))
+    run(submit(HOME))
+    assert asked == [two.G2, 1]

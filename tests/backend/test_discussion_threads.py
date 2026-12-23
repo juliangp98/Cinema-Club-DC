@@ -212,3 +212,14 @@ def test_a_thread_deleted_in_discord_unlinks(discussed):
         assert Message.query.filter_by(showtime_id=c['s1']).count() > 10                     # comments kept
     info = thread_info(c)
     assert info['thread'] is None and info['backfill'][-1]['body'] == 'Posted with /discuss'   # the next thread backfills again
+
+
+def test_a_long_discussion_shows_the_newest_comments(club):
+    """Past 100 comments the page used to stop at the 100th, so new ones never appeared."""
+    from app import app, db, Message
+    with app.app_context():
+        db.session.add_all([Message(user_id=club['ana'], showtime_id=club['s2'], group_id=club['group'], body=f'm{i}',
+                                    created_at=datetime(2026, 1, 1) + timedelta(minutes=i)) for i in range(120)])
+        db.session.commit()
+    said = [m['body'] for m in client(club['ana']).get(f"/api/messages?showtime_id={club['s2']}&group_id={club['group']}").json]
+    assert said == [f'm{i}' for i in range(20, 120)]

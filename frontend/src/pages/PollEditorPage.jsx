@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { getJson, send } from "../api";
+import { AI_WAIT, getJson, send } from "../api";
+import ActionError from "../ui/ActionError";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import { Segmented } from "../ui/TicketRow";
 import { ShareWhen } from "../ui/DiscordShare";
@@ -105,7 +106,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
     setDrafting(true);
     setDraftError("");
     try {
-      applyDraft(await send(`${apiBase}/api/groups/${activeGroupId}/polls/draft`, "POST", { prompt: ask, scope }));
+      applyDraft(await send(`${apiBase}/api/groups/${activeGroupId}/polls/draft`, "POST", { prompt: ask, scope }, AI_WAIT));
     } catch (e) {
       setDraftError(e.data?.error || "Couldn't draft that right now. You can still build the poll by hand below.");
     } finally { setDrafting(false); }
@@ -176,7 +177,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
     return (
       <div className="page">
         <PageHeader title="Edit poll" back={back} />
-        {error ? <p className="share-error">{error}</p> : <p className="pv-empty">Loading…</p>}
+        {error ? <ActionError>{error}</ActionError> : <p className="pv-empty">Loading…</p>}
       </div>
     );
   }
@@ -202,7 +203,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
             {EXAMPLES.map(x => <button key={x} type="button" className="chip" onClick={() => setAsk(x)}>{x}</button>)}
           </div>
           {drafting && <p className="ui-hint">The AI is drafting it{scope === "playing" ? " from what's playing" : ""}, which takes a few seconds.</p>}
-          {draftError && <p className="share-error">{draftError}</p>}
+          <ActionError>{draftError}</ActionError>
           {draftId && !drafting && <p className="ui-hint">Drafted. Edit anything below, then create it.</p>}
           {notes && <p className="pv-note">⚠️ {notes}</p>}
         </form>
@@ -308,7 +309,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
             <ShareWhen value={announce} onChange={setAnnounce} allowNone />
           </div>
         )}
-        {error && <p className="share-error">{error}</p>}
+        <ActionError>{error}</ActionError>
         <div className="pv-form-foot">
           {editing && <button type="button" className="btn btn-ghost pv-danger" onClick={remove}>Delete poll</button>}
           <Link className="btn btn-ghost" to={back.to}>Cancel</Link>

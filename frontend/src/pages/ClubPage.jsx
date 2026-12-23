@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { SectionTitle } from "../ui/PageHeader";
+import { CardState } from "../ui/Loading";
 import Tabs from "../ui/Tabs";
 import Avatar, { ClubBadge } from "../ui/Avatar";
 import ClubSettings from "../components/ClubSettings";
@@ -128,10 +129,9 @@ const activeMembers = data => (data || []).filter(m => m.status === "active" && 
 // Members as poster-style tiles: picture, name, role, and how often they've
 // been out this month (or when they last were).
 function Members({ group, apiBase, viewerId }) {
-  const { data, error } = useJson(`${apiBase}/api/groups/${group.slug}/members`);
+  const { data, error, reload } = useJson(`${apiBase}/api/groups/${group.slug}/members`);
   const { data: stats } = useJson(`${apiBase}/api/groups/${group.id}/stats`);
-  if (error) return <p className="pv-empty">Couldn't load members right now.</p>;
-  if (!data) return <p className="pv-empty">Loading…</p>;
+  if (!data) return <CardState what="the members" error={error} onRetry={reload} />;
   const stat = uid => {
     const s = stats?.members?.[uid];
     if (!s) return null;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { numericDay } from "../dates";
 import { getJson, send } from "../api";
+import ActionError, { useAction } from "../ui/ActionError";
 import Panel from "../ui/Panel";
 import { stars } from "../ui/stars";
 import { ASK_ALWAYS_NEVER, Segmented } from "../ui/TicketRow";
@@ -10,11 +11,13 @@ const formatDay = numericDay;
 // "Did you make it?" — screenings you RSVP'd going to that ended a couple of
 // hours ago (within the past week). Answering "Went" offers a jump into that
 // screening's discussion. The same question reaches Discord members by DM.
+// `onAnswer` throws when it didn't save.
 export default function AttendancePrompt({ apiBase, refreshKey, onAnswer, onOpenShowtime }) {
   const [items, setItems] = useState([]);
   const [logged, setLogged] = useState(null);   // the screening just marked "went"
   const [hidden, setHidden] = useState(false);
   const [diaryChoice, setDiaryChoice] = useState(null);   // just changed here
+  const [error, run] = useAction();
 
   useEffect(() => {
     getJson(`${apiBase}/api/attendance/pending`, { cache: false })
@@ -23,7 +26,7 @@ export default function AttendancePrompt({ apiBase, refreshKey, onAnswer, onOpen
   }, [apiBase, refreshKey]);
 
   async function answer(item, status) {
-    if (!(await onAnswer(item.showtime_id, status))) return;
+    if (!(await run(() => onAnswer(item.showtime_id, status), "Couldn't save that. Try again."))) return;
     setItems(prev => prev.filter(i => i.showtime_id !== item.showtime_id));
     setLogged(status === "went" ? item : null);
   }
@@ -64,10 +67,14 @@ export default function AttendancePrompt({ apiBase, refreshKey, onAnswer, onOpen
                      options={ASK_ALWAYS_NEVER}
                      onChange={v => {
                        if (!v) return;
-                       send(`${apiBase}/api/me/letterboxd`, "PUT", { checkin: v }).then(() => setDiaryChoice(v), () => {});
+                       run(async () => {
+                         await send(`${apiBase}/api/me/letterboxd`, "PUT", { checkin: v });
+                         setDiaryChoice(v);
+                       }, "Couldn't save that. Try again.");
                      }} />
         </div>
       )}
+      <ActionError>{error}</ActionError>
     </Panel>
   );
 }

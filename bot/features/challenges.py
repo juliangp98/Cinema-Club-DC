@@ -11,7 +11,7 @@ from discord import app_commands
 
 import embeds
 from api import ApiError
-from .shared import SITE_URL, api, api_failure, discord_identity, register, reply_failure, tell
+from .shared import AI_WAIT, SITE_URL, api, api_failure, discord_identity, register, reply_failure, server_words, tell
 
 GAMES = (('higher_lower', '↕️ Higher or lower'), ('who_said', '🗣️ Who said it'), ('still', '🖼️ Guess the still'),
          ('reviews', '📝 Guess from the reviews'), ('emoji', '🎭 Emoji plot'), ('trivia', '🧠 Trivia'))
@@ -26,11 +26,7 @@ AMOUNTS = (1, 2, 3, 5, 10)
 
 
 def _error(err, fallback):
-    try:
-        import json
-        return json.loads(err.body or '{}').get('error') or fallback
-    except ValueError:
-        return fallback
+    return server_words(err) or fallback
 
 
 # ─── What a member can do with one ────────────────────────────────────────────
@@ -81,17 +77,17 @@ def post_view(p):
 def question_view(q):
     """A challenge question's answers — Before / After, or A–D (and see more)."""
     view = discord.ui.View(timeout=None)
-    cid, i = q['id'], q['q']
+    cid, i, turn = q['id'], q['q'], q.get('turn')
     if q['kind'] == 'higher_lower':
         y = q['current']['year']
-        view.add_item(ChallengeAnswer(cid, i, 'before', label=f'⬅️ Before {y}'))
-        view.add_item(ChallengeAnswer(cid, i, 'after', label=f'After {y} ➡️'))
+        view.add_item(ChallengeAnswer(cid, i, 'before', label=f'⬅️ Before {y}', turn=turn))
+        view.add_item(ChallengeAnswer(cid, i, 'after', label=f'After {y} ➡️', turn=turn))
     else:
         for n in range(len(q['options'])):
-            view.add_item(ChallengeAnswer(cid, i, str(n), label=embeds.LETTERS[n]))
+            view.add_item(ChallengeAnswer(cid, i, str(n), label=embeds.LETTERS[n], turn=turn))
         if q.get('by_step') and q.get('step', 3) < q.get('steps', 3):
             view.add_item(ChallengeAnswer(cid, i, 'more', label='🔍 Zoom out' if q['kind'] == 'still' else '📝 Another review',
-                                          style=discord.ButtonStyle.primary))
+                                          style=discord.ButtonStyle.primary, turn=turn))
     return view
 
 
@@ -137,32 +133,27 @@ async def act(interaction, cid, action, note, **body):
     await _send(interaction, embeds.challenge_embed(c, note(c) if callable(note) else note), challenge_view(c))
 
 
-async def play(interaction, cid, edit=False, answered=None):
-    """Your current question (its clock starts now), or how you did."""
+async def play(interaction, cid, edit=False):
+    """Your current question (its clock starts now), or how you did. Returns
+    what the server said, or None when it couldn't be opened (they're told)."""
     try:
         r = await api.post('/api/internal/challenges', {**discord_identity(interaction), 'action': 'play', 'challenge_id': cid})
     except ApiError as e:
         await tell(interaction, _error(e, api_failure(e, "Couldn't open that ({status}).")))
-        return
+        return None
     except Exception as e:
         await reply_failure(interaction, e, 'challenge')
-        return
-    await _show_question(interaction, r, edit, answered)
+        return None
+    await _show_question(interaction, r, edit)
+    return r
 
 
 async def _show_question(interaction, r, edit, answered=None):
     q, c = r.get('question'), r['challenge']
-    said = ''
-    last = (answered or {}).get('last') or {}
-    if answered:
-        said = ("⏱️ Time ran out on that one." if last.get('timeout') else
-                f"✅ Right! +{last.get('points', 0)}" if last.get('right') else '❌ Not quite.')
-    if q:
-        embed = embeds.challenge_question_embed(q)
-        if said:
-            embed.description = f"{said}\n\n{embed.description}"[:4000]
-        await _send(interaction, embed, question_view(q), edit)
+    if q:                                         # it says how the last one went
+        await _send(interaction, embeds.challenge_question_embed(q), question_view(q), edit)
         return
+    said = embeds.said_last(answered.get('last')) if answered else ''
     note = f"{said}\n\n✅ You've played — " + ("the results come once everyone has." if c['status'] == 'open' else 'it\'s decided!')
     await _send(interaction, embeds.challenge_embed(c, note.strip()), challenge_view(c), edit)
 
@@ -204,26 +195,31 @@ class ChallengeButton(discord.ui.DynamicItem[discord.ui.Button],
 
 
 class ChallengeAnswer(discord.ui.DynamicItem[discord.ui.Button],
-                      template=r'chans:(?P<cid>[0-9]+):(?P<q>[0-9]+):(?P<choice>[a-z0-9]+)'):
-    """An answer to question `q` of a challenge (or "see more")."""
-    def __init__(self, cid, q, choice, label='A', style=discord.ButtonStyle.secondary):
-        super().__init__(discord.ui.Button(label=label[:80], style=style, custom_id=f'chans:{cid}:{q}:{choice}'))
-        self.cid, self.q, self.choice = int(cid), int(q), choice
+                      template=r'chans:(?P<cid>[0-9]+):(?P<q>[0-9]+)(?::t(?P<turn>[0-9-]+))?:(?P<choice>[a-z0-9]+)'):
+    """An answer to question `q` of a challenge (or "see more"). `turn` is what
+    they were looking at, so a double tap can't answer the next question too."""
+    def __init__(self, cid, q, choice, label='A', style=discord.ButtonStyle.secondary, turn=None):
+        super().__init__(discord.ui.Button(label=label[:80], style=style, custom_id=f'chans:{cid}:{q}:' + (
+            f't{turn}:' if turn is not None else '') + choice))
+        self.cid, self.q, self.choice, self.turn = int(cid), int(q), choice, turn
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
         return cls(match['cid'], match['q'], match['choice'], label=getattr(item, 'label', None) or match['choice'],
-                   style=getattr(item, 'style', None) or discord.ButtonStyle.secondary)
+                   style=getattr(item, 'style', None) or discord.ButtonStyle.secondary, turn=match['turn'])
 
     async def callback(self, interaction: discord.Interaction):
         await interaction.response.defer()
         choice = int(self.choice) if self.choice.isdigit() else self.choice
         try:
-            r = await api.post('/api/internal/challenges', {**discord_identity(interaction), 'action': 'answer',
-                                                            'challenge_id': self.cid, 'choice': choice})
+            r = await api.post('/api/internal/challenges', {
+                **discord_identity(interaction), 'action': 'answer', 'challenge_id': self.cid, 'choice': choice,
+                **({'turn': self.turn} if self.turn is not None else {})})
         except ApiError as e:
-            await play(interaction, self.cid, edit=True)              # stale buttons: show where you really are
-            await tell(interaction, _error(e, "That one's already answered."))
+            now = await play(interaction, self.cid, edit=True)        # stale buttons: show where you really are
+            finished = self.turn is not None and now and now['challenge']['you']['status'] == 'finished'
+            if now and e.status != 409 and not finished:              # (a double tap needs no message)
+                await tell(interaction, _error(e, "That one's already answered."))
             return
         except Exception as e:
             await reply_failure(interaction, e, 'challenge')
@@ -424,7 +420,7 @@ class ScoutButton(discord.ui.DynamicItem[discord.ui.Button],
             return
         try:
             r = await api.post(f'/api/internal/challenges/scout/{self.uid}/roast',
-                               {**discord_identity(interaction), 'again': self.act == 'again'})
+                               {**discord_identity(interaction), 'again': self.act == 'again'}, timeout=AI_WAIT)
         except ApiError as e:
             await tell(interaction, _error(e, api_failure(e, "Couldn't roast them ({status}).")))
             return

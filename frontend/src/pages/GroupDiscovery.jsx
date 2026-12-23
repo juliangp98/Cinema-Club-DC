@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { getJson, send } from "../api";
+import ActionError, { useAction } from "../ui/ActionError";
+import { CardState } from "../ui/Loading";
 import { ClubBadge } from "../ui/Avatar";
 import TheatrePicker from "../ui/TheatrePicker";
 import { Segmented } from "../ui/TicketRow";
@@ -19,7 +21,10 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
   const [query, setQuery] = useState("");
   const [myGroups, setMyGroups] = useState([]);
   const [invites, setInvites] = useState([]);         // clubs that invited you, waiting for a yes
-  const [error, setError] = useState("");
+  const [error, run] = useAction();
+  const [createError, runCreate] = useAction();
+  const [mineLost, setMineLost] = useState(null);     // why your clubs / the ones to find couldn't load
+  const [findLost, setFindLost] = useState(null);
 
   // Public groups with pagination
   const [publicGroups, setPublicGroups] = useState([]);
@@ -53,13 +58,14 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
       const data = await getJson(`${apiBase}/api/theatres`);
       setAllTheatres(data);
       setNewTheatres(new Set(data.filter(t => (t.city || DEFAULT_CITY) === newCity).map(t => t.slug)));
-    } catch { /* ignore */ }
+    } catch { /* it starts with every theatre in its city */ }
   }
 
   async function fetchMyGroups() {
+    setMineLost(null);
     try {
       setMyGroups(await getJson(`${apiBase}/api/groups`));
-    } catch { /* ignore */ }
+    } catch (e) { setMineLost(e); }
   }
 
   async function fetchInvites() {
@@ -69,20 +75,17 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
   }
 
   async function answerInvite(club, accept) {
-    setError("");
-    try {
-      await send(`${apiBase}/api/groups/${club.slug}/invite`, "POST", { accept });
+    if (await run(() => send(`${apiBase}/api/groups/${club.slug}/invite`, "POST", { accept }), "Couldn't save that. Try again.")) {
       if (accept) setGroupId(club.id);
       fetchMyGroups();
       fetchPublicGroups(page, query);
-    } catch (e) {
-      setError(e.data?.error || "Couldn't save that. Try again.");
     }
     fetchInvites();
   }
 
   async function fetchPublicGroups(pageNum = 1, searchQuery = "") {
     setLoadingPublic(true);
+    setFindLost(null);
     try {
       const params = new URLSearchParams({ page: pageNum, per_page: 10 });
       if (searchQuery) params.set("q", searchQuery);
@@ -90,7 +93,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
       setPublicGroups(data.groups || []);
       setPage(data.page || 1);
       setTotalPages(data.pages || 1);
-    } catch { /* ignore */ }
+    } catch (e) { setFindLost(e); }
     finally { setLoadingPublic(false); }
   }
 
@@ -107,28 +110,26 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
   }
 
   async function handleJoin(slug) {
-    try {
-      await send(`${apiBase}/api/groups/${slug}/join`);
-      fetchPublicGroups(page, query);
-      fetchMyGroups();
-    } catch { /* ignore */ }
+    if (!(await run(() => send(`${apiBase}/api/groups/${slug}/join`), "Couldn't ask to join. Try again."))) return;
+    fetchPublicGroups(page, query);
+    fetchMyGroups();
   }
 
   async function handleCreate(e) {
     e.preventDefault();
     if (!newName.trim()) return;
     setCreating(true);
-    try {
-      const group = await send(`${apiBase}/api/groups`, "POST",
-        { name: newName.trim(), description: newDesc, is_public: newPublic, theatres: [...newTheatres], city: newCity });
-      setGroupId(group.id);
-      setNewName("");
-      setNewDesc("");
-      setShowCreate(false);
-      fetchMyGroups();
-      fetchPublicGroups(page, query);
-    } catch { /* ignore */ }
-    finally { setCreating(false); }
+    const group = await runCreate(() => send(`${apiBase}/api/groups`, "POST",
+      { name: newName.trim(), description: newDesc, is_public: newPublic, theatres: [...newTheatres], city: newCity }),
+                                  "Couldn't start the club. Try again.");
+    setCreating(false);
+    if (!group) return;
+    setGroupId(group.id);
+    setNewName("");
+    setNewDesc("");
+    setShowCreate(false);
+    fetchMyGroups();
+    fetchPublicGroups(page, query);
   }
 
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -153,7 +154,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
       <PageHeader title="Clubs" meta={[myGroups.length > 0 && { icon: "🍿", label: `You're in ${plural(myGroups.length, "club")}` }]} />
       <div className="ui-split" style={{ "--split-side": "340px" }}>
         <div className="clubs-main">
-          {error && <p className="share-error" role="alert">{error}</p>}
+          <ActionError>{error}</ActionError>
           {invites.length > 0 && (
             <section className="clubs-section">
               <SectionTitle>Invitations</SectionTitle>
@@ -171,6 +172,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
               </div>
             </section>
           )}
+          {mineLost && !myGroups.length && <CardState what="your clubs" error={mineLost} onRetry={fetchMyGroups} />}
           {myGroups.length > 0 && (
             <section className="clubs-section">
               <SectionTitle>Your clubs</SectionTitle>
@@ -196,8 +198,8 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
             <SectionTitle>Find a club</SectionTitle>
             <SearchField className="group-search" label="Search clubs" placeholder="Search clubs by name (Enter to search)"
                          value={query} onChange={setQuery} onSubmit={handleSearch} onClear={handleClearSearch} />
-            {loadingPublic && publicGroups.length === 0 ? (
-              <p className="pv-empty">Loading…</p>
+            {findLost || (loadingPublic && publicGroups.length === 0) ? (
+              <CardState what="the clubs" error={findLost} onRetry={() => fetchPublicGroups(page, query)} />
             ) : publicGroups.length === 0 ? (
               <p className="pv-empty">No clubs found{query ? ` for “${query}”` : ""}.</p>
             ) : findSections.map(sec => (
@@ -260,6 +262,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
                                    isOn={slug => newTheatres.has(slug)} onToggle={toggleNew} />
                   </fieldset>
                 )}
+                <ActionError>{createError}</ActionError>
                 <div className="clubs-create-actions">
                   <button className="btn btn-sm btn-ghost" type="button" onClick={() => setShowCreate(false)}>Cancel</button>
                   <button className="btn btn-sm btn-primary" type="submit" disabled={creating}>{creating ? "Starting…" : "Start it"}</button>

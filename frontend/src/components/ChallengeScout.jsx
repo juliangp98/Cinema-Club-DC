@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
-import { send, useJson } from "../api";
+import { AI_WAIT, send, useJson } from "../api";
+import ActionError from "../ui/ActionError";
+import { CardState } from "../ui/Loading";
 import Avatar from "../ui/Avatar";
 import PersonLink from "../ui/PersonLink";
 import StatTiles from "../ui/StatTiles";
@@ -18,8 +20,8 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // The stats; `children(scout)` renders below them (the picks), so both share one request.
 export function ChallengeStats({ apiBase, groupId, children }) {
-  const { data } = useJson(`${apiBase}/api/challenges/scout?group_id=${groupId}`, { refreshOn: "kernels" });
-  if (!data) return null;
+  const { data, error, reload } = useJson(`${apiBase}/api/challenges/scout?group_id=${groupId}`, { refreshOn: "kernels" });
+  if (!data) return <CardState what="your challenge stats" error={error} onRetry={reload} />;
   const { stats } = data;
   const you = stats.you;
   return (
@@ -82,7 +84,7 @@ function PickCard({ apiBase, groupId, p, spotlight, onChallenge }) {
     setRoasting(true);
     setError("");
     try {
-      setRoast(await send(`${apiBase}/api/challenges/scout/${p.user.id}/roast`, "POST", { group_id: groupId, again }));
+      setRoast(await send(`${apiBase}/api/challenges/scout/${p.user.id}/roast`, "POST", { group_id: groupId, again }, AI_WAIT));
     } catch (e) { setError(e.data?.error || "The roast fizzled. Try again."); }
     finally { setRoasting(false); }
   }
@@ -115,7 +117,7 @@ function PickCard({ apiBase, groupId, p, spotlight, onChallenge }) {
           <footer>{roast.by === "ai" ? "Written by the AI from their habits" : "From their habits"}</footer>
         </blockquote>
       )}
-      {error && <p className="share-error">{error}</p>}
+      <ActionError>{error}</ActionError>
       {habits && <Habits rows={p.habits} />}
       <div className="ch-pick-actions">
         <button type="button" className="btn btn-sm btn-primary" onClick={() => onChallenge(p)}>⚔️ Challenge</button>
@@ -140,7 +142,7 @@ export function ScoutPicks({ apiBase, groupId, picks, onChallenge }) {
   function luck() {
     const p = picks[Math.floor(Math.random() * picks.length)];
     setSpot(p.user.id);
-    row.current?.querySelector(`[data-pick="${p.user.id}"]`)?.scrollIntoView?.({ behavior: "smooth", block: "nearest", inline: "center" });
+    row.current?.querySelector(`[data-pick="${p.user.id}"]`)?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }
   return (
     <Panel as="div" tone="gold" className="ch-scout" title="🔍 Who should you challenge?"

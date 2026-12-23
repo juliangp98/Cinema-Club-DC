@@ -26,5 +26,5 @@ test("while one is saving nothing else can be pressed; errors show", () => {
   renderPage(<KernelPanel people={[person(2, "Bo", 0)]} allowance={{ give_left: 4, take_left: 2 }} busy
                           error="Nobody can lose more than 5 a week." onToss={() => {}} />);
   expect(screen.getAllByRole("button").every(b => b.disabled)).toBe(true);
-  expect(screen.getByRole("status")).toHaveTextContent("Nobody can lose more than 5 a week.");
+  expect(screen.getByRole("alert")).toHaveTextContent("Nobody can lose more than 5 a week.");
 });

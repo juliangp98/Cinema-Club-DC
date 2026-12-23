@@ -560,7 +560,7 @@ def get_messages():
     if since_dt:
         query = query.filter(Message.created_at > since_dt)
 
-    messages = query.order_by(Message.created_at.asc()).limit(100).all()
+    messages = query.order_by(Message.created_at.desc(), Message.id.desc()).limit(100).all()[::-1]      # the newest
     viewer = current_user()
     return jsonify([_message_dict(m, viewer) for m in messages])
 

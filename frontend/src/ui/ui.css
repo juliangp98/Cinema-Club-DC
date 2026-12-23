@@ -401,7 +401,7 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
   .topbar-nav, .topbar-avatar, .topbar-spacer { display: none; }
   .topbar-logo { flex-shrink: 0; }
   .topbar-groupmenu { flex: 1; min-width: 0; display: flex; justify-content: flex-end; }
-  .topbar-citymenu { margin-left: auto; }
+  .topbar-spacer + * { margin-left: auto; }      /* whatever comes first on the right sits at the right */
   /* Phones (R15): just the club's badge (its initials when it has no picture) and the caret. */
   .topbar-group { max-width: 100%; min-width: 0; gap: 0.35rem; padding: 0.25rem 0.55rem 0.25rem 0.25rem; }
   .topbar-group-short { display: none; }
@@ -450,9 +450,6 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
 .me-link:hover { border-color: var(--border-strong); color: var(--amber); }
 .me-link svg { width: 20px; height: 20px; color: var(--amber); flex-shrink: 0; }
 .me-link small { display: block; color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
-
-/* Profile editor inside a Sheet */
-.profile-editor { padding: 1.5rem 1.25rem 2rem; }
 
 /* ── Segmented control (RSVP, Went / Didn't go) ────────────────────────── */
 /* As wide as its words in a row; stretched (a sheet's column, a stacked
@@ -587,7 +584,6 @@ a.feed-poster { display: block; }
 .share-link:disabled { opacity: 0.5; cursor: default; }
 .share-state { color: var(--muted); }
 a.share-state { color: var(--green); }
-.share-error { color: var(--soft-red); font-size: var(--fs-xs); margin: 0.25rem 0 0; }
 .share-when { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .share-when-at, .share-input {
   background: var(--bg3); border: 1px solid var(--border); color: var(--cream);
@@ -595,6 +591,7 @@ a.share-state { color: var(--green); }
   color-scheme: dark;
 }
 .share-input { width: 100%; }
+.share-input.ui-number { width: 6rem; }                 /* ui/NumberInput */
 .share-when-at:focus, .share-input:focus { outline: none; border-color: var(--amber); }
 .ui-sheet.share-sheet { width: 420px; }
 .share-sheet-body { padding: 1.2rem 1.2rem 1.5rem; display: flex; flex-direction: column; gap: 0.6rem; }
@@ -654,6 +651,13 @@ a.share-state { color: var(--green); }
 }
 .ui-select.sm svg { right: 0.5rem; width: 12px; height: 12px; }
 
+/* iPhones zoom the page in on a field whose text is under 16px, so on phones
+   and tablets every field is 16px. */
+@media (max-width: 767px), (pointer: coarse) {
+  input.share-input, textarea.share-input, input.share-when-at, input.chat-input, input.auth-input, textarea.profile-textarea,
+  .ui-search input, .ui-select select, .ui-select.sm select { font-size: 16px; }
+}
+
 .bring-plans { align-items: flex-start; }
 .bring-plans-list { list-style: none; margin: 0.6rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
 .bring-plans-list label { display: flex; gap: 0.5rem; align-items: baseline; font-size: var(--fs-sm); color: var(--cream); cursor: pointer; }
@@ -698,7 +702,6 @@ a.share-state { color: var(--green); }
   .poster-ph-initials { display: block; }
 }
 .browse-search-note { margin: -0.75rem 0.25rem 1rem; }
-.ui-page-subtitle a { color: var(--amber); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 2px; }
 
 /* ── Calendar subscriptions (R7a) ─────────────────────────────────────── */
 .cal-links { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem; }
@@ -739,12 +742,16 @@ a.share-state { color: var(--green); }
 .loading-quote { margin: 0; max-width: 34ch; font-family: var(--font-serif); font-style: italic; color: var(--cream); font-size: var(--fs-md); }
 .loading-quote cite { display: block; margin-top: 0.2rem; font-style: normal; font-family: var(--font-body); font-size: var(--fs-xs); color: var(--muted); }
 .loading-error-text { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
-@media (prefers-reduced-motion: reduce) { .loading-reel-svg { animation: none; } }
+/* One card (or a list in it) still loading, or that couldn't load (CardState) */
+.card-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; padding: 0.6rem 0; color: var(--muted); font-size: var(--fs-sm); }
+/* Something you did that didn't work (ui/ActionError.jsx) */
+.ui-error { margin: 0.25rem 0 0; color: var(--soft-red); font-size: var(--fs-sm); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Crash screen (R7b): instead of a blank page */
 .crash-screen { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 1rem; padding: 2rem; text-align: center; background: var(--bg); color: var(--cream); }
+.crash-screen.in-page { min-height: 60vh; }
 .crash-title { font-size: var(--fs-xl); color: var(--amber); }
 .crash-screen p { max-width: 30rem; margin: 0; }
 
@@ -780,7 +787,6 @@ a.share-state { color: var(--green); }
   position: fixed; border-radius: var(--radius); box-shadow: 0 0 0 9999px rgba(10, 4, 6, 0.72);
   outline: 2px solid var(--amber); outline-offset: 2px; pointer-events: none; transition: all 0.2s ease;
 }
-@media (prefers-reduced-motion: reduce) { .tour-hole { transition: none; } }
 
 /* A page with a side column (7f): the main column beside a side one on wide
    screens, one column on phones (the side after the main, or before it with
@@ -852,7 +858,6 @@ a.share-state { color: var(--green); }
 .ui-switch.on .ui-switch-knob { transform: translateX(18px); background: var(--ink); }
 .ui-switch:disabled { opacity: 0.45; cursor: default; }
 .ui-switch:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .ui-switch, .ui-switch-knob { transition: none; } }
 .settings-short { width: 8rem; margin: 0; }
 /* A setting that's a whole thing (a club's games, 7g): a panel with its switch at the head, its options as rows. */
 .game-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0.75rem; align-items: start; }
@@ -905,16 +910,14 @@ a.share-state { color: var(--green); }
 .ui-table tr.me td { background: var(--gold-wash); }
 
 /* The arrival glow (7f, arrive.js): whatever a #link points at, lit gold for
-   2.5 s when you land on it. It never blocks: no overlay, no pointer events. */
-.arrive-glow { animation: arrive-glow 2.5s ease-out forwards; outline: 2px solid var(--amber); outline-offset: 3px; }
+   2.5 s when you land on it. It never blocks: no overlay, no pointer events.
+   The plain ring is what shows with less motion. */
+.arrive-glow { box-shadow: 0 0 0 3px var(--gold-line); animation: arrive-glow 2.5s ease-out forwards; outline: 2px solid var(--amber); outline-offset: 3px; }
 .arrive-round { border-radius: var(--radius); }                /* things with square corners glow rounded, like the site */
 @keyframes arrive-glow {
   0%, 36%, 72% { box-shadow: 0 0 0 3px var(--gold-line), 0 0 22px 6px rgba(220, 177, 92, 0.5); }
   18%, 54%     { box-shadow: 0 0 0 2px var(--gold-wash), 0 0 8px 2px rgba(220, 177, 92, 0.2); }
   100%         { box-shadow: 0 0 0 0 transparent; outline-color: transparent; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .arrive-glow { animation: none; box-shadow: 0 0 0 3px var(--gold-line); }
 }
 
 /* Page tours (7f): the one-time offer under a page's header (the ? is a .topbar-icon). */

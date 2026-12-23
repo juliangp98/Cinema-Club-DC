@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import Loading, { LoadError } from "../ui/Loading";
 import PageHeader from "../ui/PageHeader";
 import RouteTabs from "../ui/RouteTabs";
 import PollList from "../components/PollList";
@@ -62,9 +63,9 @@ function tiles(s, canRun) {
 }
 
 // Today: what's waiting on you (one thing to do for each), then the tiles.
-function Today({ summary, canRun }) {
+function Today({ summary, error, onRetry, canRun }) {
   const items = waitingItems(summary);
-  if (!summary) return null;
+  if (!summary) return error ? <LoadError what="today's games" onRetry={onRetry} /> : <Loading context="games" compact />;
   return (
     <>
       <section className="play-turn" aria-label="Your turn">
@@ -107,7 +108,7 @@ export default function PlayPage({ user, apiBase, groupId }) {
   // Your numbers and the boards follow what you earn as you play (api.changed("kernels")).
   const live = { refreshOn: "kernels" };
   const { data: k } = useJson(groupId ? `${apiBase}/api/kernels?group_id=${groupId}` : null, live);
-  const { data: summary } = useJson(groupId && section === "today" ? `${apiBase}/api/play?group_id=${groupId}` : null, live);
+  const today = useJson(groupId && section === "today" ? `${apiBase}/api/play?group_id=${groupId}` : null, live);
   const wantsBoards = section === "today" || section === "kernels";
   const month = useJson(wantsBoards ? board("month") : null, live).data?.rows;
   const week = useJson(wantsBoards ? board("week") : null, live).data?.rows;
@@ -139,13 +140,13 @@ export default function PlayPage({ user, apiBase, groupId }) {
     </>
   );
   return (
-    <div className={`page play-page play-on-${section}`}>
+    <div key={groupId} className={`page play-page play-on-${section}`}>
       <PageHeader title="Play" tour={game ? `play-${game}` : TOURS[section]} />
       <KernelStrip k={k} month={month} viewerId={user.id} />
       <RouteTabs tabs={PAGES} label="Play" />
       <div className={rail ? "play-layout ui-split" : "play-layout"}>
         <div className="play-main">
-          {section === "today" && <Today summary={summary} canRun={canRun} />}
+          {section === "today" && <Today summary={today.data} error={today.error} onRetry={today.reload} canRun={canRun} />}
           {section === "challenges" && <ChallengesSection apiBase={apiBase} groupId={groupId} viewerId={user.id} canRun={canRun} />}
           {section === "trivia" && <TriviaPage apiBase={apiBase} groupId={groupId} role={role} viewerId={user.id} />}
           {section === "bingo" && <BingoPage apiBase={apiBase} groupId={groupId} role={role} viewerId={user.id} />}

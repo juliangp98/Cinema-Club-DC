@@ -1,7 +1,9 @@
-import { screen, within } from "@testing-library/react";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { getJson } from "../src/api";
 import PlayPage from "../src/pages/PlayPage";
-import { mockApi, renderPage } from "./support";
+import { mockApi, renderPage, reply } from "./support";
 
 // Play is a hub: Today lists what's waiting on you (one button each), then a
 // tile per part; each part is its own page. Links from before (/play#trivia,
@@ -77,4 +79,36 @@ test("the Kernels page: the boards in their grid, the page itself left as a page
   expect(container.querySelector(".play-page")).toHaveClass("play-on-kernels");
   expect(container.querySelectorAll(".play-kernels")).toHaveLength(1);           // only the boards' grid, not the page
   expect(container.querySelector(".play-page")).not.toHaveClass("play-kernels");
+});
+
+test("Today that couldn't be loaded says so, with another go", async () => {
+  let up = false;
+  mockApi({ "GET /api/play": () => (up ? SUMMARY : reply(404, {})), "GET /api/kernels": null, "GET /api/groups/1/leaderboard": { rows: [] } });
+  play("/play");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load today's games.");
+  up = true;
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("region", { name: "Your turn" })).toBeInTheDocument();
+});
+
+test("another club's games start fresh: nothing carries over from the last one", async () => {
+  const film = (key, title, year) => ({ key, title, year, poster_url: null });
+  const round = { id: 4, turn: "t0", kind: "higher_lower", done: false, score: 0, each: 1, left_today: 5, last: null,
+                  current: film("a", "Vertigo", 1958), next: film("b", "Alien", null) };
+  mockApi({ "GET /api/quizzes": (_, path) => ({ games: [{ kind: "higher_lower", emoji: "↕️", label: "Higher or lower", blurb: "Before or after?",
+                                                          each: 1, cap: 5, earned_today: 0, best: 0, round: null }], for: path }),
+            "POST /api/quizzes/start": round, "GET /api/kernels": null });
+  const at = id => (
+    <MemoryRouter initialEntries={["/play/games"]}><Routes>
+      <Route path="/play/:section" element={<PlayPage user={me} apiBase="" groupId={id} />} />
+    </Routes></MemoryRouter>);
+  // Both clubs' lists are remembered, so nothing unmounts for loading in between.
+  await getJson("/api/quizzes?group_id=1");
+  await getJson("/api/quizzes?group_id=2");
+  const { rerender } = render(at(1));
+  await userEvent.click(await screen.findByRole("button", { name: "▶ Play" }));
+  await screen.findByRole("button", { name: "After 1958 ➡️" });
+  rerender(at(2));
+  expect(screen.queryByRole("button", { name: "After 1958 ➡️" })).toBeNull();
+  expect(await screen.findByRole("button", { name: "▶ Play" })).toBeInTheDocument();
 });

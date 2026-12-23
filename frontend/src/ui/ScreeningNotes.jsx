@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import ActionError from "./ActionError";
 import { useJson, send } from "../api";
 import { SectionTitle } from "./PageHeader";
 import Poster from "./Poster";
@@ -41,7 +42,7 @@ export default function ScreeningNotes({ apiBase, groupId, showtimeId }) {
           </button>
         ))}
       </div>
-      {error && <p className="trivia-error" role="status">{error}</p>}
+      <ActionError>{error}</ActionError>
     </div>
   );
 }

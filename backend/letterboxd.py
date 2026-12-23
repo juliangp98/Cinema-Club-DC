@@ -161,23 +161,26 @@ def fill_details(user, now=None):
     todo = (LetterboxdEntry.query.filter(LetterboxdEntry.user_id == user.id, LetterboxdEntry.details_at.is_(None),
                                          LetterboxdEntry.watched_on >= (now - DETAILS_WINDOW).date())
             .order_by(LetterboxdEntry.watched_on.desc()).all())
-    looked_up = 0
+    looked_up, found = 0, []                              # look up first, write after: nobody waits on TMDB
     for e in todo:
         entry = {'tmdb_id': e.tmdb_id, 'title': e.title, 'year': e.year}
         m = Movie.query.filter_by(tmdb_id=e.tmdb_id).first() if e.tmdb_id else None
         if not m and e.year:                              # no TMDB match: the same title from that year
             m = next((x for x in Movie.query.filter(Movie.release_year.like(f'{e.year}%')) if same_film(x, entry)), None)
         if m:
-            e.genres, e.runtime = m.genres or '', m.runtime_minutes
+            found.append((e, m.genres or '', m.runtime_minutes))
         elif e.tmdb_id and looked_up < DETAILS_PER_SYNC:
             looked_up += 1
             d = enrich.tmdb_details(e.tmdb_id)
             if d is None:
                 continue                                  # TMDB didn't answer: try again next sync
-            e.genres, e.runtime = d.get('genres') or '', d.get('runtime_minutes')
+            found.append((e, d.get('genres') or '', d.get('runtime_minutes')))
         elif e.tmdb_id:
             continue                                      # over this sync's lookups: next time
-        e.details_at = _utcnow_naive()
+        else:
+            found.append((e, e.genres, e.runtime))
+    for e, genres, runtime in found:
+        e.genres, e.runtime, e.details_at = genres, runtime, _utcnow_naive()
 
 
 def sync(user, entries=None, now=None):
@@ -222,6 +225,7 @@ def sync(user, entries=None, now=None):
             counts['checked_in'] += 1
         elif status == 'suggested':
             counts['suggested'] += 1
+    db.session.commit()                                       # before TMDB: an open write keeps everyone waiting
     fill_details(user, now)
     user.letterboxd_synced_at = _utcnow_naive()
     db.session.commit()
@@ -230,19 +234,17 @@ def sync(user, entries=None, now=None):
 
 def sync_due(now=None):
     """After a scrape run: sync every connected diary that's due."""
-    from app import app, User, _utcnow_naive
-    done = 0
+    from app import app, db, User, _utcnow_naive, each_due
+    done = []
+
+    def read(user):
+        if 'error' not in sync(user, now=now):
+            done.append(user.id)
     with app.app_context():
         cutoff = _utcnow_naive() - SYNC_EVERY
-        for user in User.query.filter(User.letterboxd_sync.is_(True), User.is_active.is_(True)).all():
-            if user.letterboxd_synced_at and user.letterboxd_synced_at > cutoff:
-                continue
-            try:
-                if 'error' not in sync(user, now=now):
-                    done += 1
-            except Exception as e:                    # one bad feed never stops the rest
-                print(f'letterboxd sync for user {user.id} failed: {e}')
-    return done
+        each_due(User.query.filter(User.letterboxd_sync.is_(True), User.is_active.is_(True),
+                                   db.or_(User.letterboxd_synced_at.is_(None), User.letterboxd_synced_at <= cutoff)), read)
+    return len(done)
 
 
 def suggestions(user, showtime_ids):

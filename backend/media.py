@@ -42,6 +42,8 @@ def save(instance_path, data, kind):
         img = Image.open(BytesIO(data))
         if img.format not in FORMATS:
             raise BadImage('Use a JPEG, PNG, WebP or GIF.')
+        if img.width * img.height > MAX_PIXELS:    # Pillow itself only refuses twice this
+            raise BadImage('That picture is too large to process.')
         img.seek(0)                                # GIFs: the first frame
         img.load()
         img = ImageOps.exif_transpose(img)         # phone photos come out upright

@@ -83,7 +83,8 @@
 .browse-active .chip { cursor: pointer; background: none; font-family: var(--font-body); }
 .poster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1.25rem 0.9rem; }
 .poster-grid .poster-card { width: auto; }
-.browse-more { display: flex; justify-content: center; margin-top: 1.5rem; }
+.browse-save-note.ui-error { color: var(--soft-red); }
+.browse-more { display: flex; flex-direction: column; align-items: center; margin-top: 1.5rem; }
 
 .filters { padding: 1.5rem 1.25rem 0; display: flex; flex-direction: column; gap: 1.1rem; }
 .filters fieldset { border: none; padding: 0; margin: 0; }

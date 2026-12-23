@@ -12,7 +12,7 @@ from app import (DIGEST_CAPS, FRONTEND_URL, Message, Movie, PLAN_MIN_WATCHERS, P
     Theatre, User, Watchlist, _as_int, _group_showtime_query, _utcnow_naive, app, apply_rsvp,
     attended_showtime_ids, datetime, db, jsonify, movie_for_tmdb, on_discord, poll_scores,
     present_user_ids, public_showtimes, request, require_role, share_prefs, split_present, timedelta,
-    tmdb_matches, watch_shared)
+    tmdb_matches, too_many, watch_shared)
 from routes.internal.common import _discord_member, request_group, request_scope, require_internal, resolve_discord_user
 
 
@@ -118,9 +118,7 @@ def internal_discover_options():
 @require_internal
 def internal_discover_find():
     import discover
-    viewer, group = _internal_discover_args()
-    if not group:
-        return jsonify({'error': 'group not found'}), 404
+    viewer, group = _internal_discover_args()          # no club: the city's films (a CityScope)
     a = request.args
     params = discover.find_params(a.get('type'), a.get('where'), a.get('when'), a.get('q'))
     limit = max(1, min(a.get('limit', 8, type=int), 25))
@@ -386,7 +384,7 @@ def internal_digest():
         'watchlist': watchlist,
         'open_polls': open_polls,
         'recap': digest_recap(group, members, now) if group else None,
-        'new_on_calendar': digest.new_on_calendar(days),
+        'new_on_calendar': digest.new_on_calendar(days, group),
     })
 
 
@@ -415,6 +413,9 @@ def internal_digest_delivered():
     return jsonify({'marked': len(ids), 'emailed': len(by_user)})
 
 
+LINK_TRIES = 10            # codes one Discord account may try in an hour
+
+
 @app.route('/api/internal/link/verify', methods=['POST'])
 @require_internal
 def internal_link_verify():
@@ -423,6 +424,8 @@ def internal_link_verify():
     discord_user_id = str(data.get('discord_user_id') or '').strip()
     if not code or not discord_user_id:
         return jsonify({'error': 'code and discord_user_id required'}), 400
+    if too_many('link code', discord_user_id, LINK_TRIES):            # a code opens an account: no guessing
+        return jsonify({'error': 'Too many tries. Wait an hour, then make a new code on the site.'}), 429
 
     user = User.query.filter_by(discord_link_code=code).first()
     if not user:
@@ -446,7 +449,7 @@ def internal_link_verify():
     user.discord_link_code = None
     user.discord_link_code_expires = None
     db.session.commit()
-    return jsonify({'user': user.to_dict()})
+    return jsonify({'user': {'id': user.id, 'name': user.name}})
 
 
 @app.route('/api/internal/rsvp', methods=['POST'])
@@ -465,7 +468,6 @@ def internal_rsvp():
     if err:
         return err
     result = for_discord(showtime.to_dict(user_id=user.id, group_id=group_id), group_id)
-    result['user'] = user.to_dict()
     import notify
     result['attendance_prompt'] = data.get('status') == 'going' and notify.ask_once(user, 'attendance')
     db.session.commit()
@@ -476,7 +478,9 @@ def internal_rsvp():
 @require_internal
 def internal_watch():
     """Watchlist a movie from Discord's /watch command. `action` is
-    'add' | 'remove' | 'toggle' (default toggle, for backwards compatibility)."""
+    'add' | 'remove' | 'toggle' (default toggle, for backwards compatibility).
+    A title typed to remove means one on their list, if one fits; `was_on` says
+    whether it was there at all."""
     data = request.json or {}
     user, err = resolve_discord_user(data)
     if err:
@@ -489,8 +493,10 @@ def internal_watch():
     elif kind == 'tmdb' and ref.isdigit():
         movie = movie_for_tmdb(int(ref))
     else:
-        movie = Movie.query.filter(Movie.title.ilike(title)).first() \
-            or Movie.query.filter(Movie.title.ilike(f'%{title}%')).first()
+        films = Movie.query
+        mine = films.join(Watchlist, Watchlist.movie_id == Movie.id).filter(Watchlist.user_id == user.id)
+        movie = next((m for q in ([mine] if action == 'remove' else []) + [films] for words in (title, f'%{title}%')
+                      if (m := q.filter(Movie.title.ilike(words)).first())), None) if title else None
         if not movie and action != 'remove' and len(title) >= 3:       # any film: TMDB's best match
             from enrich import search_tmdb
             best = search_tmdb(title)
@@ -525,7 +531,7 @@ def internal_watch():
     import notify
     alert_prompt = watching and notify.ask_once(user, 'alerts')
     db.session.commit()
-    return jsonify({'movie_title': movie.title, 'watching': watching, 'user_name': user.name,
+    return jsonify({'movie_title': movie.title, 'watching': watching, 'was_on': existing is not None, 'user_name': user.name,
                     'alert_prompt': alert_prompt, 'digest_choice': share_prefs(user)['watchlist']})
 
 

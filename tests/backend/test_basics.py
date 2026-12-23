@@ -23,14 +23,14 @@ def world():
         db.session.flush()
         s = Showtime(movie_id=m.id, theatre_id=th.id, start_time=datetime.now() + timedelta(days=3))
         g = Group(name='Basics Club', slug='basics-club', is_public=True)
-        users = [User(email=f'{n}@basics.test', name=n.title(), is_active=True) for n in ('admin', 'member', 'outsider')]
+        users = [User(email=f'{n}@basics.test', name=n.title(), is_active=True) for n in ('admin', 'member', 'outsider', 'friend')]
         db.session.add_all([s, g, *users])
         db.session.flush()
         db.session.add_all([GroupMembership(user_id=users[0].id, group_id=g.id, role='admin', status='active'),
                             GroupMembership(user_id=users[1].id, group_id=g.id, role='member', status='active')])
         db.session.commit()
-        return {'admin': users[0].id, 'member': users[1].id, 'outsider': users[2].id, 'group': g.id, 'slug': g.slug,
-                'showtime': s.id, 'movie': m.id}
+        return {'admin': users[0].id, 'member': users[1].id, 'outsider': users[2].id, 'friend': users[3].id,
+                'group': g.id, 'slug': g.slug, 'showtime': s.id, 'movie': m.id}
 
 
 @pytest.fixture
@@ -204,3 +204,255 @@ def test_internal_api_needs_the_token(world, path):
     assert c.get(path).status_code == 403
     assert c.get(path, headers={'X-Internal-Token': 'wrong'}).status_code == 403
     assert c.get(path, query_string={'group_id': 1}, headers=H).status_code == 200
+
+
+# ─── The same tap twice ───────────────────────────────────────────────────────
+
+def racing(monkeypatch, other):
+    """The next commit loses a race: `other()` runs in another connection just
+    before it (what two servers do with two taps at once)."""
+    import app as A
+    real, state = A.db.session.commit, {'raced': False}
+
+    def commit():
+        if not state['raced']:
+            state['raced'] = True
+            A.db.session.rollback()          # SQLite: one writer at a time; ours comes second
+            other()
+            raise A.IntegrityError('INSERT', {}, Exception('UNIQUE constraint failed'))
+        return real()
+    monkeypatch.setattr(A.db.session, 'commit', commit)
+
+
+@pytest.mark.parametrize('personal', [False, True])
+def test_two_taps_on_going_at_once_make_one_rsvp(world, monkeypatch, personal):
+    import app as A
+    gid = None if personal else world['group']
+
+    def other():
+        with A.db.engine.begin() as con:
+            con.execute(A.RSVP.__table__.insert().values(user_id=world['member'], showtime_id=world['showtime'], group_id=gid,
+                                                         status='maybe'))
+    with A.app.app_context():
+        user = A.db.session.get(A.User, world['member'])
+        racing(monkeypatch, other)
+        _, err = A.apply_rsvp(user, world['showtime'], 'going', gid)
+        assert err is None
+        assert [r.status for r in A.RSVP.query.filter_by(user_id=world['member'])] == ['going']
+
+
+def test_a_personal_plan_is_one_per_screening(world):
+    """No club never equals no club, so the table's own rule let these through."""
+    from app import app, db, IntegrityError, RSVP
+    with app.app_context():
+        db.session.add_all([RSVP(user_id=world['member'], showtime_id=world['showtime'], status=s) for s in ('going', 'maybe')])
+        with pytest.raises(IntegrityError):
+            db.session.commit()
+        db.session.rollback()
+
+
+def test_two_check_ins_at_once_make_one(world, monkeypatch):
+    import app as A
+    with A.app.app_context():
+        A.Showtime.query.filter_by(id=world['showtime']).update({'start_time': datetime.now() - timedelta(hours=5)})
+        A.db.session.commit()
+
+        def other():
+            with A.db.engine.begin() as con:
+                con.execute(A.Attendance.__table__.insert().values(user_id=world['member'], showtime_id=world['showtime']))
+        user = A.db.session.get(A.User, world['member'])
+        racing(monkeypatch, other)
+        _, err = A.set_attendance(user, world['showtime'], 'went', 'site')
+        assert err is None and [a.status for a in A.Attendance.query.all()] == ['went']
+
+
+# ─── Clubs: names, addresses, who sees them ──────────────────────────────────
+
+def test_any_name_makes_a_club_you_can_open(world):
+    c = client(world['member'])
+    for name in ('映画クラブ', '🎬🍿', '¡¿?!', 'Discover', 'By ID'):
+        made = c.post('/api/groups', json={'name': name})
+        assert made.status_code == 201, name
+        assert c.get(f"/api/groups/{made.json['slug']}").json['name'] == name
+    assert c.post('/api/groups', json={'name': '映画クラブ'}).status_code == 201           # the same name, its own address
+    for nothing in (None, '', '   '):
+        assert c.post('/api/groups', json={'name': nothing}).status_code == 400
+    assert c.post('/api/groups', json={'name': 'x' * 300}).json['name'] == 'x' * 100
+
+
+def test_an_invite_only_club_shows_itself_to_its_people(world):
+    from app import app, db, Group, GroupMembership
+    with app.app_context():
+        db.session.get(Group, world['group']).is_public = False
+        db.session.commit()
+    urls = [f"/api/groups/{world['slug']}", f"/api/groups/by-id/{world['group']}"]
+    seen = lambda who: [client(world[who]).get(u).status_code for u in urls]
+    assert seen('member') == [200, 200] and seen('outsider') == [404, 404]
+    out = client(world['outsider'])
+    for method, path in (('post', '/join'), ('get', '/members'), ('get', '/discord'), ('get', '/game-posts'), ('put', ''), ('delete', ''),
+                         ('delete', f"/members/{world['outsider']}"), ('post', '/photo')):
+        real, none = (getattr(out, method)(f'/api/groups/{slug}{path}', json={}) for slug in (world['slug'], 'no-such-club'))
+        assert (real.status_code, real.json) == (none.status_code, none.json), f'{method} {path} gives the club away'
+    for status, code in (('invited', 200), ('removed', 404)):
+        with app.app_context():
+            GroupMembership.query.filter_by(user_id=world['outsider']).delete()
+            db.session.add(GroupMembership(user_id=world['outsider'], group_id=world['group'], status=status))
+            db.session.commit()
+        assert seen('outsider') == [code, code], status
+
+
+def test_someone_elses_kernels_need_a_club_in_common(world):
+    assert client(world['admin']).get(f"/api/users/{world['member']}/kernels").status_code == 200
+    assert client(world['outsider']).get(f"/api/users/{world['member']}/kernels").status_code == 403
+
+
+# ─── Taken out of a club ──────────────────────────────────────────────────────
+
+def bot_use(world, discord_id):
+    """They use the bot in the club's Discord server."""
+    from app import app, INTERNAL_API_TOKEN
+    return client().get(f"/api/internal/profile?discord_user_id={discord_id}&create=1&group_id={world['group']}&guild_id=77",
+                        headers={'X-Internal-Token': INTERNAL_API_TOKEN})
+
+
+def test_a_removed_member_stays_out_until_asked_back(world):
+    from app import app, db, GroupMembership, RSVP, User
+    admin, member = client(world['admin']), client(world['member'])
+    with app.app_context():
+        db.session.get(User, world['member']).discord_user_id = '7788'
+        db.session.commit()
+    member.post('/api/rsvp', json={'showtime_id': world['showtime'], 'group_id': world['group'], 'status': 'going'})
+    status = lambda: [m['status'] for m in admin.get(f"/api/groups/{world['slug']}/members").json if m['user']['id'] == world['member']]
+    where = lambda: (db.session.expire_all(), [(r.group_id, r.status) for r in RSVP.query.filter_by(user_id=world['member'])])[1]
+
+    assert admin.delete(f"/api/groups/{world['slug']}/members/{world['member']}").status_code == 200
+    with app.app_context():
+        assert where() == [(None, 'going')]                      # still their plan, off the club's list
+    assert bot_use(world, '7788').status_code == 200 and status() == ['removed']          # the bot works; the club stays closed
+    assert member.get('/api/groups').json == []
+    assert member.get(f"/api/groups/{world['slug']}/members").status_code == 403
+
+    assert member.post(f"/api/groups/{world['slug']}/join").status_code == 202 and status() == ['pending']
+    assert bot_use(world, '7788').status_code == 200 and status() == ['pending']          # using the bot isn't an answer
+    member.delete(f"/api/groups/{world['slug']}/members/{world['member']}")               # nor is asking and taking it back
+    assert bot_use(world, '7788').status_code == 200 and status() == ['removed']
+    member.post(f"/api/groups/{world['slug']}/join")
+    admin.post(f"/api/groups/{world['slug']}/members/{world['member']}/deny")
+    assert bot_use(world, '7788').status_code == 200 and status() == ['removed']
+    member.post(f"/api/groups/{world['slug']}/join")
+    admin.post(f"/api/groups/{world['slug']}/members/{world['member']}/approve")
+    assert status() == ['active']
+    with app.app_context():
+        assert GroupMembership.query.filter_by(user_id=world['member']).one().role == 'member'
+
+
+def test_an_invite_that_comes_to_nothing_leaves_a_removed_member_out(world, monkeypatch):
+    import app as A
+    monkeypatch.setattr(A, 'send_email', lambda *a: True)
+    admin, member = client(world['admin']), client(world['member'])
+    with A.app.app_context():
+        A.db.session.get(A.User, world['member']).discord_user_id = '7788'
+        A.db.session.commit()
+    club, me = f"/api/groups/{world['slug']}", lambda: A.GroupMembership.query.filter_by(user_id=world['member'], group_id=world['group']).one()
+    admin.delete(f"{club}/members/{world['member']}")
+    for answer in ('declined', 'withdrawn'):
+        assert admin.post('/api/admin/invite', json={'email': 'member@basics.test', 'group_id': world['group']}).status_code < 300
+        with A.app.app_context():
+            assert me().status == 'invited'
+            row = me().id
+        r = member.post(f'{club}/invite', json={'accept': False}) if answer == 'declined' else admin.delete(f'{club}/invites/{row}')
+        assert r.status_code == 200, r.data
+        bot_use(world, '7788')
+        with A.app.app_context():
+            assert me().status == 'removed', answer
+
+
+def take_out(world, who, public=True, **more):
+    """`who` was in the club until an admin took them out. Their membership."""
+    from app import app, db, Group, GroupMembership, User
+    with app.app_context():
+        db.session.get(Group, world['group']).is_public = public
+        for k, v in more.items():
+            setattr(db.session.get(User, world[who]), k, v)
+        if not GroupMembership.query.filter_by(user_id=world[who], group_id=world['group']).first():
+            db.session.add(GroupMembership(user_id=world[who], group_id=world['group'], status='active'))
+        db.session.commit()
+    assert client(world['admin']).delete(f"/api/groups/{world['slug']}/members/{world[who]}").status_code == 200
+
+
+def standing(world, who):
+    from app import app, GroupMembership
+    with app.app_context():
+        return [m.status for m in GroupMembership.query.filter_by(user_id=world[who], group_id=world['group'])]
+
+
+def test_asking_from_a_second_account_isnt_a_way_back_in(world):
+    """Taken out as a Discord-only member, they sign up by email, ask to join, then connect Discord."""
+    from app import app, db, User
+    import accounts
+    take_out(world, 'friend', discord_user_id='4242', email=None)
+    assert client(world['outsider']).post(f"/api/groups/{world['slug']}/join").status_code == 202
+    with app.app_context():
+        accounts.merge(db.session.get(User, world['outsider']), db.session.get(User, world['friend']))
+        db.session.commit()
+    bot_use(world, '4242')
+    assert standing(world, 'outsider') == ['pending']
+
+
+def test_someone_elses_invite_isnt_a_way_back_in(world, monkeypatch):
+    import routes.clubs as clubs
+    links = []
+    monkeypatch.setattr(clubs, 'email_invite', lambda to, name, link: links.append(link) or True)
+    take_out(world, 'member')
+    client(world['admin']).post('/api/admin/invite', json={'email': 'new@basics.test', 'group_id': world['group']})
+    use = lambda who: client(world[who]).post('/api/auth/accept-invite', json={'token': links[-1].rsplit('/', 1)[1]})
+    assert use('member').status_code == 403 and standing(world, 'member') == ['removed']
+    assert use('outsider').status_code == 200 and standing(world, 'outsider') == ['active']       # the link still works
+
+
+def test_an_admin_can_let_someone_back_in(world, monkeypatch):
+    """Even a Discord-only member of an invite-only club, who can't ask and has no address to invite."""
+    import app as A
+    monkeypatch.setattr(A, 'send_email', lambda *a: pytest.fail("they didn't ask, so there's no answer to send"))
+    take_out(world, 'friend', public=False, discord_user_id='4242', email=None)
+    club = f"/api/groups/{world['slug']}"
+    row = lambda who: next((m for m in client(world[who]).get(f'{club}/members').json if m['user']['id'] == world['friend']), None)
+    assert row('admin')['was_removed'] and row('member') is None
+    assert client(world['friend']).post(f'{club}/join').status_code == 404
+    assert client(world['admin']).post(f"{club}/members/{world['friend']}/approve").status_code == 200
+    assert standing(world, 'friend') == ['active'] and 'was_removed' not in row('admin')
+
+
+def test_an_organizer_cant_undo_an_admins_removal(world):
+    from app import app, db, GroupMembership
+    take_out(world, 'friend')
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=world['member']).one().role = 'organizer'
+        db.session.commit()
+    club, answer = f"/api/groups/{world['slug']}", lambda who: client(world[who]).post(f"{club}/members/{world['friend']}/approve").status_code
+    assert answer('member') == 403
+    client(world['friend']).post(f'{club}/join')
+    assert answer('member') == 403 and standing(world, 'friend') == ['pending'] and answer('admin') == 200
+
+
+def test_leaving_is_not_being_removed(world):
+    """Someone who left can come back by using the club's server again."""
+    from app import app, db, GroupMembership, User
+    with app.app_context():
+        db.session.get(User, world['member']).discord_user_id = '7788'
+        db.session.commit()
+    client(world['member']).delete(f"/api/groups/{world['slug']}/members/{world['member']}")
+    bot_use(world, '7788')
+    with app.app_context():
+        assert GroupMembership.query.filter_by(user_id=world['member'], group_id=world['group']).one().status == 'active'
+
+
+def test_asking_over_and_over_sends_one_email_a_day(world, monkeypatch):
+    import app as A
+    sent = []
+    monkeypatch.setattr(A, 'send_email', lambda to, *a: sent.append(to) or True)
+    c = client(world['outsider'])
+    for _ in range(4):
+        assert c.post(f"/api/groups/{world['slug']}/join").status_code == 202
+        c.delete(f"/api/groups/{world['slug']}/members/{world['outsider']}")
+    assert sent == ['admin@basics.test']

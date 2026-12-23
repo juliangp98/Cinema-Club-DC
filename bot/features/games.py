@@ -8,8 +8,8 @@ from discord import app_commands
 from discord.ext import tasks
 from api import ApiError
 import embeds
-from .shared import (SITE_URL, api, channel_for, client, club, connected_clubs, discord_identity, register,
-                     reply_failure, use_club)
+from .shared import (SITE_URL, api, channel_for, client, club, connected_clubs, discord_identity, marked, register,
+                     reply_failure, send_once, use_club)
 from . import challenges, polls, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
 
@@ -176,17 +176,18 @@ async def bingo_flow(interaction):
 # next call).
 
 class QuizButton(discord.ui.DynamicItem[discord.ui.Button],
-                 template=r'quiz:(?P<act>start|ans):(?P<ref>[a-z_]+|[0-9]+)(?::(?P<choice>[a-z0-9]+))?'):
+                 template=r'quiz:(?P<act>start|ans):(?P<ref>[a-z_]+|[0-9]+)(?::t(?P<turn>[0-9-]+))?(?::(?P<choice>[a-z0-9]+))?'):
     """A game's button on /play (quiz:start:<game>), and the answers under a round
-    (quiz:ans:<round>:<choice>) — Before / After, or A–D."""
-    def __init__(self, act, ref, choice=None, label=None, style=discord.ButtonStyle.secondary, row=None):
-        cid = f'quiz:{act}:{ref}' + (f':{choice}' if choice is not None else '')
+    (quiz:ans:<round>:t<turn>:<choice>) — Before / After, or A–D. The turn is the
+    question they're looking at, so a double tap can't answer the next one too."""
+    def __init__(self, act, ref, choice=None, label=None, style=discord.ButtonStyle.secondary, row=None, turn=None):
+        cid = f'quiz:{act}:{ref}' + (f':t{turn}' if turn is not None else '') + (f':{choice}' if choice is not None else '')
         super().__init__(discord.ui.Button(label=label or '▶ Play', style=style, custom_id=cid, row=row))
-        self.act, self.ref, self.choice = act, ref, choice
+        self.act, self.ref, self.choice, self.turn = act, ref, choice, turn
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        return cls(match['act'], match['ref'], match['choice'], label=item.label, style=item.style)
+        return cls(match['act'], match['ref'], match['choice'], label=item.label, style=item.style, turn=match['turn'])
 
     async def callback(self, interaction: discord.Interaction):
         if self.act == 'start':                        # quiz:start:<game>[:<decade>] (Higher or lower's Play again)
@@ -195,12 +196,35 @@ class QuizButton(discord.ui.DynamicItem[discord.ui.Button],
             return
         await interaction.response.defer()
         choice = int(self.choice) if str(self.choice).isdigit() else self.choice
+        this = (self.ref, self.turn)
+        again = self.turn is not None and _last_turn.get(interaction.user.id) == this
+        _last_turn[interaction.user.id] = this
         try:
-            r = await api.post('/api/internal/quizzes', {**discord_identity(interaction), 'action': 'answer',
-                                                         'round_id': int(self.ref), 'choice': choice})
+            r = await api.post('/api/internal/quizzes', {**discord_identity(interaction), 'action': 'answer', 'round_id': int(self.ref),
+                                                         'choice': choice, **({'turn': self.turn} if self.turn is not None else {})})
         except Exception as e:
-            await reply_failure(interaction, e, 'quiz game')
+            refused = getattr(e, 'status', None)
+            if refused == 409:                         # a double tap, or an old message: show where they are
+                await show_open_round(interaction, int(self.ref))
+            elif not (refused == 400 and again):       # twice on the last question: the first tap shows how it went
+                _last_turn.pop(interaction.user.id, None)
+                await reply_failure(interaction, e, 'quiz game')
             return
+        await interaction.edit_original_response(embed=embeds.quiz_round_embed(r), view=quiz_round_view(r))
+
+
+_last_turn = {}                    # Discord user id → (round, turn) they last answered
+
+
+async def show_open_round(interaction, round_id):
+    """The round's question as it stands now, in place of the one they tapped."""
+    try:
+        got = await api.get('/api/internal/quizzes', **discord_identity(interaction))
+    except Exception as e:
+        print(f'quiz round {round_id}: {e}')
+        return
+    r = next((g['round'] for g in got['games'] if (g.get('round') or {}).get('id') == round_id), None)
+    if r:
         await interaction.edit_original_response(embed=embeds.quiz_round_embed(r), view=quiz_round_view(r))
 
 
@@ -226,14 +250,14 @@ def quiz_round_view(r):
                                  label='🔁 Play again', style=discord.ButtonStyle.primary))
     elif r['kind'] == 'higher_lower':
         y = r['current']['year']
-        view.add_item(QuizButton('ans', r['id'], 'before', label=f'⬅️ Before {y}'))
-        view.add_item(QuizButton('ans', r['id'], 'after', label=f'After {y} ➡️'))
+        view.add_item(QuizButton('ans', r['id'], 'before', label=f'⬅️ Before {y}', turn=r.get('turn')))
+        view.add_item(QuizButton('ans', r['id'], 'after', label=f'After {y} ➡️', turn=r.get('turn')))
     else:
         for i in range(len(r['options'])):
-            view.add_item(QuizButton('ans', r['id'], str(i), label=embeds.LETTERS[i]))
+            view.add_item(QuizButton('ans', r['id'], str(i), label=embeds.LETTERS[i], turn=r.get('turn')))
         if r.get('by_step') and r['step'] < r['steps']:
             view.add_item(QuizButton('ans', r['id'], 'more', label='🔍 Zoom out' if r['kind'] == 'still' else '📝 Another review',
-                                     style=discord.ButtonStyle.primary))
+                                     style=discord.ButtonStyle.primary, turn=r.get('turn')))
     return view
 
 
@@ -475,8 +499,10 @@ async def games_loop():
         for post in posts:
             try:
                 embed, view = game_post_message(post)
-                msg = await channel.send(embed=embed, view=view, allowed_mentions=threads.NO_PINGS)
+                msg = await send_once(('game', post['id']), lambda: channel.send(
+                    embed=embed, view=view, allowed_mentions=threads.NO_PINGS))
                 await api.post('/api/internal/games/posted', {'post_id': post['id'], 'message_id': str(msg.id)})
+                marked(('game', post['id']))
             except Exception as e:
                 print(f"games_loop: post {post.get('id')} failed: {e}")
 

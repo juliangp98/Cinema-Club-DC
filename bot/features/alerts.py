@@ -10,8 +10,9 @@ from discord import app_commands
 from discord.ext import tasks
 from api import ApiError
 import embeds
-from .shared import (DEFAULT_GROUP_ID, DIGEST_OFF_MSG, GONE_MSG, SITE_URL, api, channel_for, client, club, club_now, connected_clubs,
-                     discord_identity, dm_owner, manages_server, register, reply_failure, tell, theatre_choices, use_club, zone_now)
+from .shared import (DEFAULT_GROUP_ID, DIGEST_OFF_MSG, GONE_MSG, SITE_URL, InItsClub, _unmarked, api, channel_for, client, club, club_now,
+                     connected_clubs, discord_identity, dm_owner, manages_server, marked, register, reply_failure, send_once, tell,
+                     theatre_choices, use_club, zone_now)
 from . import challenges, games, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
 
@@ -41,16 +42,22 @@ async def announce_loop():
             enabled[gid] = set()
 
     for event in events:
+        key = ('event', event.get('id'))
         try:
             if event['event_type'] in ('new_drop', 'new_showtimes'):
                 slug = (event.get('payload') or {}).get('theatre_slug')
                 for gid in clubs:
                     channel = channel_for(gid)
-                    if channel is not None and slug in enabled[gid]:
-                        await channel.send(embed=embeds.drop_embed(event))
+                    if channel is None or slug not in enabled[gid]:
+                        continue
+                    try:
+                        await send_once((*key, gid), lambda: channel.send(embed=embeds.drop_embed(event)))
+                    except Exception as e:    # one club's channel can't stop the others', or have theirs posted again
+                        print(f"announce_loop: event {event.get('id')} for club {gid} failed: {e}")
             elif event['event_type'] == 'scrape_error':
-                await dm_owner(embeds.error_message(event))   # not channel news
+                await send_once(key, lambda: dm_owner(embeds.error_message(event)))   # not channel news
             await api.post(f"/api/internal/scrape-events/{event['id']}/announced")
+            marked(key, *((*key, gid) for gid in clubs))
         except Exception as e:
             print(f"announce_loop: failed for event {event.get('id')}: {e}")
 
@@ -62,15 +69,17 @@ async def announce_loop():
         activity = []
 
     for ev in activity:
+        key = ('activity', ev.get('id'))
         try:
             p = ev.get('payload') or {}
             if ev['kind'] in ('llm_switch', 'owner_note'):      # the AI changed models, a key works: owner only
-                await dm_owner(p.get('message') or 'The AI models changed.')
+                await send_once(key, lambda: dm_owner(p.get('message') or 'The AI models changed.'))
             elif msg := embeds.activity_message(ev):
                 channel = channel_for(p.get('group_id') or DEFAULT_GROUP_ID)
                 if channel is not None:
-                    await channel.send(msg)
+                    await send_once(key, lambda: channel.send(msg))
             await api.post(f"/api/internal/activity-events/{ev['id']}/announced")
+            marked(key)
         except Exception as e:
             print(f"announce_loop: activity failed for {ev.get('id')}: {e}")
 
@@ -84,19 +93,24 @@ async def before_announce():
 # Only for clubs that turned it on; the site publishes its copy (the Feed, the
 # bell) at the same time. /digest preview works either way. The loop wakes at
 # the top of every hour; a club's digest goes out the hour its city reaches
-# Monday 10:00 (US cities are whole hours apart).
+# Monday 10:00 (US cities are whole hours apart). One that couldn't be posted
+# then is tried again each hour for the rest of that Monday.
 DIGEST_OFF = 'off'
 DIGEST_DAY, DIGEST_HOUR = 0, 10
+_digest_owed = {}                 # club → the Monday its digest couldn't be posted
 
 
 @tasks.loop(time=[dtime(hour=h, minute=0, tzinfo=timezone.utc) for h in range(24)])
 async def digest_loop():
     for gid, _ in connected_clubs():      # each club's own digest, in its own server, on its own clock
         now = club_now(gid)
-        if now.weekday() != DIGEST_DAY or now.hour != DIGEST_HOUR:
+        due = now.weekday() == DIGEST_DAY and now.hour == DIGEST_HOUR
+        if not due and _digest_owed.get(gid) != now.date():
             continue
         use_club(gid)
-        await post_digest(channel_for(gid), tag_watchers=True)
+        _digest_owed.pop(gid, None)
+        if not await post_digest(channel_for(gid), tag_watchers=True):
+            _digest_owed[gid] = now.date()
 
 
 @digest_loop.before_loop
@@ -232,9 +246,13 @@ async def attendance_loop():
         if not awake(p, ASK_HOURS):               # no DMs at night (theirs)
             continue
         uid = p['discord_user_id']
+        asked = {('asked', uid, s['showtime_id']): s for s in p['screenings']}
+        new = [s for key, s in asked.items() if key not in _unmarked]
         try:
             user = await client.fetch_user(int(uid))
-            await user.send(attendance_text(p['screenings']), view=attendance_view(p['screenings']))
+            if new:
+                await user.send(attendance_text(new), view=attendance_view(new))
+                _unmarked.update(dict.fromkeys(asked, True))
         except discord.Forbidden:
             _dm_fallback[uid] = p['screenings']   # DMs closed: ask on their next command
         except Exception as e:
@@ -243,6 +261,7 @@ async def attendance_loop():
         try:
             await api.post('/api/internal/attendance/prompted', {
                 'discord_user_id': uid, 'showtime_ids': [s['showtime_id'] for s in p['screenings']]})
+            marked(*asked)
         except Exception as e:
             print(f'attendance_loop: marking prompted failed: {e}')
 
@@ -267,24 +286,30 @@ async def notify_loop():
     for p in pending:
         if not awake(p, ALERT_HOURS):
             continue
+        uid = p['discord_user_id']
+        new = [(i, item) for i, item in zip(p['ids'], p['items']) if ('alert', i) not in _unmarked]     # not DMed yet
+        more = [((kind, uid, ref), send, ref) for kind, refs, send in (
+            ('review', p.get('reviews'), games.send_review),                        # game posts waiting for this admin (R14)
+            ('invite', p.get('challenges'), challenges.send_invite),                # challenge invites: Accept / Decline
+            ('cup', p.get('tournaments'), tournaments.send_tournament_invite),      # tournament invites: I'm in / Decline
+            ('match', p.get('matches'), challenges.send_match),                     # a tournament match is ready: ▶ Play
+        ) for ref in refs or [] if ref]
         try:
-            user = await client.fetch_user(int(p['discord_user_id']))
-            await user.send(embed=embeds.alerts_embed(p['items'], p.get('title')))
-            for post_id in [r for r in p.get('reviews') or [] if r]:          # game posts waiting for this admin (R14)
-                await games.send_review(user, p['discord_user_id'], post_id)
-            for cid in [c for c in p.get('challenges') or [] if c]:           # challenge invites: Accept / Decline
-                await challenges.send_invite(user, p['discord_user_id'], cid)
-            for tid in [t for t in p.get('tournaments') or [] if t]:          # tournament invites: I'm in / Decline
-                await tournaments.send_tournament_invite(user, p['discord_user_id'], tid)
-            for cid in [c for c in p.get('matches') or [] if c]:              # a tournament match is ready: ▶ Play
-                await challenges.send_match(user, p['discord_user_id'], cid)
+            user = await client.fetch_user(int(uid))
+            if new:
+                await user.send(embed=embeds.alerts_embed([item for _, item in new],
+                                                          p.get('title') if len(new) == len(p['items']) else None))
+                _unmarked.update({('alert', i): True for i, _ in new})
+            for key, send, ref in more:
+                await send_once(key, lambda: send(user, uid, ref))
         except discord.Forbidden:
             pass                                   # DMs closed: the bell has it
         except Exception as e:
-            print(f"notify_loop: DM to {p['discord_user_id']} failed: {e}")
-            continue                               # try again next run
+            print(f"notify_loop: DM to {uid} failed: {e}")
+            continue                               # try again next run (only what didn't go out)
         try:
             await api.post('/api/internal/notifications/dm-sent', {'ids': p['ids']})
+            marked(*(('alert', i) for i in p['ids']), *(key for key, _, _ in more))
         except Exception as e:
             print(f'notify_loop: marking sent failed: {e}')
 
@@ -294,7 +319,7 @@ async def before_notify():
     await client.wait_until_ready()
 
 
-class NotifyView(discord.ui.View):
+class NotifyView(InItsClub, discord.ui.View):
     """Toggles under /notifications (only you see them)."""
 
     def __init__(self, ident, settings):
@@ -349,7 +374,7 @@ class NotifyView(discord.ui.View):
         await interaction.edit_original_response(embed=embeds.notify_settings_embed(s), view=NotifyView(self.ident, s))
 
 
-class AskView(discord.ui.View):
+class AskView(InItsClub, discord.ui.View):
     """The one-time "how should we tell you?" question (opt-in notifications):
     each button saves one yes; "No thanks" closes it. Only the asker sees it."""
 

@@ -936,7 +936,7 @@ def poll_post_embed(p):
 
 HELP_SECTIONS = [
     ('🎬 Find something to see', [
-        ('/showtimes', "what's playing by day, date, theatre or tickets; `going:True` for who's going; "
+        ('/showtimes', "what's playing by day, date (pick one, or type Friday or 12/25), theatre or tickets; `going:True` for who's going; "
                        "`city:` another city's"),
         ('/movie', "a film's details and showtimes"),
         ('/foryou', "films picked for you from Your taste and what you've seen"),
@@ -948,7 +948,7 @@ HELP_SECTIONS = [
     ('🎟️ Make plans', [
         ('/rsvp', "Going / Maybe / Can't go to a screening"),
         ('/discuss', "open a screening's thread (and comment)"),
-        ('/watch', 'add to, remove from, or show a watchlist'),
+        ('/watch', "add to or remove from your watchlist, or show yours or a member's"),
         ('/notifications', 'what alerts you get (watchlist, saved searches) and where'),
     ]),
     ('🎮 Play & kernels', [
@@ -1195,11 +1195,19 @@ def _year_film(f):
     return f"**{f['title']}**" + (f" ({f['year']})" if f.get('year') else '')
 
 
+def said_last(last):
+    """How the last answer went: kernels for a solo round, points in a challenge."""
+    if not last:
+        return ''
+    if last.get('timeout'):
+        return '⏱️ Time ran out on that one.'
+    got = f" +{last['points']}" if last.get('points') else f" +{last['paid']} 🍿" if last.get('paid') else ''
+    return f'✅ Right!{got}' if last.get('right') else '❌ Not quite.'
+
+
 def quiz_round_embed(r):
     """A quiz round (R15): what to answer — or, once it's over, how it went."""
-    last = r.get('last') or {}
-    paid = f" +{last['paid']} 🍿" if last.get('paid') else ''
-    said = f"✅ Right!{paid}" if last.get('right') else '❌ Not quite.' if last else ''
+    said = said_last(r.get('last'))
     if r['kind'] == 'higher_lower':
         cur, nxt = r['current'], r['next']
         if r['done']:

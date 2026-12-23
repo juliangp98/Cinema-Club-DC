@@ -33,5 +33,13 @@ test("the server's reason when it can't save", async () => {
   mockApi({ "GET /api/searches": [], "POST /api/searches": reply(400, { error: "You have 20 saved searches already." }) });
   renderPage(<SaveSearch apiBase="" groupId={null} query={{ genres: "horror" }} />);
   await userEvent.click(await screen.findByRole("button", { name: "🔔 Alert me" }));
-  expect(await screen.findByRole("status")).toHaveTextContent("You have 20 saved searches already.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("You have 20 saved searches already.");
+});
+
+test("alerts that couldn't be turned off say so, and stay on", async () => {
+  mockApi({ "GET /api/searches": [{ id: 9, params: { genres: "horror" }, group_id: null }], "DELETE /api/searches/9": reply(500, {}) });
+  renderPage(<SaveSearch apiBase="" groupId={null} query={{ genres: "horror" }} />);
+  await userEvent.click(await screen.findByRole("button", { name: "🔔 Alerts on" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't turn that off. Try again.");
+  expect(screen.getByRole("button", { name: "🔔 Alerts on" })).toBeEnabled();
 });

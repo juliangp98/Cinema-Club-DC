@@ -23,6 +23,9 @@ class Interaction:
             async def defer(self, **k):
                 outer.log.append(('defer', k))
 
+            def is_done(self):
+                return bool(outer.log)
+
         class F:
             async def send(self, content=None, embed=None, view=None, ephemeral=False, **k):
                 outer.log.append(('send', content, embed, view, ephemeral))
@@ -88,3 +91,23 @@ def test_members_are_told_its_for_organizers(bot):
     it = Interaction(6202)
     asyncio.run(bot.poll_make_cmd.callback(it, request='comfort movies'))
     assert 'organizers and admins' in it.last[1]
+
+
+def test_create_now_when_the_site_is_down(bot, site_down):
+    create = items_of(make_draft(bot)[3])[0]
+    site_down(bot, '/poll-drafts/')
+    it = Interaction(6201)
+    asyncio.run(bot.DraftCreateButton(int(create.custom_id.split(':')[-1])).callback(it))
+    assert it.last[1] == bot.UNREACHABLE_MSG and it.last[4] is True
+
+
+def test_a_draft_gets_as_long_as_the_ai_can_take(bot, monkeypatch):
+    """The site gives a slow model 40 seconds, then tries another: the bot waits for that."""
+    waits, real = [], bot.api.post
+
+    async def post(path, payload=None, timeout=20):
+        waits.append((path, timeout))
+        return await real(path, payload)
+    monkeypatch.setattr(bot.api, 'post', post)
+    make_draft(bot)
+    assert dict(waits)['/api/internal/polls/draft'] >= 80

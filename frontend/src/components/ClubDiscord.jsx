@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { getJson, send } from "../api";
+import { getJson, send, useEditable } from "../api";
+import { CardState } from "../ui/Loading";
 import { SettingRow, SettingsGroup } from "../ui/Settings";
 
 // Club settings → Discord: the club's Discord server. Admins connect one in
@@ -10,13 +11,9 @@ const WATCH_EVERY = 5000;
 
 export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected }) {
   const base = `${apiBase}/api/groups/${group.slug}/discord`;
-  const [info, setInfo] = useState(null);
+  const [info, setInfo, lost, reload] = useEditable(base);
   const [code, setCode] = useState(null);
   const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    getJson(base, { cache: false }).then(setInfo).catch(() => setInfo(null));
-  }, [base]);
 
   // A code is out: watch for /setup to connect the server.
   const waiting = !!code && !info?.server;
@@ -33,7 +30,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected 
     return () => clearInterval(t);
   }, [waiting, base]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!info) return null;
+  if (!info) return <CardState what="the Discord connection" error={lost} onRetry={reload} />;
   const command = code && `/setup code:${code.code}`;
   const makeCode = () => run(async () => setCode(await send(`${base}/code`, "POST")), "Code ready");
   const copy = async () => {

@@ -89,7 +89,7 @@ export function faqLd(items) {
 // Private pages — accounts, clubs, games — are noindex; Browse's filtered
 // addresses too (the same films in endless combinations), with /browse as
 // their canonical.
-const PRIVATE = /^\/(me|club|feed|play|polls|people|groups|signin|auth|invite|styleguide)(\/|$)/;
+const PRIVATE = /^\/(me|club|feed|play|polls|challenges|tournaments|people|groups|signin|auth|invite|styleguide)(\/|$)/;
 const ROUTES = [
   [/^\/$/, () => ({})],
   [/^\/calendar$/, () => ({ title: "Calendar", description: `Every showtime at ${city.phrase} repertory and independent theatres, day by day: film prints, Q&As, one-night-only shows and what's coming soon.` })],
@@ -99,7 +99,7 @@ const ROUTES = [
   [/^\/films\/[^/]+$/, () => ({ title: "Film" })],
   [/^\/help$/, () => ({ title: "Help", description: `How ${SITE} works: finding films, making plans with a club, alerts, Discord and more.` })],
 ];
-const PRIVATE_TITLES = { me: "Me", club: "Club", feed: "Club feed", play: "Play", polls: "Poll", people: "Member", groups: "Clubs",
+const PRIVATE_TITLES = { me: "Me", club: "Club", feed: "Club feed", play: "Play", polls: "Poll", challenges: "Challenge", tournaments: "Tournament", people: "Member", groups: "Clubs",
                          signin: "Sign in", auth: "Signing in", invite: "Invite", styleguide: "Style guide" };
 
 export function routeMeta(pathname, search = "") {

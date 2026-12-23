@@ -64,6 +64,11 @@ body { line-height: 1.45; }
 button { cursor: pointer; border: none; background: none; font-family: inherit; }
 a { color: inherit; text-decoration: none; }
 input { font-family: inherit; }
+/* Less motion, when someone's phone or computer asks for it: everything still
+   changes, nothing moves. The only rule for it on the site. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
 
 /* ── Loading Screen ─────────────────────────────────────────────────────── */
 .loading-screen {
@@ -207,11 +212,6 @@ input { font-family: inherit; }
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  animation: slideIn 0.2s ease;
-}
-@keyframes slideIn {
-  from { transform: translateX(100%); opacity: 0; }
-  to   { transform: translateX(0);   opacity: 1; }
 }
 
 /* ── Hero banner ───────────────────────────────────────────────────────── */
@@ -518,8 +518,6 @@ button.list-row:hover .list-row-title { color: var(--amber); }
   padding: 0.1rem 0.35rem;
 }
 .drawer-watch { margin-left: auto; }
-.drawer-state { text-align: center; padding-top: 3rem; color: var(--muted); }
-.drawer-state.error { color: var(--red); }
 .group-switcher-name { flex: 1; }
 .drawer-ratings-row {
   display: flex;
@@ -629,7 +627,7 @@ button.list-row:hover .list-row-title { color: var(--amber); }
   transition: color 0.15s;
 }
 .drawer-section-toggle:hover { color: var(--cream); }
-.drawer-section-count { color: var(--border-strong, var(--muted)); opacity: 0.7; }
+.drawer-section-count { color: var(--muted); }
 .drawer-section-caret { font-size: var(--fs-sm); letter-spacing: 0; }
 .drawer-section-body { padding-bottom: 1.1rem; }
 
@@ -637,8 +635,6 @@ button.list-row:hover .list-row-title { color: var(--amber); }
 .drawer::-webkit-scrollbar { width: 4px; }
 .drawer::-webkit-scrollbar-track { background: var(--bg2); }
 .drawer::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
-
-/* ── Recommended Star ──────────────────────────────────────────────────── */
 
 .drawer-rec-badge {
   font-size: var(--fs-xs);
@@ -649,8 +645,6 @@ button.list-row:hover .list-row-title { color: var(--amber); }
   display: inline-block;
   margin-left: 0.5rem;
 }
-
-/* ── Profile Menu ──────────────────────────────────────────────────────── */
 
 .profile-kernels-parts { display: block; margin-top: 0.3rem; font-size: var(--fs-xs); color: var(--muted); }
 
@@ -684,11 +678,6 @@ button.list-row:hover .list-row-title { color: var(--amber); }
 }
 .color-swatch:hover { opacity: 0.8; }
 .color-swatch.active { border-color: var(--cream); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--cream); }
-
-
-/* Save sits at the end of the form, as wide as its word (7f). */
-
-
 
 
 
@@ -875,8 +864,6 @@ button.list-row:hover .list-row-title { color: var(--amber); }
 .chat-name.clickable:hover {
   opacity: 0.75;
 }
-
-
 
 .profile-section-label {
   font-size: var(--fs-sm);
@@ -1118,7 +1105,6 @@ button.feed-title:hover { color: var(--amber); }
 .member-bingo-history { flex: 1 1 200px; }
 .member-bingo-past { list-style: none; margin: 0.35rem 0 0; padding: 0; display: flex; gap: 0.8rem; flex-wrap: wrap; }
 .member-bingo-past li { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; font-size: var(--fs-xs); color: var(--muted); }
-.play-section { margin-bottom: 1.5rem; }
 /* Play: Today (what's waiting, then a tile per part) beside the boards on
    wide screens; each part its own page. Phones: your numbers as chips up top,
    the boards on their own page (no side column trailing below the games). */
@@ -1201,7 +1187,6 @@ a.profile-tab { text-decoration: none; }
 .play-board li { display: flex; align-items: center; gap: 0.6rem; font-size: var(--fs-sm); }
 .play-board li.me .play-board-name { color: var(--amber); }
 .play-board-name { flex: 1; }
-.club-games { margin: 0 0 1rem; }
 .feed-full .feed-main { max-width: none; padding-left: 0; padding-right: 0; }   /* the Feed page: cards fill its column */
 .feed-filters { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1rem; }
 .feed-divider {
@@ -1232,7 +1217,7 @@ a.profile-tab { text-decoration: none; }
 .trivia-option.right { border-color: var(--green); background: rgba(80, 160, 100, 0.15); }
 .trivia-option.wrong { border-color: var(--red); opacity: 0.85; }
 .trivia-letter { font-weight: 700; color: var(--amber); margin-right: 0.25rem; }
-.trivia-result, .trivia-error { margin: 0; font-size: var(--fs-sm); }
+.trivia-result { margin: 0; font-size: var(--fs-sm); }
 .trivia-card > .btn { align-self: flex-start; }
 /* Repertory bingo (R10e) */
 .bingo-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; }
@@ -1263,7 +1248,6 @@ a.profile-tab { text-decoration: none; }
 }
 .kernel-btn:hover:not(:disabled) { border-color: var(--amber); color: var(--amber); }
 .kernel-btn:disabled { opacity: 0.35; cursor: default; }
-.kernel-error { margin: 0; font-size: var(--fs-sm); color: var(--amber); }
 
 /* Scrollbars: thin, dark, gold on hover (Windows' defaults are white). */
 ::-webkit-scrollbar { width: 11px; height: 11px; }

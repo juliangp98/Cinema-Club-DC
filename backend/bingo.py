@@ -18,6 +18,7 @@ import json
 import random
 import re
 from datetime import datetime
+from functools import cached_property
 
 import places
 
@@ -165,31 +166,77 @@ def _grid(card):
     return keys[:FREE] + [None] + keys[FREE:]
 
 
-def progress(card, user_id, home=None):
+class Reads:
+    """What progress() needs to know about a club's members, read once for
+    several of them and every card (a leaderboard works out cards × members)."""
+
+    def __init__(self, group_id, user_ids):
+        self.group_id, self.user_ids = group_id, list(user_ids)
+
+    def _by_user(self, rows):
+        out = {}
+        for r in rows:
+            out.setdefault(r.user_id, []).append(r)
+        return out
+
+    @cached_property
+    def went(self):                                          # in the order they checked in
+        from app import db, Attendance, Showtime
+        return self._by_user(Attendance.query.filter(Attendance.user_id.in_(self.user_ids), Attendance.status == 'went')
+                             .options(db.joinedload(Attendance.showtime).joinedload(Showtime.movie))
+                             .order_by(Attendance.answered_at, Attendance.id))
+
+    @cached_property
+    def watchlist(self):
+        from app import db, Watchlist
+        return self._by_user(Watchlist.query.filter(Watchlist.user_id.in_(self.user_ids)).options(db.joinedload(Watchlist.movie)))
+
+    @cached_property
+    def diary(self):                                         # entries that matched no screening, earliest first
+        from app import LetterboxdEntry
+        return self._by_user(LetterboxdEntry.query.filter(LetterboxdEntry.user_id.in_(self.user_ids),
+                                                          LetterboxdEntry.showtime_id.is_(None))
+                             .order_by(LetterboxdEntry.watched_on, LetterboxdEntry.id))
+
+    @cached_property
+    def members(self):
+        from app import member_ids
+        return member_ids(self.group_id)
+
+    @cached_property
+    def crew(self):                                          # {showtime id: members who checked in}
+        from app import db, Attendance
+        return dict(db.session.query(Attendance.showtime_id, db.func.count(Attendance.id))
+                    .filter(Attendance.status == 'went', Attendance.user_id.in_(self.members)).group_by(Attendance.showtime_id).all())
+
+    @cached_property
+    def going(self):
+        import kernels
+        return kernels.going_order(self.group_id, self.members)
+
+
+def progress(card, user_id, home=None, reads=None):
     """Where a member is on a card: {squares: [(key, showtime, when, diary
     entry) or None for the free middle], filled, home, line_at, full_at,
     kernels}. A square is filled by the first check-in (in the order they
     were made) that fits; then, if the club counts home viewing (`home`, the
-    club's switch when not given), by the month's diary entries."""
-    from app import db, Attendance, Group, RSVP, Showtime, Watchlist, member_ids
+    club's switch when not given), by the month's diary entries. Pass `reads`
+    when working out more than one."""
+    import kernels
+    from app import db, Group
+    reads = reads or Reads(card.group_id, [user_id])
     start, end = month_bounds(card.month)
-    rows = (Attendance.query.join(Showtime, Attendance.showtime_id == Showtime.id)
-            .filter(Attendance.user_id == user_id, Attendance.status == 'went',
-                    Showtime.start_time >= start, Showtime.start_time < end)
-            .order_by(Attendance.answered_at, Attendance.id).all())
+    went = reads.went.get(user_id, [])
+    rows = [a for a in went if start <= a.showtime.start_time < end]
     grid = _grid(card)
     keys = [k for k in grid if k]
     done = {}
     if rows:
-        earlier = {(a.showtime.theatre_id) for a in Attendance.query.join(Showtime, Attendance.showtime_id == Showtime.id)
-                   .filter(Attendance.user_id == user_id, Attendance.status == 'went', Showtime.start_time < start)}
         days = {}
         for a in rows:
             days.setdefault(a.showtime.start_time.date(), []).append(a)
-        wanted = ({w.movie_id for w in Watchlist.query.filter_by(user_id=user_id)} if 'watchlist' in keys else set())
-        members = (member_ids(card.group_id)
-                   if {'crew', 'trailblazer'} & set(keys) else set())
-        seen_theatres = set(earlier)
+        wanted = {w.movie_id for w in reads.watchlist.get(user_id, [])} if 'watchlist' in keys else set()
+        seen_theatres = {a.showtime.theatre_id for a in went if a.showtime.start_time < start}
         for a in rows:
             s = a.showtime
 
@@ -203,13 +250,10 @@ def progress(card, user_id, home=None):
                 if k == 'watchlist':
                     return s.movie_id in wanted
                 if k == 'crew':
-                    return Attendance.query.filter(Attendance.showtime_id == s.id, Attendance.status == 'went',
-                                                   Attendance.user_id.in_(members)).count() >= 3
+                    return reads.crew.get(s.id, 0) >= kernels.CREW_MIN
                 if k == 'trailblazer':
-                    going = (RSVP.query.filter_by(group_id=card.group_id, showtime_id=s.id, status='going')
-                             .order_by(RSVP.created_at, RSVP.id).all())
-                    going = [r for r in going if r.user_id in members]
-                    return len(going) >= 2 and going[0].user_id == user_id
+                    going = reads.going.get(s.id, [])
+                    return len(going) >= 2 and going[0] == user_id
                 return False
             for k in keys:
                 if k not in done and fits(k):
@@ -217,7 +261,7 @@ def progress(card, user_id, home=None):
             seen_theatres.add(s.theatre_id)
     if home is None:
         home = bool(getattr(db.session.get(Group, card.group_id), 'bingo_home', False))
-    at_home = _home_fill(card, user_id, [k for k in keys if k in HOME_SQUARES and k not in done], start, end) if home else {}
+    at_home = _home_fill(reads, user_id, [k for k in keys if k in HOME_SQUARES and k not in done], start, end) if home else {}
     squares = [None if k is None else (k, *done.get(k, (None, None)), None) if k in done
                else (k, None, *at_home.get(k, (None, None))) for k in grid]
     when = {i: (squares[i][2] if squares[i] and (squares[i][1] or squares[i][3]) else None) for i in range(9)}
@@ -231,23 +275,20 @@ def progress(card, user_id, home=None):
     line_at = min(t for t, _ in done_lines) if done_lines else None
     full_at = finished(range(9))
     in_person_line = any(not homes & set(line) for _, line in done_lines)
-    kernels = ((LINE_KERNELS if in_person_line else HOME_LINE_KERNELS) if line_at else 0) + \
+    worth = ((LINE_KERNELS if in_person_line else HOME_LINE_KERNELS) if line_at else 0) + \
         ((HOME_FULL_KERNELS if homes else FULL_KERNELS) if full_at else 0)
     return {'squares': squares, 'filled': len(filled) - 1, 'home': len(homes), 'lines': len(done_lines),
-            'line_at': line_at, 'full_at': full_at, 'kernels': kernels}
+            'line_at': line_at, 'full_at': full_at, 'kernels': worth}
 
 
-def _home_fill(card, user_id, keys, start, end):
+def _home_fill(reads, user_id, keys, start, end):
     """{key: (when, diary entry)}: the squares the month's diary entries fill
     (R15) — entries that matched no screening, earliest first."""
-    from app import LetterboxdEntry, Watchlist
     import letterboxd
     if not keys:
         return {}
-    entries = (LetterboxdEntry.query.filter(LetterboxdEntry.user_id == user_id, LetterboxdEntry.showtime_id.is_(None),
-                                            LetterboxdEntry.watched_on >= start.date(), LetterboxdEntry.watched_on < end.date())
-               .order_by(LetterboxdEntry.watched_on, LetterboxdEntry.id).all())
-    wanted = ([w.movie for w in Watchlist.query.filter_by(user_id=user_id) if w.movie] if 'watchlist' in keys else [])
+    entries = [e for e in reads.diary.get(user_id, []) if start.date() <= e.watched_on < end.date()]
+    wanted = [w.movie for w in reads.watchlist.get(user_id, []) if w.movie] if 'watchlist' in keys else []
     out = {}
     for e in entries:
         entry = {'tmdb_id': e.tmdb_id, 'title': e.title, 'year': e.year}
@@ -267,13 +308,18 @@ def kernels_for(user_ids, group_id=None, since=None):
     from app import BingoCard, GroupMembership
     out = {}
     first = month_of(since) if since else None
-    for uid in user_ids:
-        groups = [group_id] if group_id else [m.group_id for m in GroupMembership.query.filter_by(user_id=uid,
-                                                                                               status='active')]
-        for card in BingoCard.query.filter(BingoCard.group_id.in_(groups)) if groups else []:
-            if first and card.month < first:
-                continue
-            k = progress(card, uid)['kernels']
+    if group_id:
+        clubs = {group_id: list(user_ids)}
+    else:
+        clubs = {}
+        for m in GroupMembership.query.filter(GroupMembership.user_id.in_(list(user_ids)), GroupMembership.status == 'active'):
+            clubs.setdefault(m.group_id, []).append(m.user_id)
+    reads = {gid: Reads(gid, uids) for gid, uids in clubs.items()}
+    for card in BingoCard.query.filter(BingoCard.group_id.in_(list(clubs))):
+        if first and card.month < first:
+            continue
+        for uid in clubs[card.group_id]:
+            k = progress(card, uid, reads=reads[card.group_id])['kernels']
             if k:
                 out[uid] = out.get(uid, 0) + k
     return out
@@ -283,10 +329,10 @@ def feed_events(group_id, member_ids, since):
     """('bingo', 'b<month>', when, uid, 'line' | 'full') for the club feed."""
     from app import BingoCard
     since_month = month_of(since)
-    ev = []
+    ev, reads = [], Reads(group_id, member_ids)
     for card in BingoCard.query.filter(BingoCard.group_id == group_id, BingoCard.month >= since_month):
         for uid in member_ids:
-            p = progress(card, uid)
+            p = progress(card, uid, reads=reads)
             for kind in ('line', 'full'):
                 at = p[f'{kind}_at']
                 if at and at >= since:
@@ -328,8 +374,9 @@ def club_cards(group, month=None):
     club's active members, most filled first."""
     from app import GroupMembership
     card = card_for(group, month)
-    rows = [{'user': m.user.public_dict(), **mini(progress(card, m.user_id))}
-            for m in GroupMembership.query.filter_by(group_id=group.id, status='active') if m.user]
+    people = [m for m in GroupMembership.query.filter_by(group_id=group.id, status='active') if m.user]
+    reads = Reads(group.id, [m.user_id for m in people])
+    rows = [{'user': m.user.public_dict(), **mini(progress(card, m.user_id, reads=reads))} for m in people]
     rows.sort(key=lambda r: (-r['filled'], r['user']['name'].lower()))
     start, _ = month_bounds(card.month)
     return {'month': card.month, 'month_label': start.strftime('%B'), 'cards': rows}
@@ -341,12 +388,13 @@ def member_cards(group, user_id, month=None):
     their last HISTORY_MONTHS cards at a glance."""
     from app import BingoCard
     card = card_for(group, month)
-    p = progress(card, user_id)
+    reads = Reads(group.id, [user_id])
+    p = progress(card, user_id, reads=reads)
     start, _ = month_bounds(card.month)
     history = []
     for past in (BingoCard.query.filter(BingoCard.group_id == group.id, BingoCard.month < card.month)
                  .order_by(BingoCard.month.desc()).limit(HISTORY_MONTHS)):
-        history.append({'month': past.month, 'month_label': month_bounds(past.month)[0].strftime('%b'), **mini(progress(past, user_id))})
+        history.append({'month': past.month, 'month_label': month_bounds(past.month)[0].strftime('%b'), **mini(progress(past, user_id, reads=reads))})
     return {'month': card.month, 'month_label': start.strftime('%B %Y'), 'squares': squares_of(p), **mini(p),
             'history': history}
 
@@ -359,13 +407,15 @@ def view(group, user, month=None):
     if not group or not group.bingo_enabled:
         return {'enabled': False}
     card = card_for(group, month)
-    mine = progress(card, user.id)
+    people = [m for m in GroupMembership.query.filter_by(group_id=group.id, status='active') if m.user]
+    reads = Reads(group.id, {user.id, *(m.user_id for m in people)})
+    mine = progress(card, user.id, reads=reads)
     squares = squares_of(mine)
     club = []
-    for m in GroupMembership.query.filter_by(group_id=group.id, status='active'):
-        if m.user_id == user.id or not m.user:
+    for m in people:
+        if m.user_id == user.id:
             continue
-        p = progress(card, m.user_id)
+        p = progress(card, m.user_id, reads=reads)
         if p['filled']:
             club.append({'user': {'id': m.user.id, 'name': m.user.name}, 'filled': p['filled'],
                          'line': bool(p['line_at']), 'full': bool(p['full_at'])})

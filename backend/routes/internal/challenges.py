@@ -1,7 +1,7 @@
 """Challenges, for the bot (/play challenge start and list, the buttons on a
 challenge, invite DMs). The rules are challenges.py's — the same as the site's."""
 import challenges
-from app import Challenge, Group, _active_membership, _as_int, app, close_due_polls, db, jsonify, request
+from app import Challenge, Group, _active_membership, _as_int, answer_error, app, close_due_polls, db, jsonify, request
 from routes.internal.common import require_internal, resolve_discord_user
 
 
@@ -90,9 +90,9 @@ def internal_challenge_action():
         answered = None
         if action == 'answer':
             choice = data.get('choice')
-            answered, err = challenges.answer(ch, p, int(choice) if str(choice).isdigit() else choice)
+            answered, err = challenges.answer(ch, p, int(choice) if str(choice).isdigit() else choice, on_turn=data.get('turn'))
             if err:
-                return jsonify({'error': err}), 400
+                return answer_error(err)
             db.session.refresh(ch)
         q = challenges.current(ch, p) if ch.status == 'open' and p.status == 'accepted' else None
         return jsonify({'answered': answered, 'question': q, 'challenge': challenges.as_dict(ch, user.id)})

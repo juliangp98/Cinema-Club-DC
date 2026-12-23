@@ -146,3 +146,23 @@ def test_the_settings_list_it_under_your_club(club):
     info = {t['key']: t for t in s['types_info']}
     assert info['digest']['group'] == 'club' and info['digest_out']['needs'] == 'digest'
     assert s['types']['digest'] is True and s['types']['digest_out'] is False
+
+
+def test_new_on_the_calendar_is_the_clubs_own_theatres(club):
+    """An AFI club's digest listed Suns' new showtimes too."""
+    import json
+    import digest
+    from app import app, db, Group, ScrapeEvent, Theatre
+    with app.app_context():
+        for slug, n in (('afi', 5), ('suns', 9)):
+            db.session.add(ScrapeEvent(theatre_id=Theatre.query.filter_by(slug=slug).one().id, event_type='new_showtimes',
+                                       payload_json=json.dumps({'new_showtime_count': n})))
+        db.session.commit()
+        mine = Group.query.filter_by(slug='digest-club').one()
+        assert [t['showtimes'] for t in digest.new_on_calendar(7, mine)] == [5]
+        assert [t['showtimes'] for t in digest.snapshot(mine, next_monday())['new_on_calendar']] == [5]
+        assert sum(t['showtimes'] for t in digest.new_on_calendar(7)) == 14
+        gid = mine.id
+    from helpers import H
+    said = client().get(f'/api/internal/digest?group_id={gid}', headers=H).json['new_on_calendar']
+    assert [t['showtimes'] for t in said] == [5]                              # and what the bot posts

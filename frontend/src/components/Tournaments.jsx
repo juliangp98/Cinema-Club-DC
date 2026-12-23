@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { changed, send } from "../api";
+import ActionError from "../ui/ActionError";
 import Avatar from "../ui/Avatar";
+import NumberInput from "../ui/NumberInput";
 import Sheet, { SheetTitle } from "../ui/Sheet";
 import { Segmented } from "../ui/TicketRow";
 import { untilText } from "./PollList";
@@ -118,8 +120,7 @@ export function NewTournament({ apiBase, groupId, settings, options, viewerId, o
         <span className="share-label">Who's invited</span>
         <PeoplePick apiBase={apiBase} viewerId={viewerId} picked={players} onToggle={toggle} />
         <label className="share-label" htmlFor="tour-seats">Open seats (anyone in the club can take one)</label>
-        <input id="tour-seats" type="number" className="share-input ch-number" min={0} max={Math.min(options.max_seats, hi - 1 - players.length)}
-               value={seats} onChange={e => setSeats(Math.max(0, Math.min(options.max_seats, hi - 1 - players.length, Number(e.target.value) || 0)))} />
+        <NumberInput id="tour-seats" min={0} max={Math.min(options.max_seats, hi - 1 - players.length)} value={seats} onChange={setSeats} />
         <p className="ui-hint">{total} of {lo}–{hi} players with you{total < lo ? `. It needs ${lo - total} more` : ""}.</p>
 
         <span className="share-label">Entry (each player, into the prize pot)</span>
@@ -150,7 +151,7 @@ export function NewTournament({ apiBase, groupId, settings, options, viewerId, o
         <Segmented label="Who sees it" options={SEEN} value={seen} onChange={v => v && setSeen(v)} />
         <p className="ui-hint">{seen === "club" ? `On Play and the Feed${settings.backing ? "; members can back someone to win it all" : ""}.` : "Only the players."}</p>
         {seen === "club" && <AnnounceChoice announce={announce} />}
-        {error && <p className="share-error">{error}</p>}
+        <ActionError>{error}</ActionError>
         <div className="share-sheet-foot">
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={busy || total < lo || stake > settings.available} onClick={create}>

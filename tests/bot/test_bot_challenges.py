@@ -46,9 +46,10 @@ def test_a_versus_from_play(bot):
     _, _, kw = press(bot.ChallengeButton, f'chal:play:{cid}', FakeInteraction(501, 'ana')).last
     q = kw['embed']
     assert 'Who says it in' in q.description and "Time's up <t:" in q.description and q.footer.text.startswith('Question 1 of 2')
-    assert ids(kw['view']) == [f'chans:{cid}:0:{n}' for n in range(4)]
-    it = press(bot.ChallengeAnswer, f'chans:{cid}:0:{right(cid, 0, 0)}', FakeInteraction(501, 'ana'))
-    assert it.last[0] == 'edit' and it.last[2]['embed'].description.startswith('✅ Right! +1')
+    assert ids(kw['view']) == [f'chans:{cid}:0:t0-0-1:{n}' for n in range(4)]
+    it = press(bot.ChallengeAnswer, f'chans:{cid}:0:{right(cid, 0, 0)}', FakeInteraction(501, 'ana'))   # an id from before turns
+    assert it.last[0] == 'edit' and it.last[2]['embed'].description.startswith('✅ Right! +1\n')
+    assert it.last[2]['embed'].description.count('Right!') == 1
     assert it.last[2]['embed'].footer.text.startswith('Question 2 of 2')
     it = press(bot.ChallengeAnswer, f'chans:{cid}:1:{(right(cid, 0, 1) + 1) % 4}', FakeInteraction(501, 'ana'))
     assert "You've played" in it.last[2]['embed'].description and 'the results come once everyone has' in it.last[2]['embed'].description
@@ -150,3 +151,39 @@ def test_a_rematch_is_posted_like_the_first_one(bot):
         with app.app_context():
             new = Challenge.query.order_by(Challenge.id.desc()).first()
             assert new.id != cid and DiscordPost.query.filter_by(kind='challenge', ref_id=new.id).count() == int(post)
+
+
+def test_a_double_tap_answers_once_and_says_nothing(bot):
+    from app import app, db, Challenge
+    _, _, kw = play(bot.challenge_start, FakeInteraction(501, 'ana'), game=pick('who_said'), opponent=BEA, questions=2)
+    cid = int(kw['embed'].url.rsplit('/', 1)[1])
+    first = ids(press(bot.ChallengeButton, f'chal:play:{cid}', FakeInteraction(501, 'ana')).last[2]['view'])
+    tap = first[right(cid, 0, 0)]
+    ana = lambda: FakeInteraction(501, 'ana')
+    second = ids(press(bot.ChallengeAnswer, tap, ana()).last[2]['view'])
+    it = press(bot.ChallengeAnswer, tap, ana())                                               # the second tap
+    assert [k for k, *_ in it.sent] == ['defer', 'edit'] and it.last[2]['embed'].footer.text.startswith('Question 2 of 2')
+    assert ids(it.last[2]['view']) == second and all(':t0-1-1:' in i and len(i) <= 100 for i in second)
+    press(bot.ChallengeAnswer, second[right(cid, 0, 1)], ana())
+    it = press(bot.ChallengeAnswer, second[right(cid, 0, 1)], ana())                          # and on the last question
+    assert [k for k, *_ in it.sent] == ['defer', 'edit'] and "You've played" in it.last[2]['embed'].description
+    with app.app_context():
+        assert 'answers' in db.session.get(Challenge, cid).players[0].progress_json
+    it = press(bot.ChallengeAnswer, f'chans:{cid}:1:0', ana())                                # an old button, long after: say why
+    assert it.last[0] == 'followup' and it.last[2]['ephemeral']
+
+
+def test_time_ran_out_is_said_on_the_next_question():
+    import embeds
+    assert embeds.said_last({'right': False, 'timeout': True}) == '⏱️ Time ran out on that one.'
+    assert embeds.said_last({'right': True, 'points': 3, 'paid': 3}) == '✅ Right! +3'
+    assert embeds.said_last({'right': True, 'paid': 1}) == '✅ Right! +1 🍿' and embeds.said_last(None) == ''
+
+
+def test_a_refusal_is_in_words_not_codes(bot):
+    from api import ApiError
+    from features.challenges import _error
+    assert _error(ApiError(403, '{"error": "read_only"}'), 'Ask an admin.') == 'Ask an admin.'
+    assert _error(ApiError(400, '{"error": "That one is full."}'), 'x') == 'That one is full.'
+    it = press(bot.ChallengeButton, 'chal:play:1', FakeInteraction(599, 'zed', guild_id=555))  # no account, no club here
+    assert it.last[1] and '_' not in it.last[1].replace('`', '') and ' ' in it.last[1]

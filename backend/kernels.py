@@ -48,30 +48,40 @@ def _groups_of(user_ids):
                                                                   GroupMembership.status == 'active')})
 
 
-def _since_filter(since):
-    """showtime id -> whether it screened since `since` (everything when None)."""
+def _in_period(since, now):
+    """showtime id -> whether it screened between `since` and `now` (everything
+    when `since` is None). A period counts a screening once it's happened, so
+    one next month isn't on this month's board."""
     from app import db, Showtime
     if since is None:
         return lambda sid: True
-    cache = {}
-
-    def ok(sid):
-        if sid not in cache:
-            s = db.session.get(Showtime, sid)
-            cache[sid] = bool(s and s.start_time >= since)
-        return cache[sid]
-    return ok
+    ids = {i for (i,) in db.session.query(Showtime.id).filter(Showtime.start_time >= since, Showtime.start_time < now)}
+    return ids.__contains__
 
 
-def going_out(user_ids, group_id=None, since=None):
+def going_order(group_id, members):
+    """{showtime id: [uids]} — a club's members going to each screening, in the
+    order they said so in this club (the first is its trailblazer). Changing
+    from maybe, or sharing a personal plan with the club, counts from then."""
+    from app import db, RSVP
+    out = {}
+    said = db.func.coalesce(RSVP.updated_at, RSVP.created_at)
+    for uid, sid in (db.session.query(RSVP.user_id, RSVP.showtime_id)
+                     .filter(RSVP.group_id == group_id, RSVP.status == 'going').order_by(said, RSVP.id)):
+        if uid in members:
+            out.setdefault(sid, []).append(uid)
+    return out
+
+
+def going_out(user_ids, group_id=None, since=None, now=None):
     """{uid: {'went', 'planned', 'trailblazer', 'crew'}} — kernels from going
     to screenings, in one club (or overall: each screening counted once);
-    with `since`, only screenings since then."""
+    with `since`, only screenings from then to `now`."""
     from app import Attendance, RSVP, member_ids
     out = {u: {'went': 0, 'planned': 0, 'trailblazer': 0, 'crew': 0} for u in user_ids}
     if not out:
         return out
-    in_period = _since_filter(since)
+    in_period = _in_period(since, now or places.now_in())
     answers = Attendance.query.filter(Attendance.user_id.in_(list(out)), Attendance.status.isnot(None)).all()
     went = {(a.user_id, a.showtime_id) for a in answers if a.status == 'went' and in_period(a.showtime_id)}
     missed = {(a.user_id, a.showtime_id) for a in answers if a.status == 'missed'}
@@ -88,11 +98,7 @@ def going_out(user_ids, group_id=None, since=None):
         members = member_ids(gid)
         if not members:
             continue
-        going = {}
-        for r in RSVP.query.filter(RSVP.group_id == gid, RSVP.status == 'going').order_by(RSVP.created_at, RSVP.id):
-            if r.user_id in members:
-                going.setdefault(r.showtime_id, []).append(r.user_id)
-        for sid, uids in going.items():
+        for sid, uids in going_order(gid, members).items():
             if not in_period(sid):
                 continue
             lead = uids[0]
@@ -126,7 +132,7 @@ def from_members(user_ids, group_id=None, since=None):
     return {uid: int(n or 0) for uid, n in q.group_by(KernelGift.recipient_id)}
 
 
-def breakdowns(user_ids, group_id=None, since=None):
+def breakdowns(user_ids, group_id=None, since=None, now=None):
     """{uid: {kernels, correct, polls, going_out, trivia, members, detail}} —
     `kernels` is the one total; the rest say where it came from. `since` (a
     local datetime): only what was earned since then — screenings by their
@@ -134,16 +140,17 @@ def breakdowns(user_ids, group_id=None, since=None):
     by the card's month, gifts by when they were given."""
     import bingo
     import trivia
-    from app import calc_user_kernels
+    from app import poll_kernels
     user_ids = list(dict.fromkeys(user_ids))
-    out_k, gifts = going_out(user_ids, group_id, since), from_members(user_ids, group_id, since)
+    picks = poll_kernels(user_ids, group_id, since)
+    out_k, gifts = going_out(user_ids, group_id, since, now), from_members(user_ids, group_id, since)
     quizzes = trivia.kernels_for(user_ids, group_id, since)
     games = __import__('quizzes').kernels_for(user_ids, group_id, since)
     versus = __import__('challenges').kernels_for(user_ids, group_id, since)
     cards = bingo.kernels_for(user_ids, group_id, since)
     result = {}
     for uid in user_ids:
-        polls, correct = calc_user_kernels(uid, group_id=group_id, since=since)
+        polls, correct = picks[uid]
         go, quiz = sum(out_k[uid].values()), quizzes.get(uid, 0)
         card, game, vs = cards.get(uid, 0), games.get(uid, 0), versus.get(uid, 0)
         result[uid] = {'kernels': polls + go + quiz + card + game + vs + gifts.get(uid, 0), 'correct': correct,

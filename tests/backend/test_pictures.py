@@ -146,3 +146,15 @@ def test_upload_limits_and_safe_names(people):
     codes = [upload(a, small.getvalue(), name='s.png').status_code for _ in range(25)]
     assert 429 in codes and codes.count(200) <= 20
     assert a.get('/api/media/..%2Fcinemaclub.db').status_code == 404 and a.get('/api/media/abc.webp').status_code == 404
+
+
+def test_a_huge_picture_is_refused_before_its_opened(people, monkeypatch):
+    """Pillow only refuses twice its limit, so 50 megapixels got decoded: hundreds of MB from a tiny file."""
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new('1', (10000, 5000)).save(out, 'PNG')
+    monkeypatch.setattr(Image.Image, 'load', lambda self: pytest.fail('decoded it'))
+    from PIL import PngImagePlugin
+    monkeypatch.setattr(PngImagePlugin.PngImageFile, 'load', lambda self: pytest.fail('decoded it'), raising=False)
+    r = upload(client(people['ana']), out.getvalue(), name='big.png')
+    assert r.status_code == 400 and 'too large' in r.json['error']

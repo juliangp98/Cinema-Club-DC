@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, Suspense } from "react";
-import PageLoading from "./ui/Loading";
+import PageLoading, { LoadError } from "./ui/Loading";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import DiscoverPage from "./pages/DiscoverPage";       // home: in the main bundle
 import lazyPage from "./lazyPage";
@@ -27,10 +27,12 @@ const SpotlightsPage = lazyPage(() => import("./pages/DiscoverMore"), "Spotlight
 const DoublesPage = lazyPage(() => import("./pages/DiscoverMore"), "DoublesPage");
 const StyleguidePage = lazyPage(() => import("./pages/StyleguidePage"));
 const PersonPage = lazyPage(() => import("./pages/PersonPage"));
+const NotFound = lazyPage(() => import("./pages/NotFound"));
 import AppShell from "./shell/AppShell";
 import { rememberNext, safeNext } from "./afterSignIn";
 import { clearCache, getJson } from "./api";
 import { SITE_NAME } from "./site";
+import { keep, recall } from "./storage";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "";
 
@@ -80,15 +82,16 @@ function RequireSignIn({ user, children }) {
   return children;
 }
 
+const GROUP_KEY = "cinemaclub_group_id";             // the club you were last in, on this device
+const lastGroupId = () => parseInt(recall(GROUP_KEY), 10) || null;
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);       // couldn't find out who you are, or your clubs
   const [hasGroups, setHasGroups] = useState(true); // assume true until proven otherwise
   const [groups, setGroups] = useState([]);          // yours, each with your role (R5c)
-  const [activeGroupId, setActiveGroupId] = useState(() => {
-    const stored = localStorage.getItem("cinemaclub_group_id");
-    return stored ? parseInt(stored, 10) : null;
-  });
+  const [activeGroupId, setActiveGroupId] = useState(lastGroupId);
   const [notice, setNotice] = useState(readDiscordNotice);
   // Back from "Sign in with Discord" as signed in: if the browser didn't keep
   // the session, say so instead of silently showing the sign-in page again.
@@ -103,29 +106,25 @@ export default function App() {
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, []);
 
+  // Your clubs. When they can't be loaded, what was there stays (false: say so
+  // if there was nothing yet).
   const fetchGroups = useCallback(async () => {
-    try {
-      const groups = await getJson(`${API_BASE}/api/groups`, { cache: false });
-      setHasGroups(groups.length > 0);
-      setGroups(groups);
-      const stored = localStorage.getItem("cinemaclub_group_id");
-      const storedId = stored ? parseInt(stored, 10) : null;
-      const validIds = groups.map(g => g.id);
-      if (storedId && validIds.includes(storedId)) {
-        setActiveGroupId(storedId);
-      } else if (groups.length > 0) {
-        setActiveGroupId(groups[0].id);
-        localStorage.setItem("cinemaclub_group_id", String(groups[0].id));
-      } else {
-        setActiveGroupId(null);
-        localStorage.removeItem("cinemaclub_group_id");
-      }
-    } catch {
-      // ignore
-    }
+    let found;
+    try { found = await getJson(`${API_BASE}/api/groups`, { cache: false }); } catch { return false; }
+    setHasGroups(found.length > 0);
+    setGroups(found);
+    const last = lastGroupId();
+    const id = found.some(g => g.id === last) ? last : found[0]?.id ?? null;
+    setActiveGroupId(id);
+    keep(GROUP_KEY, id);
+    return true;
   }, []);
 
+  // Only the server saying "nobody" is signed out: a slow or failed answer
+  // isn't, so it offers another go instead of the visitors' site.
   const fetchUser = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
     try {
       const d = await getJson(`${API_BASE}/api/auth/me`, { cache: false });
       setUser(d.user || null);
@@ -133,11 +132,9 @@ export default function App() {
         setNotice({ error: true, text: "Discord signed you in, but this browser didn't keep the sign-in. "
           + "Try once more, or use the email link below." });
       }
-      if (d.user) {
-        await fetchGroups();
-      }
+      if (d.user && !(await fetchGroups())) setFailed(true);
     } catch {
-      setUser(null);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -148,7 +145,7 @@ export default function App() {
   function handleLogin(u) {
     clearCache();                     // pages reload as this account
     setUser(u);
-    fetchGroups();
+    fetchGroups().then(ok => { if (!ok) setFailed(true); });
   }
 
   // Public pages run in club mode only for a signed-in member of a club —
@@ -159,7 +156,7 @@ export default function App() {
   function handleSetGroupId(id) {
     setActiveGroupId(id);
     setHasGroups(true);
-    localStorage.setItem("cinemaclub_group_id", String(id));
+    keep(GROUP_KEY, id);
     fetchGroups();                  // a club just joined or made: pick up your role there
   }
 
@@ -171,7 +168,7 @@ export default function App() {
           <button type="button" aria-label="Dismiss" onClick={() => setNotice(null)}>&times;</button>
         </div>
       )}
-      {loading ? <Loading /> : (
+      {loading ? <Loading /> : failed ? <div className="page"><LoadError what={SITE_NAME} onRetry={fetchUser} /></div> : (
       <Suspense fallback={<div className="page"><PageLoading /></div>}>
       <Routes>
         {/* Emailed sign-in links land here. */}
@@ -225,8 +222,8 @@ export default function App() {
             <RequireSignIn user={user}><PollEditorPage apiBase={API_BASE} activeGroupId={scopeGroupId} /></RequireSignIn>} />
           <Route path="/polls/:pollId" element={
             <RequireSignIn user={user}><PollDetailPage user={user} setUser={setUser} apiBase={API_BASE} /></RequireSignIn>} />
+          <Route path="*" element={<NotFound />} />
         </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>
       )}

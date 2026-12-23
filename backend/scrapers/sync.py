@@ -105,30 +105,6 @@ def _match_movie(Movie, MovieAlias, m, enrich_movie):
     return None, enriched, True
 
 
-_FILL_COLUMNS = ('director', 'release_year', 'runtime_minutes', 'starring', 'description',
-                 'trailer_link', 'poster_url', 'genres', 'imdb_id', 'backdrop_url', 'tagline',
-                 'vote_average', 'content_rating', 'cast_json', 'crew_json', 'awards',
-                 'ratings_json', 'trailer_key')
-
-
-def _merge_movie(db, MovieAlias, Showtime, Watchlist, keep, dup):
-    """Fold `dup` into `keep`: screenings, watchlists and venue labels move over;
-    `keep` adopts any metadata it's missing."""
-    for col in _FILL_COLUMNS:
-        if getattr(keep, col) in (None, '') and getattr(dup, col) not in (None, ''):
-            setattr(keep, col, getattr(dup, col))
-    Showtime.query.filter_by(movie_id=dup.id).update({'movie_id': keep.id})
-    MovieAlias.query.filter_by(movie_id=dup.id).update({'movie_id': keep.id})
-    from app import LetterboxdWatch
-    LetterboxdWatch.query.filter_by(movie_id=dup.id).update({'movie_id': keep.id})
-    for w in Watchlist.query.filter_by(movie_id=dup.id).all():
-        if Watchlist.query.filter_by(user_id=w.user_id, movie_id=keep.id).first():
-            db.session.delete(w)
-        else:
-            w.movie_id = keep.id
-    db.session.delete(dup)
-
-
 def consolidate_catalog():
     """Idempotent catalog cleanup (run by backfill_enrichment.py):
 
@@ -141,7 +117,8 @@ def consolidate_catalog():
       4. label existing screenings with the format and billing of the venue
          title their film was created from.
     Returns counts of what changed."""
-    from app import app, db, Movie, MovieAlias, Showtime, Watchlist
+    from app import app, db, Movie, MovieAlias, Showtime
+    from references import fill_gaps, merge_film, plainest
 
     with app.app_context():
         movies = Movie.query.order_by(Movie.id).all()
@@ -161,18 +138,18 @@ def consolidate_catalog():
             mv.title_normalized = normalize_title(mv.title)
         db.session.flush()
 
-        # Same TMDB film. Keep the shortest title — the plain film name rather
-        # than a program billing like "EPIC SUNDAY: BATMAN BEGINS".
+        # Same TMDB film.
         by_tmdb, gone = {}, set()
         for mv in movies:
             if mv.tmdb_id:
                 by_tmdb.setdefault(mv.tmdb_id, []).append(mv)
         for group in by_tmdb.values():
-            keep = min(group, key=lambda mv: (len(mv.title), mv.id))
+            keep = plainest(group)
             for dup in group:
                 if dup is not keep:
-                    _merge_movie(db, MovieAlias, Showtime, Watchlist, keep, dup)
                     gone.add(dup.id)
+                    fill_gaps(keep, dup)
+                    merge_film(keep, dup)
                     stats['merged'] += 1
         db.session.flush()
 
@@ -188,8 +165,9 @@ def consolidate_catalog():
                      if not (mv.release_year and c.release_year
                              and str(mv.release_year) != str(c.release_year))]
             if len(cands) == 1:
-                _merge_movie(db, MovieAlias, Showtime, Watchlist, cands[0], mv)
+                fill_gaps(cands[0], mv)
                 gone.add(mv.id)
+                merge_film(cands[0], mv)
                 stats['merged'] += 1
         db.session.flush()
 

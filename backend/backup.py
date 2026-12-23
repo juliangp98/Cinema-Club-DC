@@ -21,7 +21,7 @@ import time
 
 import places
 
-KEEP = {'nightly': 14, 'before-start': 5, 'before-restore': 3, 'manual': 5}
+KEEP = {'nightly': 14, 'before-start': 5, 'before-restore': 3, 'before-delete': 5, 'manual': 5}
 ONCE_A_DAY = ('nightly', 'before-start')           # a server that keeps restarting can't push out the good ones
 NIGHT_HOUR = 4                     # after the last screening, before the morning scrape
 CHECK_EVERY = 600

@@ -1,8 +1,11 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { changed, getJson, send } from "../api";
+import usePolling from "../usePolling";
+import ActionError from "../ui/ActionError";
 import PageHeader from "../ui/PageHeader";
 import Avatar from "../ui/Avatar";
+import Loading, { CardState, LoadError } from "../ui/Loading";
 import PersonLink from "../ui/PersonLink";
 import { Segmented } from "../ui/TicketRow";
 import Select from "../ui/Select";
@@ -20,7 +23,7 @@ const signed = n => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
 // One category's choices: single pick (± confidence) or ranked top 3. Options
 // linked to a film show its poster (AI drafts link them). A live poll's
 // decided category is locked: its answer, and how your pick did.
-function Choices({ cat, mode, vote, onPick, onRank, onConfidence, status }) {
+function Choices({ cat, mode, vote, onPick, onRank, onConfidence, onRetry, status }) {
   const ranked = vote?.ranked || [];
   if (cat.locked) {
     const answer = cat.options.find(o => o.id === cat.correct_option_id);
@@ -61,7 +64,8 @@ function Choices({ cat, mode, vote, onPick, onRank, onConfidence, status }) {
         <p className="ui-hint pv-stake">Right, +{vote.confidence || 1} 🍿. Wrong, −{vote.confidence || 1} 🍿</p>
       )}
       <span className={`pv-saved ${status || ""}`} aria-live="polite">
-        {status === "saving" ? "Saving…" : status === "saved" ? "Saved ✓" : status === "error" ? "Couldn't save. Tap again" : ""}
+        {status === "saving" ? "Saving…" : status === "saved" ? "Saved ✓" : ""}
+        {status === "error" && <>Couldn't save. <button type="button" className="linkish" onClick={() => onRetry(cat.id)}>Try again</button></>}
       </span>
     </div>
   );
@@ -72,13 +76,20 @@ function Choices({ cat, mode, vote, onPick, onRank, onConfidence, status }) {
 // Answers reach members all at once when the poll's finalized, or — a live
 // poll — each as it's set. Organizers and admins get one Manage panel:
 // voting, answers, finalizing, editing, Discord.
-export default function PollDetailPage({ user, apiBase }) {
+export default function PollDetailPage(props) {
   const { pollId } = useParams();
-  const navigate = useNavigate();
+  return <Poll key={pollId} pollId={pollId} {...props} />;
+}
+
+const savedAnswers = data => Object.fromEntries((data.categories || []).filter(c => c.saved_answer).map(c => [c.id, c.saved_answer]));
+
+function Poll({ pollId, user, apiBase }) {
+  const askedToVote = !!useLocation().state?.vote;     // from a button that said "Vote", "Continue" or "Change picks"
   const [poll, setPoll] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [tab, setTab] = useState("vote"); // 'vote' | 'results' | 'leaderboard'
-  const [leaderboard, setLeaderboard] = useState([]);
+  const [leaderboard, setLeaderboard] = useState(null);
+  const [boardError, setBoardError] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);       // runs this poll: an organizer or admin, or whoever made it
   const [readOnly, setReadOnly] = useState(false);     // read-only members see polls but don't vote
 
@@ -86,56 +97,43 @@ export default function PollDetailPage({ user, apiBase }) {
   const [votes, setVotes] = useState({});
   // Per-category save status: { [categoryId]: 'saving' | 'saved' | 'error' }
   const [saveStatus, setSaveStatus] = useState({});
+  const [voteError, setVoteError] = useState("");
 
   // Answers organizers have saved: { [categoryId]: optionId }
   const [winners, setWinners] = useState({});
   const [winnerSaveStatus, setWinnerSaveStatus] = useState({});
   const [scoring, setScoring] = useState(false);
   const [manageError, setManageError] = useState("");
+  const canVote = poll?.status === "open" && !readOnly;
 
-  useEffect(() => {
-    fetchPoll();
-  }, [pollId]);
+  useEffect(() => { fetchPoll(); }, []);
+  usePolling(fetchPollQuiet, 10000, !!poll && poll.status !== "scored");      // voting's open, or answers are coming in
+  // Voting closed while you were on the ballot.
+  useEffect(() => { if (poll && !canVote && tab === "vote") setTab("results"); }, [poll, canVote, tab]);
 
-  // Live refresh while voting's open or answers are coming in.
-  useEffect(() => {
-    if (!poll || poll.status === "scored") return;
-    const interval = setInterval(fetchPollQuiet, 10000);
-    return () => clearInterval(interval);
-  }, [poll?.status, pollId]);
-
-  const savedAnswers = data => Object.fromEntries((data.categories || []).filter(c => c.saved_answer).map(c => [c.id, c.saved_answer]));
-
+  // The first look: your picks so far, and the ballot if there's more to pick.
   async function fetchPoll() {
-    setLoading(true);
+    setLoadError(null);
     try {
-      const data = await getJson(`${apiBase}/api/polls/${pollId}`, { cache: false });
-      setPoll(data);
+      const [data, groups] = await Promise.all([
+        getJson(`${apiBase}/api/polls/${pollId}`, { cache: false }),
+        getJson(`${apiBase}/api/groups`).catch(() => null)]);
+      const viewer = groups?.find(g => g.id === data.group_id)?.role === "viewer";
+      const cats = data.categories || [];
+      const picked = {};
+      for (const cat of cats) {
+        if (cat.user_votes?.length > 0) picked[cat.id] = { ranked: cat.user_votes.map(v => v.option_id) };
+        else if (cat.user_vote) picked[cat.id] = { option_id: cat.user_vote.option_id, confidence: cat.user_vote.confidence || 1 };
+      }
+      picks.current = picked;
+      setVotes(picked);
+      setReadOnly(viewer);
       setIsAdmin(!!data.you_run);
-
-      const groups = await getJson(`${apiBase}/api/groups`).catch(() => null);
-      if (groups) {
-        const g = groups.find(g => g.id === data.group_id);
-        setReadOnly(g?.role === "viewer");
-      }
-
-      // Your picks so far.
-      const existingVotes = {};
-      let hasVoted = false;
-      for (const cat of data.categories || []) {
-        if (cat.user_votes && cat.user_votes.length > 0) {
-          existingVotes[cat.id] = { ranked: cat.user_votes.map(v => v.option_id) };
-          hasVoted = true;
-        } else if (cat.user_vote) {
-          existingVotes[cat.id] = { option_id: cat.user_vote.option_id, confidence: cat.user_vote.confidence || 1 };
-          hasVoted = true;
-        }
-      }
-      setVotes(existingVotes);
-      if (hasVoted || data.status !== "open") setTab("results");
       setWinners(savedAnswers(data));
-    } catch { /* ignore */ }
-    finally { setLoading(false); }
+      const more = askedToVote || cats.some(c => !picked[c.id] && !c.locked);
+      setTab(data.status === "open" && !viewer && more ? "vote" : "results");
+      setPoll(data);
+    } catch (e) { setLoadError(e); }
   }
 
   async function fetchPollQuiet() {
@@ -148,86 +146,76 @@ export default function PollDetailPage({ user, apiBase }) {
         for (const [id, s] of Object.entries(winnerSaveStatus)) if (s === "saving" && prev[id]) next[id] = prev[id];
         return next;
       });
-    } catch { /* ignore */ }
+    } catch { /* what's on the page stays */ }
   }
 
   async function fetchLeaderboard() {
     // Organizers can preview an all-at-once poll's standings before they finalize.
     const preview = isAdmin && poll && poll.reveal !== "live" && poll.status !== "scored" ? "?preview=1" : "";
+    setBoardError(null);
     try {
       setLeaderboard(await getJson(`${apiBase}/api/polls/${pollId}/leaderboard${preview}`, { cache: false }));
-    } catch { /* ignore */ }
+    } catch (e) { setBoardError(e); }
+  }
+  useEffect(() => { if (tab === "leaderboard") fetchLeaderboard(); }, [tab, isAdmin, poll?.status]);
+  usePolling(fetchLeaderboard, 10000, tab === "leaderboard");
+
+  // Picks save as you go, one save at a time per category: a change made while
+  // one's on its way goes right after it, so what's kept is the last thing you
+  // tapped. `wait`: the confidence slider, which moves a lot.
+  const picks = useRef({});                            // your ballot right now
+  const saves = useRef({});                            // { [categoryId]: { timer, busy, changed } }
+  function change(catId, vote, wait = 0) {
+    picks.current = { ...picks.current, [catId]: vote };
+    setVotes(picks.current);
+    const s = (saves.current[catId] ||= {});
+    s.changed = true;
+    clearTimeout(s.timer);
+    if (wait) s.timer = setTimeout(() => save(catId), wait);
+    else save(catId);
   }
 
-  useEffect(() => {
-    if (tab !== "leaderboard") return;
-    fetchLeaderboard();
-    const interval = setInterval(fetchLeaderboard, 10000);
-    return () => clearInterval(interval);
-  }, [tab, pollId, isAdmin, poll?.status]);
-
-  // Debounce timer ref for the confidence slider
-  const confidenceTimerRef = useRef({});
-
-  // Read-only members land on Results (voting is for members and up).
-  useEffect(() => { if (readOnly && tab === "vote") setTab("results"); }, [readOnly, tab]);
-
-  async function saveVoteForCategory(catId, voteData) {
-    if (readOnly) return;
+  async function save(catId) {
+    const s = saves.current[catId];
+    clearTimeout(s.timer);
+    if (s.busy || !s.changed) return;
+    s.busy = true;
     setSaveStatus(prev => ({ ...prev, [catId]: "saving" }));
-    const voteList = [];
-    if (poll.scoring_mode === "ranked") {
-      (voteData.ranked || []).forEach((optId, idx) => voteList.push({ category_id: catId, option_id: optId, rank: idx + 1 }));
-    } else if (voteData.option_id) {
-      voteList.push({ category_id: catId, option_id: voteData.option_id, confidence: voteData.confidence || 1 });
-    }
-    // Removing every ranked pick clears the category.
-    const clear = voteList.length === 0 && poll.scoring_mode === "ranked" ? [catId] : [];
-    if (voteList.length === 0 && !clear.length) {
-      setSaveStatus(prev => ({ ...prev, [catId]: undefined }));
-      return;
-    }
-    try {
-      await send(`${apiBase}/api/polls/${pollId}/vote`, "POST", { votes: voteList, clear });
-      setSaveStatus(prev => ({ ...prev, [catId]: "saved" }));
-      fetchPollQuiet();   // your pick unlocks this category's vote split
-    } catch (e) {
-      setSaveStatus(prev => ({ ...prev, [catId]: "error" }));
-      if (e.data?.code === "closed") fetchPoll();      // the deadline passed while you were picking
-    }
+    let failed;
+    do {
+      s.changed = false;
+      const v = picks.current[catId];
+      const list = v.ranked ? v.ranked.map((option_id, i) => ({ category_id: catId, option_id, rank: i + 1 }))
+        : [{ category_id: catId, option_id: v.option_id, confidence: v.confidence || 1 }];
+      // Removing every ranked pick clears the category.
+      failed = await send(`${apiBase}/api/polls/${pollId}/vote`, "POST", { votes: list, clear: list.length ? [] : [catId] }, { keepalive: true })
+        .then(() => null, e => e);
+    } while (s.changed);
+    s.busy = false;
+    setSaveStatus(prev => ({ ...prev, [catId]: failed ? "error" : "saved" }));
+    if (failed?.data?.code === "closed") setVoteError(failed.data.error);      // the deadline passed while you were picking
+    // Your pick unlocks this category's vote split; a "no" means something changed (closed, answered).
+    if (!failed || (failed.status >= 400 && failed.status < 500)) fetchPollQuiet();
   }
 
-  function setVoteForCategory(catId, optionId) {
-    const newVote = { option_id: optionId, confidence: votes[catId]?.confidence || 1 };
-    setVotes(prev => ({ ...prev, [catId]: newVote }));
-    saveVoteForCategory(catId, newVote);
-  }
+  // Leaving with the slider's last move still waiting: save it now.
+  const leaving = useRef(null);
+  leaving.current = () => Object.keys(saves.current).forEach(id => save(Number(id)));
+  useEffect(() => {
+    const go = () => leaving.current();
+    window.addEventListener("pagehide", go);
+    return () => { window.removeEventListener("pagehide", go); go(); };
+  }, []);
 
-  function toggleRankedVote(catId, optId) {
-    setVotes(prev => {
-      const ranked = [...(prev[catId]?.ranked || [])];
-      const idx = ranked.indexOf(optId);
-      if (idx !== -1) ranked.splice(idx, 1);
-      else if (ranked.length < 3) ranked.push(optId);
-      const newVote = { ranked };
-      saveVoteForCategory(catId, newVote);
-      return { ...prev, [catId]: newVote };
-    });
+  const pick = (catId, optionId) => change(catId, { option_id: optionId, confidence: picks.current[catId]?.confidence || 1 });
+  function rank(catId, optId) {
+    const ranked = picks.current[catId]?.ranked || [];
+    if (ranked.includes(optId)) change(catId, { ranked: ranked.filter(id => id !== optId) });
+    else if (ranked.length < 3) change(catId, { ranked: [...ranked, optId] });
   }
-
-  function setConfidence(catId, val) {
-    const confidence = Math.max(1, Math.min(10, parseInt(val) || 1));
-    setVotes(prev => ({ ...prev, [catId]: { ...prev[catId], confidence } }));
-    // Debounce confidence saves (slider drags rapidly)
-    clearTimeout(confidenceTimerRef.current[catId]);
-    confidenceTimerRef.current[catId] = setTimeout(() => {
-      setVotes(current => {
-        const v = current[catId];
-        if (v?.option_id) saveVoteForCategory(catId, v);
-        return current;
-      });
-    }, 400);
-  }
+  const setConfidence = (catId, val) =>
+    change(catId, { ...picks.current[catId], confidence: Math.max(1, Math.min(10, parseInt(val) || 1)) }, 400);
+  const retry = catId => change(catId, picks.current[catId]);
 
   async function saveWinnerForCategory(catId, optionId) {
     setWinnerSaveStatus(prev => ({ ...prev, [catId]: "saving" }));
@@ -242,7 +230,7 @@ export default function PollDetailPage({ user, apiBase }) {
 
   async function manage(fn) {
     setManageError("");
-    try { await fn(); fetchPoll(); } catch (e) { setManageError(e.data?.error || "That didn't work. Try again."); }
+    try { await fn(); await fetchPollQuiet(); } catch (e) { setManageError(e.data?.error || "That didn't work. Try again."); }
   }
 
   async function handleFinalize() {
@@ -272,8 +260,16 @@ export default function PollDetailPage({ user, apiBase }) {
   const [current, setCurrent] = useState(0);
   const chooseLayout = v => { if (!v) return; setLayout(v); try { localStorage.setItem(LAYOUT_KEY, v); } catch { /* private mode */ } };
 
-  if (loading) return null;
-  if (!poll) { navigate("/play/polls"); return null; }
+  if (!poll) {
+    const gone = [403, 404].includes(loadError?.status);
+    return (
+      <div className="page polls">
+        <PageHeader title="Poll" back={{ to: "/play/polls", label: "Play" }} />
+        {!loadError ? <Loading context="games" /> : !gone ? <LoadError what="this poll" onRetry={fetchPoll} />
+          : <p className="pv-empty">{loadError.status === 403 ? "This poll belongs to a club you're not in." : "That poll isn't here. It may have been deleted."}</p>}
+      </div>
+    );
+  }
 
   const cats = poll.categories || [];
   const mode = poll.scoring_mode;
@@ -289,10 +285,9 @@ export default function PollDetailPage({ user, apiBase }) {
     const any = after === -1 ? cats.findIndex(c => !isDone(c)) : after;
     setCurrent(any === -1 ? Math.min(idx + 1, cats.length - 1) : any);
   };
-  const canVote = poll.status === "open" && !readOnly;
   const choicesFor = cat => (
     <Choices cat={cat} mode={mode} vote={votes[cat.id]} status={saveStatus[cat.id]}
-             onPick={setVoteForCategory} onRank={toggleRankedVote} onConfidence={setConfidence} />
+             onPick={pick} onRank={rank} onConfidence={setConfidence} onRetry={retry} />
   );
   const tabs = [
     ...(canVote ? [{ status: "vote", label: `Vote ${votedCategories}/${totalCategories}` }] : []),
@@ -337,11 +332,12 @@ export default function PollDetailPage({ user, apiBase }) {
                     : `Set each answer on the Results tab (${answered} of ${totalCategories} so far). Members see the answers and standings when you finalize.`}
             </p>
           )}
-          {manageError && <p className="share-error">{manageError}</p>}
+          <ActionError>{manageError}</ActionError>
           {poll.discord && <PollDiscord poll={poll} apiBase={apiBase} onChange={fetchPollQuiet} />}
         </section>
       )}
 
+      <ActionError>{voteError}</ActionError>
       <div className="pv-tabs">
         <Segmented label="View" options={tabs} value={tab} onChange={v => v && setTab(v)} />
         {tab === "vote" && <Segmented label="Ballot layout" options={LAYOUTS} value={layout} onChange={chooseLayout} />}
@@ -460,15 +456,16 @@ export default function PollDetailPage({ user, apiBase }) {
 
       {tab === "leaderboard" && (
         <div className="pv-board">
-          {previewing && leaderboard.length > 0 && (
+          {!leaderboard && <CardState what="the standings" error={boardError} onRetry={fetchLeaderboard} />}
+          {previewing && leaderboard?.length > 0 && (
             <p className="ui-hint">A preview from the answers you've set. Members see the standings when you finalize.</p>
           )}
-          {leaderboard.length === 0 && (
+          {leaderboard?.length === 0 && (
             <p className="pv-empty">
               {poll.status === "scored" ? "Nobody picked in the answered categories." : live ? "Standings appear as answers come in." : "Standings appear when the results are finalized."}
             </p>
           )}
-          {leaderboard.map((entry, i) => (
+          {leaderboard?.map((entry, i) => (
             <div key={entry.user.id} className={`pv-board-row${entry.user.id === user.id ? " me" : ""}`}>
               <span className="pv-board-rank">{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`}</span>
               <Avatar user={entry.user} size={28} link />

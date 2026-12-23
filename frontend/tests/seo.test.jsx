@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import FilmPage from "../src/pages/FilmPage";
 import { routeMeta, setPageMeta } from "../src/seo";
 import { mockApi, renderPage } from "./support";
@@ -37,7 +37,7 @@ test("each address: its title, and noindex for private pages and filtered Browse
   setPageMeta(routeMeta("/calendar"));
   expect(head()).toMatchObject({ title: "Calendar · Cinema Club DC", robots: "index, follow" });
   expect(head().canonical).toMatch(/\/calendar$/);
-  for (const p of ["/me", "/club", "/feed", "/play", "/people/4", "/polls/3", "/groups"]) {
+  for (const p of ["/me", "/club", "/feed", "/play", "/people/4", "/polls/3", "/challenges/3", "/tournaments/3", "/groups"]) {
     setPageMeta(routeMeta(p));
     expect(head().robots).toBe("noindex, follow");
   }
@@ -57,8 +57,8 @@ test("a film page: its title, description and screenings as structured data — 
                                    showtimes: [showing], announced: [], viewer_wants: false } });
   renderPage(<Routes><Route path="/films/:id" element={<FilmPage apiBase="" groupId={null} />} /></Routes>, { route: "/films/12" });
   await screen.findByRole("heading", { name: "VERTIGO" });
+  await waitFor(() => expect(head().title).toBe("VERTIGO (1958) · Cinema Club DC"));
   const h = head();
-  expect(h.title).toBe("VERTIGO (1958) · Cinema Club DC");
   expect(h.description).toContain("showtimes at AFI");
   const ld = JSON.parse(h.ld);
   const event = ld["@graph"].find(x => x["@type"] === "ScreeningEvent");

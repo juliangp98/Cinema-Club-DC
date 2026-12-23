@@ -125,10 +125,10 @@ def bingo(group, user, period='month'):
     people = _members(group)
     totals = {u.id: {'lines': 0, 'cards': 0, 'kernels': 0, 'played': 0} for u in people}
     you = {'played': 0, 'lines': 0, 'cards': 0, 'kernels': 0, 'best': None, 'favorite': None}
-    fills = {}
+    fills, reads = {}, b.Reads(group.id, {user.id, *(u.id for u in people)})
     for card in cards:
         for u in people:
-            p = b.progress(card, u.id)
+            p = b.progress(card, u.id, reads=reads)
             row = totals[u.id]
             row['played'] += p['filled'] > 0
             row['lines'] += bool(p['line_at'])
@@ -147,7 +147,7 @@ def bingo(group, user, period='month'):
         label = max(sorted(fills), key=fills.get)
         you['favorite'] = {'label': label, 'count': fills[label]}
     this = b.month_of(places.club_now(group))
-    history = [{'month': c.month, 'month_label': b.month_bounds(c.month)[0].strftime('%B %Y'), **b.mini(b.progress(c, user.id))}
+    history = [{'month': c.month, 'month_label': b.month_bounds(c.month)[0].strftime('%B %Y'), **b.mini(b.progress(c, user.id, reads=reads))}
                for c in BingoCard.query.filter(BingoCard.group_id == group.id, BingoCard.month < this)
                .order_by(BingoCard.month.desc()).limit(BINGO_HISTORY)]
     board = sorted(({'user': u.public_dict(), **totals[u.id]} for u in people if totals[u.id]['played']),

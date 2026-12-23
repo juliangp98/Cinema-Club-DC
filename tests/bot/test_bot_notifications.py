@@ -134,3 +134,28 @@ def test_a_mixed_bundle_is_called_new_alerts(bot_with_alerts):
         assert users[7101].sent[0].title == '🔔 2 new alerts'
     finally:
         B.datetime = datetime
+
+
+def test_alerts_the_site_couldnt_mark_arent_sent_again(bot_with_alerts, site_down):
+    from app import app, db, Notification, User
+    bot, users = bot_with_alerts
+    at_hour(bot, 9)
+    down = site_down(bot, '/dm-sent')
+    for _ in range(3):
+        asyncio.run(bot.notify_loop.coro())
+    assert len(users[7101].sent) == 1
+    with app.app_context():                                             # something new meanwhile: only that goes out
+        ana = User.query.filter_by(discord_user_id='7101').one().id
+        old = Notification.query.filter_by(user_id=ana).first()
+        db.session.add(Notification(user_id=ana, kind='showings', movie_id=old.movie_id, channels='discord', ready_at=old.ready_at,
+                                    payload_json=old.payload_json.replace('STALKER', 'NOSTALGHIA')))
+        db.session.commit()
+    asyncio.run(bot.notify_loop.coro())
+    assert len(users[7101].sent) == 2
+    said = f'{users[7101].sent[1].title} {users[7101].sent[1].description}'
+    assert 'NOSTALGHIA' in said and 'MIRROR' not in said
+    down.clear()
+    asyncio.run(bot.notify_loop.coro())
+    asyncio.run(bot.notify_loop.coro())
+    from helpers import H
+    assert len(users[7101].sent) == 2 and client().get('/api/internal/notifications/dm', headers=H).json == []

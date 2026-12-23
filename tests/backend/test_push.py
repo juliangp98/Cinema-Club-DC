@@ -7,7 +7,7 @@ import pytest
 
 from helpers import client, setup_db
 
-SUB = {'endpoint': 'https://push.example/abc', 'keys': {'p256dh': 'BKEY', 'auth': 'AUTH'}}
+SUB = {'endpoint': 'https://fcm.googleapis.com/abc', 'keys': {'p256dh': 'BKEY', 'auth': 'AUTH'}}
 
 
 @pytest.fixture
@@ -68,7 +68,7 @@ def test_turning_push_on_and_getting_alerts(pushy):
     alert(pushy['ana'], 'STALKER')
     alert(pushy['ana'], 'MIRROR')
     notify.release()
-    assert pushy['sent'] == [('https://push.example/abc', {
+    assert pushy['sent'] == [('https://fcm.googleapis.com/abc', {
         'title': '2 updates on your watchlist', 'body': 'STALKER is playing · MIRROR is playing',
         'url': '/?alerts=1', 'tag': pushy['sent'][0][1]['tag']})]
     notify.release()
@@ -82,11 +82,34 @@ def test_one_alert_links_to_its_film_and_gone_devices_are_forgotten(pushy):
     from app import app, PushSubscription
     c = client(pushy['ana'])
     c.post('/api/push/subscribe', json=SUB)
-    c.post('/api/push/subscribe', json={**SUB, 'endpoint': 'https://push.example/gone'})
+    c.post('/api/push/subscribe', json={**SUB, 'endpoint': 'https://fcm.googleapis.com/gone'})
     alert(pushy['ana'], 'STALKER')
     notify.release()
-    assert [(e, m['title'], m['url']) for e, m in pushy['sent']] == [('https://push.example/abc', 'STALKER is playing', '/')]
+    assert [(e, m['title'], m['url']) for e, m in pushy['sent']] == [('https://fcm.googleapis.com/abc', 'STALKER is playing', '/')]
     with app.app_context():
-        assert [s.endpoint for s in PushSubscription.query.all()] == ['https://push.example/abc']
+        assert [s.endpoint for s in PushSubscription.query.all()] == ['https://fcm.googleapis.com/abc']
     s = c.post('/api/push/unsubscribe', json={'endpoint': SUB['endpoint']}).json
     assert s['available']['push'] is False and s['channels']['push'] is False
+
+
+@pytest.mark.parametrize('address', ['https://192.168.0.1:5001/api/internal/x', 'https://localhost/x', 'http://fcm.googleapis.com/x',
+                                     'https://fcm.googleapis.com.evil.test/x', 'https://fcm.googleapis.com:8443/x',
+                                     'https://me@fcm.googleapis.com/x', 'https://[bad', ''])
+def test_push_only_goes_to_the_browsers_own_services(pushy, address):
+    """Anything else would have this server calling machines on its own network."""
+    import app as A
+    c = client(pushy['ana'])
+    assert c.post('/api/push/subscribe', json={**SUB, 'endpoint': address}).status_code == 400
+    with A.app.app_context():                                       # one saved before this rule
+        A.db.session.add(A.PushSubscription(user_id=pushy['ana'], endpoint=address, p256dh='k', auth='a'))
+        A.db.session.commit()
+    assert c.post('/api/push/test').json == {'sent': 0} and not pushy['sent']
+    with A.app.app_context():
+        assert not A.PushSubscription.query.count()
+
+
+def test_every_browsers_service_is_known():
+    import notify
+    for host in ('fcm.googleapis.com/fcm/send/a', 'updates.push.services.mozilla.com/wpush/v2/a', 'web.push.apple.com/a',
+                 'wns2-by3p.notify.windows.com/w/?token=a'):
+        assert notify.push_service(f'https://{host}'), host

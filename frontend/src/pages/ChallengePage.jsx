@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { changed, getJson, send } from "../api";
+import usePolling from "../usePolling";
+import ActionError from "../ui/ActionError";
 import PageHeader from "../ui/PageHeader";
 import Panel from "../ui/Panel";
 import Avatar from "../ui/Avatar";
@@ -12,7 +14,10 @@ import { untilText } from "../components/PollList";
 import { Backing, CHALLENGE_STATUS, STATUS_ICONS, STATUS_WORDS, lengthLine, netClass, signed, stakesLine } from "../components/Challenges";
 import "./Challenges.css";
 
-const secondsLeft = iso => Math.max(0, Math.ceil((new Date(iso) - Date.now()) / 1000));
+// When a question's time is up on this device's own clock, whatever that says:
+// counted from the time the server says is left.
+const endOf = q => (q.left_ms != null ? Date.now() + q.left_ms : new Date(q.ends_at).getTime());
+const secondsLeft = end => Math.max(0, Math.ceil((end - Date.now()) / 1000));
 
 // The 30 seconds a challenge question gets. When it runs out, the page asks
 // again: the server counts it as a miss and moves on.
@@ -41,7 +46,7 @@ function Ballot({ apiBase, q, busy, onAnswer, onTimeUp }) {
   return (
     <Panel tone="gold" className="ch-ballot" title={`${q.emoji} ${q.label}`}
            hint={`${q.rounds > 1 ? `Game ${q.round + 1} of ${q.rounds}, q` : "Q"}uestion ${q.q + 1}${q.kind === "higher_lower" ? "" : ` of ${q.of}`}. ${q.score} 🍿 scored`}>
-      {q.ends_at && <Clock endsAt={q.ends_at} onUp={onTimeUp} />}
+      {q.ends_at && <Clock endsAt={q.end} onUp={onTimeUp} />}
       <Round r={q} busy={busy} apiBase={apiBase} onAnswer={onAnswer} />
     </Panel>
   );
@@ -86,17 +91,15 @@ export default function ChallengePage({ apiBase }) {
   const [c, setC] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [q, setQ] = useState(null);                  // the question you're on
+  const show = question => setQ(question && { ...question, end: endOf(question) });
+  const sending = useRef(false);                     // an answer's on its way: a second tap is the same one
   const [last, setLast] = useState(null);            // your final answer, once you've played
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const load = () => getJson(base, { cache: false }).then(d => { setC(d); setLoadError(null); }).catch(setLoadError);
   useEffect(() => { setC(null); setQ(null); setLast(null); load(); }, [challengeId]);
-  useEffect(() => {                                  // others accepting, playing, backing
-    if (!c || c.status !== "open" || q) return undefined;
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
-  }, [c?.status, q, challengeId]);
+  usePolling(load, 15000, c?.status === "open" && !q);        // others accepting, playing, backing
 
   async function act(action, body = {}) {
     setBusy(true);
@@ -115,29 +118,39 @@ export default function ChallengePage({ apiBase }) {
     try {
       const d = await getJson(`${base}/play`, { cache: false });
       setC(prev => ({ ...prev, ...d.challenge }));
-      setQ(d.question);
+      show(d.question);
       if (!d.question) changed("kernels");
     } catch (e) { setError(e.data?.error || "Couldn't open your turn. Try again."); }
   }
 
   async function answer(choice) {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError("");
     try {
-      const d = await send(`${base}/play`, "POST", { choice });
+      const d = await send(`${base}/play`, "POST", { choice, turn: q.turn });
       setC(prev => ({ ...prev, ...d.challenge }));
-      setQ(d.question);
+      show(d.question);
       if (!d.question) { setLast(d.answered); changed("kernels"); }
-    } catch (e) { setError(e.data?.error || "Couldn't save that. Try again."); play(); }
-    finally { setBusy(false); }
+    } catch (e) {
+      await play();                    // where you really are: "stale" is an answer to a question already behind you
+      if (e.data?.code !== "stale") setError(e.data?.error || "Couldn't save that. Try again.");
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
   }
 
-  if (loadError) return <div className="page"><LoadError what="this challenge" onRetry={load} /></div>;
+  if (loadError && !c) return <div className="page"><LoadError what="this challenge" onRetry={() => { setLoadError(null); load(); }} /></div>;
   if (!c) return <div className="page"><Loading context="games" /></div>;
   const y = c.you;
   const title = c.gauntlet ? "🧩 Gauntlet" : `${c.emoji} ${c.label}`;
   const backable = c.players.filter(p => ["accepted", "invited"].includes(p.status));
   const tour = c.tournament;
+  const waiting = y.status === "finished" && !last && c.status === "open";
+  const anything = y.can_accept || y.can_join || y.can_play || (y.can_rematch && !c.rematch) || c.rematch || y.can_end || y.can_cancel
+    || last || waiting;
   return (
     <div className="page challenge-page">
       <PageHeader title={tour ? `${tour.match}: ${title}` : title} tour="challenge"
@@ -154,7 +167,7 @@ export default function ChallengePage({ apiBase }) {
 
       {q ? (
         <Ballot apiBase={apiBase} q={q} busy={busy} onAnswer={answer} onTimeUp={play} />
-      ) : (
+      ) : anything && (
         <section className="pv-manage ch-actions" aria-label="What you can do">
           <div className="pv-manage-row">
             {y.can_accept && <>
@@ -176,10 +189,10 @@ export default function ChallengePage({ apiBase }) {
           </div>
           {y.can_play && <p className="ui-hint">30 seconds a question. Once you start, the clock runs.</p>}
           {last && <p className="quiz-result" role="status">✅ You've played{c.status === "open" ? ". The results come once everyone has." : "!"}</p>}
-          {y.status === "finished" && !last && c.status === "open" && <p className="ui-hint">You've played. Waiting on the others.</p>}
+          {waiting && <p className="ui-hint">You've played. Waiting on the others.</p>}
         </section>
       )}
-      {error && <p className="share-error" role="alert">{error}</p>}
+      <ActionError>{error}</ActionError>
 
       <Panel as="div" className="ch-players" title="Players" kicker>
         <ul className="ch-player-list">

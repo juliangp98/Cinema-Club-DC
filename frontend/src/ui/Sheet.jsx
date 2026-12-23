@@ -1,13 +1,23 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useLocation } from "react-router-dom";
 import { lockScroll } from "./scrollLock";
 
 // The one overlay panel: slides in from the right on desktop, up from the
 // bottom on phones (with a handle you can drag down to close). Escape, the
 // close button, or a click on the backdrop close it; the page behind doesn't
 // scroll while it's open. Sheets can stack (a screening opened from the
-// activity panel); Escape closes only the top one.
+// activity panel); Escape closes only the top one. A link that leads to another
+// page closes them all.
 const openSheets = [];
+
+// Only the top sheet can be reached: the page (and any sheet under it) is
+// inert, so Tab and screen readers stay in the sheet.
+function onlyTopSheet() {
+  const top = openSheets[openSheets.length - 1];
+  document.getElementById("root")?.toggleAttribute("inert", !!top);
+  for (const s of openSheets) s.el?.toggleAttribute("inert", s !== top);
+}
 
 // A sheet's own title (Filters, Poll settings…).
 export function SheetTitle({ children }) {
@@ -16,13 +26,18 @@ export function SheetTitle({ children }) {
 
 export default function Sheet({ onClose, label, children, className = "" }) {
   const panelRef = useRef(null);
+  const backRef = useRef(null);
   const drag = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
+  const { pathname } = useLocation();
+  const openedOn = useRef(pathname);
+  useEffect(() => { if (pathname !== openedOn.current) closeRef.current(); }, [pathname]);
+
   // Registered once per open sheet (callers often pass a new onClose each render).
   useEffect(() => {
-    const me = {};
+    const me = { el: backRef.current };
     openSheets.push(me);
     function onKey(e) {
       if (e.key === "Escape" && !e.defaultPrevented && openSheets[openSheets.length - 1] === me) {
@@ -33,11 +48,13 @@ export default function Sheet({ onClose, label, children, className = "" }) {
     window.addEventListener("keydown", onKey);
     const unlock = lockScroll();
     const prevFocus = document.activeElement;
+    onlyTopSheet();
     panelRef.current?.focus({ preventScroll: true });
     return () => {
       openSheets.splice(openSheets.indexOf(me), 1);
       window.removeEventListener("keydown", onKey);
       unlock();
+      onlyTopSheet();                 // before the focus goes back: an inert button can't take it
       prevFocus?.focus?.({ preventScroll: true });
     };
   }, []);
@@ -61,7 +78,7 @@ export default function Sheet({ onClose, label, children, className = "" }) {
   }
 
   return createPortal(
-    <div className="ui-sheet-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={backRef} className="ui-sheet-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div
         ref={panelRef}
         className={`ui-sheet ${className}`}

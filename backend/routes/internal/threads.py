@@ -117,7 +117,10 @@ def internal_discussion_outbox():
     cards = ShowtimeThread.query.filter(
         ShowtimeThread.group_id == group_id, ShowtimeThread.card_dirty.is_(True),
         db.or_(ShowtimeThread.card_refreshed_at.is_(None), ShowtimeThread.card_refreshed_at < stale)).limit(10).all()
-    deletions = DiscordDeletion.query.filter_by(done_at=None).order_by(DiscordDeletion.id).limit(20).all()
+    # Only this club's: another club's webhook gets "not found", which counts as deleted.
+    own_threads = db.session.query(ShowtimeThread.thread_id).filter(ShowtimeThread.group_id == group_id)
+    deletions = DiscordDeletion.query.filter(DiscordDeletion.done_at.is_(None), DiscordDeletion.thread_id.in_(own_threads)) \
+        .order_by(DiscordDeletion.id).limit(20).all()
     return jsonify({
         'posts': [_outbound(m) for m in posts],
         'deletions': [{'id': d.id, 'thread_id': d.thread_id, 'discord_message_id': d.discord_message_id}

@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, Suspense } from "react";
 import { Link } from "react-router-dom";
-import { getJson, send } from "../api";
+import { getJson, send, useEditable } from "../api";
 import Sheet from "../ui/Sheet";
 import Tabs from "../ui/Tabs";
 import Poster from "../ui/Poster";
 import lazyPage from "../lazyPage";
-import Loading from "../ui/Loading";
+import Loading, { CardState } from "../ui/Loading";
 import { BellIcon } from "../ui/icons";
 import { ago } from "../dates";
 
@@ -106,26 +106,21 @@ export function clearQuestion(items) {
 
 // Your alerts, newest first; opening them marks them read.
 function ForYou({ apiBase, onSeen, onClose }) {
-  const [items, setItems] = useState(null);
+  const [d, setD, error, reload] = useEditable(`${apiBase}/api/notifications`);
   const [note, setNote] = useState("");
+  const items = d?.items;
   useEffect(() => {
-    getJson(`${apiBase}/api/notifications`, { cache: false })
-      .then(d => {
-        setItems(d.items);
-        if (d.unread) {
-          send(`${apiBase}/api/notifications/read`, "POST", {}).catch(() => {});
-          onSeen();
-        }
-      })
-      .catch(() => setItems([]));
-  }, [apiBase]);   // eslint-disable-line react-hooks/exhaustive-deps
+    if (!d?.unread) return;
+    send(`${apiBase}/api/notifications/read`, "POST", {}).catch(() => {});
+    onSeen();
+  }, [d]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   async function clear() {
     if (!window.confirm(clearQuestion(items))) return;
     try {
-      const d = await send(`${apiBase}/api/notifications/clear`, "POST", {});
-      setItems(d.items);
-      setNote(d.items.length ? `Cleared. ${d.items.length === 1 ? "This one needs" : "These need"} your answer first.` : "");
+      const left = await send(`${apiBase}/api/notifications/clear`, "POST", {});
+      setD({ items: left.items });
+      setNote(left.items.length ? `Cleared. ${left.items.length === 1 ? "This one needs" : "These need"} your answer first.` : "");
       onSeen();
     } catch {
       setNote("Couldn't clear them just now. Try again in a bit.");
@@ -139,7 +134,7 @@ function ForYou({ apiBase, onSeen, onClose }) {
         <Link className="btn btn-sm btn-ghost" to="/me?tab=settings#settings-notify" onClick={onClose}>Notification settings</Link>
       </div>
       {note && <p className="ui-hint alerts-note" role="status">{note}</p>}
-      {items === null ? null : !items.length ? (
+      {!items ? <CardState what="your alerts" error={error} onRetry={reload} /> : !items.length ? (
         <p className="feed-empty">
           No alerts yet. Add films to your watchlist (even ones that aren't playing) or tap 🔔 Alert me on a
           Browse search, and you'll hear here (and by Discord or email, as you choose) when a theatre books one.

@@ -63,7 +63,14 @@ def test_who_should_i_challenge(bot, monkeypatch):
     assert kw['embed'].title == '🔍 Who should you challenge?' and 'Bea' in kw['embed'].description
     roast = next(i for i in items_of(kw['view']) if (i.custom_id or '').startswith('scout:roast:'))
     fight = next(i for i in items_of(kw['view']) if (i.custom_id or '').startswith('scout:challenge:'))
+    waits, real = [], bot.api.post
+
+    async def post(path, payload=None, timeout=20):
+        waits.append(timeout)
+        return await real(path, payload)
+    monkeypatch.setattr(bot.api, 'post', post)
     it = press(bot.ScoutButton, roast.custom_id, FakeInteraction(501, 'ana'))
+    assert waits[-1] >= 80                                                                  # as long as the AI can take
     assert it.last[1].startswith('🔥 ') and 'Bea' in it.last[1]
     it = press(bot.ScoutButton, fight.custom_id, FakeInteraction(501, 'ana'))
     assert 'Challenge sent' in it.last[2]['embed'].description and 'Bea · invited' in it.last[2]['embed'].description

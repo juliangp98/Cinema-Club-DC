@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { accountLabel } from "../accountLabel";
-import { getJson, send } from "../api";
+import { getJson, send, useEditable } from "../api";
+import ActionError, { useAction } from "../ui/ActionError";
+import { CardState } from "../ui/Loading";
 import Avatar from "../ui/Avatar";
 import PicturePicker, { sendPicture } from "../ui/PicturePicker";
 import Prompt from "../ui/Prompt";
 import SectionMenu from "../ui/SectionMenu";
 import { SaveStatus, SettingRow, SettingsGroup, SettingsSection, SwitchRow, useSaveStatus } from "../ui/Settings";
 import { ALWAYS_NEVER, ASK_ALWAYS_NEVER, Segmented } from "../ui/TicketRow";
-import { getSharePrefs, setSharePrefs } from "../ui/DiscordShare";
+import { setSharePrefs } from "../ui/DiscordShare";
 import { useShell } from "../shell/AppShell";
 import CalendarLinks from "./CalendarLinks";
 import NotifySettings from "./NotifySettings";
@@ -96,12 +98,14 @@ function DiscordRow({ user, apiBase }) {
   const [oauth, setOauth] = useState(false);
   const [code, setCode] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [error, run] = useAction();
   useEffect(() => {
     getJson(`${apiBase}/api/auth/providers`).then(d => setOauth(!!d?.discord)).catch(() => {});
   }, [apiBase]);
   async function linkCode() {
     setBusy(true);
-    try { setCode((await send(`${apiBase}/api/me/discord-link-code`)).code); } catch { /* the button stays */ }
+    const d = await run(() => send(`${apiBase}/api/me/discord-link-code`), "Couldn't make a code. Try again.");
+    if (d) setCode(d.code);
     setBusy(false);
   }
   return (
@@ -112,6 +116,7 @@ function DiscordRow({ user, apiBase }) {
       {!user.discord_linked && !code && (oauth
         ? <a className="btn btn-sm" href={`${apiBase}/api/auth/discord/start?mode=connect`}>🔗 Connect Discord</a>
         : <button type="button" className="btn btn-sm" disabled={busy} onClick={linkCode}>{busy ? "…" : "🔗 Link Discord"}</button>)}
+      <ActionError>{error}</ActionError>
     </SettingRow>
   );
 }
@@ -239,12 +244,10 @@ function LetterboxdRows({ lb, call, busy, apiBase, save, onChange }) {
 }
 
 function SharingRows({ user, apiBase, onUpdate, save }) {
-  const [state, setState] = useState(null);
-  useEffect(() => {
-    getSharePrefs(apiBase).then(setState).catch(() => setState(null));
-  }, [apiBase, user?.discord_linked]);
+  const [state, setState, lost, reload] = useEditable(`${apiBase}/api/discord/prefs`);
   if (state && !state.available && UNAVAILABLE[state.reason]) return <p className="ui-hint">{UNAVAILABLE[state.reason]}</p>;
-  if (!state?.available) return null;
+  if (!state) return <CardState what="your sharing choices" error={lost} onRetry={reload} />;
+  if (!state.available) return null;
   const choose = (kind, value) => value && save(async () => {
     const next = await setSharePrefs(apiBase, { [kind]: value });
     setState(next);
@@ -266,13 +269,9 @@ export default function MeSettings({ user, apiBase }) {
   const shell = useShell() || {};
   const onUpdate = u => shell.setUser?.(u);
   const [status, save] = useSaveStatus();
-  const [taste, setTaste] = useState(null);
-  const [lb, setLb] = useState(null);
+  const [taste, setTaste, tasteLost, reloadTaste] = useEditable(`${apiBase}/api/me/taste`);
+  const [lb, setLb, lbLost, reloadLb] = useEditable(user.is_guest ? null : `${apiBase}/api/me/letterboxd`);
   const [lbBusy, setLbBusy] = useState(false);
-  useEffect(() => {
-    getJson(`${apiBase}/api/me/taste`, { cache: false }).then(setTaste).catch(() => {});
-    if (!user.is_guest) getJson(`${apiBase}/api/me/letterboxd`).then(setLb).catch(() => setLb(null));
-  }, [apiBase, user.is_guest]);
 
   async function lbCall(method, body, path = "") {
     setLbBusy(true);
@@ -307,6 +306,7 @@ export default function MeSettings({ user, apiBase }) {
                          intro="Discord, Letterboxd and your calendar app, linked to your account here.">
           <DiscordRow user={user} apiBase={apiBase} />
           {lb && <LetterboxdRows lb={lb} call={lbCall} busy={lbBusy} apiBase={apiBase} save={save} onChange={setLb} />}
+          {!lb && lbLost && <CardState what="Letterboxd" error={lbLost} onRetry={reloadLb} />}
           {!user.is_guest && (
             <div id="me-calendar">
               <SettingsGroup title="Calendar subscriptions">
@@ -319,6 +319,7 @@ export default function MeSettings({ user, apiBase }) {
 
         <SettingsSection id="settings-privacy" title="Privacy and sharing"
                          intro="What your clubs see beyond your plans and check-ins, and what goes to the club's Discord.">
+          {!taste && tasteLost && <CardState what="your taste settings" error={tasteLost} onRetry={reloadTaste} />}
           {taste && <SwitchRow label="Show my taste on my profile" checked={taste.public} onChange={setPublic}
                                hint="People in your clubs see it on your page and in Discord. Off: only you see it." />}
           {lb && (
@@ -336,7 +337,7 @@ export default function MeSettings({ user, apiBase }) {
                      hint="When members look for someone to challenge, they can see your movie habits next to theirs (only what your clubs already see) and get a playful roast of them. Off: only your challenge numbers show." />
           <div id="profile-sharing">
             <SettingsGroup title="Sharing to Discord">
-              <SharingRows user={user} apiBase={apiBase} onUpdate={onUpdate} save={save} />
+              <SharingRows key={String(!!user.discord_linked)} user={user} apiBase={apiBase} onUpdate={onUpdate} save={save} />
             </SettingsGroup>
           </div>
         </SettingsSection>

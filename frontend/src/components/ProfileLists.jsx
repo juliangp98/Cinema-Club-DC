@@ -1,7 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { fullDate, dayDateTime } from "../dates";
-import { attend, getJson } from "../api";
+import { attend, useJson } from "../api";
+import ActionError, { useAction } from "../ui/ActionError";
+import { CardState } from "../ui/Loading";
 import { TasteMatch } from "../ui/TasteChips";
 
 // A member's lists (R15: shared by their page, /people/<id>, and your own Me
@@ -10,13 +12,18 @@ import { TasteMatch } from "../ui/TasteChips";
 
 const formatDate = fullDate, formatWhen = dayDateTime;
 
-function useList(url) {
-  const [data, setData] = useState(null);
+// One list: { data, error, reload }. What it shows stays while `refreshKey`
+// (something changed elsewhere on the page) brings the fresh one.
+function useList(url, refreshKey) {
+  const list = useJson(url, { keep: true });
+  const { reload } = list;
+  const seen = useRef(refreshKey);
   useEffect(() => {
-    setData(null);
-    getJson(url).then(setData).catch(() => setData({ error: true }));
-  }, [url]);
-  return [data, setData];
+    if (seen.current === refreshKey) return;
+    seen.current = refreshKey;
+    reload();
+  }, [refreshKey, reload]);
+  return list;
 }
 
 const STATUS_LABEL = { going: "Going", maybe: "Maybe", went: "Saw it" };
@@ -67,16 +74,16 @@ function FilmRow({ movie, next, source }) {
   );
 }
 
-function ListState({ data, empty }) {
-  if (!data) return <div className="list-empty">Loading…</div>;
-  if (data.error) return <div className="list-empty">Couldn't load this right now.</div>;
+function ListState({ list, empty }) {
+  if (!list.data) return <CardState what="this list" error={list.error} onRetry={list.reload} />;
   return <div className="list-empty">{empty}</div>;
 }
 
-export function WatchlistTab({ userId, apiBase, onOpen }) {
-  const [data] = useList(`${apiBase}/api/users/${userId}/watchlist`);
-  if (!data || data.error || !data.items.length) {
-    return <ListState data={data} empty="No films on the watchlist yet." />;
+export function WatchlistTab({ userId, apiBase, onOpen, refreshKey }) {
+  const list = useList(`${apiBase}/api/users/${userId}/watchlist`, refreshKey);
+  const { data } = list;
+  if (!data?.items.length) {
+    return <ListState list={list} empty="No films on the watchlist yet." />;
   }
   return (
     <ul className="list-rows">
@@ -85,10 +92,11 @@ export function WatchlistTab({ userId, apiBase, onOpen }) {
   );
 }
 
-export function GoingTab({ userId, apiBase, onOpen }) {
-  const [data] = useList(`${apiBase}/api/users/${userId}/rsvps`);
-  if (!data || data.error || !data.items.length) {
-    return <ListState data={data} empty="No upcoming RSVPs." />;
+export function GoingTab({ userId, apiBase, onOpen, refreshKey }) {
+  const list = useList(`${apiBase}/api/users/${userId}/rsvps`, refreshKey);
+  const { data } = list;
+  if (!data?.items.length) {
+    return <ListState list={list} empty="No upcoming RSVPs." />;
   }
   return (
     <ul className="list-rows">
@@ -100,28 +108,31 @@ export function GoingTab({ userId, apiBase, onOpen }) {
 // Watch history: screenings this member saw (confirmed "went", or RSVP'd going
 // and never said otherwise). On your own profile every entry is editable, and
 // ones you marked "didn't go" stay listed so you can correct them.
-export function HistoryTab({ userId, apiBase, onOpen, onChange }) {
-  const [data, setData] = useList(`${apiBase}/api/users/${userId}/history`);
+export function HistoryTab({ userId, apiBase, onOpen, onChange, refreshKey }) {
+  const list = useList(`${apiBase}/api/users/${userId}/history`, refreshKey);
+  const { data } = list;
+  const [answers, setAnswers] = useState({});         // { [showtimeId]: status } just given here
+  const [error, run] = useAction();
+  useEffect(() => { setAnswers({}); }, [data]);
 
   async function setStatus(item, status) {
-    if (!(await attend(apiBase, item.showtime_id, status).catch(() => null))) return;
+    if (!(await run(() => attend(apiBase, item.showtime_id, status), `Couldn't save that for ${item.title}. Try again.`))) return;
+    // Clearing a "didn't go" puts it back to an unconfirmed RSVP.
+    setAnswers(prev => ({ ...prev, [item.showtime_id]: status || "going" }));
     onChange?.();
-    setData(d => ({
-      ...d,
-      // Clearing a "didn't go" puts it back to an unconfirmed RSVP.
-      items: d.items.map(i => (i.showtime_id === item.showtime_id ? { ...i, status: status || "going" } : i)),
-    }));
   }
 
-  if (!data || data.error || !data.items.length) {
-    return <ListState data={data} empty="Nothing logged yet." />;
+  if (!data?.items.length) {
+    return <ListState list={list} empty="Nothing logged yet." />;
   }
-  const seen = data.items.filter(i => i.status !== "missed").length;
+  const items = data.items.map(i => (answers[i.showtime_id] ? { ...i, status: answers[i.showtime_id] } : i));
+  const seen = items.filter(i => i.status !== "missed").length;
   return (
     <>
       <div className="list-count">{seen} screening{seen === 1 ? "" : "s"} seen</div>
+      <ActionError>{error}</ActionError>
       <ul className="history-list">
-        {data.items.map(i => (
+        {items.map(i => (
           <li key={i.showtime_id} className={`history-item${i.status === "missed" ? " missed" : ""}`}>
             <button type="button" className="history-text" onClick={() => onOpen(i.showtime_id)}>
               <span className="history-title">{i.title}</span>
@@ -154,9 +165,10 @@ export function HistoryTab({ userId, apiBase, onOpen, onChange }) {
 }
 
 // Where you and this member line up — for planning outings together.
-export function CompareTab({ userId, apiBase, onOpen }) {
-  const [data] = useList(`${apiBase}/api/users/${userId}/compare`);
-  if (!data || data.error) return <ListState data={data} />;
+export function CompareTab({ userId, apiBase, onOpen, refreshKey }) {
+  const list = useList(`${apiBase}/api/users/${userId}/compare`, refreshKey);
+  const { data } = list;
+  if (!data) return <ListState list={list} />;
   const name = data.name;
   const sections = [
     ["You both want to see", data.both_want.map(i => (
@@ -199,11 +211,11 @@ export default function ProfileLists({ userId, apiBase, own, onOpen, onChange, r
           </button>
         ))}
       </div>
-      <div className="profile-tab-panel" role="tabpanel" key={`${tab}-${refreshKey}`}>
-        {tab === "Compare" && <CompareTab userId={userId} apiBase={apiBase} onOpen={onOpen} />}
-        {tab === "Watchlist" && <WatchlistTab userId={userId} apiBase={apiBase} onOpen={onOpen} />}
-        {tab === "Going" && <GoingTab userId={userId} apiBase={apiBase} onOpen={onOpen} />}
-        {tab === "History" && <HistoryTab userId={userId} apiBase={apiBase} onOpen={onOpen} onChange={onChange} />}
+      <div className="profile-tab-panel" role="tabpanel" key={`${tab}-${userId}`}>
+        {tab === "Compare" && <CompareTab userId={userId} apiBase={apiBase} onOpen={onOpen} refreshKey={refreshKey} />}
+        {tab === "Watchlist" && <WatchlistTab userId={userId} apiBase={apiBase} onOpen={onOpen} refreshKey={refreshKey} />}
+        {tab === "Going" && <GoingTab userId={userId} apiBase={apiBase} onOpen={onOpen} refreshKey={refreshKey} />}
+        {tab === "History" && <HistoryTab userId={userId} apiBase={apiBase} onOpen={onOpen} onChange={onChange} refreshKey={refreshKey} />}
       </div>
     </>
   );

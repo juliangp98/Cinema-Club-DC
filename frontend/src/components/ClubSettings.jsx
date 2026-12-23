@@ -1,9 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import Avatar, { ClubBadge, initialsOf } from "../ui/Avatar";
 import PersonLink from "../ui/PersonLink";
 import PicturePicker, { sendPicture } from "../ui/PicturePicker";
 import { getJson, send } from "../api";
+import { CardState } from "../ui/Loading";
 import Panel from "../ui/Panel";
 import TheatrePicker from "../ui/TheatrePicker";
 import { useShell } from "../shell/AppShell";
@@ -43,8 +44,11 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
   const [description, setDescription] = useState(group.description || "");
   const [shortName, setShortName] = useState(group.short_name || "");
   const [theatres, setTheatres] = useState(new Set(group.theatres || []));
+  const [announced, setAnnounced] = useState(new Set(group.announce_theatres || []));
   const [allTheatres, setAllTheatres] = useState([]);
+  const [theatresLost, setTheatresLost] = useState(null);
   const [members, setMembers] = useState([]);
+  const [membersLost, setMembersLost] = useState(null);
   const [status, save] = useSaveStatus();
   const [inviteEmail, setInviteEmail] = useState("");
   const [invite, setInvite] = useState(null);
@@ -53,17 +57,38 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
     setName(group.name || "");
     setDescription(group.description || "");
     setShortName(group.short_name || "");
-    setTheatres(new Set(group.theatres || []));
-  }, [group]);
+    // Only for another club: saving one setting mustn't undo what you're typing in the next.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group.id]);
+  // One save at a time, in the order you made them: the last one is what stays.
+  const queue = useRef(Promise.resolve());
+  const waiting = useRef(0);
   useEffect(() => {
-    getJson(`${apiBase}/api/theatres`).then(setAllTheatres).catch(() => {});
-  }, [apiBase]);
-  const loadMembers = () => getJson(`${base}/members`, { cache: false }).then(setMembers).catch(() => {});
+    if (waiting.current) return;                      // more of your changes are on their way
+    setTheatres(new Set(group.theatres || []));
+    setAnnounced(new Set(group.announce_theatres || []));
+  }, [group]);
+  const loadTheatres = () => {
+    setTheatresLost(null);
+    getJson(`${apiBase}/api/theatres`).then(setAllTheatres).catch(setTheatresLost);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { loadTheatres(); }, [apiBase]);
+  const loadMembers = () => {
+    setMembersLost(null);
+    return getJson(`${base}/members`, { cache: false }).then(setMembers).catch(setMembersLost);
+  };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { loadMembers(); }, [base]);
 
   const run = (fn, okText = "Saved") => save(fn, okText);
-  const update = async payload => onChanged?.(await send(base, "PUT", payload));
+  const update = async payload => {
+    waiting.current += 1;
+    const sent = queue.current.then(() => send(base, "PUT", payload)).finally(() => { waiting.current -= 1; });
+    queue.current = sent.catch(() => {});
+    onChanged?.(await sent);
+    return true;
+  };
   const memberAction = async (path, method = "POST", payload) => {
     await send(`${base}/members/${path}`, method, payload);
     loadMembers();
@@ -81,7 +106,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
   }
 
   async function deleteClub() {
-    if (!window.confirm(`Delete "${group.name}"? Its members, RSVPs, comments, reactions and polls are removed for good.`)) return;
+    if (!window.confirm(`Delete "${group.name}"? Everything in it goes for good: comments, RSVPs, polls, games and everyone's kernels here.`)) return;
     await run(async () => {
       await send(base, "DELETE");
       onDeleted?.();
@@ -91,17 +116,21 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
   const pending = members.filter(m => m.status === "pending");
   const active = members.filter(m => m.status === "active");
   const invited = members.filter(m => m.status === "invited");
+  const removed = members.filter(m => m.status === "removed");      // (admins only)
   const shown = SECTIONS.filter(sec => isAdmin || !sec.admin);
   const set = (field, label) => v => run(() => update({ [field]: v }), label);
   const followed = allTheatres.filter(t => theatres.has(t.slug));
-  const announced = new Set(group.announce_theatres || []);
-  const toggleTheatre = slug => {
-    const next = new Set(theatres);
-    if (next.has(slug)) { if (next.size === 1) return; next.delete(slug); } else next.add(slug);
-    setTheatres(next);
-    run(() => update({ theatres: [...next] }));
+  // A list of theatres with one switched: shown at once, put back if it didn't save.
+  const flip = async (field, was, set, slug) => {
+    const next = new Set(was);
+    if (next.has(slug)) next.delete(slug); else next.add(slug);
+    set(next);
+    if (!(await run(() => update({ [field]: [...next] })))) set(now => (now === next ? was : now));
   };
-  const announce = (slug, on) => run(() => update({ announce_theatres: on ? [...announced, slug] : [...announced].filter(x => x !== slug) }));
+  const toggleTheatre = slug => {
+    if (theatres.size > 1 || !theatres.has(slug)) flip("theatres", theatres, setTheatres, slug);
+  };
+  const announce = slug => flip("announce_theatres", announced, setAnnounced, slug);
   const discord = !!group.discord;
   const cities = shell?.cities || [];
   const multiCity = !!shell?.multiCity;
@@ -137,7 +166,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
               <input id="club-short" className="share-input settings-short" value={shortName} maxLength={12} aria-label="Short name"
                      placeholder={initialsOf(group.name)} onChange={e => setShortName(e.target.value)}
                      onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
-                     onBlur={() => shortName !== (group.short_name || "") && run(() => update({ short_name: shortName }))} />
+                     onBlur={() => shortName.trim() !== (group.short_name || "") && run(() => update({ short_name: shortName.trim() }))} />
             </SettingRow>
             <SwitchRow label="Listed on the Clubs page" checked={!!group.is_public} onChange={set("is_public")}
                        hint={group.is_public ? "Anyone signed in can find the club and ask to join; an admin approves each request."
@@ -149,7 +178,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
               </div>
               <textarea id="club-desc" className="share-input" rows={2} maxLength={500} value={description}
                         onChange={e => setDescription(e.target.value)}
-                        onBlur={() => description !== (group.description || "") && run(() => update({ description }))} />
+                        onBlur={() => description.trim() !== (group.description || "") && run(() => update({ description: description.trim() }))} />
             </div>
           </SettingsSection>
         )}
@@ -164,6 +193,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
               </form>
             </SettingRow>
           )}
+          {membersLost && <CardState what="the members" error={membersLost} onRetry={loadMembers} />}
           {invited.length > 0 && (
             <SettingsGroup title={`Invited (${invited.length})`}>
               <ul className="club-rows">
@@ -184,9 +214,11 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
                 {pending.map(m => (
                   <li key={m.id} className="club-row">
                     <Avatar user={m.user} size={34} />{/* not a member yet: no page to open */}
-                    <span className="club-row-name">{m.user.name}</span>
+                    <span className="club-row-name">{m.user.name}
+                      {m.was_removed && <small className="club-row-sub">Removed from the club before{isAdmin ? "" : ", so an admin answers this one"}</small>}</span>
                     <span className="club-row-actions">
-                      <button className="btn btn-sm btn-primary" onClick={() => run(() => memberAction(`${m.user.id}/approve`), "Approved")}>Approve</button>
+                      {(isAdmin || !m.was_removed) &&
+                        <button className="btn btn-sm btn-primary" onClick={() => run(() => memberAction(`${m.user.id}/approve`), "Approved")}>Approve</button>}
                       <button className="btn btn-sm" onClick={() => run(() => memberAction(`${m.user.id}/deny`), "Denied")}>Deny</button>
                     </span>
                   </li>
@@ -215,9 +247,25 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
                               onChange={role => run(() => memberAction(`${m.user.id}/role`, "PUT", { role }), "Role updated")} />
                       {m.role !== "admin" && (
                         <button className="btn btn-sm btn-ghost" onClick={() => {
-                          if (window.confirm(`Remove ${m.user.name} from the club?`)) run(() => memberAction(`${m.user.id}`, "DELETE"), "Removed");
+                          if (window.confirm(`Remove ${m.user.name} from the club? They're out until an admin lets them back in, here or with an invite.`)) run(() => memberAction(`${m.user.id}`, "DELETE"), "Removed");
                         }}>Remove</button>
                       )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </SettingsGroup>
+          )}
+          {removed.length > 0 && (
+            <SettingsGroup title={`Removed (${removed.length})`}>
+              <p className="ui-hint">They can't see the club's pages, and using the bot doesn't add them again.</p>
+              <ul className="club-rows">
+                {removed.map(m => (
+                  <li key={m.id} className="club-row">
+                    <Avatar user={m.user} size={34} />
+                    <span className="club-row-name">{m.user.name}</span>
+                    <span className="club-row-actions">
+                      <button className="btn btn-sm" onClick={() => run(() => memberAction(`${m.user.id}/approve`), "Back in the club")}>Let back in</button>
                     </span>
                   </li>
                 ))}
@@ -239,6 +287,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
                          options={cities.map(c => ({ status: c.slug, label: c.short }))} />
             </SettingRow>
           )}
+          {theatresLost && <CardState what="the theatres" error={theatresLost} onRetry={loadTheatres} />}
           {allTheatres.length > 0 && (
             <TheatrePicker theatres={allTheatres} home={homeCity} cities={cities} label="Followed theatres"
                            isOn={slug => theatres.has(slug)} onToggle={toggleTheatre} />
@@ -247,7 +296,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
             <SettingsGroup title="New showtimes in Discord">
               <p className="ui-hint">A theatre that's on posts its new showtimes in the club's Discord channel as they're booked{group.digest?.enabled
                 ? "; the rest are in the Monday digest" : ""}. The same setting as /announcements in Discord.</p>
-              {followed.map(t => <SwitchRow key={t.slug} label={t.name} checked={announced.has(t.slug)} onChange={v => announce(t.slug, v)} />)}
+              {followed.map(t => <SwitchRow key={t.slug} label={t.name} checked={announced.has(t.slug)} onChange={() => announce(t.slug)} />)}
             </SettingsGroup>
           )}
         </SettingsSection>
@@ -329,9 +378,11 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
             <SettingRow label="The site's look" hint="Every button, chip, badge, panel and setting the site is built from, on one page.">
               <Link className="btn btn-sm" to="/styleguide">Open the style guide</Link>
             </SettingRow>
-            <SettingRow label="Delete this club" hint="Removes its members, RSVPs, comments, reactions and polls. This can't be undone.">
-              <button className="btn btn-sm btn-danger" onClick={deleteClub}>Delete club</button>
-            </SettingRow>
+            {group.is_home ? <SettingRow label="Delete this club" hint="This is the site's home club, so it stays." /> : (
+              <SettingRow label="Delete this club" hint="Its comments, RSVPs, polls, games and kernels go with it. Members keep their accounts and their own lists. This can't be undone.">
+                <button className="btn btn-sm btn-danger" onClick={deleteClub}>Delete club</button>
+              </SettingRow>
+            )}
           </SettingsSection>
         )}
       </div>

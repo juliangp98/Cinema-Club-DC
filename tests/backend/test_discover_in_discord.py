@@ -64,7 +64,8 @@ def test_find_where_and_free_text(club):
 def test_find_limits_and_errors(club):
     r = get('/api/internal/discover/find', group_id=club['group'], when='2weeks', limit=500).json
     assert len(r['films']) <= 25
-    assert get('/api/internal/discover/find', group_id=999999).status_code == 404
+    nowhere = get('/api/internal/discover/find', group_id=999999, when='2weeks')            # no club (a DM): the city's films
+    assert nowhere.status_code == 200 and nowhere.json['films']
     assert client().get('/api/internal/discover/find', query_string={'group_id': club['group']}).status_code == 403
 
 

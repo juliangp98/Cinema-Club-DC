@@ -6,13 +6,14 @@ import discord
 from discord import app_commands
 from api import ApiError
 import embeds
-from .shared import NO_ACCOUNT_MSG, SITE_URL, api, client, club, discord_identity, register, reply_failure, tell
+from .shared import (NO_ACCOUNT_MSG, SITE_URL, InItsClub, api, client, club, discord_identity, no_account, register, reply_failure,
+                     tell)
 from . import alerts      # used at call time, so the order they load in doesn't matter
 
 
 # ─── /profile ─────────────────────────────────────────────────────────────────
 
-class ProfileModal(discord.ui.Modal, title='Your Cinema Club profile'):
+class ProfileModal(InItsClub, discord.ui.Modal, title='Your Cinema Club profile'):
     def __init__(self, ident, profile):
         super().__init__()
         self.ident = ident
@@ -29,7 +30,7 @@ class ProfileModal(discord.ui.Modal, title='Your Cinema Club profile'):
             'bio': self.bio.value, 'letterboxd_username': self.letterboxd.value})
 
 
-class ProfileView(discord.ui.View):
+class ProfileView(InItsClub, discord.ui.View):
     """Edit controls under your own /profile card (only you see them), and
     your History and Watchlist."""
 
@@ -105,10 +106,14 @@ class ProfileButton(discord.ui.DynamicItem[discord.ui.Button], template=r'prof:(
                'give': send_give}[self.what](interaction, None if own else self.discord_id)
 
 
+NOT_HERE_MSG = "They aren't in this club's server anymore."
+
+
 async def member_failure(interaction, e, what, member_discord_id, missing, fallback=None):
     """A failed lookup from someone's /profile buttons: a 404 is about them
-    (`missing`), not you; anything else is api_failure's wording."""
-    if member_discord_id and isinstance(e, ApiError) and e.status == 404:
+    (`missing`), unless it says you're the one with no account; anything else is
+    api_failure's wording."""
+    if member_discord_id and isinstance(e, ApiError) and e.status == 404 and not no_account(e):
         await tell(interaction, missing)
     else:
         await reply_failure(interaction, e, what, fallback)
@@ -162,7 +167,7 @@ async def profile(interaction: discord.Interaction, member: discord.User = None)
     await interaction.response.defer(ephemeral=True)
     try:
         if member and member.id != interaction.user.id:
-            data = await api.get('/api/internal/profile', member_discord_id=str(member.id))
+            data = await api.get('/api/internal/profile', member_discord_id=str(member.id), group_id=club())
             await interaction.followup.send(embed=embeds.profile_embed(data), view=member_profile_view(member.id, data),
                                             ephemeral=True)
             return
@@ -230,7 +235,7 @@ class GiveSelect(discord.ui.DynamicItem[discord.ui.Select], template=r'give:pick
             data = await api.get('/api/internal/kernels/cards', **discord_identity(interaction),
                                  member_discord_id=self.member_discord_id)
         except Exception as e:
-            await reply_failure(interaction, e, 'give kernels')
+            await member_failure(interaction, e, 'give kernels', self.member_discord_id, NOT_HERE_MSG)
             return
         await interaction.edit_original_response(embed=embeds.give_embed(data, sid),
                                                  view=give_view(self.member_discord_id, data, sid))
@@ -255,7 +260,7 @@ class GiveButton(discord.ui.DynamicItem[discord.ui.Button], template=r'give:(?P<
                 **discord_identity(interaction), 'member_discord_id': self.member_discord_id,
                 'showtime_id': self.showtime_id, 'delta': 1 if self.direction == 'up' else -1})
         except Exception as e:
-            await reply_failure(interaction, e, 'give kernels')
+            await member_failure(interaction, e, 'give kernels', self.member_discord_id, NOT_HERE_MSG)
             return
         await interaction.edit_original_response(embed=embeds.give_embed(data, self.showtime_id),
                                                  view=give_view(self.member_discord_id, data, self.showtime_id))

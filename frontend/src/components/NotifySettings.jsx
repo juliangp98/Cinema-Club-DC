@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getJson, send } from "../api";
+import { getJson, send, useEditable } from "../api";
+import { CardState } from "../ui/Loading";
 import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
 
 // Push on this device (R8d): needs the browser's permission and, on iPhone,
@@ -85,11 +86,7 @@ const CHANNELS = [
 ];
 
 export default function NotifySettings({ apiBase, save = fn => fn() }) {
-  const [s, setS] = useState(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    getJson(`${apiBase}/api/me/notifications`).then(setS).catch(() => setFailed(true));
-  }, [apiBase]);
+  const [s, setS, lost, reload] = useEditable(`${apiBase}/api/me/notifications`);
 
   const put = change => save(async () => setS(await send(`${apiBase}/api/me/notifications`, "PUT", change)));
   const removeSearch = id => save(async () => {
@@ -97,8 +94,7 @@ export default function NotifySettings({ apiBase, save = fn => fn() }) {
     setS(cur => ({ ...cur, searches: cur.searches.filter(x => x.id !== id) }));
   }, "Removed");
 
-  if (failed) return <p className="ui-hint">Couldn't load your notification settings. Try again in a bit.</p>;
-  if (!s) return null;
+  if (!s) return <CardState what="your notification settings" error={lost} onRetry={reload} />;
   const groups = [];
   for (const t of s.types_info) {
     if (!groups.length || groups.at(-1).key !== t.group) groups.push({ key: t.group, label: t.group_label, types: [] });

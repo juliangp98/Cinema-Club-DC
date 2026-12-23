@@ -19,7 +19,6 @@
 /* The new-challenge sheet */
 .ch-who { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .ch-who .chip { display: inline-flex; align-items: center; gap: 0.35rem; }
-.ch-number { width: 6rem; }
 .ch-gauntlet { display: flex; flex-direction: column; gap: 0.4rem; }
 .ch-sheet .ui-hint { margin: 0.2rem 0 0.4rem; }
 
@@ -73,14 +72,13 @@
 
 .ch-scout .ui-panel-head { flex-wrap: wrap; }
 .ch-picks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 300px); gap: 0.75rem;
-  overflow-x: auto; scroll-snap-type: x mandatory; padding: 0.25rem 0.1rem 0.6rem; }
+  overflow-x: auto; scroll-behavior: smooth; scroll-snap-type: x mandatory; padding: 0.25rem 0.1rem 0.6rem; }
 .ch-picks > div { scroll-snap-align: start; display: flex; }
 .ch-pick { flex: 1; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.8rem; min-width: 0;
   background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--card-radius);
   transition: border-color 0.2s, box-shadow 0.2s; }
 .ch-pick.spotlight { border-color: var(--amber); box-shadow: 0 0 0 3px var(--gold-wash); animation: pick-pulse 1s ease 2; }
 @keyframes pick-pulse { 50% { box-shadow: 0 0 0 7px var(--gold-wash); } }
-@media (prefers-reduced-motion: reduce) { .ch-pick.spotlight { animation: none; } }
 .ch-pick-head { display: flex; align-items: center; gap: 0.6rem; }
 .ch-pick-who { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; min-width: 0; }
 .ch-pick-name { font-weight: 600; font-size: var(--fs-md); }
@@ -90,6 +88,7 @@
 .ch-pick-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: auto; }
 .ch-roast { margin: 0; padding: 0.6rem 0.75rem; border-radius: var(--radius); background: var(--gold-wash);
   border-left: 3px solid var(--amber); animation: slideIn 0.25s ease; }
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } }
 .ch-roast p { margin: 0; color: var(--cream); font-size: var(--fs-sm); line-height: 1.45; }
 .ch-roast footer { margin-top: 0.3rem; font-size: var(--fs-xs); color: var(--muted); }
 .ch-habits { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); }
@@ -109,7 +108,8 @@
   background: var(--card-bg); overflow: hidden; font-size: var(--fs-sm); }
 .tour-match.status-open { border-left: 3px solid var(--amber); }
 .tour-match.mine { border-color: var(--amber); box-shadow: 0 0 0 2px var(--gold-wash); }
-.tour-match.status-bye { opacity: 0.6; }
+.tour-match.status-bye { background: none; }                /* nothing to play: quieter, still readable */
+.tour-match.status-bye .tour-side { color: var(--muted); }
 .tour-match-head { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0.55rem;
   font-size: var(--fs-xs); color: var(--muted); background: var(--bg3); }
 .tour-match-head a { color: var(--amber); font-weight: 600; }

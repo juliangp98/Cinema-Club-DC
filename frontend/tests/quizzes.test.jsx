@@ -2,14 +2,14 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import QuizGames from "../src/components/QuizGames";
 import ClubSettings from "../src/components/ClubSettings";
-import { mockApi, renderPage } from "./support";
+import { mockApi, renderPage, reply } from "./support";
 
 // Quiz games on Play (R15): each one the club has on, played in place.
 
 const film = (key, title, year) => ({ key, title, year, poster_url: null });
 const game = { kind: "higher_lower", emoji: "↕️", label: "Higher or lower", blurb: "Before or after?", each: 1, cap: 5,
                earned_today: 0, best: 0, round: null };
-const round = (extra = {}) => ({ id: 4, kind: "higher_lower", label: "Higher or lower", emoji: "↕️", done: false, score: 0,
+const round = (extra = {}) => ({ id: 4, turn: "t0", kind: "higher_lower", label: "Higher or lower", emoji: "↕️", done: false, score: 0,
                                  earned: 0, each: 1, left_today: 5, last: null, history: [],
                                  current: film("a", "Vertigo", 1958), next: film("b", "Alien", null), ...extra });
 
@@ -25,7 +25,7 @@ test("higher or lower: start, call it, and the run goes on", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "▶ Play" }));
   const group = await screen.findByRole("group", { name: "Did Alien come out before or after 1958?" });
   await userEvent.click(within(group).getByRole("button", { name: "After 1958 ➡️" }));
-  expect(calls.at(-1)).toEqual({ method: "POST", path: "/api/quizzes/answer", body: { group_id: 1, round_id: 4, choice: "after" } });
+  expect(calls.at(-1)).toEqual({ method: "POST", path: "/api/quizzes/answer", body: { group_id: 1, round_id: 4, choice: "after", turn: "t0" } });
   expect(await screen.findByRole("status")).toHaveTextContent("✅ Right! +1 🍿");
   expect(screen.getByRole("button", { name: "⬅️ Before 1979" })).toBeInTheDocument();          // the next call
   expect(screen.getByText(/4 left today/)).toBeInTheDocument();
@@ -87,4 +87,35 @@ test("play again shows the loading reel while the next round is found", async ()
   release();
   expect(await screen.findByRole("group", { name: /Did Alien come out before or after 1958/ })).toBeInTheDocument();
   expect(screen.queryByText("Setting up a round…")).not.toBeInTheDocument();
+});
+
+test("a round started in Discord shows here, even over what this tab remembers", async () => {
+  mockApi({ "GET /api/quizzes": { games: [game] } });
+  const { unmount } = renderPage(<QuizGames apiBase="" groupId={1} />);
+  await screen.findByRole("button", { name: "▶ Play" });
+  unmount();
+  mockApi({ "GET /api/quizzes": { games: [{ ...game, round: round() }] } });
+  renderPage(<QuizGames apiBase="" groupId={1} />);
+  expect(await screen.findByRole("button", { name: "After 1958 ➡️" })).toBeInTheDocument();
+});
+
+test("an answer to a call that's behind you: shows the one you're on, with nothing to say about it", async () => {
+  let now = round();
+  mockApi({ "GET /api/quizzes": () => ({ games: [{ ...game, round: now }] }),
+            "POST /api/quizzes/answer": () => { now = round({ turn: "t3", score: 3, current: film("c", "Heat", 1995) });
+                                                return reply(409, { error: "That one has moved on.", code: "stale" }); } });
+  renderPage(<QuizGames apiBase="" groupId={1} />);
+  await userEvent.click(await screen.findByRole("button", { name: "After 1958 ➡️" }));
+  expect(await screen.findByRole("button", { name: "After 1995 ➡️" })).toBeEnabled();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a round finished somewhere else: says so, and you can start another", async () => {
+  let now = round();
+  mockApi({ "GET /api/quizzes": () => ({ games: [{ ...game, round: now }] }),
+            "POST /api/quizzes/answer": () => { now = null; return reply(400, { error: "That round is over. Start another." }); } });
+  renderPage(<QuizGames apiBase="" groupId={1} />);
+  await userEvent.click(await screen.findByRole("button", { name: "After 1958 ➡️" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("That round is over. Start another.");
+  expect(screen.getByRole("button", { name: "▶ Play" })).toBeEnabled();
 });

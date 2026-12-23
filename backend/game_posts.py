@@ -169,8 +169,9 @@ def _bingo_wins(group, card, players):
     from app import on_discord, share_prefs
     label = bingo.month_bounds(card.month)[0].strftime('%B %Y')
     rules = {'line': bingo.LINE_KERNELS, 'full': bingo.FULL_KERNELS}
+    reads = bingo.Reads(group.id, [u.id for u in players])
     for u in players:
-        p = bingo.progress(card, u.id)
+        p = bingo.progress(card, u.id, reads=reads)
         for which in ('line', 'full'):
             at = p[f'{which}_at']
             if not at or at < datetime.utcnow() - WIN_FRESH:
@@ -186,10 +187,13 @@ def _bingo_wins(group, card, players):
 
 def _late(post, now):
     """Too late to still post this: the question after its day (or, unless
-    it's already on its way, after 10 PM); the card once its month is over."""
+    it's already on its way, after 10 PM); the card once its month is over; a
+    win on it a week after that."""
     import bingo
     if post.kind == 'trivia':
         return post.ref < now.date().isoformat() or (post.status != 'approved' and now.hour >= TRIVIA_HOURS[1])
+    if post.kind == 'bingo_win':
+        return post.ref[:7] < bingo.month_of(now - timedelta(days=LAST_CARD_DAYS))
     return post.kind == 'bingo_card' and post.ref < bingo.month_of(now)
 
 

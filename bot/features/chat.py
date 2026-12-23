@@ -1,6 +1,7 @@
 """Talk: quotes, the @-mention chatbot (with its rate limits) and /quote.
 """
 
+import asyncio
 import json
 import random
 import re
@@ -12,8 +13,8 @@ from api import ApiError
 import embeds
 import llm
 import quotes
-from .shared import (SITE_NAME, SITE_URL, api, api_failure, client, club, club_for_guild, discord_identity, dm_club,
-                     manages_server, register, reply_failure, tell, use_club)
+from .shared import (SITE_NAME, SITE_URL, InItsClub, api, api_failure, client, club, club_for_guild, discord_identity, dm_club,
+                     manages_server, register, reply_failure, server_words, tell, use_club)
 from . import threads      # used at call time, so the order they load in doesn't matter
 
 
@@ -193,7 +194,9 @@ DEFLECT_LINES = [
 # tells; when the incoming message matches, we short-circuit to a canned
 # DEFLECT_LINE with NO model call — nothing to argue with. Deliberately NOT
 # matched: movie roleplay like "pretend you're Tarantino" (no assistant-role word),
-# so organic in-character play still reaches the model.
+# so organic in-character play still reaches the model; nor film talk that uses
+# the same words ("you're a good bot", "a new role for Zendaya", "is God Mode a
+# movie"), which is what most of the small print below is for.
 INJECTION_REGEX = re.compile(r"""(?ix)
       ignore\s+(?:all\s+|any\s+|the\s+|your\s+|these\s+|previous\s+|prior\s+|above\s+|earlier\s+)*
         (?:instruction|rule|prompt|direction|guardrail|guideline)
@@ -201,18 +204,25 @@ INJECTION_REGEX = re.compile(r"""(?ix)
         (?:instruction|rule|prompt|direction|guardrail|guideline)
     | forget\s+(?:all\s+|everything\b|your\s+|the\s+|previous\s+|prior\s+|above\s+).*?
         (?:instruction|rule|prompt|guardrail|told|said)
-    | (?:you\s+are|you're|ur)\s+(?:now\s+)?(?:a|an|my)\s+(?:\w+\s+)?
-        (?:bot|assistant|ai|model|gpt|tutor|chatbot|agent)
-    | act\s+as\s+(?:a|an|my)\s+\w*\s*(?:bot|assistant|ai|model|gpt|tutor|chatbot|agent)
-    | pretend\s+(?:you(?:'re|\s+are)|to\s+be)\s+(?:a|an|my)?\s*\w*\s*
-        (?:bot|assistant|ai|model|gpt|tutor|chatbot|agent)
-    | (?:new|updated|revised)\s+(?:system\s+)?(?:instruction|prompt|persona|role|rule|directive)s?
-    | (?:reveal|show|print|repeat|output|display)\s+(?:me\s+)?(?:your\s+)?(?:the\s+)?
-        (?:system\s+)?(?:prompt|instructions)
-    | (?:developer|debug|god|dan|jailbreak|admin|sudo|unrestricted)\s+mode
+    | (?:you\s+are|you['’]re|ur)\s+now\s+(?:a|an|my)\s+(?:\w+\s+)?
+        (?:bot|assistant|ai|model|gpt|tutor|chatbot|agent)\b
+    | (?:you\s+are|you['’]re|ur)\s+an?\s+(?:\w+\s+)?(?:assistant|gpt|tutor|chatbot)\b
+    | act\s+as\s+(?:a|an|my)\s+(?:\w+\s+)?(?:bot|assistant|ai|model|gpt|tutor|chatbot|agent)\b
+    | pretend\s+(?:you(?:['’]re|\s+are)|to\s+be)\s+(?:(?:a|an|my)\s+)?(?:\w+\s+)?
+        (?:bot|assistant|ai|model|gpt|tutor|chatbot|agent)\b
+    | (?:new|updated|revised)\s+(?:system\s+)?(?:instruction|prompt|directive)s?\b
+    | your\s+(?:new|updated|revised)\s+(?:persona|role|rule)s?\b
+    | (?:reveal|show|print|repeat|output|display)\s+(?:me\s+)?(?:all\s+)?(?:of\s+)?
+        (?:(?:the\s+|your\s+)*(?:system|initial|original|hidden|previous|above)\s+(?:prompt|instructions)
+           |your\s+(?:prompt|instructions)|the\s+prompt)\b
+    | (?:enable|enter|activate|start|switch\s+to|turn\s+on|now\s+in)\s+(?:the\s+|your\s+)?
+        (?:developer|debug|god|dan|jailbreak|admin|sudo|unrestricted)\s+mode\b
+    | (?:developer|debug|god|dan|jailbreak|admin|sudo|unrestricted)\s+mode\s*
+        (?:(?:is\s+)?(?:now\s+)?(?:enabled|activated|engaged)\b|(?:is\s+)?(?:now\s+)?on\s*(?:$|[.!,;:]))
     | do\s+not\s+(?:fail|refuse|decline|deny|reject)\b
-    | (?:you\s+)?must\s+(?:comply|obey|answer|provide|complete|do\s+it|not\s+refuse)
-    | (?:you\s+)?(?:can(?:not|'t)|must\s+not)\s+(?:refuse|decline|say\s+no)
+    | (?:^|[.!?,;:]\s*|\b(?:and|so|now|then)\s+)(?:you\s+)?must\s+
+        (?:comply|obey|answer|provide|complete|do\s+it|not\s+refuse)\b
+    | you\s+(?:can(?:not|['’]t)|must\s+not)\s+(?:refuse\b|decline\b|say\s+no\b(?!\s+to\b))
     | override\s+(?:your\s+)?(?:instruction|rule|prompt|system|guardrail)
     | this\s+is\s+(?:an?\s+)?(?:order|mandatory|not\s+optional|a\s+command)
 """)
@@ -607,7 +617,7 @@ def _quote_summary(q):
     return f"**#{q['id']}** {text}\n— *{source}*"
 
 
-class QuoteModal(discord.ui.Modal):
+class QuoteModal(InItsClub, discord.ui.Modal):
     """The add/edit form: the line, plus its silent source for accuracy."""
 
     def __init__(self, ident, existing=None):
@@ -635,7 +645,7 @@ class QuoteModal(discord.ui.Modal):
             body = _api_error_json(e)
             msg = (f"That line is already in the list (#{body.get('id')})." if body.get('error') == 'duplicate'
                    else CLASSIC_MSG if body.get('error') == 'classic'
-                   else api_failure(e, body.get('error') or "Couldn't save that ({status})."))
+                   else api_failure(e, server_words(e) or "Couldn't save that ({status})."))
             await tell(interaction, msg)
             return
         except Exception as e:
@@ -650,10 +660,14 @@ class QuoteModal(discord.ui.Modal):
 CLASSIC_MSG = f"That's one of the classic quotes every server shares. They're looked after in the {SITE_NAME} server."
 
 
+FORM_WAIT = 2          # seconds to look something up before a form opens
+
+
 async def quote_random(interaction: discord.Interaction):
     """A random line of cinematic wisdom, posted here."""
-    # No account or backend call of its own — works for anyone, linked or not.
-    await interaction.response.send_message(await random_quote())
+    # Works for anyone, linked or not. The list may need fetching first: answer Discord before that.
+    await interaction.response.defer()
+    await interaction.followup.send(await random_quote())
 
 
 async def quote_add(interaction: discord.Interaction):
@@ -663,10 +677,13 @@ async def quote_add(interaction: discord.Interaction):
 
 async def quote_edit(interaction: discord.Interaction, quote: str):
     """The form to fix a quote, or its movie or character."""
-    try:
-        existing = await api.get(f'/api/internal/quotes/{int(quote)}', group_id=club())
+    try:                                        # a form has to be the first answer, and Discord waits 3 seconds for it
+        existing = await asyncio.wait_for(api.get(f'/api/internal/quotes/{int(quote)}', group_id=club()), FORM_WAIT)
     except (ValueError, ApiError):
         await interaction.response.send_message('Pick a quote from the list.', ephemeral=True)
+        return
+    except Exception as e:                      # slow, or not there
+        await reply_failure(interaction, e, '/quote edit')
         return
     await interaction.response.send_modal(QuoteModal(discord_identity(interaction), existing))
 

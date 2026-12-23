@@ -1,10 +1,10 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import ChallengesSection from "../src/components/Challenges";
 import TournamentPage from "../src/pages/TournamentPage";
 import { prizes } from "../src/components/Tournaments";
-import { mockApi, renderPage } from "./support";
+import { mockApi, renderPage, reply } from "./support";
 
 // Play's Challenges arena (scout.py, tournaments.py): your record and the
 // club's best, who you should challenge — the roast, their habits, a
@@ -183,4 +183,19 @@ test("called off before it started: says so, with no empty bracket", async () =>
   expect(await screen.findByText("Called off. Nothing changed hands.")).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Standings" })).toBeNull();
   expect(screen.queryByText(/top two meet in the final/)).toBeNull();
+});
+
+test("one failed check for news leaves the tournament on the page", async () => {
+  vi.useFakeTimers();
+  try {
+    let up = true;
+    const calls = mockApi({ "GET /api/tournaments/4": () => (up ? tournament() : reply(404, {})) });
+    renderPage(<Routes><Route path="/tournaments/:tournamentId" element={<TournamentPage apiBase="" user={ana} />} /></Routes>, { route: "/tournaments/4" });
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    up = false;
+    await act(() => vi.advanceTimersByTimeAsync(15000));
+    expect(calls).toHaveLength(2);
+    expect(screen.getByText(/Entries close/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  } finally { vi.useRealTimers(); }
 });

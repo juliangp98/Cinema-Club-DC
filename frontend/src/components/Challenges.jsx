@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { changed, send, useJson } from "../api";
+import ActionError from "../ui/ActionError";
 import Avatar from "../ui/Avatar";
+import NumberInput from "../ui/NumberInput";
 import Sheet, { SheetTitle } from "../ui/Sheet";
 import ToggleChip from "../ui/ToggleChip";
 import Loading, { LoadError } from "../ui/Loading";
@@ -111,16 +113,14 @@ export function GameSet({ set, settings, note }) {
       ) : (
         <div className="ch-gauntlet">
           <label className="share-label" htmlFor="ch-count">How many games</label>
-          <input id="ch-count" type="number" className="share-input ch-number" min={2} max={settings.max_rounds} value={kinds.length}
-                 onChange={e => games(Math.max(2, Math.min(settings.max_rounds, Number(e.target.value) || 2)))} />
+          <NumberInput id="ch-count" min={2} max={settings.max_rounds} value={kinds.length} onChange={games} />
           {kinds.map((k, i) => <GamePick key={i} games={settings.games} value={k} onChange={v => setKind(i, v)} label={`Game ${i + 1}`} />)}
           <button type="button" className="share-link" onClick={() => setKinds(ks => ks.map(() => "random"))}>🎲 Make them all random</button>
           <p className="ui-hint">Each game's top scorer wins it; most games won takes the gauntlet (then kernels scored, then speed).</p>
         </div>
       )}
       <label className="share-label" htmlFor="ch-questions">Questions in {count > 1 ? "each game" : "the game"}</label>
-      <input id="ch-questions" type="number" className="share-input ch-number" min={settings.questions[0]} max={settings.questions[1]}
-             value={questions} onChange={e => setQuestions(Math.max(settings.questions[0], Math.min(settings.questions[1], Number(e.target.value) || 1)))} />
+      <NumberInput id="ch-questions" min={settings.questions[0]} max={settings.questions[1]} value={questions} onChange={setQuestions} />
       <p className="ui-hint">Higher or lower is always one run: a miss ends it. 30 seconds a question.{note ? ` ${note}` : ""}</p>
     </>
   );
@@ -232,8 +232,7 @@ export function NewChallenge({ apiBase, groupId, settings, viewerId, rematchOf, 
         <span className="share-label">Who</span>
         <PeoplePick apiBase={apiBase} viewerId={viewerId} picked={opponents} onToggle={toggle} />
         <label className="share-label" htmlFor="ch-seats">Open seats (anyone in the club can take one)</label>
-        <input id="ch-seats" type="number" className="share-input ch-number" min={0} max={Math.min(settings.max_seats, settings.max_players - 1 - opponents.length)}
-               value={seats} onChange={e => setSeats(Math.max(0, Math.min(settings.max_seats, settings.max_players - 1 - opponents.length, Number(e.target.value) || 0)))} />
+        <NumberInput id="ch-seats" min={0} max={Math.min(settings.max_seats, settings.max_players - 1 - opponents.length)} value={seats} onChange={setSeats} />
 
         <span className="share-label">Stake (each player, into the pot)</span>
         <Segmented label="Stake" options={stakes.map(n => ({ status: String(n), label: n ? `${n} 🍿` : "None" }))}
@@ -251,7 +250,7 @@ export function NewChallenge({ apiBase, groupId, settings, viewerId, rematchOf, 
         <Segmented label="Who sees it" options={SEEN} value={seen} onChange={v => v && setSeen(v)} />
         <p className="ui-hint">{seen === "club" ? `On Play and the Feed${settings.backing ? "; members can back a player" : ""}.` : "Only the players."}</p>
         {seen === "club" && <AnnounceChoice announce={announce} />}
-        {error && <p className="share-error">{error}</p>}
+        <ActionError>{error}</ActionError>
         <div className="share-sheet-foot">
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={busy || (!opponents.length && !seats) || stake > settings.available} onClick={create}>

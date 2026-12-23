@@ -186,7 +186,7 @@ def test_invite_only_clubs_refuse_join_requests_and_admins_choose(club):
         db.session.get(Group, club['group']).is_public = False
         db.session.commit()
     stranger = as_(club, 'newbie').post('/api/groups/role-club/join')
-    assert stranger.status_code == 403 and 'invite-only' in stranger.json['error']
+    assert stranger.status_code == 404                     # the same as a club that isn't there
     assert as_(club, 'olly').put('/api/groups/role-club', json={'is_public': True}).status_code == 403   # organizers can't
     assert as_(club, 'ada').put('/api/groups/role-club', json={'is_public': True}).json['is_public'] is True
     assert as_(club, 'newbie').post('/api/groups/role-club/join').status_code == 202               # listed: requests open

@@ -1,11 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PageHeader, { PageMeta, SectionTitle } from "../ui/PageHeader";
 import PosterCard from "../ui/PosterCard";
 import SearchBox from "../ui/SearchBox";
 import Poster from "../ui/Poster";
 import TheatreLink from "../ui/TheatreLink";
-import Loading, { LoadError } from "../ui/Loading";
+import ActionError, { useAction } from "../ui/ActionError";
+import Loading, { CardState, LoadError } from "../ui/Loading";
 import Panel from "../ui/Panel";
 import { useJson, getJson, send, attend, hideFilm } from "../api";
 import AttendancePrompt from "../components/AttendancePrompt";
@@ -29,22 +30,23 @@ function Surprise({ apiBase, groupId }) {
   const [when, setWhen] = useState("tonight");
   const [pick, setPick] = useState(null);
   const [seen, setSeen] = useState([]);
-  const [state, setState] = useState("idle");   // idle | loading | empty
+  const [state, setState] = useState("idle");   // idle | loading | empty | failed
 
   async function spin(nextWhen = when, exclude = seen) {
     setState("loading");
     const qs = new URLSearchParams({ when: nextWhen, exclude: exclude.join(",") });
-    const p = await getJson(`${apiBase}/api/discover/surprise?${groupParam(groupId)}${qs}`, { cache: false }).catch(() => null);
-    if (p) {
+    try {
+      const p = await getJson(`${apiBase}/api/discover/surprise?${groupParam(groupId)}${qs}`, { cache: false });
       setPick(p);
       setSeen([...exclude, p.movie.id]);
       setState("idle");
-    } else {
-      setPick(null);
-      setState("empty");
+    } catch (e) {
+      if (e.status === 404) setPick(null);          // nothing (else) on then
+      setState(e.status === 404 ? "empty" : "failed");
     }
   }
 
+  const failed = <ActionError>{state === "failed" && "Couldn't pick one. Try again."}</ActionError>;
   return (
     <section className="surprise" id="surprise">
       <div className="surprise-head">
@@ -79,6 +81,7 @@ function Surprise({ apiBase, groupId }) {
               <Link className="btn btn-primary btn-sm" to={`/films/${pick.movie.id}`}>See showings</Link>
               <button className="btn btn-sm" onClick={() => spin()} disabled={state === "loading"}>🎲 Spin again</button>
             </div>
+            {failed}
           </div>
         </div>
       ) : (
@@ -87,6 +90,7 @@ function Surprise({ apiBase, groupId }) {
           <button className="btn btn-primary" onClick={() => spin()} disabled={state === "loading"}>
             🎲 {state === "loading" ? "Picking…" : "Pick a film"}
           </button>
+          {failed}
         </div>
       )}
     </section>
@@ -104,15 +108,10 @@ function whoGoing(users, viewerId) {
 // "This week in the club": what members are going to, open polls, and new
 // comments, with a way into the full activity panel.
 export function ClubWeek({ apiBase, groupId, viewerId, refreshKey, onOpenShowtime, onOpenActivity }) {
-  const [week, setWeek] = useState(null);
-  useEffect(() => {
-    let live = true;
-    getJson(`${apiBase}/api/club/week?group_id=${groupId}`)
-      .then(d => { if (live) setWeek(d); })
-      .catch(() => {});
-    return () => { live = false; };
-  }, [apiBase, groupId, refreshKey]);
-  if (!week) return null;
+  const { data: week, error, reload } = useJson(`${apiBase}/api/club/week?group_id=${groupId}`);
+  const first = useRef(refreshKey);
+  useEffect(() => { if (refreshKey !== first.current) reload(); }, [refreshKey, reload]);
+  if (!week) return error && <CardState what="this week in the club" error={error} onRetry={reload} />;
 
   const { plans, polls, comments } = week;
   const empty = !plans.length && !polls.length && !comments.count;
@@ -165,12 +164,17 @@ export function ClubWeek({ apiBase, groupId, viewerId, refreshKey, onOpenShowtim
 
 // Discover's sections, also used on theatre pages: `scope` narrows their
 // "See all" links (e.g. "&theatres=afi").
-// `onHide` (For you, R13) adds "Not for me" under each film; it leaves the row at once.
+// `onHide` (For you, R13) adds "Not for me" under each film; it leaves the row
+// at once, and comes back if it couldn't be saved.
 export function Shelf({ s, scope = "", onHide }) {
   const [gone, setGone] = useState(() => new Set());
+  const [error, run] = useAction();
   const items = s.items.filter(c => !gone.has(c.movie.id));
   if (!items.length) return null;
-  const hide = id => { setGone(prev => new Set(prev).add(id)); onHide(id); };
+  const hide = async id => {
+    setGone(prev => new Set(prev).add(id));
+    if (!(await run(() => onHide(id), "Couldn't save that. Try again."))) setGone(prev => { const n = new Set(prev); n.delete(id); return n; });
+  };
   return (
     <section className="shelf" id={`shelf-${s.key}`}>
       <SectionTitle link={{ to: `/browse?shelf=${s.key}&when=2weeks${scope}`, label: `See all ${s.total} →` }}>
@@ -186,6 +190,7 @@ export function Shelf({ s, scope = "", onHide }) {
           </div>
         ) : <PosterCard key={c.movie.id} card={c} />))}
       </div>
+      <ActionError>{error}</ActionError>
     </section>
   );
 }
@@ -327,6 +332,7 @@ function BringPlans({ apiBase, groupId, user, clubName, onShared }) {
   const [items, setItems] = useState([]);
   const [picked, setPicked] = useState(new Set());
   const [busy, setBusy] = useState(false);
+  const [error, run] = useAction();
   const [asked, setAsked] = useState(() => { try { return !!localStorage.getItem(key); } catch { return false; } });
   useEffect(() => {
     if (asked) return;
@@ -338,8 +344,8 @@ function BringPlans({ apiBase, groupId, user, clubName, onShared }) {
   const done = () => { try { localStorage.setItem(key, "1"); } catch { /* private mode */ } setAsked(true); };
   async function share() {
     setBusy(true);
-    const ok = await send(`${apiBase}/api/groups/${groupId}/personal-plans`, "POST", { showtime_ids: [...picked] })
-      .then(() => true, () => false);
+    const ok = await run(() => send(`${apiBase}/api/groups/${groupId}/personal-plans`, "POST", { showtime_ids: [...picked] }),
+                         "Couldn't share them. Try again.");
     setBusy(false);
     if (ok) { done(); onShared?.(); }
   }
@@ -363,6 +369,7 @@ function BringPlans({ apiBase, groupId, user, clubName, onShared }) {
           </li>
         ))}
       </ul>
+      <ActionError>{error}</ActionError>
     </Panel>
   );
 }
@@ -373,16 +380,15 @@ export default function DiscoverPage({ user, apiBase, groupId }) {
   const shell = useShell();
   const { data, error, reload } = useJson(`${apiBase}/api/discover?${groupParam(groupId)}`);
   useEffect(() => { if (shell.tasteVersion) reload(); }, [shell.tasteVersion, reload]);     // taste changed: new picks
-  const hide = id => hideFilm(apiBase, id).catch(() => {});
+  const hide = id => hideFilm(apiBase, id);
   const [refreshKey, setRefreshKey] = useState(0);
   const refresh = useCallback(() => setRefreshKey(k => k + 1), []);
   const { openShowtime, sheet } = useShowtimeSheet({ user, apiBase, groupId, onChange: refresh });
 
 
   async function answerAttendance(showtimeId, status) {
-    const ok = !!(await attend(apiBase, showtimeId, status).catch(() => null));
-    if (ok) refresh();
-    return ok;
+    await attend(apiBase, showtimeId, status);
+    refresh();
   }
 
   const byKey = Object.fromEntries((data?.shelves || []).map(s => [s.key, s]));

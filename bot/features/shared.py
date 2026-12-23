@@ -7,6 +7,7 @@ import asyncio
 import contextvars
 import json
 import os
+import re
 import time
 from datetime import datetime, timedelta, time as dtime
 from pathlib import Path
@@ -71,6 +72,15 @@ def _in_its_club(item):
         return await made(cls, interaction, base, match)
     item.from_custom_id = classmethod(from_custom_id)
     return item
+
+
+class InItsClub:
+    """The same for the bot's own views and forms, which don't come through
+    from_custom_id: `class AskView(InItsClub, discord.ui.View)`. discord.py runs
+    this check right before the button's (or form's) own code."""
+    async def interaction_check(self, interaction):
+        use_club(club_of(interaction))
+        return True
 
 
 def register(items=(), loops=(), startup=()):
@@ -364,6 +374,8 @@ def club():
     return DEFAULT_GROUP_ID if c is _UNSET else c
 
 
+AI_WAIT = 90       # seconds for a request the site's AI answers: a slow model is tried twice, 20 s each, then another
+
 NO_ACCOUNT_MSG = ("Use this in your club's Discord server first. That sets up your account "
                   "(no site sign-up needed).")
 NOT_CONNECTED_MSG = ("This server isn't connected to a club yet. A server admin can connect it: make a code in "
@@ -418,12 +430,18 @@ DIGEST_OFF_MSG = ("The Monday digest is off for this club. An organizer can turn
                   "on the site. `/digest preview:True` still shows it just to you.")
 
 
-def api_error_text(e):
-    """The server's own words for a refused request, if it gave any."""
+def server_words(e):
+    """The server's own words for a refused request, or None. A code for the
+    bot ('no_account') isn't words: nobody should see one."""
     try:
-        return json.loads(e.body).get('error') or f"That didn't work ({e.status})."
+        said = json.loads(e.body).get('error')
     except (ValueError, TypeError, AttributeError):
-        return f"That didn't work ({e.status})."
+        return None
+    return said if ' ' in str(said or '').strip() else None
+
+
+def api_error_text(e):
+    return server_words(e) or f"That didn't work ({e.status})."
 
 
 def api_failure(e, fallback=None, missing=None):
@@ -451,12 +469,42 @@ async def tell(interaction, msg, ephemeral=True, **kwargs):
         await interaction.response.send_message(msg, ephemeral=ephemeral, **kwargs)
 
 
+async def take_back(interaction):
+    """Before a private answer to a command that deferred in public: the first
+    follow-up takes the place of the "thinking…" message everyone sees, and
+    would be public too. With that message gone, `ephemeral` counts."""
+    try:
+        await interaction.delete_original_response()
+    except Exception as e:
+        print(f'take back failed: {e!r}')
+
+
 async def reply_failure(interaction, e, what, fallback=None, missing=None, ephemeral=True):
     """Say an internal call failed (api_failure's wording) — as the reply, or
     a follow-up after a defer — logging anything the server didn't refuse."""
     if not isinstance(e, ApiError):
         print(f'{what} failed: {e}')
     await tell(interaction, api_failure(e, fallback, missing), ephemeral=ephemeral)
+
+
+# ─── Sent, but not marked yet ─────────────────────────────────────────────────
+# The loops send something, then tell the site it's sent. When that second call
+# fails the site hands it out again on the next pass, seconds later: this
+# remembers what this process already sent, so it's only marked again.
+
+_unmarked = {}                   # what it was → what sending it returned; gone once it's marked
+
+
+async def send_once(key, send):
+    """`await send()`, unless `key` already went out: then what it returned before."""
+    if key not in _unmarked:
+        _unmarked[key] = await send()
+    return _unmarked[key]
+
+
+def marked(*keys):
+    for key in keys:
+        _unmarked.pop(key, None)
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -519,15 +567,18 @@ async def theatre_choices(current):
     return [app_commands.Choice(name=theatre_label(t, got.get('multi'))[:100], value=t['slug']) for t in matches[:25]]
 
 
-def date_choices(current):
-    """Upcoming dates for a date-filter parameter. Value is an ISO date the
-    showtime autocomplete uses to narrow to that day."""
+def date_choices(current, first=None):
+    """Upcoming dates (from `first`, for a range's end) for a date-filter
+    parameter. Value is an ISO date the showtime autocomplete uses to narrow to
+    that day."""
     today = club_now().date()
+    first = max(first or today, today)
     cur = (current or '').lower()
     out = []
     for i in range(30):
-        d = today + timedelta(days=i)
-        label = 'Today' if i == 0 else 'Tomorrow' if i == 1 else d.strftime('%a, %b %-d')
+        d = first + timedelta(days=i)
+        label = ('Today' if d == today else 'Tomorrow' if d == today + timedelta(days=1)
+                 else d.strftime('%a, %b %-d'))
         iso = d.isoformat()
         if not cur or cur in label.lower() or cur in iso or cur in d.strftime('%-m/%-d'):
             out.append(app_commands.Choice(name=label, value=iso))
@@ -536,14 +587,51 @@ def date_choices(current):
     return out
 
 
-def parse_iso_date(value):
-    """Return a date object if value is a YYYY-MM-DD string, else None."""
-    if not value:
-        return None
+WEEKDAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
+
+
+def parse_day(value, after=None):
+    """The date someone picked (YYYY-MM-DD) or typed: today, tomorrow, friday,
+    12/25, Dec 25, "Fri, Dec 25" — the next one from today (`after`: from that
+    day, for a range's end). None if it's anything else."""
+    text = ' '.join((value or '').lower().replace(',', ' ').replace('.', '').split())
+    text = re.sub(r'(\d)(st|nd|rd|th)\b', r'\1', text)
     try:
-        return datetime.strptime(value, '%Y-%m-%d').date()
+        return datetime.strptime(text, '%Y-%m-%d').date()
     except ValueError:
-        return None
+        pass
+    today = club_now().date()
+    first = max(after or today, today)
+    if text in ('today', 'tonight', 'tomorrow'):
+        return today + timedelta(days=text == 'tomorrow')
+    word, _, rest = text.partition(' ')
+    weekday = next((i for i, name in enumerate(WEEKDAYS) if len(word) >= 3 and name.startswith(word)), None)
+    if weekday is not None:
+        if not rest:
+            return first + timedelta(days=(weekday - first.weekday()) % 7)
+        text = rest                                  # the list's own "Fri, Dec 25"
+    for form in ('%m/%d/%Y', '%m/%d/%y', '%b %d %Y', '%B %d %Y'):
+        try:
+            return datetime.strptime(text, form).date()
+        except ValueError:
+            pass
+    for year in (first.year, first.year + 1):
+        for form in ('%m/%d %Y', '%b %d %Y', '%B %d %Y'):
+            try:
+                day = datetime.strptime(f'{text} {year}', form).date()
+            except ValueError:
+                continue
+            if day >= first:
+                return day
+    return None
+
+
+def unread_date(date=None, end=None):
+    """What to say when a typed date can't be read (None when they're fine), so
+    a command never quietly answers about other days."""
+    bad = next((d for d in (date, end) if d and not parse_day(d)), None)
+    return (f"I couldn't read “{bad[:50]}” as a date. Pick one from the list, or type it like Friday, 12/25 or Dec 25."
+            if bad else None)
 
 
 def resolve_window(days, date=None, end=None):
@@ -551,9 +639,9 @@ def resolve_window(days, date=None, end=None):
     the /api/internal/showtimes endpoint. A single `date` means just that day; a
     `date`+`end` pair means an inclusive range; neither means the next N days.
     Returns (start_iso, end_iso, label) — label describes the window for titles."""
-    day = parse_iso_date(date)
+    day = parse_day(date)
     if day:
-        last = parse_iso_date(end) or day
+        last = parse_day(end, after=day) or day
         if last < day:
             last = day
         start = datetime.combine(day, dtime.min)
@@ -630,14 +718,14 @@ async def dynamic_end_ac(interaction, current, title_attr=None):
     """Range-end options: same as date, but only on/after the chosen start date."""
     title = getattr(interaction.namespace, title_attr, None) if title_attr else None
     theatre = getattr(interaction.namespace, 'theatre', None)
-    start = parse_iso_date(getattr(interaction.namespace, 'date', None))
+    start = parse_day(getattr(interaction.namespace, 'date', None))
     after = start.isoformat() if start else None
     if not title and not theatre:
-        return date_choices(current)
+        return date_choices(current, first=start)
     try:
         facets = await fetch_facets(title=title, theatre=theatre)
     except Exception:
-        return date_choices(current)
+        return date_choices(current, first=start)
     return _dates_to_choices(facets.get('dates', []), current, after=after)
 
 
@@ -646,7 +734,7 @@ async def dynamic_theatre_ac(interaction, current, title_attr=None):
     title = getattr(interaction.namespace, title_attr, None) if title_attr else None
     date = getattr(interaction.namespace, 'date', None)
     end = getattr(interaction.namespace, 'end', None)
-    day = parse_iso_date(date)
+    day = parse_day(date)
     start_iso = end_iso = None
     if day:
         start_iso, end_iso, _ = resolve_window(0, date, end)
@@ -687,7 +775,7 @@ async def rsvp_showtime_autocomplete(interaction: discord.Interaction, current: 
     theatre = getattr(interaction.namespace, 'theatre', None)
     # No date set -> default to a 14-day picker window; else honor the range.
     default_days = 14
-    if parse_iso_date(date):
+    if parse_day(date):
         start_iso, end_iso, _ = resolve_window(default_days, date, end)
     else:
         now = club_now()

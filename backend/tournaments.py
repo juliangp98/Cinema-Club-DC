@@ -346,14 +346,40 @@ def maybe_start(t, now=None):
 
 def start_due(now=None):
     """Tournaments whose entries have closed start — or, short of players,
-    are called off (the API's sweep runs this)."""
-    from app import Tournament
+    are called off; running ones that stopped partway carry on (the API's
+    sweep runs this)."""
+    from app import Tournament, each_due
     now = now or _now()
-    for t in Tournament.query.filter(Tournament.status == 'open', Tournament.closes_at <= now).all():
-        if len(entrants(t)) >= PLAYERS[t.format][0]:
-            start(t, now)
-        else:
-            _call_off(t)
+    each_due(Tournament.query.filter(Tournament.status == 'open', Tournament.closes_at <= now),
+             lambda t: start(t, now) if len(entrants(t)) >= PLAYERS[t.format][0] else _call_off(t))
+    each_due(Tournament.query.filter_by(status='running'), lambda t: resume(t, now))
+
+
+_claimed = {}                     # {match id: when the sweep first saw it claimed, with no challenge yet}
+CLAIM_SECONDS = 60
+
+
+def resume(t, now):
+    """A running tournament whose bracket stopped partway (the server restarted
+    or the database was busy between two steps): pick up where it stopped."""
+    from app import db, Challenge
+    where = lambda: [(m.challenge_id, m.decided_at) for m in t.matches]
+    before = where()
+    for m in [m for m in t.matches if not m.decided_at]:
+        if m.challenge_id:                                 # its challenge was decided, but the bracket never heard
+            ch = db.session.get(Challenge, m.challenge_id)
+            if ch and ch.status != 'open':
+                match_decided(ch, now)
+        elif m.challenge_id == 0 and (now - _claimed.setdefault(m.id, now)).total_seconds() >= CLAIM_SECONDS:
+            _claimed.pop(m.id)                             # claimed a while ago: nobody's opening it anymore
+            used = {x.challenge_id for x in t.matches}
+            made = next((c for c in Challenge.query.filter_by(tournament_id=t.id) if c.id not in used
+                         and {p.user_id for p in c.players} == {m.a_id, m.b_id}), None)
+            m.challenge_id = made.id if made else None     # its challenge, if that much was done
+            db.session.commit()
+    advance(t, now)
+    if where() != before:
+        posts_changed(t)
 
 
 def _seed(t, rng):
@@ -447,7 +473,14 @@ def advance(t, now=None):
             if m.challenge_id is None:
                 db.session.commit()
                 if _claim(m):
-                    _open(t, group, m, now)
+                    try:
+                        _open(t, group, m, now)
+                    except Exception:                      # the sweep tries again (resume)
+                        db.session.rollback()
+                        if m.challenge_id == 0:
+                            m.challenge_id = None
+                            db.session.commit()
+                        raise
                     moved = True
         db.session.commit()
     final = next(m for m in t.matches if m.section == 'final')
@@ -564,7 +597,7 @@ def settle(t, now=None):
     """The final's decided: prizes from the pot, the backing pot to the champion's backers."""
     from app import db
     now = now or _now()
-    if t.status != 'running':
+    if t.status != 'running' or not challenges.take(t, 'running'):
         return
     people = [p for p in t.players if p.seed]
     pot = t.stake * len(people)

@@ -13,9 +13,9 @@ from discord import app_commands
 from discord.ext import tasks
 from api import ApiError
 import embeds
-from .shared import (DEFAULT_GROUP_ID, GONE_MSG, SITE_URL, api, api_failure, channel_for, client, club, club_of, club_zone,
-                     connected_clubs, discord_identity, dm_owner, register, reply_failure, rsvp_date_autocomplete,
-                     rsvp_end_autocomplete, rsvp_showtime_autocomplete, rsvp_theatre_autocomplete, use_club)
+from .shared import (DEFAULT_GROUP_ID, GONE_MSG, SITE_URL, InItsClub, api, api_failure, channel_for, client, club, club_of, club_zone,
+                     connected_clubs, discord_identity, dm_owner, marked, register, reply_failure, rsvp_date_autocomplete,
+                     rsvp_end_autocomplete, rsvp_showtime_autocomplete, rsvp_theatre_autocomplete, send_once, use_club)
 from . import alerts, challenges, polls, servers, tournaments      # used at call time, so the order they load in doesn't matter
 
 
@@ -203,6 +203,8 @@ async def discussion_loop():
             await _discussion_pass(group_id, channel)
         except discord.Forbidden as e:
             await warn_permissions(e, group_id)
+        except Exception as e:                 # anything uncaught would stop the loop until a restart
+            print(f'discussion_loop (club {group_id}) failed: {e!r}')
 
 
 async def _discussion_pass(group_id, channel):
@@ -214,30 +216,42 @@ async def _discussion_pass(group_id, channel):
     for p in box.get('posts', []):
         if _failed_posts.get(p['message_id'], 0) >= 3:
             continue                           # give up on a comment that keeps failing
+        key = ('comment', p['message_id'])
         try:
             thread, _, _ = await ensure_thread(p['showtime_id'], group_id)
-            sent = await post_comment(thread, p['author'], p['body'])
+            sent = await send_once(key, lambda: post_comment(thread, p['author'], p['body']))
             await api.post('/api/internal/discussion/mirrored',
                            {'items': [{'message_id': p['message_id'], 'discord_message_id': str(sent.id)}]})
+            marked(key)
         except discord.Forbidden:
             raise
         except Exception as e:
             _failed_posts[p['message_id']] = _failed_posts.get(p['message_id'], 0) + 1
             print(f"discussion_loop: comment {p['message_id']} failed: {e}")
-    for d in box.get('deletions', []):
+    for d in box.get('deletions', []):         # one that fails is tried again next pass; the rest go on
         try:
-            await (await get_webhook(channel)).delete_message(int(d['discord_message_id']),
-                                                              thread=discord.Object(int(d['thread_id'])))
-        except discord.NotFound:
-            pass                               # already gone
-        await api.post(f"/api/internal/discussion/deletions/{d['id']}/done")
+            try:
+                await (await get_webhook(channel)).delete_message(int(d['discord_message_id']),
+                                                                  thread=discord.Object(int(d['thread_id'])))
+            except discord.NotFound:
+                pass                           # already gone
+            await api.post(f"/api/internal/discussion/deletions/{d['id']}/done")
+        except discord.Forbidden:
+            raise
+        except Exception as e:
+            print(f"discussion_loop: deletion {d.get('id')} failed: {e}")
     for c in box.get('cards', []):
         try:
-            await channel.get_partial_message(int(c['starter_message_id'])).edit(
-                embed=embeds.thread_card_embed(c['card']), view=thread_card_view(c['card']))
-        except discord.NotFound:
-            pass                               # card deleted; the thread lives on
-        await api.post(f"/api/internal/discussion/cards/{c['thread_id']}/refreshed")
+            try:
+                await channel.get_partial_message(int(c['starter_message_id'])).edit(
+                    embed=embeds.thread_card_embed(c['card']), view=thread_card_view(c['card']))
+            except discord.NotFound:
+                pass                           # card deleted; the thread lives on
+            await api.post(f"/api/internal/discussion/cards/{c['thread_id']}/refreshed")
+        except discord.Forbidden:
+            raise
+        except Exception as e:
+            print(f"discussion_loop: card {c.get('thread_id')} failed: {e}")
 
 
 @discussion_loop.before_loop
@@ -354,7 +368,7 @@ async def open_discussion(interaction, showtime_id, comment=None):
     await interaction.followup.send(text, ephemeral=True)
 
 
-class DiscussModal(discord.ui.Modal, title='Discuss this screening'):
+class DiscussModal(InItsClub, discord.ui.Modal, title='Discuss this screening'):
     comment = discord.ui.TextInput(label='Your comment (optional)', style=discord.TextStyle.paragraph,
                                    required=False, max_length=2000,
                                    placeholder='Leave empty to just open the thread')
@@ -510,9 +524,11 @@ async def handle_share(channel, item):
         reply = data.get('reply_to') if isinstance(data, dict) else None      # a live poll's answer: under its poll
         ref = (discord.MessageReference(message_id=int(reply), channel_id=channel.id, fail_if_not_exists=False)
                if reply else None)
-        msg = await channel.send(content=content, embed=embed, view=view or discord.utils.MISSING,
-                                 allowed_mentions=NO_PINGS, reference=ref or discord.utils.MISSING)
+        msg = await send_once(('share', pid), lambda: channel.send(
+            content=content, embed=embed, view=view or discord.utils.MISSING,
+            allowed_mentions=NO_PINGS, reference=ref or discord.utils.MISSING))
         await done(action='posted', message_id=str(msg.id), jump_url=msg.jump_url)
+        marked(('share', pid))
         return
     try:
         await channel.get_partial_message(int(item['message_id'])).edit(

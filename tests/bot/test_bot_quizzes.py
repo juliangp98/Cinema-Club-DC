@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 
+import discord
 import pytest
 
 from helpers import FakeInteraction, all_linked_present, client, items_of, patch_bot_api, setup_db
@@ -143,3 +144,40 @@ def test_higher_or_lower_in_a_decade_in_discord(bot, monkeypatch):
     it = FakeInteraction(uid=9611, name='ana')
     run(bot.play_solo.callback(it, game=hl, decade='1890'))
     assert 'Not in the 1890s' in it.last[1] and 'in the 1890s' not in it.last[2]['embed'].description
+
+
+def test_a_double_tap_answers_once_and_says_nothing(bot):
+    from helpers import press
+    from app import app, db, Group, QuizRound
+    with app.app_context():
+        slug = db.session.get(Group, 1).slug
+    client(bot.test_admin).put(f'/api/groups/{slug}', json={'quizzes': {'higher_lower': True}})
+    ana = lambda: FakeInteraction(uid=9611, name='ana')
+    ids = lambda it: [b.custom_id for b in items_of(it.last[2]['view'])]
+
+    def answer(good):
+        with app.app_context():
+            chain = json.loads(QuizRound.query.one().state_json)['chain']
+        return ('before' if chain[-1]['year'] < chain[-2]['year'] else 'after') if good else \
+            ('after' if chain[-1]['year'] < chain[-2]['year'] else 'before')
+
+    def tap(buttons, good):
+        return next(i for i in buttons if i.endswith(f':{answer(good)}'))
+
+    def press_(cid):
+        return press(bot.QuizButton, cid, ana(), item=discord.ui.Button(label='x'))
+    it = ana()
+    run(bot.QuizButton('start', 'higher_lower').callback(it))
+    shown = ids(it)
+    assert all(re.fullmatch(r'quiz:ans:[0-9]+:t[0-9]+:(before|after)', i) for i in shown)
+    first = tap(shown, True)
+    after = ids(press_(first))
+    it = press_(first)                                    # the second tap
+    assert [k for k, *_ in it.sent] == ['defer', 'edit'] and ids(it) == after
+    with app.app_context():
+        assert QuizRound.query.one().score == 1                                 # not two answers
+    miss = tap(after, False)                                                    # which ends the round
+    assert press_(miss).last[0] == 'edit'
+    assert [k for k, *_ in press_(miss).sent] == ['defer']
+    old = press_(re.sub(':t[0-9]+', '', miss))            # a button from before turns: say why
+    assert old.last[0] == 'followup' and 'over' in old.last[1]

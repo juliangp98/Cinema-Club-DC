@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useJson } from "../api";
+import { CardState } from "../ui/Loading";
 import BingoGrid from "../ui/BingoGrid";
 import MiniBingo from "../ui/MiniBingo";
 import Panel from "../ui/Panel";
@@ -80,7 +81,7 @@ export function RecordsTab({ apiBase, group, viewerId }) {
   const on = gamesOn(group);
   const cols = COLUMNS.filter(c => c.on(on));
   const [sortKey, setSortKey] = useState(cols[0]?.key);
-  const { data, error } = useJson(`${apiBase}/api/groups/${group.id}/leaderboard?period=${period}`, { keep: true, refreshOn: "kernels" });
+  const { data, error, reload } = useJson(`${apiBase}/api/groups/${group.id}/leaderboard?period=${period}`, { keep: true, refreshOn: "kernels" });
   const rows = data?.rows || [];
   const sorted = useMemo(() => {
     const col = cols.find(c => c.key === sortKey) || cols[0];
@@ -92,8 +93,7 @@ export function RecordsTab({ apiBase, group, viewerId }) {
       <div className="records-head">
         <Segmented label="Records period" options={PERIODS} value={period} onChange={v => v && setPeriod(v)} />
       </div>
-      {error && <p className="pv-empty">Couldn't load the records right now.</p>}
-      {!data && !error && <p className="pv-empty">Loading…</p>}
+      {(!data || error) && <CardState what="the records" error={error} onRetry={reload} />}
       {data && (<>
         <section className="records-section" aria-labelledby="records-you">
           <h3 className="ui-settings-group-title" id="records-you">You</h3>

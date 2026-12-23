@@ -210,3 +210,28 @@ def test_the_feed_shows_gifts_and_who_can_get_them(active):
     assert 'Bo' not in people                                                 # not yourself
     assert people['Ana']['did'] == 'went' and people['Ana']['net'] == 2 and people['Ana']['mine'] == 2
     assert people['Dee']['did'] == 'commented' and people['Dee']['mine'] == 0
+
+
+def test_the_trailblazer_is_whoever_said_going_first(club):
+    """A "maybe" from last week that became "going" today isn't first."""
+    from app import app, db, RSVP
+    rsvp(club, 'Bo', 'SOON', 'maybe')
+    rsvp(club, 'Ana', 'SOON')
+    r = client(club['Bo']).post('/api/rsvp', json={'showtime_id': club['SOON'], 'group_id': club['G'], 'status': 'going'})
+    assert r.status_code == 200
+    with app.app_context():
+        RSVP.query.filter_by(user_id=club['Ana']).update({'updated_at': datetime.utcnow() - timedelta(minutes=5)})
+        db.session.commit()
+    assert k(club, 'Ana')['detail']['trailblazer'] == 1 and k(club, 'Bo')['detail']['trailblazer'] == 0
+
+
+def test_a_month_counts_a_screening_once_its_happened(club):
+    import kernels
+    import places
+    from app import app
+    rsvp(club, 'Ana', 'LATER')
+    rsvp(club, 'Bo', 'LATER')
+    with app.app_context():
+        now = places.now_in()
+        lead = lambda at: kernels.breakdowns([club['Ana']], club['G'], now - timedelta(days=20), at)[club['Ana']]['detail']['trailblazer']
+        assert lead(now) == 0 and lead(now + timedelta(days=6)) == 1

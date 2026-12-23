@@ -28,13 +28,17 @@ def showtime_brief(s):
             'theatre': s.theatre.short_name or s.theatre.name, 'format_label': s.format_label}
 
 
-def new_on_calendar(days):
-    """[{theatre, showtimes}] — new showtimes per theatre in the last `days`, most first."""
+def new_on_calendar(days, group=None):
+    """[{theatre, showtimes}] — new showtimes per theatre in the last `days`, most first
+    (a club's: at its own theatres)."""
+    import places
     from app import ScrapeEvent, _utcnow_naive
-    counts = {}
+    counts, theirs = {}, places.club_slugs(group) if group is not None else None
     for e in (ScrapeEvent.query
               .filter(ScrapeEvent.event_type.in_(('new_drop', 'new_showtimes')),
                       ScrapeEvent.created_at > _utcnow_naive() - timedelta(days=days))):
+        if theirs is not None and (e.theatre.slug if e.theatre else None) not in theirs:
+            continue
         p = json.loads(e.payload_json or '{}')
         name = (e.theatre.short_name or e.theatre.name) if e.theatre else p.get('theatre_name', '')
         counts[name] = counts.get(name, 0) + (p.get('new_showtime_count') or 0)
@@ -56,7 +60,7 @@ def snapshot(group, now):
         'rare': [{**showtime_brief(s), 'reasons': why} for _, s, why in picks['rare']],
         'last_chance': [showtime_brief(s) for _, s, _ in picks['last_chance']],
         'opening': [{**showtime_brief(s), 'theatres': n} for _, s, n in picks['opening']],
-        'new_on_calendar': new_on_calendar(7),
+        'new_on_calendar': new_on_calendar(7, group),
         'polls': [{'id': p.id, 'title': p.title} for p in Poll.query.filter_by(group_id=group.id, status='open')],
     }
 

@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import { getJson, send } from "../api";
+import { useState } from "react";
+import { getJson, send, useEditable } from "../api";
+import { CardState } from "../ui/Loading";
+import ActionError from "../ui/ActionError";
 import { Segmented } from "../ui/TicketRow";
 import ToggleChip, { RemovableChip } from "../ui/ToggleChip";
 import PickSearch from "../ui/PickSearch";
@@ -14,13 +16,9 @@ import { PEOPLE_KINDS, PERSON_KIND } from "../ui/TasteChips";
 // Privacy and sharing). Lives in Me → Settings (7g); `onChange` hears each save.
 export default function TasteEditor({ apiBase, onChange }) {
   const shell = useShell();
-  const [t, setT] = useState(null);
+  const [t, setT, lost, reload] = useEditable(`${apiBase}/api/me/taste`);
   const [error, setError] = useState(null);
   const [kind, setKind] = useState("director");
-  useEffect(() => {
-    getJson(`${apiBase}/api/me/taste`, { cache: false }).then(setT)
-      .catch(() => setError("Couldn't load your taste. Try again in a bit."));
-  }, [apiBase]);
 
   async function save(method, path, body) {
     setError(null);
@@ -30,7 +28,7 @@ export default function TasteEditor({ apiBase, onChange }) {
       onChange?.(next);
     } catch (e) { setError(e.message); }
   }
-  if (!t) return <div className="taste-editor">{error && <p className="ui-hint">{error}</p>}</div>;
+  if (!t) return <CardState what="your taste" error={lost} onRetry={reload} />;
 
   const flip = (list, k) => (list.includes(k) ? list.filter(x => x !== k) : [...list, k]);
   const love = k => save("PUT", "", { genres: flip(t.genres, k) });
@@ -42,6 +40,7 @@ export default function TasteEditor({ apiBase, onChange }) {
       getJson(`${apiBase}/api/search/suggest?${new URLSearchParams({ q })}`, opts).catch(() => null),
       getJson(`${apiBase}/api/films/tmdb-search?${new URLSearchParams({ q })}`, opts).catch(() => null),
     ]);
+    if (!ours && !tmdb) throw new Error("search failed");
     const mine = (ours?.films || []).map(f => ({ key: `m${f.id}`, label: f.title, sub: f.year, pick: { movie_id: f.id } }));
     const have = new Set(mine.map(f => f.pick.movie_id));
     return [...mine, ...(tmdb?.results || []).filter(f => !have.has(f.movie_id))
@@ -53,7 +52,7 @@ export default function TasteEditor({ apiBase, onChange }) {
 
   return (
     <div className="taste-editor">
-      {error && <p className="share-error" role="alert">{error}</p>}
+      <ActionError>{error}</ActionError>
 
       <section aria-labelledby="taste-love">
         <h3 className="ui-settings-group-title" id="taste-love">Genres you love</h3>

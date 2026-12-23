@@ -206,3 +206,13 @@ def test_checking_in_from_history(asked):
     assert label(after.children[0]).startswith('✅ Went · ') and getattr(after.children[-1], 'item', after.children[-1]).url
     emb = history(asked, uid=6603)[3]
     assert emb.description.count('✅') == 1
+
+
+def test_a_question_the_site_couldnt_mark_isnt_asked_again(bot, site_down):
+    bot.at_hour(12)
+    down = site_down(bot, '/prompted')
+    for _ in range(3):
+        run(bot.attendance_loop.coro())
+    down.clear()
+    run(bot.attendance_loop.coro())
+    assert len(bot.users[6601].sent) == 1

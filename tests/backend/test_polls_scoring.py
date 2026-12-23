@@ -373,3 +373,17 @@ def test_making_a_live_poll_from_discord(club, monkeypatch):
     assert (r.json['scoring_mode'], r.json['poll_type'], r.json['reveal'], r.json['live_discord']) == ('single', 'prediction', 'live', 'feed')
     made = client().post(f"/api/internal/poll-drafts/{r.json['id']}/create", headers=H, json=who(club, '9901')).json
     assert (made['reveal'], made['live_discord'], made['scoring_mode']) == ('live', 'feed', 'single')
+
+
+def test_a_correction_keeps_the_month_the_poll_was_scored_in(fest):
+    from datetime import datetime
+    from app import app, db, Poll, finalize_poll, User
+    with app.app_context():
+        poll = db.session.get(Poll, fest['poll'])
+        cat, user = poll.categories[0], db.session.get(User, poll.created_by)
+        first, second = cat.options[0].id, cat.options[1].id
+        assert finalize_poll(poll, user, {cat.id: first}) is None
+        poll.scored_at = datetime(2026, 1, 11, 4)
+        db.session.commit()
+        assert finalize_poll(poll, user, {cat.id: second}) is None
+        assert cat.correct_option_id == second and poll.scored_at.replace(tzinfo=None) == datetime(2026, 1, 11, 4)

@@ -1,7 +1,7 @@
 """Challenges on the site (challenges.py has the rules; the bot's routes are
 routes/internal/challenges.py and call the same functions)."""
 import challenges
-from app import (Challenge, ChallengePlayer, DiscordPost, Group, _active_membership, _as_int, app, close_due_polls,
+from app import (Challenge, ChallengePlayer, DiscordPost, Group, _active_membership, _as_int, answer_error, app, close_due_polls,
                  current_user, db, jsonify, request, require_auth, require_group_member)
 
 
@@ -102,7 +102,8 @@ def challenge_action(challenge_id, action):
 @require_auth
 def play_challenge(challenge_id):
     """Your question now (GET; its 30 seconds start the first time) or your
-    answer to it (POST {choice}; 'more' to see more of a still or reviews)."""
+    answer to it (POST {choice, turn}; 'more' to see more of a still or reviews;
+    `turn` as the question gave it, so a double tap can't answer the next one)."""
     ch, user, err = _mine(challenge_id)
     if err:
         return err
@@ -112,10 +113,10 @@ def play_challenge(challenge_id):
     if request.method == 'GET':
         q = challenges.current(ch, p) if ch.status == 'open' else None
         return jsonify({'question': q, 'challenge': challenges.as_dict(ch, user.id)})
-    choice = (request.json or {}).get('choice')
-    shown, err = challenges.answer(ch, p, choice)
+    data = request.json or {}
+    shown, err = challenges.answer(ch, p, data.get('choice'), on_turn=data.get('turn'))
     if err:
-        return jsonify({'error': err}), 400
+        return answer_error(err)
     db.session.refresh(ch)
     nxt = challenges.current(ch, p) if ch.status == 'open' and p.status == 'accepted' else None
     return jsonify({'answered': shown, 'question': nxt, 'challenge': challenges.as_dict(ch, user.id)})

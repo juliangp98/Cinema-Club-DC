@@ -76,3 +76,20 @@ def test_nothing_in_common_gets_a_hint():
     empty = embeds.compare_embed({'name': 'Cal', 'both_want': [], 'both_going': [], 'they_go_you_want': [],
                                   'you_go_they_want': [], 'seen_together': []})
     assert not empty.fields and '/watch' in empty.description
+
+
+def test_when_the_one_without_an_account_is_you(bot):
+    """A 404 can be about either of you: say whose account is missing."""
+    assert compare(bot, 5555, member(7701, 'Ana')).log[-1][2] == bot.NO_ACCOUNT_MSG
+
+
+def test_the_site_never_sends_the_bot_an_email(bot):
+    for who in ({'member_discord_id': '7701'}, {'discord_user_id': '7701'}):
+        got = asyncio.run(bot.api.get('/api/internal/profile', **who))
+        assert got['user']['name'] == 'Ana' and 'email' not in got['user']
+
+
+def test_giving_kernels_to_someone_who_left(bot):
+    from helpers import FakeInteraction, press
+    it = press(bot.GiveSelect, 'give:pick:9999', FakeInteraction(7702, 'bo'), values=['1'])
+    assert it.last[1] == "They aren't in this club's server anymore." and it.last[2]['ephemeral']

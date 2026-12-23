@@ -6,6 +6,7 @@ Moved out of app.py in the sprint wrap-up; app re-exports these names."""
 import os
 import re
 
+from references import merge_same_films
 from app import BotSetting, DiscordServerMember, HOME_GROUP_ID, Group, GroupMembership, Movie, Theatre, User, app, db
 
 
@@ -130,7 +131,16 @@ def migrate():
         "ALTER TABLE theatre ADD COLUMN longitude FLOAT",
         "ALTER TABLE user ADD COLUMN calendar_token VARCHAR(64)",
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_user_calendar_token ON user (calendar_token)",
+        # The busiest lookups (models.py declares them for new databases)
+        "CREATE INDEX IF NOT EXISTS ix_showtime_start_time ON showtime (start_time)",
+        "CREATE INDEX IF NOT EXISTS ix_showtime_movie_id ON showtime (movie_id)",
+        "CREATE INDEX IF NOT EXISTS ix_movie_tmdb_id ON movie (tmdb_id)",
+        "CREATE INDEX IF NOT EXISTS ix_rsvp_showtime_id ON rsvp (showtime_id)",
+        "CREATE INDEX IF NOT EXISTS ix_attendance_showtime_id ON attendance (showtime_id)",
+        "CREATE INDEX IF NOT EXISTS ix_message_showtime_id ON message (showtime_id)",
+        "CREATE INDEX IF NOT EXISTS ix_poll_option_category_id ON poll_option (category_id)",
         "ALTER TABLE group_membership ADD COLUMN calendar_token VARCHAR(64)",
+        "ALTER TABLE group_membership ADD COLUMN removed_at DATETIME",
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_membership_calendar_token ON group_membership (calendar_token)",
         # R8: alerts
         "ALTER TABLE user ADD COLUMN notify_prefs TEXT",
@@ -217,6 +227,7 @@ def migrate():
     _migrate_user_email_nullable()
     _backfill_title_normalized()
     _migrate_server_members()
+    _one_personal_plan()
     # Cities: every theatre's city and area come from the scraper registry
     # (seed_theatres keeps them current; this fills them in before it runs).
     from scrapers import THEATRE_REGISTRY
@@ -236,6 +247,17 @@ def migrate():
                            {'g': HOME_GROUP_ID})
         db.session.add(BotSetting(key='quotes_per_club_done', value='1'))
         db.session.commit()
+
+
+def _one_personal_plan():
+    """A personal plan (an RSVP in no club) is one per screening; the table's own
+    rule doesn't see that, since no club never equals no club. Of two, the one
+    changed last stays (the first made, if neither was: that's the one the site showed)."""
+    db.session.execute(db.text(
+        "DELETE FROM rsvp WHERE id IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY user_id, showtime_id "
+        "ORDER BY COALESCE(updated_at, created_at) DESC, id) AS n FROM rsvp WHERE group_id IS NULL) WHERE n > 1)"))
+    db.session.execute(db.text("CREATE UNIQUE INDEX IF NOT EXISTS ux_rsvp_personal ON rsvp (user_id, showtime_id) WHERE group_id IS NULL"))
+    db.session.commit()
 
 
 def _migrate_server_members():
@@ -428,6 +450,11 @@ def prepare_db():
     with app.app_context():
         db.create_all()
         migrate()
+        try:
+            merge_same_films()
+        except Exception as e:                             # the site starts all the same; the next scrape tries again
+            db.session.rollback()
+            print(f'⚠️  Merging repeated films failed: {type(e).__name__}: {e}', flush=True)
         seed_theatres()
         seed_admin()
 

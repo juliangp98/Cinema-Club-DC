@@ -1,9 +1,11 @@
-import { screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import ChallengesSection from "../src/components/Challenges";
 import ChallengePage from "../src/pages/ChallengePage";
-import { mockApi, renderPage } from "./support";
+import NumberInput from "../src/ui/NumberInput";
+import { mockApi, renderPage, reply } from "./support";
 
 // Challenges (challenges.py): Play's section and the new-challenge sheet,
 // and a challenge's page — accept, play against the clock, see the results.
@@ -64,7 +66,7 @@ test("a challenge's page: accept, play against the clock, then the results", asy
   const q = (n, extra = {}) => ({ id: 5, challenge: true, kind: "who_said", emoji: "🗣️", label: "Who said it", done: false, round: 0,
                                   rounds: 1, q: n, of: 2, score: n, round_score: n, last: null, each: 1, by_step: false,
                                   quote: `Line ${n + 1}`, film: { title: "Casablanca", year: 1942 }, options: ["Rick", "Ilsa", "Victor", "Louis"],
-                                  ends_at: new Date(Date.now() + 30e3).toISOString(), ...extra });
+                                  turn: `0-${n}-1`, ends_at: new Date(Date.now() + 30e3).toISOString(), ...extra });
   let state = challenge({ you: you({ status: "invited", can_accept: true }) });
   const calls = mockApi({
     "GET /api/challenges/5": () => state,
@@ -82,6 +84,7 @@ test("a challenge's page: accept, play against the clock, then the results", asy
   expect(screen.getByText("“Line 1”")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: /A Rick/ }));
   expect(await screen.findByText("“Line 2”")).toBeInTheDocument();
+  expect(calls.at(-1).body).toEqual({ choice: 0, turn: "0-0-1" });
   expect(screen.getByRole("status")).toHaveTextContent("✅ Right! +1 🍿");                        // kernels, like the solo games
   expect(screen.getByText(/Question 2 of 2\. 1 🍿 scored/)).toBeInTheDocument();
 });
@@ -105,4 +108,92 @@ test("decided: game by game, side by side, and a rematch", async () => {
   expect(within(trivia).getAllByRole("cell").map(c => c.textContent)).toEqual(["✓ +2", "⏱️"]);
   await userEvent.click(screen.getByRole("button", { name: "🔁 Double or nothing" }));
   expect(calls.find(c => c.path === "/api/challenges/5/rematch").body).toEqual({ double: true });
+});
+
+const question = (n, extra = {}) => ({
+  id: 5, challenge: true, kind: "who_said", emoji: "🗣️", label: "Who said it", done: false, round: 0, rounds: 1, q: n, of: 3,
+  score: 0, round_score: 0, last: null, each: 1, by_step: false, quote: `Line ${n + 1}`, film: { title: "Casablanca", year: 1942 },
+  options: ["Rick", "Ilsa", "Victor", "Louis"], turn: `0-${n}-1`, left_ms: 30000, ends_at: new Date(Date.now() + 30e3).toISOString(), ...extra });
+const playing = challenge({ players: [player(ana, "accepted"), player(bo, "accepted")], you: you({ status: "accepted", can_play: true }) });
+const openPage = () => renderPage(<Routes><Route path="/challenges/:challengeId" element={<ChallengePage apiBase="" />} /></Routes>, { route: "/challenges/5" });
+
+test("the clock counts from what the server says is left, whatever this phone's clock says", async () => {
+  mockApi({ "GET /api/challenges/5": playing,
+            // This phone is ten minutes ahead: by its clock the question ended long ago.
+            "GET /api/challenges/5/play": { challenge: playing, question: question(0, { left_ms: 20000, ends_at: new Date(Date.now() - 580e3).toISOString() }) } });
+  openPage();
+  await userEvent.click(await screen.findByRole("button", { name: "▶ Play now" }));
+  expect(await screen.findByRole("timer")).toHaveTextContent(/⏱️ (19|20)s/);
+});
+
+test("an answer to a question that's behind you: shows where you are, with nothing to say about it", async () => {
+  let at = 0;
+  const calls = mockApi({ "GET /api/challenges/5": playing,
+                          "GET /api/challenges/5/play": () => ({ challenge: playing, question: question(at) }),
+                          "POST /api/challenges/5/play": () => { at = 2; return reply(409, { error: "That question has moved on.", code: "stale" }); } });
+  openPage();
+  await userEvent.click(await screen.findByRole("button", { name: "▶ Play now" }));
+  const rick = await screen.findByRole("button", { name: /A Rick/ });
+  fireEvent.click(rick);
+  fireEvent.click(rick);                                                  // the same tap, twice
+  expect(await screen.findByText("“Line 3”")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(calls.filter(c => c.method === "POST")).toHaveLength(1);
+});
+
+test("an answer that couldn't be saved says so", async () => {
+  mockApi({ "GET /api/challenges/5": playing, "GET /api/challenges/5/play": { challenge: playing, question: question(0) },
+            "POST /api/challenges/5/play": reply(500, {}) });
+  openPage();
+  await userEvent.click(await screen.findByRole("button", { name: "▶ Play now" }));
+  await userEvent.click(await screen.findByRole("button", { name: /A Rick/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save that. Try again.");
+  expect(screen.getByRole("button", { name: /A Rick/ })).toBeEnabled();
+});
+
+test("nothing for you to do: no empty box", async () => {
+  mockApi({ "GET /api/challenges/5": challenge() });
+  openPage();
+  expect(await screen.findByText(/The kernels you score/)).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "What you can do" })).toBeNull();
+});
+
+test("one failed check for news leaves the challenge on the page; none while it's out of sight", async () => {
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  try {
+    let up = true;
+    const calls = mockApi({ "GET /api/challenges/5": () => (up ? playing : reply(404, {})) });
+    openPage();
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(screen.getByRole("button", { name: "▶ Play now" })).toBeInTheDocument();
+    up = false;
+    await act(() => vi.advanceTimersByTimeAsync(15000));
+    expect(calls).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "▶ Play now" })).toBeInTheDocument();
+    hidden.mockReturnValue(true);
+    await act(() => vi.advanceTimersByTimeAsync(60000));
+    expect(calls).toHaveLength(2);
+    hidden.mockReturnValue(false);
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));      // back: at once
+    expect(calls).toHaveLength(3);
+  } finally { vi.useRealTimers(); hidden.mockRestore(); }
+});
+
+test("a number box lets you clear it and type; it's held to its range when you leave", async () => {
+  const Box = () => { const [n, setN] = useState(5); return <><label htmlFor="n">Questions</label><NumberInput id="n" min={3} max={12} value={n} onChange={setN} /><p>{n} set</p></>; };
+  render(<Box />);
+  const box = screen.getByLabelText("Questions");
+  await userEvent.clear(box);
+  expect(box).toHaveValue(null);
+  await userEvent.type(box, "12");                                        // the 1 on the way isn't turned into 3
+  expect(box).toHaveValue(12);
+  expect(screen.getByText("12 set")).toBeInTheDocument();
+  await userEvent.clear(box);
+  await userEvent.type(box, "40");
+  await userEvent.tab();
+  expect(box).toHaveValue(12);
+  await userEvent.clear(box);
+  await userEvent.tab();
+  expect(box).toHaveValue(12);                                            // left empty: as it was
 });

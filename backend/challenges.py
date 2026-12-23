@@ -201,7 +201,7 @@ def _view(ch, p, r, i, q, step, answered, last):
     kind = rounds(ch)[r]['kind']
     emoji, name = label(kind)
     out = {'id': ch.id, 'challenge': True, 'kind': kind, 'emoji': emoji, 'label': name, 'done': answered,
-           'round': r, 'rounds': len(rounds(ch)), 'q': i, 'of': _round_len(ch, r), 'score': p.score,
+           'turn': f'{r}-{i}-{step}', 'round': r, 'rounds': len(rounds(ch)), 'q': i, 'of': _round_len(ch, r), 'score': p.score,
            'round_score': round_points(p).get(r, 0), 'last': last, 'each': 1,
            'by_step': kind in quizzes.BY_STEP, 'left_today': None}
     if kind == 'higher_lower':
@@ -261,7 +261,9 @@ def current(ch, p, now=None):
             continue
         last = (prog.get('answers') or [None])[-1]
         view = _view(ch, p, r, i, q, prog.get('step', 1), False, last)
-        view['ends_at'] = (datetime.fromisoformat(prog['shown_at']) + timedelta(seconds=QUESTION_SECONDS)).isoformat() + 'Z'
+        ends = datetime.fromisoformat(prog['shown_at']) + timedelta(seconds=QUESTION_SECONDS)
+        view['ends_at'] = ends.isoformat() + 'Z'
+        view['left_ms'] = max(0, int((ends - now).total_seconds() * 1000))      # for a phone whose clock is off
         return view
     return None
 
@@ -300,9 +302,10 @@ def _record(ch, p, prog, q, choice, now, timeout=False):
     return answer
 
 
-def answer(ch, p, choice, now=None):
+def answer(ch, p, choice, now=None, on_turn=None):
     """Answer the current question ('more': see more of a still or the
-    reviews). Returns (view of the answered question, error)."""
+    reviews). `on_turn` is the turn the player was looking at: an answer to one
+    they've moved on from is refused. Returns (view of the answered question, error)."""
     import quizzes
     from app import db
     now = now or _now()
@@ -312,6 +315,8 @@ def answer(ch, p, choice, now=None):
         return None, "You've played all your questions."
     prog = _progress(p)
     r, i = prog.get('r', 0), prog.get('i', 0)
+    if on_turn is not None and str(on_turn) != f"{r}-{i}-{prog.get('step', 1)}":
+        return None, quizzes.STALE
     kind = rounds(ch)[r]['kind']
     q = question(ch, r, i)
     if choice == 'more':
@@ -576,6 +581,7 @@ def respond(ch, user, accept, now=None):
         p.status = 'accepted'
     else:
         p.status = 'declined'
+        _return_bets(ch, {x.user_id for x in ch.players if x.status in ('invited', 'accepted', 'finished')})
     db.session.commit()
     clear_invite(ch, user.id)
     posts_changed(ch)
@@ -632,6 +638,13 @@ def back(ch, user, backing_id, amount):
     return None
 
 
+def _return_bets(ch, playing):
+    """Backing someone who isn't playing after all: it comes back."""
+    for b in list(ch.bets):
+        if b.backing_id not in playing:
+            ch.bets.remove(b)
+
+
 def cancel(ch, user):
     """The creator calls it off before anyone has answered a question."""
     from app import db
@@ -683,11 +696,19 @@ def maybe_settle(ch, now=None):
         settle(ch, now)
 
 
+def take(row, status):
+    """Only one request decides a challenge or a tournament: the first to move it
+    out of `status` (the change is saved with the payout, or not at all)."""
+    from app import db
+    return bool(db.session.execute(db.text(f'UPDATE {row.__table__.name} SET status = :done WHERE id = :id AND status = :was'),
+                                   {'done': 'done', 'id': row.id, 'was': status}).rowcount)
+
+
 def settle(ch, now=None):
     """Pay out: the pot to the top score, the backing pot to its backers."""
     from app import db
     now = now or _now()
-    if ch.status != 'open':
+    if ch.status != 'open' or not take(ch, 'open'):
         return
     for p in ch.players:
         if p.status == 'invited':
@@ -695,6 +716,7 @@ def settle(ch, now=None):
         elif p.status == 'accepted':
             p.status = 'forfeit'
     players = in_game(ch)
+    _return_bets(ch, {p.user_id for p in players})
     state = _state(ch)
     if len(players) < 2:
         ch.status, ch.decided_at = 'cancelled', now
@@ -764,10 +786,9 @@ def _rank(ch, state, uid):
 
 def settle_due(now=None):
     """Challenges past their deadline are decided (the API's sweep runs this)."""
-    from app import Challenge
+    from app import Challenge, each_due
     now = now or _now()
-    for ch in Challenge.query.filter(Challenge.status == 'open', Challenge.closes_at <= now).all():
-        settle(ch, now)
+    each_due(Challenge.query.filter(Challenge.status == 'open', Challenge.closes_at <= now), lambda ch: settle(ch, now))
 
 
 # ─── Kernels and records ──────────────────────────────────────────────────────
@@ -1024,13 +1045,13 @@ def notify_results(ch):
     state = _state(ch)
     winners = [db.session.get(User, uid) for uid in state.get('winners', [])]
     players = in_game(ch)
-    ranked = sorted(players, key=lambda p: -p.score)
+    rank = {p.user_id: (p.status == 'finished', *_rank(ch, state, p.user_id)) for p in players}      # as it was decided
     for p in ch.players:
         if p.status not in ('finished', 'forfeit'):
             continue
-        place = 1 + sum(1 for x in players if x.score > p.score)
+        place = 1 + sum(1 for r in rank.values() if r > rank[p.user_id])
         _notify(p.user, 'challenge_result', 'challenge_result',
-                {**_about(ch), 'status': ch.status, 'net': p.net or 0, 'score': p.score, 'place': place, 'of': len(ranked),
+                {**_about(ch), 'status': ch.status, 'net': p.net or 0, 'score': p.score, 'place': place, 'of': len(players),
                  'winners': [w.name for w in winners if w]}, channels=())
     for b in ch.bets:
         _notify(b.user, 'challenge_result', 'challenge_result',

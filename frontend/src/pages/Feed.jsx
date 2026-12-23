@@ -5,6 +5,10 @@ import { Link, useNavigate } from "react-router-dom";
 import ShowtimeDrawer from "../components/ShowtimeDrawer";
 import ReactionBar from "../components/ReactionBar";
 import ChatSection from "../components/ChatSection";
+import ActionError from "../ui/ActionError";
+import { CardState } from "../ui/Loading";
+import { useOpenShowtime } from "../shell/useShowtimeSheet";
+import { useShell } from "../shell/AppShell";
 import { AvatarFace, initialsStyle } from "../ui/Avatar";
 import Poster from "../ui/Poster";
 import TheatreLink from "../ui/TheatreLink";
@@ -75,7 +79,7 @@ export function KernelPanel({ people, allowance, error, busy, onToss }) {
           </li>
         ))}
       </ul>
-      {error && <p className="kernel-error" role="status">{error}</p>}
+      <ActionError>{error}</ActionError>
     </div>
   );
 }
@@ -103,7 +107,7 @@ function CardHead({ at, children }) {
 }
 
 function ScreeningCard({ card, viewerId, groupId, apiBase, expanded, onToggle, onOpen, onReactions,
-                        allowance, onToss }) {
+                        allowance, onToss, readOnly }) {
   const [kernelsOpen, setKernelsOpen] = useState(false);
   const [kernelError, setKernelError] = useState(null);
   const [kernelBusy, setKernelBusy] = useState(false);     // one give/take at a time, so answers land in order
@@ -165,9 +169,10 @@ function ScreeningCard({ card, viewerId, groupId, apiBase, expanded, onToggle, o
 
       {expanded ? (
         <div className="feed-discussion">
-          <ReactionBar reactions={s.reactions || {}} showtimeId={s.id} groupId={groupId} apiBase={apiBase} onUpdate={onReactions} />
+          <ReactionBar reactions={s.reactions || {}} showtimeId={s.id} groupId={groupId} apiBase={apiBase} onUpdate={onReactions}
+                       readOnly={readOnly} />
           <ChatSection showtimeId={s.id} groupId={groupId} apiBase={apiBase}
-                       discordThreadUrl={s.discord_thread_url} discord={s.discord} />
+                       discordThreadUrl={s.discord_thread_url} discord={readOnly ? null : s.discord} readOnly={readOnly} />
         </div>
       ) : (
         <>
@@ -452,6 +457,8 @@ function writeSeen(g, iso) { try { localStorage.setItem(seenKey(g), iso); } catc
 // preview on the Club page (`limit`), and the bell's Club tab.
 export default function Feed({ user, apiBase, groupId, filter = null, limit = null, divider = false, endless = false }) {
   const navigate = useNavigate();
+  const shell = useShell();
+  const readOnly = !!groupId && !!shell && !shell.canParticipate;      // read-only in this club: follow along, don't post
   const [cards, setCards] = useState([]);
   const [nextOffset, setNextOffset] = useState(null);
   const [days, setDays] = useState(90);
@@ -554,25 +561,18 @@ export default function Feed({ user, apiBase, groupId, filter = null, limit = nu
     setSelected(prev => (prev ? prev.map(s => (s.id === id ? { ...s, ...patch } : s)) : prev));
   }, []);
 
-  const openShowtime = useCallback((stId) => {
-    getJson(`${apiBase}/api/showtimes/${stId}?group_id=${groupId}`)
-      .then(data => { if (data) setSelected([data]); })
-      .catch(() => { /* ignore */ });
-  }, [apiBase, groupId]);
+  const [openShowtime, trouble] = useOpenShowtime({ apiBase, groupId, onOpen: s => setSelected([s]) });
 
+  // Both throw when the server says no: the ticket says why.
   async function handleRsvp(showtimeId, status) {
-    const d = await rsvp(apiBase, showtimeId, status, groupId).catch(() => null);
-    if (d) {
-      patchShowtime(showtimeId, d);
-      reload();
-    }
+    patchShowtime(showtimeId, await rsvp(apiBase, showtimeId, status, groupId));
+    reload();
   }
 
   async function handleAttendance(showtimeId, status) {
-    if (!(await attend(apiBase, showtimeId, status).catch(() => null))) return false;
+    await attend(apiBase, showtimeId, status);
     patchShowtime(showtimeId, { user_attendance: status });
     reload();
-    return true;
   }
 
   // Give (+1) or take (−1) a kernel; returns an error message, or null.
@@ -607,6 +607,7 @@ export default function Feed({ user, apiBase, groupId, filter = null, limit = nu
             onReactions={reactions => patchShowtime(card.showtime.id, { reactions })}
             allowance={allowance}
             onToss={toss}
+            readOnly={readOnly}
           />
         );
       case "watchlist":
@@ -634,8 +635,9 @@ export default function Feed({ user, apiBase, groupId, filter = null, limit = nu
     <div className="feed-page">
 
       <div className="feed-main">
-        {loading && !cards.length && <div className="feed-empty">Loading…</div>}
-        {error && <div className="feed-empty">Couldn't load the feed. <button type="button" className="attendance-link" onClick={cards.length && nextOffset != null ? loadMore : reload}>Try again</button></div>}
+        {((loading && !cards.length) || error) && (
+          <CardState what="the feed" error={error} onRetry={cards.length && nextOffset != null ? loadMore : reload} />
+        )}
         {!loading && !error && !cards.length && (filter ? (
           <div className="feed-empty"><p>Nothing like that in the last {days} days.</p></div>
         ) : (
@@ -675,6 +677,7 @@ export default function Feed({ user, apiBase, groupId, filter = null, limit = nu
           onAttendance={handleAttendance}
         />
       )}
+      {trouble}
 
     </div>
   );

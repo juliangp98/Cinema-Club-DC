@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import ActionError from "../ui/ActionError";
 import Panel from "../ui/Panel";
 import Poster from "../ui/Poster";
 import Loading, { LoadError } from "../ui/Loading";
-import { changed, send, useJson } from "../api";
+import { changed, getJson, send, useJson } from "../api";
 
 // The quiz games (R15, quizzes.py): each its own switch in Club settings.
 // QUIZ_GAMES mirrors quizzes.GAMES for the settings switches; Play shows the
@@ -160,7 +161,12 @@ export function Game({ g, apiBase, groupId, decade = null, more = null }) {
   const [r, setR] = useState(g.round);
   const [busy, setBusy] = useState(false);           // "start" (a new round coming) or "answer"
   const [error, setError] = useState(null);
+  const played = useRef(false);                      // you've done something here: the list you came with is old news
+  const sending = useRef(false);                     // a second tap is the same one
+  useEffect(() => { if (!played.current) setR(g.round); }, [g.round]);
   async function call(path, body) {
+    if (sending.current) return;
+    sending.current = played.current = true;
     setBusy(path);
     setError(null);
     try {
@@ -168,8 +174,18 @@ export function Game({ g, apiBase, groupId, decade = null, more = null }) {
       setR(next);
       if (next.last?.paid) changed("kernels");      // your total, the month's board and the movers catch up
       if (next.done) changed("games");               // and the game's page
-    } catch (e) { setError(e.data?.error || "Couldn't do that. Try again."); }
-    finally { setBusy(false); }
+    } catch (e) {
+      // The round moved on somewhere else (Discord, another tab): show where it is.
+      if (path === "answer" && e.status >= 400 && e.status < 500) await catchUp();
+      if (e.data?.code !== "stale") setError(e.data?.error || "Couldn't do that. Try again.");
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+  async function catchUp() {
+    const now = await getJson(`${apiBase}/api/quizzes?group_id=${groupId}`, { cache: false }).catch(() => null);
+    if (now) setR(now.games.find(x => x.kind === g.kind)?.round || null);
   }
   const Round = ROUNDS[g.kind];
   return (
@@ -184,9 +200,9 @@ export function Game({ g, apiBase, groupId, decade = null, more = null }) {
       {busy === "start" ? <Loading context="games" label="Setting up a round" compact />
         : <>
           {!r && <p className="ui-hint">{g.blurb}</p>}
-          {r && <Round r={r} busy={!!busy} apiBase={apiBase} onAnswer={choice => call("answer", { round_id: r.id, choice })} />}
+          {r && <Round r={r} busy={!!busy} apiBase={apiBase} onAnswer={choice => call("answer", { round_id: r.id, choice, turn: r.turn })} />}
         </>}
-      {error && <p className="trivia-error" role="status">{error}</p>}
+      <ActionError>{error}</ActionError>
       {more && <p className="ui-hint quiz-more">{more}</p>}
     </Panel>
   );

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import Sheet from "../ui/Sheet";
 import TicketRow from "../ui/TicketRow";
@@ -13,6 +13,9 @@ import { WatchAlertPrompt, watchPromptOf } from "../ui/AlertPrompts";
 import Poster from "../ui/Poster";
 import { metaLine, RatingBadges, Awards, CastScroll, Trailer, parseAwards } from "./film/FilmInfo";
 import { getJson, toggleWatch } from "../api";
+import { groupParam } from "../scope";
+import { CardState } from "../ui/Loading";
+import ActionError, { useAction } from "../ui/ActionError";
 
 // Collapsible accordion section used for the sheet's informational blocks.
 function Collapsible({ title, count, defaultOpen = false, children }) {
@@ -48,16 +51,22 @@ export default function ShowtimeDrawer({ showtimes, user, groupId, apiBase, onCl
   const { movie, theatre } = primary;
   const [reactions, setReactions] = useState(primary.reactions || {});
   const shell = useShell();
-  const [watching, setWatching] = useState(user ? null : false); // null until your watchlist loads
+  const [watching, setWatching] = useState(user ? null : false); // null until we know
+  const [watchLost, setWatchLost] = useState(null);              // why we couldn't find out
+  const [watchError, runWatch] = useAction();
+  const watchPicked = useRef(false);           // you've tapped it: an older answer doesn't change it back
   const [watchPrompt, setWatchPrompt] = useState(null);          // {alerts, digest}: what to ask after a watchlist add
   const [heroOk, setHeroOk] = useState(true);
 
-  useEffect(() => {
+  // Is it on your watchlist? (The film page's own data, so that opens at once too.)
+  const checkWatch = useCallback(() => {
     if (!user) return;                    // visitors: nothing on it yet
-    getJson(`${apiBase}/api/watchlist`, { cache: false })
-      .then(items => setWatching(items.some(i => i.movie && i.movie.id === movie.id)))
-      .catch(() => setWatching(false));
-  }, [apiBase, movie.id, user]);
+    setWatchLost(null);
+    getJson(`${apiBase}/api/films/${movie.id}?${groupParam(groupId)}`)
+      .then(d => { if (!watchPicked.current) setWatching(!!d.viewer_wants); })
+      .catch(setWatchLost);
+  }, [apiBase, movie.id, groupId, user]);
+  useEffect(() => { checkWatch(); }, [checkWatch]);
 
   useEffect(() => {
     setReactions(primary.reactions || {});
@@ -65,16 +74,15 @@ export default function ShowtimeDrawer({ showtimes, user, groupId, apiBase, onCl
   }, [primary]);
 
   async function onWatch() {      // (not "toggleWatch": that's the shared call it makes)
-    if (!user && !(await shell.ensureProfile())) return;
-    const next = !watching;
-    setWatching(next);
-    try {
-      const d = await toggleWatch(apiBase, movie.id);
-      setWatching(d.watching);
-      setWatchPrompt(watchPromptOf(d));
-    } catch {
-      setWatching(!next);
-    }
+    const was = watching;
+    watchPicked.current = true;
+    const d = await runWatch(async () => {
+      if (!user) await shell.ensureProfile();
+      setWatching(!was);
+      return toggleWatch(apiBase, movie.id);
+    }, "Couldn't change your watchlist. Try again.");
+    setWatching(d ? d.watching : was);
+    if (d) setWatchPrompt(watchPromptOf(d));
   }
 
   const club = !!groupId;
@@ -86,7 +94,7 @@ export default function ShowtimeDrawer({ showtimes, user, groupId, apiBase, onCl
     ? { text: "Only you see your plans (saved in this browser).", to: `/signin?next=${here}`, label: "Keep your profile" }
     : { text: "Only you see your plans." };
   const personal = fn => async (...args) => {
-    if (!club && !(await shell.ensureProfile())) return undefined;
+    if (!club) await shell.ensureProfile();
     return fn?.(...args);
   };
   const going = dedupeUsers(showtimes, "attendees");
@@ -137,7 +145,9 @@ export default function ShowtimeDrawer({ showtimes, user, groupId, apiBase, onCl
               {watching ? "✓ On your watchlist" : "＋ Watchlist"}
             </button>
           )}
+          {watching === null && watchLost && <CardState what="your watchlist" error={watchLost} onRetry={checkWatch} />}
         </div>
+        <ActionError>{watchError}</ActionError>
         {watching && watchPrompt && (
           (watchPrompt.alerts
             ? <WatchAlertPrompt apiBase={apiBase} movieId={movie.id} digest={watchPrompt.digest} onDone={() => setWatchPrompt(null)} />
@@ -165,7 +175,8 @@ export default function ShowtimeDrawer({ showtimes, user, groupId, apiBase, onCl
                 <span className="drawer-section-label">{label} ({list.length})</span>
                 <div className="attendee-list">
                   {list.map(a => (
-                    <Link key={a.id} to={personPath(a.id)} className={`attendee-chip clickable${label === "Maybe" ? " maybe" : ""}`}>
+                    <Link key={a.id} to={personPath(a.id)} onClick={onClose}
+                          className={`attendee-chip clickable${label === "Maybe" ? " maybe" : ""}`}>
                       <Avatar user={a} size={24} />
                       {a.name}
                     </Link>
@@ -185,7 +196,7 @@ export default function ShowtimeDrawer({ showtimes, user, groupId, apiBase, onCl
         {!club && (
           <div className="drawer-public-reactions">
             <ReactionBar reactions={reactions} showtimeId={primary.id} groupId={null} apiBase={apiBase} onUpdate={setReactions}
-                         beforeReact={async () => !!(user || await shell.ensureProfile())} />
+                         beforeReact={shell.ensureProfile} />
           </div>
         )}
 
@@ -193,7 +204,7 @@ export default function ShowtimeDrawer({ showtimes, user, groupId, apiBase, onCl
           <ReactionBar reactions={reactions} showtimeId={primary.id} groupId={groupId} apiBase={apiBase} onUpdate={setReactions}
                        readOnly={readOnly} />
           <ChatSection showtimeId={primary.id} groupId={groupId} apiBase={apiBase}
-                       discordThreadUrl={primary.discord_thread_url} discord={readOnly ? null : primary.discord} readOnly={readOnly} />
+                       discordThreadUrl={primary.discord_thread_url} discord={readOnly ? null : primary.discord} readOnly={readOnly} onLeave={onClose} />
         </Collapsible>}
 
         {(movie.description || (!movie.cast?.length && movie.starring)) && (

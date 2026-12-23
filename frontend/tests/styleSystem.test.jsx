@@ -65,7 +65,8 @@ test("boxes on the card surface use the card tokens", () => {
 test("the old one-off prompt and badge styles are gone", () => {
   const retired = ["share-prompt", "share-remember", "watch-discord-prompt", "alert-ask", "list-chip", "pv-status",
                    "chat-via", "theatre-card-tonight", "feed-action", "group-role-select", "club-role-select",
-                   "more-scope-theatre", "ch-game-select"];
+                   "more-scope-theatre", "ch-game-select", "club-games", "drawer-state", "play-section", "profile-editor",
+                   "ui-page-subtitle"];
   const left = [];
   for (const path of files(SRC, /\.(css|jsx?)$/)) {
     const src = readFileSync(path, "utf8");
@@ -92,7 +93,7 @@ const group = { id: 1, name: "Cinema Club DC", slug: "ccdc", emoji: "🎬" };
 test("the style guide shows the kit to admins", () => {
   renderPage(<StyleguidePage />, { shell: { group, role: "admin" } });
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Style guide");
-  for (const h of ["Page width", "Buttons", "Chips and badges", "Choices", "Theatres and cities", "Panels", "Tabs",
+  for (const h of ["Page width", "Buttons", "Chips and badges", "Choices", "Theatres and cities", "Panels", "Loading and errors", "Tabs",
                    "Numbers and tables", "Text", "People and clubs"]) {
     expect(screen.getByRole("heading", { name: h })).toBeInTheDocument();
   }
@@ -105,6 +106,36 @@ test("the style guide shows the kit to admins", () => {
   expect(screen.getByLabelText("Sample details")).toHaveTextContent("closes in 2 days");
   expect(screen.getByRole("img", { name: /Sample comparison/ })).toBeInTheDocument();
   expect(screen.getByRole("list", { name: "Sample small tiles" })).toHaveClass("sm");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this card.");
+});
+
+test("less motion is one rule for the whole site", () => {
+  const rules = css.flatMap(([, text]) => [...text.matchAll(/@media \(prefers-reduced-motion: reduce\)\s*\{([^{}]*)\{([^{}]*)\}/g)]);
+  expect(rules).toHaveLength(1);
+  const [, who, what] = rules[0];
+  expect(who.trim()).toBe("*, *::before, *::after");
+  for (const p of ["animation: none", "transition: none", "scroll-behavior: auto"]) expect(what).toContain(`${p} !important`);
+  // A scroll asked for in code would ignore it.
+  expect(files(SRC, /\.jsx?$/).filter(p => /behavior:\s*["']smooth/.test(readFileSync(p, "utf8")))).toEqual([]);
+});
+
+test("every field is 16px on phones, so iPhones don't zoom in on it", () => {
+  const ui = css.find(([p]) => p.endsWith("ui.css"))[1];
+  const phone = ui.match(/@media \(max-width: 767px\), \(pointer: coarse\)\s*\{([^{}]*)\{\s*font-size: 16px;/)?.[1] || "";
+  const fields = files(SRC, /\.jsx$/).flatMap(p => [...readFileSync(p, "utf8").matchAll(/<(input|textarea)\b([^>]*?)className="([\w -]+)"/g)]
+    .filter(([, , before]) => !/type="(checkbox|radio|file|range)"/.test(before)).map(m => m[3].split(" ")));
+  expect(fields.length).toBeGreaterThan(10);
+  expect(fields.filter(names => !names.some(n => phone.includes(`.${n}`)))).toEqual([]);
+  for (const own of [".ui-search input", ".ui-select select", ".ui-select.sm select"]) expect(phone).toContain(own);
+});
+
+test("text isn't dimmed with opacity where that made it unreadable", () => {
+  const text = css.map(([, t]) => t).join("\n");
+  for (const sel of [".cal-cell.past", ".tour-match.status-bye", ".drawer-section-count"]) {
+    const bodies = [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, s]) => s.split(",").some(x => x.trim() === sel)).map(m => m[2]);
+    expect(bodies.length).toBeGreaterThan(0);
+    expect(bodies.filter(b => /opacity/.test(b))).toEqual([]);
+  }
 });
 
 test("everyone else goes back to the Club page", () => {

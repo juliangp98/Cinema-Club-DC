@@ -72,7 +72,7 @@ def _profile_payload(user, own=True):
     upcoming = places.upcoming(RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id)
                                .filter(RSVP.user_id == user.id, RSVP.status == 'going')).count()
     return {
-        'user': user.to_dict(),
+        'user': {k: v for k, v in user.to_dict().items() if k != 'email'},      # Discord has no use for it
         # someone else's taste only if they show it (R13)
         'genres': [{'key': k, 'label': taste.GENRE_LABELS[k]} for k in taste.genres(user)] if own or user.taste_public else [],
         'taste_hidden': not own and not user.taste_public,
@@ -93,7 +93,7 @@ def internal_profile():
     if other:
         user = User.query.filter_by(discord_user_id=str(other)).first()
         if not user or not user.is_active or not on_discord(user, request_group()):
-            return jsonify({'error': 'no_account'}), 404
+            return jsonify({'error': 'unknown_member'}), 404         # ('no_account' is the caller's own)
     else:
         user, err = resolve_discord_user(request.args)
         if err:
@@ -247,7 +247,7 @@ def internal_history():
     if other:
         user = User.query.filter_by(discord_user_id=str(other)).first()
         if not user or not user.is_active or not on_discord(user, request_group()):
-            return jsonify({'error': 'no_account'}), 404
+            return jsonify({'error': 'unknown_member'}), 404
     else:
         user, err = resolve_discord_user(request.args)
         if err:

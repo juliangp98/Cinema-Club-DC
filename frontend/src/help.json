@@ -333,7 +333,7 @@
     {
      "id": "leave-club",
      "q": "How do I leave a club?",
-     "a": "[Club page → Members → Leave this club](club-leave). You stop seeing its plans, feed and games; your own lists and history stay yours, and you can ask to join again later. A club's only admin has to make someone else an admin first."
+     "a": "[Club page → Members → Leave this club](club-leave). You stop seeing its plans, feed and games; your own plans, lists and history stay yours, and you can ask to join again later. A club's only admin has to make someone else an admin first. If an admin removes someone, they're out until an admin lets them back in (Club settings → Members → Removed) or invites them, even if they use the bot in the club's server."
     },
     {
      "id": "roles",

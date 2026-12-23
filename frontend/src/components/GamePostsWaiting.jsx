@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import { getJson, send } from "../api";
+import { useState } from "react";
+import { send, useEditable } from "../api";
+import ActionError from "../ui/ActionError";
+import { CardState } from "../ui/Loading";
 import Panel from "../ui/Panel";
 
 // Game posts waiting for an organizer's or admin's OK (R14): each exactly as it'll look in
@@ -38,32 +40,27 @@ function CardPreview({ post }) {
 export const postTitle = post => (post.kind === "trivia" ? "🧠 Today's question of the day" : `🎱 ${post.month_label}'s bingo card`);
 
 export function useGamePosts(apiBase, slug) {
-  const [posts, setPosts] = useState(null);
+  const [d, setPosts, lost, reload] = useEditable(slug && `${apiBase}/api/groups/${slug}/game-posts`);
+  const posts = d && { waiting: d.waiting, skipped: d.skipped || [] };
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!slug) return;
-    getJson(`${apiBase}/api/groups/${slug}/game-posts`, { cache: false })
-      .then(d => setPosts({ waiting: d.waiting, skipped: d.skipped || [] }))
-      .catch(() => setPosts({ waiting: [], skipped: [] }));
-  }, [apiBase, slug]);
 
   async function act(post, action) {
     setBusy(true);
     setError(null);
     try {
-      const d = await send(`${apiBase}/api/groups/${slug}/game-posts/${post.id}`, "POST", { action });
+      const now = await send(`${apiBase}/api/groups/${slug}/game-posts/${post.id}`, "POST", { action });
       setPosts(prev => {
-        const rest = list => list.filter(p => p.id !== d.id);
-        return { waiting: d.status === "waiting" ? prev.waiting.map(p => (p.id === d.id ? d : p)) : rest(prev.waiting),
-                 skipped: d.status === "skipped" && d.until ? [...rest(prev.skipped), d] : rest(prev.skipped) };
+        const rest = (list = []) => list.filter(p => p.id !== now.id);
+        return { waiting: now.status === "waiting" ? prev.waiting.map(p => (p.id === now.id ? now : p)) : rest(prev.waiting),
+                 skipped: now.status === "skipped" && now.until ? [...rest(prev.skipped), now] : rest(prev.skipped) };
       });
     } catch (e) {
       setError(e.data?.error || "Couldn't do that. Try again.");
       if (e.data?.id) setPosts(prev => ({ ...prev, waiting: prev.waiting.map(p => (p.id === post.id ? e.data : p)) }));
     } finally { setBusy(false); }
   }
-  return { posts, error, busy, act };
+  return { posts, lost, reload, error, busy, act };
 }
 
 export function SkippedPosts({ skipped, busy, act }) {
@@ -81,11 +78,12 @@ export function SkippedPosts({ skipped, busy, act }) {
 }
 
 export default function GamePostsWaiting({ apiBase, slug }) {
-  const { posts, error, busy, act } = useGamePosts(apiBase, slug);
+  const { posts, lost, reload, error, busy, act } = useGamePosts(apiBase, slug);
+  if (lost) return <CardState what="the posts waiting for your OK" error={lost} onRetry={reload} />;
   if (!posts || (!posts.waiting.length && !posts.skipped.length)) return null;
   return (
     <section id="game-posts" aria-labelledby="game-posts-title">
-      {error && <p className="share-error" role="alert">{error}</p>}
+      <ActionError>{error}</ActionError>
       {posts.waiting.length > 0 && <h3 className="club-settings-sub" id="game-posts-title">Waiting for your OK</h3>}
       {posts.waiting.map(post => (
         <Panel key={post.id} tone="gold" className="game-preview" titleId={`game-post-${post.id}`}

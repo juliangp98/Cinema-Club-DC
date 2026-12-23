@@ -14,6 +14,8 @@ export async function cleanReload() {
   window.location.reload();
 }
 
+// `page`: inside the app shell, so a page that crashes leaves the top bar and
+// the tabs working. Going to another address (`at`) tries again.
 export default class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
@@ -22,14 +24,17 @@ export default class ErrorBoundary extends Component {
   static getDerivedStateFromError() {
     return { failed: true };
   }
+  componentDidUpdate(prev) {
+    if (this.state.failed && prev.at !== this.props.at) this.setState({ failed: false });
+  }
   componentDidCatch(error, info) {
     console.error("App crashed:", error, info?.componentStack);
   }
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div className="crash-screen" role="alert">
-        <span className="deco crash-title">{SITE_NAME}</span>
+      <div className={`crash-screen${this.props.page ? " in-page" : ""}`} role="alert">
+        {!this.props.page && <span className="deco crash-title">{SITE_NAME}</span>}
         <p>“Houston, we have a problem.” Something went wrong showing this page.</p>
         <button type="button" className="btn btn-primary" onClick={cleanReload}>Reload</button>
       </div>

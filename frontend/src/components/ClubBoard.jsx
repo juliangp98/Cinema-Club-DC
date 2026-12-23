@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Avatar from "../ui/Avatar";
+import { CardState } from "../ui/Loading";
 import PersonLink from "../ui/PersonLink";
 import { Segmented } from "../ui/TicketRow";
 import { useJson } from "../api";
@@ -46,7 +47,7 @@ function Stats({ s }) {
 
 export default function ClubBoard({ group, apiBase, viewerId }) {
   const [period, setPeriod] = useState("month");
-  const { data, error } = useJson(`${apiBase}/api/groups/${group.id}/leaderboard?period=${period}`, { keep: true, refreshOn: "kernels" });
+  const { data, error, reload } = useJson(`${apiBase}/api/groups/${group.id}/leaderboard?period=${period}`, { keep: true, refreshOn: "kernels" });
   const rows = data?.rows || [];
   const most = Math.max(1, ...rows.map(r => r.kernels));
   const quiet = rows.every(r => !r.kernels && !r.attendance);
@@ -58,8 +59,7 @@ export default function ClubBoard({ group, apiBase, viewerId }) {
           {KERNEL_PARTS.map(p => <li key={p.key}><span className={`kbar-dot kbar-${p.key}`} aria-hidden="true" />{p.label}</li>)}
         </ul>
       </div>
-      {error && <p className="pv-empty">Couldn't load the leaderboard right now.</p>}
-      {!data && !error && <p className="pv-empty">Loading…</p>}
+      {(!data || error) && <CardState what="the leaderboard" error={error} onRetry={reload} />}
       {data && data.superlatives.length > 0 && (
         <ul className="club-superlatives" aria-label="Superlatives">
           {data.superlatives.map(s => (

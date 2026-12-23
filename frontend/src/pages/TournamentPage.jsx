@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { changed, getJson, send } from "../api";
+import usePolling from "../usePolling";
+import ActionError from "../ui/ActionError";
 import PageHeader from "../ui/PageHeader";
 import Panel from "../ui/Panel";
 import Avatar from "../ui/Avatar";
@@ -26,11 +28,7 @@ export default function TournamentPage({ apiBase, user }) {
 
   const load = () => getJson(base, { cache: false }).then(d => { setT(d); setLoadError(null); }).catch(setLoadError);
   useEffect(() => { setT(null); load(); }, [tournamentId]);
-  useEffect(() => {                                  // entries, matches being played, backing
-    if (!t || !["open", "running"].includes(t.status)) return undefined;
-    const timer = setInterval(load, 15000);
-    return () => clearInterval(timer);
-  }, [t?.status, tournamentId]);
+  usePolling(load, 15000, ["open", "running"].includes(t?.status));        // entries, matches being played, backing
 
   async function act(action, body = {}) {
     setBusy(true);
@@ -42,7 +40,7 @@ export default function TournamentPage({ apiBase, user }) {
     finally { setBusy(false); }
   }
 
-  if (loadError) return <div className="page"><LoadError what="this tournament" onRetry={load} /></div>;
+  if (loadError && !t) return <div className="page"><LoadError what="this tournament" onRetry={() => { setLoadError(null); load(); }} /></div>;
   if (!t) return <div className="page"><Loading context="games" /></div>;
   const y = t.you;
   const people = t.players.filter(p => !["declined", "expired"].includes(p.status));
@@ -81,7 +79,7 @@ export default function TournamentPage({ apiBase, user }) {
         {y.status === "accepted" && t.status === "open" && <p className="ui-hint">You're in. Your first match opens once it starts.</p>}
         {t.status === "running" && y.status === "accepted" && !y.match && <p className="ui-hint">Nothing for you to play right now. Your next match opens as soon as your opponent is known.</p>}
       </section>}
-      {error && <p className="share-error" role="alert">{error}</p>}
+      <ActionError>{error}</ActionError>
       {t.status === "cancelled" && <p className="pv-empty">Called off. Nothing changed hands.</p>}
 
       <Panel as="div" className="ch-players" title="Players" kicker>

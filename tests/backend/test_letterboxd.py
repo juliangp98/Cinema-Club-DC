@@ -206,3 +206,57 @@ def test_the_discord_dm_mentions_the_diary_too(club):
     assert hints['VERTIGO'] == {'rating': 4.5, 'link': 'https://letterboxd.com/ana/film/1/'}
     text = patch_bot_api().attendance_text(ask['screenings'])
     assert text.count('📓 in your Letterboxd diary') == 2 and 'VERTIGO' in text
+
+
+def test_nobody_waits_while_a_diary_is_looked_up(club, monkeypatch):
+    """New entries were saved in the same breath as up to 25 TMDB lookups, and
+    everyone else's saves waited (then failed) behind them."""
+    import sqlite3
+    import enrich
+    from app import app, db
+    with app.app_context():
+        path = db.engine.url.database
+    asked = []
+
+    def details(tmdb_id):
+        con = sqlite3.connect(path, timeout=0.2)
+        con.execute('UPDATE user SET name = name'), con.commit(), con.close()
+        asked.append(tmdb_id)
+        return {'genres': 'drama', 'runtime_minutes': 100}
+    monkeypatch.setattr(enrich, 'tmdb_details', details)
+    from app import LetterboxdEntry, Movie
+    with app.app_context():
+        Movie.query.filter_by(tmdb_id=426).update({'tmdb_id': None, 'release_year': None})
+        db.session.commit()
+    connect(club)
+    assert asked
+    with app.app_context():
+        assert {e.genres for e in LetterboxdEntry.query.filter(LetterboxdEntry.tmdb_id.in_(asked))} == {'drama'}
+
+
+def test_one_diary_that_fails_doesnt_stop_the_rest(club, monkeypatch):
+    import letterboxd
+    from app import app, db, LetterboxdEntry, User
+    connect(club), connect(club, 'Bo', 'bo')
+    with app.app_context():
+        User.query.update({'letterboxd_synced_at': None})
+        db.session.commit()
+    real = letterboxd.sync
+
+    def sync(user, *a, **k):
+        if user.name == 'Ana':
+            db.session.add(LetterboxdEntry(user_id=user.id, guid=None))           # the database says no
+            db.session.commit()
+        return real(user, *a, **k)
+    monkeypatch.setattr(letterboxd, 'sync', sync)
+    assert letterboxd.sync_due() == 1
+    with app.app_context():
+        assert db.session.get(User, club['Bo']).letterboxd_synced_at
+
+
+def test_reading_a_diary_has_a_limit(club, monkeypatch):
+    from routes import people
+    monkeypatch.setattr(people, 'LETTERBOXD_PER_HOUR', 3)
+    connect(club)
+    codes = [client(club['Ana']).post('/api/me/letterboxd/sync').status_code for _ in range(3)]
+    assert codes == [200, 200, 429]

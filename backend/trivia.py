@@ -193,7 +193,7 @@ def make_question(group, day, rng=None, recent=None):
         source = 'local'
         subjects, everyone = film_pool.films('local')
     c = {'subjects': subjects, 'everyone': everyone, 'on_calendar': on_calendar, 'recent': recent, 'source': source,
-         'quotes': Quote.query.filter(Quote.deleted_at.is_(None)).order_by(Quote.id).all()}
+         'quotes': Quote.seen_by(group.id).order_by(Quote.id).all()}
     builders = list(BUILDERS)
     rng.shuffle(builders)
     for build in builders:

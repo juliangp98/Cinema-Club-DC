@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
-import { useSearchParams, useLocation } from "react-router-dom";
+import { useSearchParams, useLocation, useNavigationType } from "react-router-dom";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
+import ActionError, { useAction } from "../ui/ActionError";
 import PosterCard from "../ui/PosterCard";
 import SearchBox from "../ui/SearchBox";
 import FilterSheet, { FILTER_LABEL as LABEL, listOf } from "../ui/FilterSheet";
@@ -8,7 +9,7 @@ import Menu, { MenuItem } from "../ui/Menu";
 import "./DiscoverPage.css";
 import Loading, { LoadError } from "../ui/Loading";
 import { WatchAlertPrompt } from "../ui/AlertPrompts";
-import { useJson, getJson, send } from "../api";
+import { useJson, getJson, cachedJson, send } from "../api";
 import ToggleChip from "../ui/ToggleChip";
 import { groupParam } from "../scope";
 import TicketChips, { AnnouncedCard } from "../ui/TicketChips";
@@ -43,6 +44,7 @@ const sameSearch = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.s
 export function SaveSearch({ apiBase, groupId, query }) {
   const [saved, setSaved] = useState(null);       // your saved searches (null: loading)
   const [note, setNote] = useState(null);
+  const [error, run] = useAction();
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -56,17 +58,16 @@ export function SaveSearch({ apiBase, groupId, query }) {
     setBusy(true);
     setNote(null);
     if (mine) {
-      const ok = await send(`${apiBase}/api/searches/${mine.id}`, "DELETE").then(() => true, () => false);
+      const ok = await run(() => send(`${apiBase}/api/searches/${mine.id}`, "DELETE"), "Couldn't turn that off. Try again.");
       if (ok) { setSaved(saved.filter(s => s.id !== mine.id)); setNote("Alerts off for this search."); }
     } else {
-      const d = await send(`${apiBase}/api/searches`, "POST", { params: search, group_id: groupId || null })
-        .catch(e => ({ failed: e.data?.error || "Couldn't save that. Try again in a bit." }));
-      if (!d.failed) {
+      const d = await run(() => send(`${apiBase}/api/searches`, "POST", { params: search, group_id: groupId || null }), "Couldn't save that. Try again.");
+      if (d) {
         setSaved([...saved, d.search]);
         setNote(`Saved. We'll tell you when a theatre books a new film that fits${d.fitting_now
           ? ` (${d.fitting_now} already ${d.fitting_now === 1 ? "does" : "do"})` : ""}.`);
         setAsk(!!d.alert_prompt);
-      } else setNote(d.failed);
+      }
     }
     setBusy(false);
   }
@@ -77,12 +78,24 @@ export function SaveSearch({ apiBase, groupId, query }) {
         {mine ? "🔔 Alerts on" : "🔔 Alert me"}
       </button>
       {note && <p className="browse-save-note" role="status">{note}</p>}
+      <ActionError className="browse-save-note">{error}</ActionError>
       {ask && <div className="browse-save-note"><WatchAlertPrompt apiBase={apiBase} onDone={() => setAsk(false)}
                 question="Want to hear when a new film fits this search?" /></div>}
     </>
   );
 }
 
+// The "Load more" pages already opened for these filters: api.js remembers
+// each, so Back shows as many films as you left.
+function pagesOpened(url) {
+  const films = [];
+  let meta = null;
+  for (let page = cachedJson(url); page?.next_offset != null;) {
+    page = cachedJson(`${url}&offset=${page.next_offset}`);
+    if (page) { films.push(...page.films); meta = page; }
+  }
+  return { url, films, meta };
+}
 
 export default function BrowsePage({ apiBase, groupId, user }) {
   const [params, setParams] = useSearchParams();
@@ -105,20 +118,28 @@ export default function BrowsePage({ apiBase, groupId, user }) {
   }, [apiBase]);
 
   // The first page through the shared loader (remembered for going back);
-  // "Load more" pages are added after it.
+  // "Load more" pages are added after it. A changed filter keeps the last
+  // films on the page until its own arrive.
   const url = `${apiBase}/api/discover/browse?${groupParam(groupId)}${qs}`;
-  const first = useJson(url);
-  const [more, setMore] = useState({ url: null, films: [], meta: null });
+  const first = useJson(url, { keep: true });
+  const back = useNavigationType() === "POP";
+  const [more, setMore] = useState(() => (back ? pagesOpened(url) : { url: null, films: [], meta: null }));
+  const [moreBusy, setMoreBusy] = useState(false);
+  const [moreError, runMore, setMoreError] = useAction();
+  useEffect(() => setMoreError(""), [url]);
   const extra = more.url === url ? more : { films: [], meta: null };
   const films = [...(first.data?.films || []), ...extra.films];
   const soon = first.data?.announced || [];          // announced films that fit (tickets not on sale yet)
   const meta = extra.meta || first.data;
   const loading = first.loading && !first.data;
-  const failed = !!first.error && !first.data;
+  const known = cachedJson(url) !== undefined || !(first.loading || first.error);    // what's on the page fits these filters
+  const failed = !!first.error && !known;
 
   async function loadMore() {
-    const d = await getJson(`${url}&offset=${meta.next_offset}`).catch(() => null);
+    setMoreBusy(true);
+    const d = await runMore(() => getJson(`${url}&offset=${meta.next_offset}`), "Couldn't load more films. Try again.");
     if (d) setMore({ url, films: [...extra.films, ...d.films], meta: d });
+    setMoreBusy(false);
   }
 
   function set(key, value) {
@@ -161,14 +182,6 @@ export default function BrowsePage({ apiBase, groupId, user }) {
   const title = meta?.title || (query.q ? `“${query.q}”` : "Browse");
   const whenLabel = WHEN.find(([k]) => k === query.when)?.[1] || "Custom dates";
 
-
-  const Choice = ({ k, v, children, count }) => {
-    const on = MULTI.has(k) ? listOf(query[k]).includes(v) : query[k] === v;
-    return (
-      <ToggleChip on={on} count={count} onClick={() => set(k, v)}>{children}</ToggleChip>
-    );
-  };
-
   return (
     <div className="page browse">
       <PageHeader title={title} back={{ to: "/", label: "Discover" }} tour="browse" />
@@ -177,7 +190,7 @@ export default function BrowsePage({ apiBase, groupId, user }) {
       {searchNote && <p className="searchbox-note browse-search-note" role="status">{searchNote}</p>}
 
       <div className="browse-when" role="group" aria-label="When">
-        {WHEN.map(([k, label]) => <Choice key={k} k="when" v={k}>{label}</Choice>)}
+        {WHEN.map(([k, label]) => <ToggleChip key={k} on={query.when === k} onClick={() => set("when", k)}>{label}</ToggleChip>)}
       </div>
 
       <div className="browse-tickets" id="browse-tickets"><TicketChips value={query.tickets} onChange={v => set("tickets", v)} /></div>
@@ -194,7 +207,7 @@ export default function BrowsePage({ apiBase, groupId, user }) {
         </Menu>
         {user && !user.is_guest && <SaveSearch apiBase={apiBase} groupId={groupId} query={query} />}
         <span className="browse-count">
-          {loading ? "Loading…" : `${meta?.total ?? 0} film${meta?.total === 1 ? "" : "s"} · ${whenLabel}`}
+          {failed ? "" : !known ? "Loading…" : `${meta?.total ?? 0} film${meta?.total === 1 ? "" : "s"} · ${whenLabel}`}
         </span>
       </div>
 
@@ -234,12 +247,15 @@ export default function BrowsePage({ apiBase, groupId, user }) {
           {films.length > 0 && <div className="poster-grid">{films.map(c => <PosterCard key={c.movie.id} card={c} />)}</div>}
         </>
       )}
-      {meta?.next_offset != null && !loading && (
-        <div className="browse-more"><button className="btn" onClick={loadMore}>Load more</button></div>
+      {meta?.next_offset != null && known && (
+        <div className="browse-more">
+          <button className="btn" disabled={moreBusy} onClick={loadMore}>Load more</button>
+          <ActionError>{moreError}</ActionError>
+        </div>
       )}
 
       {filtersOpen && (
-        <FilterSheet query={query} multi={MULTI} meta={meta} theatreNames={theatreNames} total={meta?.total} club={!!groupId}
+        <FilterSheet query={query} multi={MULTI} meta={meta} theatreNames={theatreNames} total={known ? meta?.total : null} club={!!groupId}
                      onToggle={set} onClear={clearAll} onClose={() => setFiltersOpen(false)} />
       )}
     </div>

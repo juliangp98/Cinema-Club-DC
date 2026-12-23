@@ -64,7 +64,7 @@ export default function Login({ apiBase, next, keeping = false }) {
             We sent a {mode === "signup" ? "confirmation" : "sign-in"} link to <strong>{sentTo}</strong>.
             It works once and expires in 15 minutes.
           </p>
-          {error && <div className="auth-error">{error}</div>}
+          {error && <div className="auth-error" role="alert">{error}</div>}
           <button className="btn btn-primary btn-block btn-lg" type="button" onClick={requestLink} disabled={loading}>
             {loading ? "..." : "Resend link"}
           </button>
@@ -93,9 +93,11 @@ export default function Login({ apiBase, next, keeping = false }) {
         )}
 
         <form onSubmit={handleSubmit}>
-          {error && <div className="auth-error">{error}</div>}
-          <label className="auth-label">Your Email</label>
+          {error && <div className="auth-error" role="alert">{error}</div>}
+          <label className="auth-label" htmlFor="auth-email">Your Email</label>
           <input
+            id="auth-email"
+            autoComplete="email"
             className="auth-input"
             type="email"
             placeholder="you@example.com"
@@ -106,8 +108,10 @@ export default function Login({ apiBase, next, keeping = false }) {
           />
           {mode === "signup" && (
             <>
-              <label className="auth-label">Your Name</label>
+              <label className="auth-label" htmlFor="auth-name">Your Name</label>
               <input
+                id="auth-name"
+                autoComplete="name"
                 className="auth-input"
                 type="text"
                 placeholder="Display name"
