@@ -495,6 +495,9 @@ async def on_message(message: discord.Message):
     if in_screening_thread:
         await threads.mirror_to_site(message)
 
+    # A film someone's just watched: counted, and answered with a reaction.
+    counted = not in_screening_thread and await stubs.posted(message)
+
     # 1) "What is thy wisdom" in any form (ping / typed @CinemaBot / plain name).
     if wisdom_requested(message):
         await message.reply(await random_quote(), mention_author=False)
@@ -504,7 +507,7 @@ async def on_message(message: discord.Message):
     #    bot has a chance to summon a quote, rate-limited per channel (never in
     #    screening threads, which stay on topic).
     if not bot_called_out(message):
-        if in_screening_thread:
+        if in_screening_thread or counted:
             return
         if TRIGGER_REGEX.search(message.content or ''):
             now = time.monotonic()

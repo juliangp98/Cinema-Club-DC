@@ -268,8 +268,8 @@ function WatchlistCard({ card, viewerId, onOpenShowtime }) {
   );
 }
 
-// The films someone logged on Letterboxd in a day, once Filmlinkd has posted them
-// in the club's channel (at a screening of ours: on that screening's card instead).
+// The films someone said they watched in a day, in the club's channel: Filmlinkd posted
+// their Letterboxd, or they typed it themselves (at a screening of ours: on that screening's card instead).
 const FEW_FILMS = 4;
 function FilmsCard({ card, viewerId }) {
   const { user, films } = card;
@@ -277,7 +277,7 @@ function FilmsCard({ card, viewerId }) {
   const shown = all ? films : films.slice(0, FEW_FILMS);
   return (
     <article className="feed-card">
-      <CardHead at={card.at}>📓 <Who user={user} viewerId={viewerId} /> logged {films.length === 1 ? "a film" : `${films.length} films`}</CardHead>
+      <CardHead at={card.at}>🎬 <Who user={user} viewerId={viewerId} /> watched {films.length === 1 ? "a film" : `${films.length} films`}</CardHead>
       {shown.map(f => {
         const title = `${f.title}${f.year ? ` (${f.year})` : ""}`;
         const place = f.theatre || { home: "At home", theatre: "At a theatre" }[f.place];

@@ -12,18 +12,21 @@ class Fake:
         self.models_ = models               # ids, in any order
         self.limited, self.gone, self.empty = set(), set(), set()
         self.calls, self.pages = [], []
+        self.sees, self.must_think = set(), False      # models that take pictures; do they refuse to answer without thinking first?
         self.reply = lambda model, messages, kw: f'reply from {model}'
         fake = self
         class Models:
             def list(self):
                 return types.SimpleNamespace(data=[types.SimpleNamespace(id=m, context_window=131072, active=True,
-                                                                         input_modalities=['text'], output_modalities=['text'])
+                                                                         input_modalities=['text', *(['image'] if m in fake.sees else [])], output_modalities=['text'])
                                                    for m in fake.models_ if m not in fake.gone])
         class Completions:
             def create(self, model, max_tokens, messages, **kw):
                 fake.calls.append((model, messages[-1]['content'][:40], kw))
                 if model in fake.gone:
                     raise _err(NotFoundError, 404, f'The model `{model}` model_decommissioned')
+                if fake.must_think and 'extra_body' in kw:
+                    raise _err(BadRequestError, 400, 'reasoning_effort is not supported')
                 if model in fake.limited:
                     raise _err(RateLimitError, 429, 'Rate limit reached. Please try again in 11m12.5s.')
                 text = '' if model in fake.empty else fake.reply(model, messages, kw)

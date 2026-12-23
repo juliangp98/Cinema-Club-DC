@@ -211,6 +211,8 @@ class Group(db.Model):
     bingo_wins_post = db.Column(db.String(8), default='never')
     # Screening notes (R10f): tags about the screening itself, off until an admin turns them on.
     notes_enabled = db.Column(db.Boolean, default=False)
+    # Films people type about or post photos of in the club's channel count (stubs.py). Photos go to the AI.
+    count_posts = db.Column(db.Boolean, default=False)
     # The Monday digest: in the Feed and the bell, and in the club's Discord
     # server. Off for new clubs; on for the home club, which always had it.
     digest_enabled = db.Column(db.Boolean, default=False)
@@ -237,6 +239,7 @@ class Group(db.Model):
             'bingo': {'enabled': bool(self.bingo_enabled), 'card_post': self.bingo_card_post or 'never',
                       'wins_post': self.bingo_wins_post or 'never', 'home': bool(self.bingo_home)},
             'notes': {'enabled': bool(self.notes_enabled)},
+            'count_posts': bool(self.count_posts),
             'digest': {'enabled': bool(self.digest_enabled)},
             'quizzes': __import__('quizzes').switches(self),
             'challenges': {'enabled': bool(self.challenges_enabled), 'max_stake': self.challenge_max_stake or 10,
@@ -775,7 +778,7 @@ class Stub(db.Model):
     theatre_id = db.Column(db.Integer, db.ForeignKey('theatre.id'))            # one we list…
     theatre_name = db.Column(db.String(80))                                    # …or any other, as they put it
     format = db.Column(db.String(8))                                           # stubs.FORMATS
-    source = db.Column(db.String(10), nullable=False)                          # 'post' | 'letterboxd' | 'tap'
+    source = db.Column(db.String(10), nullable=False)                          # 'post' | 'letterboxd' | 'message' | 'photo' | 'tap'
     rating = db.Column(db.Float)                                               # what they wrote about it on Letterboxd
     liked = db.Column(db.Boolean)
     rewatch = db.Column(db.Boolean)
@@ -802,13 +805,14 @@ class Stub(db.Model):
 class StubPost(db.Model):
     """A message in a club's Discord channel about a film someone watched, so a tap on it
     is about the right one. stub_id None: Filmlinkd posted about a Letterboxd that no
-    member has connected (its club admin sees whose)."""
+    member has connected (its club admin sees whose), or it's a ticket for we don't know
+    what film (stubs.named)."""
     id = db.Column(db.Integer, primary_key=True)
     message_id = db.Column(db.String(30), nullable=False, unique=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
     stub_id = db.Column(db.Integer, db.ForeignKey('stub.id'), index=True)
     username = db.Column(db.String(60), index=True)                            # the Letterboxd it was about
-    read_json = db.Column(db.Text)                                             # what it said (filmlinkd.read), for when someone connects it
+    read_json = db.Column(db.Text)                                             # what it said (filmlinkd.read), for when someone connects it; or what's kept of a photo (photos.look)
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())  # when it was posted
     stub = db.relationship('Stub', lazy=True)
 
@@ -1182,7 +1186,7 @@ class Attendance(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False, index=True)
     status = db.Column(db.String(10))          # 'went' | 'missed' | None
-    source = db.Column(db.String(10))          # 'site' | 'discord' | 'letterboxd' | 'post' | 'tap' (stubs.py) | 'lb_admin' (from a diary an admin connected)
+    source = db.Column(db.String(10))          # 'site' | 'discord' | 'letterboxd' | 'post' | 'message' | 'photo' | 'tap' (stubs.py) | 'lb_admin' (from a diary an admin connected)
     prompted_at = db.Column(db.DateTime)       # when the bot DMed about it
     answered_at = db.Column(db.DateTime)
     showtime = db.relationship('Showtime', lazy=True)

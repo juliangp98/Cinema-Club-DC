@@ -60,7 +60,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 
 - **Backend** — Flask, SQLAlchemy and SQLite (WAL), served by Gunicorn. Scrapers use requests,
   BeautifulSoup and curl_cffi; films are enriched from TMDB and OMDb; AI (Help's ✨ Ask, ✨ search,
-  poll drafts, the chatbot) runs on Groq.
+  poll drafts, photos of tickets, the chatbot) runs on Groq.
 - **Frontend** — React 18 and Vite, React Router; a hand-made UI kit (`frontend/src/ui`) with one set of
   design tokens. Admins can see every piece live at `/styleguide`.
 - **Discord bot** — discord.py, talking to the backend's internal API only.

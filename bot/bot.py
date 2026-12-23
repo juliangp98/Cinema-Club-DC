@@ -12,7 +12,8 @@ screenings they RSVP'd to.
 Members choose what they share from the site (RSVPs, "who's in?" invites,
 polls and results); those posts stay in step with the site. Each screening's
 discussion can have a thread in #movies, mirrored with the site. Filmlinkd's posts
-(someone logged a film on Letterboxd) are counted and answered with reactions.
+(someone logged a film on Letterboxd), and what people type or photograph there about
+a film they've just seen, are counted and answered with reactions.
 All data comes from the Flask backend's /api/internal/* endpoints — the bot
 never touches the database directly.
 

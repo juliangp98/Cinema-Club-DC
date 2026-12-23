@@ -431,9 +431,10 @@ def _their_theatres(user):
     return [i for (i,) in Theatre.query.filter(Theatre.slug.in_(slugs)).with_entities(Theatre.id)]
 
 
-def playing(user, entries):
+def playing(user, entries, begun=True):
     """For each of these ({title, year, tmdb_id, watched_on}), the screenings of the film
-    at one of their theatres that day (or late the night before), soonest first."""
+    at one of their theatres that day (or late the night before), soonest first. `begun`:
+    only those that have started."""
     from app import db, Movie, Showtime
     if not entries:
         return []
@@ -449,7 +450,7 @@ def playing(user, entries):
     days = [e['watched_on'] for e in entries]
     first, last = min(days) - timedelta(days=1), max(days) + timedelta(days=1)
     shows = {}
-    for s in places.started(Showtime.query.filter(
+    for s in (places.started if begun else lambda q: q)(Showtime.query.filter(
             Showtime.movie_id.in_(films), Showtime.theatre_id.in_(_their_theatres(user)), Showtime.is_cancelled.isnot(True),
             Showtime.start_time >= datetime.combine(first, datetime.min.time()),
             Showtime.start_time < datetime.combine(last, datetime.min.time()))).order_by(Showtime.start_time):

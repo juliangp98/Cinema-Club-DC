@@ -186,6 +186,8 @@ def internal_attendance_prompts():
     hours (so it's at most a daily nudge). Up to 5 screenings each — one DM's
     worth of buttons. Quiet hours are the bot's call."""
     import places
+    import stubs
+    stubs.started()                                         # a ticket posted before the film already says so
     since = places.now_in() - ATTENDANCE_LOOKBACK - timedelta(days=1)    # pending_attendance trims it per person
     candidates = {r.user_id for r in places.started(RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id).filter(
         RSVP.status == 'going', Showtime.start_time >= since))}

@@ -320,6 +320,8 @@ def update_group(slug):
         quizzes.set_switches(group, data['quizzes'])
     if isinstance(data.get('notes_enabled'), bool):           # screening notes (R10f), off by default
         group.notes_enabled = data['notes_enabled']
+    if isinstance(data.get('count_posts'), bool):             # films typed about and photographed in its channel: an admin's choice, since photos go to the AI
+        group.count_posts = data['count_posts']
     if isinstance(data.get('challenges_enabled'), bool):      # challenges, off by default
         group.challenges_enabled = data['challenges_enabled']
     if isinstance(data.get('challenge_backing'), bool):

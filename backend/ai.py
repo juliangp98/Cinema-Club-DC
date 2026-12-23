@@ -29,6 +29,7 @@ on the web first, with the search Groq builds into some models (SEARCH_MODELS),
 and hands back the pages it read so a caller can check the answer against them.
 Any feature can use it once it's in SEARCHES_PER_DAY: one search costs as much
 as dozens of chat replies, and every feature shares the same daily tokens.
+look() reads a picture, with a model that takes them (PICTURES_PER_DAY).
 
 The choice is shared by every server process (configure(load_shared=…,
 save_shared=…), a setting in the database): a process re-reads it every
@@ -64,6 +65,8 @@ SEARCH_MODELS = [r'gpt-oss-120b', r'gpt-oss']
 SEARCH_TOOL = {'type': 'browser_search'}
 SEARCH_TIMEOUT = 50           # seconds: it opens a few pages before it answers
 SEARCHES_PER_DAY = {'polls': 20}        # which features may search the web, and how often (UTC days)
+PICTURES_PER_DAY = {'photos': 40}        # …and may have pictures read (Groq's free plan: 100 requests a day to the one model that can, and the chatbot uses it too)
+PICTURE_MODELS = [r'qwen3\.\d', r'llama-4']     # the models that take pictures, best first; any other that says it does comes after
 MIN_CONTEXT = 8192            # the chatbot's system prompt alone is ~2k tokens
 REFRESH_EVERY_SEC = 24 * 3600
 SHARED_RELOAD_SEC = 30        # how often a process re-reads the shared choice
@@ -87,7 +90,7 @@ _client = None
 _lock = threading.RLock()
 _checking = threading.Lock()  # one background check at a time in this process
 # checked_at / loaded_at: wall-clock seconds (shared between processes)
-_state = {'primary': None, 'fallback': None, 'how': {}, 'available': [], 'checked_at': 0.0, 'loaded_at': 0.0}
+_state = {'primary': None, 'fallback': None, 'how': {}, 'available': [], 'sees': None, 'checked_at': 0.0, 'loaded_at': 0.0}
 _extras = {}      # per-model request settings learned while probing
 _config = {'on_switch': None, 'load_overrides': None, 'load_shared': None, 'save_shared': None, 'claim_check': None,
            'in_context': None, 'spend_search': None}
@@ -160,6 +163,10 @@ def _usable(m):
             and 'text' in (getattr(m, 'output_modalities', None) or ['text'])
             and (getattr(m, 'context_window', 0) or 0) >= MIN_CONTEXT
             and not _NOT_CHAT.search(m.id))
+
+
+def _seeing(listing):
+    return [m.id for m in listing.data if _usable(m) and 'image' in (getattr(m, 'input_modalities', None) or ())]
 
 
 def _rank(m):
@@ -257,6 +264,7 @@ def refresh(reason='scheduled'):
                                       other_family + same_family, available, notes, exclude={primary})
 
         _state['available'] = available
+        _state['sees'] = _seeing(listing)
         _state['checked_at'] = time.time()
         if primary:
             _state.update(primary=primary, fallback=fallback, how={'primary': how_p, 'fallback': how_f})
@@ -296,7 +304,7 @@ def _load_shared():
         return
     if got and got.get('primary') and got.get('checked_at', 0) >= _state['checked_at']:
         _state.update(primary=got['primary'], fallback=got.get('fallback'), how=got.get('how') or {},
-                      available=got.get('available') or [], checked_at=got['checked_at'])
+                      available=got.get('available') or [], sees=got.get('sees'), checked_at=got['checked_at'])
         _extras.update(got.get('extras') or {})
 
 
@@ -304,7 +312,7 @@ def _save_shared():
     try:
         (_config['save_shared'] or (lambda s: None))({
             'primary': _state['primary'], 'fallback': _state['fallback'], 'how': _state['how'],
-            'available': _state['available'], 'checked_at': _state['checked_at'], 'extras': dict(_extras)})
+            'available': _state['available'], 'sees': _state['sees'], 'checked_at': _state['checked_at'], 'extras': dict(_extras)})
         _state['loaded_at'] = time.time()
     except Exception as e:
         print(f'ai: saving the shared choice failed: {e}')
@@ -467,3 +475,40 @@ def search(feature, messages, max_tokens=4000, need=False, within=SEARCH_TIMEOUT
     if rate_limited:
         raise RateLimited(_retry_after_from(rate_limited), str(rate_limited)) from rate_limited
     raise Unavailable('no Groq model with web search is available')
+
+
+def look(feature, ask, picture, max_tokens=400):
+    """What a model reads in a picture (JPEG bytes), as JSON text. `feature`: who's asking (one of
+    PICTURES_PER_DAY). Raises RateLimited (today's are used up, or Groq's limit) or Unavailable."""
+    import base64
+    from groq import APIConnectionError, BadRequestError, NotFoundError, RateLimitError
+    current()
+    if _state['sees'] is None:                               # chosen before we asked which take pictures: ask now
+        try:
+            _state['sees'] = _seeing(_get_client().models.list())
+        except APIConnectionError as e:
+            raise Unavailable(f'the picture was not read ({type(e).__name__})') from e
+        _save_shared()
+    rank = lambda m: next((i for i, rx in enumerate(PICTURE_MODELS) if re.search(rx, m, re.I)), len(PICTURE_MODELS))
+    models = sorted(_state['sees'], key=rank)
+    if not models:
+        raise Unavailable('no Groq model that reads pictures is available')
+    limit, spend = PICTURES_PER_DAY[feature], _config['spend_search']
+    if spend and not spend(feature, limit):
+        raise RateLimited(86400 - time.time() % 86400, f'{feature} has used its {limit} pictures for today')
+    messages = [{'role': 'system', 'content': ask}, {'role': 'user', 'content': [
+        {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(picture).decode()}}]}]
+    for model in models[:2]:
+        for extra in ({'extra_body': {'reasoning_effort': 'none'}}, {}):       # (not every model can be told not to think first)
+            try:
+                return _complete(model, messages, max_tokens, extra, json_mode=True)
+            except RateLimitError as e:
+                raise RateLimited(_retry_after_from(e), str(e)) from e
+            except NotFoundError as e:
+                print(f'ai: {model} could not read a picture: {e}')
+                break
+            except BadRequestError as e:
+                print(f'ai: {model} could not read a picture: {e}')
+            except APIConnectionError as e:
+                raise Unavailable(f'the picture was not read ({type(e).__name__})') from e
+    raise Unavailable('no Groq model could read the picture')

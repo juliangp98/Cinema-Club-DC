@@ -245,3 +245,18 @@ test("connecting a club's Discord server", async () => {
   renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={run} />);                     // home, not registered yet
   expect(await screen.findByText(/The bot registers it when it starts/)).toBeInTheDocument();
 });
+
+test("whether films people post in Discord count is a club admin's choice", async () => {
+  mockApi({ "GET /api/groups/film-friends/discord": { connected: true, home: false, server: { name: "Film Friends", channel: "films", missing: [], members: 12, linked: 3 } } });
+  const onCount = vi.fn();
+  const group = { id: 2, slug: "film-friends", name: "Film Friends", count_posts: false };
+  const { unmount } = renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={fn => fn()} onCount={onCount} />);
+  const films = await screen.findByRole("switch", { name: "Count films people post" });
+  expect(films).not.toBeChecked();
+  expect(screen.getByText(/read by an AI service \(Groq\)/)).toBeInTheDocument();
+  await userEvent.click(films);
+  expect(onCount).toHaveBeenCalledWith(true);
+  unmount();
+  renderPage(<ClubDiscord group={{ ...group, count_posts: true }} apiBase="" isAdmin={false} run={fn => fn()} onCount={onCount} />);
+  expect(await screen.findByRole("switch", { name: "Count films people post" })).toBeDisabled();
+});

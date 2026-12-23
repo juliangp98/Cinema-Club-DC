@@ -2,7 +2,7 @@
 and nowhere else. Discord takes each emoji once per message, so a theatre can only be
 spelled out if its letters are all different (tests/bot/test_bot_stubs.py checks every mix).
 """
-TICKET, HOME = '🎟️', '🏠'                       # also what people tap: at a theatre, at home
+TICKET, HOME, WHICH = '🎟️', '🏠', '❓'          # also what people tap: at a theatre, at home, to say which theatre
 MIDNIGHT, FIRST = '🌙', '🥇'                    # a midnight show; first in the club to see it
 
 # By the start of the theatre's slug (cities.json)
@@ -12,7 +12,9 @@ THEATRES = {
 }
 FORMATS = {'70mm': ('7️⃣', '0️⃣'), '35mm': ('3️⃣', '5️⃣'), '16mm': ('1️⃣', '6️⃣'), '3D': ('🕶️',)}
 
-OURS = {TICKET, HOME, MIDNIGHT, FIRST, *(e for es in (*THEATRES.values(), *FORMATS.values()) for e in es)}
+UNSURE = '🤷'                                   # a ticket, but for what film?
+SAY = {'unsure': UNSURE}
+OURS = {TICKET, HOME, WHICH, UNSURE, MIDNIGHT, FIRST, *(e for es in (*THEATRES.values(), *FORMATS.values()) for e in es)}
 
 
 def plain(emoji):
@@ -30,10 +32,10 @@ def of(facts):
         return [HOME]
     slug = facts['theatre'] or ''
     where = next((es for start, es in THEATRES.items() if slug == start or slug.startswith(start + '-')), ())
-    return [TICKET, *where, *FORMATS.get(facts['format'], ()), *([MIDNIGHT] if facts['midnight'] else []),
+    return [TICKET, *where, *([WHICH] if facts['which'] else []), *FORMATS.get(facts['format'], ()), *([MIDNIGHT] if facts['midnight'] else []),
             *([FIRST] if facts['first'] else [])]
 
 
 def meaning(emoji):
-    """What tapping it says: 'theatre' | 'home' | None."""
-    return {plain(TICKET): 'theatre', plain(HOME): 'home'}.get(plain(emoji))
+    """What tapping it says: 'theatre' | 'home' | 'which' | 'film' (they'll say what it was) | None."""
+    return {plain(TICKET): 'theatre', plain(HOME): 'home', WHICH: 'which', UNSURE: 'film'}.get(plain(emoji))

@@ -88,7 +88,7 @@ settings shows what's missing.
 ## Films logged on Letterboxd
 
 If [Filmlinkd](https://github.com/jimlind/filmlinkd) posts in the bot's channel, every film it says a member
-logged counts: a theatre visit (+5) or a film at home (+2, up to 3 a day). No AI is involved, only the post's fixed
+logged counts: a theatre visit (+5) or a film at home (+2, up to 3 a day). No AI is involved here, only the post's fixed
 layout (`backend/filmlinkd.py`, `backend/stubs.py`).
 
 - **Whose it is:** the member with that Letterboxd connected. If nobody has it and exactly one member has its name
@@ -104,6 +104,24 @@ layout (`backend/filmlinkd.py`, `backend/stubs.py`).
   They count the same, kernels included, with no emojis and nothing posted or sent.
 
 The bot needs **Add Reactions** in the channel for this (Club settings → Discord says if it's missing).
+
+## Films people post themselves
+
+With **Count films people post** on (Club settings → Discord; admins; on from the start only in the site's own club), what
+members write or photograph in the bot's channel counts the same way:
+
+- **Typed:** "saw Heat at AFI last night", "watched Heat at home" (`backend/typed.py`). Read by rules, against our listings
+  and TMDB. Questions, plans, trailers and other people's films are left alone. Only a title nobody can place goes to the
+  AI, a few times a day (`AI_A_DAY`, `AI_A_DAY_CLUB`).
+- **Photos:** a ticket, a marquee, or anything else that shows they went (`backend/photos.py`). The backend fetches the picture from Discord, shrinks it, drops
+  its location data and sends it to a Groq model that takes pictures, which copies out only the title, theatre, date, time
+  and format. `backend/stubs.py` decides the rest: the film has to be one we list or TMDB knows; it
+  counts at once whenever the film is, and becomes the check-in when it starts; one with no film we know, or a marquee with
+  several and not just one on around then, gets 🤷, and tapping that asks its owner which it was. Limits: `A_DAY` a person, `A_DAY_CLUB` a club, and
+  `PICTURES_PER_DAY` in `backend/ai.py` for the whole site.
+- **What's kept:** those few facts and a fingerprint of the picture (so one photo doesn't count for two people), until the
+  message is deleted. Deleting it takes the film back too. The picture isn't kept.
+- **At Groq:** by default, what's sent may be logged for up to 30 days to look into errors or abuse. Turn on **Zero Data Retention** in Groq's console (Settings → Data Controls) to stop that.
 
 ## Run your own copy
 
@@ -160,7 +178,7 @@ bot/
 │   ├── threads.py   # screening threads and what members share from the site
 │   ├── profile.py   # /profile and giving kernels
 │   ├── members.py   # /letterboxd, a club admin's Edit member, and telling someone what an admin changed for them
-│   ├── stubs.py     # Filmlinkd's posts: counting them, the emojis, Fix this film, reading the older ones
+│   ├── stubs.py     # films people watched: Filmlinkd's posts, what members type and photograph, the emojis, Fix this film
 │   ├── polls.py     # /poll list|vote|make|answers: ballots, drafts, and running a poll (answers, close, finalize)
 │   ├── games.py     # trivia, bingo, quiz games, the /play tree, /leaderboard, game posts
 │   ├── challenges.py # /play challenge start|list|scout's flows, a challenge's buttons and channel post, invite and match DMs

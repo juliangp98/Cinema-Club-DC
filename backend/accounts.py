@@ -271,6 +271,7 @@ def delete_account(user):
     from app import db, Stub
     import app
     import stubs
+    stubs.forget_photos(user)
     stubs.drop(Stub.query.filter_by(user_id=user.id).all(), all_of_them=True)
     for model, col, _ in owned_columns():
         mine = model.query.filter(getattr(model, col) == user.id)

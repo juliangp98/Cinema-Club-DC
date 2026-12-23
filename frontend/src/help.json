@@ -183,6 +183,10 @@
    "label": "Club settings → Theatres",
    "to": "/club?tab=settings#club-settings-city"
   },
+  "club-settings-server": {
+   "label": "Club settings → Discord",
+   "to": "/club?tab=settings#settings-discord"
+  },
   "club-settings-discord": {
    "label": "Club settings → Games",
    "to": "/club?tab=settings#settings-games"
@@ -468,7 +472,7 @@
     {
      "id": "feed",
      "q": "What's in the feed?",
-     "a": "What the club's been up to: plans, check-ins, films people logged on Letterboxd (once [Filmlinkd](help:filmlinkd) has posted them in the club's channel), comments, watchlist adds, polls and games, newest first, with a marker for what's new since your last visit, a recap of last week every Monday and, if your club has it on, the Monday digest of the week ahead. [Filter it by kind](feed-filters) at the top. On wide screens a side panel shows what's waiting for you; on phones it's the row of chips. A screening someone went to shows as a ticket stub, in its theatre's color: the same color means the same theatre in the feed, your lists and the bot's messages."
+     "a": "What the club's been up to: plans, check-ins, films people watched ([posted in the club's channel](help:post-a-film), by them or by [Filmlinkd](help:filmlinkd) from their Letterboxd), comments, watchlist adds, polls and games, newest first, with a marker for what's new since your last visit, a recap of last week every Monday and, if your club has it on, the Monday digest of the week ahead. [Filter it by kind](feed-filters) at the top. On wide screens a side panel shows what's waiting for you; on phones it's the row of chips. A screening someone went to shows as a ticket stub, in its theatre's color: the same color means the same theatre in the feed, your lists and the bot's messages."
     },
     {
      "id": "club-page",
@@ -579,7 +583,7 @@
     {
      "id": "earn-kernels",
      "q": "How do I earn kernels?",
-     "a": "[Check in](help:check-in) after a screening (+5, and +2 more if you'd said you were going); a film logged on Letterboxd and watched anywhere else (+5 at another theatre, +2 at home, up to 3 films a day); be the first to say you're going to a screening others join (+1 each, up to 5); crew nights where 3+ members went (+3 each); right picks in [scored polls](help:polls); [trivia](help:trivia) and [bingo](help:bingo); and [kernels other members give you](help:give-kernels). The daily games reset each day: Play's side panel counts what's still on the table today (🎯), and your total and the standings update as you earn."
+     "a": "[Check in](help:check-in) after a screening (+5, and +2 more if you'd said you were going); a film watched anywhere else, logged on Letterboxd or [posted in your club's Discord channel](help:post-a-film) (+5 at another theatre, +2 at home, up to 3 films a day); be the first to say you're going to a screening others join (+1 each, up to 5); crew nights where 3+ members went (+3 each); right picks in [scored polls](help:polls); [trivia](help:trivia) and [bingo](help:bingo); and [kernels other members give you](help:give-kernels). The daily games reset each day: Play's side panel counts what's still on the table today (🎯), and your total and the standings update as you earn."
     },
     {
      "id": "give-kernels",
@@ -675,9 +679,14 @@
      "a": "When your diary has a film you said you were going to (that day or the next), you choose what happens: Ask (your [“Did you make it?”](help:check-in) prompt says so), Always (you're checked in automatically) or Never (we don't use your diary at all). A film Filmlinkd posts in the club's channel checks you in straight away unless you chose Never. And if your club counts diaries for [bingo](help:bingo), the films you log that month can fill its film squares (🏠)."
     },
     {
+     "id": "post-a-film",
+     "q": "Can I just tell the bot what I saw?",
+     "a": "Yes, if your club has it on. In its Discord channel, write that you've seen something (“saw Heat at AFI last night”, “watched Heat at home”) or post a photo that shows you went: your ticket, the marquee, the title on the screen. It goes in your watch history, earns kernels, and the bot answers with [emojis](help:filmlinkd). Any theatre counts, even one that isn't on the site. It counts as soon as you post it, even if the film is still to come. If it got the film wrong, press and hold (or right-click) your message, then Apps → Fix this film → Another film. To take it back, delete the message. No answer to a photo? Only so many are read a day: type it instead. Photos posted in the channel, and titles the bot doesn't know, are read by an AI service, Groq, which is asked only for the film, theatre, date, time and format. The site keeps those until you delete the message, and never keeps the picture. Cover anything you'd rather not share, like a barcode. Club admins turn this on or off in [Club settings](club-settings-server)."
+    },
+    {
      "id": "filmlinkd",
-     "q": "What are the emojis under Filmlinkd's posts?",
-     "a": "Filmlinkd is another bot that posts in some clubs' channels when someone logs a film on Letterboxd. When the film is a member's, CinemaBot counts it and answers with emojis, never a message: 🎟️ a theatre visit (then the theatre, like 🇦🇫🇮, and 7️⃣0️⃣ or 3️⃣5️⃣ for film prints), 🏠 watched at home, 🌙 a late show, 🥇 the first of the club to see it there. Both 🎟️ and 🏠 mean it could have been either: tap one if you like, or leave it, and it counts as home. Were you at the same screening? Tap 🎟️ on their post. Anything else wrong? Press and hold (or right-click) the post, then Apps → Fix this film. Older posts are counted too, with no emojis on them."
+     "q": "What do the emojis under a post about a film mean?",
+     "a": "The film counted, and that's where. They're on Filmlinkd's posts (another bot, in some clubs' channels, that posts when someone logs a film on Letterboxd) and on [what you post yourself](help:post-a-film): 🎟️ a theatre visit (then the theatre, like 🇦🇫🇮, and 7️⃣0️⃣ or 3️⃣5️⃣ for film prints), 🏠 watched at home, 🌙 a late show, 🥇 the first of the club to see it there. Both 🎟️ and 🏠 mean it could have been either: tap one if you like, or leave it, and it counts as home. 🎟️ with ❓ is a theatre, but which? Tap ❓ to say. 🤷 is a ticket the bot can't match to a film: tap it and tell it which. Were you at the same screening? Tap 🎟️ on their post. Anything else wrong? Press and hold (or right-click) the post, then Apps → Fix this film. Filmlinkd's older posts are counted too, with no emojis on them."
     },
     {
      "id": "letterboxd-watchlist",

@@ -1133,7 +1133,8 @@ HELP_SECTIONS = [
     ('👤 You and the club', [
         ('/profile', "yours, or @someone's: history (and check-ins), watchlist, compare, give kernels (club admins: Edit member)"),
         ('/letterboxd', 'connect yours: the films you log count here (club admins: `member:` for someone else)'),
-        ('Fix this film', "press and hold (or right-click) Filmlinkd's post about you, then Apps: where you saw it, when, or that you didn't"),
+        ('Say what you saw', '“saw Heat at AFI last night”, or a photo of the ticket or the marquee: it counts, if your club has that on'),
+        ('Fix this film', "press and hold (or right-click) that message, or Filmlinkd's post about you, then Apps: where, when, which film, or that you didn't"),
         ('/club', "the club at a glance: members, theatres, this month's numbers"),
         ('/link', 'optional: connect an existing site account'),
     ]),

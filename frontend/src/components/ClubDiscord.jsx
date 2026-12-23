@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 import { getJson, send, useEditable } from "../api";
 import { CardState } from "../ui/Loading";
-import { SettingRow, SettingsGroup } from "../ui/Settings";
+import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
 
 // Club settings → Discord: the club's Discord server. Admins connect one in
 // two steps — add the bot (Discord's invite), then run /setup with a one-time
 // code in the channel it should use (we check back every few seconds until it
-// connects) — or disconnect it. Organizers see where things stand.
+// connects) — or disconnect it, and say whether films people post there count
+// (`onCount`). Organizers see where things stand.
 const WATCH_EVERY = 5000;
 
-export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected }) {
+export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected, onCount }) {
   const base = `${apiBase}/api/groups/${group.slug}/discord`;
   const [info, setInfo, lost, reload] = useEditable(base);
   const [code, setCode] = useState(null);
@@ -42,6 +43,11 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected 
     run(async () => { setInfo(await send(base, "DELETE")); onConnected?.(); }, "Disconnected");
   };
 
+  const films = (
+    <SwitchRow label="Count films people post" checked={!!group.count_posts} onChange={onCount} disabled={!isAdmin}
+               hint="“Saw Heat at AFI last night”, or a photo of the ticket or the marquee, goes in their watch history, and the bot answers with emojis.
+                     Photos in the channel, and titles it doesn't know, are read by an AI service (Groq). The site doesn't keep the pictures." />
+  );
   if (info.server) {
     const s = info.server;
     return (
@@ -57,11 +63,17 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected 
           </p>
         )}
         {info.home && <p className="ui-hint">This is the site's own server: the bot's home, set in its settings.</p>}
+        {films}
       </>
     );
   }
   if (info.connected) {                 // the home club, before the bot has registered its server
-    return <p className="ui-hint" id="club-settings-discord-server">Connected to the site's own server. The bot registers it when it starts.</p>;
+    return (
+      <>
+        <p className="ui-hint" id="club-settings-discord-server">Connected to the site's own server. The bot registers it when it starts.</p>
+        {films}
+      </>
+    );
   }
   if (!isAdmin) {
     return <p className="ui-hint" id="club-settings-discord-server">No Discord server is connected. A club admin can connect one here.</p>;

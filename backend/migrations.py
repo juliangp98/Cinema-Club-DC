@@ -201,6 +201,14 @@ def migrate():
                                    "AND original_language IS NOT NULL AND ratings_json IS NOT NULL"))
         db.session.add(BotSetting(key='details_marker_backfilled', value='1'))
         db.session.commit()
+    # Films people type about or photograph count in the site's own club from the
+    # start (Dec 2026); any other club's admin turns it on.
+    try:
+        db.session.execute(db.text("ALTER TABLE 'group' ADD COLUMN count_posts BOOLEAN DEFAULT 0"))
+        db.session.execute(db.text("UPDATE 'group' SET count_posts = 1 WHERE id = :g"), {'g': HOME_GROUP_ID})
+        db.session.commit()
+    except Exception:
+        db.session.rollback()   # already added
     # SEO (Oct 2026): with the site open to search engines, the Discord
     # server's club becomes invite-only — not listed on the Clubs page, and
     # strangers can't ask to join (an admin can change it in Club settings).

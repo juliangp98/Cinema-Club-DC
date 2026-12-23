@@ -100,11 +100,16 @@ def user_history(user_id):
 @require_auth
 def one_stub(stub_id):
     """Where one of your films was: what it says now and our screenings of it that day
-    (?day= for another), or your word on it (stubs.fix)."""
+    (?day= for another), or your word on it (stubs.fix), or {title}: it was another film."""
     user = current_user()
     s = stubs.mine(user, stub_id)
     if request.method == 'PUT':
-        stubs.fix(user, s, request.json or {})
+        data = request.json or {}
+        if data.get('title'):
+            stubs.renamed(user, s, data['title'])
+            stubs.fill_posters_soon()
+        else:
+            stubs.fix(user, s, data)
         return jsonify({'ok': True})
     day = request.args.get('day')
     return jsonify(stubs.form(user, s, stubs.read_day(day, places.person_now(user).date()) if day else None))

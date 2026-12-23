@@ -5,6 +5,9 @@ Where they come from:
   post        Filmlinkd's posts in the club's Discord channel (filmlinkd.py): it says when
               someone logs a film on Letterboxd, and the bot answers with reactions
   letterboxd  the diaries members connect (letterboxd.sync), whether or not it was posted
+  message     what people type in the channel themselves: "saw Vertigo at AFI" (typed.py)
+  photo       their photo of the ticket, the marquee or anything else that shows it (photos.py).
+              It counts whenever the film is: one still to come becomes a check-in once it starts
   tap         🎟️ on someone else's post: "I was there too"
 
 One viewing counts once. If they're down as having gone to one of our screenings of that
@@ -18,7 +21,11 @@ whose name it has gets it (member_edits.from_posts), else it's kept until someon
 Older posts are read too, once, and any missed while the bot was off (`look_back`): they
 count the same, kernels included, and nothing is posted, reacted to or sent about them.
 
-Where it was, best answer first: they said so themselves; a screening they were Going or
+What people type and post photos of counts only where the club has that on (Club settings →
+Discord: Group.count_posts).
+
+Where it was, best answer first: they said so themselves (a tap, the form, or in the message
+or photo they posted); a screening they were Going or
 Maybe to; a theatre their review names, if it was on there that day; at home, if it wasn't on
 at any of their theatres that day. Otherwise nobody knows, and the bot asks (🎟️ or 🏠) with
 two reactions only the person who watched it can answer.
@@ -30,13 +37,19 @@ from datetime import date, datetime, time, timedelta
 import check_ins
 import letterboxd
 import places
+import typed
 from refused import Refused
 
 SAME_FILM = timedelta(days=60)            # a post with no date is about the last time they watched it, this recently
 FORMATS = ('70mm', '35mm', '16mm', '3D')  # what a stub's `format` can be
+TYPED_A_DAY = 10                          # films one person can have counted from what they type and photograph, in a day
+ON_THE_WAY = timedelta(hours=3)           # of several films on a marquee, theirs is the one that starts this soon…
+JUST_BEEN = timedelta(hours=5)            # …or started this recently
+AHEAD = timedelta(days=92)                # a ticket can be for a film this far off
 SHOWN = 200                               # of someone's films, in a list
 MIDNIGHT = time(23, 0)
 WHERE = ('home', 'theatre')
+THEIR_POSTS = ('message', 'photo')        # what they posted in the channel themselves: gone when they delete it
 DIARY = ('post', 'letterboxd')            # sources that say what their diary says
 OFF = 'A club admin took this one off your history. Ask them if that\'s wrong.'
 
@@ -56,7 +69,9 @@ def seen(user_ids, group_id=None, since=None, until=None, at=(), with_off=False)
     if rows:
         off, ours = set() if with_off else taken_off(rows, group_id), screenings_of(rows, group_id, at)
         rows = [s for s in rows if s.id not in off and s.id not in ours]
-    return [s for s in rows if (not since or s.seen_on >= since.date()) and (not until or s.seen_on <= until.date())]
+    # A ticket for a film still to come counts from the day it was posted
+    day = lambda s: min(s.seen_on, places.from_utc(s.created_at, None).date()) if s.source == 'photo' else s.seen_on
+    return [s for s in rows if (not since or day(s) >= since.date()) and (not until or day(s) <= until.date())]
 
 
 def screenings_of(stubs, group_id=None, at=()):
@@ -250,7 +265,7 @@ def put(user, film, day, source, log=None, **how):
     if s is None:
         s = Stub(user_id=user.id, title=film['title'][:200], title_key=key, seen_on=day, source=source, **how)
         db.session.add(s)
-    elif diary and s.source != 'post':
+    elif source == 'post' or diary and s.source == 'tap':
         s.source = source
     if diary:
         s.logged_on = s.logged_on or day
@@ -361,6 +376,15 @@ def not_here(user, entries):
             s.place = 'home'
 
 
+def forget_photos(user):
+    """What's kept of their photos: their account is going. Caller commits."""
+    from app import db, StubPost
+    if user.discord_user_id:
+        for p in StubPost.query.filter(StubPost.username.is_(None), StubPost.read_json.contains(f'"by": {json.dumps(user.discord_user_id)}')):
+            db.session.delete(p)
+    db.session.flush()
+
+
 def forget(user):
     """Their Letterboxd was disconnected: what only the diary said goes. Everything goes when
     an admin had connected it, since it may be someone else's. Caller commits."""
@@ -446,6 +470,318 @@ def from_post(group, message_id, read, guess=True):
     return facts(db.session.get(Stub, s.id), group)
 
 
+def from_message(group, user, message_id, read, source='message', kept=None):
+    """Someone typed that they've just watched a film (`read`: typed.read), or posted a photo of
+    their ticket. Writes it down and returns what to react with (`facts`), or None: an admin took
+    it off, or that's a lot of films for one day. What they said about where it was counts as
+    their word. `kept`: what's kept of a photo. Commits."""
+    from app import db, Stub, StubPost, _utcnow_naive, save_twice_ok
+    sent, got = posted_at(message_id), {}
+    if Stub.query.filter(Stub.user_id == user.id, Stub.source.in_(THEIR_POSTS), Stub.created_at > _utcnow_naive() - timedelta(days=1)).count() >= TYPED_A_DAY:
+        return None
+    film = {k: read[k] for k in ('title', 'year', 'tmdb_id')}
+    day, shows = _which_day(user, film, read)
+    if _refused_lately(user, film, day, read.get('printed')):
+        return None
+    before = StubPost.query.filter_by(message_id=str(message_id)).first()
+    if before and before.stub:
+        day, shows = _same_viewing(before, day, shows, read)
+
+    def save():
+        got['stub'] = put(user, film, day, source)
+        post = got['post'] = StubPost.query.filter_by(message_id=str(message_id)).first() or StubPost(message_id=str(message_id), group_id=group.id, created_at=sent)
+        post.stub = post.stub or got['stub']
+        post.read_json = json.dumps({**kept, 'time': read.get('time')}) if kept else post.read_json
+        db.session.add(post)
+    save_twice_ok(save)
+    s = got['stub']
+    if _edits([s]):
+        return None
+    s.undone_at = None                                      # they'd taken it off: saying it again puts it back
+    vague = not s.told or (s.place == 'theatre' and not s.theatre_id and not s.theatre_name and (read['slugs'] or read['theatre_name']))
+    missed = _as_they_said(user, s, shows, read, sent) if vague and not screenings_of([s]) else []
+    if missed:
+        got['post'].read_json = json.dumps({**json.loads(got['post'].read_json or '{}'), 'missed': missed})
+    db.session.commit()
+    return facts(db.session.get(Stub, s.id), group)
+
+
+def _refused_lately(user, film, day, printed):
+    """An admin took this film off their list for about then. Two months either way, so that
+    naming another day isn't a way round it; a ticket with its date on it is another viewing."""
+    from app import Stub
+    near = timedelta(days=1) if printed else SAME_FILM
+    return bool(_edits(Stub.query.filter(Stub.user_id == user.id, Stub.title_key == title_key(film['title']),
+                                         Stub.seen_on >= day - near, Stub.seen_on <= day + near).all()))
+
+
+def _same_viewing(post, day, shows, read):
+    """(the day, our screenings then) for a photo on a message that already said which film, but
+    not where. It's one viewing: on the day the ticket says, unless their diary or another post
+    has it too; any other photo goes by the words."""
+    from app import Stub, StubPost, db
+    was = post.stub
+    if not read.get('exact') or was.source not in THEIR_POSTS or was.logged_on or StubPost.query.filter_by(stub_id=was.id).count() > 1:
+        return was.seen_on, [x for x in shows if x.start_time.date() == was.seen_on]
+    if was.seen_on != day and Stub.query.filter_by(user_id=was.user_id, title_key=was.title_key, seen_on=day).first():
+        drop([was])
+        db.session.refresh(post)
+    else:
+        was.seen_on, was.told = day, False
+    return day, shows
+
+
+def from_photo(group, message_id, seen, by, whose):
+    """Someone posted a photo that shows they went to a film (`seen`: photos.look): it counts,
+    whenever the film is or was. {facts: what to react with}, {say: 'unsure'} (but which film?
+    🤷) or {}. `by`: their Discord id; `whose()`: the person, looked up (or added) only once
+    it's about a film. Commits."""
+    from app import db, StubPost
+    now = min(places.from_utc(posted_at(message_id), places.club_city(group)), places.club_now(group))
+    kept = {**seen, 'by': str(by)}
+    if _someone_elses(group, seen, by):
+        return {}
+    several = seen['kind'] != 'ticket' and len(seen['titles']) > 1
+    film = _on_now(group, seen, now) if several else _film_named(group, seen['titles'], now, seen['theatre'] or '')
+    post = StubPost.query.filter_by(message_id=str(message_id)).first()
+    if not film:
+        if not post:
+            db.session.add(StubPost(message_id=str(message_id), group_id=group.id, created_at=posted_at(message_id), read_json=json.dumps(kept)))
+            db.session.commit()
+        return {'say': 'unsure'}
+    if post and post.stub and (post.stub.title_key != title_key(film['title']) or _edits([post.stub])):
+        return {}                                           # they typed which film it was, and it isn't this one
+    user = whose()
+    done = from_message(group, user, message_id, _photographed(film, seen, now, _printed_day(seen['date'], now), seen['theatre']), 'photo', kept) if user else None
+    return {'facts': done} if done else {}
+
+
+def _photographed(film, seen, posted, day, where):
+    """A photo as typed.read would say it. With no `day` on it, it's about the showing nearest
+    to when they posted it."""
+    return {**film, 'day': day or (posted - timedelta(hours=typed.SMALL_HOURS)).date(), 'day_said': bool(day), 'around': None if day else posted,
+            'exact': bool(day), 'printed': bool(day and seen.get('date')),
+            'small_hours': False, 'place': 'theatre', **typed.theatre(where), 'format': seen.get('format'), 'time': seen.get('time')}
+
+
+def _film_named(group, titles, now, around=''):
+    return next((f for f in (typed.called(t, group, now, around) for t in titles) if f), None)
+
+
+def _someone_elses(group, seen, by):
+    """This very picture has been counted for somebody else here."""
+    from app import StubPost
+    if not seen['print']:
+        return False
+    rows = StubPost.query.filter(StubPost.group_id == group.id, StubPost.stub_id.isnot(None), StubPost.read_json.contains(seen['print'])).all()
+    return any(json.loads(p.read_json).get('by') != str(by) for p in rows)
+
+
+def _printed_day(printed, now):
+    """The day on a ticket. With no year on it, the one just past, or in the next few months.
+    None for one that can't be right."""
+    if not printed:
+        return None
+    if len(printed) > 5:
+        day = date.fromisoformat(printed)
+        return day if 1920 <= day.year and day <= now.date() + timedelta(days=366) else None
+    month, day = map(int, printed.split('-'))
+    for year in (now.year + 1, now.year, now.year - 1, now.year - 2, now.year - 3, now.year - 4):      # (four: February 29)
+        try:
+            d = date(year, month, day)
+        except ValueError:
+            continue
+        if d <= now.date() + AHEAD:
+            return d
+
+
+def _on_now(group, seen, now):
+    """Which of the films on a marquee they saw: the only one that's on there about now, or None."""
+    from app import Showtime, Theatre
+    at = typed.theatre(seen['theatre'])
+    if at['theatre_name']:
+        return None
+    keys = {k for t in seen['titles'] for k in (letterboxd.clean_title(t), typed._bare(letterboxd.clean_title(t)))} - {''}
+    rows = Showtime.query.join(Theatre, Showtime.theatre_id == Theatre.id).filter(
+        Theatre.slug.in_(at['slugs'] or places.club_slugs(group)), Showtime.is_cancelled.isnot(True),
+        Showtime.start_time >= now - JUST_BEEN, Showtime.start_time <= now + ON_THE_WAY).all()
+    films = {s.movie_id: s.movie for s in rows if s.movie and typed._bare(letterboxd.clean_title(s.movie.title)) in keys}
+    return typed._film(next(iter(films.values()))) if len(films) == 1 else None
+
+
+def named(group, user, by, message_id, data):
+    """What film it was, from the person who posted it: a ticket the bot couldn't place (🤷), or
+    one it got wrong. {title, theatre, seen_on}: without the last two, as it was. Returns
+    `facts`. Raises Refused. Commits."""
+    from app import db, StubPost
+    post = StubPost.query.filter_by(message_id=str(message_id), group_id=group.id).first()
+    was, seen = post.stub if post else None, json.loads(post.read_json or '{}') if post else {}
+    if not (was.user_id == user.id and was.source in THEIR_POSTS if was else seen.get('by') == str(by)):
+        raise Refused('Only the person who posted that can say what film it was.', 403)
+    if was and _edits([was]):
+        raise Refused(OFF, 403, 'taken_off')
+    if not was and not group.count_posts:
+        raise Refused("This club doesn't count films people post. Its admins can turn that on in Club settings.", 403)
+    now = places.club_now(group)
+    where = str(data.get('theatre') or '').strip()[:80] or seen.get('theatre') or (was and (was.theatre.name if was.theatre else was.theatre_name)) or ''
+    film = _film_named(group, [str(data.get('title') or '')[:200]], now, where)
+    if not film:
+        raise Refused("We can't find a film called that. Try its full title, and the year after it in brackets.", 404)
+    source = was.source if was else 'photo'
+    day = read_day(data['seen_on'], now.date() + (AHEAD if source == 'photo' else timedelta(0))) if data.get('seen_on') else \
+        was.seen_on if was else _printed_day(seen.get('date'), now)
+    read = _photographed(film, seen, min(places.from_utc(post.created_at, places.club_city(group)), now), day, where)
+    if was and was.place == 'home' and not where:
+        read['place'] = 'home'
+    read['exact'] = read['exact'] and source == 'photo'
+    if was and was.title_key == title_key(film['title']):    # it was right: only the place or day is new
+        fix(user, was, {'where': read['place'], 'theatre': where, 'seen_on': day.isoformat(), 'format': was.format})
+        return facts(was, group)
+    if was:
+        _take_back(was, seen.get('missed') or [])
+        drop([was])
+        db.session.refresh(post)
+        post.read_json = None
+    seen = {k: v for k, v in seen.items() if k not in ('missed', 'in')}
+    done = from_message(group, user, message_id, read, source, seen or None)
+    if not done:
+        raise Refused("We can't add that one. A club admin may have taken it off, or that's a lot of films for one day.", 403)
+    return done
+
+
+def renamed(user, stub, title):
+    """`named`, from the site: the stub was another film. Commits."""
+    from app import db, Group, StubPost
+    post = StubPost.query.filter_by(stub_id=stub.id).first()
+    if stub.source not in THEIR_POSTS or not post:
+        raise Refused('Only films you typed about or photographed in Discord can be changed to another one.')
+    named(db.session.get(Group, post.group_id), user, None, post.message_id, {'title': title})
+
+
+def started():
+    """Tickets people posted before the film: once it has begun, a screening of ours is a
+    check-in like any other, and a plan for it somewhere else that day is off. Commits."""
+    from app import db, Stub, StubPost
+    today = places.server_now().date()
+    rows = db.session.query(StubPost.id, Stub.id).join(Stub, StubPost.stub_id == Stub.id).filter(
+        StubPost.read_json.contains('"kind"'), Stub.source.in_(THEIR_POSTS), Stub.place == 'theatre', Stub.undone_at.is_(None),
+        db.or_(Stub.theatre_id.isnot(None), Stub.theatre_name.isnot(None)),
+        Stub.seen_on >= today - timedelta(days=2), Stub.seen_on <= today + timedelta(days=1)).all()
+    for post_id, stub_id in rows:
+        try:
+            _begun(db.session.get(StubPost, post_id), db.session.get(Stub, stub_id))
+            db.session.commit()
+        except Exception as e:                              # one that's wrong isn't in the others' way
+            db.session.rollback()
+            print(f'stubs: ticket {post_id}: {e!r}')
+
+
+def _begun(post, s):
+    from app import User, db
+    if _edits([s]):
+        return
+    user, kept = db.session.get(User, s.user_id), json.loads(post.read_json)
+    at = screenings_of([s]).get(s.id)
+    there = at or next(iter(_on_ticket([x for x in letterboxd.playing(user, [s.film], begun=False)[0]
+                                        if x.theatre_id == s.theatre_id and x.start_time.date() == s.seen_on], kept)), None)
+    if there and not at and not kept.get('in') and places.has_started(there):       # (once: they may take the check-in back)
+        check_in(user, there, s.source, s.created_at)
+        kept['in'] = True
+    said = {a.showtime_id: a.status for a in check_ins.answers([user.id])}
+    plan = _planned(user, s, said)
+    if plan and plan.id not in said and plan.start_time.date() == s.seen_on and (plan != there if kept.get('time') and there else plan.theatre_id != (there or s).theatre_id):
+        kept['missed'] = [*kept.get('missed', []), *_leave(user, plan)]
+    post.read_json = json.dumps(kept)
+
+
+def _ticket(stub):
+    """What's kept of the photo this came from, or None."""
+    from app import StubPost
+    post = StubPost.query.filter(StubPost.stub_id == stub.id, StubPost.read_json.contains('"kind"')).first()
+    return json.loads(post.read_json) if post else None
+
+
+def _on_ticket(shows, ticket):
+    """Which of a day's showings a ticket is for, begun or not: the likeliest at each theatre.
+    With a time on it, one within the hour of that or none."""
+    shows = [x for x in shows if ticket.get('format') and format_of(x.format_label) == ticket['format']] or shows
+    if ticket.get('time'):
+        minutes = lambda t: t.hour * 60 + t.minute
+        off = lambda x: abs(minutes(x.start_time) - minutes(time.fromisoformat(ticket['time'])))
+        shows = [x for x in shows if min(off(x), 24 * 60 - off(x)) <= 60]
+    return list(letterboxd.usual(shows).values())
+
+
+def _which_day(user, film, read):
+    """(the day they mean, our screenings of it then). With no day in what they typed, it's the
+    last one it was on: this past week if they were at a theatre, else today or yesterday."""
+    if read['place'] == 'home':
+        return read['day'], []
+    if read.get('around'):
+        return _nearest(user, film, read)
+    if read.get('exact'):                                   # a ticket: that showing, even if an earlier one that day has begun
+        shows = [s for s in letterboxd.playing(user, [{**film, 'watched_on': read['day']}], begun=False)[0]
+                 if s.start_time.date() == read['day'] and (not read['slugs'] or s.theatre.slug in read['slugs'])]
+        return read['day'], [s for s in _on_ticket(shows, read) if places.has_started(s)]
+    back = 0 if read['day_said'] else read.get('back') or (typed.LATELY.days if read['place'] == 'theatre' else 1)
+    days = [read['day'] - timedelta(days=n) for n in range(back + 1)]
+    if read['small_hours'] and read['day_said']:            # "last night", at 1 AM
+        days.append(read['day'] + timedelta(days=1))
+    for day, shows in zip(days, letterboxd.playing(user, [{**film, 'watched_on': d} for d in days])):
+        shows = [s for s in shows if not read['slugs'] or s.theatre.slug in read['slugs']]
+        if shows:
+            return day, shows
+    return read['day'], []
+
+
+def _nearest(user, film, read):
+    """`_which_day` for a photo with no date on it: the day of the showing nearest to when they
+    posted it, this past week or in the coming month."""
+    posted = read['around']
+    days = [posted.date() + timedelta(days=n) for n in range(-typed.LATELY.days, 32)]
+    shows = [] if read['theatre_name'] else [s for those in letterboxd.playing(user, [{**film, 'watched_on': d} for d in days], begun=False)
+                                             for s in those if not read['slugs'] or s.theatre.slug in read['slugs']]
+    if not shows:
+        return read['day'], []
+    show = min(shows, key=lambda s: abs(s.start_time - posted))
+    that_day = {s.id: s for s in shows if s.start_time.date() == show.start_time.date()}.values()
+    where = {s.theatre.slug for s in that_day}
+    if len(where) == 1:                                     # (so it can be the check-in later, if it hasn't begun)
+        read['slugs'], that_day = where, [show]
+        read['time'] = read['time'] or show.start_time.strftime('%H:%M')
+    return show.start_time.date(), [s for s in that_day if places.has_started(s)]
+
+
+def _as_they_said(user, s, shows, read, sent):
+    """Where they watched it, from what they typed. A screening of ours becomes a check-in.
+    Returns the plans that turns into "didn't make it" (screening ids)."""
+    answers, missed = check_ins.answers([user.id]), []
+    # Now they name the theatre: that beats a "didn't make it" we took from something else they said
+    named = {x.id for x in shows} if read['slugs'] else set()
+    said = {a.showtime_id: a.status for a in answers if not (a.showtime_id in named and a.status == 'missed' and getattr(a, 'source', None) == 'tap')}
+    if read['place'] == 'home':
+        missed = _elsewhere(user, s)
+        s.place, s.told = 'home', True
+        return missed
+    shows = [x for x in shows if said.get(x.id) != 'missed']
+    shows = [x for x in shows if read['format'] and format_of(x.format_label) == read['format']] or shows
+    plan, likely = _planned(user, s, said), list(letterboxd.usual(shows).values())
+    if plan and (read['theatre_name'] or read['slugs'] and plan.theatre.slug not in read['slugs']):
+        missed = _elsewhere(user, s)
+        plan = None
+    there = plan or (likely[0] if len(likely) == 1 and read['place'] == 'theatre' and not read['theatre_name'] else None)
+    if there and check_in(user, there, s.source if s.source in THEIR_POSTS else 'message', sent):
+        return missed
+    if read['place'] == 'theatre':
+        one = next(iter(read['slugs'])) if len(read['slugs']) == 1 else None
+        theatre, name = _theatre(one or read['theatre_name'])
+        s.place, s.told, s.format = 'theatre', True, read['format']
+        s.theatre_id, s.theatre_name = theatre.id if theatre else None, name
+    else:
+        s.place = None if shows else 'home'
+    return missed
+
+
 def adopt(user):
     """What Filmlinkd posted about their Letterboxd before anyone knew it was theirs: when they
     connect it, when they say it's theirs, and each day (they may have joined a club since). Commits."""
@@ -502,14 +838,16 @@ def _last_time(user, film, today):
 
 def facts(stub, group):
     """What the bot's reactions say (bot/stub_emoji.py): {place, theatre (its slug, if we list
-    it), format, midnight, first (in the club to see it), ask (only they know where)}."""
+    it), format, midnight, first (in the club to see it), ask (only they know where), which (at
+    a theatre, but which one?)}."""
     at = screenings_of([stub], group.id).get(stub.id)
     place = 'theatre' if at else stub.place
     theatre = at.theatre if at else stub.theatre
     return {'place': place, 'theatre': theatre.slug if theatre else None,
             'format': (format_of(at.format_label) or format_of(at.event_label)) if at else stub.format,
             'midnight': bool(at and (at.start_time.time() >= MIDNIGHT or at.start_time.hour < 4)),
-            'first': place == 'theatre' and _first(stub, group), 'ask': not place}
+            'first': place == 'theatre' and _first(stub, group), 'ask': not place,
+            'which': place == 'theatre' and not theatre and not stub.theatre_name}
 
 
 def _first(stub, group):
@@ -532,12 +870,15 @@ def post_of(group, message_id):
 
 
 def tap(group, user, message_id, what, on):
-    """A reaction on a post, put on or taken off. `what`: 'theatre' 🎟️ | 'home' 🏠.
+    """A reaction on a post, put on or taken off. `what`: 'theatre' 🎟️ | 'home' 🏠 | 'which' ❓.
     By the person whose film it is: where they watched it. By anyone else, 🎟️ on one that was
     at a theatre: they were there too. Returns {facts, which: [screenings to pick from] or
     None}, or None when it means nothing. Commits."""
     from app import db
     _, s = post_of(group, message_id)
+    if what == 'which' and user.id == s.user_id:            # they'd like to say which theatre
+        now = facts(s, group)
+        return {'facts': now, 'which': options(user, s)} if on and now['which'] and not s.undone_at else None
     if what not in WHERE:
         return None
     if user.id != s.user_id:
@@ -548,7 +889,7 @@ def tap(group, user, message_id, what, on):
     at = screenings_of([s]).get(s.id)
     if what == 'home':
         if on:
-            _leave(user, at)
+            _elsewhere(user, s, at)
         elif not (s.told and s.place == 'home'):
             return None
         s.place, s.told, s.theatre_id, s.theatre_name = 'home' if on else None, on, None, None
@@ -604,12 +945,35 @@ def _go(user, showtime, source):
         raise Refused(OFF, 403, 'taken_off')
 
 
+def _elsewhere(user, stub, at=None, but=None):
+    """They say they saw it somewhere else: not at `at`, nor where they'd said they were going
+    that day (which counts as seen until they say otherwise). `but`: where they were. Returns
+    the plans that are "didn't make it" now (screening ids)."""
+    plan = _planned(user, stub, {a.showtime_id: a.status for a in check_ins.answers([user.id])})
+    if plan and plan.start_time.date() != stub.seen_on:
+        plan = None
+    return [sid for show in {s for s in (at, plan) if s and s != but} for sid in _leave(user, show)]
+
+
 def _leave(user, showtime):
-    """They weren't at this one after all."""
+    """They weren't at this one after all. [its id] when that's a plan they didn't make."""
     from app import RSVP, set_attendance
-    if showtime:
-        planned = RSVP.query.filter_by(user_id=user.id, showtime_id=showtime.id, status='going').first()
-        set_attendance(user, showtime.id, 'missed' if planned else None, 'tap')
+    if not showtime:
+        return []
+    planned = RSVP.query.filter_by(user_id=user.id, showtime_id=showtime.id, status='going').first()
+    set_attendance(user, showtime.id, 'missed' if planned else None, 'tap')
+    return [showtime.id] if planned else []
+
+
+def _take_back(stub, missed=()):
+    """What a post of theirs alone did, besides the film itself: the check-in it made, and the
+    plans it turned into "didn't make it"."""
+    from app import Attendance, User, db, set_attendance
+    user, made = db.session.get(User, stub.user_id), THEIR_POSTS if stub.logged_on else (*THEIR_POSTS, 'lb_admin')      # (connected by an admin: check_in)
+    those = [(show.id, 'went', made) for show in screenings_of([stub]).values()] + [(sid, 'missed', ('tap',)) for sid in missed]
+    for sid, status, sources in those:
+        if Attendance.query.filter(Attendance.user_id == user.id, Attendance.showtime_id == sid, Attendance.status == status, Attendance.source.in_(sources)).first():
+            set_attendance(user, sid, None, 'message')
 
 
 def options(user, stub, shows=None, day=None):
@@ -620,16 +984,20 @@ def options(user, stub, shows=None, day=None):
 
 
 def messages_gone(message_ids):
-    """Posts deleted in Discord. A film only a post said goes with it; one that's in their
-    diary too stays. Commits."""
+    """Posts deleted in Discord. A film only a post said goes with it, and so does the check-in
+    it made if they'd typed it themselves; one that's in their diary too stays. Commits."""
     from app import db, LetterboxdEntry, StubPost
     posts = StubPost.query.filter(StubPost.message_id.in_([str(m) for m in message_ids][:200])).all()
-    stubs = {p.stub for p in posts if p.stub}
+    stubs, missed = {p.stub for p in posts if p.stub}, {p.stub_id: json.loads(p.read_json or '{}').get('missed') or [] for p in posts if p.stub}
     for p in posts:
         db.session.delete(p)
     db.session.flush()
-    drop([s for s in stubs if s.source == 'post' and not s.told and not StubPost.query.filter_by(stub_id=s.id).first()
-          and s.title_key not in {title_key(e.title) for e in LetterboxdEntry.query.filter_by(user_id=s.user_id, watched_on=s.logged_on)}])
+    gone = [s for s in stubs if (s.source == 'post' and not s.told or s.source in THEIR_POSTS) and not StubPost.query.filter_by(stub_id=s.id).first()
+            and s.title_key not in {title_key(e.title) for e in LetterboxdEntry.query.filter_by(user_id=s.user_id, watched_on=s.logged_on or s.seen_on)}]
+    for s in gone:
+        if s.source in THEIR_POSTS:
+            _take_back(s, missed[s.id])
+    drop(gone)
     db.session.commit()
     return len(posts)
 
@@ -662,7 +1030,7 @@ def form(user, stub, day=None):
     it that day (`day`: the one they've just picked)."""
     at = screenings_of([stub]).get(stub.id)
     return {**item(stub), 'showtime_id': at.id if at else None, 'options': options(user, stub, day=day), 'formats': list(FORMATS),
-            'off': bool(stub.undone_at)}
+            'off': bool(stub.undone_at), 'can_rename': stub.source in THEIR_POSTS}      # (what they typed or photographed: maybe we took it for another film)
 
 
 def read_day(text, today):
@@ -685,11 +1053,13 @@ def fix(user, stub, data):
     where, at = data.get('where'), screenings_of([stub]).get(stub.id)
     if where in ('off', 'back'):
         if where == 'off':
-            _leave(user, at)
+            _elsewhere(user, stub, at)
         stub.undone_at = _utcnow_naive() if where == 'off' else None
         db.session.commit()
         return
-    day = read_day(data['seen_on'], places.person_now(user).date()) if data.get('seen_on') else stub.seen_on
+    today = places.person_now(user).date()
+    latest = max(stub.seen_on, today + AHEAD) if stub.source == 'photo' else today       # (a ticket can be for later)
+    day = read_day(data['seen_on'], latest) if data.get('seen_on') else stub.seen_on
     if day != stub.seen_on and Stub.query.filter_by(user_id=user.id, title_key=stub.title_key, seen_on=day).first():
         raise Refused('That film is on your list for that day already.', 409)
     sid, show = _as_int(where), None
@@ -697,12 +1067,14 @@ def fix(user, stub, data):
         raise Refused('At home, or at a theatre?')
     theatre, name = _theatre(data.get('theatre')) if where == 'theatre' else (None, None)
     if sid or theatre:
-        shows = letterboxd.playing(user, [{**stub.film, 'watched_on': day}])[0]
+        ticket = _ticket(stub) if theatre and day == stub.seen_on else None
+        shows = letterboxd.playing(user, [{**stub.film, 'watched_on': day}], begun=not ticket)[0]
+        if ticket:                                          # that showing, which may be still to come
+            shows = [s for s in _on_ticket([s for s in shows if s.theatre_id == theatre.id and s.start_time.date() == day], ticket) if places.has_started(s)]
         show = next((s for s in shows if s.id == sid), None) if sid else letterboxd.usual(shows).get(theatre.id)
         if sid and not show:
             raise Refused("That screening wasn't of this film that day. Pick another.", 409)
-    if at and at != show:
-        _leave(user, at)
+    _elsewhere(user, stub, at, but=show)
     stub.seen_on, stub.told, stub.place, stub.undone_at = day, True, 'home' if where == 'home' else 'theatre', None
     stub.theatre_id, stub.theatre_name = theatre.id if theatre else None, name
     stub.format = data['format'] if where == 'theatre' and data.get('format') in FORMATS else None

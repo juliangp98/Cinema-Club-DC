@@ -1,9 +1,12 @@
 """Films people watched, in the club's channel: the bot reads Filmlinkd's posts (it says
-when someone logs a film on Letterboxd) and answers with reactions, not messages.
+when someone logs a film on Letterboxd) and what people type themselves ("saw Vertigo at AFI
+last night") or photograph (their ticket, the marquee), and answers with reactions, not messages.
 
   🎟️ and the theatre   it counted, and where it was
   🏠                    it counted, watched at home
   🎟️ 🏠 together        only you know: tap one
+  🎟️ ❓ together        at a theatre, but which one? Tap ❓ to say
+  🤷                    a ticket, but for what film? Tap it to say
   🎟️ by anyone else     "I was there too"; take it back to undo it
 
 Older posts are counted without a word or a reaction (look_back). Nobody ever gets a DM about any of it.
@@ -12,6 +15,7 @@ It says something only when a tap needs one more answer (which theatre), and tak
 message down again. What anything means is decided on the backend (stubs.py); the emoji are
 in stub_emoji.py.
 """
+import re
 import types
 
 import discord
@@ -25,6 +29,9 @@ from .shared import (InItsClub, api, backend_ready, channel_for, client, club_fo
 
 FILMLINKD = 794271558570213409                   # its Discord id: nobody else's posts are read
 BATCH = 25                                       # older posts sent on at a time
+# Worth sending on (the backend's typed.py decides): most of what's typed isn't about a film watched
+SAYS_SO = re.compile(r"\b(?:saw|watch(?:ed|ing)|rewatch(?:ed|ing)|seen|seeing|caught|went to|(?:got|came|walked) (?:out|back|home))\b", re.I)
+PICTURES = ('image/jpeg', 'image/png', 'image/webp')
 QUESTION_FOR = 10 * 60                           # seconds an unanswered "which theatre?" stays up
 
 
@@ -47,6 +54,28 @@ async def filmlinkd(message):
         await react(message, said['facts'])
     except Exception as err:
         print(f'Filmlinkd post {message.id}: {err!r}')
+
+
+def picture(message):
+    """The first picture on a message (its address at Discord), or None."""
+    return next((a.url for a in message.attachments if (a.content_type or '').split(';')[0] in PICTURES), None)
+
+
+async def posted(message):
+    """Someone wrote something, or posted a photo: if it's a film they've just watched, count it
+    and react. Returns whether there was anything to say about it."""
+    group_id = in_the_channel(message.guild.id if message.guild else None, message.channel.id)
+    photo = picture(message) if group_id else None
+    if not group_id or not (photo or SAYS_SO.search(message.content or '')):
+        return False
+    who = discord_identity(types.SimpleNamespace(user=message.author, guild_id=message.guild.id))
+    try:
+        said = await api.post('/api/internal/stubs/message', {**who, 'message_id': str(message.id), 'text': (message.content or '')[:1000], 'picture': photo}, timeout=90)
+        await react(message, said['facts'], said.get('say'))
+        return bool(said['facts'] or said.get('say'))
+    except Exception as err:
+        print(f'message {message.id}: {err!r}')
+        return False
 
 
 def passed_on(message):
@@ -99,9 +128,10 @@ async def before_look_back():
     await backend_ready()
 
 
-async def react(message, facts):
-    """Make the bot's reactions on a post say this: add what's missing, take back what's not so anymore."""
-    want = stub_emoji.of(facts)
+async def react(message, facts, say=None):
+    """Make the bot's reactions on a post say this: add what's missing, take back what's not so
+    anymore. `say`: 'unsure', for a ticket that doesn't say which film."""
+    want = [stub_emoji.SAY[say]] if say and not facts else stub_emoji.of(facts)
     mine = [str(r.emoji) for r in message.reactions if r.me]
     for emoji in mine:
         if stub_emoji.plain(emoji) not in {stub_emoji.plain(w) for w in want} and stub_emoji.plain(emoji) in {stub_emoji.plain(o) for o in stub_emoji.OURS}:
@@ -138,6 +168,11 @@ async def tapped(payload, on):
     who = discord_identity(types.SimpleNamespace(user=member, guild_id=payload.guild_id))
     try:
         said = await api.post('/api/internal/stubs/tap', {**who, 'message_id': str(payload.message_id), 'what': what, 'on': on})
+        if said.get('film'):                                 # 🤷 on their own ticket
+            message = await ch.fetch_message(payload.message_id)
+            await ch.send(f"{said['name']}, what film was it?", view=WhatView(member.id, message), reference=message, mention_author=False,
+                          delete_after=QUESTION_FOR, allowed_mentions=discord.AllowedMentions.none())
+            return
         if not said.get('facts'):
             return
         message = await ch.fetch_message(payload.message_id)
@@ -174,6 +209,46 @@ class WhereForm(InItsClub, discord.ui.Modal, title='Which theatre?'):
 
     async def on_submit(self, interaction: discord.Interaction):
         await self.save(interaction, where=ELSEWHERE, theatre=self.theatre.value.strip(), seen_on=self.seen_on.value.strip())
+
+
+class WhatForm(InItsClub, discord.ui.Modal, title='What film was it?'):
+    """A film the bot couldn't make out, or took for another."""
+    film = discord.ui.TextInput(label='Film', max_length=200, placeholder='Solaris (1972)')
+    theatre = discord.ui.TextInput(label='Theatre', required=False, max_length=80, placeholder='Leave empty to keep what the ticket says')
+    seen_on = discord.ui.TextInput(label='Day', required=False, max_length=10, placeholder='2026-12-22')
+
+    def __init__(self, message, after):
+        super().__init__()
+        self.post, self.after = message, after
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        try:
+            said = await api.post('/api/internal/stubs/name', {**discord_identity(interaction), 'message_id': str(self.post.id), 'title': self.film.value.strip(),
+                                                               'theatre': self.theatre.value.strip(), 'seen_on': self.seen_on.value.strip()}, timeout=60)
+            await react(await self.post.channel.fetch_message(self.post.id), said['facts'])
+            await self.after(interaction)
+        except Exception as e:
+            await reply_failure(interaction, e, 'what film it was')
+
+
+class WhatView(InItsClub, discord.ui.View):
+    """Under "what film was it?" in the channel. Only the person asked can answer; then it's gone."""
+    def __init__(self, user_id, message):
+        super().__init__(timeout=QUESTION_FOR)
+        self.user_id, self.post = user_id, message
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message('That one’s for the person who posted the ticket.', ephemeral=True)
+            return False
+        return await super().interaction_check(interaction)
+
+    @discord.ui.button(label='Tell the bot', style=discord.ButtonStyle.primary, emoji='🎟️')
+    async def tell(self, interaction: discord.Interaction, button):
+        async def after(done):
+            await done.delete_original_response()
+        await interaction.response.send_modal(WhatForm(self.post, after))
 
 
 async def save_fix(interaction, message, **what):
@@ -236,6 +311,10 @@ class FixView(InItsClub, discord.ui.View):
         day = discord.ui.Button(label='Another day or theatre', style=discord.ButtonStyle.secondary)
         day.callback = self.other
         self.add_item(day)
+        if form.get('can_rename') and not form['off']:
+            film = discord.ui.Button(label='Another film', style=discord.ButtonStyle.secondary)
+            film.callback = self.film
+            self.add_item(film)
 
     def _select(self, placeholder, callback, options):
         s = discord.ui.Select(placeholder=placeholder, options=options)
@@ -253,6 +332,13 @@ class FixView(InItsClub, discord.ui.View):
 
     async def other(self, interaction):
         await interaction.response.send_modal(WhereForm(self.save, self.form))
+
+    async def film(self, interaction):
+        await interaction.response.send_modal(WhatForm(self.post, self.renamed))
+
+    async def renamed(self, interaction):
+        form = (await api.get('/api/internal/stubs/fix', **discord_identity(interaction), message_id=str(self.post.id)))['form']
+        await interaction.edit_original_response(embed=embeds.film_embed(form), view=FixView(self.post, form))
 
     async def save(self, interaction, **what):
         await interaction.response.defer()

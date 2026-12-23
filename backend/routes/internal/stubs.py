@@ -1,10 +1,14 @@
-"""Films watched, from the club's Discord channel (stubs.py): Filmlinkd's posts, the
-🎟️ and 🏠 taps on them, and "Fix this film".
+"""Films watched, from the club's Discord channel (stubs.py): Filmlinkd's posts, what
+people type and photograph themselves, the 🎟️ and 🏠 taps on them, and "Fix this film".
 """
+import json
+
 import filmlinkd
+import photos
 import places
 import stubs
-from app import Group, StubPost, app, db, discord_server, jsonify, on_discord, request
+import typed
+from app import Group, StubPost, app, db, discord_server, jsonify, on_discord, request, too_many
 from refused import Refused
 from routes.internal.common import request_group, require_internal, resolve_discord_user
 
@@ -32,6 +36,59 @@ def internal_stub_post():
     return jsonify({'read': bool(read), 'facts': facts})
 
 
+@app.route('/api/internal/stubs/message', methods=['POST'])
+@require_internal
+def internal_stub_message():
+    """Someone wrote in the club's channel: {message_id, text, picture (its address at Discord),
+    and who}. {facts: what to react with} when they say they've just watched a film, or it's a
+    photo of their ticket, the marquee or the like; {say: 'unsure'} when it doesn't say which
+    film (stubs.from_photo). Nobody is looked up or added before it's about a film. The AI is
+    asked only about a title we can't place, and for photos, and not often."""
+    data = request.json or {}
+    group, mid = _club(data), str(data.get('message_id') or '')
+    if not group.count_posts or StubPost.query.filter_by(message_id=mid).first():      # (heard already)
+        return jsonify({'facts': None, 'say': None})
+    by, found = str(data.get('discord_user_id') or ''), []
+
+    def whose():
+        user, err = resolve_discord_user(data)
+        found.append(err)
+        return user if not err and on_discord(user, group.id) else None
+    now, day = places.club_now(group), 24 * 3600
+    now = min(places.from_utc(stubs.posted_at(mid), places.club_city(group)), now)
+    read = typed.read(str(data.get('text') or '')[:1000], group, now,
+                      ask=lambda: not (too_many('typed film', by, typed.AI_A_DAY, day)
+                                       or too_many('typed films', group.id, typed.AI_A_DAY_CLUB, day)))
+    said, user = {}, whose() if read else None
+    if user:
+        said = {'facts': stubs.from_message(group, user, mid, read)}
+    if data.get('picture') and (not said.get('facts') or said['facts']['ask'] or said['facts']['which']) \
+            and not too_many('film photo', by, photos.A_DAY, day) and not too_many('film photos', group.id, photos.A_DAY_CLUB, day):
+        db.session.commit()                                 # nothing's held open while the picture is read
+        seen = photos.look(data['picture'])
+        more = stubs.from_photo(group, mid, seen, by, whose) if seen else {}
+        said = more if more.get('facts') or not said.get('facts') else said
+    if any(found):
+        return found[0] or found[-1]
+    if said.get('facts'):
+        stubs.fill_posters_soon()
+    return jsonify({'facts': said.get('facts'), 'say': said.get('say')})
+
+
+@app.route('/api/internal/stubs/name', methods=['POST'])
+@require_internal
+def internal_stub_name():
+    """What film a ticket was for, from whoever posted it: {message_id, title, theatre, seen_on}. {facts}."""
+    data = request.json or {}
+    group = _club(data)
+    user, err = resolve_discord_user(data)
+    if err:
+        return err
+    facts = stubs.named(group, user, data.get('discord_user_id'), data.get('message_id'), data)
+    stubs.fill_posters_soon()
+    return jsonify({'facts': facts})
+
+
 @app.route('/api/internal/stubs/history', methods=['POST'])
 @require_internal
 def internal_stub_history():
@@ -45,10 +102,15 @@ def internal_stub_history():
 @app.route('/api/internal/stubs/tap', methods=['POST'])
 @require_internal
 def internal_stub_tap():
-    """{message_id, what: theatre | home, on}: a tap on any message in the channel. Most
-    aren't about a film; those answer {} before anybody is looked up or added."""
+    """{message_id, what: theatre | home | which | film, on}: a tap on any message in the channel.
+    Most aren't about a film; those answer {} before anybody is looked up or added. `film`: 🤷 on
+    their own ticket, so they can say what it was ({film: true})."""
     data = request.json or {}
     group = _club(data)
+    if data.get('what') == 'film':
+        post = StubPost.query.filter_by(message_id=str(data.get('message_id') or ''), group_id=group.id, stub_id=None).first()
+        theirs = post and json.loads(post.read_json or '{}').get('by') == str(data.get('discord_user_id'))
+        return jsonify({'film': True, 'name': str(data.get('discord_name') or '')[:100]} if theirs and data.get('on') and group.count_posts else {})
     if not StubPost.query.filter(StubPost.message_id == str(data.get('message_id') or ''), StubPost.stub_id.isnot(None)).first():
         return jsonify({})
     user, err = resolve_discord_user(data)

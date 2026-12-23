@@ -46,6 +46,18 @@ test("every ticket has its film's poster, or its initials", async () => {
   expect(ticket("Night Train (2014)").querySelector(".poster-ph-initials")).toHaveTextContent("NT");
 });
 
+test("one the bot took from what you posted can have been another film", async () => {
+  const form = { options: [], formats: ["35mm"], showtime_id: null, can_rename: true };
+  const { saved } = history({ own: true, items: [], films: [film(1, "Paddington")] }, { "GET /api/stubs/1": form, "PUT /api/stubs/1": { ok: true } });
+  await userEvent.click(await screen.findByRole("button", { name: /Fix/ }));
+  const sheet = await screen.findByRole("dialog");
+  await userEvent.click(await within(sheet).findByRole("button", { name: "Another film" }));
+  expect(within(sheet).getByRole("button", { name: "Save" })).toBeDisabled();
+  await userEvent.type(within(sheet).getByLabelText("Which film it was"), " Paddington 2 ");
+  await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(saved()).toEqual([["/api/stubs/1", { title: "Paddington 2" }]]));
+});
+
 test("only films: they show even with no screenings", async () => {
   history({ own: true, items: [], films: [film(1, "Paddington", { taken_off: true })] });
   await screen.findByText("Paddington (2014)");
@@ -108,12 +120,12 @@ test("a save that fails says so, and the form stays", async () => {
   expect(await sheet.findByText("That film is on your list for that day already.")).toBeInTheDocument();
 });
 
-test("the feed: the films someone logged in a day are one card", async () => {
+test("the feed: the films someone watched in a day are one card", async () => {
   const films = [1, 2, 3, 4, 5, 6].map(i => film(i, `Film ${i}`, { rating: i === 1 ? 3 : null, review: i === 1 ? "<b>Fine</b>" : "", movie_id: i === 2 ? 9 : null }));
   const calls = mockApi({ "GET /api/play": null, "GET /api/feed": { cards: [{ key: "f2:2026-12-10", type: "films", at: "2026-12-10T20:00:00Z", user: { id: 2, name: "Ana" }, films }], days: 90 } });
   renderPage(<FeedPage user={{ id: 1 }} apiBase="" groupId={1} />);
   const card = within((await screen.findByText("Film 1 (2014)")).closest("article"));
-  expect(card.getByText(/logged 6 films/)).toHaveTextContent("📓 Ana logged 6 films");
+  expect(card.getByText(/watched 6 films/)).toHaveTextContent("🎬 Ana watched 6 films");
   expect(card.getByText("<b>Fine</b>")).toBeInTheDocument();                                          // words, not markup
   expect(card.getAllByRole("link", { name: /Film 2/ })[0]).toHaveAttribute("href", "/films/9");
   expect(card.queryByText("Film 5 (2014)")).toBeNull();

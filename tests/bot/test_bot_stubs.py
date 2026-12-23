@@ -99,7 +99,7 @@ def test_every_mix_of_reactions_fits_on_a_post():
     slugs = [t['slug'] for c in json.loads((pathlib.Path(__file__).parents[2] / 'backend/cities.json').read_text())['cities'] for t in c['theatres']]
     assert 'afi' in slugs
     for slug, fmt, late, first in itertools.product([*slugs, None], [None, *e.FORMATS], (True, False), (True, False)):
-        got = [e.plain(x) for x in e.of({'place': 'theatre', 'theatre': slug, 'format': fmt, 'midnight': late, 'first': first, 'ask': False})]
+        got = [e.plain(x) for x in e.of({'place': 'theatre', 'theatre': slug, 'format': fmt, 'midnight': late, 'first': first, 'ask': False, 'which': not slug})]
         assert len(got) == len(set(got)) <= 20 and got[0] == e.plain(e.TICKET), slug
         assert not slug or len(got) > 1 + bool(fmt) * len(e.FORMATS.get(fmt, ())) + late + first, f'{slug} has no emoji'
     from stubs import FORMATS                                              # the backend's
@@ -130,6 +130,153 @@ def test_a_failure_stays_quiet(room, capsys, monkeypatch):
     assert says(room).mine == [] and 'backend down' in capsys.readouterr().out
     tap(room, 'Ana')
     assert room.room.sent == []
+
+
+# ─── What people type ─────────────────────────────────────────────────────────
+
+class Said(Post):
+    """Something a member typed, or a photo they posted."""
+    def __init__(self, room, mid, name, text, files=()):
+        super().__init__(room, mid, None, 0)
+        self.author, self.content = next(p for p in PEOPLE if p.display_name == name), text
+        self.mentions, self.reference, self.type, self.attachments = [], None, discord.MessageType.default, list(files)
+
+    async def reply(self, *a, **kw):
+        self.channel.sent.append((a, kw))
+
+
+def types(w, text, name='Bo', mid=1, room=None, files=()):
+    from features import chat
+    m = w.posts[IDS[mid]] = Said(room or w.room, IDS[mid], name, text, files)
+    run(chat.on_message(m))
+    return m
+
+
+def test_a_film_someone_types(room):
+    m = types(room, 'saw Vertigo at AFI last night')
+    assert m.mine == ['🎟️', '🇦', '🇫', '🇮', '🥇'] and room.room.sent == []
+    assert attendance(room.c['Bo'], room.c['VERTIGO']) == ('went', 'message')
+    showing('HEAT', 1995, days=60)
+    m = types(room, 'watched Heat at home', mid=2)
+    assert m.mine == ['🏠']
+    tap(room, 'Bo', mid=2)
+    assert m.mine == ['🎟️', '❓', '🥇'] or set(m.mine) == {'🎟️', '❓', '🥇'}
+    assert types(room, 'watched Heat at home', mid=3, room=Room(78)).mine == []      # another channel
+
+
+def test_which_theatre_is_only_asked_when_they_tap_it(room):
+    showing('HEAT', 1995, days=60)
+    m = types(room, 'just got out of Heat')
+    assert '❓' in m.mine and room.room.sent == []
+    tap(room, 'Ana', '❓')
+    assert room.room.sent == []
+    tap(room, 'Bo', '❓')
+    (text, kw), = room.room.sent
+    assert text == 'Bo, which theatre was it?' and kw['reference'] is m
+    it = Tap(uid=int(DISCORD['Bo']), name='Bo')
+    form = choose(it, kw['view'], 'theatre').last[1]
+    form.theatre._value, form.seen_on._value = 'The Senator', ''
+    run(form.on_submit(it))
+    assert '❓' not in m.mine and m.mine[0] == '🎟️'
+
+
+PHOTO = SimpleNamespace(url='https://cdn.discordapp.com/attachments/1/2/t.jpg?ex=1', content_type='image/jpeg')
+
+
+@pytest.fixture
+def camera(room, monkeypatch):
+    """What a photo shows, as photos.look tells it; `urls`, the ones looked at."""
+    import photos
+    room.shows, room.urls = None, []
+    monkeypatch.setattr(photos, 'look', lambda url: room.urls.append(url) or room.shows)
+    monkeypatch.setattr(__import__('app'), '_tries', {})
+    return room
+
+
+def ticket(**more):
+    return {'kind': 'ticket', 'titles': ['VERTIGO'], 'theatre': 'AFI Silver', 'date': (TODAY - timedelta(days=1)).isoformat(), 'time': '19:00', 'format': None, 'print': 'a', **more}
+
+
+def test_a_photo_of_a_ticket(camera):
+    camera.shows = ticket()
+    m = types(camera, '', files=[SimpleNamespace(url='x', content_type='video/mp4'), PHOTO, PHOTO])
+    assert m.mine == ['🎟️', '🇦', '🇫', '🇮', '🥇'] and camera.room.sent == [] and camera.urls == [PHOTO.url]
+    assert attendance(camera.c['Bo'], camera.c['VERTIGO']) == ('went', 'photo')
+    camera.shows = None                                                             # anything else: not a word
+    assert types(camera, 'look at this', mid=2, files=[PHOTO]).mine == []
+    camera.shows = ticket(date=(TODAY + timedelta(days=3)).isoformat(), print='b')
+    assert types(camera, '', mid=3, files=[PHOTO]).mine == m.mine and camera.room.sent == []
+
+
+def test_a_ticket_for_what_film(camera):
+    camera.shows = ticket(titles=['MYSTERY MOVIE'])
+    m = types(camera, '', files=[PHOTO])
+    assert m.mine == ['🤷'] and camera.room.sent == []
+    tap(camera, 'Ana', '🤷')
+    assert camera.room.sent == []
+    tap(camera, 'Bo', '🤷')
+    (text, kw), = camera.room.sent
+    assert text == 'Bo, what film was it?' and kw['reference'] is m and kw['delete_after'] and not kw['allowed_mentions'].users
+    view, ana, bo = kw['view'], Tap(uid=int(DISCORD['Ana']), name='Ana'), Tap(uid=int(DISCORD['Bo']), name='Bo')
+    assert run(view.interaction_check(ana)) is False and ana.last[2]['ephemeral'] and run(view.interaction_check(bo))
+    run(view.tell.callback(bo))
+    form = bo.last[1]
+    form.film._value, form.theatre._value, form.seen_on._value = 'Nothing Like It', '', ''
+    run(form.on_submit(bo))
+    assert "can't find a film" in str(bo.last) and m.mine == ['🤷'] and not bo.gone
+    form.film._value = 'vertigo'
+    run(form.on_submit(bo))
+    assert bo.gone and m.mine == ['🎟️', '🇦', '🇫', '🇮', '🥇'] and attendance(camera.c['Bo'], camera.c['VERTIGO'])[0] == 'went'
+
+
+def test_fix_can_change_the_film(camera):
+    showing('HEAT', 1995)
+    m = types(camera, 'saw Vertigo at AFI last night')
+    it = Tap(uid=int(DISCORD['Bo']), name='Bo')
+    run(camera.s.fix_menu.callback(it, m))
+    another = next(b for b in items_of(it.last[2]['view']) if getattr(b, 'label', '') == 'Another film')
+    run(another.callback(it))
+    form = it.last[1]
+    form.film._value, form.theatre._value, form.seen_on._value = 'Heat (1995)', '', ''
+    run(form.on_submit(it))
+    assert 'HEAT' in str(it.last[2]['embed'].to_dict()) and attendance(camera.c['Bo'], camera.c['VERTIGO']) is None
+    m = says(camera, mid=2, title='Paddington', year=2014)                          # Filmlinkd's own: Letterboxd knows what it was
+    it = Tap(uid=int(DISCORD['Ana']), name='Ana')
+    run(camera.s.fix_menu.callback(it, m))
+    assert 'Another film' not in [getattr(b, 'label', '') for b in items_of(it.last[2]['view'])]
+
+
+def test_talk_never_reaches_the_backend(room, monkeypatch):
+    called = []
+
+    async def post(path, *a, **kw):
+        called.append(path)
+        return {'facts': None}
+    monkeypatch.setattr(room.s, 'api', SimpleNamespace(post=post))
+    types(room, 'good morning everyone')
+    assert called == []
+    types(room, 'saw you at the thing', mid=2)
+    assert called == ['/api/internal/stubs/message']
+
+
+def test_a_counted_film_never_sets_off_a_quote(room, monkeypatch):
+    from features import chat
+    quoted = []
+    monkeypatch.setattr(chat, 'TRIGGER_REGEX', __import__('re').compile('vertigo', __import__('re').I))
+    monkeypatch.setattr(chat, 'TRIGGER_CHANCE', 1)
+    monkeypatch.setattr(chat.random, 'random', lambda: quoted.append(1) or 1)
+    types(room, 'saw Vertigo at AFI last night')
+    assert quoted == []
+    types(room, 'is Vertigo any good', mid=2)
+    assert quoted == [1]
+
+
+def test_whatever_counts_gets_past_the_bots_own_filter():
+    from features import stubs
+    for says in ('saw', 'I watched', 'just rewatched', 're-watched', 'caught', 'just seen', 'finished watching', 'went to see', 'went to a screening of',
+                 'got out of', 'just got back from', 'came home from', 'walked out of'):
+        from typed import claims
+        assert claims(f'{says} Heat') and stubs.SAYS_SO.search(f'{says} Heat'), says
 
 
 # ─── Taps ─────────────────────────────────────────────────────────────────────

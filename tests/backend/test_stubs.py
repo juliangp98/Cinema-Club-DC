@@ -95,7 +95,7 @@ def test_reading_filmlinkds_posts():
 # ─── What counts, and where it was ────────────────────────────────────────────
 
 def test_a_film_you_said_youd_see_checks_you_in(channel):
-    assert post() == {'place': 'theatre', 'theatre': 'afi', 'format': None, 'midnight': False, 'first': True, 'ask': False}
+    assert post() == {'place': 'theatre', 'theatre': 'afi', 'format': None, 'midnight': False, 'first': True, 'ask': False, 'which': False}
     assert attendance(channel['Ana'], channel['VERTIGO']) == ('went', 'post')                # even on "ask": they posted it
     assert films(channel) == [] and earned(channel) == (5, 0)                                 # the check-in is what counts
 
@@ -124,7 +124,7 @@ def test_a_film_that_was_playing_is_asked_about(channel):
     assert post(title='Heat', year=1995)['ask'] and attendance(channel['Ana'], sid) is None
     assert earned(channel) == (0, 2)                                                           # it counts meanwhile
     r = tap('Ana')
-    assert r['facts'] == {'place': 'theatre', 'theatre': 'afi', 'format': '35mm', 'midnight': False, 'first': True, 'ask': False}
+    assert r['facts'] == {'place': 'theatre', 'theatre': 'afi', 'format': '35mm', 'midnight': False, 'first': True, 'ask': False, 'which': False}
     assert r['which'] is None and attendance(channel['Ana'], sid) == ('went', 'tap') and earned(channel) == (5, 0)
     assert tap('Ana', on=False)['facts']['ask'] and attendance(channel['Ana'], sid) is None    # taken back
     assert tap('Ana', 'home')['facts']['place'] == 'home' and earned(channel) == (0, 2)

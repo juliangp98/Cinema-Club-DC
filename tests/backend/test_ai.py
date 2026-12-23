@@ -23,7 +23,7 @@ def reset_choice(shared=False):
     """As if a second server process started (no models chosen yet) — and,
     with `shared`, as if no process had ever chosen."""
     import ai
-    ai._state.update(primary=None, fallback=None, how={}, available=[], checked_at=0.0, loaded_at=0.0)
+    ai._state.update(primary=None, fallback=None, how={}, available=[], sees=None, checked_at=0.0, loaded_at=0.0)
     ai._extras.clear()
     if shared:
         from app import app, db, BotSetting
@@ -197,3 +197,69 @@ def test_only_one_process_checks_at_a_time():
     with app.app_context():
         assert _ai_claim_check() is True
         assert _ai_claim_check() is False             # the other process, moments later
+
+
+# ─── Pictures ─────────────────────────────────────────────────────────────────
+
+def test_a_picture_goes_to_a_model_that_takes_them(fake):
+    import ai
+    import app as A
+    fake.models_ = [*MODELS, 'new/some-model', 'qwen/qwen3.8-27b']
+    fake.sees = {'new/some-model', 'qwen/qwen3.8-27b'}
+    A._ai()
+    reset_choice(shared=True)
+    fake.reply = lambda model, messages, kw: '{"kind": "other"}' if isinstance(messages[-1]['content'], list) else 'ok'
+    with A.app.app_context():
+        assert ai.look('photos', 'What is this?', b'jpeg') == '{"kind": "other"}'
+        model, _, kw = fake.calls[-1]
+        assert model == 'qwen/qwen3.8-27b' and kw['response_format'] == {'type': 'json_object'} and kw['extra_body'] == {'reasoning_effort': 'none'}
+        fake.must_think = True                                       # the same model, asked plainly
+        assert ai.look('photos', 'What is this?', b'jpeg') and fake.calls[-1][0] == 'qwen/qwen3.8-27b' and 'extra_body' not in fake.calls[-1][2]
+        fake.gone.add('qwen/qwen3.8-27b')
+        assert ai.look('photos', 'What is this?', b'jpeg') and fake.calls[-1][0] == 'new/some-model'
+
+
+def test_no_model_that_takes_pictures(fake):
+    import ai
+    import app as A
+    A._ai()
+    with A.app.app_context(), pytest.raises(ai.Unavailable):
+        ai.look('photos', 'What is this?', b'jpeg')
+
+
+def test_only_so_many_pictures_a_day(fake, monkeypatch):
+    import ai
+    import app as A
+    fake.models_ = [*MODELS, 'qwen/qwen3.8-27b']
+    fake.sees = {'qwen/qwen3.8-27b'}
+    A._ai()
+    reset_choice(shared=True)
+    monkeypatch.setitem(ai.PICTURES_PER_DAY, 'photos', 2)
+    with A.app.app_context():
+        for _ in range(2):
+            ai.look('photos', 'What is this?', b'jpeg')
+        asked = len(fake.calls)
+        with pytest.raises(ai.RateLimited):
+            ai.look('photos', 'What is this?', b'jpeg')
+        assert len(fake.calls) == asked
+
+
+def test_models_chosen_before_we_asked_about_pictures(fake):
+    """What a running site saved before this, and it was only just checked: it asks which can,
+    rather than believe none do."""
+    import ai
+    import app as A
+    fake.models_, fake.sees = [*MODELS, 'qwen/qwen3.8-27b'], {'qwen/qwen3.8-27b'}
+    A._ai()
+    reset_choice(shared=True)
+    with A.app.app_context():
+        ai.current()
+        row = A.db.session.get(A.BotSetting, 'ai_models')
+        old = json.loads(row.value)
+        del old['sees']
+        row.value = json.dumps(old)
+        A.db.session.commit()
+        reset_choice()
+        assert ai.look('photos', 'What is this?', b'jpeg')
+        A.db.session.expire_all()
+        assert json.loads(A.db.session.get(A.BotSetting, 'ai_models').value)['sees'] == ['qwen/qwen3.8-27b']      # the other processes know too
