@@ -392,6 +392,57 @@ def extract_format_label(raw):
     return ' · '.join(labels) or None
 
 
+# Theatres list films in capitals; people read "The Black Pirate".
+_ROMAN = re.compile(r'(?=[IVXLC])(X{0,3})(IX|IV|V?I{0,3})')                 # II, III, IV… stay capitals
+_SMALL_WORDS = {'a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'or', 'the', 'to', 'vs', 'with'}
+_SHORT_FORMS = {'MR', 'MRS', 'MS', 'DR', 'ST', 'JR', 'SR', 'VS', 'PT', 'MT'}          # no vowels, but not initials either
+_INITIALS = {'AFI', 'CIA', 'DVD', 'FBI', 'IMAX', 'NASA', 'NASM', 'UFO', 'USA'}
+_PUNCTUATION = '"“”\'’‘()[].,:;!?…'
+
+
+def _letters_of(title):
+    t = unicodedata.normalize('NFKD', title or '')
+    return ''.join(c for c in t if c.isalnum()).casefold()
+
+
+def _in_capitals(title):
+    """Every word of four letters or more ("A CHRISTMAS CAROL a.k.a. SCROOGE" counts), or simply all of it."""
+    long = re.findall(r'[^\W\d_]{4,}', title)
+    return bool(re.search('[A-Z]', title)) and (title == title.upper() or (bool(long) and all(w == w.upper() for w in long)))
+
+
+def _nice_word(word, first, last):
+    core = word.strip(_PUNCTUATION)
+    if (word != word.upper() or _ROMAN.fullmatch(core) or core in _INITIALS or re.fullmatch(r'[A-Z](\.[A-Z])+', core)      # E.T.
+            or re.fullmatch(r'\d+D', core)                                                                                 # 3D
+            or (re.fullmatch('[A-Z]{2,4}', core) and not re.search('[AEIOUY]', core) and core not in _SHORT_FORMS)):       # RRR, JFK
+        return word
+    low = word.lower()
+    if core.lower() in _SMALL_WORDS and not first and not last:
+        return low
+    low = re.sub(r"(^[^\w]*|[-/…(]|\.\.\.)([^\W\d_])", lambda m: m.group(1) + m.group(2).upper(), low)     # Extra-Terrestrial
+    low = re.sub(r"^([DLO]['’])([^\W\d_])", lambda m: m.group(1) + m.group(2).upper(), low)                    # L'Avventura
+    return re.sub(r'^Mc([^\W\d_])(?=[^\W\d_]{2})', lambda m: 'Mc' + m.group(1).upper(), low)                 # McCabe
+
+
+def nice_title(title, known=None):
+    """A theatre's ALL-CAPS title as people write it ("THE BLACK PIRATE" → "The
+    Black Pirate"): as TMDB has it (`known`) when that's the same words, by the
+    usual rules when not. A title that isn't in capitals stays as it is."""
+    t = (title or '').strip()
+    if not _in_capitals(t):
+        return t
+    if known and _letters_of(known) == _letters_of(t):
+        return known.strip()
+    words = t.split()
+
+    def starts(i):                                      # a title, a subtitle, or whose it is ("KEN RUSSELL'S THE DEVILS")
+        before = words[i - 1] if i else ':'
+        return (before.endswith((':', '/')) or before in ('+', '-', '–', '—', 'PRESENTS')
+                or (words[i] in ('THE', 'A', 'AN') and before.endswith(("'S", '’S'))))
+    return ' '.join(_nice_word(w, starts(i), i == len(words) - 1) for i, w in enumerate(words))
+
+
 def normalize_title(title):
     """Casefolded, diacritic-stripped, whitespace-collapsed clean title — the
     key for matching the same film across venues."""

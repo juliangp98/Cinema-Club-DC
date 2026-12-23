@@ -17,6 +17,7 @@ import CalendarLinks from "./CalendarLinks";
 import LetterboxdOwner from "./LetterboxdOwner";
 import NotifySettings from "./NotifySettings";
 import TasteEditor from "./TasteEditor";
+import { askFirst } from "../ui/ask";
 
 // Your settings (7g): Me → Settings, one page by category — what used to be
 // the Edit profile and Your taste sheets, the bell's Notification settings
@@ -196,7 +197,7 @@ function WatchlistRows({ lb, apiBase, save, onChange }) {
     if (d) { onChange(d); setAsk(false); }
   }
   async function turnOff() {
-    if (!window.confirm("Turn off your Letterboxd watchlist? The films it brought in leave your watchlist (films you added here stay).")) return;
+    if (!(await askFirst("Turn off your Letterboxd watchlist?", { yes: "Turn off", detail: "The films it brought in leave your watchlist. Films you added here stay." }))) return;
     const d = await save(() => send(`${apiBase}/api/me/letterboxd/watchlist`, "DELETE"), "Turned off");
     if (d) onChange(d);
   }

@@ -79,12 +79,8 @@
    "label": "the Calendar",
    "to": "/calendar"
   },
-  "calendar-tickets": {
-   "label": "the Calendar's ticket chips",
-   "to": "/calendar#calendar-tickets"
-  },
   "calendar-filters": {
-   "label": "the Calendar's quick filters",
+   "label": "the Calendar's Filters",
    "to": "/calendar#calendar-filters"
   },
   "browse": {
@@ -306,7 +302,7 @@
     {
      "id": "page-tours",
      "q": "Is there a tour of each page?",
-     "a": "Yes. Every main page has a short one: tap ? at the top, beside the bell (it's also offered once, the first time you open the page), and it ends at that page's part of Help. The welcome tour, a quick trip through each main page, replays from the account menu, [the Me page](me) or the button at the top of Help."
+     "a": "Yes. Every main page has a short one: tap ? at the top, beside the bell, and it ends at that page's part of Help. The welcome tour, a quick trip through each main page, replays from the account menu, [the Me page](me) or the button at the top of Help."
     },
     {
      "id": "ask-help",
@@ -367,7 +363,7 @@
     {
      "id": "tickets",
      "q": "Can I hide sold-out showings, or see what's coming?",
-     "a": "Use the ticket chips on [the Calendar](calendar-tickets), [Browse](browse-tickets) and each theatre's page (or Filters → Tickets): All, Available, Sold out, or Coming soon. All and Coming soon also show films a theatre has announced but isn't selling tickets for yet, on the day it expects them (“Tickets soon”) . [Watchlist one](help:watchlist) to hear the moment tickets go on sale. A showing that disappears from a theatre's site says “Off sale, likely sold out” (some theatres just drop a full show); it counts as sold out, and your RSVP stays. Discover's suggestions only ever pick showings you can still get into."
+     "a": "Use the ticket chips on [Browse](browse-tickets) and each theatre's page, or Tickets in [the Calendar's Filters](calendar-filters): All, Available, Sold out, or Coming soon. All and Coming soon also show films a theatre has announced but isn't selling tickets for yet, on the day it expects them (“Tickets soon”) . [Watchlist one](help:watchlist) to hear the moment tickets go on sale. A showing that disappears from a theatre's site says “Off sale, likely sold out” (some theatres just drop a full show); it counts as sold out, and your RSVP stays. Discover's suggestions only ever pick showings you can still get into."
     },
     {
      "id": "film-theatre-pages",

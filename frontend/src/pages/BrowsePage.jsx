@@ -5,7 +5,8 @@ import { DiscoverTabs } from "../components/SectionTabs";
 import ActionError, { useAction } from "../ui/ActionError";
 import PosterCard from "../ui/PosterCard";
 import SearchBox from "../ui/SearchBox";
-import FilterSheet, { FILTER_LABEL as LABEL, listOf } from "../ui/FilterSheet";
+import FilterSheet, { listOf } from "../ui/FilterSheet";
+import ActiveFilters, { activeFilters } from "../ui/ActiveFilters";
 import Menu, { MenuItem } from "../ui/Menu";
 import "./DiscoverPage.css";
 import Loading, { LoadError } from "../ui/Loading";
@@ -170,15 +171,8 @@ export default function BrowsePage({ apiBase, groupId, user }) {
   const clearAll = () => setParams(new URLSearchParams(query.when ? { when: query.when } : {}), { replace: true });
 
   // Active filters as removable chips (not when / q / sort, which have their own controls).
-  const active = [];
-  for (const k of KEYS) {
-    if (["when", "from", "to", "q", "sort", "tickets"].includes(k) || !query[k]) continue;
-    for (const v of MULTI.has(k) ? listOf(query[k]) : [query[k]]) {
-      const label = k === "theatres" ? (theatreNames[v] || v) : k === "decade" ? `${v}s`
-        : k === "shelf" ? (meta?.title || v) : k === "person" ? (meta?.title || v) : LABEL[`${k}:${v}`] || v.replace(/\b\w/g, c => c.toUpperCase());
-      active.push({ k, v, label });
-    }
-  }
+  const active = activeFilters(query, KEYS.filter(k => !["when", "from", "to", "q", "sort", "tickets"].includes(k)),
+                               { multi: MULTI, names: { theatres: theatreNames }, title: meta?.title });
   const nFilters = active.length;
   const title = meta?.title || (query.q ? `“${query.q}”` : "Browse");
   const whenLabel = WHEN.find(([k]) => k === query.when)?.[1] || "Custom dates";
@@ -186,7 +180,7 @@ export default function BrowsePage({ apiBase, groupId, user }) {
   return (
     <div className="page browse">
       <DiscoverTabs />
-      <PageHeader title={title} back={groupId ? undefined : { to: "/", label: "Discover" }} tour="browse" />
+      <PageHeader title={title} back={groupId ? undefined : { to: "/", label: "Discover" }} />
       <SearchBox initial={query.q || ""} apiBase={apiBase} groupId={groupId} showNote={false}
                  onSearch={q => set("q", q || null)} onApply={applySearch} />
       {searchNote && <p className="searchbox-note browse-search-note" role="status">{searchNote}</p>}
@@ -213,17 +207,7 @@ export default function BrowsePage({ apiBase, groupId, user }) {
         </span>
       </div>
 
-      {active.length > 0 && (
-        <div className="browse-active">
-          {active.map(a => (
-            <button key={`${a.k}:${a.v}`} className="chip gold" onClick={() => set(a.k, MULTI.has(a.k) ? a.v : null)}
-                    aria-label={`Remove ${a.label}`}>
-              {a.label} ×
-            </button>
-          ))}
-          <button className="chip" onClick={clearAll}>Clear all</button>
-        </div>
-      )}
+      <ActiveFilters items={active} onRemove={a => set(a.k, MULTI.has(a.k) ? a.v : null)} onClear={clearAll} />
 
       {failed ? (
         <LoadError what="films" onRetry={first.reload} />

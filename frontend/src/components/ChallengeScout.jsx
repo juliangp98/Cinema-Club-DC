@@ -5,7 +5,7 @@ import { CardState } from "../ui/Loading";
 import Avatar from "../ui/Avatar";
 import PersonLink from "../ui/PersonLink";
 import StatTiles from "../ui/StatTiles";
-import Panel from "../ui/Panel";
+import { SectionTitle } from "../ui/PageHeader";
 import Facts from "../ui/Facts";
 import VersusBar from "../ui/VersusBar";
 import { signed } from "./Challenges";
@@ -145,9 +145,9 @@ export function ScoutPicks({ apiBase, groupId, picks, onChallenge }) {
     row.current?.querySelector(`[data-pick="${p.user.id}"]`)?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }
   return (
-    <Panel as="div" tone="gold" className="ch-scout" title="🔍 Who should you challenge?"
-           hint="By your record, theirs and the kernels. With a roast, if they're up for one."
-           aside={<button type="button" className="btn btn-sm" onClick={luck}>🎲 Pick for me</button>}>
+    <div className="ch-scout">
+      <SectionTitle action={<button type="button" className="btn btn-sm" onClick={luck}>🎲 Pick for me</button>}>Who should you challenge?</SectionTitle>
+      <p className="ui-hint">By your record, theirs and the kernels. With a roast, if they're up for one.</p>
       <div className="ch-picks" ref={row}>
         {picks.map(p => (
           <div key={p.user.id} data-pick={p.user.id}>
@@ -155,6 +155,6 @@ export function ScoutPicks({ apiBase, groupId, picks, onChallenge }) {
           </div>
         ))}
       </div>
-    </Panel>
+    </div>
   );
 }

@@ -13,17 +13,17 @@ THREAD = {'guild_id': '900', 'channel_id': '901', 'thread_id': '5001', 'starter_
 @pytest.fixture
 def club():
     """Thread Club (the Discord server's club): Ana (1001, Discord picture)
-    and Bo (1002, own picture). SIRÂT (70mm) in 2 days with 12 comments from
-    before threads existed; Ana's going. HAMNET in 3 days."""
+    and Bo (1002, own picture). Sirât (70mm) in 2 days with 12 comments from
+    before threads existed; Ana's going. Hamnet in 3 days."""
     import app as A
     from app import app, db, User, Group, GroupMembership, Showtime, Movie, Theatre, Message, RSVP
     setup_db()
     now_utc, now = datetime.utcnow(), datetime.now()
     with app.app_context():
         tid = Theatre.query.filter_by(slug='afi').first().id
-        s1 = Showtime(movie_id=Movie.query.filter_by(title='SIRÂT').first().id, theatre_id=tid, format_label='70mm',
+        s1 = Showtime(movie_id=Movie.query.filter_by(title='Sirât').first().id, theatre_id=tid, format_label='70mm',
                       start_time=now + timedelta(days=2), end_time=now + timedelta(days=2, hours=2))
-        s2 = Showtime(movie_id=Movie.query.filter_by(title='HAMNET').first().id, theatre_id=tid,
+        s2 = Showtime(movie_id=Movie.query.filter_by(title='Hamnet').first().id, theatre_id=tid,
                       start_time=now + timedelta(days=3), end_time=now + timedelta(days=3, hours=2))
         g = Group(name='Thread Club', slug='thread-club', is_public=False)
         db.session.add_all([s1, s2, g])
@@ -113,7 +113,7 @@ def test_a_new_thread_starts_with_a_card_and_recent_comments(club):
     assert info['backfill'][0]['author']['avatar_url'] == 'https://cdn.discordapp.com/avatars/1001/x.png'
     assert info['backfill'][1]['author']['avatar_url'] is None                              # only Discord pictures
     card = info['card']
-    assert card['title'] == 'SIRÂT' and card['format_label'] == '70mm' and card['site_path'] == f"/calendar?showtime={club['s1']}"
+    assert card['title'] == 'Sirât' and card['format_label'] == '70mm' and card['site_path'] == f"/calendar?showtime={club['s1']}"
     assert card['going'] == [{'name': 'Ana', 'discord_user_id': '1001'}]
 
 

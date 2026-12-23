@@ -7,6 +7,7 @@ import datetime
 import pytest
 
 from helpers import setup_db
+from scrapers.base import nice_title
 
 NOW = datetime.datetime.now().replace(second=0, microsecond=0)
 
@@ -42,7 +43,7 @@ def sync(movies):
 def rows(title):
     from app import app, Showtime, Movie
     with app.app_context():
-        m = Movie.query.filter_by(title=title).first()
+        m = Movie.query.filter_by(title=nice_title(title)).first()
         return [dict(start=s.start_time, sold=s.is_sold_out, off=bool(s.off_sale_at), cancelled=bool(s.is_cancelled),
                      end=s.end_time, id=s.id)
                 for s in Showtime.query.filter_by(movie_id=m.id).order_by(Showtime.start_time)] if m else []
@@ -98,7 +99,7 @@ def test_end_time_follows_the_film_when_the_venue_doesnt_say(suns):
     sync([{'title': 'SHORT ONE', 'runtime_minutes': None,
            'showtimes': [{'start_time': day(1), 'end_time': None, 'purchase_link': '', 'is_sold_out': False}]}])
     with app.app_context():
-        Movie.query.filter_by(title='SHORT ONE').first().runtime_minutes = 80
+        Movie.query.filter_by(title='Short One').first().runtime_minutes = 80
         db.session.commit()
     sync([{'title': 'SHORT ONE', 'runtime_minutes': None,
            'showtimes': [{'start_time': day(1), 'end_time': None, 'purchase_link': '', 'is_sold_out': False}]}])
@@ -135,7 +136,7 @@ def announce(title, on):
 def announcement(title):
     from app import app, Announcement, Movie
     with app.app_context():
-        m = Movie.query.filter_by(title=title).first()
+        m = Movie.query.filter_by(title=nice_title(title)).first()
         a = Announcement.query.filter_by(movie_id=m.id).first() if m else None
         return a and {'on_sale': bool(a.on_sale_at), 'expected_on': a.expected_on}
 
@@ -144,7 +145,7 @@ def test_a_film_whose_show_already_started_isnt_coming_soon(suns):
     from app import app, db, Showtime, Movie
     sync([film('THE INVASION', day(1))])
     with app.app_context():                                         # tonight's show has started
-        m = Movie.query.filter_by(title='THE INVASION').first()
+        m = Movie.query.filter_by(title='The Invasion').first()
         Showtime.query.filter_by(movie_id=m.id).update({'start_time': NOW - datetime.timedelta(hours=1)})
         db.session.commit()
     assert announce('THE INVASION', NOW.date()) == 0
@@ -172,7 +173,7 @@ def test_a_return_engagement_is_announced_again(suns):
     from app import app, db, Showtime, Movie
     sync([film('BACK AGAIN', day(1))])
     with app.app_context():                                         # its run ended last week
-        m = Movie.query.filter_by(title='BACK AGAIN').first()
+        m = Movie.query.filter_by(title='Back Again').first()
         Showtime.query.filter_by(movie_id=m.id).update({'start_time': day(-6)})
         db.session.commit()
     assert announce('BACK AGAIN', day(25).date()) == 1               # posted again for three weeks on
@@ -225,11 +226,11 @@ def test_films_are_looked_up_before_anything_is_written(suns, monkeypatch):
 def test_a_picture_s_number_isn_t_a_poster(suns):
     """Angelika and Alamo send a picture's id for some shows: no poster, and an old one saved that way goes."""
     from app import app, db, Movie
-    poster = lambda: Movie.query.filter_by(title='SECRET CINEMA').first().poster_url
+    poster = lambda: Movie.query.filter_by(title='Secret Cinema').first().poster_url
     sync([film('SECRET CINEMA', day(1), poster_url='26844')])
     with app.app_context():
         assert not poster()
-        Movie.query.filter_by(title='SECRET CINEMA').first().poster_url = '26844'
+        Movie.query.filter_by(title='Secret Cinema').first().poster_url = '26844'
         db.session.commit()
     sync([film('SECRET CINEMA', day(1))])
     with app.app_context():

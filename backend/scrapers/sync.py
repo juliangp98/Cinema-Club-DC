@@ -10,7 +10,7 @@ import json
 
 import places
 
-from .base import (event_label, extract_format_label, normalize_title,
+from .base import (event_label, extract_format_label, nice_title, normalize_title,
                    parse_movie_title, show_end, title_search_variants)
 
 # A film with no TMDB match is looked up again at most this often. Titles that
@@ -44,7 +44,7 @@ def adopt_matched_title(movie, enriched, label):
     query = (enriched or {}).get('matched_query')
     own = normalize_title(label)
     if query and normalize_title(movie.title) == own and normalize_title(query) != own:
-        old, movie.title = movie.title, query[:200]
+        old, movie.title = movie.title, nice_title(query, enriched.get('tmdb_title'))[:200]
         return old
     return None
 
@@ -83,7 +83,8 @@ def _match_movie(Movie, MovieAlias, m, enrich_movie):
     """
     label = m['title'].strip()[:255]
     alias = MovieAlias.query.filter_by(title=label).first()
-    movie = alias.movie if alias else Movie.query.filter_by(title=label).first()
+    # (a film TMDB identified is found by its id below: another "Nosferatu" may be the other one)
+    movie = alias.movie if alias else Movie.query.filter_by(title=label, tmdb_id=None).first()
     if movie:
         if not enrichment_due(movie):
             return movie, None, False
@@ -126,12 +127,13 @@ def consolidate_catalog():
         origin = dict(db.session.query(Showtime.id, Showtime.movie_id).all())
         stats = {'retitled': 0, 'merged': 0, 'labelled': 0}
 
-        known = {a.title for a in MovieAlias.query.all()}
+        aliases = MovieAlias.query.all()
+        known, labelled = {a.title for a in aliases}, {a.movie_id for a in aliases}
         for mv in movies:
-            if mv.title not in known:
+            clean = parse_movie_title(mv.title)[0]
+            if mv.title not in known and (clean != mv.title or mv.id not in labelled):
                 db.session.add(MovieAlias(title=mv.title[:255], movie_id=mv.id))
                 known.add(mv.title)
-            clean = parse_movie_title(mv.title)[0]
             if clean != mv.title:
                 mv.title = clean
                 stats['retitled'] += 1
@@ -242,7 +244,7 @@ def _movie_for(db, Movie, MovieAlias, m, enrich_movie):
         # Title a new film by the variant TMDB matched ("THE FLY", not
         # "Count Gore De Vol presents THE FLY"), else the clean label.
         title = (enriched or {}).get('matched_query') or parse_movie_title(label)[0]
-        movie = Movie(title=title[:200])
+        movie = Movie(title=nice_title(title, (enriched or {}).get('tmdb_title'))[:200])
         db.session.add(movie)
     if looked_up and not enriched:
         movie.enrich_attempted_at = datetime.datetime.utcnow()

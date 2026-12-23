@@ -34,9 +34,9 @@ def club():
             db.session.add(GroupMembership(user_id=u.id, group_id=g.id, status='active', role='member'))
         cast = [{'name': 'James Stewart', 'character': 'Scottie Ferguson'}, {'name': 'Kim Novak', 'character': 'Madeleine'},
                 {'name': 'Barbara Bel Geddes', 'character': 'Midge'}]
-        db.session.add(Movie(title='VERTIGO', release_year='1958', tmdb_id=426, director='Alfred Hitchcock', genres='mystery,thriller',
+        db.session.add(Movie(title='Vertigo', release_year='1958', tmdb_id=426, director='Alfred Hitchcock', genres='mystery,thriller',
                              cast_json=json.dumps(cast)))
-        for i, (t, y) in enumerate((('REAR WINDOW', 1954), ('NORTH BY NORTHWEST', 1959), ('PSYCHO', 1960), ('THE BIRDS', 1963))):
+        for i, (t, y) in enumerate((('REAR WINDOW', 1954), ('NORTH BY NORTHWEST', 1959), ('Psycho', 1960), ('The Birds', 1963))):
             db.session.add(Movie(title=t, release_year=str(y), tmdb_id=980000 + i, genres='mystery,thriller'))
         db.session.flush()
         for i, (n, text) in enumerate((('Cy', REVIEWS[0]), ('Cy', REVIEWS[1]), ('Di', REVIEWS[2]))):
@@ -157,7 +157,7 @@ def test_emoji_plot_asks_the_ai_once_per_film(club, monkeypatch):
         assert quizzes.emoji_for(f) == '🕵️🗼😵‍💫👩‍🦰🌉'                                  # the words dropped
         assert quizzes.emoji_for(f) == '🕵️🗼😵‍💫👩‍🦰🌉' and len(asked) == 1           # kept, not asked again
         monkeypatch.setattr(ai, 'chat', lambda *a, **k: (_ for _ in ()).throw(ai.Unavailable()))
-        other = film_pool.from_movie(Movie.query.filter_by(title='PSYCHO').first())
+        other = film_pool.from_movie(Movie.query.filter_by(title='Psycho').first())
         other.overview = 'A woman stops at a motel.'
         assert quizzes.emoji_for(other) is None                                          # no AI: no puzzle
 
@@ -227,7 +227,7 @@ def test_play_again_brings_a_different_film(club, monkeypatch):
         r = play(club, 'reviews').json
         r = answer(club, r['id'], 0).json                                            # any answer ends the round
         seen.append(r['film']['title'])
-    assert seen[0].upper() == 'VERTIGO' and len(set(seen)) == 6                       # six rounds, six films
+    assert seen[0] == 'Vertigo' and len(set(seen)) == 6                       # six rounds, six films
     films = [type('F', (), {'key': k})() for k in 'ab']
     assert [f.key for f in quizzes._fresh(films, {'a'})] == ['b']
     assert [f.key for f in quizzes._fresh(films, {'a', 'b'})] == ['a', 'b']          # had them all: a repeat beats nothing

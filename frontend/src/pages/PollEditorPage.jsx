@@ -14,6 +14,8 @@ import SuggestInput from "../ui/SuggestInput";
 import ToggleChip from "../ui/ToggleChip";
 import "./Polls.css";
 import { runsClub } from "../roles";
+import { askFirst } from "../ui/ask";
+import Loading from "../ui/Loading";
 
 const TYPES = [{ status: "standard", label: "Opinion" }, { status: "prediction", label: "Prediction" }];
 const MODES = {
@@ -186,7 +188,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
 
   async function remove() {
     const warn = poll?.status === "scored" ? " Members lose the kernels it gave them." : "";
-    if (!window.confirm(`Delete this poll? Its votes go too, and this can't be undone.${warn}`)) return;
+    if (!(await askFirst("Delete this poll?", { yes: "Delete poll", danger: true, detail: `Its votes go too, and this can't be undone.${warn}` }))) return;
     try {
       await send(`${apiBase}/api/polls/${pollId}`, "DELETE");
       navigate("/play/polls");
@@ -206,7 +208,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
     return (
       <div className="page">
         <PageHeader title="Edit poll" back={back} />
-        {error ? <ActionError>{error}</ActionError> : <p className="pv-empty">Loading…</p>}
+        {error ? <ActionError>{error}</ActionError> : <Loading label="Loading the poll" />}
       </div>
     );
   }

@@ -1,13 +1,10 @@
 import { Link, useNavigate } from "react-router-dom";
-import { TourOffer } from "./PageTourControls";
 
 // Page titles and section titles: the marquee font with gold double-rule trim.
 // `back` ({to, label}) adds a small link above the title for sub-pages;
 // `meta` puts the page's at-a-glance facts under it as chips (PageMeta).
-// `tour` (a pageTours.js key) adds the one-time offer of the page's tour
-// under the header (7f; its ? is in the top bar).
 
-export default function PageHeader({ title, meta, actions, back, tour, children }) {
+export default function PageHeader({ title, meta, actions, back, children }) {
   return (
     <header className="ui-page-header">
       {back && <Link className="ui-page-back" to={back.to}>‹ {back.label}</Link>}
@@ -17,7 +14,6 @@ export default function PageHeader({ title, meta, actions, back, tour, children 
       </div>
       {meta && <PageMeta items={meta} />}
       {children}
-      {tour && <TourOffer page={tour} />}
     </header>
   );
 }

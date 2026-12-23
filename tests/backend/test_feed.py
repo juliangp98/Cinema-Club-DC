@@ -17,9 +17,9 @@ def ago(**k):
 @pytest.fixture
 def club():
     """Feed Club: Ana (admin), Bo, Cy (Discord-only, joined yesterday);
-    Gone (left the club); Out (another club). S1 SIRÂT (Ana going, Bo maybe,
-    Cy commented, Bo reacted), S2 HAMNET (Bo not going, Gone going), S3 CLOUD
-    (only an old RSVP here), PAST KHARTOUM (Ana went); SINNERS on Ana's and
+    Gone (left the club); Out (another club). S1 Sirât (Ana going, Bo maybe,
+    Cy commented, Bo reacted), S2 Hamnet (Bo not going, Gone going), S3 Cloud
+    (only an old RSVP here), PAST Khartoum (Ana went); Sinners on Ana's and
     Cy's watchlists; a new poll."""
     from app import (app, db, User, Group, GroupMembership, RSVP, Showtime, Movie, Theatre, Watchlist, Attendance,
                      Message, Reaction, Poll, PollCategory, PollOption)
@@ -27,7 +27,7 @@ def club():
     with app.app_context():
         now = datetime.now()
         tid = Theatre.query.filter_by(slug='afi').first().id
-        films = {t: Movie.query.filter_by(title=t).first().id for t in ('SIRÂT', 'HAMNET', 'CLOUD', 'SINNERS', 'KHARTOUM')}
+        films = {t: Movie.query.filter_by(title=t).first().id for t in ('Sirât', 'Hamnet', 'Cloud', 'Sinners', 'Khartoum')}
 
         def show(title, days):
             s = Showtime(movie_id=films[title], theatre_id=tid, start_time=now + timedelta(days=days),
@@ -35,7 +35,7 @@ def club():
             db.session.add(s)
             db.session.flush()
             return s.id
-        S1, S2, S3, PAST, NEXT_SINNERS = show('SIRÂT', 2), show('HAMNET', 3), show('CLOUD', 4), show('KHARTOUM', -2), show('SINNERS', 6)
+        S1, S2, S3, PAST, NEXT_Sinners = show('Sirât', 2), show('Hamnet', 3), show('Cloud', 4), show('Khartoum', -2), show('Sinners', 6)
         g, g2 = Group(name='Feed Club', slug='feed-club', is_public=False), Group(name='Other', slug='feed-other', is_public=False)
         db.session.add_all([g, g2])
         db.session.flush()
@@ -63,8 +63,8 @@ def club():
             Message(user_id=C, showtime_id=S1, group_id=G, body='See you all there', created_at=ago(hours=5)),
             Message(user_id=O, showtime_id=S1, group_id=G2, body='other group chat', created_at=ago(minutes=30)),
             Reaction(user_id=B, showtime_id=S1, group_id=G, emoji='🔥', created_at=ago(hours=4)),
-            Watchlist(user_id=A, movie_id=films['SINNERS'], created_at=ago(hours=3)),
-            Watchlist(user_id=C, movie_id=films['SINNERS'], created_at=ago(hours=2)),
+            Watchlist(user_id=A, movie_id=films['Sinners'], created_at=ago(hours=3)),
+            Watchlist(user_id=C, movie_id=films['Sinners'], created_at=ago(hours=2)),
         ])
         p = Poll(group_id=G, created_by=A, title='Oscar picks', created_at=ago(hours=1))
         db.session.add(p)
@@ -72,13 +72,13 @@ def club():
         cat = PollCategory(poll_id=p.id, title='Best Picture')
         db.session.add(cat)
         db.session.flush()
-        opt = PollOption(category_id=cat.id, text='SIRÂT')
+        opt = PollOption(category_id=cat.id, text='Sirât')
         db.session.add(opt)
         db.session.commit()
         GroupMembership.query.filter_by(user_id=X, group_id=G).delete()           # Gone leaves
         db.session.commit()
-        return {'G': G, 'A': A, 'B': B, 'C': C, 'O': O, 'S1': S1, 'S2': S2, 'S3': S3, 'PAST': PAST, 'NEXT_SINNERS': NEXT_SINNERS,
-                'SINNERS': films['SINNERS'], 'CLOUD': films['CLOUD'], 'tid': tid, 'POLL': p.id, 'CAT': cat.id, 'OPT': opt.id}
+        return {'G': G, 'A': A, 'B': B, 'C': C, 'O': O, 'S1': S1, 'S2': S2, 'S3': S3, 'PAST': PAST, 'NEXT_Sinners': NEXT_Sinners,
+                'Sinners': films['Sinners'], 'Cloud': films['Cloud'], 'tid': tid, 'POLL': p.id, 'CAT': cat.id, 'OPT': opt.id}
 
 
 def feed(c, who='A', **q):
@@ -103,7 +103,7 @@ def test_members_only(club):
 
 def test_card_order(club):
     f = feed(club)
-    assert keys(f)[:4] == [f"p{club['POLL']}", f"w{club['SINNERS']}", f"s{club['S1']}", f"s{club['PAST']}"]
+    assert keys(f)[:4] == [f"p{club['POLL']}", f"w{club['Sinners']}", f"s{club['S1']}", f"s{club['PAST']}"]
     assert f['next_offset'] is None and f['days'] == 90
 
 
@@ -129,9 +129,9 @@ def test_went_watchlist_poll_and_join_cards(club):
     cards = {c['key']: c for c in feed(club)['cards']}
     past = cards[f"s{club['PAST']}"]
     assert [x['name'] for x in past['went']] == ['Ana'] and past['activity'][0]['kind'] == 'went'
-    w = cards[f"w{club['SINNERS']}"]
+    w = cards[f"w{club['Sinners']}"]
     assert w['type'] == 'watchlist' and [u['name'] for u in w['users']] == ['Cy', 'Ana']        # newest adder first
-    assert w['wanters'] == 2 and w['viewer_wants'] and w['next']['showtime_id'] == club['NEXT_SINNERS']
+    assert w['wanters'] == 2 and w['viewer_wants'] and w['next']['showtime_id'] == club['NEXT_Sinners']
     poll = cards[f"p{club['POLL']}"]
     assert poll['poll']['status'] == 'open' and not poll['you_voted'] and poll['poll']['categories'] == 1
     joins = [c for c in feed(club)['cards'] if c['type'] == 'joined']
@@ -158,10 +158,10 @@ def test_rsvp_changes_move_cards(club):
 def test_watchlist_and_poll_changes(club):
     from app import app, db, Watchlist, PollVote
     with app.app_context():
-        Watchlist.query.filter_by(movie_id=club['SINNERS']).delete()
+        Watchlist.query.filter_by(movie_id=club['Sinners']).delete()
         db.session.add(PollVote(category_id=club['CAT'], user_id=club['A'], option_id=club['OPT']))
         db.session.commit()
-    assert f"w{club['SINNERS']}" not in keys(feed(club))                        # on nobody's list: gone
+    assert f"w{club['Sinners']}" not in keys(feed(club))                        # on nobody's list: gone
     assert next(c for c in feed(club)['cards'] if c['key'] == f"p{club['POLL']}")['you_voted']
     r = client(club['A']).post(f"/api/polls/{club['POLL']}/score", json={'winners': {str(club['CAT']): club['OPT']}})
     top = feed(club)['cards'][0]
@@ -182,7 +182,7 @@ def test_paging(club):
     from app import app, db, RSVP, Showtime, FEED_PAGE
     with app.app_context():
         for i in range(FEED_PAGE + 5):
-            s = Showtime(movie_id=club['CLOUD'], theatre_id=club['tid'], start_time=datetime.now() + timedelta(days=10, hours=i),
+            s = Showtime(movie_id=club['Cloud'], theatre_id=club['tid'], start_time=datetime.now() + timedelta(days=10, hours=i),
                          end_time=datetime.now() + timedelta(days=10, hours=i + 2))
             db.session.add(s)
             db.session.flush()
@@ -211,7 +211,7 @@ def monday_of(d):
 
 @pytest.fixture
 def last_week(club):
-    """Nine days ago: Ana, Bo and Cy checked in to an earlier KHARTOUM (a
+    """Nine days ago: Ana, Bo and Cy checked in to an earlier Khartoum (a
     crew night), Bo gave Ana 2 kernels, Cy commented, and the poll was scored."""
     from app import app, db, Attendance, KernelGift, Message, Poll, PollVote, Showtime
     when = datetime.utcnow() - timedelta(days=9)
@@ -238,7 +238,7 @@ def test_a_recap_each_monday_for_the_week_before(last_week):
     week = monday_of((datetime.now() - timedelta(days=9)).date()) + timedelta(days=7)
     r = next(c for c in cards if c['key'] == f'r{week.isoformat()}')['recap']
     assert r['checkins'] == 3 and r['people_out'] == 3 and r['crew_nights'] == 1
-    assert r['top']['screening']['title'] == 'KHARTOUM' and {u['name'] for u in r['top']['users']} == {'Ana', 'Bo', 'Cy'}
+    assert r['top']['screening']['title'] == 'Khartoum' and {u['name'] for u in r['top']['users']} == {'Ana', 'Bo', 'Cy'}
     assert r['kernels'] == [{'user': r['kernels'][0]['user'], 'amount': 2}] and r['kernels'][0]['user']['name'] == 'Ana'
     assert r['polls'] == [{'id': last_week['POLL'], 'title': 'Oscar picks', 'winner': 'Bo'}]
     assert r['comments'] == 1
@@ -256,13 +256,13 @@ def unread(c, who='A', since=timedelta(days=30)):
 
 
 def test_the_bell_counts_what_others_did(club):
-    # Newest first: Ana's poll, SINNERS (Cy's, then Ana's own), S1 (Bo reacted last), PAST (Ana went), Cy joined yesterday.
+    # Newest first: Ana's poll, Sinners (Cy's, then Ana's own), S1 (Bo reacted last), PAST (Ana went), Cy joined yesterday.
     from app import app
     from routes.social import _is_news, feed_skeletons
     with app.app_context():
         cards = {c['key']: c for c in feed_skeletons(club['G'])[0]}
         news = {w: {k for k, c in cards.items() if _is_news(c, club[w])} for w in 'ABC'}
-    poll, sinners, s1, past = f"p{club['POLL']}", f"w{club['SINNERS']}", f"s{club['S1']}", f"s{club['PAST']}"
+    poll, sinners, s1, past = f"p{club['POLL']}", f"w{club['Sinners']}", f"s{club['S1']}", f"s{club['PAST']}"
     assert poll not in news['A'] and poll in news['B']                          # your own poll isn't news
     assert sinners in news['A'] & news['B'] & news['C']                         # someone else wants it too
     assert s1 in news['A'] and s1 not in news['B']                              # Bo did the last thing there

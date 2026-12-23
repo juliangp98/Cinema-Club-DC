@@ -12,6 +12,7 @@ import { dayDateAt } from "../dates";
 import { untilText } from "../components/PollList";
 import { Backing, STATUS_ICONS, STATUS_WORDS, netClass, signed } from "../components/Challenges";
 import { Bracket, MEDALS, TOURNAMENT_STATUS } from "../components/Tournaments";
+import { askFirst } from "../ui/ask";
 import "./Challenges.css";
 
 // A tournament (/tournaments/<id>): who's in and the prizes, joining or
@@ -49,7 +50,7 @@ export default function TournamentPage({ apiBase, user }) {
   const anything = y.can_accept || y.can_join || y.match || y.can_start || y.can_cancel || inIt;
   return (
     <div className="page tournament-page">
-      <PageHeader title={t.title} back={{ to: "/play/challenges", label: "Play" }} tour="tournament"
+      <PageHeader title={t.title} back={{ to: "/play/challenges", label: "Play" }}
                   meta={[{ label: TOURNAMENT_STATUS[t.status], gold: ["open", "running"].includes(t.status) }, { label: t.games_line },
                          { label: t.stake ? `${t.stake} 🍿 entry, pot ${t.pot} 🍿` : "For bragging rights" },
                          t.stake ? { label: t.payout_label } : null, { label: `Each match: ${t.match_time_label.toLowerCase()}` },
@@ -74,7 +75,7 @@ export default function TournamentPage({ apiBase, user }) {
           {y.match && <Link className="btn btn-sm btn-primary" to={`/challenges/${y.match}`}>▶ Play your match</Link>}
           {y.can_start && <button className="btn btn-sm" disabled={busy} onClick={() => act("start")}>🏁 Start it now</button>}
           {y.can_cancel && <button className="btn btn-sm btn-ghost pv-danger" disabled={busy}
-                                   onClick={() => window.confirm("Call it off? Nobody's entry changes hands.") && act("cancel")}>Call it off</button>}
+                                   onClick={async () => { if (await askFirst("Call it off?", { yes: "Call it off", no: "Keep it", danger: true, detail: "Nobody's entry changes hands." })) act("cancel"); }}>Call it off</button>}
         </div>
         {y.status === "accepted" && t.status === "open" && <p className="ui-hint">You're in. Your first match opens once it starts.</p>}
         {t.status === "running" && y.status === "accepted" && !y.match && <p className="ui-hint">Nothing for you to play right now. Your next match opens as soon as your opponent is known.</p>}
@@ -82,7 +83,7 @@ export default function TournamentPage({ apiBase, user }) {
       <ActionError>{error}</ActionError>
       {t.status === "cancelled" && <p className="pv-empty">Called off. Nothing changed hands.</p>}
 
-      <Panel as="div" className="ch-players" title="Players" kicker>
+      <Panel as="div" tone="plain" className="ch-players" title="Players" kicker>
         <ul className="ch-player-list">
           {ranked.map(p => (
             <li key={p.user.id} className={p.place === 1 ? "winner" : ""}>
@@ -102,7 +103,7 @@ export default function TournamentPage({ apiBase, user }) {
       </Panel>
 
       {t.backing.allowed && (t.backing.open || t.backing.count > 0) && (
-        <Panel as="div" className="ch-backing" title="🍿 Back someone to win it all" kicker
+        <Panel as="div" tone={y.can_back ? undefined : "plain"} className="ch-backing" title="🍿 Back someone to win it all" kicker
                hint={`${t.backing.total} 🍿 from ${t.backing.count} member${t.backing.count === 1 ? "" : "s"}${t.backing.open ? ", open until the first match is decided" : ", closed"}`}>
           <Backing backing={t.backing} players={people.filter(p => p.status === "accepted")} available={t.available} busy={busy}
                    onBack={y.can_back ? (who, amount) => act("back", { user_id: who, amount }) : null} />

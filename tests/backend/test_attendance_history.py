@@ -9,13 +9,13 @@ from helpers import H, all_linked_present, client, setup_db
 
 @pytest.fixture
 def ana():
-    """Ana (Discord 6601) is going to SIRÂT at AFI: yesterday, an hour ago,
+    """Ana (Discord 6601) is going to Sirât at AFI: yesterday, an hour ago,
     10 days ago, tomorrow, and 2 days ago. Bo shares the club; Eve doesn't."""
     from app import app, db, User, GroupMembership, RSVP, Showtime, Movie, Theatre
     setup_db()
     with app.app_context():
         now = datetime.now()
-        movie, theatre = Movie.query.filter_by(title='SIRÂT').first(), Theatre.query.filter_by(slug='afi').first()
+        movie, theatre = Movie.query.filter_by(title='Sirât').first(), Theatre.query.filter_by(slug='afi').first()
 
         def mk(start):
             s = Showtime(movie_id=movie.id, theatre_id=theatre.id, start_time=start, end_time=start + timedelta(hours=2))
@@ -125,7 +125,7 @@ def test_answering_from_discord_and_clearing(ana):
     client().post('/api/internal/attendance/prompted', json={'discord_user_id': '6601', 'showtime_ids': [ana['yesterday']]}, headers=H)
     r = client().post('/api/internal/attendance', json={'discord_user_id': '6601', 'create': '0', 'showtime_id': ana['yesterday'],
                                                         'status': 'went'}, headers=H)
-    assert r.status_code == 200 and r.json['status'] == 'went' and r.json['title'] == 'SIRÂT'      # a DM button press
+    assert r.status_code == 200 and r.json['status'] == 'went' and r.json['title'] == 'Sirât'      # a DM button press
     a = client(ana['ana'])
     a.post('/api/attendance', json={'showtime_id': ana['yesterday'], 'status': None})
     with app.app_context():

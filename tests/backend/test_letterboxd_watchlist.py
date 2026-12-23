@@ -33,7 +33,7 @@ def upload(uid, data, name='watchlist.csv'):
 @pytest.fixture
 def lib(monkeypatch):
     """Ana and Bo in club 1. Our catalog (the test database's films) has
-    "VERTIGO (Digital)" (1958), "NORTH BY NORTHWEST in 70mm" (1959) and "Count
+    "VERTIGO (Digital)" (1958), "North by Northwest in 70mm" (1959) and "Count
     Gore De Vol presents THE FLY (1986)"; we add PARIS, TEXAS with no year. Ana
     already watchlisted VERTIGO on the site."""
     import enrich
@@ -47,7 +47,7 @@ def lib(monkeypatch):
         for u in us.values():
             db.session.add(GroupMembership(user_id=u.id, group_id=1, status='active', role='member'))
         films = {key: Movie.query.filter_by(title=title).one().id
-                 for key, title in (('VERTIGO', 'VERTIGO (Digital)'), ('NXNW', 'NORTH BY NORTHWEST in 70mm'),
+                 for key, title in (('VERTIGO', 'VERTIGO (Digital)'), ('NXNW', 'North by Northwest in 70mm'),
                                     ('FLY', 'Count Gore De Vol presents THE FLY (1986)'))}
         paris = Movie(title='PARIS, TEXAS')
         db.session.add(paris)
@@ -102,7 +102,7 @@ def test_import_matches_our_films_and_asks_about_alerts(lib):
     assert d['watchlist']['films'] == 6 and d['watchlist']['matched'] == 2
     # VERTIGO was already a site film (stays one); NXNW matched through "in 70mm"; THE FLY (1958) isn't
     # our 1986 film; our PARIS, TEXAS has no year, so it isn't guessed; STALKER isn't listed yet.
-    assert rows(lib['Ana']) == {'VERTIGO (Digital)': None, 'NORTH BY NORTHWEST in 70mm': 'letterboxd'}
+    assert rows(lib['Ana']) == {'VERTIGO (Digital)': None, 'North by Northwest in 70mm': 'letterboxd'}
     assert upload(lib['Ana'], CSV).json['ask_alerts'] is True                   # still unanswered
     put = client(lib['Ana']).put('/api/me/letterboxd', json={'watch_alerts': False}).json
     assert put['watchlist']['alerts'] is False
@@ -128,9 +128,9 @@ def test_reimport_mirrors_letterboxd_and_never_touches_site_films(lib):
 def test_a_film_removed_here_stays_off(lib):
     upload(lib['Ana'], CSV)
     client(lib['Ana']).post('/api/watchlist', json={'movie_id': lib['NXNW']})        # toggle: off
-    assert 'NORTH BY NORTHWEST in 70mm' not in rows(lib['Ana'])
+    assert 'North by Northwest in 70mm' not in rows(lib['Ana'])
     d = upload(lib['Ana'], CSV).json
-    assert 'NORTH BY NORTHWEST in 70mm' not in rows(lib['Ana']) and d['watchlist']['films'] == 5   # not counted either
+    assert 'North by Northwest in 70mm' not in rows(lib['Ana']) and d['watchlist']['films'] == 5   # not counted either
 
 
 def test_adding_an_imported_film_in_discord_makes_it_a_site_film(lib, monkeypatch):
@@ -141,9 +141,9 @@ def test_adding_an_imported_film_in_discord_makes_it_a_site_film(lib, monkeypatc
     upload(lib['Ana'], CSV)
     client().post('/api/internal/watch', headers=H, json={'discord_user_id': '8801', 'title': f"movie:{lib['NXNW']}",
                                                          'action': 'add'})
-    assert rows(lib['Ana'])['NORTH BY NORTHWEST in 70mm'] is None
+    assert rows(lib['Ana'])['North by Northwest in 70mm'] is None
     upload(lib['Ana'], b'Date,Name,Year,Letterboxd URI\n2025-04-20,Stalker,1979,u\n')
-    assert 'NORTH BY NORTHWEST in 70mm' in rows(lib['Ana'])                           # re-imports leave it
+    assert 'North by Northwest in 70mm' in rows(lib['Ana'])                           # re-imports leave it
 
 
 def test_turning_it_off_removes_only_imported_films(lib):
@@ -191,16 +191,16 @@ def test_a_film_booked_later_joins_the_watchlist_and_alerts_in_the_same_run(lib)
     client(lib['Ana']).put('/api/me/letterboxd', json={'watch_alerts': True})
     scrape('ALREADY ON', '2001', days=4)                                   # the theatre has a schedule already
     scrape('STALKER', '1979')
-    assert rows(lib['Ana'])['STALKER'] == 'letterboxd'
-    assert any('STALKER' in p for p in showing_alerts(lib['Ana']))
-    assert 'STALKER' not in rows(lib['Bo'])
+    assert rows(lib['Ana'])['Stalker'] == 'letterboxd'
+    assert any('Stalker' in p for p in showing_alerts(lib['Ana']))
+    assert 'Stalker' not in rows(lib['Bo'])
 
 
 def test_not_asked_or_no_means_no_alert(lib):
     upload(lib['Ana'], CSV)                                                 # alerts not answered yet
     scrape('ALREADY ON', '2001', days=4)
     scrape('STALKER', '1979')
-    assert rows(lib['Ana'])['STALKER'] == 'letterboxd' and showing_alerts(lib['Ana']) == []
+    assert rows(lib['Ana'])['Stalker'] == 'letterboxd' and showing_alerts(lib['Ana']) == []
 
 
 def test_a_film_opened_from_tmdb_search_joins_too(lib, monkeypatch):
@@ -241,8 +241,8 @@ def test_imports_stay_out_of_the_feed(lib):
 def test_the_lists_mark_imported_films(lib):
     upload(lib['Ana'], CSV)
     items = client(lib['Bo']).get(f"/api/users/{lib['Ana']}/watchlist").json['items']
-    assert {i['movie']['title']: i['source'] for i in items} == {'VERTIGO (Digital)': None, 'NORTH BY NORTHWEST in 70mm': 'letterboxd'}
-    assert {i['movie']['title']: i['source'] for i in client(lib['Ana']).get('/api/watchlist').json}['NORTH BY NORTHWEST in 70mm'] == 'letterboxd'
+    assert {i['movie']['title']: i['source'] for i in items} == {'VERTIGO (Digital)': None, 'North by Northwest in 70mm': 'letterboxd'}
+    assert {i['movie']['title']: i['source'] for i in client(lib['Ana']).get('/api/watchlist').json}['North by Northwest in 70mm'] == 'letterboxd'
 
 
 def test_digest_counts_but_never_tags_or_emails_muted_imports(lib):

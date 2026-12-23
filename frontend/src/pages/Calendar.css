@@ -1,14 +1,16 @@
 /* ── Calendar (R4) ─────────────────────────────────────────────────────── */
 .cal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin-bottom: 0.75rem; }
 .cal-nav { display: flex; align-items: center; gap: 0.35rem; }
-.cal-range { margin-left: 0.4rem; font-size: var(--fs-sm); color: var(--cream); font-weight: 500; }
-.cal-filters-btn { margin-left: auto; }
-.cal-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin-bottom: 1rem; }
-.cal-quick-group { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.cal-quick .chip { cursor: pointer; background: none; font-family: var(--font-body); }
-.cal-quick-sep { width: 1px; align-self: stretch; min-height: 1.4rem; background: var(--border-strong); }
-.cal-quick .cal-quick-more { display: none; }     /* phones only (below) */
-.cal-quick .cal-quick-more, .cal-quick .cal-quick-clear { color: var(--amber); border-style: dashed; }
+.cal-range { min-height: 32px; padding: 0 0.35rem; font: inherit; font-size: var(--fs-sm); font-weight: 500; color: var(--cream);
+  background: none; border: 0; white-space: nowrap; }
+.cal-range:not(:disabled) { cursor: pointer; text-decoration: underline dotted var(--amber); text-underline-offset: 4px; }
+.cal-filters-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 0.4rem; }
+.cal-filters-btn svg { width: 16px; height: 16px; }
+.cal-filters-btn b { min-width: 1.2rem; padding: 0 0.3rem; border-radius: var(--radius-pill); background: var(--amber); color: var(--bg); font-size: var(--fs-2xs); line-height: 1.2rem; }
+.cal-view, .cal-active { display: none; }          /* phones only (below) */
+.cal-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin-bottom: 1rem; }
+.cal-quick .seg { margin-right: 0.4rem; }
+.cal-quick-clear { cursor: pointer; background: none; font-family: var(--font-body); color: var(--amber); border-style: dashed; }
 .cal-empty { color: var(--muted); padding: 2rem 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
 
 /* Posters */
@@ -133,14 +135,21 @@ a.cal-theatre:hover { color: var(--amber); }
   .cal-cell-posters, .cal-cell-club { display: none; }
   .cal-cell-count { font-size: var(--fs-2xs); }
   .cal-month-dow { padding: 0.2rem; font-size: var(--fs-2xs); }
+  /* One row: the day, the view, Filters */
+  .cal-bar { flex-wrap: nowrap; gap: 0.4rem; }
+  .cal-bar > .seg, .cal-quick, .cal-today, .cal-filters-btn span { display: none; }
+  .cal-view { display: inline-flex; margin-left: auto; }
+  .cal-nav { min-width: 0; gap: 0; }
+  .cal-range { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .cal-nav .btn, .cal-range, .cal-filters-btn, .cal-view.sm select { min-height: 40px; }
+  .cal-nav .btn, .cal-filters-btn { min-width: 40px; justify-content: center; padding: 0 0.6rem; }
   .cal-filters-btn { margin-left: 0; }
+  .cal-active { display: flex; }
   .cal-tiles { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 0.75rem 0.55rem; }
-  /* The club pills, a line, then a few smart pills + "+N more" */
-  .cal-quick { flex-direction: column; align-items: stretch; gap: 0.45rem; }
-  .cal-quick-sep { width: 100%; height: 1px; min-height: 0; }
-  .cal-quick:not(.open) .chip.extra { display: none; }
-  .cal-quick .cal-quick-more { display: inline-flex; }
   .cal-theatre { min-width: 0; }
+  .cal-tile-where, .cal-tile-where a { padding-block: 0.5rem; }
+  .cal-tile-where { margin-block: -0.3rem; }
+  .cal-tile-time, .cal-time, .cal-times.compact .cal-time { min-height: 32px; padding: 0 0.6rem; }
   .cal-times-theatre { gap: 0.25rem; }
 }
 /* History (R7b): past screenings stay visible, quieter */
@@ -149,8 +158,6 @@ a.cal-theatre:hover { color: var(--amber); }
 .cal-col.past .cal-col-head { opacity: 0.7; }
 
 /* Tickets (R15): the status chips, and films announced for a day (tickets soon). */
-.cal-tickets { margin: 0 0 0.6rem; overflow-x: auto; scrollbar-width: none; }
-.cal-tickets::-webkit-scrollbar { display: none; }
 .cal-pill.soon { top: 6px; left: 6px; background: rgba(20, 8, 12, 0.85); color: var(--amber); border: 1px solid var(--gold-line); }
 .cal-tile.announced .cal-tile-poster img { opacity: 0.8; }
 .cal-card.announced { text-decoration: none; color: inherit; border-style: dashed; }

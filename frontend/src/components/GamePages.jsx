@@ -48,13 +48,13 @@ function Board({ label, rows, cols, viewerId, empty }) {
     <div className="ui-table-wrap">
       <table className="ui-table game-board" aria-label={label}>
         <thead>
-          <tr><th scope="col">#</th><th scope="col">Member</th>{cols.map(c => <th key={c.label} scope="col">{c.label}</th>)}</tr>
+          <tr><th scope="col">#</th><th scope="col" className="who">Member</th>{cols.map(c => <th key={c.label} scope="col">{c.label}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.user.id} className={r.user.id === viewerId ? "me" : ""}>
               <td>{i + 1}</td>
-              <td>{r.user.id === viewerId ? "You" : <PersonLink user={r.user} />}</td>
+              <td className="who">{r.user.id === viewerId ? "You" : <PersonLink user={r.user} />}</td>
               {cols.map(c => <td key={c.label}>{c.show(r)}</td>)}
             </tr>
           ))}

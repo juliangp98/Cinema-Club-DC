@@ -11,6 +11,7 @@ import SearchField from "../ui/SearchField";
 import Select from "../ui/Select";
 import { SaveStatus, SettingRow, SettingsGroup, useSaveStatus } from "../ui/Settings";
 import Sheet, { SheetTitle } from "../ui/Sheet";
+import { askFirst } from "../ui/ask";
 
 // What a club's admin can change for a member (the same things as Edit member in
 // Discord; the server decides, member_edits.py). Each change saves at once, is
@@ -31,8 +32,9 @@ function LetterboxdRow({ lb, canConnect, isMe, change, busy }) {
     return (
       <SettingRow label="Diary" hint={<>Connected to <a href={`https://letterboxd.com/${lb.username}/`} target="_blank" rel="noreferrer">@{lb.username}</a>
         {lb.by_admin ? ", set by an admin. It counts in this club until they say it's theirs." : ", by them."}</>}>
-        <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => {
-          if (lb.by_admin || window.confirm(`Disconnect @${lb.username}? They connected it themselves, so this is for a diary that isn't theirs. After this, only they can connect one.`))
+        <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={async () => {
+          if (lb.by_admin || await askFirst(`Disconnect @${lb.username}?`, { yes: "Disconnect", danger: true,
+            detail: "They connected it themselves, so this is for a diary that isn't theirs. After this, only they can connect one." }))
             change({ do: "letterboxd_off" }, "Disconnected");
         }}>Disconnect</button>
       </SettingRow>

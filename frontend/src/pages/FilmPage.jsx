@@ -17,7 +17,6 @@ import { groupParam } from "../scope";
 import { WatchDiscordPrompt } from "../ui/DiscordShare";
 import { WatchAlertPrompt, watchPromptOf } from "../ui/AlertPrompts";
 import { longDayDate, time, monthDay } from "../dates";
-import { TourOffer } from "../ui/PageTourControls";
 import usePageMeta, { filmLd } from "../seo";
 import { soldOutLabel } from "../ui/TicketRow";
 import ToggleChip from "../ui/ToggleChip";
@@ -192,7 +191,6 @@ export default function FilmPage({ user, apiBase, groupId }) {
                 )}
               </div>
               <ActionError>{watchError}</ActionError>
-              <TourOffer page="film" />
               {watching && watchPrompt && (
                 (watchPrompt.alerts
             ? <WatchAlertPrompt apiBase={apiBase} movieId={movie.id} digest={watchPrompt.digest} onDone={() => setWatchPrompt(null)} />

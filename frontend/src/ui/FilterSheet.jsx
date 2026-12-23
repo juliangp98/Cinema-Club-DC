@@ -14,6 +14,8 @@ export const FILTER_OPTIONS = {
   rarity: [["rare", "Rare"], ["repertory", "Repertory (5+ years old)"], ["wide", "Wide release"]],
   club: [["going", "Friends going"], ["wanted", "The club wants it"], ["mine", "Mine"]],
   runtime: [["short", "Under 95 min"], ["long", "Over 2½ hours"]],
+  shelf: [["one-night", "One night only"], ["classics", "Classics"], ["arthouse", "Arthouse"], ["awards", "Award winners"],
+          ["events", "Special events"]],
   tickets: TICKET_OPTIONS.filter(o => o.status !== "all").map(o => [o.status, o.label]),
   mood: [["scare-me", "Scare me"], ["laugh", "Make me laugh"], ["mind-bender", "Mind-bender"], ["date-night", "Date night"],
          ["tissues", "Bring tissues"], ["feel-good", "Feel-good"], ["thrills", "Pure thrills"]],
@@ -55,6 +57,9 @@ export default function FilterSheet({ query, multi, meta, theatreNames, total, o
       <div className="filters">
         <SheetTitle>Filters</SheetTitle>
         {search}
+        <fieldset><legend>Kind of night</legend>
+          <div className="filter-chips">{FILTER_OPTIONS.shelf.map(([v, l]) => chip("shelf", v, l))}</div>
+        </fieldset>
         {whereTheatres.length > 0 && (
           <fieldset><legend>Where</legend>
             <TheatrePicker theatres={whereTheatres} home={shell?.city || DEFAULT_CITY} cities={shell?.cities || []} label="Where"

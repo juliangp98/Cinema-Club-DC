@@ -333,7 +333,7 @@ def as_dict(q, user=None, reveal=False):
         m = db.session.get(Movie, q.movie_id) if q.movie_id else None
         p = PoolFilm.query.filter_by(tmdb_id=q.tmdb_id).first() if q.tmdb_id and not m else None
         if m:
-            out['movie'] = {'id': m.id, 'title': film_pool.nice_title(m.title), 'poster_url': m.poster_url}
+            out['movie'] = {'id': m.id, 'title': m.title, 'poster_url': m.poster_url}
         elif p:                                               # a TMDB pool film (no page of ours yet)
             out['movie'] = {'id': None, 'tmdb_id': p.tmdb_id, 'title': p.title, 'poster_url': p.poster_url}
     return out

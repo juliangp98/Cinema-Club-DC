@@ -41,7 +41,7 @@ def sirat():
     from app import app, Movie, Showtime
     setup_db()
     with app.app_context():
-        movie = Movie.query.filter_by(title='SIRÂT').first()
+        movie = Movie.query.filter_by(title='Sirât').first()
         return {'showtime': Showtime.query.filter_by(movie_id=movie.id).first().id, 'title': movie.title}
 
 

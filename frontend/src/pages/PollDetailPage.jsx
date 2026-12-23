@@ -15,6 +15,7 @@ import { dayDateAt } from "../dates";
 import { TYPE_LABELS, REVEAL_LABELS, POLL_STATUS as STATUS, untilText } from "../components/PollList";
 import { LOCK, TIERS, rulesOf, rulesText, scoringLabel, worth } from "../components/pollRules";
 import AnswerCard, { AnswerGrid, AnswerPic, AnswerWinner, answerLine, pictured } from "../ui/AnswerCard";
+import { askFirst } from "../ui/ask";
 import "./Polls.css";
 
 const LAYOUTS = [{ status: "one", label: "One at a time" }, { status: "all", label: "All" }];
@@ -265,18 +266,18 @@ function Poll({ pollId, user, apiBase }) {
     const answered = Object.keys(winners).length;
     const missing = (poll.categories || []).length - answered;
     const note = missing > 0 ? ` ${missing} ${missing === 1 ? "category has" : "categories have"} no answer and won't count.` : "";
-    if (!window.confirm(`Finalize the results? Kernels go to members' totals and everyone who voted gets their result in the bell.${note}`)) return;
+    if (!(await askFirst("Finalize the results?", { yes: "Finalize", detail: `Kernels go to members' totals and everyone who voted gets their result in the bell.${note}` }))) return;
     setScoring(true);
     await manage(async () => { await send(`${apiBase}/api/polls/${pollId}/score`, "POST", {}); setTab("results"); changed("kernels"); });
     setScoring(false);
   }
 
-  const handleEditAnswers = () => {
-    if (!window.confirm("Edit the answers? Results are hidden again and the kernels come off members' totals until you finalize again.")) return;
+  const handleEditAnswers = async () => {
+    if (!(await askFirst("Edit the answers?", { yes: "Edit answers", detail: "Results are hidden again and the kernels come off members' totals until you finalize again." }))) return;
     manage(() => send(`${apiBase}/api/polls/${pollId}`, "PUT", { status: "closed" }).then(d => { changed("kernels"); return d; }));
   };
-  const handleReopenVoting = () => {
-    if (!window.confirm("Reopen voting? Members can change their picks.")) return;
+  const handleReopenVoting = async () => {
+    if (!(await askFirst("Reopen voting?", { yes: "Reopen", detail: "Members can change their picks." }))) return;
     manage(() => send(`${apiBase}/api/polls/${pollId}`, "PUT", { status: "open" }));
   };
   const handleClosePoll = () => manage(() => send(`${apiBase}/api/polls/${pollId}`, "PUT", { status: "closed" }));
@@ -331,7 +332,7 @@ function Poll({ pollId, user, apiBase }) {
 
   return (
     <div className="page polls">
-      <PageHeader title={poll.title} back={{ to: "/play/polls", label: "Play" }} tour="poll"
+      <PageHeader title={poll.title} back={{ to: "/play/polls", label: "Play" }}
                   meta={[{ label: STATUS[poll.status] || poll.status, gold: poll.status === "open" },
                          { label: TYPE_LABELS[poll.poll_type] || "Poll" }, { label: scoringLabel(poll) },
                          ...(mode !== "none" ? [{ label: `Answers: ${REVEAL_LABELS[live ? "live" : "final"].toLowerCase()}` }] : []),

@@ -31,7 +31,7 @@ export default function FeedPage({ user, apiBase, groupId }) {
   return (
     <div className="page feed-full">
       <ClubTabs />
-      <PageHeader title="Club feed" tour="feed" />
+      <PageHeader title="Club feed" />
       <GamesStrip summary={summary} className="feed-strip" />
       <div className="feed-layout">
         <div className="feed-col">

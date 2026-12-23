@@ -62,7 +62,7 @@ export function TheatresPage({ apiBase, groupId }) {
   return (
     <div className="page theatres">
       <ClubTabs />
-      <PageHeader title={club ? "Our theatres" : "Theatres"} tour="theatres" actions={<>
+      <PageHeader title={club ? "Our theatres" : "Theatres"} actions={<>
         {mapped.length > 1 && <Select size="sm" label="City" value={map?.city || homeSlug} options={mapped.map(c => ({ value: c.slug, label: c.short || c.name }))}
                                       onChange={c => setParams(p => { p.set("city", c); p.delete("at"); return p; }, { replace: true })} />}
         <Segmented label="Show on the map" options={views} value={view} onChange={v => v && set("view", v)} />
@@ -188,7 +188,7 @@ export function TheatrePage({ apiBase, groupId }) {
 
   return (
     <div className="page theatre-page" style={{ "--tcolor": t.color }}>
-      <PageHeader title={t.name} back={{ to: "/theatres", label: "Theatres" }} tour="theatre"
+      <PageHeader title={t.name} back={{ to: "/theatres", label: "Theatres" }}
                   meta={[t.area_label && { icon: "📍", label: shell.multiCity ? `${t.area_label} · ${cityOf(shell.cities, t.city)?.name || t.city}` : t.area_label },
                          { icon: "🎬", label: t.films ? `${t.films} film${t.films === 1 ? "" : "s"} in the next month` : "Nothing scheduled right now" },
                          t.films > 0 && { label: "Browse them →", to: `/browse?theatres=${t.slug}&when=month`, more: true }]} />

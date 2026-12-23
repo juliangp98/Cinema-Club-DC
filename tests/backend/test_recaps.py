@@ -33,10 +33,10 @@ def film(sid, **fields):
 
 def test_a_month(c, clock):
     clock(day=8)
-    shoes, seven = show('THE RED SHOES', day=-3), show('SEVEN SAMURAI', day=-5, theatre='suns')
+    shoes, seven = show('The Red Shoes', day=-3), show('Seven Samurai', day=-5, theatre='suns')
     film(shoes, release_year='1948', runtime_minutes=134), film(seven, release_year='1954', runtime_minutes=207)
     went(c, shoes, 'Ana', 'Bo'), went(c, seven, 'Bo')
-    went(c, show('THE RED SHOES', day=2), 'Cy')                    # the same film another night: still one film
+    went(c, show('The Red Shoes', day=2), 'Cy')                    # the same film another night: still one film
     saw(c, 'Bo', 1), saw(c, 'Bo', 3, theatre='afi', day=-6), saw(c, 'Ana', 9, day=-40)
     r = recap(c)
     assert (r['title'], r['year'], r['films'], r['together']) == ('June', 2031, 6, 1)
@@ -78,7 +78,7 @@ def test_ties(c):
 
 def test_the_low_point_is_what_went_wrong(c):
     from app import app, db, Group, ScreeningNote
-    sid = show('GILDA', day=-1)
+    sid = show('Gilda', day=-1)
     went(c, sid, 'Ana', 'Bo')
     with app.app_context():
         db.session.add_all([ScreeningNote(user_id=c['Ana'], showtime_id=sid, tag=t) for t in ('sound_trouble', 'packed')]

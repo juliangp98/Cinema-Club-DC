@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, useLocation } from "react-router-dom";
 import Calendar from "../src/pages/Calendar";
@@ -31,4 +31,37 @@ test("a calendar that couldn't load says so, not that there are 0 films", async 
   renderPage(<Calendar user={{ id: 1, name: "Ana" }} apiBase="" groupId={null} />, { route: "/calendar" });
   expect(await screen.findByText("Couldn't load the calendar.")).toBeInTheDocument();
   expect(screen.queryByText("0 films")).toBeNull();
+});
+
+test("one row of controls: what's on shows as chips, and the sheet has every quick pick", async () => {
+  mockApi({ "GET /api/theatres": [{ slug: "afi", name: "AFI Silver", short_name: "AFI" }],
+            "GET /api/discover/calendar": { showtimes: [], total: 0, facets: null, regions: {} } });
+  renderPage(<><Calendar user={{ id: 1, name: "Ana" }} apiBase="" groupId={null} /><Where /></>, { route: "/calendar?theatres=afi&shelf=classics" });
+  const on = screen.getByRole("group", { name: "Filters on" });
+  await waitFor(() => expect(within(on).getByRole("button", { name: "Remove AFI" })).toBeInTheDocument());
+  const row = screen.getByRole("group", { name: "Quick filters" });          // wide screens: beside the quick ones while it's on
+  expect(within(row).getByRole("button", { name: "Classics" })).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(within(on).getByRole("button", { name: "Remove Classics" }));
+  expect(within(row).queryByRole("button", { name: "Classics" })).toBeNull();
+  expect(address()).toBe("?theatres=afi");
+  await userEvent.click(screen.getByRole("button", { name: "Filters, 1 on" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Filters" })).getByRole("button", { name: "One night only" }));
+  expect(address()).toBe("?theatres=afi&shelf=one-night");
+});
+
+test("the date says where you are, and takes you back to today", async () => {
+  mockApi({ "GET /api/theatres": [], "GET /api/discover/calendar": { showtimes: [], total: 0, facets: null, regions: {} } });
+  renderPage(<><Calendar user={{ id: 1, name: "Ana" }} apiBase="" groupId={null} /><Where /></>, { route: "/calendar?view=agenda" });
+  expect(screen.queryByRole("button", { name: /Back to today/ })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Later" }));
+  expect(address()).toMatch(/date=/);
+  await userEvent.click(screen.getByRole("button", { name: /Back to today/ }));
+  expect(address()).toBe("?view=agenda");
+});
+
+test("a week with nothing in it says so once", async () => {
+  mockApi({ "GET /api/theatres": [], "GET /api/discover/calendar": { showtimes: [], total: 0, facets: null, regions: {} } });
+  renderPage(<Calendar user={{ id: 1, name: "Ana" }} apiBase="" groupId={null} />, { route: "/calendar?view=week&rarity=rare" });
+  expect(await screen.findAllByText(/Nothing matches/)).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
 });

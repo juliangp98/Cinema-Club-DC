@@ -29,9 +29,6 @@ DETAILS_PER_QUESTION = 3                     # TMDB lookups a question may make 
 EASY, MEDIUM, HARD = 'easy', 'medium', 'hard'
 WELL_KNOWN, KNOWN = 6000, 1500               # TMDB votes: famous (pool's top ~15%), known (top ~75%); below: a deep cut
 CLOSE = 0.95                                 # look-alikes this close make it harder (the median is ~0.9)
-ROMAN = re.compile(r'(?=[ivxlc])(x{0,3})(ix|iv|v?i{0,3})', re.I)          # II, III, IV… stay capitals
-SMALL_WORDS = {'a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'or', 'the', 'to',
-               'vs', 'vs.', 'with'}
 
 
 @dataclass
@@ -54,20 +51,6 @@ class Film:
     @property
     def label(self):
         return f'{self.title} ({self.year})' if self.year else self.title
-
-
-def nice_title(title):
-    """A theatre's ALL-CAPS title in title case ("THE BLACK PIRATE" →
-    "The Black Pirate"); anything else as it is."""
-    t = (title or '').strip()
-    if not t or t != t.upper() or not re.search('[A-Z]', t):
-        return t
-    words, out = t.lower().split(), []
-    for i, w in enumerate(words):
-        starts = i == 0 or words[i - 1].endswith(':')          # a title, or a subtitle after a colon
-        out.append(w.upper() if ROMAN.fullmatch(w.strip(':,.')) else w if w in SMALL_WORDS and not starts
-                   else w[:1].upper() + w[1:])
-    return ' '.join(out)
 
 
 def _genres(text):
@@ -104,7 +87,7 @@ def from_pool(p):
 
 def from_movie(m, pool_row=None):
     """One of our films, with the pool's title and fame when it's in the pool."""
-    return Film(key=f'film:{m.id}', title=pool_row.title if pool_row else nice_title(m.title),
+    return Film(key=f'film:{m.id}', title=pool_row.title if pool_row else m.title,
                 year=_year(m.release_year), genres=_genres(m.genres), votes=(pool_row.vote_count or 0) if pool_row else 0,
                 movie_id=m.id, tmdb_id=m.tmdb_id, director=m.director, tagline=m.tagline, cast=_cast(m.cast_json),
                 characters=_characters(m.cast_json), overview=m.description, poster_url=m.poster_url, pool=pool_row)

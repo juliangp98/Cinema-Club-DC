@@ -3,7 +3,8 @@
 //   tone      "gold" (games), "go" (green edge: "Did you make it?"),
 //             "callout" (gold edge, big title, actions beside it),
 //             "prompt" (a question asked in place — use ui/Prompt.jsx),
-//             "tile" (compact, for side-rail summaries)
+//             "tile" (compact, for side-rail summaries),
+//             "plain" (no box: something to read. A box is for what you can act on)
 // Every tone sits on the one card surface (--card-* in index.css).
 //   title     the heading (`titleId` labels the section); `kicker` makes it
 //             the small uppercase kind

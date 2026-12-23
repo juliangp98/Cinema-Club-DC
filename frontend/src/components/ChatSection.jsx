@@ -9,6 +9,7 @@ import PersonLink, { personPath } from "../ui/PersonLink";
 import { ago } from "../dates";
 import { getJson, send } from "../api";
 import usePolling from "../usePolling";
+import { askFirst } from "../ui/ask";
 
 const timeAgo = ago;
 
@@ -114,7 +115,7 @@ export default function ChatSection({ showtimeId, groupId, apiBase, discordThrea
   }
 
   async function handleDelete(m) {
-    if (!window.confirm(m.via_discord ? "Delete this comment here and in Discord?" : "Delete this comment?")) return;
+    if (!(await askFirst(m.via_discord ? "Delete this comment here and in Discord?" : "Delete this comment?", { yes: "Delete", danger: true }))) return;
     if (!(await run(() => send(`${apiBase}/api/messages/${m.id}`, "DELETE"), "Couldn't delete that. Try again."))) return;
     setMessages(prev => {
       const next = prev.filter(x => x.id !== m.id);

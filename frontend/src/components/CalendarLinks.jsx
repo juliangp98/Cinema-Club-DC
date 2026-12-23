@@ -2,6 +2,7 @@ import { useState } from "react";
 import { send, useEditable } from "../api";
 import { CardState } from "../ui/Loading";
 import ActionError from "../ui/ActionError";
+import { askFirst } from "../ui/ask";
 
 const webcal = url => url.replace(/^https?:\/\//, "webcal://");
 const google = url => `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal(url))}`;
@@ -20,7 +21,7 @@ export default function CalendarLinks({ apiBase }) {
     catch { window.prompt("Copy this link:", url); }
   }
   async function reset(groupId) {
-    if (!window.confirm("Make a new link? Calendars subscribed to the old one stop updating; you'll need to subscribe again.")) return;
+    if (!(await askFirst("Make a new link?", { yes: "Make a new link", detail: "Calendars subscribed to the old one stop updating; you'll need to subscribe again." }))) return;
     setError("");
     send(`${apiBase}/api/me/calendar/reset`, "POST", groupId ? { group_id: groupId } : {})
       .then(setLinks, () => setError("Couldn't make a new link. Try again."));

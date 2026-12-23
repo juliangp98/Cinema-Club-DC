@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -5,7 +6,8 @@ import react from '@vitejs/plugin-react'
 // server faked per test (tests/support.jsx). Run with the rest of the suite
 // by tests/run.sh, or on their own: npm test.
 export default defineConfig({
-  plugins: [react()],
+  resolve: { alias: { '#jsx': fileURLToPath(new URL('./src/jsx', import.meta.url)) } },
+  plugins: [react({ jsxImportSource: '#jsx' })],
   test: {
     environment: 'jsdom',
     environmentOptions: { jsdom: { url: 'http://localhost/' } },   // a real origin, so localStorage works

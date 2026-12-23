@@ -185,7 +185,7 @@ function Rivals({ apiBase, groupId, userId, name }) {
   if (!data || (!data.rivals.length && !data.versus_you?.played)) return null;
   const vs = data.versus_you;
   return (
-    <Panel as="div" tone="tile" className="ch-rivals" title="⚔️ Rivalries" kicker>
+    <Panel as="div" tone="plain" className="ch-rivals" title="⚔️ Rivalries" kicker>
       {vs?.played > 0 && <p className="ch-versus-you">Against you: <strong>{name} {vs.won}–{vs.lost}</strong>{vs.tied ? ` (${plural(vs.tied, "tie")})` : ""}</p>}
       <ul className="rail-list">
         {data.rivals.map(r => (
@@ -203,7 +203,7 @@ export function ClubBingo({ apiBase, groupId, viewerId }) {
   const [open, setOpen] = useState(null);
   if (!data?.enabled || !data.cards.length) return null;
   return (
-    <Panel as="div" tone="tile" className="club-bingo" title={`The club's ${data.month_label} cards`} kicker
+    <Panel as="div" tone="plain" className="club-bingo" title={`The club's ${data.month_label} cards`} kicker
            hint="A gold edge is a line. Tap one to see it.">
       <ul className="club-bingo-row" aria-label="The club's cards">
         {data.cards.map(c => {

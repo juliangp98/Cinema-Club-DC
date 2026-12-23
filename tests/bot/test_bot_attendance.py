@@ -75,14 +75,14 @@ def run(coro):
 @pytest.fixture
 def bot(monkeypatch):
     """Ana (DMs open) and Cal (DMs closed) both said yes to the DMs and were
-    going to SIRÂT (70mm, 2 days ago) and HAMNET (yesterday)."""
+    going to Sirât (70mm, 2 days ago) and Hamnet (yesterday)."""
     from app import app, db, User, GroupMembership, RSVP, Showtime, Movie, Theatre
     setup_db()
     with app.app_context():
         now = real_datetime.now()
         tid = Theatre.query.filter_by(slug='afi').first().id
         shows = []
-        for title, days, fmt in (('SIRÂT', 2, '70mm'), ('HAMNET', 1, None)):
+        for title, days, fmt in (('Sirât', 2, '70mm'), ('Hamnet', 1, None)):
             s = Showtime(movie_id=Movie.query.filter_by(title=title).first().id, theatre_id=tid,
                          start_time=now - timedelta(days=days), end_time=now - timedelta(days=days) + timedelta(hours=2),
                          format_label=fmt)
@@ -126,7 +126,7 @@ def test_no_dms_at_night(bot):
 
 def test_one_private_dm_listing_both_screenings(asked):
     [(content, view)] = asked.users[6601].sent
-    assert 'Did you make it?' in content and 'SIRÂT' in content and 'HAMNET' in content and '70mm' in content
+    assert 'Did you make it?' in content and 'Sirât' in content and 'Hamnet' in content and '70mm' in content
     ids = [c.custom_id for c in view.children]
     assert len(view.children) == 4 and all(asked.ATTENDANCE_ID_RE.fullmatch(i) for i in ids)   # a pair per screening
     assert {c.row for c in view.children} == {0, 1}
@@ -152,12 +152,12 @@ def test_answering_in_the_dm(asked):
     new_view = edit[4]
     labels = [label(c) for c in new_view.children]
     first = getattr(new_view.children[0], 'item', new_view.children[0])
-    assert len(new_view.children) == 3 and labels[0].startswith('✅ Went · SIRÂT') and first.disabled
+    assert len(new_view.children) == 3 and labels[0].startswith('✅ Went · Sirât') and first.disabled
     assert all(not getattr(c, 'item', c).disabled for c in new_view.children[1:])           # the other stays clickable
     assert follow[1] and f'showtime={went_sid}' in follow[2]                                 # "went": a link to discuss it
     it2 = answer(asked, 'missed', missed_sid, new_view)
     final = [(label(c), getattr(c, 'item', c).disabled) for c in it2.log[1][4].children]
-    assert final == [(labels[0], True), ("❌ Didn't go · HAMNET", True)]
+    assert final == [(labels[0], True), ("❌ Didn't go · Hamnet", True)]
     assert len(it2.log) == 2                                                                 # "didn't go": nothing extra
 
 
@@ -186,7 +186,7 @@ def test_history(asked):
     answer(asked, 'missed', int(ids[2].split(':')[2]), view)
     _, _, _, emb, view = history(asked)
     assert emb.title == '🎞️ Your stubs'
-    assert '✅ **SIRÂT**' in emb.description and '❌ **HAMNET**' in emb.description       # yours lists the missed one
+    assert '✅ **Sirât**' in emb.description and '❌ **Hamnet**' in emb.description       # yours lists the missed one
     assert '1 film in 20' in emb.description                                             # the year's number first
     assert [label(c) for c in view.children] == ['On the site']                          # nothing left to check in
     assert view.children[0].url.endswith('/me?tab=stubs')

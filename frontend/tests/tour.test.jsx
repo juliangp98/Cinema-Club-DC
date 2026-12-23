@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router-dom";
 import Tour, { PageTour, cardPlace, holeFor } from "../src/shell/Tour";
 import { PAGE_TOURS } from "../src/shell/pageTours";
-import { TopbarTour, TourOffer } from "../src/ui/PageTourControls";
+import { TopbarTour } from "../src/ui/PageTourControls";
 import { renderPage } from "./support";
 
 function Where() {
@@ -147,20 +147,12 @@ describe("a page's tour", () => {
   });
 });
 
-test("the ? in the top bar, on pages with a tour, and the one-time offer", async () => {
-  const startPageTour = vi.fn(), markPageTour = vi.fn();
-  const shell = { startPageTour, markPageTour, offerPageTour: page => page === "play" };
-  const { unmount } = renderPage(<><TopbarTour /><TourOffer page="play" /></>, { shell, route: "/play" });
+test("the ? in the top bar, on pages with a tour", async () => {
+  const shell = { startPageTour: vi.fn() };
+  const { unmount } = renderPage(<TopbarTour />, { shell, route: "/play" });
   await userEvent.click(screen.getByRole("button", { name: "Tour of Play" }));
-  expect(startPageTour).toHaveBeenLastCalledWith("play");
-  const offer = screen.getByRole("group", { name: "Page tour" });
-  expect(offer).toHaveTextContent("A 30-second tour of Play");
-  await userEvent.click(screen.getByRole("button", { name: "No thanks" }));
-  expect(markPageTour).toHaveBeenCalledWith("play");
+  expect(shell.startPageTour).toHaveBeenLastCalledWith("play");
   unmount();
-  const { unmount: unmount2 } = renderPage(<TourOffer page="feed" />, { shell });
-  expect(screen.queryByRole("group", { name: "Page tour" })).toBeNull();          // already offered
-  unmount2();
   renderPage(<TopbarTour />, { shell, route: "/help" });
   expect(screen.queryByRole("button", { name: /Tour of/ })).toBeNull();            // Help has no tour of its own
 });

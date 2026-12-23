@@ -43,7 +43,7 @@ def test_nothing_yet(c):
 
 
 def test_tonight_is_what_most_are_going_to(c):
-    gilda, laura, sunday = show('GILDA', hour=19), show('LAURA', hour=21, theatre='suns'), show('M', day=3)
+    gilda, laura, sunday = show('Gilda', hour=19), show('Laura', hour=21, theatre='suns'), show('M', day=3)
     says(c, 'Bo', gilda), says(c, 'Ana', gilda, 'maybe')
     for who in ('Ana', 'Bo', 'Cy'):
         says(c, who, sunday)
@@ -55,7 +55,7 @@ def test_tonight_is_what_most_are_going_to(c):
 
 
 def test_with_nothing_tonight_its_the_next_thing(c):
-    friday, sunday = show('GILDA', day=2), show('M', day=4)
+    friday, sunday = show('Gilda', day=2), show('M', day=4)
     says(c, 'Bo', friday), says(c, 'Ana', sunday), says(c, 'Cy', sunday)
     t = home(c)['tonight']
     assert (t['showtime_id'], t['tonight']) == (friday, False)
@@ -81,7 +81,7 @@ def test_the_latest_films(c, clock):
 
 def test_a_film_still_playing_is_not_there_yet(c, clock):
     from app import app, db, Attendance
-    sid = show('GILDA', hour=19)
+    sid = show('Gilda', hour=19)
     with app.app_context():
         db.session.add(Attendance(user_id=c['Bo'], showtime_id=sid, status='went', source='site'))
         db.session.commit()

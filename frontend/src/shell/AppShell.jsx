@@ -19,6 +19,7 @@ import useArrival from "../arrive";
 import { routeMeta, setPageMeta, setSeoCity } from "../seo";
 import { PAGE_TOURS } from "./pageTours";
 import { TopbarTour } from "../ui/PageTourControls";
+import { AskHost, askFirst } from "../ui/ask";
 
 const Tour = lazyPage(() => import("./Tour"));                                 // R11, on demand
 const PageTour = lazyPage(() => import("./Tour"), "PageTour");                  // 7f, on demand
@@ -92,18 +93,9 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
     const t = setTimeout(() => setTouring(true), 900);
     return () => clearTimeout(t);
   }, [user?.id, user?.tour_seen]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // Page tours (7f): offered once per page (TourOffer, under its header) to
-  // accounts that have had the welcome tour; taking or declining one is
-  // remembered on the account. The ? button replays it any time.
+  // Page tours (7f): the ? in the top bar, any time.
   const [pageTour, setPageTour] = useState(null);
-  const markPageTour = useCallback(page => {
-    if (!user || user.is_guest || user.tours_seen?.includes(page)) return;
-    send(`${apiBase}/api/me/tour`, "POST", { page }).catch(() => {});
-    setUser({ ...user, tours_seen: [...(user.tours_seen || []), page] });
-  }, [user, apiBase, setUser]);
-  const offerPageTour = page => !!user && !user.is_guest && user.tour_seen !== false && !touring && !pageTour
-    && !!PAGE_TOURS[page] && !(user.tours_seen || []).includes(page);
-  const startPageTour = page => { if (PAGE_TOURS[page]) { markPageTour(page); setPageTour(page); } };
+  const startPageTour = page => { if (PAGE_TOURS[page]) setPageTour(page); };
 
   const finishTour = useCallback(() => {
     setTouring(false);
@@ -123,8 +115,8 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
   }, [user, apiBase, setUser]);
 
   const logout = useCallback(async () => {
-    if (user?.is_guest && !window.confirm("Sign out of your guest profile? Your plans and watchlist can't be recovered "
-                                          + "unless you keep the profile first (add an email or Discord).")) return;
+    if (user?.is_guest && !(await askFirst("Sign out of your guest profile?", { yes: "Sign out", danger: true,
+      detail: "Your plans and watchlist can't be recovered unless you keep the profile first (add an email or Discord)." }))) return;
     try {
       await send(`${apiBase}/api/auth/logout`).catch(() => {});
     } finally {
@@ -163,7 +155,7 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
   const shell = { user, setUser, apiBase, groupId, group, role, canParticipate, setGroupId, refreshGroups, logout, ensureProfile,
                   city, cityName, cities: cityList, multiCity: !!cityData?.multi, pickCity,
                   editProfile: () => navigate("/me?tab=settings"), startTour: () => setTouring(true),
-                  startPageTour, offerPageTour, markPageTour,
+                  startPageTour,
                   editTaste: () => navigate("/me?tab=settings#settings-taste"), tasteVersion,
                   tasteChanged: () => setTasteVersion(v => v + 1),
                   openActivity: () => activity.open("club") };
@@ -218,6 +210,7 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
         </nav>
 
         <InstallPrompt />
+        <AskHost />
 
         {pageTour && <Suspense fallback={null}>
           <PageTour tour={PAGE_TOURS[pageTour]} onFinish={() => setPageTour(null)} /></Suspense>}

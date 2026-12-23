@@ -18,6 +18,7 @@ import GamePostsWaiting from "./GamePostsWaiting";
 import { QUIZ_GAMES } from "./QuizGames";
 import { roleLabel } from "../roles";
 import SectionMenu from "../ui/SectionMenu";
+import { askFirst } from "../ui/ask";
 
 // A club's settings (R6b; by category in 7g, on the settings standard —
 // ui/Settings): the club itself, its members, its theatres (and which of them
@@ -108,7 +109,8 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
   }
 
   async function deleteClub() {
-    if (!window.confirm(`Delete "${group.name}"? Everything in it goes for good: comments, RSVPs, polls, games and everyone's kernels here.`)) return;
+    if (!(await askFirst(`Delete “${group.name}”?`, { yes: "Delete the club", danger: true,
+      detail: "Everything in it goes for good: comments, RSVPs, polls, games and everyone's kernels here." }))) return;
     await run(async () => {
       await send(base, "DELETE");
       onDeleted?.();
@@ -251,8 +253,9 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
           {editing && (
             <EditMember base={base} member={editing} viewerId={viewerId} onClose={() => setEditing(null)}
                         onChanged={() => { loadMembers(); onChanged?.(); }}
-                        onRemove={() => {
-                          if (!window.confirm(`Remove ${editing.name} from the club? They're out until an admin lets them back in, here or with an invite.`)) return;
+                        onRemove={async () => {
+                          if (!(await askFirst(`Remove ${editing.name} from the club?`, { yes: "Remove", danger: true,
+                            detail: "They're out until an admin lets them back in, here or with an invite." }))) return;
                           setEditing(null);
                           run(() => memberAction(`${editing.id}`, "DELETE"), "Removed");
                         }} />

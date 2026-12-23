@@ -39,7 +39,7 @@ export function YourKernels({ k, month, viewerId }) {
   const i = rankOf(month, viewerId);
   const mine = month?.[i];
   return (
-    <Panel as="div" tone="tile" title="Your kernels" kicker id="kernels">
+    <Panel as="div" tone="plain" title="Your kernels" kicker id="kernels">
       <span className="rail-big">🍿 {k.kernels}</span>
       <KernelBar breakdown={k} total={k.kernels} most={k.kernels} />
       <Facts label="Where they came from" items={KERNEL_PARTS.filter(p => !OPTIONAL_PARTS.includes(p.key) || k[p.key])
@@ -66,7 +66,7 @@ export function LeftToday({ k }) {
   const daily = k?.rules && (k.rules.trivia || k.rules.trivia_anytime || k.rules.games?.length);
   if (!t || !daily) return null;
   return (
-    <Panel as="div" tone="tile" title="Still on the table today" kicker className="play-today">
+    <Panel as="div" tone="plain" title="Still on the table today" kicker className="play-today">
       {t.total ? (
         <>
           <span className="rail-big">🎯 {t.total}</span>
@@ -94,7 +94,7 @@ export function MonthBoard({ month, viewerId }) {
   if (!month?.length) return null;
   const i = rankOf(month, viewerId);
   return (
-    <Panel as="div" tone="tile" title="This month" kicker>
+    <Panel as="div" tone="plain" title="This month" kicker>
       <ol className="play-board">
         {month.slice(0, 5).map(row => <BoardRow key={row.user.id} row={row} place={row.place} viewerId={viewerId} value={`🍿 ${row.kernels}`} />)}
         {i >= 5 && <><li className="play-board-gap" aria-hidden="true">⋯</li>
@@ -109,7 +109,7 @@ export function Movers({ week, viewerId }) {
   if (!week) return null;
   const up = week.filter(r => r.kernels > 0).slice(0, 3);
   return (
-    <Panel as="div" tone="tile" title="This week's movers" kicker>
+    <Panel as="div" tone="plain" title="This week's movers" kicker>
       {up.length ? (
         <ol className="play-board">
           {up.map(row => <BoardRow key={row.user.id} row={row} place={row.place} viewerId={viewerId} value={`+${row.kernels}`} />)}
@@ -139,7 +139,7 @@ export function GamesRunPanel({ apiBase, slug }) {
   const { posts, lost, reload, busy, act, error } = useGamePosts(apiBase, slug);
   const waiting = posts?.waiting.length || 0;
   return (
-    <Panel as="div" tone="tile" title="Running the games" kicker className="play-run">
+    <Panel as="div" tone="plain" title="Running the games" kicker className="play-run">
       {waiting > 0 ? (
         <Link to="/club?tab=settings#game-posts" className="chip gold">👀 {waiting} waiting for your OK →</Link>
       ) : posts && <span className="ui-hint">Nothing waiting for an OK.</span>}

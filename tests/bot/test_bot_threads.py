@@ -127,14 +127,14 @@ class Interaction:
 @pytest.fixture
 def world(monkeypatch):
     """Ana (1101, Discord picture) and Bo ("Discord Bo", 1102) in the club.
-    SIRÂT (70mm) in 2 days with 12 comments from before threads existed,
-    HAMNET in 3 days, CLOUD yesterday (Ana went)."""
+    Sirât (70mm) in 2 days with 12 comments from before threads existed,
+    Hamnet in 3 days, CLOUD yesterday (Ana went)."""
     from app import app, db, User, GroupMembership, Showtime, Movie, Theatre, Message, RSVP
     setup_db()
     with app.app_context():
         now, utc = datetime.now(), datetime.utcnow()
         tid = Theatre.query.filter_by(slug='afi').first().id
-        films = {t: Movie.query.filter_by(title=t).first().id for t in ('SIRÂT', 'HAMNET', 'CLOUD')}
+        films = {t: Movie.query.filter_by(title=t).first().id for t in ('Sirât', 'Hamnet', 'Cloud')}
 
         def show(t, days, fmt=None):
             s = Showtime(movie_id=films[t], theatre_id=tid, start_time=now + timedelta(days=days),
@@ -142,7 +142,7 @@ def world(monkeypatch):
             db.session.add(s)
             db.session.flush()
             return s
-        s1, s2, past = show('SIRÂT', 2, '70mm'), show('HAMNET', 3), show('CLOUD', -1)
+        s1, s2, past = show('Sirât', 2, '70mm'), show('Hamnet', 3), show('Cloud', -1)
         ana = User(email='ana-t@test.dev', name='Ana', is_active=True, discord_user_id='1101',
                    avatar_url='https://cdn.discordapp.com/avatars/1101/a.png')
         bo = User(email='bo-t@test.dev', name='Discord Bo', is_active=True, discord_user_id='1102')
@@ -212,7 +212,7 @@ def test_a_site_comment_alone_never_starts_a_thread(world):
 
 @pytest.fixture
 def started(world):
-    """Bo commented on SIRÂT and asked for a thread; the bot made it."""
+    """Bo commented on Sirât and asked for a thread; the bot made it."""
     comment(world, 'Who is in for 70mm?')
     start_thread(world, world.s1)
     world.card, world.t = world.ch.posts[0], thread_for(world.s1)
@@ -225,10 +225,10 @@ def hooks(t):
 
 def test_one_card_in_movies_with_its_thread(started):
     card, t = started.card, started.t
-    assert len(started.ch.posts) == 1 and card.embed.title == 'SIRÂT'
+    assert len(started.ch.posts) == 1 and card.embed.title == 'Sirât'
     assert [getattr(c, 'item', c).label for c in card.view.children] == ['Going', 'Maybe', 'Open on the site']
     assert t and t.starter is card and t.archive == 10080                                   # archives after a week
-    assert t.name.startswith('SIRÂT · ') and t.name.endswith(' · AFI')
+    assert t.name.startswith('Sirât · ') and t.name.endswith(' · AFI')
 
 
 def test_the_thread_starts_with_the_last_ten_site_comments(started):
@@ -323,7 +323,7 @@ def test_the_cards_going_button(started):
         await btn.callback(it)
     asyncio.run(press())
     reply = next((x for x in it.log if len(x) > 2 and "You're going to" in (x[2] or '')), None)
-    assert reply and reply[1] and "You're going to **SIRÂT**" in reply[2]                    # privately
+    assert reply and reply[1] and "You're going to **Sirât**" in reply[2]                    # privately
     with app.app_context():
         ShowtimeThread.query.filter_by(showtime_id=started.s1).first().card_refreshed_at -= timedelta(minutes=5)
         db.session.commit()
@@ -347,7 +347,7 @@ def test_discuss_with_a_comment_starts_the_thread(world):
     it = discuss(world, world.s2, 'First!')
     t2 = thread_for(world.s2)
     assert t2 and t2.sent[-1][1:4] == ('Dee', 'https://cdn.discordapp.com/avatars/1104/x.png', 'First!')   # under your name
-    assert 'Posted in the **HAMNET** thread' in it.log[-1][2]
+    assert 'Posted in the **Hamnet** thread' in it.log[-1][2]
     assert not any(x[0] == 'bot' for x in t2.sent)                                           # no site comments to backfill
     assert site_comments(world.s2) == [('First!', 'discord_bot', str(t2.sent[-1][4]))]       # yours on the site
     discussion(world)
@@ -356,7 +356,7 @@ def test_discuss_with_a_comment_starts_the_thread(world):
 
 @pytest.fixture
 def discussed(world):
-    """Dee started the HAMNET thread with /discuss."""
+    """Dee started the Hamnet thread with /discuss."""
     discuss(world, world.s2, 'First!')
     world.t2 = thread_for(world.s2)
     return world
@@ -365,7 +365,7 @@ def discussed(world):
 def test_discuss_reopens_an_archived_thread(discussed):
     discussed.t2.archived = True
     it = discuss(discussed, discussed.s2)
-    assert not discussed.t2.archived and it.log[-1][2].startswith('💬 **HAMNET** discussion → https://discord.com/channels/900/')
+    assert not discussed.t2.archived and it.log[-1][2].startswith('💬 **Hamnet** discussion → https://discord.com/channels/900/')
     assert len(discussed.ch.posts) == 1                                                      # still one thread per screening
 
 

@@ -29,7 +29,7 @@ export const STATUS_WORDS = { invited: "invited", accepted: "in", finished: "pla
 export const CHALLENGE_STATUS = { open: "Open", done: "Decided", cancelled: "Called off" };
 export const signed = n => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
 export const stakesLine = c => (c.stake ? `${c.stake} 🍿 each, pot ${c.pot} 🍿` : "For bragging rights");
-export const lengthLine = c => (c.gauntlet ? `${c.rounds.length} games` : c.questions ? `${c.questions} questions` : "one run");
+export const lengthLine = c => (c.gauntlet ? `${c.rounds.length} game${c.rounds.length === 1 ? "" : "s"}` : c.questions ? `${c.questions} question${c.questions === 1 ? "" : "s"}` : "one run");
 export const netClass = n => `ch-net ${n > 0 ? "up" : n < 0 ? "down" : ""}`;
 
 // The one thing to do with it now.

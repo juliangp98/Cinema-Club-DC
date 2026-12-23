@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getJson, send, useEditable } from "../api";
 import { CardState } from "../ui/Loading";
 import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
+import { askFirst } from "../ui/ask";
 
 // Club settings → Discord: the club's Discord server. Admins connect one in
 // two steps — add the bot (Discord's invite), then run /setup with a one-time
@@ -39,8 +40,9 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
     try { await navigator.clipboard.writeText(command); setCopied(true); setTimeout(() => setCopied(false), 2000); }
     catch { window.prompt("Copy this:", command); }
   };
-  const disconnect = () => {
-    if (!window.confirm(`Disconnect ${info.server.name || "the server"}? The bot stops posting there and members' commands there no longer use this club. Your Discord settings here are kept.`)) return;
+  const disconnect = async () => {
+    if (!(await askFirst(`Disconnect ${info.server.name || "the server"}?`, { yes: "Disconnect", danger: true,
+      detail: "The bot stops posting there and members' commands there no longer use this club. Your Discord settings here are kept." }))) return;
     run(async () => { setInfo(await send(base, "DELETE")); onConnected?.(); }, "Disconnected");
   };
 

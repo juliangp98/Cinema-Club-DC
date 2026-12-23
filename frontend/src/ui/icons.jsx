@@ -8,6 +8,9 @@ export const CalendarIcon = () => (
 export const TheatreIcon = () => (
   <svg {...base}><path d="M3 21V9l9-5 9 5v12" /><path d="M3 9h18" /><path d="M9 21v-5a3 3 0 0 1 6 0v5" /></svg>
 );
+export const FilterIcon = () => (
+  <svg {...base}><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" /></svg>
+);
 export const PinIcon = () => (
   <svg {...base}><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
 );

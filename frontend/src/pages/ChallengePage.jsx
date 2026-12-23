@@ -12,6 +12,7 @@ import { dayDateAt } from "../dates";
 import { ROUNDS } from "../components/QuizGames";
 import { untilText } from "../components/PollList";
 import { Backing, CHALLENGE_STATUS, STATUS_ICONS, STATUS_WORDS, lengthLine, netClass, signed, stakesLine } from "../components/Challenges";
+import { askFirst } from "../ui/ask";
 import "./Challenges.css";
 
 // When a question's time is up on this device's own clock, whatever that says:
@@ -57,7 +58,7 @@ function Results({ c }) {
   const players = c.players.filter(p => ["finished", "forfeit"].includes(p.status));
   const name = id => players.find(p => p.user.id === id)?.user.name;
   return c.results.map(game => (
-    <Panel key={game.round} as="div" className="ch-results" title={`${c.gauntlet ? `Game ${game.round + 1}: ` : ""}${game.emoji} ${game.label}`}
+    <Panel key={game.round} as="div" tone="plain" className="ch-results" title={`${c.gauntlet ? `Game ${game.round + 1}: ` : ""}${game.emoji} ${game.label}`}
            hint={game.winners.length ? `Won by ${game.winners.map(name).join(" and ")}` : "Nobody scored"}>
       <div className="ch-table-wrap">
         <table className="ch-table">
@@ -153,7 +154,7 @@ export default function ChallengePage({ apiBase }) {
     || last || waiting;
   return (
     <div className="page challenge-page">
-      <PageHeader title={tour ? `${tour.match}: ${title}` : title} tour="challenge"
+      <PageHeader title={tour ? `${tour.match}: ${title}` : title}
                   back={tour ? { to: `/tournaments/${tour.id}`, label: "The bracket" } : { to: "/play/challenges", label: "Play" }}
                   meta={[{ label: CHALLENGE_STATUS[c.status], gold: c.status === "open" }, { label: lengthLine(c) },
                          { label: tour ? tour.title : stakesLine(c) }, { label: c.reveal === "live" ? "Scores live" : "Scores sealed" },
@@ -185,7 +186,7 @@ export default function ChallengePage({ apiBase }) {
             {c.rematch && <Link className="btn btn-sm" to={`/challenges/${c.rematch}`}>See the rematch →</Link>}
             {y.can_end && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => act("end")}>End it now</button>}
             {y.can_cancel && <button className="btn btn-sm btn-ghost pv-danger" disabled={busy}
-                                     onClick={() => window.confirm("Call it off? Nobody's stake changes hands.") && act("cancel")}>Call it off</button>}
+                                     onClick={async () => { if (await askFirst("Call it off?", { yes: "Call it off", no: "Keep it", danger: true, detail: "Nobody's stake changes hands." })) act("cancel"); }}>Call it off</button>}
           </div>
           {y.can_play && <p className="ui-hint">30 seconds a question. Once you start, the clock runs.</p>}
           {last && <p className="quiz-result" role="status">✅ You've played{c.status === "open" ? ". The results come once everyone has." : "!"}</p>}
@@ -194,7 +195,7 @@ export default function ChallengePage({ apiBase }) {
       )}
       <ActionError>{error}</ActionError>
 
-      <Panel as="div" className="ch-players" title="Players" kicker>
+      <Panel as="div" tone="plain" className="ch-players" title="Players" kicker>
         <ul className="ch-player-list">
           {c.players.map(p => (
             <li key={p.user.id} className={p.winner ? "winner" : ""}>
@@ -213,7 +214,7 @@ export default function ChallengePage({ apiBase }) {
       </Panel>
 
       {c.backing.allowed && !tour && (c.backing.open || c.backing.count > 0) && (
-        <Panel as="div" className="ch-backing" title="🍿 Backing" kicker
+        <Panel as="div" tone={y.can_back ? undefined : "plain"} className="ch-backing" title="🍿 Backing" kicker
                hint={`${c.backing.total} 🍿 from ${c.backing.count} member${c.backing.count === 1 ? "" : "s"}${c.backing.open ? ", open until the first player finishes" : ", closed"}`}>
           <Backing backing={c.backing} players={backable} available={c.available} busy={busy}
                    onBack={y.can_back ? (who, amount) => act("back", { user_id: who, amount }) : null} />

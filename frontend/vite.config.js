@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -7,8 +8,9 @@ import { SITE_NAME, SITE_SHORT, SITE_URL } from './src/site.js'
 const siteName = { name: 'site-name', transformIndexHtml: html => html.replaceAll('%SITE_NAME%', SITE_NAME).replaceAll('%SITE_URL%', SITE_URL) }
 
 export default defineConfig({
+  resolve: { alias: { '#jsx': fileURLToPath(new URL('./src/jsx', import.meta.url)) } },
   plugins: [
-    react(),
+    react({ jsxImportSource: '#jsx' }),          // React's, with room after emoji (src/jsx/roomy.js)
     siteName,
     VitePWA({
       registerType: 'autoUpdate',

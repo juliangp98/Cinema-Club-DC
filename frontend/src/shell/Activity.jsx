@@ -10,6 +10,7 @@ import { BellIcon } from "../ui/icons";
 import { ago } from "../dates";
 import ActionError, { useAction } from "../ui/ActionError";
 import LetterboxdOwner, { answerOwner } from "../components/LetterboxdOwner";
+import { askFirst } from "../ui/ask";
 
 const Feed = lazyPage(() => import("../pages/Feed"));      // loads when the Club tab opens
 
@@ -83,8 +84,8 @@ export function clearQuestion(items) {
   const go = items.length - keep;
   const what = `${go} notification${go === 1 ? "" : "s"}`;
   return keep
-    ? `Clear ${what}? ${keep === 1 ? "One still needs" : `${keep} still need`} your answer, so ${keep === 1 ? "it stays" : "they stay"} until you answer.`
-    : `Clear ${go === 1 ? what : `all ${what}`}? You can't bring them back.`;
+    ? [`Clear ${what}?`, `${keep === 1 ? "One still needs" : `${keep} still need`} your answer, so ${keep === 1 ? "it stays" : "they stay"} until you answer.`]
+    : [`Clear ${go === 1 ? what : `all ${what}`}?`, "You can't bring them back."];
 }
 
 // Your alerts, newest first; opening them marks them read.
@@ -100,7 +101,8 @@ function ForYou({ apiBase, onSeen, onClose }) {
   }, [d]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   async function clear() {
-    if (!window.confirm(clearQuestion(items))) return;
+    const [question, detail] = clearQuestion(items);
+    if (!(await askFirst(question, { detail, yes: "Clear" }))) return;
     try {
       const left = await send(`${apiBase}/api/notifications/clear`, "POST", {});
       setD({ items: left.items });

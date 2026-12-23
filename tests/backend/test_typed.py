@@ -16,7 +16,7 @@ def listed(channel):
     """Films in our listings, none of them on lately (Vertigo is, last night at AFI)."""
     from app import app, db, Movie
     with app.app_context():
-        for title, year in (('THE THIRD MAN', 1949), ('Heat', 1995), ('The General', 1926), ('Us', 2019), ('Interview with the Vampire', 1994),
+        for title, year in (('The Third Man', 1949), ('Heat', 1995), ('The General', 1926), ('Us', 2019), ('Interview with the Vampire', 1994),
                             ('SUSPIRIA in 35mm', 1977), ('Suspiria', 2018), ('2001: A SPACE ODYSSEY', 1968), ('News of the World', 2020), ('Schindler’s List', 1993)):
             db.session.add(Movie(title=title, release_year=str(year), vote_average=8 if title != 'Suspiria' else None))
         db.session.commit()
@@ -40,12 +40,12 @@ def says(text, n='1', name='Ana', **more):
 
 @pytest.mark.parametrize('text, title, day, place', [
     ('saw Heat at AFI last night', 'Heat', date(2026, 12, 21), 'theatre'),
-    ('Just got out of The Third Man, wow', 'THE THIRD MAN', date(2026, 12, 22), 'theatre'),
+    ('Just got out of The Third Man, wow', 'The Third Man', date(2026, 12, 22), 'theatre'),
     ('finally watched heat (1995)', 'Heat', date(2026, 12, 22), None),
     ('rewatched *Heat* on the plane', 'Heat', date(2026, 12, 22), 'home'),
     ('ok so i watched Heat at home and cried', 'Heat', date(2026, 12, 22), 'home'),
     ('me and my dad saw The General on Saturday', 'The General', date(2026, 12, 19), None),
-    ('my dad and i saw the third man two nights ago', 'THE THIRD MAN', date(2026, 12, 20), None),
+    ('my dad and i saw the third man two nights ago', 'The Third Man', date(2026, 12, 20), None),
     ('caught a 35mm print of Heat yesterday', 'Heat', date(2026, 12, 21), 'theatre'),
     ('saw heat at afi yesterday', 'Heat', date(2026, 12, 21), 'theatre'),
     ('Long day. Saw “Heat” yesterday', 'Heat', date(2026, 12, 21), None),

@@ -61,7 +61,7 @@ def test_announced_films_are_kept_shown_and_alerted(world):
                     post('ON SALE NOW', soon), post('OLD NEWS', date.today() - timedelta(days=1))) == 2
     shown = client().get('/api/discover').json['announced']
     assert [(a['movie']['title'], a['date'], a['theatre']['slug']) for a in shown] == [
-        ('LORD SHANGO', soon.isoformat(), 'suns'), ('BRAND NEW FILM', (soon + timedelta(days=2)).isoformat(), 'suns')]
+        ('LORD SHANGO', soon.isoformat(), 'suns'), ('Brand New Film', (soon + timedelta(days=2)).isoformat(), 'suns')]
     page = client().get(f"/api/films/{world['shango']}").json
     assert page['announced'][0]['url'] == 'https://sunscinema.com/movies/lord shango/' and page['showtimes'] == []
     assert heads(world['ana']) == [('announced', 'LORD SHANGO is coming')]

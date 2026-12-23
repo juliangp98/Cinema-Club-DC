@@ -178,10 +178,11 @@ def migrate():
     db.session.execute(db.text("UPDATE user SET discord_avatar_url = avatar_url WHERE discord_avatar_url IS NULL "
                                "AND avatar_url LIKE 'https://cdn.discordapp.com/%'"))
     db.session.commit()
-    # Every movie's current title is a venue label the scraper may see again.
-    db.session.execute(db.text(
-        "INSERT OR IGNORE INTO movie_alias (title, movie_id) SELECT title, id FROM movie"))
+    # A film with no venue label yet: its title is one the scraper may see again.
+    db.session.execute(db.text("INSERT OR IGNORE INTO movie_alias (title, movie_id) SELECT title, id FROM movie "
+                               "WHERE id NOT IN (SELECT movie_id FROM movie_alias)"))
     db.session.commit()
+    _titles_out_of_capitals()
     _migrate_poll_vote_ranked_constraint()
     _migrate_trivia_slots()
     __import__('taste').migrate_legacy_genres()
@@ -351,6 +352,28 @@ def _migrate_user_email_nullable():
         db.session.execute(db.text(
             "CREATE UNIQUE INDEX IF NOT EXISTS ux_user_discord_user_id ON user (discord_user_id)"))
         db.session.commit()
+
+
+def _titles_out_of_capitals():
+    """Once (Dec 2026): films titled the way a theatre lists them ("THE APARTMENT") get
+    their title as people write it. The theatre's own spelling stays a venue label (so
+    the scraper still knows it, and it can be put back from there)."""
+    if db.session.get(BotSetting, 'titles_out_of_capitals_done'):
+        return
+    from app import MovieAlias, PoolFilm
+    from scrapers.base import nice_title, normalize_title
+    tmdb = dict(db.session.query(PoolFilm.tmdb_id, PoolFilm.title))
+    labels = {title for title, in db.session.query(MovieAlias.title)}
+    for m in Movie.query.all():
+        title = nice_title(m.title, tmdb.get(m.tmdb_id))[:200]
+        if title == m.title:
+            continue
+        if m.title not in labels:
+            db.session.add(MovieAlias(title=m.title, movie_id=m.id))
+            labels.add(m.title)
+        m.title, m.title_normalized = title, normalize_title(title)
+    db.session.add(BotSetting(key='titles_out_of_capitals_done', value='1'))
+    db.session.commit()
 
 
 def _backfill_title_normalized():

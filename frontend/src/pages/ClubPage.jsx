@@ -14,7 +14,7 @@ import { personPath } from "../ui/PersonLink";
 import { count } from "../names";
 import { monthDay } from "../dates";
 import { useJson, send } from "../api";
-import { TourOffer } from "../ui/PageTourControls";
+import { askFirst } from "../ui/ask";
 import "./Club.css";
 
 const ROLE_ORDER = { admin: 0, organizer: 1, member: 2, viewer: 3 };
@@ -46,7 +46,7 @@ export default function ClubPage({ user, apiBase }) {
   return (
     <div className="page club-page">
       <ClubTabs />
-      {tab ? <PageHeader title={TITLES[tab]} tour="club" /> : (
+      {tab ? <PageHeader title={TITLES[tab]} /> : (
         <>
           <header className="club-hero">
             <ClubBadge group={group} size={56} />
@@ -58,7 +58,6 @@ export default function ClubPage({ user, apiBase }) {
               </p>
             </div>
           </header>
-          <TourOffer page="club" />
           <ClubHome group={group} apiBase={apiBase} user={user} canParticipate={shell.canParticipate} openShowtime={openShowtime} />
         </>
       )}
@@ -117,7 +116,7 @@ export function LeaveClub({ group, apiBase, userId, onLeft }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   async function leave() {
-    if (!window.confirm(`Leave ${group.name}? You'll stop seeing its plans, feed and games. You can ask to join again later.`)) return;
+    if (!(await askFirst(`Leave ${group.name}?`, { yes: "Leave", danger: true, detail: "You'll stop seeing its plans, feed and games. You can ask to join again later." }))) return;
     setBusy(true);
     setError(null);
     try {

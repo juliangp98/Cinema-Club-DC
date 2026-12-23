@@ -30,7 +30,7 @@ export default function MePage({ user, apiBase, groupId }) {
 
   return (
     <div className="page me-page">
-      <PageHeader title="Me" tour="me" />
+      <PageHeader title="Me" />
       <Tabs tabs={TABS} value={tab} onChange={setTab} label="Me" />
       {tab === "settings" ? <MeSettings user={user} apiBase={apiBase} /> : tab === "stubs" ? (
         <Stubs userId={user.id} apiBase={apiBase} own groupId={groupId} onOpen={openShowtime} refreshKey={listKey} />

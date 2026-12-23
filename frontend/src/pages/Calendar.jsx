@@ -4,6 +4,9 @@ import PosterImage from "../ui/Poster";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import { DiscoverTabs } from "../components/SectionTabs";
 import FilterSheet, { listOf } from "../ui/FilterSheet";
+import ActiveFilters, { activeFilters } from "../ui/ActiveFilters";
+import Select from "../ui/Select";
+import { FilterIcon } from "../ui/icons";
 import SearchBox from "../ui/SearchBox";
 import Avatar from "../ui/Avatar";
 import { Segmented, soldOutLabel } from "../ui/TicketRow";
@@ -36,14 +39,12 @@ const VIEWS = [{ status: "agenda", label: "Agenda" }, { status: "week", label: "
 const MULTI = new Set(["theatres", "regions", "genres", "format", "members"]);
 const FILTER_KEYS = ["theatres", "regions", "genres", "decade", "format", "time", "rarity", "club", "runtime", "mood", "shelf", "q",
                      "tickets", "members"];
-// Quick pills: the club's own two, then smart ones after Discover's main
-// sections (shelf pills replace each other). Phones show the first few smart
-// pills and a "+N more" chip.
+// Quick pills, one row: the club's own two, then the four people reach for.
+// Everything else is in the Filters sheet, and joins the row while it's on.
+// Phones have them all in the sheet, and show just the ones that are on.
 const CLUB_PILLS = [["club", "going", "Friends going"], ["club", "mine", "My plans"]];
 const SMART_PILLS = [["rarity", "rare", "Rare"], ["shelf", "one-night", "One night only"], ["format", "film", "On film"],
-                     ["shelf", "classics", "Classics"], ["shelf", "arthouse", "Arthouse"], ["shelf", "awards", "Award winners"],
-                     ["shelf", "events", "Special events"], ["time", "late", "Late night"]];
-const PHONE_PILLS = 3;
+                     ["time", "late", "Late night"]];
 const AGENDA_SPAN = 14;
 const WEEK_TOP = 8;               // films shown per day in Week before "+N more"
 
@@ -232,7 +233,6 @@ export default function Calendar({ user, apiBase, groupId }) {
   const [attendanceKey, setAttendanceKey] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [expanded, setExpanded] = useState(new Set());   // Week days showing every film
-  const [allPills, setAllPills] = useState(false);       // phones: every smart pill
 
   const { start, end } = viewRange(view, anchor, dayOnly ? 1 : span);
   const startKey = ymd(start), lastKey = ymd(addDays(end, -1));
@@ -349,59 +349,53 @@ export default function Calendar({ user, apiBase, groupId }) {
   const rangeLabel = view === "month"
     ? monthYear(anchor)
     : view === "week" ? `${short(start)} – ${short(addDays(end, -1))}`
-    : dayOnly ? dayTitle(start, today) : `From ${dayDate(start)}`;
+    : dayOnly ? dayTitle(start, today) : dayDate(start);
   const atToday = !dayOnly && (ymd(anchor) === ymd(today) || (view === "month" && anchor.getMonth() === today.getMonth() && anchor.getFullYear() === today.getFullYear()));
   const browseLink = `/browse?${new URLSearchParams({ from: startKey, to: lastKey, ...Object.fromEntries(Object.entries(query).filter(([k]) => k !== "members")) })}`;
+  const nothing = !loading && !visible.length && !(data.announced || []).length;
+  const empty = nothing && (
+    <div className="cal-empty">
+      <p>Nothing matches{dayOnly ? " that day" : view === "week" ? " this week" : " in these two weeks"}.</p>
+      {nFilters > 0 && <button type="button" className="btn btn-sm" onClick={clearFilters}>Clear filters</button>}
+    </div>
+  );
   const title = data.title ? `Calendar · ${data.title}` : "Calendar";
+  const pills = [...(groupId ? CLUB_PILLS : user ? CLUB_PILLS.filter(([, v]) => v === "mine") : []), ...SMART_PILLS];
+  const filtersOn = activeFilters(query, FILTER_KEYS, { multi: MULTI, title: data.title,
+    names: { theatres: theatreNames, members: Object.fromEntries(members.map(m => [m.id, m.name])) } });
+  const fromSheet = filtersOn.filter(a => a.k !== "tickets" && !pills.some(([k, v]) => k === a.k && v === a.v));
 
   return (
     <div className={`page calendar view-${view}`}>
       <DiscoverTabs />
-      <PageHeader title={title} tour="calendar" meta={!failed && [{ icon: "🎬", label: loading ? "Loading…" : `${filmCount} film${filmCount === 1 ? "" : "s"}` },
+      <PageHeader title={title} meta={!failed && [{ icon: "🎬", label: loading ? "Loading…" : `${filmCount} film${filmCount === 1 ? "" : "s"}` },
                                        !loading && filmCount > 0 && { label: "Browse them →", to: browseLink, more: true }]} />
 
       <div className="cal-bar">
         <Segmented label="View" options={VIEWS} value={view} onChange={v => v && setView(v)} />
         <div className="cal-nav">
           <button type="button" className="btn btn-sm" onClick={() => step(-1)} aria-label="Earlier">‹</button>
-          <button type="button" className="btn btn-sm" onClick={() => goTo(today)} disabled={atToday}>Today</button>
+          <button type="button" className="cal-range" onClick={() => goTo(today)} disabled={atToday}
+                  aria-label={atToday ? undefined : `${rangeLabel}. Back to today`}>{rangeLabel}</button>
           <button type="button" className="btn btn-sm" onClick={() => step(1)} aria-label="Later">›</button>
-          <span className="cal-range">{rangeLabel}</span>
+          {!atToday && <button type="button" className="btn btn-sm cal-today" onClick={() => goTo(today)}>Today</button>}
         </div>
-        <button type="button" className="btn btn-sm cal-filters-btn" onClick={() => setFiltersOpen(true)}>
-          Filters{nFilters ? ` (${nFilters})` : ""}
+        <Select label="View" className="cal-view" size="sm" options={VIEWS.map(v => ({ value: v.status, label: v.label }))} value={view} onChange={setView} />
+        <button type="button" className="btn btn-sm cal-filters-btn" id="calendar-filters" onClick={() => setFiltersOpen(true)}
+                aria-label={nFilters ? `Filters, ${nFilters} on` : "Filters"}>
+          <FilterIcon /><span>Filters</span>{nFilters > 0 && <b>{nFilters}</b>}
         </button>
       </div>
 
-      <div className="cal-tickets" id="calendar-tickets"><TicketChips value={query.tickets} onChange={v => update({ tickets: v })} /></div>
-
-      <div className={`cal-quick${allPills ? " open" : ""}`} id="calendar-filters" role="group" aria-label="Quick filters">
-        {(() => {
-          const pill = ([k, v, label], i, extra = false) => {
-            const on = MULTI.has(k) ? listOf(query[k]).includes(v) : query[k] === v;
-            return (
-              <button key={`${k}:${v}`} type="button" className={`chip${on ? " gold" : ""}${extra && !on ? " extra" : ""}`}
-                      aria-pressed={on} onClick={() => toggle(k, v)}>{label}</button>
-            );
-          };
-          return (
-            <>
-              {/* Club mode: both club pills; otherwise just your own plans (R5b). */}
-              {(groupId || user) && (
-                <div className="cal-quick-group">{(groupId ? CLUB_PILLS : CLUB_PILLS.filter(([, v]) => v === "mine")).map((p, i) => pill(p, i))}</div>
-              )}
-              {(groupId || user) && <span className="cal-quick-sep" aria-hidden="true" />}
-              <div className="cal-quick-group">
-                {SMART_PILLS.map((p, i) => pill(p, i, i >= PHONE_PILLS))}
-                <button type="button" className="chip cal-quick-more" aria-expanded={allPills} onClick={() => setAllPills(o => !o)}>
-                  {allPills ? "Fewer" : `+${SMART_PILLS.length - PHONE_PILLS} more`}
-                </button>
-                {nFilters > 0 && <button type="button" className="chip cal-quick-clear" onClick={clearFilters}>Clear all</button>}
-              </div>
-            </>
-          );
-        })()}
+      <div className="cal-quick" role="group" aria-label="Quick filters">
+        <TicketChips value={query.tickets} onChange={v => update({ tickets: v })} />
+        {pills.map(([k, v, label]) => (
+          <ToggleChip key={`${k}:${v}`} on={MULTI.has(k) ? listOf(query[k]).includes(v) : query[k] === v} onClick={() => toggle(k, v)}>{label}</ToggleChip>
+        ))}
+        {fromSheet.map(a => <ToggleChip key={`${a.k}:${a.v}`} on onClick={() => toggle(a.k, a.v)}>{a.label}</ToggleChip>)}
+        {nFilters > 0 && <button type="button" className="chip cal-quick-clear" onClick={clearFilters}>Clear all</button>}
       </div>
+      <ActiveFilters className="cal-active" items={filtersOn} onRemove={a => toggle(a.k, a.v)} onClear={clearFilters} />
 
       {groupId && <AttendancePrompt apiBase={apiBase} refreshKey={attendanceKey} onAnswer={handleAttendance} onOpenShowtime={openShowtime} />}
 
@@ -433,7 +427,7 @@ export default function Calendar({ user, apiBase, groupId }) {
             );
           })}
         </div>
-      ) : view === "week" ? (
+      ) : view === "week" && nothing ? empty : view === "week" ? (
         <div className="cal-week">
           {dayList.map(d => {
             const key = ymd(d);
@@ -489,12 +483,7 @@ export default function Calendar({ user, apiBase, groupId }) {
               </section>
             );
           })}
-          {!loading && !visible.length && !(data.announced || []).length && (
-            <div className="cal-empty">
-              <p>Nothing matches{dayOnly ? " that day" : " in these two weeks"}.</p>
-              {nFilters > 0 && <button type="button" className="btn btn-sm" onClick={clearFilters}>Clear filters</button>}
-            </div>
-          )}
+          {empty}
           {!loading && !dayOnly && (
             <div className="cal-load-more">
               <button type="button" className="btn" onClick={() => setSpan(s => s + AGENDA_SPAN)}>Show the next two weeks</button>

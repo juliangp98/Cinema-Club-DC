@@ -31,11 +31,10 @@
 .ch-clock-bar span { display: block; height: 100%; background: var(--amber); transition: width 0.25s linear; }
 .ch-clock.low .ch-clock-bar span { background: var(--soft-red); }
 .ch-clock.low strong { color: var(--soft-red); }
-.ch-players, .ch-backing { margin-bottom: 1rem; }
-.ch-player-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
-.ch-player-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.65rem; padding: 0.4rem 0.6rem;
-  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); }
-.ch-player-list li.winner { border-color: var(--amber); }
+.ch-backing { margin-bottom: 1.5rem; }
+.ch-player-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ch-player-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.65rem; padding: 0.5rem 0; border-top: 1px solid var(--border); }
+.ch-player-list li.winner .ch-player-name { color: var(--amber); font-weight: 700; }
 .ch-player-name { font-weight: 500; }
 .ch-player-status { font-size: var(--fs-xs); color: var(--muted); }
 .ch-player-score { margin-left: auto; color: var(--amber); }
@@ -43,8 +42,7 @@
 .ch-net.up { color: var(--green); }
 .ch-net.down { color: var(--soft-red); }
 .ch-backing .seg { margin: 0.25rem 0 0.5rem; flex-wrap: wrap; }
-.ch-results { margin-bottom: 1rem; }
-.ch-table-wrap { overflow-x: auto; }
+.ch-table-wrap { overflow: auto hidden; }
 .ch-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
 .ch-table th, .ch-table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); text-align: left; }
 .ch-table thead th { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
@@ -54,15 +52,17 @@
 @media (max-width: 767px) {
   .ch-card { flex-direction: column; align-items: stretch; }
   .ch-player-score { margin-left: 0; }
+  .ch-head .btn { flex: 1; padding-inline: 0.5rem; white-space: nowrap; }
+  .ch-head .ui-hint { flex: 1 1 100%; }
 }
 
 /* ── The arena, first on Play: stats, then who to challenge ─────────────── */
 .play-on-challenges .ch-head .btn { min-height: 38px; }
-.ch-arena { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1rem; }
+.ch-arena { display: flex; flex-direction: column; gap: 1.5rem; margin-bottom: 1rem; }
 .ch-arena .ui-hint { margin: 0; }
-.ch-trophies { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.5rem; }
-.ch-trophy { display: grid; grid-template-columns: auto 1fr; column-gap: 0.5rem; align-items: center; padding: 0.55rem 0.7rem;
-  background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius); font-size: var(--fs-sm); }
+.ch-trophies { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.9rem 1.25rem; }
+.ch-trophy { display: grid; grid-template-columns: auto 1fr; column-gap: 0.6rem; align-items: center; padding-top: 0.55rem;
+  border-top: 1px solid var(--border-strong); font-size: var(--fs-sm); }
 .ch-trophy > :not(.ch-trophy-icon) { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
 .ch-trophy-icon { grid-row: span 3; font-size: 1.5rem; line-height: 1; }
 .ch-trophy-label { font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
@@ -70,7 +70,7 @@
 .ch-trophy-value { font-size: var(--fs-xs); color: var(--amber); }
 .ch-trophy.muted .ch-trophy-value { color: var(--muted); }
 
-.ch-scout .ui-panel-head { flex-wrap: wrap; }
+.ch-scout > .ui-hint { margin: 0 0 0.6rem; }
 .ch-picks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 300px); gap: 0.75rem;
   overflow-x: auto; scroll-behavior: smooth; scroll-snap-type: x mandatory; padding: 0.25rem 0.1rem 0.6rem; }
 .ch-picks > div { scroll-snap-align: start; display: flex; }

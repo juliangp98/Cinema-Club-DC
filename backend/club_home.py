@@ -71,13 +71,12 @@ def latest(group, seen, now):
 
 def _card(s, ours):
     from app import Showtime
-    import film_pool
     import stubs
     if not isinstance(s, Showtime):
         it = stubs.item(s, ours)
         return {**{k: it[k] for k in ('title', 'year', 'poster_url', 'theatre_slug', 'theatre_color', 'place', 'format_label')},
                 'at': it['seen_on'], 'theatre': places.map_name(s.theatre) if s.theatre else it['theatre']}
     made = (s.movie.release_year or '')[:4]
-    return {'title': film_pool.nice_title(s.movie.title), 'year': int(made) if made.isdigit() else None, 'poster_url': s.movie.poster_url,
+    return {'title': s.movie.title, 'year': int(made) if made.isdigit() else None, 'poster_url': s.movie.poster_url,
             'at': s.start_time.isoformat(), 'theatre': places.map_name(s.theatre), 'theatre_slug': s.theatre.slug, 'theatre_color': s.theatre.color,
             'place': 'theatre', 'format_label': s.format_label}

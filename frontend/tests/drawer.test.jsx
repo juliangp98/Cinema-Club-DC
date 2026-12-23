@@ -8,7 +8,7 @@ import Feed from "../src/pages/Feed";
 import Calendar from "../src/pages/Calendar";
 import Sheet from "../src/ui/Sheet";
 import useShowtimeSheet from "../src/shell/useShowtimeSheet";
-import { mockApi, renderPage, reply } from "./support";
+import { mockApi, renderPage, reply, answerAsk } from "./support";
 
 // A screening's sheet: your RSVP, who's going, the watchlist button, reactions
 // and the discussion. What didn't work says so, right there.
@@ -118,7 +118,6 @@ test("a discussion that couldn't load isn't an empty one", async () => {
 
 test("a comment that didn't send stays in its box; one that couldn't be deleted stays too", async () => {
   mockApi({ "GET /api/messages": [say(1, "Row C, anyone?")], "POST /api/messages": reply(500, {}), "DELETE /api/messages/1": reply(500, {}) });
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   renderPage(<ChatSection showtimeId={9} groupId={1} apiBase="" />, { shell: SHELL });
   const box = await screen.findByRole("textbox", { name: "Your message" });
   await userEvent.type(box, "Me!");
@@ -126,9 +125,9 @@ test("a comment that didn't send stays in its box; one that couldn't be deleted 
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't send that. Try again.");
   expect(box).toHaveValue("Me!");
   await userEvent.click(screen.getByRole("button", { name: "Delete comment" }));
+  await answerAsk("Delete this comment?", "Delete");
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Couldn't delete that. Try again."));
   expect(screen.getByText("Row C, anyone?")).toBeInTheDocument();
-  confirm.mockRestore();
 });
 
 test("reactions: named, pressed when they're yours, and Escape closes the picker, not the sheet", async () => {

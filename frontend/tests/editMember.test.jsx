@@ -5,7 +5,7 @@ import MeSettings from "../src/components/MeSettings";
 import Stubs from "../src/components/Stubs";
 import { kernelParts } from "../src/kernels";
 import { ActivityPanel } from "../src/shell/Activity";
-import { mockApi, renderPage, reply } from "./support";
+import { mockApi, renderPage, reply, answerAsk } from "./support";
 
 // A club admin editing a member (Club settings → Members → Edit), and what the
 // member sees of it: "is this yours?" in Settings and the bell, the list of
@@ -79,22 +79,19 @@ test("your own kernels aren't yours to give, and a diary only they can connect s
 });
 
 test("a diary they connected themselves: disconnecting asks first, and it can't be replaced", async () => {
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   const { sheet, sent } = await openEdit({ ...ana, letterboxd: { username: "ana", connected: true, by_admin: false }, can_connect: false });
   expect(sheet.queryByRole("textbox", { name: "Their Letterboxd username" })).toBeNull();
   await userEvent.click(sheet.getByRole("button", { name: "Disconnect" }));
-  expect(confirm).toHaveBeenCalledTimes(1);
+  await answerAsk("Disconnect @ana?", "Cancel");
   expect(sent()).toEqual([]);
-  confirm.mockRestore();
 });
 
 test("removing someone is in Edit too, after asking", async () => {
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   const { sheet, calls } = await openEdit();
   await userEvent.click(sheet.getByRole("button", { name: "Remove from the club" }));
+  await answerAsk(/^Remove .* from the club\?$/, "Remove");
   await waitFor(() => expect(calls.some(c => c.method === "DELETE" && c.path === "/api/groups/club/members/2")).toBe(true));
   expect(screen.queryByRole("dialog")).toBeNull();
-  confirm.mockRestore();
 });
 
 // ── The member's side ──

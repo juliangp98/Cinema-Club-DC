@@ -28,6 +28,8 @@ import PaperTicket, { PaperStrip, filmTicket } from "../ui/PaperTicket";
 import Poster from "../ui/Poster";
 import TicketChips from "../ui/TicketChips";
 import TicketRow from "../ui/TicketRow";
+import ActiveFilters, { activeFilters } from "../ui/ActiveFilters";
+import { askFirst } from "../ui/ask";
 import Sheet, { SheetTitle } from "../ui/Sheet";
 import ChangeList from "../ui/ChangeList";
 import TheatrePicker from "../ui/TheatrePicker";
@@ -92,6 +94,7 @@ export default function StyleguidePage() {
   const [tickets, setTickets] = useState(null);
   const [rsvp, setRsvp] = useState(null);
   const [sheet, setSheet] = useState(false);
+  const [filters, setFilters] = useState(() => activeFilters({ rarity: "rare", shelf: "classics", tod: "late" }, ["rarity", "shelf", "tod"], { multi: new Set() }));
   const [pick, setPick] = useState("random");
   const [role, setRole] = useState("member");
   const [picks, setPicks] = useState(["afi"]);
@@ -228,10 +231,11 @@ export default function StyleguidePage() {
       <SectionTitle>Panels</SectionTitle>
       <p className="ui-hint">Every box sits on the one card surface (--card-bg, --card-border, --card-radius, --card-pad).</p>
       <div className="styleguide-grid">
-        <Panel title="Plain panel" hint="A hint beside the title">The default box.</Panel>
+        <Panel title="Panel" hint="A hint beside the title">The default box.</Panel>
         <Panel tone="gold" title="🧠 Gold" hint="Games">For games and highlights.</Panel>
         <Panel tone="go" title="Go" hint="Green edge">"Did you make it?" and other yes-moments.</Panel>
         <Panel tone="tile" title="Tile" kicker>Compact, for side rails.</Panel>
+        <Panel tone="plain" title="Plain" kicker>No box: something to read. A box is for what you can act on.</Panel>
       </div>
       <Panel tone="callout" title="Callout" actions={<button type="button" className="btn btn-primary">Do the thing</button>}>
         <p>A big title with its action beside it: the one thing a page wants you to do next.</p>
@@ -352,6 +356,15 @@ export default function StyleguidePage() {
           </div>
         </Sheet>
       )}
+
+      <p className="ui-hint">askFirst: a question before something you can't take back, never the browser's pop-up. It names
+        what happens, and its buttons say what they do.</p>
+      <button type="button" className="btn" onClick={() => askFirst("Delete this poll?", { yes: "Delete poll", danger: true,
+        detail: "Its votes go too, and this can't be undone." })}>Ask first</button>
+
+      <SectionTitle>Filters that are on</SectionTitle>
+      <p className="ui-hint">ActiveFilters: each one takes itself off (Browse, the Calendar on phones).</p>
+      <ActiveFilters items={filters} onRemove={f => setFilters(fs => fs.filter(x => x !== f))} onClear={() => setFilters([])} />
 
       <SectionTitle>Text</SectionTitle>
       <p className="ui-note">.ui-note — a muted lead-in under a heading.</p>

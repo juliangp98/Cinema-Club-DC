@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from helpers import setup_db
-from scrapers.base import event_label, normalize_title, parse_movie_title
+from scrapers.base import event_label, nice_title, normalize_title, parse_movie_title
 
 
 @pytest.mark.parametrize('raw, title', [
@@ -54,3 +54,86 @@ def test_cleanup_repairs_films_already_saved_with_a_code():
         assert st.event_label == 'SOS26: The Thing'                                    # the venue's billing stays
         assert MovieAlias.query.filter_by(title='SOS26: The Thing').first().movie_id == good_id
         assert db.session.get(Movie, lonely_id).title == 'In the Mouth of Madness'     # so its TMDB lookup can work
+
+
+@pytest.mark.parametrize('listed, tmdb, title', [
+    ('THE BLACK PIRATE', None, 'The Black Pirate'),
+    ('NIGHT OF THE LIVING DEAD', None, 'Night of the Living Dead'),
+    ('THE GODFATHER PART II', None, 'The Godfather Part II'),
+    ('ROCKY IV: THE MOVIE I MEAN', None, 'Rocky IV: The Movie I Mean'),
+    ("KEN RUSSELL'S THE DEVILS", None, "Ken Russell's The Devils"),
+    ("NOSFERATU w/ THE CAMERAMAN'S REVENGE", None, "Nosferatu w/ The Cameraman's Revenge"),
+    ("REX: A DINOSAUR'S STORY + MICKEY'S CHRISTMAS CAROL", None, "Rex: A Dinosaur's Story + Mickey's Christmas Carol"),
+    ('A CHRISTMAS CAROL a.k.a. SCROOGE', None, 'A Christmas Carol a.k.a. Scrooge'),
+    ('E.T. THE EXTRA-TERRESTRIAL', None, 'E.T. the Extra-Terrestrial'),
+    ('COYOTE VS. ACME', None, 'Coyote vs. Acme'),
+    ('MCCABE & MRS. MILLER', None, 'McCabe & Mrs. Miller'),
+    ("L'AVVENTURA", None, "L'Avventura"),
+    ('CALLE MÁLAGA', None, 'Calle Málaga'),
+    ('RRR', None, 'RRR'),
+    # TMDB's own spelling when it's the same words, and only then
+    ('WHEN HARRY MET SALLY', 'When Harry Met Sally...', 'When Harry Met Sally...'),
+    ('EXISTENZ', 'eXistenZ', 'eXistenZ'),
+    ('TÁR', 'TÁR', 'TÁR'),
+    ('NAUSICAÄ OF THE VALLEY OF THE WIND', 'Warriors of the Wind', 'Nausicaä of the Valley of the Wind'),
+    # Not in capitals: left alone
+    ('Paris, Texas', 'Paris Texas', 'Paris, Texas'),
+    ('TRON: Ares', None, 'TRON: Ares'),
+    ('KPop Demon Hunters', None, 'KPop Demon Hunters'),
+    ('', None, ''),
+])
+def test_capitals_read_like_titles(listed, tmdb, title):
+    assert nice_title(listed, tmdb) == title
+
+
+def test_films_saved_in_capitals_are_put_right_once():
+    import migrations
+    from app import app, db, BotSetting, Movie, MovieAlias, PoolFilm
+    setup_db()
+    with app.app_context():
+        db.session.add_all([Movie(title='WHEN HARRY MET SALLY', tmdb_id=990639), Movie(title='THE APARTMENT'), Movie(title='Paris, Texas'),
+                            PoolFilm(tmdb_id=990639, title='When Harry Met Sally...')])
+        if done := db.session.get(BotSetting, 'titles_out_of_capitals_done'):
+            db.session.delete(done)
+        db.session.commit()
+        migrations._titles_out_of_capitals()
+        assert {m.title for m in Movie.query.order_by(Movie.id.desc()).limit(3)} == {'When Harry Met Sally...', 'The Apartment', 'Paris, Texas'}
+        sally = Movie.query.filter_by(tmdb_id=990639).one()
+        assert MovieAlias.query.filter_by(title='WHEN HARRY MET SALLY').one().movie_id == sally.id        # the theatre's spelling is kept
+        assert sally.title_normalized == normalize_title(sally.title)
+        sally.title = 'WHEN HARRY MET SALLY'                                       # (an admin's own choice later)
+        db.session.commit()
+        migrations._titles_out_of_capitals()
+        assert sally.title == 'WHEN HARRY MET SALLY'
+
+
+def test_a_new_listing_in_capitals_is_one_nicely_titled_film():
+    from app import app, db, Movie, MovieAlias
+    from scrapers.sync import _movie_for
+    setup_db()
+    listing = {'title': 'THE BLACK PIRATE (35mm)', 'release_year': '1926'}
+    with app.app_context():
+        films = Movie.query.count()
+        first, new = _movie_for(db, Movie, MovieAlias, listing, lambda *a, **k: None)
+        assert (new, first.title) == (True, 'The Black Pirate')
+        for title in ('THE BLACK PIRATE (35mm)', 'THE BLACK PIRATE', 'The Black Pirate'):
+            again, new = _movie_for(db, Movie, MovieAlias, {**listing, 'title': title}, lambda *a, **k: None)
+            assert (again.id, new) == (first.id, False)
+        assert Movie.query.count() == films + 1
+
+
+def test_a_listing_with_the_same_title_as_a_known_film_is_looked_up():
+    """"The Fly" at one theatre is Cronenberg's; at the next it may be the 1958 one."""
+    from app import app, db, Movie, MovieAlias
+    from scrapers.sync import _movie_for
+    setup_db()
+    with app.app_context():
+        fly = Movie(title='The Fly', title_normalized='the fly', tmdb_id=999486, release_year='1986')
+        db.session.add(fly)
+        db.session.flush()
+        db.session.add(MovieAlias(title='THE FLY', movie_id=fly.id))
+        db.session.commit()
+        old = {'tmdb_id': 999411, 'tmdb_title': 'The Fly', 'release_year': '1958', 'matched_query': 'The Fly'}
+        found, new = _movie_for(db, Movie, MovieAlias, {'title': 'The Fly', 'release_year': '1958'}, lambda *a, **k: old)
+        assert new and found.id != fly.id and found.tmdb_id == 999411
+        assert _movie_for(db, Movie, MovieAlias, {'title': 'THE FLY'}, lambda *a, **k: None)[0].id == fly.id

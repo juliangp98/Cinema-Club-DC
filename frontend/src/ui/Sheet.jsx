@@ -8,7 +8,8 @@ import { lockScroll } from "./scrollLock";
 // close button, or a click on the backdrop close it; the page behind doesn't
 // scroll while it's open. Sheets can stack (a screening opened from the
 // activity panel); Escape closes only the top one. A link that leads to another
-// page closes them all.
+// page closes them all. `center`: a small one in the middle of the screen
+// instead (a question; still from the bottom on phones).
 const openSheets = [];
 
 // Only the top sheet can be reached: the page (and any sheet under it) is
@@ -24,7 +25,7 @@ export function SheetTitle({ children }) {
   return <h2 className="ui-section-title ui-sheet-title"><span className="deco">{children}</span></h2>;
 }
 
-export default function Sheet({ onClose, label, children, className = "" }) {
+export default function Sheet({ onClose, label, children, className = "", center = false }) {
   const panelRef = useRef(null);
   const backRef = useRef(null);
   const drag = useRef(null);
@@ -79,7 +80,7 @@ export default function Sheet({ onClose, label, children, className = "" }) {
   }
 
   return createPortal(
-    <div ref={backRef} className="ui-sheet-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={backRef} className={`ui-sheet-backdrop${center ? " center" : ""}`} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div
         ref={panelRef}
         className={`ui-sheet ${className}`}

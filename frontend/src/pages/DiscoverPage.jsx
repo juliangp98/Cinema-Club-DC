@@ -406,7 +406,7 @@ export default function DiscoverPage({ user, apiBase, groupId }) {
   return (
     <div className="page discover">
       <DiscoverTabs />
-      <PageHeader title="Discover" tour="discover" />
+      <PageHeader title="Discover" />
       <div id="site-search"><SearchBox apiBase={apiBase} groupId={groupId} onSearch={q => q && navigate(`/browse?q=${encodeURIComponent(q)}&when=month`)} /></div>
       <Coverage apiBase={apiBase} group={groupId ? shell.group : null} />
 

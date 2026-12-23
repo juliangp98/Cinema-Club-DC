@@ -71,11 +71,10 @@ def of(group, period, people=None, seen=None):
 
 def _film(s, ours):
     """(which film it is, {title, year, minutes}) for a screening or a stub."""
-    import film_pool
     m = s.movie if not hasattr(s, 'title_key') else ours.get(s.id)
     if m:
         made = (m.release_year or '')[:4]
-        return m.id, {'title': film_pool.nice_title(m.title), 'year': int(made) if made.isdigit() else None, 'minutes': m.runtime_minutes}
+        return m.id, {'title': m.title, 'year': int(made) if made.isdigit() else None, 'minutes': m.runtime_minutes}
     return (s.title_key, s.year), {'title': s.title, 'year': s.year, 'minutes': None}
 
 
@@ -114,7 +113,6 @@ def _longest(films):
 
 def _low_point(group, members, out):
     """What went wrong at a screening, by its notes (notes.py), the one most people said."""
-    import film_pool
     import notes
     from app import Showtime
     if not group.notes_enabled:
@@ -124,7 +122,7 @@ def _low_point(group, members, out):
     if not said:
         return None
     _, sid, tag = max(said, key=lambda s: (s[0], shows[s[1]].start_time, s[2]))
-    return ['Low point', f"{notes.TAGS[tag][1]}, {film_pool.nice_title(shows[sid].movie.title)}"]
+    return ['Low point', f"{notes.TAGS[tag][1]}, {shows[sid].movie.title}"]
 
 
 def _and(names):

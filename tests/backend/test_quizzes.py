@@ -31,7 +31,7 @@ def club():
         cast = [{'name': n, 'character': c} for n, c in (('Humphrey Bogart', 'Rick Blaine'), ('Ingrid Bergman', 'Ilsa Lund'),
                                                         ('Paul Henreid', 'Victor Laszlo'), ('Claude Rains', 'Captain Renault'),
                                                         ('Conrad Veidt', 'Major Strasser'))]
-        db.session.add(Movie(title='CASABLANCA', release_year='1942', tmdb_id=979999, genres='drama,romance',
+        db.session.add(Movie(title='Casablanca', release_year='1942', tmdb_id=979999, genres='drama,romance',
                              cast_json=json.dumps(cast)))
         db.session.add(Quote(text='Here’s looking at you, kid.', movie='Casablanca', character='Rick'))
         db.session.commit()

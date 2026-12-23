@@ -34,7 +34,6 @@ const PAGES = [
   { key: "kernels", label: "Kernels", to: "/play/kernels" },
 ];
 const KEYS = new Set(PAGES.map(p => p.key));
-const TOURS = { today: "play", challenges: "play-challenges", trivia: "play-trivia", bingo: "play-bingo" };
 const GAME_PAGES = ["higher-lower"];          // /play/games/<game>
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -141,7 +140,7 @@ export default function PlayPage({ user, apiBase, groupId }) {
   );
   return (
     <div key={groupId} className={`page play-page play-on-${section}`}>
-      <PageHeader title="Play" tour={game ? `play-${game}` : TOURS[section]} />
+      <PageHeader title="Play" />
       <KernelStrip k={k} month={month} viewerId={user.id} />
       <RouteTabs tabs={PAGES} label="Play" />
       <div className={rail ? "play-layout ui-split" : "play-layout"}>

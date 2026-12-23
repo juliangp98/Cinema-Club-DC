@@ -5,7 +5,7 @@ import MeSettings from "../src/components/MeSettings";
 import ClubSettings from "../src/components/ClubSettings";
 import ClubDiscord from "../src/components/ClubDiscord";
 import { SwitchRow } from "../src/ui/Settings";
-import { mockApi, renderPage, reply } from "./support";
+import { mockApi, renderPage, reply, answerAsk } from "./support";
 
 // Settings (7g): one standard (ui/Settings — sections, rows, switches, one
 // "Saved"), your Settings by category on Me, and a club's by category.
@@ -195,11 +195,10 @@ test("the Letterboxd watchlist: import, the alerts question, import again, turn 
   expect(within(choice).getByRole("button", { name: "Just For you" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("button", { name: "Import again" })).toBeInTheDocument();
 
-  vi.spyOn(window, "confirm").mockReturnValue(true);
   await userEvent.click(screen.getByRole("button", { name: "Turn off" }));
+  await answerAsk("Turn off your Letterboxd watchlist?", "Turn off");
   expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/api/me/letterboxd/watchlist" });
   expect(await screen.findByRole("button", { name: "Choose the file" })).toBeInTheDocument();
-  window.confirm.mockRestore();
 });
 
 // Club settings → Discord: connect the club's server in two steps (add the
@@ -229,11 +228,10 @@ test("connecting a club's Discord server", async () => {
   const second = renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={run} onSwitch={() => () => {}} />);
   expect(await screen.findByText(/Posts in #films · 3 members here are in the server/)).toBeInTheDocument();
   expect(screen.getByRole("note")).toHaveTextContent("Give it: Manage Webhooks");
-  vi.spyOn(window, "confirm").mockReturnValue(true);
   await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  await answerAsk("Disconnect Film Friends?", "Disconnect");
   expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/api/groups/film-friends/discord" });
   expect(await screen.findByRole("button", { name: "Make a code" })).toBeInTheDocument();
-  window.confirm.mockRestore();
   second.unmount();
 
   const third = renderPage(<ClubDiscord group={group} apiBase="" isAdmin={false} run={run} onSwitch={() => () => {}} />);   // organizers: where things stand
