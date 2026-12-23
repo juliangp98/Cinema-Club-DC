@@ -1,9 +1,10 @@
-"""The message the bot keeps pinned in a club's channel: what to do there, in two lines, and buttons
+"""The message with buttons the bot keeps in a club's channel: what to do there, in two lines
 (bot/features/front_desk.py). The club's choice (Club settings → Discord: Group.pin_post).
 
-The bot does what wanted() says and tells us how it went. It never argues: if someone
-deletes the message, the switch goes off; so it does if Discord won't let the bot pin it.
-Where it is, is kept in a BotSetting, `pinned:<club>`: {message_id, channel_id}, or {failed: true}.
+The bot does what wanted() says and tells us how it went. It pins the message once, if it's allowed to
+(Pin Messages) and there's room; if not, the message does its job where it is. It never argues: if someone
+deletes the message the switch goes off, and if someone unpins it, it stays unpinned.
+Where it is, is kept in a BotSetting, `pinned:<club>`: {message_id, channel_id, pinned: has it ever been}.
 """
 import json
 
@@ -13,44 +14,42 @@ def _row(group):
     return db.session.get(BotSetting, f'pinned:{group.id}') or BotSetting(key=f'pinned:{group.id}', value='')
 
 
-def _keep(group, what):
-    """The caller commits."""
-    from app import db
-    row = _row(group)
-    row.value = json.dumps(what)
-    db.session.add(row)
-
-
 def _at(group):
     return json.loads(_row(group).value or '{}')
 
 
 def wanted(group):
-    """{on, message_id, channel_id, counts}: should it be up, where it is (None: nowhere), and do films people
-    post count here (it says so). None: nothing to do."""
+    """{on, message_id, channel_id, pinned, counts}: should it be up, where it is (None: nowhere), and do films
+    people post count here (it says so). None: nothing to do."""
     at = _at(group)
     if not group.pin_post and not at.get('message_id'):
         return None
-    return {'on': bool(group.pin_post), 'message_id': at.get('message_id'), 'channel_id': at.get('channel_id'), 'counts': bool(group.count_posts)}
+    return {'on': bool(group.pin_post), 'message_id': at.get('message_id'), 'channel_id': at.get('channel_id'),
+            'pinned': bool(at.get('pinned')), 'counts': bool(group.count_posts)}
 
 
-def failed(group):
-    return bool(_at(group).get('failed')) and not group.pin_post
+def unpinned(group):
+    """It's up, and the bot hasn't been able to pin it."""
+    at = _at(group)
+    return bool(group.pin_post and at.get('message_id') and not at.get('pinned'))
 
 
-def switch(group, on):
-    """From Club settings. The caller commits; the bot does the rest within a minute."""
-    group.pin_post = on
-    if on:
-        _keep(group, {k: v for k, v in _at(group).items() if k != 'failed'})
+def left():
+    """Messages in servers that aren't their club's any more, to be taken down: [{group_id, message_id, channel_id}]."""
+    from app import BotSetting, discord_group
+    ours = [(int(row.key.split(':')[1]), json.loads(row.value or '{}')) for row in BotSetting.query.filter(BotSetting.key.like('pinned:%'))]
+    return [{'group_id': gid, 'message_id': at['message_id'], 'channel_id': at['channel_id']}
+            for gid, at in ours if at.get('message_id') and not discord_group(gid)]
 
 
-def done(group, what, message_id=None, channel_id=None):
-    """The bot says it's `up`, or that it took it `down`; that someone deleted it (`gone`), or that Discord said no (`failed`). Commits."""
+def done(group, what, message_id=None, channel_id=None, pinned=False):
+    """The bot says it's `up`, or that it took it `down`; or that someone deleted it (`gone`). Commits."""
     from app import db
-    if what in ('gone', 'failed'):
+    if what == 'gone':
         group.pin_post = False
-    _keep(group, {'message_id': str(message_id), 'channel_id': str(channel_id)} if what == 'up' else {'failed': True} if what == 'failed' else {})
+    row = _row(group)
+    row.value = json.dumps({'message_id': str(message_id), 'channel_id': str(channel_id), 'pinned': pinned} if what == 'up' else {})
+    db.session.add(row)
     db.session.commit()
 
 

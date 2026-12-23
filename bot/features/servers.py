@@ -17,7 +17,7 @@ from .shared import (DEFAULT_GROUP_ID, NOT_CONNECTED_MSG, UNREACHABLE_MSG, _dm_l
                      club_for_guild, club_of, connected_clubs, fetch_theatres, fetch_titles, movies_channel, refresh_servers,
                      register, tell, use_club)
 
-from . import front_desk, shared               # used at call time, so the order they load in doesn't matter
+from . import shared               # used at call time, so the order they load in doesn't matter
 
 # Work in a server that isn't connected yet (everything they show is public).
 PUBLIC_COMMANDS = {'showtimes', 'movie', 'find', 'theatre', 'help', 'setup'}
@@ -119,16 +119,7 @@ def missing_permissions(channel):
     if channel is None or me is None:
         return []
     perms = channel.permissions_for(me)
-    pins = any(s['channel_id'] == channel.id and s.get('pin') for s in shared._servers.values())
-    return [label for attr, label in NEEDED if not getattr(perms, attr, False)] + (
-        ['Pin Messages'] if pins and not front_desk.can_pin(channel) else [])
-
-
-def wants_pins(group_id):
-    """The club has its pinned message on (refresh_servers says so too, but only every half hour)."""
-    for s in shared._servers.values():
-        if s['group_id'] == group_id:
-            s['pin'] = True
+    return [label for attr, label in NEEDED if not getattr(perms, attr, False)]
 
 
 @client.tree.command(name='setup', description="Connect this server to your club, posting in this channel (server admins)")

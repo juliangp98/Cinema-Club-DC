@@ -296,12 +296,13 @@ def preview(post):
     return out
 
 
-def ready_to_post(group):
-    """Approved posts the bot should put in #movies now (the question only in its hours), and the club's own news."""
+def ready_to_post(group, own=True):
+    """Approved posts the bot should put in #movies now (the question only in its hours), and the club's own news
+    (`own`: not for a bot from before it knew what those are)."""
     import club_news
     from app import GamePost
     now = _local_now(group)
-    out = club_news.to_post(group, now)
+    out = club_news.to_post(group, now) if own else []
     for post in GamePost.query.filter(GamePost.group_id == group.id, GamePost.status == 'approved', GamePost.kind.notin_(NEWS)).order_by(GamePost.id):
         if post.kind == 'trivia' and (post.ref != now.date().isoformat() or not TRIVIA_HOURS[0] <= now.hour < TRIVIA_HOURS[1]):
             continue
@@ -309,12 +310,12 @@ def ready_to_post(group):
     return out
 
 
-def posted(post, message_id, shown=None):
-    """It's up (no message: someone has deleted it). `shown`: what a Tonight post says now (club_news)."""
+def posted(post, message_id, shown=None, channel_id=None):
+    """It's up (no message: someone has deleted it). `shown`: what a Tonight post says now (club_news), and where."""
     from app import db, TriviaQuestion
     post.status, post.posted_at, post.message_id = 'posted', post.posted_at or datetime.utcnow(), str(message_id or '')[:30] or None
     if post.kind == 'tonight' and isinstance(shown, dict):
-        post.payload_json = json.dumps(shown)
+        post.payload_json = json.dumps({**shown, 'channel_id': channel_id and str(channel_id)})
     if post.kind == 'trivia':
         q = TriviaQuestion.query.filter_by(group_id=post.group_id, slot='daily',
                                            day=datetime.fromisoformat(post.ref).date()).first()

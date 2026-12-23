@@ -1,5 +1,5 @@
 """What the bot puts in the channel by itself, besides the games (features/front_desk.py): the
-pinned message and its buttons, what's on tonight, and milestones."""
+message with buttons, what's on tonight, and milestones."""
 import asyncio
 import re
 from types import SimpleNamespace
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import discord
 import pytest
 
-from helpers import FakeInteraction, client, items_of, patch_bot, patch_bot_api, press
+from helpers import FakeInteraction, H, client, items_of, patch_bot, patch_bot_api, press
 from news_club import c, clock, saw, says, show, wants  # noqa: F401 — fixtures
 
 PINS = 1 << 51
@@ -22,9 +22,10 @@ class Message:
         self.channel, self.id, self.said, self.pinned, self.edits = channel, mid, said, False, 0
 
     async def pin(self):
+        self.channel.tries += 1
         if self.channel.no_pins:
-            raise refused()
-        self.pinned = True
+            raise self.channel.no_pins
+        self.pinned = self.channel.up[self.id].pinned = True
 
     async def edit(self, **said):
         if self.id not in self.channel.up:
@@ -41,7 +42,7 @@ class Channel:
     ids = iter(range(5000, 9000))
 
     def __init__(self, cid=77, perms=PINS):
-        self.id, self.name, self.mention, self.perms, self.up, self.no_pins, self.sent = cid, 'movies', f'<#{cid}>', perms, {}, False, 0
+        self.id, self.name, self.mention, self.perms, self.up, self.no_pins, self.sent, self.tries = cid, 'movies', f'<#{cid}>', perms, {}, None, 0, 0
         self.guild = SimpleNamespace(id=900, name='Club', me=object(), member_count=4)
 
     def permissions_for(self, me):
@@ -72,7 +73,7 @@ def w(c, clock, monkeypatch):  # noqa: F811
     monkeypatch.setattr(shared.client, 'get_channel', channels.get)
     monkeypatch.setattr(shared.client, 'get_guild', lambda gid: channels[77].guild)
     patch_bot(channel_for=lambda gid: channels[here[0]] if gid == 1 else None)
-    for kept in (front_desk._shown, front_desk._no_pins, front_desk._said, shared._unmarked):
+    for kept in (front_desk._shown, front_desk._no_room, front_desk._said, shared._unmarked):
         kept.clear()
     missing = []
 
@@ -102,12 +103,12 @@ def labels(m):
     return [i.label for i in items_of(m.said['view'])]
 
 
-# ─── The pinned message ───────────────────────────────────────────────────────
+# ─── The message with buttons ───────────────────────────────────────────────────────
 
 def test_it_goes_up_once_and_is_pinned(w):
     w.passes(3)
     [m] = w.ch.up.values()
-    assert m.pinned and w.ch.sent == 1 and m.edits == 0 and w.missing == []
+    assert m.pinned and w.ch.sent == w.ch.tries == 1 and m.edits == 0 and w.missing == []
     assert m.said['embed'].description == 'Saw something? Post the ticket in <#77>, or just type it.'
     assert labels(m) == ["What's on tonight", 'My stubs', 'Leaderboard', 'Add my Letterboxd', 'Open the site']
     w.desk._shown.clear()                                    # the bot restarts: it says the same thing, in today's words
@@ -118,28 +119,55 @@ def test_it_goes_up_once_and_is_pinned(w):
     assert m.edits == 2 and 'ticket' not in m.said['embed'].description and not m.said['embed'].footer.text
 
 
-def test_without_pin_messages_it_waits_and_says_what_is_missing(w):
-    w.ch.perms = 0
-    w.passes(3)
-    assert w.ch.up == {} and w.missing == [['Pin Messages']] and settings(w)['pin_post'] is True
-    w.ch.perms = PINS
-    w.passes(2)
-    assert len(w.ch.up) == 1 and w.missing == [['Pin Messages'], []]
+def test_without_pin_messages_it_goes_up_all_the_same(w):
     from features import servers
     w.ch.perms = 0
-    assert servers.missing_permissions(w.ch) == ['Pin Messages']
-    w.ch.perms = discord.Permissions(administrator=True).value
-    assert servers.missing_permissions(w.ch) == []
-
-
-def test_when_discord_says_no_anyway(w):
-    w.ch.no_pins = True
     w.passes(3)
-    assert w.ch.up == {} and w.ch.sent == 1 and settings(w)['pin_post'] is False
-    w.ch.no_pins = False
-    switch(w, pin_post=True)
+    [m] = w.ch.up.values()
+    assert not m.pinned and w.ch.tries == 0 and w.missing == [] and servers.missing_permissions(w.ch) == []
+    assert settings(w)['pin_post'] is True and client(w.c['Ana']).get(f"/api/groups/{w.c['slug']}/discord").json['unpinned'] is True
+    w.ch.perms = discord.Permissions(administrator=True).value          # an admin lets it: the same message
+    w.passes(3)
+    assert m.pinned and w.ch.sent == w.ch.tries == 1
+    m.pinned = False                                         # someone takes it off again: that's theirs to say
+    w.desk._shown.clear()
+    w.passes(3)
+    assert not m.pinned and w.ch.sent == 1 and settings(w)['pin_post'] is True
+
+
+def test_when_discord_will_not_pin_it(w):
+    """The channel has all the pins it can, or a rule for this channel says no."""
+    w.ch.no_pins = refused(discord.HTTPException, 400)
+    w.passes(4)
+    [m] = w.ch.up.values()
+    assert not m.pinned and w.ch.sent == w.ch.tries == 1 and settings(w)['pin_post'] is True
+
+
+def test_when_discord_has_a_bad_minute(w):
+    w.ch.no_pins = refused(discord.DiscordServerError, 503)
     w.passes(2)
-    assert len(w.ch.up) == 1
+    [m] = w.ch.up.values()
+    w.ch.no_pins = None
+    w.passes(2)
+    assert m.pinned and w.ch.sent == 1 and w.ch.tries == 3 and settings(w)['pin_post'] is True
+
+
+def test_the_server_is_disconnected(w):
+    """Another club's: the one it left there comes down."""
+    import json
+    from app import app, db, BotSetting, Group
+    m = asyncio.run(w.channels[78].send('x', allowed_mentions=discord.AllowedMentions.none()))
+    with app.app_context():
+        g = Group(name='Other', slug='other', city='dc', pin_post=True)
+        db.session.add(g)
+        db.session.flush()
+        for gid, channel in ((g.id, 78), (g.id + 1, 9999)):                 # (and one in a server the bot isn't in now)
+            db.session.add(BotSetting(key=f'pinned:{gid}', value=json.dumps({'message_id': str(m.id), 'channel_id': str(channel)})))
+        db.session.add(Group(name='Third', slug='third', city='dc'))
+        db.session.commit()
+    w.passes(2)
+    assert w.channels[78].up == {} and len(w.ch.up) == 1
+    assert client().get('/api/internal/games/posts', query_string={'group_id': 1}, headers=H).json['left'] == []
 
 
 def test_someone_deletes_it(w):
@@ -225,6 +253,21 @@ def test_tonight_goes_up_and_keeps_up(w):
     assert w.ch.sent == 1
 
 
+def test_tonight_stays_right_where_it_went_up(w):
+    """The bot moves to another channel in the afternoon."""
+    pinless(w)
+    red = show('THE RED SHOES')
+    says(w.c, 'Bo', red)
+    w.passes(2)
+    [m] = w.ch.up.values()
+    w.here[0] = 78
+    for n in (1, 2):
+        says(w.c, 'Bo' if n == 2 else 'Cy', red, 'maybe')
+        w.passes(2)
+        assert m.edits == n and w.channels[78].sent == 0
+    assert 'Maybe: ' in m.said['embed'].description and 'Going' not in m.said['embed'].description
+
+
 def test_how_tonight_reads():
     import embeds
     row = lambda title, start, **kw: {'showtime_id': 1, 'title': title, 'start_time': f'2031-06-{start}:00', 'theatre': 'AFI', 'format_label': None, 'note': None, 'open': True,
@@ -259,9 +302,9 @@ def test_milestones_in_one_message(w, monkeypatch):
     assert m.said['content'] == '🎬 **Bo**: 10 films this year\n🔑 AFI: **Cy** 3' and w.ch.sent == 1
 
 
-def test_one_of_them_failing_leaves_the_rest_alone(w):
+def test_one_of_them_failing_leaves_the_rest_alone(w, monkeypatch):
     says(w.c, 'Bo', show('THE RED SHOES'))
-    w.ch.permissions_for = None                              # the pinned message breaks
+    monkeypatch.setattr(w.desk, 'desk_view', None)           # the message with buttons breaks
     w.passes()
     assert [m.said['embed'].title for m in w.ch.up.values()] == ['Tonight']
 

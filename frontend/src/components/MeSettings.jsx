@@ -37,7 +37,7 @@ export const SETTINGS_SECTIONS = [
 const AVATAR_COLORS = ["#e8a838", "#c45c3a", "#4a7c6f", "#7b5ea7", "#3a6bb5", "#b5503a"];
 
 const SHARE_KINDS = [
-  ["rsvp", "My RSVPs", "Never keeps your name out of the bot's posts about who's going, and still leaves a Share button on each screening."],
+  ["rsvp", "My RSVPs", "Never: the bot doesn't post them, or name you in what's on tonight. Members still see who's going on the site and with /showtimes. Each screening keeps its Share button."],
   ["poll", "Polls I create", "Announcements and results (organizers and admins)."],
   ["comment", "My comments", "Only where a screening has a Discord thread. Ask = remember my last choice."],
   ["watchlist", "My watchlist", "Whether the weekly digest names (and pings) you when a film you want is playing."],

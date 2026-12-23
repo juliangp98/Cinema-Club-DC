@@ -50,9 +50,9 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
                  hint="“Saw Heat at AFI last night”, or a photo of the ticket or the marquee, goes in their watch history, and the bot answers with emojis.
                        Photos in the channel, and titles it doesn't know, are read by an AI service (Groq). The site doesn't keep the pictures. What was posted before counts too: it's read a bit each day, with no emojis." />
       <SettingsGroup title="What the bot posts by itself">
-        <SwitchRow label="A pinned message with buttons" checked={!!group.pin_post} onChange={onSwitch("pin_post")}
-                   hint="What's on tonight, My stubs, Leaderboard and Add my Letterboxd, one tap away in the channel's pins. Only the person who taps sees the answer. If someone deletes the message, this turns off." />
-        {info.pin_failed && <p className="ui-hint" role="note">⚠️ Discord didn't let the bot pin it, so it's off. Check the bot has Pin Messages and the channel has room for another pin, then turn it on again.</p>}
+        <SwitchRow label="A message with buttons" checked={!!group.pin_post} onChange={onSwitch("pin_post")}
+                   hint="What's on tonight, My stubs, Leaderboard and Add my Letterboxd, one tap away in the channel, and pinned if the bot is allowed to. Only the person who taps sees the answer. If someone deletes the message, this turns off." />
+        {info.unpinned && <p className="ui-hint" role="note">It's in the channel, not pinned. To have it pinned, give the bot's role Pin Messages in Server Settings → Roles.</p>}
         <SwitchRow label="What's on tonight" checked={!!group.tonight_post} onChange={onSwitch("tonight_post")}
                    hint="At noon, and only on a day someone is Going or Maybe, or a film on someone's watchlist has just a few showings left." />
         <SwitchRow label="Milestones" checked={!!group.milestones_post} onChange={onSwitch("milestones_post")}

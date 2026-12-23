@@ -249,6 +249,8 @@ def _in_results(new, old):
         if not GamePost.query.filter_by(group_id=post.group_id, kind=post.kind, ref=ref).first():
             post.ref = ref
         post.payload_json = json.dumps({**json.loads(post.payload_json or '{}'), 'user_id': new})
+    import club_news
+    club_news.merged(old, new)
 
 
 def _profile(keep, gone):

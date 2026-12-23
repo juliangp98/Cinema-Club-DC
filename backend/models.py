@@ -213,7 +213,7 @@ class Group(db.Model):
     notes_enabled = db.Column(db.Boolean, default=False)
     # Films people type about or post photos of in the club's channel count (stubs.py). Photos go to the AI.
     count_posts = db.Column(db.Boolean, default=False)
-    # What the bot says there on its own: a pinned message with buttons (pinned.py), what's on tonight, milestones (club_news.py).
+    # What the bot says there on its own: a message with buttons (pinned.py), what's on tonight, milestones (club_news.py).
     pin_post = db.Column(db.Boolean, default=False)
     tonight_post = db.Column(db.Boolean, default=False)
     milestones_post = db.Column(db.Boolean, default=False)

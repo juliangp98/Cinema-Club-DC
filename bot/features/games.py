@@ -475,20 +475,21 @@ def game_post_message(post):
 
 @tasks.loop(minutes=1)
 async def games_loop():
-    """Each connected club's posts, in its own server: the games', and its own news and pinned message (front_desk.py)."""
+    """Each connected club's posts, in its own server: the games', and its own news and message with buttons (front_desk.py)."""
     for group_id, _ in connected_clubs():
         channel = channel_for(group_id)
         if channel is None:
             continue
         use_club(group_id)
         try:
-            due = await api.get('/api/internal/games/posts', group_id=group_id)
+            due = await api.get('/api/internal/games/posts', group_id=group_id, own=1)
         except Exception as e:
             print(f'games_loop (club {group_id}): {e}')
             continue
         posts = due.get('posts') or []
         own = [p for p in posts if p['kind'] in ('tonight', 'news')]
-        for what, doing in (('pinned message', front_desk.keep_pinned(group_id, channel, due.get('pin'))), ('own posts', front_desk.show(channel, own))):
+        for what, doing in (('message with buttons', front_desk.keep_desk(group_id, channel, due.get('pin'))), ('own posts', front_desk.show(channel, own)),
+                            ('ones left behind', front_desk.clear_left(due.get('left') or []))):
             try:
                 await doing
             except Exception as e:

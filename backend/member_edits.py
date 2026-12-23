@@ -30,6 +30,7 @@ import json
 import re
 import types
 import unicodedata
+from contextlib import nullcontext
 from datetime import date, timedelta
 
 import check_ins
@@ -64,7 +65,7 @@ def member_of(group, user_id):
 
 def apply(admin, group, user_id, data, via):
     """One change, from either place: {do: a kind (or 'undo'), …}. `admin` has been
-    checked. Returns the MemberEdit."""
+    checked. Returns the MemberEdit. A film an admin adds or puts back is never news in the channel."""
     from app import _as_int, too_many
     user, membership = member_of(group, user_id)
     do = data.get('do')
@@ -72,6 +73,12 @@ def apply(admin, group, user_id, data, via):
         raise Refused('Unknown change')
     if too_many('edit members', admin.id, PER_DAY, 86400):
         raise Refused("That's a lot of changes for one day. Try again tomorrow.", 429)
+    with club_news.quietly(user) if do in ('undo', *check_ins.WATCHES) else nullcontext():
+        return _apply(admin, group, user, membership, do, data, via)
+
+
+def _apply(admin, group, user, membership, do, data, via):
+    from app import _as_int
     if do == 'undo':
         return undo(admin, edit_in(group, user, _as_int(data.get('edit_id'))))
     stub = _as_int(data.get('stub_id')) if do in check_ins.WATCHES else None

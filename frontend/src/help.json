@@ -650,12 +650,12 @@
     {
      "id": "channel-posts",
      "q": "What does the bot post by itself?",
-     "a": "Only what your club has on. In [Club settings → Discord](club-settings-server): a pinned message with buttons (What's on tonight, My stubs, Leaderboard, Add my Letterboxd; only you see the answers); what's on tonight, at noon, on a day someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them); and [milestones](help:milestones). None of these ping anyone. The rest is set elsewhere: new showtimes and the Monday digest in [Theatres](club-settings-digest), each game's posts in [Games](club-settings-discord)."
+     "a": "Only what your club has on. In [Club settings → Discord](club-settings-server): a message with buttons (What's on tonight, My stubs, Leaderboard, Add my Letterboxd; only you see the answers), pinned if the bot's role has Pin Messages; what's on tonight, at noon, on a day someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them); and [milestones](help:milestones). None of these ping anyone. The rest is set elsewhere: new showtimes and the Monday digest in [Theatres](club-settings-digest), each game's posts in [Games](club-settings-discord)."
     },
     {
      "id": "milestones",
      "q": "What are milestones, and the 🔑?",
-     "a": "Someone's 10th, 25th, 50th or 100th film of the year, posted in the club's Discord if the club has milestones on. The 🔑 is for whoever has been to a theatre the most this year: it takes 3 visits, and a tie changes nothing. They only count from the day your club turns them on, so old history is never announced. To keep your name out, choose Never for My milestones in [Privacy and sharing](profile-sharing), or use /notifications in Discord."
+     "a": "Someone's 10th, 25th, 50th or 100th film of the year, posted in the club's Discord if the club has milestones on. The 🔑 is for whoever has been to a theatre the most this year: it takes 3 visits, and a tie changes nothing. Only a film seen in the last couple of days sets one off. Older ones still count, but adding or reading them in is never announced. To keep your name out, choose Never for My milestones in [Privacy and sharing](profile-sharing), or use /notifications in Discord."
     },
     {
      "id": "bot",

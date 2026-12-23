@@ -323,7 +323,6 @@ def update_group(slug):
     if isinstance(data.get('count_posts'), bool):             # films typed about and photographed in its channel: an admin's choice, since photos go to the AI
         group.count_posts = data['count_posts']
     import club_news
-    import pinned
     if isinstance(data.get('tonight_post'), bool):            # what the bot says in its channel by itself, all off by default
         group.tonight_post = data['tonight_post']
     if isinstance(data.get('milestones_post'), bool):
@@ -331,7 +330,7 @@ def update_group(slug):
         if not group.milestones_post:
             club_news.forget(group)
     if isinstance(data.get('pin_post'), bool):
-        pinned.switch(group, data['pin_post'])
+        group.pin_post = data['pin_post']
     if isinstance(data.get('challenges_enabled'), bool):      # challenges, off by default
         group.challenges_enabled = data['challenges_enabled']
     if isinstance(data.get('challenge_backing'), bool):

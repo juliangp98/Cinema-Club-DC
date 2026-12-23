@@ -181,7 +181,7 @@ def s_name(s):
 @app.route('/api/internal/stubs/gone', methods=['POST'])
 @require_internal
 def internal_stub_gone():
-    """{message_ids}: deleted in the channel. The bot's pinned message can be one of them."""
+    """{message_ids}: deleted in the channel. The bot's message with buttons can be one of them."""
     ids = (request.json or {}).get('message_ids')
     if not isinstance(ids, list):
         return jsonify({'gone': 0})

@@ -8,15 +8,25 @@ import pytest
 from helpers import H, client
 from news_club import NOON, c, change, clock, saw, says, shares, show, wants  # noqa: F401 — fixtures
 
-def due(kind):
-    """What the bot's handed now, after a check."""
+
+def tick():
+    """A check, before the bot asks what's up."""
     import game_posts
     from app import app
     with app.app_context():
         game_posts.tick()
-    r = client().get('/api/internal/games/posts', query_string={'group_id': 1}, headers=H)
+
+
+def handed(kind, **asks):
+    r = client().get('/api/internal/games/posts', query_string={'group_id': 1, **asks}, headers=H)
     assert r.status_code == 200, r.json
     return [p for p in r.json['posts'] if p['kind'] == kind]
+
+
+def due(kind):
+    """What the bot's handed now, after a check."""
+    tick()
+    return handed(kind, own=1)
 
 
 def up(post, message_id='555'):
@@ -121,6 +131,46 @@ def test_a_bot_that_was_off_at_noon(c, clock):
     assert due('tonight') == []
 
 
+def test_a_bot_that_stopped_before_putting_it_up(c, clock):
+    """It was ready at noon; by the evening it isn't news, and nobody hears about it at ten."""
+    says(c, 'Bo', show('THE RED SHOES', hour=23))
+    tick()
+    clock(hour=18)
+    assert handed('tonight', own=1) == []            # asked before the next check, too
+    clock(hour=22)
+    assert due('tonight') == []
+
+
+def test_a_bot_from_before_these_is_not_handed_them(c):
+    """It would post them as a bingo win. (The site and the bot aren't updated in the same second.)"""
+    says(c, 'Bo', show('THE RED SHOES'))
+    assert due('tonight') and handed('tonight') == []
+
+
+def test_switched_off_it_stays_down_but_what_is_up_stays_right(c, clock):
+    path = f"/api/groups/{c['slug']}"
+    red = show('THE RED SHOES')
+    says(c, 'Bo', red), saw(c, 'Bo', 9)
+    tick()
+    client(c['Ana']).put(path, json={'tonight_post': False})
+    assert due('tonight') == []
+    client(c['Ana']).put(path, json={'tonight_post': True})
+    [post] = due('tonight')
+    up(post)
+    client(c['Ana']).put(path, json={'tonight_post': False})
+    says(c, 'Bo', red, 'not_going')
+    [post] = due('tonight')
+    assert post['edit'] == '555' and lines(post) == [('THE RED SHOES',)]
+    clock(hour=23, minute=30)
+    saw(c, 'Bo', day=0)
+    assert due('news') == []                         # it waits for the morning
+    client(c['Ana']).put(path, json={'milestones_post': False})
+    clock(day=1, hour=9)
+    assert due('news') == []
+    client(c['Ana']).put(path, json={'milestones_post': True})
+    assert due('news') == []
+
+
 # ─── Milestones ───────────────────────────────────────────────────────────────
 
 def news():
@@ -198,6 +248,115 @@ def test_history_is_never_news(c):
     assert news() == []
 
 
+def test_two_readers_at_once(c):
+    """One person's diary, and the channel's old posts: the first to finish doesn't start the news again for the other."""
+    import club_news
+    from app import app, db, User
+    saw(c, 'Bo', 9), saw(c, 'Cy', 24)
+    assert news() == []
+    with app.app_context():
+        diary, channel = club_news.quietly(db.session.get(User, c['Bo'])), club_news.quietly()
+        diary.__enter__(), channel.__enter__()
+        diary.__exit__(None, None, None)
+        saw(c, 'Cy')
+        assert news() == []
+        channel.__exit__(None, None, None)
+    assert news() == []
+    saw(c, 'Bo')
+    assert news() == [('Bo', 10, None)]              # and it's back
+
+
+def test_a_film_from_a_while_ago_is_not_news(c):
+    """However it got there: an old post, a diary read again, "I saw it last month"."""
+    saw(c, 'Bo', 9, day=-60), saw(c, 'Cy', 9, day=-60), saw(c, 'Ana', 2, theatre='afi', day=-60)
+    assert news() == []
+    saw(c, 'Bo', day=-3), saw(c, 'Cy', day=-2), saw(c, 'Ana', theatre='afi', day=-30)
+    assert news() == [('Cy', 10, None)]
+    saw(c, 'Bo', 14, day=-40)
+    assert news() == []
+    saw(c, 'Bo', day=-40), saw(c, 'Ana', theatre='afi', day=-31)
+    assert news() == []                              # their 25th, and hers is the key already
+
+
+def test_what_an_admin_adds_is_not_news(c):
+    from app import app, MemberEdit
+    saw(c, 'Bo', 9), saw(c, 'Bo', 2, theatre='afi', day=-2)
+    assert news() == []
+    path = f"/api/groups/{c['slug']}/members/{c['Bo']}/edit"
+    saw(c, 'Bo', 13)
+    assert news() == []                              # 24 now, two of them at AFI
+    last_night = show('THE RED SHOES', day=-1, theatre='afi')
+    assert client(c['Ana']).post(path, json={'do': 'watch', 'showtime_id': last_night}).status_code == 200
+    assert news() == []
+    assert client(c['Ana']).post(path, json={'do': 'watch_off', 'showtime_id': last_night}).status_code == 200
+    assert news() == []
+    with app.app_context():
+        off = MemberEdit.query.filter_by(kind='watch_off').one().id
+    assert client(c['Ana']).post(path, json={'do': 'undo', 'edit_id': off}).status_code == 200
+    assert news() == []
+
+
+def test_a_diary_read_again(c, monkeypatch):
+    """Not the first time: the check every few hours."""
+    import letterboxd
+    from app import app, db, User
+    entry = lambda guid, days: {'guid': guid, 'watched_on': (NOON - timedelta(days=days)).date(), 'title': f'Film {guid}', 'year': 1950,
+                                'tmdb_id': None, 'rating': None, 'rewatch': False, 'link': 'x'}
+    saw(c, 'Bo', 9, day=-100)
+    with app.app_context():
+        u = db.session.get(User, c['Bo'])
+        u.letterboxd_username, u.letterboxd_sync, u.letterboxd_checkin = 'bo', True, 'always'
+        db.session.commit()
+    assert news() == []
+
+    def reads(*entries):
+        monkeypatch.setattr(letterboxd, 'fetch', lambda name: (list(entries), None))
+        with app.app_context():
+            letterboxd.sync(db.session.get(User, c['Bo']))
+        return news()
+    assert reads(entry('a', 80)) == []
+    assert reads(entry('a', 80), entry('b', 1)) == []        # their 11th
+    saw(c, 'Bo', 13, day=-50)
+    assert news() == []
+    assert reads(entry('a', 80), entry('b', 1), entry('c', 0)) == [('Bo', 25, None)]
+
+
+def test_a_server_that_is_not_connected_for_a_while(c, monkeypatch):
+    import app as A
+    saw(c, 'Bo', 9)
+    assert news() == []
+    home = A.HOME_GROUP_ID
+    monkeypatch.setattr(A, 'HOME_GROUP_ID', 99)
+    saw(c, 'Bo')
+    tick()
+    monkeypatch.setattr(A, 'HOME_GROUP_ID', home)
+    assert news() == []
+
+
+def test_two_accounts_that_were_one_person(c, clock):
+    """What was said about the one that's gone isn't said again about the other, and the key stays theirs."""
+    import accounts
+    from app import app, db, BotSetting, GamePost, User
+    saw(c, 'Bo', 8), saw(c, 'Bo', 3, theatre='afi')
+    saw(c, 'Cy', 1)
+    assert news() == []
+    saw(c, 'Bo', theatre='suns', title='X'), saw(c, 'Bo', 12)
+    assert news() == []
+    clock(hour=23, minute=30)
+    saw(c, 'Bo', theatre='suns', title='Y'), saw(c, 'Bo', theatre='suns', title='Z')        # their 25th, and the key to Suns
+    assert news() == []
+    with app.app_context():
+        said = {p.ref for p in GamePost.query.filter_by(kind='news')}
+        accounts.merge(db.session.get(User, c['Vi']), db.session.get(User, c['Bo']))
+        db.session.commit()
+        assert {p.ref for p in GamePost.query.filter_by(kind='news')} == {r.replace(f":{c['Bo']}:", f":{c['Vi']}:") for r in said} and said
+        kept = json.loads(db.session.get(BotSetting, 'news:1').value)
+        assert set(kept['keys'].values()) == {c['Vi']} and str(c['Bo']) not in kept['films']
+    clock(day=1, hour=9)
+    assert {n[0] for n in news()} == {'Vi', 'SUNS'}
+    assert news() == []
+
+
 def test_a_reader_that_died_halfway(c, monkeypatch):
     import club_news
     from app import app
@@ -230,14 +389,14 @@ def test_the_key_to_a_theatre(c):
     assert news() == []
     saw(c, 'Bo', theatre='afi', day=-2)
     assert news() == [('AFI', ('Bo', 3), ('Ana', 1))]
-    saw(c, 'Ana', 2, theatre='afi', day=-3)
+    saw(c, 'Ana', 2, theatre='afi', day=-2)
     assert news() == []                              # as many as Bo: it stays put
-    saw(c, 'Ana', theatre='afi', day=-4)
+    saw(c, 'Ana', theatre='afi', title='LATER')
     assert news() == [('AFI', ('Ana', 4), ('Bo', 3))]
     saw(c, 'Cy', 2, theatre='suns')
     assert news() == []
     shares(c, 'Ana', 'milestones', 'never')
-    saw(c, 'Bo', 2, theatre='afi', day=-5)
+    saw(c, 'Bo', 2, theatre='afi', title='LATER')
     assert news() == [('AFI', ('Bo', 5))]
 
 
@@ -276,8 +435,8 @@ def test_two_checks_at_once(c, monkeypatch):
     saw(c, 'Bo')
     counts, inside = club_news._counts, []
 
-    def while_another_looks(group, at):
-        out = counts(group, at)
+    def while_another_looks(group, at, *since):
+        out = counts(group, at, *since)
         if not inside:
             inside.append(1)
             club_news.look(group)
@@ -317,7 +476,7 @@ def test_older_posts_and_diaries_are_read_quietly(c, monkeypatch):
     assert seen == [None, None, 'Bo']
 
 
-# ─── The pinned message ───────────────────────────────────────────────────────
+# ─── The message with buttons ───────────────────────────────────────────────────────
 
 def pin():
     return client().get('/api/internal/games/posts', query_string={'group_id': 1}, headers=H).json['pin']
@@ -328,25 +487,44 @@ def tell(what, **where):
     return r.status_code
 
 
-def test_the_pinned_message(c):
+def test_the_message_with_buttons(c):
     path = f"/api/groups/{c['slug']}"
-    assert pin() == {'on': True, 'message_id': None, 'channel_id': None, 'counts': True}
-    assert tell('up', message_id='900', channel_id='78') == 200 and tell('nonsense') == 404
-    assert pin()['message_id'] == '900' and pin()['channel_id'] == '78'
+    unpinned = lambda: client(c['Ana']).get(f'{path}/discord').json['unpinned']
+    assert pin() == {'on': True, 'message_id': None, 'channel_id': None, 'pinned': False, 'counts': True} and unpinned() is False
+    assert tell('up', message_id='900', channel_id='78', pinned=False) == 200 and tell('nonsense') == 404
+    assert pin()['message_id'] == '900' and pin()['channel_id'] == '78' and pin()['on'] is True
+    assert unpinned() is True                                                # Club settings says how to have it pinned
+    tell('up', message_id='900', channel_id='78', pinned=True)
+    assert pin()['pinned'] is True and unpinned() is False
     assert client(c['Bo']).put(path, json={'pin_post': False}).status_code == 403
     assert client(c['Ana']).put(path, json={'pin_post': False}).json['pin_post'] is False
     assert pin()['on'] is False and pin()['message_id'] == '900'             # to be taken down
     tell('down')
     assert pin() is None
     client(c['Ana']).put(path, json={'pin_post': True})
-    tell('failed')
-    assert pin() is None
-    assert client(c['Ana']).get(f'{path}/discord').json['pin_failed'] is True
-    client(c['Ana']).put(path, json={'pin_post': True})
-    assert pin()['on'] is True and client(c['Ana']).get(f'{path}/discord').json['pin_failed'] is False
+    assert pin()['on'] is True and pin()['message_id'] is None
 
 
-def test_deleting_the_pinned_message_turns_it_off(c):
+def test_the_one_in_a_server_that_was_disconnected(c, monkeypatch):
+    import app as A
+    from app import app, db, BotSetting, Group
+    with app.app_context():
+        g = Group(name='Other', slug='other', city='dc', pin_post=True)
+        db.session.add(g)
+        db.session.flush()
+        db.session.add(BotSetting(key=f'pinned:{g.id}', value=json.dumps({'message_id': '901', 'channel_id': '79', 'pinned': True})))
+        db.session.commit()
+        gid = g.id
+    left = lambda: client().get('/api/internal/games/posts', query_string={'group_id': 1}, headers=H).json['left']
+    tell('up', message_id='900', channel_id='78')
+    assert left() == [{'group_id': gid, 'message_id': '901', 'channel_id': '79'}]
+    assert client().post('/api/internal/pin', json={'group_id': gid, 'what': 'down'}, headers=H).status_code == 200
+    assert left() == []
+    with app.app_context():
+        assert db.session.get(Group, gid).pin_post                          # it goes up in the next one they connect
+
+
+def test_deleting_the_message_with_buttons_turns_it_off(c):
     tell('up', message_id='900', channel_id='78')
     gone = lambda *ids: client().post('/api/internal/stubs/gone', json={'message_ids': list(ids)}, headers=H).status_code
     assert gone('899') == 200 and pin()['on'] is True

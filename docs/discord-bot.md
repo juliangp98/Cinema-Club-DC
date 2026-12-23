@@ -22,14 +22,15 @@ joins it to a site account later.
 - **Screening threads** — a card in the channel (poster, time, who's going, Going / Maybe buttons) with a
   thread mirrored both ways with the site's discussion: site comments appear under the commenter's name
   through a webhook, messages in the thread become site comments, edits and deletions follow.
-- **A pinned message** — what to do in the channel, and buttons that answer privately: What's on tonight, My stubs, Leaderboard,
-  Add my Letterboxd, the site. Needs **Pin Messages**, which Discord made a permission of its own in 2026 (Manage Messages
-  isn't enough): a server that added the bot before then has to give it to the bot's role. Deleting the message turns it off.
+- **A message with buttons** — what to do in the channel, and buttons that answer privately: What's on tonight, My stubs, Leaderboard,
+  Add my Letterboxd, the site. The bot pins it if it can, once: that takes **Pin Messages**, which Discord made a permission of its
+  own in 2026 (Manage Messages isn't enough), so a server that added the bot before then has to give it to the bot's role. Without it
+  the message is just not pinned. Deleting it turns it off.
 - **What's on tonight** — at noon on the club's clock, and only if someone's Going or Maybe, or a watchlisted film has just a few
   showings left (`FEW_LEFT`). "I'm in" buttons; later answers change the same post. Nothing to say: no post.
 - **Milestones** — someone's 10th, 25th, 50th, 100th film of the year (then every 50), and 🔑 who's been to a theatre the most
-  this year (`backend/club_news.py`). 9 AM to 11 PM, several in one message, and only for what happens from now on: old posts
-  and newly connected diaries are counted without a word. Members can keep their name out ("My milestones": Never).
+  this year (`backend/club_news.py`). 9 AM to 11 PM, several in one message, and only for a film seen in the last two days: old
+  posts, newly connected diaries and what an admin adds are counted without a word. Members can keep their name out ("My milestones": Never).
 - **Game posts** — the question of the day and bingo cards and wins, as each club
   chooses (Never / Ask first, where an admin approves each by DM / Always).
 - **What members share** — RSVPs, "who's in?" invites and polls, only for members who choose to share. A poll's
@@ -86,7 +87,8 @@ For a club on this site (a club admin and a server admin — often the same pers
 2. **Make a code** in the same place (it works once, for 30 minutes), and in the channel the bot should post
    in, run `/setup code:…`. The page updates when it's connected.
 3. **Choose what it posts** in Club settings: the Monday digest and which theatres' new showtimes
-   (Theatres), the pinned message, what's on tonight and milestones (Discord), and each game's posts (Games). Members choose what they share themselves. Everything starts off.
+   (Theatres), the message with buttons, what's on tonight and milestones (Discord), and each game's posts (Games). Members choose what they share themselves.
+   Everything starts off (in the site's own club, the message, what's on tonight and milestones start on).
 
 Move the bot to another channel: run `/setup` there (no code needed). Disconnect: Club settings → Discord
 (the bot stays in the server, unconnected; your choices are kept). Removing the bot from the server also
@@ -155,8 +157,8 @@ when it starts; other clubs on your site then add the bot to their servers as ab
    it to your home server** (OAuth2 → URL Generator): scopes `bot` and `applications.commands`; permissions
    — at least in its channel — View Channel, Send Messages, Embed Links, Add Reactions, Read Message History, **Manage
    Webhooks**, **Create Public Threads** and **Send Messages in Threads** (those three are for screening
-   threads; without them the bot DMs its owner once to say what's missing), and **Pin Messages** (for the pinned
-   message with buttons; Manage Messages doesn't cover it). Once the bot has started, Club settings → Discord
+   threads; without them the bot DMs its owner once to say what's missing), and, if you want its message with buttons
+   pinned, **Pin Messages** (Manage Messages doesn't cover it). Once the bot has started, Club settings → Discord
    shows the same invite for everyone else.
 4. **Settings** in `.env.production`: `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` (Developer Mode on, then
    right-click the channel → Copy Channel ID), `INTERNAL_API_TOKEN` (the same file feeds the backend),
@@ -194,7 +196,7 @@ bot/
 │   ├── stubs.py     # films people watched: Filmlinkd's posts, what members type and photograph, the emojis, Fix this film
 │   ├── polls.py     # /poll vote|make|answers: ballots, drafts, and running a poll (answers, close, finalize)
 │   ├── games.py     # trivia, bingo, quiz games, the /play tree, /leaderboard, game posts
-│   ├── front_desk.py # the pinned message and its buttons, what's on tonight, milestones
+│   ├── front_desk.py # the message with buttons, what's on tonight, milestones
 │   ├── challenges.py # /play challenge start|list|scout's flows, a challenge's buttons and channel post, invite and match DMs
 │   ├── tournaments.py # /play tournament start's flow, a tournament's buttons and channel post, invite DMs
 │   ├── club.py      # /club, /help, who's in the server

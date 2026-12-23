@@ -100,7 +100,7 @@ export const PAGE_TOURS = {
     { target: "#settings-theatres", title: "Theatres and the digest",
       body: "The Monday digest (the week's picks at 10, in the Feed, the bell and Discord), the theatres the club follows and, once the site covers more than one city, its home city." },
     { target: "#settings-discord", title: "Discord",
-      body: "The club's Discord server: admins connect it here (Add to Discord, then /setup with a code), and the bot posts what the club chooses: a pinned message with buttons, what's on tonight, milestones. Films people type about or photograph there can count too." },
+      body: "The club's Discord server: admins connect it here (Add to Discord, then /setup with a code), and the bot posts what the club chooses: a message with buttons, what's on tonight, milestones. Films people type about or photograph there can count too." },
   ] },
   poll: { title: "a poll", help: "polls", steps: [
     { target: ".pv-tabs", title: "Vote or see results", body: "Switch between your ballot, how everyone voted (with the answers once they're in, all at once or live as they come) and the standings." },

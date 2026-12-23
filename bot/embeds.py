@@ -1759,7 +1759,7 @@ NAMES_SHOWN = 8
 
 
 def desk_embed(channel, counts):
-    """The pinned message. `counts`: films people type about or photograph count in this club."""
+    """The message with buttons. `counts`: films people type about or photograph count in this club."""
     if not counts:
         return discord.Embed(colour=AMBER, description="What's on, what you've seen, and who's seen the most. Only you see what these show.")
     embed = discord.Embed(colour=AMBER, description=f'Saw something? Post the ticket in {channel.mention}, or just type it.')
@@ -1812,7 +1812,7 @@ def setup_done_embed(club_name, channel, missing, connected):
     mention = getattr(channel, 'mention', '#this-channel')
     title = f'✅ Connected to {club_name}' if connected else f'✅ {club_name} posts here now'
     embed = discord.Embed(title=title, colour=AMBER, url=f'{SITE_URL}/club?tab=settings#club-settings-discord-server')
-    embed.description = (f"I'll post in {mention}, only what the club turns on in Club settings: a pinned message with buttons, "
+    embed.description = (f"I'll post in {mention}, only what the club turns on in Club settings: a message with buttons, "
                          "what's on tonight, milestones, new showtimes, the Monday digest, games and screening threads.\n"
                          "Anyone here who uses a command joins the club; nobody needs a site account.")
     if missing:

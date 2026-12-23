@@ -23,6 +23,28 @@ def test_prepare_db_adds_whats_missing_and_is_safe_to_rerun():
     assert 'original_language' in cols
 
 
+def test_a_start_that_was_cut_short_is_finished_the_next_time():
+    """The home club's own posts start on, even if the first start got no further than one of the columns.
+    After that they're its admins' to turn off."""
+    from app import app, db, BotSetting, Group, HOME_GROUP_ID, migrate
+    from helpers import setup_db
+    setup_db()
+    mine = ('pin_post', 'tonight_post', 'milestones_post')
+    on = lambda: [getattr(db.session.get(Group, HOME_GROUP_ID), k) for k in mine]
+    with app.app_context():
+        for column in mine[1:]:
+            db.session.execute(db.text(f"ALTER TABLE 'group' DROP COLUMN {column}"))
+        db.session.execute(db.text("UPDATE 'group' SET pin_post = 0"))
+        BotSetting.query.filter_by(key='club_news_home_done').delete()
+        db.session.commit()
+        migrate()
+        assert on() == [True] * 3
+        db.session.get(Group, HOME_GROUP_ID).tonight_post = False
+        db.session.commit()
+        migrate()
+        assert on() == [True, False, True]
+
+
 def test_the_scripts_prepare_the_database_first(monkeypatch):
     import app as A
     import backfill_enrichment as B
