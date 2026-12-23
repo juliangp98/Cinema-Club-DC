@@ -6,6 +6,7 @@ import json as _json
 from flask import send_file
 import places
 import poll_rules
+import poster_colors
 from app import (DiscordPost, Group, Poll, PollCategory, PollDraft, PollOption, PollVote, POLL_TYPES, REVEALS,
     SCORING_MODES, _active_membership, _as_int, _draft_poll, _live_post, announce_new_poll, app, apply_votes,
     LIVE_DISCORD, TooManyLocks, finalize_poll, queue_poll_call, runs_poll, set_poll_answer, set_poll_status,
@@ -144,6 +145,10 @@ def get_poll(poll_id):
     d['you_run'] = runner
     d['your_score'] = poll_your_score(poll, user.id) if poll.scoring_mode != 'none' else None
     d['has_votes'] = poll.has_votes()
+    options = [o for c in d['categories'] for o in c['options'] if o['extra'].get('poster_url')]
+    colors = poster_colors.of([o['extra']['poster_url'] for o in options])
+    for o in options:                                        # its film's color, behind it once it's the answer
+        o['color'] = colors.get(o['extra']['poster_url'])
     if can_share(user, poll.group_id):
         live = {k: _live_post(k, poll.id, poll.group_id) for k in ('poll', 'poll_results')}
         d['discord'] = {'announce': post_dict(live['poll']) if live['poll'] else None,

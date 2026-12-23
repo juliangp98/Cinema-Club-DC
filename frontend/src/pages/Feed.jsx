@@ -11,7 +11,7 @@ import { useOpenShowtime } from "../shell/useShowtimeSheet";
 import { useShell } from "../shell/AppShell";
 import { AvatarFace, initialsStyle } from "../ui/Avatar";
 import Poster from "../ui/Poster";
-import TheatreLink from "../ui/TheatreLink";
+import PaperTicket, { PaperStrip } from "../ui/PaperTicket";
 import PersonLink, { personPath } from "../ui/PersonLink";
 import { ago, dayDateTime, hasStarted } from "../dates";
 import { changed, getJson, send, rsvp, attend } from "../api";
@@ -130,42 +130,52 @@ function ScreeningCard({ card, viewerId, groupId, apiBase, expanded, onToggle, o
   const latest = card.activity[0];
   const reactions = Object.entries(s.reactions || {});
   const people = [...new Map([...card.went, ...going, ...maybes].map(u => [u.id, u])).values()];
+  const went = past && card.went.length > 0;            // someone kept the ticket: the card is one
+  const notes = card.notes?.length > 0 && (
+    <div className="feed-activity feed-notes">
+      {card.notes.slice(0, 4).map(t => `${t.emoji} ${t.label}${t.count > 1 ? ` ×${t.count}` : ""}`).join(" · ")}
+    </div>
+  );
+  const activity = latest && !(went && latest.kind === "went") && (
+    <div className="feed-activity">
+      <Who user={latest.user} viewerId={viewerId} /> {ACTIVITY[latest.kind]?.(latest, latest.user.id === viewerId, viewerId)}
+    </div>
+  );
+  const alone = went && card.went.length === 1 && card.letterboxd?.length === 1 && card.letterboxd[0].user.id === card.went[0].id;
+  const diary = card.letterboxd?.length > 0 && (
+    <div className={went ? "paper-note" : "feed-activity feed-diary"}>
+      {!alone && "📓 "}{card.letterboxd.map((r, i) => (
+        <span key={r.user.id}>{i > 0 && " · "}{!alone && <><Who user={r.user} viewerId={viewerId} />{" "}</>}
+          {r.link ? <a href={r.link} target="_blank" rel="noreferrer">{stars(r.rating) || "on Letterboxd"}</a> : stars(r.rating)}
+        </span>
+      ))}
+    </div>
+  );
+  const theatre = { slug: s.theatre?.slug, color: s.theatre?.color, name: s.theatre?.short_name || s.theatre?.name };
 
   return (
-    <article className="feed-card">
+    <article className={`feed-card${went ? " feed-card-went" : ""}`}>
       <CardHead at={card.at}>{headline}</CardHead>
-      <div className="feed-card-main">
-        <button type="button" className="feed-poster" onClick={onOpen} aria-label={`Open ${s.movie.title}`}>
-          <Poster movie={s.movie} className="feed-poster-img" />
-        </button>
-        <div className="feed-card-body">
-          <button type="button" className="feed-title" onClick={onOpen}>{s.movie.title}</button>
-          <div className="feed-meta">
-            {formatWhen(s.start_time)} · <TheatreLink theatre={s.theatre} short />
-            {s.format_label ? ` · ${s.format_label}` : ""}
+      {went ? (
+        <>
+          <PaperTicket title={s.movie.title} at={s.start_time} theatre={{ ...theatre, name: s.theatre?.name }} format={s.format_label}
+                       movie={s.movie} onOpen={onOpen}>{diary}</PaperTicket>
+          {people.length > 1 && <Avatars users={people} />}
+          {activity}{notes}
+        </>
+      ) : (
+        <div className="feed-card-main">
+          <button type="button" className="feed-poster" onClick={onOpen} aria-label={`Open ${s.movie.title}`}>
+            <Poster movie={s.movie} className="feed-poster-img" />
+          </button>
+          <div className="feed-card-body">
+            <button type="button" className="feed-title" onClick={onOpen}>{s.movie.title}</button>
+            <PaperStrip at={s.start_time} theatre={theatre} format={s.format_label} />
+            {people.length > 0 && <Avatars users={people} />}
+            {activity}{notes}{diary}
           </div>
-          {people.length > 0 && <Avatars users={people} />}
-          {latest && (
-            <div className="feed-activity">
-              <Who user={latest.user} viewerId={viewerId} /> {ACTIVITY[latest.kind]?.(latest, latest.user.id === viewerId, viewerId)}
-            </div>
-          )}
-          {card.notes?.length > 0 && (
-            <div className="feed-activity feed-notes">
-              {card.notes.slice(0, 4).map(t => `${t.emoji} ${t.label}${t.count > 1 ? ` ×${t.count}` : ""}`).join(" · ")}
-            </div>
-          )}
-          {card.letterboxd?.length > 0 && (
-            <div className="feed-activity feed-diary">
-              📓 {card.letterboxd.map((r, i) => (
-                <span key={r.user.id}>{i > 0 && " · "}<Who user={r.user} viewerId={viewerId} />{" "}
-                  {r.link ? <a href={r.link} target="_blank" rel="noreferrer">{stars(r.rating) || "on Letterboxd"}</a> : stars(r.rating)}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
-      </div>
+      )}
 
       {expanded ? (
         <div className="feed-discussion">

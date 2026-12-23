@@ -17,6 +17,11 @@ def test_the_bots_api_is_closed_to_the_internet():
     assert 'BOT_API_BASE=http://backend:5001' in compose
 
 
+def test_a_shared_link_to_the_home_page_gets_the_site_s_card():
+    home = CONF[CONF.index('location = / {'):].split('\n    }', 1)[0]
+    assert home.index('/api/og/showtimes/') < home.index('/api/og/site')         # a screening's own card first
+
+
 def logged(address):
     for anycase, pattern, shown in re.findall(r'"~(\*?)\^(.+?)(?<!\\)" "\$shown(.*?)";', block('map $request_uri $logged_uri')):
         m = re.match(pattern.replace('\\\\', '\\').replace('(?<shown>', '(?P<shown>'), address, re.I if anycase else 0)

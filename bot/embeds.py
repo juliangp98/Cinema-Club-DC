@@ -11,6 +11,16 @@ SITE_NAME = os.environ.get('SITE_NAME') or 'Cinema Club DC'
 ET = ZoneInfo('America/New_York')          # a fallback; callers pass the club's clock
 
 AMBER = discord.Colour.from_str('#e8a838')
+
+
+def at_theatre(color):
+    """The strip beside a message about one theatre or one of its showings: the
+    theatre's own color, as on the site. Anything wider is AMBER."""
+    try:
+        return discord.Colour.from_str(color)
+    except (TypeError, ValueError, AttributeError):
+        return AMBER
+
 MEDALS = ['🥇', '🥈', '🥉']
 RED = discord.Colour.from_str('#c45c3a')
 
@@ -90,7 +100,7 @@ def drop_embed(event):
     embed = discord.Embed(
         title=title,
         description='\n'.join(desc_lines)[:4000],
-        colour=AMBER,
+        colour=at_theatre(event.get('theatre_color')),
         url=f"{SITE_URL}/calendar?theatre={p.get('theatre_slug', '')}",
     )
     posters = [_image_url(m.get('poster_url')) for m in p.get('movie_summaries', [])]
@@ -224,7 +234,8 @@ def schedule_embed(week, title, theatre=None):
     that fit, in time order, and says how many it left out."""
     days = week['days']
     query = f'&theatres={theatre}' if theatre else ''
-    embed = discord.Embed(title=title[:256], colour=AMBER, url=f"{SITE_URL}/calendar{'?' + query[1:] if query else ''}")
+    embed = discord.Embed(title=title[:256], colour=at_theatre(week.get('theatre_color')),
+                          url=f"{SITE_URL}/calendar{'?' + query[1:] if query else ''}")
     if not days:
         embed.description = 'Nothing on the calendar for that window.'
         return embed
@@ -290,10 +301,11 @@ def movie_embed(showtimes, movie):
         desc_parts.append(movie['description'][:500])
 
     first_id = showtimes[0]['id'] if showtimes else None
+    colors = {s['theatre'].get('color') for s in showtimes}
     embed = discord.Embed(
         title=movie['title'],
         description='\n\n'.join(desc_parts)[:4000],
-        colour=AMBER,
+        colour=at_theatre(colors.pop() if len(colors) == 1 else None),
         url=(f"{SITE_URL}/films/{movie['id']}" if movie.get('id')       # every showing, on the film page
              else f"{SITE_URL}/calendar?showtime={first_id}" if first_id else SITE_URL),
     )
@@ -781,7 +793,7 @@ def thread_card_embed(card):
     lines.append(' · '.join(who) if who else '*Nobody has RSVP’d yet.*')
     lines.append('-# Discuss in the thread below. Comments here and on the site stay in sync.')
     embed = discord.Embed(title=card['title'][:256], url=f"{SITE_URL}{card['site_path']}",
-                          description='\n'.join(lines), colour=AMBER)
+                          description='\n'.join(lines), colour=at_theatre(card.get('theatre_color')))
     if card.get('poster_url'):
         embed.set_thumbnail(url=card['poster_url'])
     return embed
@@ -962,7 +974,7 @@ def invite_embed(d):
     else:
         lines.append('-# Tap Going or Maybe. It updates here and on the site.')
     embed = discord.Embed(title=c['title'][:256], url=f"{SITE_URL}{c['site_path']}",
-                          description='\n'.join(lines)[:4000], colour=AMBER)
+                          description='\n'.join(lines)[:4000], colour=at_theatre(c.get('theatre_color')))
     thumb = _image_url(c.get('poster_url'))
     if thumb:
         embed.set_thumbnail(url=thumb)
@@ -1077,11 +1089,7 @@ def theatre_embed(t):
     and what members noted about its screenings lately."""
     head = [t.get('address') or '', f"📍 {t['area_label']}" if t.get('area_label') else '',
             plural(t.get('films_month') or 0, 'film', 'films') + ' in the next month']
-    try:
-        colour = discord.Colour.from_str(t['color'])
-    except (KeyError, TypeError, ValueError):
-        colour = AMBER
-    embed = discord.Embed(title=f"🏛️ {t['name']}", colour=colour,
+    embed = discord.Embed(title=f"🏛️ {t['name']}", colour=at_theatre(t.get('color')),
                           url=f"{SITE_URL}/theatres/{t['slug']}", description='\n'.join(h for h in head if h))
     week = [f"**[{_film_title(c['movie'])}]({SITE_URL}/films/{c['movie']['id']})** — {_next_line(c)}" for c in t.get('week') or []]
     if t.get('week_total', 0) > len(week):
@@ -1127,7 +1135,7 @@ def alerts_embed(items, title=None):
     one = len(items) == 1
     many = title or f'{len(items)} updates on your watchlist'
     embed = discord.Embed(title=f"🔔 {items[0]['headline']}" if one else f'🔔 {many}',
-                          colour=AMBER, url=items[0]['url'] if one else SITE_URL)
+                          colour=at_theatre(items[0].get('theatre_color')) if one else AMBER, url=items[0]['url'] if one else SITE_URL)
     if one:
         embed.description = items[0]['detail']
     else:

@@ -4,6 +4,7 @@ Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
 import cities
 import places
+import poster_colors
 import taste
 from app import (FRONTEND_URL, Group, GroupMembership, Movie, RARE_MIN_SCORE, RSVP, SITE_NAME, Showtime,
     Theatre, User, Watchlist, _active_membership, _ai, _ai_searches, _as_int, _brief_user,
@@ -174,6 +175,7 @@ def film_detail(movie_id):
     if not movie:
         return jsonify({'error': 'Film not found'}), 404
     now = places.club_now(group)
+    color = poster_colors.of([movie.poster_url]).get(movie.poster_url)
 
     base = (_group_showtime_query(group) if group else
             Showtime.query.join(Theatre).filter(Showtime.is_cancelled.isnot(True), Theatre.is_active.isnot(False)))
@@ -206,7 +208,7 @@ def film_detail(movie_id):
     if not group:
         want, _ = interest_counts([movie_id])
         return jsonify({
-            'movie': movie.to_dict(), 'showtimes': showtimes, 'club': None, 'rare': rare,
+            'movie': {**movie.to_dict(), 'poster_color': color}, 'showtimes': showtimes, 'club': None, 'rare': rare,
             'announced': discover.announced(movie_id=movie_id),
             'interest': {'want': want.get(movie_id)},
             'viewer_wants': bool(user and Watchlist.query.filter_by(user_id=user.id, movie_id=movie_id).first()),
@@ -216,7 +218,7 @@ def film_detail(movie_id):
         return [_brief_user(members[i]) for i in ids if i in members]
 
     return jsonify({
-        'movie': movie.to_dict(),
+        'movie': {**movie.to_dict(), 'poster_color': color},
         'showtimes': showtimes,
         'club': {'wanters': people(watchers), 'going': people(going), 'seen': people(seen)},
         'viewer_wants': user.id in watchers,
@@ -498,12 +500,16 @@ def discover_surprise():
 # crawlers here instead (see frontend/nginx.conf); people never see these
 # pages. Only public schedule information is used — never who's going.
 
+SHARE_CARD = f'{FRONTEND_URL}/share-card.png'     # the site's own picture (frontend/brand/icons.mjs)
+
+
 def _og_page(title, description, image, path, large=False):
     import html as _html
     esc = _html.escape
     url = f"{FRONTEND_URL}{path}"
+    image = image or SHARE_CARD
     image_tags = (f'<meta property="og:image" content="{esc(image)}">\n'
-                  f'<meta name="twitter:image" content="{esc(image)}">') if image else ''
+                  f'<meta name="twitter:image" content="{esc(image)}">')
     body = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <title>{esc(title if title == SITE_NAME else f'{title} · {SITE_NAME}')}</title>
@@ -532,11 +538,17 @@ def _blurb(text, limit=180):
     return text if len(text) <= limit else text[:limit - 1].rsplit(' ', 1)[0] + '…'
 
 
+@app.route('/api/og/site')
+def og_site():
+    """The site itself, and any link to something that's gone."""
+    return _og_page(SITE_NAME, site_pitch(), SHARE_CARD, '/', large=True)
+
+
 @app.route('/api/og/films/<int:movie_id>')
 def og_film(movie_id):
     movie = db.session.get(Movie, movie_id)
     if not movie:
-        return _og_page(SITE_NAME, site_pitch(), None, '/')
+        return og_site()
     upcoming = places.upcoming(Showtime.query.join(Theatre).filter(
         Showtime.movie_id == movie_id, Showtime.is_cancelled.isnot(True), Theatre.is_active.isnot(False))
     ).order_by(Showtime.start_time).all()
@@ -562,7 +574,7 @@ def og_film(movie_id):
 def og_theatre(slug):
     t = Theatre.query.filter_by(slug=slug).first()
     if not t or t.is_active is False:
-        return _og_page(SITE_NAME, site_pitch(), None, '/')
+        return og_site()
     n = _theatre_summary(t)
     bits = [t.address or '', f"{n['films']} film{'s' if n['films'] != 1 else ''} in the next month" if n['films'] else '']
     return _og_page(t.name, ' · '.join(b for b in bits if b), None, f'/theatres/{slug}')
@@ -572,7 +584,7 @@ def og_theatre(slug):
 def og_showtime(showtime_id):
     s = db.session.get(Showtime, showtime_id)
     if not s or not s.movie:
-        return _og_page('Cinema Club DC', "DC's repertory and new-release screenings, together.", None, '/')
+        return og_site()
     bits = [s.theatre.name]
     if s.format_label:
         bits.append(s.format_label)

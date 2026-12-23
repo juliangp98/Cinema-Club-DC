@@ -167,6 +167,13 @@ if __name__ == '__main__':
             print(f"Same film twice: {merged} merged")
     except Exception as e:
         print(f"  ERROR merging duplicate films: {e}")
+    try:                                   # new posters' colors, for the film page and poll results
+        import poster_colors
+        from app import app
+        with app.app_context():
+            print(f"Poster colors read: {poster_colors.fill()}")
+    except Exception as e:
+        print(f"  ERROR reading poster colors: {e}")
     try:                                   # films newly fitting someone's saved search (R10a)
         import notify
         print(f"Saved-search alerts: {notify.alert_saved_searches()}")

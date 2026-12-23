@@ -1,10 +1,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
-import { SITE_NAME, SITE_SHORT } from './src/site.js'
+import { SITE_NAME, SITE_SHORT, SITE_URL } from './src/site.js'
 
-// index.html says the site's name as %SITE_NAME% (src/site.js is the one place it's set).
-const siteName = { name: 'site-name', transformIndexHtml: html => html.replaceAll('%SITE_NAME%', SITE_NAME) }
+// index.html says the site's name as %SITE_NAME% and its address as %SITE_URL% (src/site.js is the one place they're set).
+const siteName = { name: 'site-name', transformIndexHtml: html => html.replaceAll('%SITE_NAME%', SITE_NAME).replaceAll('%SITE_URL%', SITE_URL) }
 
 export default defineConfig({
   plugins: [
@@ -12,7 +12,7 @@ export default defineConfig({
     siteName,
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['apple-touch-icon.png'],
+      includeAssets: ['icon.svg', 'favicon.ico', 'icon-apple-180.png', 'icon-badge-96.png', 'poster-mark*.svg'],
       manifest: {
         name: SITE_NAME,
         short_name: SITE_SHORT,
@@ -22,9 +22,9 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/',
         icons: [
-          { src: '/pwa-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/pwa-512.png', sizes: '512x512', type: 'image/png' },
-          { src: '/pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {

@@ -65,8 +65,8 @@ def internal_showtimes_by_day():
     out = listings.by_day(_listed(group), group)
     if theatre:
         t = Theatre.query.filter_by(slug=theatre).first()
-        names = {t.name} if t else {n for n, in _listed(group).with_entities(Theatre.name).distinct()}
-        out['theatre'] = names.pop() if len(names) == 1 else theatre
+        found = {(t.name, t.color)} if t else set(_listed(group).with_entities(Theatre.name, Theatre.color).distinct().tuples())
+        out['theatre'], out['theatre_color'] = found.pop() if len(found) == 1 else (theatre, None)
     return jsonify(out)
 
 

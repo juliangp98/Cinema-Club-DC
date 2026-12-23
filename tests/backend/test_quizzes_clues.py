@@ -210,7 +210,7 @@ def test_the_static_rule_never_swallows_the_api():
     conf = (Path(__file__).resolve().parents[2] / 'frontend' / 'nginx.conf').read_text()
     pattern = re.search(r'location ~\*\s+(\S+)\s*\{\s*expires 30d;', conf).group(1)
     static = re.compile(pattern, re.I)
-    assert static.search('/assets/index-abc123.js') and static.search('/pwa-192.png')
+    assert static.search('/assets/index-abc123.js') and static.search('/icon-192.png')
     assert not static.search('/api/quizzes/still/12/abcdef0123456789-1.jpg')
 
 

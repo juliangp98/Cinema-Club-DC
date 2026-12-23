@@ -162,7 +162,8 @@ export default function FilmPage({ user, apiBase, groupId }) {
 
   return (
     <div className="film-page">
-      <section className={`film-hero${movie.backdrop_url ? "" : " no-backdrop"}`}>
+      <section className={`film-hero${movie.backdrop_url ? "" : " no-backdrop"}${movie.poster_color ? " toned" : ""}`}
+               style={movie.poster_color ? { "--film": movie.poster_color } : undefined}>
         {movie.backdrop_url && <img className="film-backdrop" src={movie.backdrop_url} alt="" />}
         <div className="film-hero-inner">
           <BackLink />

@@ -22,7 +22,7 @@ PUBLIC = {
     ('GET', '/api/showtimes/<int:sid>/gcal-url'), ('GET', '/api/showtimes/<int:sid>/ical'),
     ('GET', '/api/theatres'), ('GET', '/api/cities'), ('GET', '/api/theatres-overview'), ('GET', '/api/theatres/<slug>'),
     ('GET', '/api/og/films/<int:movie_id>'), ('GET', '/api/og/showtimes/<int:showtime_id>'),
-    ('GET', '/api/og/theatres/<slug>'), ('GET', '/api/sitemap.xml'), ('GET', '/api/push/key'),
+    ('GET', '/api/og/theatres/<slug>'), ('GET', '/api/og/site'), ('GET', '/api/sitemap.xml'), ('GET', '/api/push/key'),
     ('GET', '/api/media/<name>'),
     # Calendar subscriptions: the secret token in the link is the key.
     ('GET', '/api/calendar/<token>.ics'), ('GET', '/api/calendar/club/<token>.ics'),

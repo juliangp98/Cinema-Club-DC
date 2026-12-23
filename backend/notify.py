@@ -757,7 +757,7 @@ def pending_dms(now=None):
     """[{discord_user_id, tz, ids, title, items: [{headline, detail, url, poster_url}]}] for the bot
     (`title`: what several at once are called; `tz`: theirs — no DMs at night there)."""
     import places
-    from app import Notification, FRONTEND_URL
+    from app import Notification, FRONTEND_URL, Theatre, db
     now = now or _now()
     pending = Notification.query.filter(_ready(Notification, now), Notification.discord_at.is_(None),
                                         Notification.channels.like('%discord%')).order_by(Notification.created_at).all()
@@ -765,10 +765,12 @@ def pending_dms(now=None):
     for n in pending:
         if n.user and n.user.discord_user_id:
             by_user.setdefault(n.user.discord_user_id, []).append(n)
+    colors = dict(db.session.query(Theatre.slug, Theatre.color).tuples())
     return [{'discord_user_id': uid, 'ids': [n.id for n in ns], 'tz': places.person_zone(ns[0].user),
              'title': bundle_title(ns),
              'items': [{**{k: v for k, v in describe(n).items() if k != 'link'},
-                        'url': FRONTEND_URL + describe(n)['link'], 'poster_url': item(n)['poster_url']} for n in ns],
+                        'url': FRONTEND_URL + describe(n)['link'], 'poster_url': item(n)['poster_url'],
+                        'theatre_color': colors.get(item(n)['theatre_slug'])} for n in ns],
              # admins' game posts waiting for an OK (R14): the bot DMs these with Post / Skip buttons
              'reviews': [json.loads(n.payload_json or '{}').get('post_id') for n in ns if n.kind == 'game_review'],
              # challenge invites: the bot DMs the challenge with Accept / Decline

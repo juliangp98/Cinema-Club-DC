@@ -4,3 +4,4 @@
 // file for index.html and the app manifest, so it imports nothing.
 export const SITE_NAME = "Cinema Club DC";
 export const SITE_SHORT = "Cinema Club";
+export const SITE_URL = "https://cinemaclubdc.com";       // for the share picture: apps showing a link want its whole address

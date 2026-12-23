@@ -1,16 +1,17 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { fullDate, dayDateTime } from "../dates";
+import { dayDateTime } from "../dates";
 import { attend, useJson } from "../api";
 import ActionError, { useAction } from "../ui/ActionError";
 import { CardState } from "../ui/Loading";
+import PaperTicket from "../ui/PaperTicket";
 import { TasteMatch } from "../ui/TasteChips";
 
 // A member's lists (R15: shared by their page, /people/<id>, and your own Me
 // page): watchlist, going, watch history, and — on someone else's — Compare.
 // `onOpen(showtimeId)` opens a screening in place.
 
-const formatDate = fullDate, formatWhen = dayDateTime;
+const formatWhen = dayDateTime;
 
 // One list: { data, error, reload }. What it shows stays while `refreshKey`
 // (something changed elsewhere on the page) brings the fresh one.
@@ -27,27 +28,13 @@ function useList(url, refreshKey) {
 }
 
 const STATUS_LABEL = { going: "Going", maybe: "Maybe", went: "Saw it" };
-const BADGE_TONE = { going: "go", maybe: "gold", went: "strong" };
+const theatreOf = i => ({ name: i.theatre, slug: i.theatre_slug, color: i.theatre_color });
 
-// One screening in a list: title, when + where, and an optional status chip.
-// Clickable rows open the screening's drawer.
-function ScreeningRow({ item, status, onOpen }) {
-  const body = (
-    <>
-      <span className="list-row-text">
-        <span className="list-row-title">{item.title}</span>
-        <span className="list-row-meta">
-          {formatWhen(item.start_time)} · {item.theatre}{item.format_label ? ` · ${item.format_label}` : ""}
-        </span>
-      </span>
-      {status && <span className={`ui-badge ${BADGE_TONE[status] || ""}`}>{STATUS_LABEL[status] || status}</span>}
-    </>
-  );
-  return (
-    <li>
-      <button type="button" className="list-row" onClick={() => onOpen(item.showtime_id)}>{body}</button>
-    </li>
-  );
+// One screening in a list: a paper ticket in its theatre's color. Tapping it
+// opens the screening's drawer.
+function ScreeningRow({ item, status, onOpen, ...rest }) {
+  return <PaperTicket as="li" title={item.title} at={item.start_time} theatre={theatreOf(item)} format={item.format_label}
+                      chip={status && (STATUS_LABEL[status] || status)} onOpen={() => onOpen(item.showtime_id)} {...rest} />;
 }
 
 // A watchlisted film: opens its film page (every showing, details). 📓 = it
@@ -99,7 +86,7 @@ export function GoingTab({ userId, apiBase, onOpen, refreshKey }) {
     return <ListState list={list} empty="No upcoming RSVPs." />;
   }
   return (
-    <ul className="list-rows">
+    <ul className="ticket-list scrolls">
       {data.items.map(i => <ScreeningRow key={i.showtime_id} item={i} status={i.status} onOpen={onOpen} />)}
     </ul>
   );
@@ -131,33 +118,17 @@ export function HistoryTab({ userId, apiBase, onOpen, onChange, refreshKey }) {
     <>
       <div className="list-count">{seen} screening{seen === 1 ? "" : "s"} seen</div>
       <ActionError>{error}</ActionError>
-      <ul className="history-list">
+      <ul className="ticket-list scrolls">
         {items.map(i => (
-          <li key={i.showtime_id} className={`history-item${i.status === "missed" ? " missed" : ""}`}>
-            <button type="button" className="history-text" onClick={() => onOpen(i.showtime_id)}>
-              <span className="history-title">{i.title}</span>
-              <span className="history-meta">
-                {formatDate(i.start_time)} · {i.theatre}{i.format_label ? ` · ${i.format_label}` : ""}
-              </span>
-            </button>
-            {data.own ? (
-              <div className="history-actions">
-                {[["went", "Went"], ["missed", "Didn't go"]].map(([status, label]) => (
-                  <button
-                    key={status}
-                    className={`btn btn-sm att-opt-${status}${i.status === status ? " selected" : ""}`}
-                    onClick={() => setStatus(i, i.status === status ? null : status)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <span className="history-mark" title={i.status === "went" ? "Confirmed" : "RSVP'd going"}>
-                {i.status === "went" ? "✓" : "🎟"}
-              </span>
-            )}
-          </li>
+          <ScreeningRow key={i.showtime_id} item={i} onOpen={onOpen} missed={i.status === "missed"}
+                        status={data.own ? null : i.status === "went" ? "went" : "going"}
+                        actions={data.own && [["went", "Went"], ["missed", "Didn't go"]].map(([status, label]) => (
+                          <button key={status} type="button" aria-pressed={i.status === status}
+                                  className={`btn btn-sm${i.status === status ? " selected" : ""}`}
+                                  onClick={() => setStatus(i, i.status === status ? null : status)}>
+                            {label}
+                          </button>
+                        ))} />
         ))}
       </ul>
     </>
@@ -189,7 +160,7 @@ export function CompareTab({ userId, apiBase, onOpen, refreshKey }) {
   return <>{match}{sections.map(([title, rows]) => (
     <div key={title} className="compare-section">
       <div className="compare-section-title">{title} <span className="compare-count">{rows.length}</span></div>
-      <ul className="list-rows">{rows}</ul>
+      <ul className={rows[0].type === ScreeningRow ? "ticket-list" : "list-rows"}>{rows}</ul>
     </div>
   ))}</>;
 }

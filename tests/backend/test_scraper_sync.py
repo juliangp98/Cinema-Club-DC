@@ -220,3 +220,20 @@ def test_films_are_looked_up_before_anything_is_written(suns, monkeypatch):
     sync([film('FIRST LOOK', day(1)), film('SECOND LOOK', day(2)), film('THIRD LOOK', day(3))])
     assert asked == ['FIRST LOOK', 'SECOND LOOK', 'THIRD LOOK']
     assert [len(rows(t)) for t in ('FIRST LOOK', 'SECOND LOOK', 'THIRD LOOK')] == [1, 1, 1]
+
+
+def test_a_picture_s_number_isn_t_a_poster(suns):
+    """Angelika and Alamo send a picture's id for some shows: no poster, and an old one saved that way goes."""
+    from app import app, db, Movie
+    poster = lambda: Movie.query.filter_by(title='SECRET CINEMA').first().poster_url
+    sync([film('SECRET CINEMA', day(1), poster_url='26844')])
+    with app.app_context():
+        assert not poster()
+        Movie.query.filter_by(title='SECRET CINEMA').first().poster_url = '26844'
+        db.session.commit()
+    sync([film('SECRET CINEMA', day(1))])
+    with app.app_context():
+        assert not poster()
+    sync([film('SECRET CINEMA', day(1), poster_url='https://example.test/p.jpg')])
+    with app.app_context():
+        assert poster() == 'https://example.test/p.jpg'

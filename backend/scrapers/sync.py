@@ -189,6 +189,8 @@ def consolidate_catalog():
 
 def _apply_movie_fields(movie, m, enriched):
     """Enriched API data takes priority; scraped data is fallback; existing DB value last."""
+    picture = lambda url: url if str(url or '').startswith(('http://', 'https://')) else ''     # some venues send a picture's number instead
+    m, movie.poster_url = {**m, 'poster_url': picture(m.get('poster_url'))}, picture(movie.poster_url)
     if enriched:
         movie.director = enriched.get('director') or m.get('director') or movie.director
         movie.release_year = enriched.get('release_year') or m.get('release_year') or movie.release_year

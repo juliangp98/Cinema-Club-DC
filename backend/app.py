@@ -201,7 +201,7 @@ from models import (  # noqa: E402 — the tables (models.py), re-exported
     DiscordDeletion, DiscordPost,
     DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, GamePost, Group, GroupMembership,
     KernelGift, LetterboxdEntry, LetterboxdWatch, LoginToken, Message, Movie, MovieAlias, Notification, Poll,
-    PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PushSubscription, QuizRound, Quote, RSVP,
+    PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PosterColor, PushSubscription, QuizRound, Quote, RSVP,
     Reaction, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SharedRsvp, Showtime,
     ShowtimeThread, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
     TriviaQuestion, User, Watchlist)
@@ -1242,7 +1242,8 @@ def went_visible_in(group_id, rows):
 def _screening_item(s, status=None):
     return {'showtime_id': s.id, 'title': s.movie.title, 'start_time': s.start_time.isoformat(),
             'starts_at': places.starts_at(s),
-            'theatre': s.theatre.short_name or s.theatre.name, 'format_label': s.format_label,
+            'theatre': s.theatre.short_name or s.theatre.name, 'theatre_slug': s.theatre.slug,
+            'theatre_color': s.theatre.color, 'format_label': s.format_label,
             'poster_url': s.movie.poster_url, 'status': status}
 
 
@@ -1921,6 +1922,7 @@ def screening_card(showtime, group_id):
     card = {'showtime_id': showtime.id, 'title': showtime.movie.title,
             'start_time': showtime.start_time.isoformat(),
             'theatre': showtime.theatre.name, 'theatre_short': showtime.theatre.short_name or showtime.theatre.name,
+            'theatre_color': showtime.theatre.color,
             'format_label': showtime.format_label, 'poster_url': showtime.movie.poster_url,
             'site_path': f'/calendar?showtime={showtime.id}'}
     for status in ('going', 'maybe'):

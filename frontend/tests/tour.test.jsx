@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router-dom";
 import Tour, { PageTour, cardPlace, holeFor } from "../src/shell/Tour";
@@ -42,31 +42,30 @@ describe("the spotlight", () => {
       { top: 10, left: 10, bottom: 40, right: 90, width: 80, height: 30, x: 10, y: 10 });
   });
 
+  afterEach(() => document.querySelectorAll(".topbar-nav, .topbar-bell, .topbar-tour").forEach(e => e.remove()));
+
   test("goes page by page through what's on screen, ends on the ?, then back to where it started", async () => {
     document.body.insertAdjacentHTML("beforeend", `<nav class="topbar-nav"><a href="/">Discover</a>
       <a href="/calendar">Calendar</a></nav><button class="topbar-bell">bell</button><button class="topbar-tour">?</button>`);
     const onFinish = vi.fn();
     renderPage(<><Tour inClub={false} onFinish={onFinish} /><Where /></>, { route: "/help" });
     for (let i = 0; i < 2; i += 1) await userEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(page()).toBe("/help");                                              // slides stay put
+    await waitFor(() => expect(page()).toBe("/help"));                   // slides stay put
     await userEvent.click(screen.getByRole("button", { name: "Show me around" }));
     expect(screen.getByRole("dialog", { name: "Discover" })).toHaveTextContent("1 of 4");
-    expect(page()).toBe("/");
+    await waitFor(() => expect(page()).toBe("/"));
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("dialog", { name: "Calendar" })).toBeInTheDocument();
-    expect(page()).toBe("/calendar");
+    await waitFor(() => expect(page()).toBe("/calendar"));
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("dialog", { name: "The bell" })).toHaveTextContent("3 of 4");
-    expect(page()).toBe("/calendar");                                          // the bell isn't a page
+    await waitFor(() => expect(page()).toBe("/calendar"));               // the bell isn't a page
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("dialog", { name: "A tour of any page" })).toHaveTextContent("tap ? up here");
-    expect(page()).toBe("/me");                                                // a page that has a tour
+    await waitFor(() => expect(page()).toBe("/me"));                     // a page that has a tour
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onFinish).toHaveBeenCalled();
-    expect(page()).toBe("/help");
-    document.querySelector(".topbar-nav").remove();
-    document.querySelector(".topbar-bell").remove();
-    document.querySelector(".topbar-tour").remove();
+    await waitFor(() => expect(page()).toBe("/help"));
   });
 
   test("then an invitation to set up Your taste — now, or later", async () => {
@@ -89,7 +88,6 @@ describe("the spotlight", () => {
     await userEvent.click(screen.getByRole("button", { name: "Later" }));
     expect(onFinish).toHaveBeenCalledTimes(2);
     expect(onTaste).toHaveBeenCalledTimes(1);
-    document.querySelector(".topbar-nav").remove();
   });
 
   test("nothing on screen to show: straight to the end", async () => {
@@ -119,7 +117,7 @@ describe("a page's tour", () => {
     expect(screen.getByRole("dialog", { name: "There's more in Help" })).toHaveTextContent("Everything about Play");
     await userEvent.click(screen.getByRole("button", { name: "Open Help" }));
     expect(onFinish).toHaveBeenCalled();
-    expect(page()).toBe("/help");
+    await waitFor(() => expect(page()).toBe("/help"));
     document.querySelector(".play-turn").remove();
     document.querySelector(".play-tiles").remove();
   });

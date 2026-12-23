@@ -491,6 +491,7 @@ class ScrapeEvent(db.Model):
         return {
             'id': self.id,
             'theatre_slug': self.theatre.slug if self.theatre else None,
+            'theatre_color': self.theatre.color if self.theatre else None,
             'event_type': self.event_type,
             'payload': _json.loads(self.payload_json) if self.payload_json else {},
             'created_at': self.created_at.isoformat() if self.created_at else None,
@@ -1169,6 +1170,14 @@ class AwardsList(db.Model):
     data_json = db.Column(db.Text, nullable=False)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
     __table_args__ = (db.UniqueConstraint('show', 'year'),)
+
+
+class PosterColor(db.Model):
+    """A poster's color, by the picture's address (poster_colors.py). '' = it
+    was read and has no strong color."""
+    url = db.Column(db.String(500), primary_key=True)
+    color = db.Column(db.String(7), nullable=False)
+    read_at = db.Column(db.DateTime)
 
 
 class SharedRsvp(db.Model):

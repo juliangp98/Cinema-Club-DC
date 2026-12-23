@@ -22,6 +22,8 @@ import VersusBar from "../ui/VersusBar";
 import RouteTabs from "../ui/RouteTabs";
 import MiniBingo from "../ui/MiniBingo";
 import BingoGrid from "../ui/BingoGrid";
+import PaperTicket, { PaperStrip } from "../ui/PaperTicket";
+import Poster from "../ui/Poster";
 import TicketChips from "../ui/TicketChips";
 import TicketRow from "../ui/TicketRow";
 import Sheet, { SheetTitle } from "../ui/Sheet";
@@ -268,6 +270,31 @@ export default function StyleguidePage() {
         RSVP, tickets, add to calendar. Sold out, or off sale (gone from the theatre's site, likely sold out), still takes RSVPs.</p>
       <TicketChips value={tickets} onChange={setTickets} />
       <TicketRow showtime={{ ...SAMPLE_SHOW, is_sold_out: true, off_sale: true, user_rsvp: rsvp }} apiBase="" onRsvp={(_, v) => setRsvp(v)} />
+
+      <SectionTitle>Paper, and what a color means</SectionTitle>
+      <p className="ui-hint">A theatre's color says where; a poster's color says which film. PaperTicket is a showing someone has
+        plans for or went to, on paper in its theatre's color; PaperStrip is its where and when inside a dark card. A theatre we
+        don't list is plain cream. A poster's color goes behind its film's title and behind a poll's winner, and on nothing you tap.</p>
+      <ul className="ticket-list">
+        <PaperTicket as="li" title="In the Mood for Love" at="2099-01-09T19:00:00" theatre={SAMPLE_THEATRES[1]} format="35mm" chip="Going"
+                     onOpen={() => {}} />
+        <PaperTicket as="li" title="Suspiria" at="2099-01-12T21:30:00" theatre={SAMPLE_THEATRES[0]} movie={{ title: "Suspiria", ...ANSWERS[3].extra }}
+                     onOpen={() => {}}><span className="paper-note">★★★★</span></PaperTicket>
+        <PaperTicket as="li" title="A theatre we don't list" at="2099-01-14T18:45:00" theatre={{ name: "Senator Theatre, Baltimore" }}
+                     actions={<><button type="button" className="btn btn-sm selected">Went</button><button type="button" className="btn btn-sm">Didn't go</button></>} />
+      </ul>
+      <Panel title="Inside a card"><PaperStrip at="2099-01-09T19:00:00" theatre={{ ...SAMPLE_THEATRES[0], name: "Suns" }} format="35mm" /></Panel>
+      <AnswerWinner option={{ ...ANSWERS[1], color: "#1c4b5f" }}>On its poster's color.</AnswerWinner>
+
+      <SectionTitle>The mark, and films with no poster</SectionTitle>
+      <p className="ui-hint">The District as a torn ticket. Every size comes from <code>brand/icons.mjs</code>: small ones drop the
+        stars and dots. A film with no poster shows its title over the mark, or its initials when there's no room.</p>
+      <div className="styleguide-row styleguide-marks">
+        <img src="/icon-192.png" alt="The app icon" width="96" height="96" />
+        <img src="/icon.svg" alt="The tab icon" width="32" height="32" />
+        <Poster movie={{ title: "The Umbrellas of Cherbourg" }} className="styleguide-ph" />
+        <Poster movie={{ title: "The Umbrellas of Cherbourg" }} className="styleguide-ph small" />
+      </div>
 
       <SectionTitle>Bingo</SectionTitle>
       <p className="ui-hint">MiniBingo is a card at a glance (a line gives a gold edge, a full card a double one); BingoGrid is the

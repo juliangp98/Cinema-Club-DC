@@ -26,6 +26,9 @@
   --amber-bright: #e7c27a;   /* gold, hovered */
   --parchment: #ead6b0;      /* warm secondary text: film details, meta */
   --soft-red:  #d98a78;      /* no / missed / sold out / an error */
+  /* Paper (ui/PaperTicket): mixed with the theatre's color, or plain */
+  --paper-base: #f7edd8;  --paper-plain: #efe4cc;  --paper-plain-edge: #dccdae;  --paper-soft: #4d2f2a;
+  --muted-on-film: #e3d6c6;      /* --muted, on a poster's color */
   /* Chart series (kernel bars): one hue per game */
   --series-trivia: #8fb3e8;  --series-bingo: #d98ab8;  --series-games: #b59be0;
 
@@ -387,35 +390,6 @@ input { font-family: inherit; }
 @media (max-width: 600px) {
   .attendance-item { flex-direction: column; align-items: stretch; gap: 0.4rem; }
 }
-
-.history-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
-.history-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border);
-}
-.history-item.missed .history-title { color: var(--muted); text-decoration: line-through; }
-.history-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  background: none;
-  border: none;
-  padding: 0;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.history-text:hover .history-title { color: var(--amber); }
-.history-title { font-family: var(--font-serif); font-size: var(--fs-md); color: var(--cream); }
-.history-meta { font-size: var(--fs-sm); color: var(--muted); }
-.history-actions { display: flex; gap: 0.35rem; flex-shrink: 0; }
-
-.history-mark { color: var(--green); font-size: var(--fs-md); flex-shrink: 0; }
 
 /* Profile drawer tabs: watchlist, going, history, compare */
 .profile-tabs {
@@ -938,6 +912,9 @@ button.list-row:hover .list-row-title { color: var(--amber); }
   gap: 0.6rem;
   min-width: 0;
 }
+/* Someone went: a line, then their ticket, with no card around it. */
+.feed-card.feed-card-went { background: none; border-color: transparent; padding: 0.35rem 0; }
+.feed-card-went > :not(.paper-ticket) { margin-inline: 0.75rem; }
 .feed-card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
 .feed-kicker { font-size: var(--fs-sm); color: var(--cream); line-height: 1.4; min-width: 0; }
 .feed-time { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; flex-shrink: 0; }

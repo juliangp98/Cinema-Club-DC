@@ -61,7 +61,7 @@ export default function InstallPrompt() {
 
   return (
     <aside className="install-card" role="dialog" aria-label="Add Cinema Club to your home screen">
-      <img src="/pwa-192.png" alt="" className="install-icon" />
+      <img src="/icon-192.png" alt="" className="install-icon" />
       <div className="install-text">
         <strong>Add Cinema Club to your home screen</strong>
         {deferred

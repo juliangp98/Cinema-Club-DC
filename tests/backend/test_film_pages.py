@@ -88,6 +88,17 @@ def test_screening_link_preview_never_names_people(film):
     assert all(n not in h for n in ('Ana', 'Bo', 'Cy'))
 
 
+def test_the_site_s_own_card(film):
+    """The home page and links to things that are gone, big; a theatre's page has no picture of its own, so it's small."""
+    from pathlib import Path
+    for path in ('/api/og/site', '/api/og/films/999999', '/api/og/theatres/nowhere'):
+        h = client().get(path).get_data(as_text=True)
+        assert 'og:image" content="https://cinemaclubdc.com/share-card.png"' in h and 'summary_large_image' in h, path
+    h = client().get('/api/og/theatres/afi').get_data(as_text=True)
+    assert '/share-card.png' in h and 'content="summary"' in h
+    assert (Path(__file__).resolve().parents[2] / 'frontend' / 'public' / 'share-card.png').exists()
+
+
 def test_previews_for_unknown_ids_and_escaping(film):
     from app import app, db, Movie
     for path in ('/api/og/films/999999', '/api/og/showtimes/999999'):

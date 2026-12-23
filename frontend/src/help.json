@@ -468,7 +468,7 @@
     {
      "id": "feed",
      "q": "What's in the feed?",
-     "a": "What the club's been up to: plans, check-ins, comments, watchlist adds, polls and games, newest first, with a marker for what's new since your last visit a recap of last week every Monday and, if your club has it on, the Monday digest of the week ahead. [Filter it by kind](feed-filters) at the top. On wide screens a side panel shows what's waiting for you; on phones it's the row of chips."
+     "a": "What the club's been up to: plans, check-ins, comments, watchlist adds, polls and games, newest first, with a marker for what's new since your last visit, a recap of last week every Monday and, if your club has it on, the Monday digest of the week ahead. [Filter it by kind](feed-filters) at the top. On wide screens a side panel shows what's waiting for you; on phones it's the row of chips. A screening someone went to shows as a ticket stub, in its theatre's color: the same color means the same theatre in the feed, your lists and the bot's messages."
     },
     {
      "id": "club-page",

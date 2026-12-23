@@ -12,8 +12,8 @@ export function posterInitials(title) {
 }
 
 // A film's poster, everywhere on the site. With no poster (or one that fails
-// to load) it shows the title centered — or, when the poster is small (under
-// ~80px wide, decided by a container query), the title's initials. `className`
+// to load) it shows the title over the site's ticket mark, or, when the poster
+// is small (under ~80px wide, decided by a container query), its initials. `className`
 // sizes it; `fill` makes it fill a sized parent.
 export default function Poster({ movie, className = "", fill = false, loading = "lazy", alt = "" }) {
   const [broken, setBroken] = useState(false);
@@ -25,6 +25,7 @@ export default function Poster({ movie, className = "", fill = false, loading = 
   }
   return (
     <span className={`poster-ph ${cls}`} role="img" aria-label={movie?.title || "No poster"}>
+      <span className="poster-ph-mark" aria-hidden="true" />
       <span className="poster-ph-title">{movie?.title}</span>
       <span className="poster-ph-initials" aria-hidden="true">{posterInitials(movie?.title)}</span>
     </span>

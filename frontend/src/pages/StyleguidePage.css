@@ -5,3 +5,5 @@
 .styleguide-grid > .ui-panel { margin: 0; }
 .styleguide p.ui-hint { margin: 0.3rem 0 1rem; }
 .styleguide-inline { display: inline; }
+.styleguide-ph { width: 116px; border-radius: var(--radius-sm); }
+.styleguide-ph.small { width: 56px; border-radius: 3px; }

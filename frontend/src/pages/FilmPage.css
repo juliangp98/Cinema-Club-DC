@@ -12,6 +12,15 @@
 }
 .film-hero.no-backdrop { background: var(--bg2); }
 .film-hero.no-backdrop::after { display: none; }
+/* In its poster's color (backend/poster_colors.py): a wash behind the title, never on buttons or links. */
+@supports (color: color-mix(in srgb, red 30%, blue)) {
+  .film-hero.toned { --muted: var(--muted-on-film); --film-dark: color-mix(in srgb, var(--film) 67%, black); }
+  .film-hero.toned::after {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--film) 40%, transparent) 0%,
+      color-mix(in srgb, var(--film-dark) 85%, transparent) 68%, var(--bg) 100%);
+  }
+  .film-hero.toned.no-backdrop { background: linear-gradient(180deg, var(--film) 0%, var(--film-dark) 68%, var(--bg) 100%); }
+}
 .film-hero-inner { position: relative; z-index: 1; max-width: var(--page-max); margin: 0 auto; padding: 1.25rem 1.25rem 1.75rem; }
 .film-hero-row { display: flex; gap: 1.5rem; align-items: flex-end; }
 .film-poster {
