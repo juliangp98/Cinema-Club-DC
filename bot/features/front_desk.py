@@ -25,8 +25,9 @@ DESK = {'tonight': ("What's on tonight", 0), 'foryou': ('For you', 0), 'watchlis
 
 class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P<what>{'|'.join(DESK)})"):
     """A button on it: a command's answer, for whoever pressed it."""
-    def __init__(self, what):
-        label, row = DESK[what]
+    def __init__(self, what, row=None):
+        label, own = DESK[what]
+        row = own if row is None else row
         super().__init__(discord.ui.Button(label=label, custom_id=f'desk:{what}', row=row,
                                            style=discord.ButtonStyle.primary if what == 'tonight' else discord.ButtonStyle.secondary))
         self.what = what

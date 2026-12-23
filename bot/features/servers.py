@@ -17,7 +17,7 @@ from .shared import (DEFAULT_GROUP_ID, NOT_CONNECTED_MSG, UNREACHABLE_MSG, _dm_l
                      club_for_guild, club_of, connected_clubs, fetch_theatres, fetch_titles, movies_channel, refresh_servers,
                      register, tell, use_club)
 
-from . import shared               # used at call time, so the order they load in doesn't matter
+from . import commands, shared     # used at call time, so the order they load in doesn't matter
 
 # Work in a server that isn't connected yet (everything they show is public).
 PUBLIC_COMMANDS = {'showtimes', 'movie', 'find', 'theatre', 'help', 'setup'}
@@ -91,6 +91,11 @@ async def interaction_check(interaction: discord.Interaction) -> bool:
     late = (discord.utils.utcnow() - sent).total_seconds() if sent else 0
     if late > SLOW_ARRIVAL:
         print(f'slow interaction: /{name} ({interaction.type.name}) reached the bot {late:.1f}s after it was sent')
+    if is_command:
+        typed = commands.typed_name(interaction)
+        commands.count(typed)
+        if not commands.exists(typed):               # gone: no club needed to say where it went (on_tree_error)
+            return True
     if interaction.guild_id:
         group_id = club_for_guild(interaction.guild_id)
         use_club(group_id)
@@ -127,7 +132,37 @@ def missing_permissions(channel):
 @app_commands.default_permissions(manage_guild=True)
 @app_commands.guild_only()
 async def setup_cmd(interaction: discord.Interaction, code: str = None):
+    now = (shared._servers.get(interaction.guild_id) or {}).get('channel_id')
+    if not code and now and now != interaction.channel.id:            # one word away from moving everything it posts: ask
+        there, here = client.get_channel(now), interaction.channel
+        await interaction.response.send_message(
+            f"I post in {there.mention if there else 'another channel'} now. Post in {here.mention} instead?",
+            view=MoveView(there), ephemeral=True)
+        return
     await interaction.response.defer(ephemeral=True)
+    await connect_here(interaction, code)
+
+
+class MoveView(shared.InItsClub, discord.ui.View):
+    """/setup in another channel, with no code: move there?"""
+    def __init__(self, there):
+        super().__init__(timeout=600)
+        if there is not None:
+            self.stay.label = f'Stay in #{there.name}'[:80]
+
+    @discord.ui.button(label='Move here', style=discord.ButtonStyle.primary)
+    async def move(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.defer()
+        await interaction.edit_original_response(view=None)
+        await connect_here(interaction)
+
+    @discord.ui.button(label='Stay there', style=discord.ButtonStyle.secondary)
+    async def stay(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(content='Nothing changed.', view=None)
+
+
+async def connect_here(interaction, code=None):
+    """Connect this server with a code, or move the bot to this channel; then say how it went."""
     channel, guild = interaction.channel, interaction.guild
     perms = getattr(interaction, 'permissions', None)
     try:

@@ -9,9 +9,9 @@ from discord.ext import tasks
 from discord.ui import DynamicItem
 
 import bot  # noqa: F401 — loads every feature
-from features import shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk
+from features import shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk, commands
 
-FEATURES = (shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk)
+FEATURES = (shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk, commands)
 
 
 def test_every_button_and_loop_is_registered():
@@ -37,7 +37,7 @@ def test_the_admins_commands_are_only_shown_to_admins():
     """Discord leaves them out of everyone else's list (the backend and the commands check too)."""
     hidden = {c.name for c in shared.client.tree.get_commands(type=AppCommandType.chat_input)
               if c.default_permissions and c.default_permissions.manage_guild}
-    assert hidden == {'setup', 'announcements', 'digest', 'llm'}
+    assert hidden == {'setup', 'digest', 'llm'}                      # /announcements is the organizers' too, and anyone can look
 
 
 def tree(c):

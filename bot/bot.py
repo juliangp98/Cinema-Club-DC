@@ -19,7 +19,8 @@ All data comes from the Flask backend's /api/internal/* endpoints — the bot
 never touches the database directly.
 
 The bot is split by feature in features/ (shared, chat, alerts, schedule,
-threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs); each registers its own
+threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk,
+commands); each registers its own
 buttons and loops. This file starts it, and gathers their names in one place
 (for the tests).
 """
@@ -29,7 +30,7 @@ import os
 import net_retry
 net_retry.install()          # a name lookup that fails for a moment (it happens on the NAS) is tried again
 from features import shared                       # first: it loads the env the others read
-from features import chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk  # noqa: F401 — they register themselves
+from features import chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk, commands  # noqa: F401 — they register themselves
 from features.shared import *                  # noqa: F401,F403
 from features.chat import *                    # noqa: F401,F403
 from features.alerts import *                  # noqa: F401,F403

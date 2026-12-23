@@ -592,6 +592,15 @@ class BotSetting(db.Model):
     value = db.Column(db.Text, default='')
 
 
+class CommandUse(db.Model):
+    """How many times a Discord command was used in a week, everywhere together. Never by whom, or in which club."""
+    id = db.Column(db.Integer, primary_key=True)
+    week_of = db.Column(db.Date, nullable=False)               # that Monday
+    name = db.Column(db.String(60), nullable=False)            # as typed: 'films', 'play solo', or one that's gone
+    uses = db.Column(db.Integer, nullable=False, default=0)
+    __table_args__ = (db.UniqueConstraint('week_of', 'name'),)
+
+
 class DiscordServer(db.Model):
     """A Discord server the bot is in, and the club it's connected to (one
     server, one club). A club admin connects it with /setup and a code from

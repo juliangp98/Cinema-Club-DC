@@ -313,7 +313,7 @@ def play_view(p):
     return view
 
 
-# /play is a tree: today (the hub), solo, kernels, then challenge and
+# /play is a tree: today (the hub), solo, then challenge and
 # tournament, each a group. Every subcommand carries only its own options.
 # The quiz games are the backend's quizzes.GAMES (a test keeps the two lists
 # the same).

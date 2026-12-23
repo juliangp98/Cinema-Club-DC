@@ -29,7 +29,7 @@
   "backend/taste.py": 8,
   "backend/tournaments.py": 4,
   "bot/bot.py": 1,
-  "bot/embeds.py": 208,
+  "bot/embeds.py": 207,
   "bot/features/admin.py": 1,
   "bot/features/alerts.py": 12,
   "bot/features/challenges.py": 38,

@@ -7,6 +7,7 @@ from discord.ext import tasks
 import embeds
 from .shared import (DEFAULT_GROUP_ID, SITE_URL, api, backend_ready, client, club, club_for_guild, connected_clubs,
                      is_home_guild, manages_server, movies_channel, register, reply_failure)
+from . import front_desk      # used at call time, so the order they load in doesn't matter
 
 
 @client.tree.command(name='help', description='A quick guide to the club bot’s commands')
@@ -24,7 +25,7 @@ async def club_cmd(interaction: discord.Interaction):
         return
     view = discord.ui.View(timeout=None)
     view.add_item(discord.ui.Button(label='Club page', url=f'{SITE_URL}/club'))
-    view.add_item(discord.ui.Button(label='Leaderboard', url=f'{SITE_URL}/club?tab=leaderboard'))
+    view.add_item(front_desk.DeskButton('board', row=0))              # the bot's own, for whoever presses it
     await interaction.followup.send(embed=embeds.club_embed(c), view=view)
 
 

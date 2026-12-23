@@ -6,8 +6,8 @@ import discord
 from discord import app_commands
 from api import ApiError
 import embeds
-from .shared import (NO_ACCOUNT_MSG, SITE_URL, InItsClub, api, client, club, discord_identity, no_account, register, reply_failure,
-                     tell)
+from .shared import (NO_ACCOUNT_MSG, SITE_URL, InItsClub, api, client, club, counts_posts, discord_identity, no_account, register,
+                     reply_failure, tell)
 from . import alerts, members, schedule      # used at call time, so the order they load in doesn't matter
 
 
@@ -137,7 +137,7 @@ async def send_history(interaction, member_discord_id=None):
     view = alerts.attendance_view(unchecked) if unchecked else discord.ui.View()
     view.add_item(discord.ui.Button(label='On the site', row=len(unchecked), url=f"{SITE_URL}/me?tab=stubs" if data.get('own')
                                     else f"{SITE_URL}/people/{data['user_id']}"))
-    await interaction.followup.send(embed=embeds.history_embed(data, check_in=bool(unchecked)), view=view, ephemeral=True)
+    await interaction.followup.send(embed=embeds.history_embed(data, check_in=bool(unchecked), typed=counts_posts()), view=view, ephemeral=True)
 
 
 async def send_watchlist(interaction, member_discord_id=None):

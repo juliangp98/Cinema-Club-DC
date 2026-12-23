@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from helpers import FakeInteraction, client, patch_bot_api, setup_db, H
+from helpers import FakeInteraction, client, items_of, patch_bot_api, setup_db, H
 
 
 @pytest.fixture
@@ -44,4 +44,5 @@ def test_the_club_at_a_glance(bot):
     assert 'Ana' in members and 'Bo' not in members and 'on the site' in members      # Bo isn't in the server
     month = next(v for n, v in fields.items() if n.startswith('📊'))
     assert '1 night out together' in month and '🥇 Ana' in month and 'Bo' not in month
-    assert [b.label for b in kw['view'].children] == ['Club page', 'Leaderboard']
+    assert [b.label for b in items_of(kw['view'])] == ['Club page', 'Leaderboard']
+    assert items_of(kw['view'])[1].custom_id == 'desk:board'                          # the bot's own leaderboard

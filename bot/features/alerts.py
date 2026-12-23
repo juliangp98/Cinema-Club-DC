@@ -474,8 +474,7 @@ async def fetch_alerts():
 
 
 @client.tree.command(name='announcements',
-                     description="New-showtime posts in the channel: which theatres post here, or turn one on/off")
-@app_commands.default_permissions(manage_guild=True)            # (club organizers have the same switches on the site)
+                     description="Which theatres' new showtimes post in the channel (organizers and server admins change it)")
 @app_commands.describe(
     action="Show what's on (default); Enable posts a theatre's new showtimes here; Disable stops them",
     theatre='The theatre to turn on or off',
@@ -495,13 +494,15 @@ async def announcements(interaction: discord.Interaction,
         except Exception as e:
             await reply_failure(interaction, e, '/announcements show')
             return
+        there = channel_for(club())
+        where = f'in {there.mention}' if there and there.id != interaction.channel_id else 'here'
         if enabled:
-            msg = (f"🔔 New showtimes are announced here for **{', '.join(t['name'] for t in enabled)}**.\n"
+            msg = (f"🔔 New showtimes are announced {where} for **{', '.join(t['name'] for t in enabled)}**.\n"
                    "Every other theatre's new showtimes are in Monday's digest. "
                    "`/announcements action:Disable` turns one off. (Your own alerts: `/notifications`.)")
         else:
             msg = ("🔕 Theatre announcements are all off, so new showtimes show up in Monday's digest.\n"
-                   "`/announcements action:Enable` posts a theatre's new showtimes here as they drop.")
+                   f"`/announcements action:Enable` posts a theatre's new showtimes {where} as they drop.")
         await interaction.followup.send(msg, ephemeral=True)
         return
 
@@ -575,7 +576,7 @@ async def digest_now(interaction: discord.Interaction, preview: bool = False):
         await interaction.followup.send(embed=embed, view=threads.plans_view(plans), ephemeral=True)
         return
 
-    # Anyone can post it, so keep the channel from getting spammed.
+    # It goes where it's typed, by whoever can see the command: not twice in a row.
     ago = time.monotonic() - _digest_posted.get(interaction.channel_id, -DIGEST_COOLDOWN_SEC)
     if ago < DIGEST_COOLDOWN_SEC:
         mins = max(1, round(ago / 60))

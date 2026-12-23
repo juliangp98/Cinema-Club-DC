@@ -145,9 +145,13 @@ client = CinemaClubBot()
 async def on_tree_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
     """Safety net: any exception a command doesn't catch itself still gets a
     reply instead of leaving the interaction to die silently as 'did not respond'."""
-    name = interaction.command.name if interaction.command else '?'
+    from . import commands
+    name = commands.typed_name(interaction)
+    gone = isinstance(error, (app_commands.CommandNotFound, app_commands.CommandSignatureMismatch)) and not commands.exists(name)
+    if getattr(interaction, 'type', None) is discord.InteractionType.autocomplete:
+        return                        # choices can't carry a message; running it will
     print(f'/{name} error: {error}')
-    msg = "Something went wrong running that command. Try again in a bit."
+    msg = commands.moved(name) if gone else "Something went wrong running that command. Try again in a bit."
     try:
         if interaction.response.is_done():
             await interaction.followup.send(msg, ephemeral=True)
