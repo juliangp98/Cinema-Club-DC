@@ -210,7 +210,11 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
 .ui-section-title h2 { font-size: var(--fs-lg); color: var(--amber); font-weight: 400; line-height: 1.2; }
 /* On phones a long title wraps rather than pushing its link off-screen. */
 .ui-section-title h2 { min-width: 0; }
-.ui-section-title h2 .deco { white-space: normal; }
+/* The same narrow letters as .deco, drawn smaller then stretched up, so the box is as wide as the
+   words and every title sits the same distance from its line (scaleX left a gap that grew with the title). */
+.ui-section-title h2 .deco {
+  white-space: normal; font-size: 0.88em; line-height: 1.3636; transform: scaleY(1.1364); transform-origin: left center;
+}
 .ui-section-title > :last-child:not(.ui-section-rule) { flex-shrink: 0; white-space: nowrap; }
 /* The gold "See all →" at a heading's end (SectionTitle link) — a link or a button */
 .ui-section-link {

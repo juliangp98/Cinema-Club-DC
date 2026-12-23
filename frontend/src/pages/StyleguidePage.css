@@ -1,9 +1,17 @@
-/* The style guide (R15): only its own layout; everything shown is the kit's. */
-.styleguide-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.5rem 0 0.9rem; }
+/* The style guide (R15): only its own layout; everything shown is the kit's. On a real page a
+   piece gets its space from the page around it, so here the page gives every one the same:
+   2.5rem above a heading, 1rem between pieces, 0.5rem to a hint about the piece above it. */
+.page.styleguide > *, .styleguide .styleguide-stack > * { margin-block: 0; }
+.page.styleguide > * + *, .styleguide .styleguide-stack > * + * { margin-top: 1rem; }
+.page.styleguide > * + p.ui-hint { margin-top: 0.5rem; }
+.page.styleguide > * + .ui-section-title { margin-top: 2.5rem; }
+.page.styleguide > .ui-section-title + * { margin-top: 0.75rem; }
+.styleguide .styleguide-stack > * + p.ui-hint { margin-top: 2rem; }      /* this one is about the piece below it */
+.styleguide .ui-split { row-gap: 1rem; }      /* on phones the section menu sits above the sample */
+.styleguide-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .styleguide-stretch { max-width: 420px; padding: 0; }   /* a sheet's column: the segmented control fills it */
-.styleguide-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.75rem; margin: 0.5rem 0 1rem; }
+.styleguide-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 1rem; }
 .styleguide-grid > .ui-panel { margin: 0; }
-.styleguide p.ui-hint { margin: 0.3rem 0 1rem; }
 .styleguide-inline { display: inline; }
 .styleguide-ph { width: 116px; border-radius: var(--radius-sm); }
 .styleguide-ph.small { width: 56px; border-radius: 3px; }

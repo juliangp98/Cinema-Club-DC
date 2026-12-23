@@ -192,8 +192,8 @@ export default function StyleguidePage() {
         rows with the label and hint on the left and the control on the right (a switch for on / off, a segmented choice for three
         ways), saved as they change, with one status line. A whole thing with its own switch (a club's game) is a panel with the
         switch at its head. A page of sections has a section menu (ui/SectionMenu) beside it.</p>
-      <div className="ui-split" style={{ "--split-side": "200px" }}>
-        <div>
+      <div className="ui-split side-top" style={{ "--split-side": "200px" }}>
+        <div className="styleguide-stack">
           <SaveStatus status={{ ok: true, text: "Saved" }} />
           <SettingsSection id="sg-settings" title="A section" intro="One line on what these settings cover.">
             <SettingsGroup title="A group">
