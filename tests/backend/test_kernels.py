@@ -73,7 +73,7 @@ def toss(c, giver, to, delta=1, sid='PAST'):
 
 def test_checking_in_and_having_planned_it(club):
     went(club, 'Bo')
-    assert k(club, 'Bo')['detail'] == {'went': 5, 'planned': 0, 'trailblazer': 0, 'crew': 0}
+    assert k(club, 'Bo')['detail'] == {'went': 5, 'home': 0, 'planned': 0, 'trailblazer': 0, 'crew': 0}
     rsvp(club, 'Ana', 'PAST')
     went(club, 'Ana')
     assert k(club, 'Ana')['going_out'] == 7                                   # +5, and +2 for planning it

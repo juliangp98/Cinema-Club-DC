@@ -13,6 +13,7 @@ import { NEVER_ALWAYS, POST_MODES, Segmented } from "../ui/TicketRow";
 import { SaveStatus, SettingRow, SettingsGroup, SettingsSection, Switch, SwitchRow, useSaveStatus } from "../ui/Settings";
 import ClubDiscord from "./ClubDiscord";
 import EditMember from "./EditMember";
+import LetterboxdNames from "./LetterboxdNames";
 import GamePostsWaiting from "./GamePostsWaiting";
 import { QUIZ_GAMES } from "./QuizGames";
 import { roleLabel } from "../roles";
@@ -246,6 +247,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
               </ul>
             </SettingsGroup>
           )}
+          {isAdmin && <LetterboxdNames base={base} members={active} onConnected={() => { loadMembers(); onChanged?.(); }} />}
           {editing && (
             <EditMember base={base} member={editing} viewerId={viewerId} onClose={() => setEditing(null)}
                         onChanged={() => { loadMembers(); onChanged?.(); }}

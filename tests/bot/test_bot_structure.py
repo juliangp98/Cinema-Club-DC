@@ -9,9 +9,9 @@ from discord.ext import tasks
 from discord.ui import DynamicItem
 
 import bot  # noqa: F401 — loads every feature
-from features import shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members
+from features import shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs
 
-FEATURES = (shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members)
+FEATURES = (shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs)
 
 
 def test_every_button_and_loop_is_registered():
@@ -28,8 +28,9 @@ def test_every_command_is_on_the_tree():
     assert {'showtimes', 'rsvp', 'discuss', 'profile', 'poll', 'play', 'llm', 'help', 'quote', 'setup', 'letterboxd'} <= names
     assert len(names) == 23
     menus = [c for kind in (AppCommandType.user, AppCommandType.message) for c in shared.client.tree.get_commands(type=kind)]
-    assert {c.name for c in menus} == {'Edit member', "Edit this member's watches"}
-    assert all(c.default_permissions.manage_guild and c.guild_only for c in menus)      # not in members' menus
+    assert {c.name for c in menus} == {'Edit member', "Edit this member's watches", 'Fix this film'}
+    assert all(c.guild_only for c in menus)
+    assert all(c.default_permissions.manage_guild for c in menus if c.name != 'Fix this film')      # not in members' menus
 
 
 def tree(c):

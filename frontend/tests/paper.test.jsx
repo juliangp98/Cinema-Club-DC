@@ -81,7 +81,7 @@ test("in the Feed, someone who went leaves their ticket, stars and all", async (
   const { container } = feed({ showtime: show(), went: [ana], activity: [{ kind: "went", user: ana }],
                                letterboxd: [{ user: ana, rating: 4, link: "https://letterboxd.com/ana/film/suspiria/" }] });
   const ticket = (await screen.findByRole("button", { name: "Suspiria" })).closest(".paper-ticket");
-  expect(within(ticket).getByRole("link", { name: "★★★★" })).toHaveAttribute("href", "https://letterboxd.com/ana/film/suspiria/");
+  expect(within(ticket).getByRole("link", { name: "4 stars" })).toHaveAttribute("href", "https://letterboxd.com/ana/film/suspiria/");
   expect(ticket).not.toHaveTextContent("Ana");                                  // the line above says who
   expect(container.querySelector(".feed-activity")).toBeNull();                 // "Ana went", once
   expect(screen.getByRole("button", { name: /Discuss/ })).toBeInTheDocument();
@@ -90,7 +90,7 @@ test("in the Feed, someone who went leaves their ticket, stars and all", async (
 test("two people's stars say whose they are", async () => {
   feed({ showtime: show(), went: [ana, bo], letterboxd: [{ user: ana, rating: 4 }, { user: bo, rating: 2.5 }] });
   const ticket = (await screen.findByRole("button", { name: "Suspiria" })).closest(".paper-ticket");
-  expect(ticket.querySelector(".paper-note")).toHaveTextContent("📓 Ana ★★★★ · Bo ★★½");
+  expect(ticket.querySelector(".paper-note")).toHaveTextContent("Ana ★★★★Bo ★★½");
 });
 
 test("plans keep the dark card, with where and when on a strip of paper", async () => {

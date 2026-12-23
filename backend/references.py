@@ -96,12 +96,13 @@ def delete_club(group):
     """A club and everything in it. Members keep their accounts, check-ins,
     watchlists and other clubs. The caller commits."""
     from datetime import datetime
-    from app import app, db, BotSetting, LoginToken, User
+    from app import app, db, BotSetting, LoginToken, Stub, User
     import letterboxd
     import media
     gid = group.id
     for user in User.query.filter_by(letterboxd_club_id=gid).all():         # its admin connected it, for this club
         letterboxd.unlink(user)
+    Stub.query.filter_by(tap_club_id=gid).update({'tap_club_id': None})     # a film they watched is still theirs
     db.session.flush()
     games = {key: _ids(table, gid) for key, table in (('challenge_id', 'challenge'), ('tournament_id', 'tournament'), ('poll_id', 'poll'),
                                                      ('post_id', 'game_post'))}
@@ -112,7 +113,8 @@ def delete_club(group):
         else:
             _delete(table, col.in_([gid]))
     _forget_alerts(gid, group.slug, games)
-    BotSetting.query.filter(BotSetting.key.like(f'join_email:{gid}:%')).delete(synchronize_session=False)
+    for kept in ('join_email', 'stubs_read'):
+        BotSetting.query.filter(BotSetting.key.like(f'{kept}:{gid}:%')).delete(synchronize_session=False)
     media.delete(app.instance_path, group.photo_url)
     db.session.expire_all()
     db.session.delete(group)

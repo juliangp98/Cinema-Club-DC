@@ -184,6 +184,13 @@ if __name__ == '__main__':
         print(f"Letterboxd diaries read: {letterboxd.sync_due()}")
     except Exception as e:
         print(f"  ERROR reading Letterboxd diaries: {e}")
+    try:                                   # posters for films people watched that we don't list
+        import stubs
+        from app import app
+        with app.app_context():
+            print(f"Posters found for films watched elsewhere: {stubs.fill_posters()}")
+    except Exception as e:
+        print(f"  ERROR finding posters: {e}")
     try:                                   # trivia's TMDB film pool, weekly (R15)
         import film_pool
         n = film_pool.refresh_if_due()

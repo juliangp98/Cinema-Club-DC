@@ -1,8 +1,9 @@
 """People, for the bot: profiles, the server's members, kernels, the
 leaderboard, comparing members, history and "did you go?".
 """
+import stubs
 import taste
-from app import (ATTENDANCE_LOOKBACK, Attendance, Group, IntegrityError, RSVP, Showtime, User,
+from app import (attended_showtime_ids, ATTENDANCE_LOOKBACK, Attendance, Group, IntegrityError, RSVP, Showtime, User,
     Watchlist, _active_membership, _as_int, _screening_item, _update_profile_fields, _utcnow_naive, app, build_leaderboard,
     compare_members, db, history_items, jsonify, on_discord, pending_attendance, present_user_ids, request, role_at_least,
     set_attendance, timedelta)
@@ -256,7 +257,9 @@ def internal_history():
             return err
     own = not other                         # your own lists missed ones too, so you can fix them
     items = history_items(user, own, {group_id} if group_id else None)
-    return jsonify({'name': user.name, 'user_id': user.id, 'own': own, 'items': items})
+    groups = {group_id} if group_id else None
+    return jsonify({'name': user.name, 'user_id': user.id, 'own': own, 'items': items,
+                    'films': stubs.history(user, own, groups, at=attended_showtime_ids(user.id, groups))})
 
 
 @app.route('/api/internal/compare')

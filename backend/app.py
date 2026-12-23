@@ -21,6 +21,7 @@ import check_ins
 import club_names
 import net_retry
 import poll_rules
+import stubs
 from refused import Refused
 net_retry.install()          # a name lookup that fails for a moment (it happens on the NAS) is tried again
 
@@ -206,7 +207,7 @@ from models import (  # noqa: E402 — the tables (models.py), re-exported
     KernelGift, LetterboxdEntry, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
     PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PosterColor, PushSubscription, QuizRound, Quote, RSVP,
     Reaction, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SharedRsvp, Showtime,
-    ShowtimeThread, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
+    ShowtimeThread, Stub, StubPost, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
     TriviaQuestion, User, Watchlist)
 
 
@@ -647,8 +648,8 @@ _ai_searches = {}            # user id -> recent search times (per server proces
 def save_twice_ok(change):
     """Make a change and commit it. If the same tap arrived twice and the other
     request added the row first, look again: this time it's there to change."""
-    change()
     try:
+        change()                                          # (a query in it can be what saves the row)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -1248,8 +1249,9 @@ def _screening_item(s, status=None):
             'poster_url': s.movie.poster_url, 'status': status}
 
 
-def set_attendance(user, showtime_id, status, source):
-    """Record 'went' / 'missed', or None to clear. Returns (showtime, error)."""
+def set_attendance(user, showtime_id, status, source, at=None):
+    """Record 'went' / 'missed', or None to clear. `at`: when they said so, if not now.
+    Returns (showtime, error)."""
     showtime = db.session.get(Showtime, _as_int(showtime_id))
     if not showtime:
         return None, (jsonify({'error': 'Screening not found'}), 404)
@@ -1257,7 +1259,7 @@ def set_attendance(user, showtime_id, status, source):
         return None, (jsonify({'error': "That screening hasn't happened yet"}), 400)
     if status not in ('went', 'missed', None):
         return None, (jsonify({'error': 'status must be went, missed, or null'}), 400)
-    if check_ins.off([user.id], showtime_id=showtime.id):
+    if check_ins.off([user.id], showtime_id=showtime.id) or (status == 'went' and stubs.refused(user, showtime)):
         return None, (jsonify({'error': 'A club admin took this one off your history. Ask them if that\'s wrong.',
                                'code': 'taken_off'}), 403)
 
@@ -1274,7 +1276,7 @@ def set_attendance(user, showtime_id, status, source):
         else:
             row = row or Attendance(user_id=user.id, showtime_id=showtime.id)
             if row.status != status or not row.answered_at:        # saying it again doesn't move when you checked in
-                row.source, row.answered_at = source, _utcnow_naive()
+                row.source, row.answered_at = source, at or _utcnow_naive()
             elif row.source == 'lb_admin':                          # …but it's their word now, not a diary's
                 row.source = source
             row.status = status

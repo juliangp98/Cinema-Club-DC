@@ -207,10 +207,10 @@ def test_every_change_from_the_card(server):
     run(picker.select.callback(done))
     assert 'VERTIGO' in done.last[2]['embed'].fields[3].value and counted(server['Ana'], server['VERTIGO']) == 'went'
     # Take it off, then put it back as it was
-    view = pick(done.last[2]['view'], 'Take a watch off, or put one back', f"watch_off:{server['VERTIGO']}").last[2]['view']
+    view = pick(done.last[2]['view'], 'Take a watch off, or put one back', f"watch_off:showtime_id:{server['VERTIGO']}").last[2]['view']
     assert counted(server['Ana'], server['VERTIGO']) == 'missed'
     option = next(o for o in select(view, 'Take a watch off, or put one back').options if o.label == 'VERTIGO')
-    assert option.description.startswith('Taken off') and option.value.startswith('watch:')
+    assert option.description.startswith('Taken off') and option.value.startswith('watch:showtime_id:')
     pick(view, 'Take a watch off, or put one back', option.value)
     assert counted(server['Ana'], server['VERTIGO']) == 'went' and attendance(server['Ana'], server['VERTIGO']) is None
     undo = select(panel(server)[1], 'Undo a change')
@@ -249,6 +249,8 @@ def test_a_full_card_fits_discord():
     data = {'id': 1, 'name': 'N' * 40, 'own_name': 'O' * 100, 'club_name': 'N' * 40, 'role': 'viewer', 'kernels': 9999,
             'letterboxd': {'username': 'u' * 60, 'connected': False, 'by_admin': True}, 'can_connect': False, 'can_give': True,
             'watches': [{**watch, 'showtime_id': i, 'taken_off': i % 2 == 0} for i in range(40)],
+            'films': [{'stub_id': i, 'title': 'F' * 200, 'year': 1999, 'seen_on': '2026-12-01', 'place': 'home', 'theatre': 'H' * 120, 'format': None,
+                       'taken_off': i % 2 == 0} for i in range(40)],
             'log': [{'id': i, 'kind': 'name', 'text': 'X' * 260, 'by': 'B' * 100, 'undone': None, 'can_undo': True} for i in range(30)]}
     e = embeds.edit_member_embed(data)
     assert len(e) <= 6000 and all(len(f.value) <= 1024 for f in e.fields)

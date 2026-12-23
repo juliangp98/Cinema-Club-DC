@@ -23,6 +23,7 @@ NO_CLUB_COMMANDS = {'help', 'setup'}            # never about a club: no menu in
 DM_CLUBS_KEEP = 5 * 60                          # seconds a member's club list is remembered
 # What the bot needs in its channel (Discord's names for them, as Server Settings shows them).
 NEEDED = (('view_channel', 'View Channel'), ('send_messages', 'Send Messages'), ('embed_links', 'Embed Links'),
+          ('add_reactions', 'Add Reactions'),
           ('read_message_history', 'Read Message History'), ('manage_webhooks', 'Manage Webhooks'),
           ('create_public_threads', 'Create Public Threads'), ('send_messages_in_threads', 'Send Messages in Threads'))
 

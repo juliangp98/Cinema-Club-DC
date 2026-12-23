@@ -62,18 +62,18 @@ test("history: marking one keeps the list where it is; one that didn't save says
   const page = () => <MemoryRouter>{lists()}</MemoryRouter>;
   const view = render(page());
   await userEvent.click(screen.getByRole("tab", { name: "History" }));
-  const vertigo = (await screen.findByText("VERTIGO")).closest("li");
+  const vertigo = (await screen.findByRole("button", { name: "VERTIGO" })).closest("li");
   const seenLoading = [];
   const watch = new MutationObserver(() => seenLoading.push(/Loading…/.test(document.body.textContent)));
   watch.observe(document.body, { childList: true, subtree: true });
   await userEvent.click(within(vertigo).getByRole("button", { name: "Didn't go" }));
   expect(await screen.findByText("1 screening seen")).toBeInTheDocument();
-  await waitFor(() => expect(within(screen.getByText("VERTIGO").closest("li")).getByRole("button", { name: "Didn't go" })).toHaveClass("selected"));
+  await waitFor(() => expect(within(screen.getByRole("button", { name: "VERTIGO" }).closest("li")).getByRole("button", { name: "Didn't go" })).toHaveClass("selected"));
   watch.disconnect();
   expect(vertigo).toBeInTheDocument();                       // the same row, not a new list
   expect(seenLoading).not.toContain(true);
   ok = false;
-  await userEvent.click(within(screen.getByText("ALIEN").closest("li")).getByRole("button", { name: "Went" }));
+  await userEvent.click(within(screen.getByRole("button", { name: "ALIEN" }).closest("li")).getByRole("button", { name: "Went" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save that for ALIEN. Try again.");
 });
 

@@ -31,7 +31,7 @@ export function KernelBar({ breakdown, total, most }) {
 function Stats({ s }) {
   const t = s.trivia;
   const items = [
-    ["Screenings", s.screenings], ["On film", s.film_prints], ["Theatres", s.theatres], ["Late shows", s.late],
+    ["Screenings", s.screenings], ["On film", s.film_prints], ["Theatres", s.theatres], ["Late shows", s.late], ["At home", s.home],
     ["Crew nights", s.crew_nights], ["Weeks in a row", s.week_streak], ["First going", s.first_going],
     ["Comments", s.comments],
     ["Trivia", t.answered ? `${t.correct} of ${t.answered} (${t.accuracy}%)` : "—"], ["Trivia streak", t.streak],

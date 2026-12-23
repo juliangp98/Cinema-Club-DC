@@ -16,7 +16,7 @@ import embeds
 from .shared import (DEFAULT_GROUP_ID, GONE_MSG, SITE_URL, InItsClub, api, api_failure, channel_for, client, club, club_of, club_zone,
                      connected_clubs, discord_identity, dm_owner, marked, register, reply_failure, rsvp_date_autocomplete,
                      rsvp_end_autocomplete, rsvp_showtime_autocomplete, rsvp_theatre_autocomplete, send_once, use_club)
-from . import alerts, challenges, polls, servers, tournaments      # used at call time, so the order they load in doesn't matter
+from . import alerts, challenges, polls, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
 
 
 # ─── Screening discussion threads ─────────────────────────────────────────────
@@ -306,11 +306,13 @@ async def _mirror_deletes(channel_id, message_ids):
 
 @client.event
 async def on_raw_message_delete(payload):
+    await stubs.deleted(payload.channel_id, [payload.message_id])
     await _mirror_deletes(payload.channel_id, [payload.message_id])
 
 
 @client.event
 async def on_raw_bulk_message_delete(payload):
+    await stubs.deleted(payload.channel_id, list(payload.message_ids))
     await _mirror_deletes(payload.channel_id, list(payload.message_ids))
 
 

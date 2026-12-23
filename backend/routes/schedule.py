@@ -5,6 +5,7 @@ and the models are imported from app."""
 import cities
 import places
 import poster_colors
+import stubs
 import taste
 from app import (FRONTEND_URL, Group, GroupMembership, Movie, RARE_MIN_SCORE, RSVP, SITE_NAME, Showtime,
     Theatre, User, Watchlist, _active_membership, _ai, _ai_searches, _as_int, _brief_user,
@@ -195,6 +196,8 @@ def film_detail(movie_id):
     going = {r.user_id for s in upcoming for r in s.rsvps if r.group_id == group_id and r.status == 'going'}
     past = {s.id for s in places.started(base)}
     seen = {uid for uid in members if past and past & attended_showtime_ids(uid, {group_id})}
+    if group:
+        seen |= stubs.watched(movie, group)                # at home, or at a theatre that isn't listed
 
     rare = None
     week = [s for s in upcoming if s.start_time <= now + timedelta(days=7)

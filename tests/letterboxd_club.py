@@ -1,6 +1,6 @@
 """A club whose members have a Letterboxd diary, for the tests about it (site and bot):
 `club`, the fixture, with the diary Letterboxd answers with (DIARY)."""
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -90,3 +90,55 @@ def counted(uid, sid, group_id=1):
     import check_ins
     with app.app_context():
         return next((r.status for r in check_ins.answers([uid], group_id, sid)), None)
+
+
+# ─── The club's channel, where Filmlinkd posts ────────────────────────────────
+
+DISCORD = {'Adm': '11', 'Ana': '12', 'Bo': '13'}
+
+
+@pytest.fixture
+def channel(club):
+    """`club` with its Discord server (900), everyone in it, and Ana's diary connected.
+    Nothing's been read from it yet: DIARY is what the next read finds."""
+    from app import app, db, DiscordServer, DiscordServerMember, User
+    with app.app_context():
+        DiscordServer.query.filter_by(group_id=1).delete()
+        db.session.add(DiscordServer(guild_id='900', group_id=1))
+        for n, did in DISCORD.items():
+            db.session.get(User, club[n]).discord_user_id = did
+            db.session.add(DiscordServerMember(guild_id='900', discord_user_id=did))
+        ana = db.session.get(User, club['Ana'])
+        ana.letterboxd_username, ana.letterboxd_sync = 'ana', True
+        db.session.commit()
+    return club
+
+
+STAR, HALF, AGAIN, LIKED = '<:s:851134022251970610>', '<:h:851199023854649374>', '<:r:851135667546488903>', '<:l:851138401557676073>'
+
+
+def message_id(n=1, days=0):
+    """A Discord message's id: when it was sent (`days` ago), and which of that moment's."""
+    sent = datetime.now(timezone.utc) - timedelta(days=days)
+    return str((int(sent.timestamp() * 1000) - 1420070400000 << 22) + int(n))
+
+
+def filmlinkd(title='Vertigo', year=1958, day=None, review='', who='ana', verb='watched', name=None, marks=STAR * 4 + HALF):
+    """What the bot passes on of one of its posts."""
+    lines = [f"**{day.strftime('%b')} {day.day}{f' {day.year}' if day.year != TODAY.year else ''}**" if day else '', marks]
+    return {'author_name': f'{name or who.title()} {verb}...', 'author_url': f'https://letterboxd.com/{who}/', 'title': f'{title} ({year})',
+            'url': f"https://letterboxd.com/{who}/film/{title.lower().replace(' ', '-')}/", 'description': ' '.join(lines) + ('\n┈┈┈┈┈┈┈┈┈┈┈┈\n' + review if review else '')}
+
+
+def showing(title, year, days=1, theatre='afi', hour=19, tmdb=None, fmt=None):
+    """A screening `days` ago. Returns its id."""
+    from app import app, db, Movie, Showtime, Theatre
+    with app.app_context():
+        m = Movie.query.filter_by(title=title).first() or Movie(title=title, release_year=str(year), tmdb_id=tmdb)
+        db.session.add(m)
+        db.session.flush()
+        s = Showtime(movie_id=m.id, theatre_id=Theatre.query.filter_by(slug=theatre).first().id, format_label=fmt,
+                     start_time=datetime.combine(TODAY - timedelta(days=days), datetime.min.time()).replace(hour=hour))
+        db.session.add(s)
+        db.session.commit()
+        return s.id

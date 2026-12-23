@@ -133,7 +133,7 @@ function DiaryRows({ lb, call, busy }) {
   if (!lb.connected) {
     return (
       <SettingRow label="Diary" id="profile-letterboxd"
-                  hint="Connect your diary and screenings you log there can count as check-ins here (you choose how). We only read your public diary feed.">
+                  hint="Connect your diary and the films you log there count here, at home or at a theatre, with your ratings and reviews in your own history. We only read your public diary feed.">
         <form className="settings-inline" onSubmit={e => { e.preventDefault(); call("POST", { username: name }); }}>
           <input className="share-input" value={name} onChange={e => setName(e.target.value)} maxLength={60}
                  placeholder="Your Letterboxd username" aria-label="Letterboxd username" />
@@ -161,7 +161,7 @@ function DiaryRows({ lb, call, busy }) {
         <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => call("DELETE")}>Disconnect</button>
       </SettingRow>
       <SettingRow label="Check me in from my diary"
-                  hint={'When your diary has a film you said you were going to (that day or the next). Ask = your "Did you make it?" prompt says so.'}>
+                  hint={'For a film you said you were going to. Ask = your "Did you make it?" prompt says it\'s in your diary (one Filmlinkd posts in the club\'s channel counts straight away). Never = we don\'t use your diary at all.'}>
         <Segmented label="Check me in from my diary" options={ASK_ALWAYS_NEVER} value={lb.checkin} onChange={v => v && call("PUT", { checkin: v })} />
       </SettingRow>
     </>

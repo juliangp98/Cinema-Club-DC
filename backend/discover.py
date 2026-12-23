@@ -901,6 +901,14 @@ _ASKING = re.compile(r"\?|\b(any|anything|something|recommend\w*|recs?|suggest\w
                      r"|where can|should (i|we)|looking for|worth (seeing|catching)|playing|showing)\b")
 
 
+def theatres_named(text):
+    """The slugs of the theatres a piece of writing names, capitalized as a name is:
+    "at the AFI", not "a regal performance"."""
+    named = [prefix for prefix, pattern in _THEATRE_WORDS
+             if any(m.group()[0].isupper() for m in re.finditer(pattern, text or '', re.I))]
+    return set().union(*(_theatre_slugs(p) for p in named))
+
+
 def _match(words, text):
     return [key for key, pattern in words if re.search(pattern, text)]
 

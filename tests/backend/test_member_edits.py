@@ -260,11 +260,11 @@ def test_a_watch_taken_off_stays_off(club):
     client(club['Ana']).put('/api/me/letterboxd', json={'checkin': 'always'})
     connect(club)                                                                                      # nor her diary
     assert attendance(club['Ana'], club['VERTIGO']) == ('went', 'site') and attendance(club['Ana'], club['NXNW'])[0] == 'went'
-    assert page(club)['kernels'] == 7                                                                  # NORTH BY NORTHWEST only
+    assert page(club)['kernels'] == 9                                                                  # NORTH BY NORTHWEST, and Home Alone at home
     own = {i['title']: i for i in client(club['Ana']).get(f"/api/users/{club['Ana']}/history").json['items']}
     assert own['VERTIGO']['taken_off'] and 'taken_off' not in own['NORTH BY NORTHWEST in 70mm']
     edit(club, do='undo', edit_id=page(club)['log'][0]['id'])
-    assert page(club)['kernels'] == 14 and attendance(club['Ana'], club['VERTIGO']) == ('went', 'site')
+    assert page(club)['kernels'] == 16 and attendance(club['Ana'], club['VERTIGO']) == ('went', 'site')
 
 
 def test_the_member_has_the_last_word_on_one_an_admin_added(club):

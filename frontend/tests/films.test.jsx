@@ -1,0 +1,141 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import ClubSettings from "../src/components/ClubSettings";
+import { HistoryTab } from "../src/components/ProfileLists";
+import FeedPage from "../src/pages/FeedPage";
+import { mockApi, renderPage, reply } from "./support";
+
+// Films watched anywhere but at one of our screenings (stubs.py): in someone's
+// history, put right by them, in the feed once Filmlinkd has posted them, and the
+// Letterboxds in the channel that nobody has connected.
+
+const film = (id, title, extra = {}) => ({ stub_id: id, title, year: 2014, seen_on: "2026-12-10", place: "home", theatre: null, theatre_slug: null, theatre_color: null,
+                                           format_label: null, rating: null, liked: false, rewatch: false, review: "", link: null, poster_url: null, movie_id: null, ...extra });
+const vertigo = { showtime_id: 7, title: "VERTIGO", start_time: "2026-12-12T19:00:00", theatre: "AFI", theatre_slug: "afi", status: "went", log: { rating: 5, review: "Dizzying" } };
+const ticket = title => screen.getByText(title, { selector: ".paper-title" }).closest(".paper-ticket");
+
+function history(data, more = {}) {
+  let now = data;
+  const calls = mockApi({ "GET /api/users/2/history": () => now, ...more });
+  const { container } = renderPage(<HistoryTab userId={2} apiBase="" onOpen={() => {}} />);
+  return { calls, container, set: d => { now = d; }, saved: () => calls.filter(c => c.method === "PUT").map(c => [c.path, c.body]) };
+}
+
+test("history has screenings and films from anywhere else, newest first", async () => {
+  const { container } = history({ own: false, items: [vertigo], films: [
+    film(1, "Paddington", { seen_on: "2026-12-14", rating: 4.5, liked: true, review: "Kind bear", link: "https://letterboxd.com/ana/film/paddington/" }),
+    film(2, "Brazil", { place: "theatre", theatre: "Senator", format_label: "35mm" })] });
+  await screen.findByText("Paddington (2014)");
+  expect([...container.querySelectorAll(".paper-title")].map(t => t.textContent)).toEqual(["Paddington (2014)", "VERTIGO", "Brazil (2014)"]);
+  expect(screen.getByText("2 screenings seen · 1 film at home")).toBeInTheDocument();
+  expect(ticket("Paddington (2014)")).toHaveTextContent(/At home.*Dec 14.*★★★★½ ♥Kind bear/);
+  expect(ticket("Paddington (2014)")).not.toHaveTextContent("12:00");                                 // just its day
+  expect(within(ticket("Paddington (2014)")).getByRole("link", { name: "4.5 stars, liked" })).toHaveAttribute("href", "https://letterboxd.com/ana/film/paddington/");
+  expect(ticket("Brazil (2014)")).toHaveTextContent(/Senator.*35mm/);
+  expect(ticket("VERTIGO")).toHaveTextContent("★★★★★Dizzying");
+  expect(screen.queryByRole("button", { name: /Fix/ })).toBeNull();                                    // not yours
+  await userEvent.click(screen.getByRole("button", { name: "At home" }));
+  expect(container.querySelectorAll(".paper-ticket")).toHaveLength(1);
+});
+
+test("every ticket has its film's poster, or its initials", async () => {
+  const { container } = history({ own: true, items: [{ ...vertigo, poster_url: "https://image.tmdb.org/v.jpg" }],
+                                  films: [film(1, "Paddington", { poster_url: "https://image.tmdb.org/p.jpg" }), film(2, "Night Train", { poster_url: "" })] });
+  await screen.findByText("Paddington (2014)");
+  expect([...container.querySelectorAll(".paper-ticket .poster-img")].map(p => p.getAttribute("src")).sort()).toEqual(["https://image.tmdb.org/p.jpg", "https://image.tmdb.org/v.jpg"]);
+  expect(ticket("Night Train (2014)").querySelector(".poster-ph-initials")).toHaveTextContent("NT");
+});
+
+test("only films: they show even with no screenings", async () => {
+  history({ own: true, items: [], films: [film(1, "Paddington", { taken_off: true })] });
+  await screen.findByText("Paddington (2014)");
+  expect(ticket("Paddington (2014)")).toHaveClass("missed");
+  expect(ticket("Paddington (2014)")).toHaveTextContent("Taken off by a club admin");
+  expect(screen.queryByRole("button", { name: /Fix/ })).toBeNull();
+});
+
+test("one we can't place asks nothing of you, but one tap settles it", async () => {
+  const { saved, set } = history({ own: true, items: [], films: [film(1, "Paddington", { place: null })] }, { "PUT /api/stubs/1": { ok: true } });
+  await userEvent.click(await screen.findByRole("button", { name: "At home" }));
+  expect(saved()).toEqual([["/api/stubs/1", { where: "home" }]]);
+  set({ own: true, items: [], films: [film(1, "Paddington")] });
+});
+
+const form = { stub_id: 1, showtime_id: null, formats: ["70mm", "35mm"], options: [] };
+const AFI = { showtime_id: 31, title: "PADDINGTON", start_time: "2026-12-10T19:00:00", theatre: "AFI", format_label: "35mm" };
+
+test("fixing where: one of our screenings that day", async () => {
+  const { saved } = history({ own: true, items: [], films: [film(1, "Paddington")] },
+    { "GET /api/stubs/1?day=2026-12-10": { ...form, options: [AFI] }, "PUT /api/stubs/1": { ok: true } });
+  await userEvent.click(await screen.findByRole("button", { name: "Fix Paddington" }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Fix Paddington" }));
+  await userEvent.click(sheet.getByRole("button", { name: "At a theatre" }));
+  expect(await sheet.findByRole("combobox", { name: "Which screening" })).toHaveDisplayValue("AFI, 7:00 PM · 35mm");
+  await userEvent.click(sheet.getByRole("button", { name: "Save" }));
+  expect(saved()).toEqual([["/api/stubs/1", { seen_on: "2026-12-10", where: "31" }]]);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("fixing where: a theatre we don't list, another day", async () => {
+  const { saved } = history({ own: true, items: [], films: [film(1, "Paddington")] },
+    { "GET /api/stubs/1": (_, path) => ({ ...form, options: path.endsWith("12-10") ? [AFI] : [] }), "PUT /api/stubs/1": { ok: true } });
+  await userEvent.click(await screen.findByRole("button", { name: "Fix Paddington" }));
+  const sheet = within(await screen.findByRole("dialog"));
+  await userEvent.click(sheet.getByRole("button", { name: "At a theatre" }));
+  fireEvent.change(sheet.getByLabelText("The day you saw it"), { target: { value: "2026-12-09" } });
+  await userEvent.type(await sheet.findByRole("textbox", { name: "Which theatre" }), "Senator");
+  await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Format" }), "70mm");
+  await userEvent.click(sheet.getByRole("button", { name: "Save" }));
+  expect(saved()).toEqual([["/api/stubs/1", { seen_on: "2026-12-09", where: "theatre", theatre: "Senator", format: "70mm" }]]);
+});
+
+test("one you didn't see leaves, and can come back", async () => {
+  const all = { own: true, items: [], films: [film(1, "Paddington")] };
+  const { saved, set } = history(all, { "GET /api/stubs/1": form, "PUT /api/stubs/1": body => { set(body.where === "off" ? { ...all, films: [] } : all); return { ok: true }; } });
+  await userEvent.click(await screen.findByRole("button", { name: "Fix Paddington" }));
+  await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "I didn't see this" }));
+  await waitFor(() => expect(ticket("Paddington (2014)")).toHaveClass("missed"));
+  await userEvent.click(screen.getByRole("button", { name: "Put back" }));
+  await waitFor(() => expect(ticket("Paddington (2014)")).not.toHaveClass("missed"));
+  expect(saved().map(([, b]) => b)).toEqual([{ where: "off" }, { where: "back" }]);
+});
+
+test("a save that fails says so, and the form stays", async () => {
+  history({ own: true, items: [], films: [film(1, "Paddington")] }, { "GET /api/stubs/1": form, "PUT /api/stubs/1": reply(409, { error: "That film is on your list for that day already." }) });
+  await userEvent.click(await screen.findByRole("button", { name: "Fix Paddington" }));
+  const sheet = within(await screen.findByRole("dialog"));
+  await userEvent.click(sheet.getByRole("button", { name: "Save" }));
+  expect(await sheet.findByText("That film is on your list for that day already.")).toBeInTheDocument();
+});
+
+test("the feed: the films someone logged in a day are one card", async () => {
+  const films = [1, 2, 3, 4, 5, 6].map(i => film(i, `Film ${i}`, { rating: i === 1 ? 3 : null, review: i === 1 ? "<b>Fine</b>" : "", movie_id: i === 2 ? 9 : null }));
+  const calls = mockApi({ "GET /api/play": null, "GET /api/feed": { cards: [{ key: "f2:2026-12-10", type: "films", at: "2026-12-10T20:00:00Z", user: { id: 2, name: "Ana" }, films }], days: 90 } });
+  renderPage(<FeedPage user={{ id: 1 }} apiBase="" groupId={1} />);
+  const card = within((await screen.findByText("Film 1 (2014)")).closest("article"));
+  expect(card.getByText(/logged 6 films/)).toHaveTextContent("📓 Ana logged 6 films");
+  expect(card.getByText("<b>Fine</b>")).toBeInTheDocument();                                          // words, not markup
+  expect(card.getAllByRole("link", { name: /Film 2/ })[0]).toHaveAttribute("href", "/films/9");
+  expect(card.queryByText("Film 5 (2014)")).toBeNull();
+  await userEvent.click(card.getByRole("button", { name: "Show 2 more" }));
+  expect(card.getByText("Film 6 (2014)")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Films" }));
+  await waitFor(() => expect(calls.at(-1).path).toContain("type=films"));
+});
+
+test("an admin says whose Letterboxd one is", async () => {
+  let names = [{ username: "cine_bo", posts: 3, last: "2026-12-10T20:00:00Z" }];
+  const calls = mockApi({
+    "GET /api/theatres": [], "GET /api/groups/club/game-posts": { waiting: [] }, "GET /api/groups/club/letterboxd-names": () => names,
+    "GET /api/groups/club/members": [{ id: 11, status: "active", role: "admin", user: { id: 1, name: "Adm" } },
+                                     { id: 12, status: "active", role: "member", user: { id: 2, name: "Ana", letterboxd_username: "ana", letterboxd_connected: true } },
+                                     { id: 13, status: "active", role: "member", user: { id: 3, name: "Bo" } }],
+    "POST /api/groups/club/members/3/edit": () => { names = []; return {}; },
+  });
+  renderPage(<ClubSettings group={{ id: 1, slug: "club", name: "Club", theatres: [], trivia: {}, bingo: {}, notes: {}, quizzes: {} }} apiBase="" viewerId={1} isAdmin onChanged={() => {}} />);
+  const pick = await screen.findByRole("combobox", { name: "Whose Letterboxd is cine_bo?" });
+  expect(within(pick).queryByRole("option", { name: "Ana" })).toBeNull();                              // has one
+  await userEvent.selectOptions(pick, "Bo");
+  await waitFor(() => expect(screen.queryByText("@cine_bo")).toBeNull());
+  expect(calls.find(c => c.method === "POST").body).toEqual({ do: "letterboxd", username: "cine_bo" });
+});

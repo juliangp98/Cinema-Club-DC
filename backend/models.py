@@ -709,7 +709,8 @@ class MemberEdit(db.Model):
     new = db.Column(db.String(200))
     amount = db.Column(db.Integer)                         # kernels
     note = db.Column(db.String(140))                       # why (kernels)
-    showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'))      # a watch
+    showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'))      # a watch at one of our screenings
+    stub_id = db.Column(db.Integer, db.ForeignKey('stub.id'))              # …or of a film anywhere else
     via = db.Column(db.String(10))                         # 'site' | 'discord'
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     undone_at = db.Column(db.DateTime)
@@ -753,6 +754,63 @@ class LetterboxdEntry(db.Model):
     details_at = db.Column(db.DateTime)             # when they were looked up
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     __table_args__ = (db.UniqueConstraint('user_id', 'guid'),)
+
+
+class Stub(db.Model):
+    """A film someone watched, wherever that was (stubs.py): from Filmlinkd's posts in
+    the club's channel, their Letterboxd diary, or a tap on someone else's post. When it was
+    one of our screenings the check-in (Attendance) is what counts, and this row stands
+    aside: that's worked out each time it's read, never stored."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    club_id = db.Column(db.Integer, db.ForeignKey('group.id'), index=True)     # it counts in this club only (a diary its admin connected)
+    title = db.Column(db.String(200), nullable=False)
+    title_key = db.Column(db.String(200), nullable=False)                      # letterboxd.clean_title(title)
+    year = db.Column(db.Integer)
+    tmdb_id = db.Column(db.Integer, index=True)
+    seen_on = db.Column(db.Date, nullable=False)
+    logged_on = db.Column(db.Date)                                             # the day their diary has it (they can change seen_on)
+    place = db.Column(db.String(8))                                            # 'home' | 'theatre' | None: not known
+    told = db.Column(db.Boolean, default=False)                                # they said where themselves
+    theatre_id = db.Column(db.Integer, db.ForeignKey('theatre.id'))            # one we list…
+    theatre_name = db.Column(db.String(80))                                    # …or any other, as they put it
+    format = db.Column(db.String(8))                                           # stubs.FORMATS
+    source = db.Column(db.String(10), nullable=False)                          # 'post' | 'letterboxd' | 'tap'
+    rating = db.Column(db.Float)                                               # what they wrote about it on Letterboxd
+    liked = db.Column(db.Boolean)
+    rewatch = db.Column(db.Boolean)
+    review = db.Column(db.Text)
+    link = db.Column(db.String(300))
+    tap_club_id = db.Column(db.Integer, db.ForeignKey('group.id'))             # where they tapped "I was there too" (it's listed in that club)
+    poster_url = db.Column(db.Text)                                            # from TMDB, when it isn't one of our films
+    undone_at = db.Column(db.DateTime)                                         # they took it off their history
+    created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    theatre = db.relationship('Theatre', lazy=True)
+    __table_args__ = (db.UniqueConstraint('user_id', 'seen_on', 'title_key'),)
+
+    # Where theatre visits are counted (club_stats.py), it reads like a screening.
+    event_label = None
+    format_label = property(lambda self: self.format)
+    start_time = property(lambda self: datetime.combine(self.seen_on, datetime.min.time().replace(hour=12)))      # (no time known)
+
+    @property
+    def film(self):
+        """As letterboxd.same_film and letterboxd.playing take one."""
+        return {'title': self.title, 'year': self.year, 'tmdb_id': self.tmdb_id, 'watched_on': self.seen_on}
+
+
+class StubPost(db.Model):
+    """A message in a club's Discord channel about a film someone watched, so a tap on it
+    is about the right one. stub_id None: Filmlinkd posted about a Letterboxd that no
+    member has connected (its club admin sees whose)."""
+    id = db.Column(db.Integer, primary_key=True)
+    message_id = db.Column(db.String(30), nullable=False, unique=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
+    stub_id = db.Column(db.Integer, db.ForeignKey('stub.id'), index=True)
+    username = db.Column(db.String(60), index=True)                            # the Letterboxd it was about
+    read_json = db.Column(db.Text)                                             # what it said (filmlinkd.read), for when someone connects it
+    created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())  # when it was posted
+    stub = db.relationship('Stub', lazy=True)
 
 
 class LetterboxdWatch(db.Model):
@@ -1124,7 +1182,7 @@ class Attendance(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     showtime_id = db.Column(db.Integer, db.ForeignKey('showtime.id'), nullable=False, index=True)
     status = db.Column(db.String(10))          # 'went' | 'missed' | None
-    source = db.Column(db.String(10))          # 'site' | 'discord' | 'letterboxd' | 'lb_admin' (from a diary an admin connected)
+    source = db.Column(db.String(10))          # 'site' | 'discord' | 'letterboxd' | 'post' | 'tap' (stubs.py) | 'lb_admin' (from a diary an admin connected)
     prompted_at = db.Column(db.DateTime)       # when the bot DMed about it
     answered_at = db.Column(db.DateTime)
     showtime = db.relationship('Showtime', lazy=True)

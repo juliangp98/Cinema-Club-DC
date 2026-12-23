@@ -6,7 +6,7 @@ import ActionError, { useAction } from "../ui/ActionError";
 import ChangeList from "../ui/ChangeList";
 import { CardState } from "../ui/Loading";
 import NumberInput from "../ui/NumberInput";
-import PaperTicket from "../ui/PaperTicket";
+import PaperTicket, { filmTicket } from "../ui/PaperTicket";
 import SearchField from "../ui/SearchField";
 import Select from "../ui/Select";
 import { SaveStatus, SettingRow, SettingsGroup, useSaveStatus } from "../ui/Settings";
@@ -18,8 +18,12 @@ import Sheet, { SheetTitle } from "../ui/Sheet";
 // theirs — email, sign-in, notifications, privacy, ratings — stays their own.
 
 const FEW = 4;                                            // of their history, until you ask for the rest
-const ticketOf = s => ({ title: s.title, at: s.start_time, format: s.format_label,
+const ticketOf = s => ({ title: s.title, poster: s.poster_url, at: s.start_time, format: s.format_label,
                          theatre: { name: s.theatre, slug: s.theatre_slug, color: s.theatre_color } });
+// Their screenings and the films they watched anywhere else, newest first.
+const everything = d => [...d.watches.map(w => ({ ...w, key: `s${w.showtime_id}`, which: { showtime_id: w.showtime_id }, day: w.start_time, ticket: ticketOf(w) })),
+                         ...(d.films || []).map(f => ({ ...f, key: `f${f.stub_id}`, which: { stub_id: f.stub_id }, day: `${f.seen_on}T12`, ticket: filmTicket(f) }))]
+  .sort((a, b) => b.day.localeCompare(a.day));
 
 function LetterboxdRow({ lb, canConnect, isMe, change, busy }) {
   const [name, setName] = useState(lb?.username || "");
@@ -91,6 +95,7 @@ function Watches({ d, base, change, busy }) {
   }
   const on = new Set(d.watches.filter(w => !w.taken_off).map(w => w.showtime_id));
   const rows = found?.rows.filter(s => !on.has(s.showtime_id));
+  const seen = everything(d);
   return (
     <SettingsGroup title="Watch history">
       <SearchField value={q} onChange={setQ} onSubmit={look} onClear={() => { setQ(""); setFound(null); }} label="Add a watch: which film?"
@@ -103,19 +108,19 @@ function Watches({ d, base, change, busy }) {
                                       actions={<button type="button" className="btn btn-sm" disabled={busy} onClick={() => add(s)}>Add</button>} />)}
         </ul>
       )}
-      {!rows?.length && (d.watches.length ? (
+      {!rows?.length && (seen.length ? (
         <ul className="ticket-list" aria-label="Their watch history">
-          {d.watches.slice(0, all ? undefined : FEW).map(w => (
-            <PaperTicket as="li" key={w.showtime_id} {...ticketOf(w)} missed={w.taken_off}
+          {seen.slice(0, all ? undefined : FEW).map(w => (
+            <PaperTicket as="li" key={w.key} {...w.ticket} missed={w.taken_off}
                          actions={<button type="button" className="btn btn-sm" disabled={busy}
-                                          onClick={() => change({ do: w.taken_off ? "watch" : "watch_off", showtime_id: w.showtime_id },
+                                          onClick={() => change({ do: w.taken_off ? "watch" : "watch_off", ...w.which },
                                                                 w.taken_off ? "Put back" : "Taken off")}>
                            {w.taken_off ? "Put back" : "Take off"}</button>} />
           ))}
         </ul>
       ) : <p className="ui-hint">Nothing in their history here yet.</p>)}
-      {!rows?.length && !all && d.watches.length > FEW && (
-        <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAll(true)}>Show {d.watches.length - FEW} more</button>
+      {!rows?.length && !all && seen.length > FEW && (
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAll(true)}>Show {seen.length - FEW} more</button>
       )}
     </SettingsGroup>
   );

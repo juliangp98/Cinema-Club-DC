@@ -166,11 +166,12 @@ class EditView(InItsClub, discord.ui.View):
         self._button('Name here', self.name, '✏️')
         self._select('Role', self.role, [discord.SelectOption(label=label, value=key, default=key == data['role'], description=what)
                                          for key, label, what in embeds.ROLES])
-        if data['watches']:
+        if data['watches'] or data['films']:
             self._select('Take a watch off, or put one back', self.watch, [discord.SelectOption(
-                label=w['title'][:100], value=f"{'watch' if w.get('taken_off') else 'watch_off'}:{w['showtime_id']}",
-                description=f"{'Taken off. ' if w.get('taken_off') else ''}{embeds.when_short(w['start_time'])} · {w['theatre']}"[:100])
-                for w in data['watches'][:25]])
+                label=w['title'][:100], value=f"{'watch' if w.get('taken_off') else 'watch_off'}:"
+                                              + (f"stub_id:{w['stub_id']}" if w.get('stub_id') else f"showtime_id:{w['showtime_id']}"),
+                description=f"{'Taken off. ' if w.get('taken_off') else ''}{embeds.watched_when(w)}"[:100])
+                for w in embeds.all_watched(data['watches'], data['films'])[:25]])
         undo = [e for e in data['log'] if e['can_undo']][:25]
         if undo:
             self._select('Undo a change', self.undo, [discord.SelectOption(
@@ -215,8 +216,8 @@ class EditView(InItsClub, discord.ui.View):
         await self.change(interaction, do='role', role=value)
 
     async def watch(self, interaction, value):
-        do, sid = value.split(':')
-        await self.change(interaction, do=do, showtime_id=int(sid))
+        do, which, i = value.split(':')
+        await self.change(interaction, **{'do': do, which: int(i)})
 
     async def undo(self, interaction, value):
         await self.change(interaction, do='undo', edit_id=int(value))
@@ -324,7 +325,7 @@ async def edit_author_menu(interaction: discord.Interaction, message: discord.Me
 
 # ─── /letterboxd ──────────────────────────────────────────────────────────────
 
-@client.tree.command(name='letterboxd', description='Connect your Letterboxd, so films you log can check you in')
+@client.tree.command(name='letterboxd', description='Connect your Letterboxd, so the films you log count here')
 @app_commands.describe(username='Your Letterboxd username, or a link to your profile (leave out to see yours)',
                        member="Club admins: whose Letterboxd this is, if it isn't yours")
 async def letterboxd(interaction: discord.Interaction, username: str = None, member: discord.User = None):

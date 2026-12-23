@@ -22,7 +22,8 @@ import VersusBar from "../ui/VersusBar";
 import RouteTabs from "../ui/RouteTabs";
 import MiniBingo from "../ui/MiniBingo";
 import BingoGrid from "../ui/BingoGrid";
-import PaperTicket, { PaperStrip } from "../ui/PaperTicket";
+import DiaryNote from "../ui/DiaryNote";
+import PaperTicket, { PaperStrip, filmTicket } from "../ui/PaperTicket";
 import Poster from "../ui/Poster";
 import TicketChips from "../ui/TicketChips";
 import TicketRow from "../ui/TicketRow";
@@ -280,15 +281,20 @@ export default function StyleguidePage() {
 
       <SectionTitle>Paper, and what a color means</SectionTitle>
       <p className="ui-hint">A theatre's color says where; a poster's color says which film. PaperTicket is a showing someone has
-        plans for or went to, on paper in its theatre's color; PaperStrip is its where and when inside a dark card. A theatre we
-        don't list is plain cream. A poster's color goes behind its film's title and behind a poll's winner, and on nothing you tap.</p>
+        plans for or went to, on paper in its theatre's color with the film's poster; PaperStrip is its where and when inside a dark card. A theatre we
+        don't list, or home, is plain cream (filmTicket makes one from a film, with just its day). DiaryNote is what someone wrote
+        about it on Letterboxd: stars, ♥ liked, ↻ seen before, and the start of the review. A poster's color goes behind its film's title and behind a poll's winner, and on nothing you tap.</p>
       <ul className="ticket-list">
-        <PaperTicket as="li" title="In the Mood for Love" at="2099-01-09T19:00:00" theatre={SAMPLE_THEATRES[1]} format="35mm" chip="Going"
+        <PaperTicket as="li" title="In the Mood for Love" poster={ANSWERS[2].extra.poster_url} at="2099-01-09T19:00:00" theatre={SAMPLE_THEATRES[1]} format="35mm" chip="Going"
                      onOpen={() => {}} />
-        <PaperTicket as="li" title="Suspiria" at="2099-01-12T21:30:00" theatre={SAMPLE_THEATRES[0]} movie={{ title: "Suspiria", ...ANSWERS[3].extra }}
-                     onOpen={() => {}}><span className="paper-note">★★★★</span></PaperTicket>
-        <PaperTicket as="li" title="A theatre we don't list" at="2099-01-14T18:45:00" theatre={{ name: "Senator Theatre, Baltimore" }}
+        <PaperTicket as="li" title="Suspiria" at="2099-01-12T21:30:00" theatre={SAMPLE_THEATRES[0]} poster={ANSWERS[3].extra.poster_url}
+                     onOpen={() => {}}><DiaryNote log={{ rating: 4 }} className="paper-note" /></PaperTicket>
+        <PaperTicket as="li" title="Hairspray" poster={`${TMDB}/n78VVWG1jsEpMCtcye13wy1RiAx.jpg`} at="2099-01-14T18:45:00" theatre={{ name: "Senator Theatre, Baltimore" }}
                      actions={<><button type="button" className="btn btn-sm selected">Went</button><button type="button" className="btn btn-sm">Didn't go</button></>} />
+        <PaperTicket as="li" {...filmTicket({ title: "Paddington", year: 2014, poster_url: `${TMDB}/wpchRGhRhvhtU083PfX2yixXtiw.jpg`, seen_on: "2099-01-15", place: "home" })}
+                     actions={<button type="button" className="btn btn-sm">Fix</button>}>
+          <DiaryNote log={{ rating: 4.5, liked: true, rewatch: true, review: "A very kind bear." }} className="paper-note" />
+        </PaperTicket>
       </ul>
       <Panel title="Inside a card"><PaperStrip at="2099-01-09T19:00:00" theatre={{ ...SAMPLE_THEATRES[0], name: "Suns" }} format="35mm" /></Panel>
       <AnswerWinner option={{ ...ANSWERS[1], color: "#1c4b5f" }}>On its poster's color.</AnswerWinner>

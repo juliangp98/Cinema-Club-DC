@@ -85,6 +85,26 @@ Move the bot to another channel: run `/setup` there (no code needed). Disconnect
 disconnects it. If the bot loses a permission it needs, whoever connected the server gets a DM, and Club
 settings shows what's missing.
 
+## Films logged on Letterboxd
+
+If [Filmlinkd](https://github.com/jimlind/filmlinkd) posts in the bot's channel, every film it says a member
+logged counts: a theatre visit (+5) or a film at home (+2, up to 3 a day). No AI is involved, only the post's fixed
+layout (`backend/filmlinkd.py`, `backend/stubs.py`).
+
+- **Whose it is:** the member with that Letterboxd connected. If nobody has it and exactly one member has its name
+  (its username or the name shown on it, against their Discord username, site name and name in the club), it's
+  connected for them, in that club only, until they say "It's mine"; "Not my account" undoes it for good. The
+  others are listed in Club settings → Members, for an admin to say whose they are.
+- **Where it was:** a screening they'd said they were going to, or a theatre named in the review; else home if no
+  theatre was showing it that day. If one was, the bot adds both 🎟️ and 🏠; ignoring them is fine, and it counts
+  as home.
+- **What the bot says:** emojis on the post, never a message or a DM (one exception: they tap 🎟️ and two theatres
+  had it, so it asks which, and deletes the question). **Fix this film** in the post's Apps menu changes the rest.
+- **Older posts:** read once, from the start of the channel, and again each day for any missed while the bot was off.
+  They count the same, kernels included, with no emojis and nothing posted or sent.
+
+The bot needs **Add Reactions** in the channel for this (Club settings → Discord says if it's missing).
+
 ## Run your own copy
 
 For a club in another city (other theatres), run your own copy — site, scrapers and bot — from this repo
@@ -103,7 +123,7 @@ when it starts; other clubs on your site then add the bot to their servers as ab
    both intents.
 3. **Make it public** (Bot → Public Bot), so your clubs' admins can add it to their servers, and **invite
    it to your home server** (OAuth2 → URL Generator): scopes `bot` and `applications.commands`; permissions
-   — at least in its channel — View Channel, Send Messages, Embed Links, Read Message History, **Manage
+   — at least in its channel — View Channel, Send Messages, Embed Links, Add Reactions, Read Message History, **Manage
    Webhooks**, **Create Public Threads** and **Send Messages in Threads** (the last three are for screening
    threads; without them the bot DMs its owner once to say what's missing). Once the bot has started, Club
    settings → Discord shows the same invite for everyone else.
@@ -140,6 +160,7 @@ bot/
 │   ├── threads.py   # screening threads and what members share from the site
 │   ├── profile.py   # /profile and giving kernels
 │   ├── members.py   # /letterboxd, a club admin's Edit member, and telling someone what an admin changed for them
+│   ├── stubs.py     # Filmlinkd's posts: counting them, the emojis, Fix this film, reading the older ones
 │   ├── polls.py     # /poll list|vote|make|answers: ballots, drafts, and running a poll (answers, close, finalize)
 │   ├── games.py     # trivia, bingo, quiz games, the /play tree, /leaderboard, game posts
 │   ├── challenges.py # /play challenge start|list|scout's flows, a challenge's buttons and channel post, invite and match DMs

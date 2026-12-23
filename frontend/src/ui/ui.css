@@ -761,7 +761,10 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 .paper-ticket.missed .paper-title { text-decoration: line-through; }
 .paper-note { margin-top: 0.2rem; font-size: var(--fs-sm); color: var(--ink); }
 .paper-note a { position: relative; z-index: 1; text-decoration: underline; }
+/* What someone wrote about a film on Letterboxd (ui/DiaryNote). */
+.diary-review { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-style: italic; overflow-wrap: anywhere; }
 .ticket-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.seg + .ticket-list, .ticket-list + .ui-panel { margin-top: 0.6rem; }
 .ticket-list.scrolls { max-height: 480px; overflow-y: auto; }
 @media (max-width: 480px) {
   .paper-ticket { --stub: 62px; }

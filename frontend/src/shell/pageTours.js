@@ -57,7 +57,7 @@ export const PAGE_TOURS = {
     { target: ".film-days", title: "Pick a showing", body: "Tap a time to RSVP, see who's going and discuss it." },
   ] },
   feed: { title: "the feed", help: "feed", steps: [
-    { target: "#feed-filters", title: "What to show", body: "Everything, or just plans, check-ins, comments, polls, games or the Monday digests." },
+    { target: "#feed-filters", title: "What to show", body: "Everything, or one kind: screenings, films people logged on Letterboxd, polls, games, the Monday digests and more." },
     { target: ".feed-card", title: "The club's activity",
       body: "Plans, check-ins and comments, newest first, with a marker for what's new since you were last here." },
     { target: ".feed-kernels-btn", title: "Give kernels",
@@ -121,7 +121,7 @@ export const PAGE_TOURS = {
   ] },
   me: { title: "the Me page", help: "lists", steps: [
     { target: ".me-card", title: "You", body: "Your picture, name and a line about you, as your clubs see them." },
-    { target: "#me-lists", title: "Your lists", body: "Your watchlist (📓 marks films from Letterboxd), what you're going to and your watch history." },
+    { target: "#me-lists", title: "Your lists", body: "Your watchlist (📓 marks films from Letterboxd), what you're going to and your watch history: screenings, and films you watched anywhere else." },
     { target: '[data-tab="settings"]', title: "Settings", body: "Your profile and taste, notifications, Discord, Letterboxd (your diary, and your watchlist brought in) and calendar links and privacy, all in one place." },
     { target: ".me-links", title: "Your club, and more", body: "The Club page, theatres, other clubs, the tour and Help." },
   ] },

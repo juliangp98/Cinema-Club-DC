@@ -311,6 +311,7 @@ def profile(user):
     """Everything scoring needs about someone, gathered once per request."""
     from collections import Counter
     import check_ins
+    import stubs
     from app import LetterboxdEntry, Movie, RSVP, Showtime, Watchlist, db
     if not user or not getattr(user, 'id', None):
         return None
@@ -333,6 +334,7 @@ def profile(user):
     liked = p['movies'] | planned | p['seen'] | wanted | {by_tmdb[t] for t, r in rated.items() if t in by_tmdb and r >= LIKED_RATING}
     disliked = {by_tmdb[t] for t, r in rated.items() if t in by_tmdb and r <= DISLIKED_RATING}
     p['seen'] |= {by_tmdb[t] for t in rated if t in by_tmdb}          # on your Letterboxd diary: seen
+    p['seen'] |= stubs.films_of(user)                                 # …and rated or not, wherever it was
     learned, directors = Counter(), {}
     for m in Movie.query.filter(Movie.id.in_(list(liked | disliked))) if liked | disliked else []:
         sign = -1 if m.id in disliked else 1

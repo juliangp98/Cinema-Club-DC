@@ -146,6 +146,16 @@ def _clash(mine, theirs, keep):
         mine.club_name = mine.club_name or theirs.club_name
     elif kind == 'Attendance' and theirs.status and (mine.status is None or mine.source == 'lb_admin'):      # their word over a guess
         mine.status, mine.source, mine.answered_at = theirs.status, theirs.source, theirs.answered_at
+    elif kind == 'Stub':                                    # both logged the same film: posts and changes follow it
+        from app import MemberEdit, StubPost
+        for model in (StubPost, MemberEdit):
+            model.query.filter_by(stub_id=theirs.id).update({'stub_id': mine.id}, synchronize_session='fetch')
+        if theirs.told and not mine.told or not mine.place:
+            for col in ('place', 'told', 'theatre_id', 'theatre_name', 'format'):
+                setattr(mine, col, getattr(theirs, col))
+        for col in ('rating', 'liked', 'rewatch', 'review', 'link', 'poster_url'):
+            if getattr(mine, col) is None:
+                setattr(mine, col, getattr(theirs, col))
     elif kind == 'KernelGift':
         mine.amount += theirs.amount
     elif kind in ('ChallengePlayer', 'TournamentPlayer') and theirs.status in IN_IT and mine.status not in IN_IT:
@@ -258,8 +268,10 @@ def _profile(keep, gone):
 
 def delete_account(user):
     """Delete an account and everything it owned (guest profiles, invites nobody used)."""
-    from app import db
+    from app import db, Stub
     import app
+    import stubs
+    stubs.drop(Stub.query.filter_by(user_id=user.id).all(), all_of_them=True)
     for model, col, _ in owned_columns():
         mine = model.query.filter(getattr(model, col) == user.id)
         if model.__table__.columns[col].nullable:

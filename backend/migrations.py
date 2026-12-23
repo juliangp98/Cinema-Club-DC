@@ -36,6 +36,7 @@ def migrate():
         "ALTER TABLE user ADD COLUMN city VARCHAR(20)",
         "ALTER TABLE saved_search ADD COLUMN city VARCHAR(20)",
         "ALTER TABLE letterboxd_entry ADD COLUMN genres TEXT",
+        "ALTER TABLE member_edit ADD COLUMN stub_id INTEGER",
         "ALTER TABLE letterboxd_entry ADD COLUMN runtime INTEGER",
         "ALTER TABLE letterboxd_entry ADD COLUMN details_at DATETIME",
         # Polls: answers live or all at once, and a voting deadline; each live answer posted in Discord

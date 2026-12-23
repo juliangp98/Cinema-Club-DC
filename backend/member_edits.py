@@ -9,12 +9,17 @@ Members → Edit) and in Discord (Edit member on a profile, or the Apps menu):
   watch           add a screening to their history here
   watch_off       take one off here. It stays off: neither they nor their diary
                   can put it back (Undo does). Neither touches their own check-in
-                  or what another club counts (check_ins.py).
+                  or what another club counts (check_ins.py). A film from anywhere
+                  else (stubs.py) is taken off the same way.
   kernels         give some or take some back, with a reason (not to yourself)
   role, name      their role, and what they go by in this club
 
 Nothing else of theirs is an admin's to change: email, sign-in, notifications,
 privacy, ratings and watchlist stay their own.
+
+One is made without an admin: when Filmlinkd posts about a Letterboxd nobody has connected
+and it has exactly one member's name, it's connected for them (`from_posts`), on the same
+terms: this club only, and "Not my account" undoes it for good.
 
 Every change is a MemberEdit row, listed for the admin (on the member) and for the
 member (in their settings), and can be undone. The member hears about it the next
@@ -22,12 +27,16 @@ time they're here: in the bell, or in a private reply when they next use the bot
 It's never emailed, pushed or sent as a DM.
 """
 import json
-from datetime import timedelta
+import re
+import types
+import unicodedata
+from datetime import date, timedelta
 
 import check_ins
 import club_names
 import letterboxd
 import places
+import stubs
 from refused import Refused
 
 KINDS = ('letterboxd', 'letterboxd_off', 'watch', 'watch_off', 'kernels', 'role', 'name')
@@ -64,12 +73,13 @@ def apply(admin, group, user_id, data, via):
         raise Refused("That's a lot of changes for one day. Try again tomorrow.", 429)
     if do == 'undo':
         return undo(admin, edit_in(group, user, _as_int(data.get('edit_id'))))
-    if do == 'watch' and (off := _took_off(group, user, _as_int(data.get('showtime_id')))):
+    stub = _as_int(data.get('stub_id')) if do in check_ins.WATCHES else None
+    if do == 'watch' and (off := _stub_off(group, user, stub) if stub else _took_off(group, user, _as_int(data.get('showtime_id')))):
         return undo(admin, off)                          # putting back one an admin took off: as it was
     how = {'letterboxd': lambda: connect(admin, group, user, data.get('username')),
            'letterboxd_off': lambda: disconnect(group, user),
            'watch': lambda: add_watch(group, user, _as_int(data.get('showtime_id'))),
-           'watch_off': lambda: take_watch(group, user, _as_int(data.get('showtime_id'))),
+           'watch_off': lambda: take_film(group, user, stub) if stub else take_watch(group, user, _as_int(data.get('showtime_id'))),
            'kernels': lambda: give(admin, user, data.get('amount'), data.get('note')),
            'role': lambda: set_role(membership, data.get('role')),
            'name': lambda: set_name(membership, data.get('name'))}[do]
@@ -79,7 +89,7 @@ def apply(admin, group, user_id, data, via):
 def _log(admin, group, user, kind, via, change):
     """Write it down and tell them. Commits."""
     from app import db, MemberEdit
-    e = MemberEdit(group_id=group.id, user_id=user.id, actor_id=admin.id, kind=kind, via=via, **change)
+    e = MemberEdit(group_id=group.id, user_id=user.id, actor_id=admin.id if admin else None, kind=kind, via=via, **change)
     db.session.add(e)
     db.session.flush()
     _tell(e, admin)
@@ -129,6 +139,48 @@ def connect(admin, group, user, raw):
     return {'old': has or None, 'new': name}
 
 
+def from_posts(group, username, shown):
+    """Filmlinkd posted about a Letterboxd nobody here has connected. If it has the name of
+    one member, and only one, it's theirs: connected, and they're told (in their bell, or the
+    next time they use the bot). Returns the member, or None."""
+    from app import db, User
+    user = _namesake(group, username, shown)
+    if not user:
+        return None
+    try:
+        name, entries = letterboxd.find(username, user, types.SimpleNamespace(id=f'club {group.id}'), READS_PER_HOUR)
+    except Refused:                                      # someone has it, or Letterboxd isn't answering: another time
+        return None
+    # Letterboxd took a moment, and the next post may be here already: only one of them connects it.
+    won = User.query.filter(User.id == user.id, db.or_(User.letterboxd_username.is_(None), User.letterboxd_username == '')).update(
+        {'letterboxd_username': name, 'letterboxd_sync': True, 'letterboxd_club_id': group.id}, synchronize_session=False)
+    db.session.commit()
+    db.session.refresh(user)
+    if won:
+        _log(None, group, user, 'letterboxd', 'filmlinkd', {'new': name})
+        letterboxd.link(user, name, entries, club_id=group.id)
+    return stubs.member_with(group, username)
+
+
+def _namesake(group, username, shown):
+    """The member this Letterboxd is named after: by its username, else by the name shown on
+    it. Only someone who's never had one here: who disconnected theirs, or said "not mine",
+    isn't given another."""
+    from app import GroupMembership, MemberEdit
+    plain = lambda s: re.sub(r'[^a-z0-9]', '', unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower())
+    members = [m for m in GroupMembership.query.filter_by(group_id=group.id, status='active')
+               if m.user and m.user.is_active and not m.user.is_guest]
+    names = {m.user: {plain(n) for n in (m.user.discord_username, m.user.own_name, m.club_name)} for m in members}
+    for wanted in (plain(username), plain(shown)):
+        those = [u for u, theirs in names.items() if len(wanted) > 1 and wanted in theirs]
+        if those:
+            u = those[0]
+            had = u.letterboxd_username or u.letterboxd_synced_at or MemberEdit.query.filter(
+                MemberEdit.user_id == u.id, MemberEdit.kind.in_(('letterboxd', 'letterboxd_off'))).first()
+            return u if len(those) == 1 and not had else None
+    return None
+
+
 def disconnect(group, user):
     """Someone connected a diary that isn't theirs, or an admin got it wrong."""
     name = user.letterboxd_username
@@ -167,6 +219,19 @@ def take_watch(group, user, showtime_id):
     if not showtime_id or not _in_history(group, user, showtime_id):
         raise Refused(NOT_THERE, 404)                    # the same for one they only have in another club
     return {'showtime_id': showtime_id}
+
+
+def _stub_off(group, user, stub_id):
+    from app import MemberEdit
+    return (MemberEdit.query.filter_by(group_id=group.id, user_id=user.id, stub_id=stub_id, kind='watch_off', undone_at=None)
+            .order_by(MemberEdit.id.desc()).first())
+
+
+def take_film(group, user, stub_id):
+    s = next((s for s in stubs.seen([user.id], group.id) if s.id == stub_id), None)
+    if not s:
+        raise Refused(NOT_THERE, 404)
+    return {'stub_id': s.id, 'old': s.title, 'new': s.seen_on.isoformat()}      # in words too: the film can go
 
 
 def give(admin, user, amount, note):
@@ -252,6 +317,8 @@ def can_undo(e):
         return False
     if e.kind == 'kernels':
         return True
+    if e.kind == 'watch_off' and not e.showtime_id:
+        return bool(e.stub_id) and _stub_off(e.group, e.user, e.stub_id) is e
     if e.kind in check_ins.WATCHES:
         return check_ins.by_admins([e.user_id], e.group_id, e.showtime_id).get((e.group_id, e.user_id, e.showtime_id)) is e
     if _again_since(e):
@@ -282,6 +349,7 @@ def answer_letterboxd(user, mine):
         letterboxd.claim(user)
         _read(e)
         db.session.commit()
+        stubs.adopt(user)                                # what was posted about it in their other clubs
     elif e:
         undo(user, e)
     else:
@@ -341,6 +409,8 @@ def left_club(membership):
 
 def _film(e, day=True):
     s = e.showtime
+    if not s and e.new:
+        return e.old, date.fromisoformat(e.new).strftime('%a, %b %-d')
     if not s or not s.movie:
         return 'a screening', ''
     return s.movie.title, f"{s.start_time.strftime('%a, %b %-d')} · {s.theatre.short_name or s.theatre.name}"
@@ -348,7 +418,7 @@ def _film(e, day=True):
 
 def _by(e):
     with club_names.in_club(e.group_id):
-        return e.actor.name if e.actor else 'A club admin'
+        return e.actor.name if e.actor else 'CinemaBot' if e.via == 'filmlinkd' else 'A club admin'
 
 
 def to_member(e):
@@ -488,7 +558,7 @@ def news(user):
 def view(group, user, membership, admin):
     """Everything Edit shows about a member: only what this club already sees."""
     import kernels
-    from app import history_items
+    from app import attended_by, history_items
     limited = user.letterboxd_club_id not in (None, group.id)
     return {
         'id': user.id, 'name': membership.club_name or user.own_name, 'own_name': user.own_name, 'club_name': membership.club_name,
@@ -498,6 +568,7 @@ def view(group, user, membership, admin):
         'can_connect': not limited and not (user.letterboxd_username and user.letterboxd_sync) and not _theirs_was_taken_off(user),
         'can_give': admin.id != user.id,
         'watches': watches(group, user, history_items(user, True, {group.id})),
+        'films': stubs.history(user, True, {group.id}, at=attended_by([user.id], {group.id})[user.id], admin=True)[:25],
         'log': log(group, user), 'kernels_max': KERNELS_MAX,
     }
 
@@ -506,7 +577,7 @@ def blank_view(name):
     """Someone in the Discord server who has never used the bot: nothing to show yet.
     The first change makes their account."""
     return {'id': None, 'name': name, 'own_name': name, 'club_name': None, 'role': 'member', 'kernels': 0, 'letterboxd': None,
-            'can_connect': True, 'can_give': True, 'watches': [], 'log': [], 'kernels_max': KERNELS_MAX}
+            'can_connect': True, 'can_give': True, 'watches': [], 'films': [], 'log': [], 'kernels_max': KERNELS_MAX}
 
 
 def watches(group, user, items):

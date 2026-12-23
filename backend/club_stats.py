@@ -8,7 +8,8 @@ screening by its date, a comment when it was posted, trivia by the
 question's day, bingo by the card's month.
 
 Screenings are the leaderboard's "attended" (app.attended_showtime_ids):
-confirmed check-ins, plus past "going" RSVPs in this club nobody took back.
+confirmed check-ins, plus past "going" RSVPs in this club nobody took back, and
+films seen at theatres we don't list. Films watched at home are their own number (stubs.py).
 """
 import re
 from datetime import timedelta
@@ -58,14 +59,33 @@ def _longest_run(weeks):
 
 
 def _club_screenings(group, user_ids, since, now):
-    """{uid: [Showtime]} — the screenings each member saw in the period."""
+    """({uid: [Showtime, or a Stub for a theatre we don't list]}, {uid: films at home}):
+    what each member saw in the period, in order."""
+    import stubs
     from app import Showtime, attended_by
     saw = attended_by(user_ids, {group.id})
     q = Showtime.query.filter(Showtime.id.in_(set().union(*saw.values())), Showtime.start_time < now)
     if since:
         q = q.filter(Showtime.start_time >= since)
     shows = q.order_by(Showtime.start_time, Showtime.id).all()
-    return {uid: [s for s in shows if s.id in ids] for uid, ids in saw.items()}
+    out, home = {uid: [s for s in shows if s.id in ids] for uid, ids in saw.items()}, dict.fromkeys(saw, 0)
+    for s in stubs.seen(user_ids, group.id, since, now, at={(uid, sid) for uid, ids in saw.items() for sid in ids}):
+        if s.place == 'theatre':
+            out[s.user_id].append(s)
+        else:
+            home[s.user_id] += 1
+    return {uid: sorted(ss, key=lambda s: s.start_time) for uid, ss in out.items()}, home
+
+
+def _together(shows):
+    """{showtime id: who was there}"""
+    from app import Showtime
+    out = {}
+    for uid, ss in shows.items():
+        for s in ss:
+            if isinstance(s, Showtime):
+                out.setdefault(s.id, set()).add(uid)
+    return out
 
 
 def _first_going(group, members, since, now):
@@ -151,16 +171,13 @@ def _comments(group, user_ids, since):
 
 
 def member_stats(group, user_ids, since=None, now=None):
-    """{uid: {screenings, film_prints, theatres, late, crew_nights,
+    """{uid: {screenings, home, film_prints, theatres, late, crew_nights,
     week_streak, first_going, comments, trivia {...}, bingo {...}, last_out}}."""
     from app import member_ids
     now = now or places.club_now(group)
     user_ids = list(dict.fromkeys(user_ids))
-    shows = _club_screenings(group, member_ids(group.id), since, now)
-    together = {}
-    for uid, ss in shows.items():
-        for s in ss:
-            together.setdefault(s.id, set()).add(uid)
+    shows, home = _club_screenings(group, member_ids(group.id), since, now)
+    crews = [uids for uids in _together(shows).values() if len(uids) >= CREW_MIN]
     first, quiz = _first_going(group, member_ids(group.id), since, now), _trivia(group, user_ids, since)
     cards, talk = _bingo(group, user_ids, since), _comments(group, user_ids, since)
     played = _quizzes(group, user_ids, since)
@@ -170,10 +187,11 @@ def member_stats(group, user_ids, since=None, now=None):
         ss = shows.get(uid, [])
         out[uid] = {
             'screenings': len(ss),
+            'home': home.get(uid, 0),
             'film_prints': sum(1 for s in ss if FILM_PRINT.search(f'{s.format_label or ""} {s.event_label or ""}')),
-            'theatres': len({s.theatre_id for s in ss}),
+            'theatres': len({s.theatre_id or getattr(s, 'theatre_name', None) for s in ss} - {None}),
             'late': sum(1 for s in ss if places.is_late(s.start_time)),
-            'crew_nights': sum(1 for s in ss if len(together.get(s.id, ())) >= CREW_MIN),
+            'crew_nights': sum(1 for uids in crews if uid in uids),
             'week_streak': _longest_run({(s.start_time - timedelta(days=s.start_time.weekday())).date() for s in ss}),
             'first_going': first.get(uid, 0),
             'comments': talk.get(uid, 0),
@@ -235,13 +253,11 @@ def overview(group, now=None):
     now = now or places.club_now(group)
     since = since_of('month', now)
     members = member_ids(group.id)
-    month = _club_screenings(group, members, since, now)
-    ever = _club_screenings(group, members, None, now)
-    together, by_theatre = {}, {}
-    for uid, ss in month.items():
-        for s in ss:
-            together.setdefault(s.id, set()).add(uid)
-            by_theatre[s.theatre_id] = by_theatre.get(s.theatre_id, 0) + 1
+    month, _ = _club_screenings(group, members, since, now)
+    ever, _ = _club_screenings(group, members, None, now)
+    together, by_theatre = _together(month), {}
+    for s in (s for ss in month.values() for s in ss if s.theatre_id):
+        by_theatre[s.theatre_id] = by_theatre.get(s.theatre_id, 0) + 1
 
     wanted = {}
     for w in Watchlist.query.filter(Watchlist.user_id.in_(list(members))) if members else []:

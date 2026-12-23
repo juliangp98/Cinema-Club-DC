@@ -11,11 +11,11 @@ import { useOpenShowtime } from "../shell/useShowtimeSheet";
 import { useShell } from "../shell/AppShell";
 import { AvatarFace, initialsStyle } from "../ui/Avatar";
 import Poster from "../ui/Poster";
+import DiaryNote from "../ui/DiaryNote";
 import PaperTicket, { PaperStrip } from "../ui/PaperTicket";
 import PersonLink, { personPath } from "../ui/PersonLink";
-import { ago, dayDateTime, hasStarted } from "../dates";
+import { ago, dayDate, dayDateTime, hasStarted } from "../dates";
 import { changed, getJson, send, rsvp, attend } from "../api";
-import { stars } from "../ui/stars";
 import { NOTE_TAGS } from "../ui/ScreeningNotes";
 
 const timeAgo = ago, formatWhen = dayDateTime;
@@ -144,11 +144,7 @@ function ScreeningCard({ card, viewerId, groupId, apiBase, expanded, onToggle, o
   const alone = went && card.went.length === 1 && card.letterboxd?.length === 1 && card.letterboxd[0].user.id === card.went[0].id;
   const diary = card.letterboxd?.length > 0 && (
     <div className={went ? "paper-note" : "feed-activity feed-diary"}>
-      {!alone && "📓 "}{card.letterboxd.map((r, i) => (
-        <span key={r.user.id}>{i > 0 && " · "}{!alone && <><Who user={r.user} viewerId={viewerId} />{" "}</>}
-          {r.link ? <a href={r.link} target="_blank" rel="noreferrer">{stars(r.rating) || "on Letterboxd"}</a> : stars(r.rating)}
-        </span>
-      ))}
+      {card.letterboxd.map(r => <DiaryNote key={r.user.id} log={r} who={!alone && <Who user={r.user} viewerId={viewerId} />} />)}
     </div>
   );
   const theatre = { slug: s.theatre?.slug, color: s.theatre?.color, name: s.theatre?.short_name || s.theatre?.name };
@@ -159,7 +155,7 @@ function ScreeningCard({ card, viewerId, groupId, apiBase, expanded, onToggle, o
       {went ? (
         <>
           <PaperTicket title={s.movie.title} at={s.start_time} theatre={{ ...theatre, name: s.theatre?.name }} format={s.format_label}
-                       movie={s.movie} onOpen={onOpen}>{diary}</PaperTicket>
+                       poster={s.movie.poster_url} onOpen={onOpen}>{diary}</PaperTicket>
           {people.length > 1 && <Avatars users={people} />}
           {activity}{notes}
         </>
@@ -267,6 +263,38 @@ function WatchlistCard({ card, viewerId, onOpenShowtime }) {
             Open next showing
           </button>
         </div>
+      )}
+    </article>
+  );
+}
+
+// The films someone logged on Letterboxd in a day, once Filmlinkd has posted them
+// in the club's channel (at a screening of ours: on that screening's card instead).
+const FEW_FILMS = 4;
+function FilmsCard({ card, viewerId }) {
+  const { user, films } = card;
+  const [all, setAll] = useState(false);
+  const shown = all ? films : films.slice(0, FEW_FILMS);
+  return (
+    <article className="feed-card">
+      <CardHead at={card.at}>📓 <Who user={user} viewerId={viewerId} /> logged {films.length === 1 ? "a film" : `${films.length} films`}</CardHead>
+      {shown.map(f => {
+        const title = `${f.title}${f.year ? ` (${f.year})` : ""}`;
+        const place = f.theatre || { home: "At home", theatre: "At a theatre" }[f.place];
+        const poster = <Poster movie={f} className="feed-poster-img" />;
+        return (
+          <div key={f.stub_id} className="feed-card-main">
+            {f.movie_id ? <Link className="feed-poster" to={`/films/${f.movie_id}`} aria-label={f.title}>{poster}</Link> : <span className="feed-poster">{poster}</span>}
+            <div className="feed-card-body">
+              {f.movie_id ? <Link className="feed-title" to={`/films/${f.movie_id}`}>{title}</Link> : <span className="feed-title">{title}</span>}
+              <div className="feed-meta">{[place, f.format_label, dayDate(`${f.seen_on}T12:00`)].filter(Boolean).join(" · ")}</div>
+              <DiaryNote log={f} className="feed-diary" />
+            </div>
+          </div>
+        );
+      })}
+      {!all && films.length > FEW_FILMS && (
+        <div className="feed-actions"><button type="button" className="btn btn-sm" onClick={() => setAll(true)}>Show {films.length - FEW_FILMS} more</button></div>
       )}
     </article>
   );
@@ -622,6 +650,8 @@ export default function Feed({ user, apiBase, groupId, filter = null, limit = nu
         );
       case "watchlist":
         return <WatchlistCard key={card.key} {...common} onOpenShowtime={openShowtime} />;
+      case "films":
+        return <FilmsCard key={card.key} {...common} />;
       case "poll":
         return <PollCard key={card.key} {...common} onOpenPoll={() => navigate(`/polls/${card.poll.id}`)} />;
       case "challenge":

@@ -1,4 +1,5 @@
 """Who went to what, as a club counts it: the one place that reads check-ins.
+(Films watched anywhere else, at home or at a theatre we don't list: stubs.py.)
 
 A check-in (Attendance) is the person's own and counts in every club they're in.
 Two things count in one club only:
@@ -19,7 +20,8 @@ def by_admins(user_ids, group_id=None, showtime_id=None):
     """{(club, person, screening): the MemberEdit that stands} (the last not undone);
     without a club, in the ones each person is in."""
     from app import db, GroupMembership, MemberEdit
-    q = MemberEdit.query.filter(MemberEdit.kind.in_(WATCHES), MemberEdit.undone_at.is_(None), MemberEdit.user_id.in_(list(user_ids)))
+    q = MemberEdit.query.filter(MemberEdit.kind.in_(WATCHES), MemberEdit.undone_at.is_(None), MemberEdit.stub_id.is_(None),      # (stubs.py has those)
+                                MemberEdit.user_id.in_(list(user_ids)))
     if group_id:
         q = q.filter(MemberEdit.group_id == group_id)
     else:

@@ -721,6 +721,16 @@ def past_screenings(slug):
     return err or jsonify(member_edits.screenings(group, request.args.get('q')))
 
 
+@app.route('/api/groups/<slug>/letterboxd-names')
+@require_auth
+def unknown_letterboxds(slug):
+    """The Letterboxds Filmlinkd posts about in the club's channel that no member has
+    connected, so an admin can say whose they are (their films don't count until then)."""
+    import stubs
+    _, group, err = _editing(slug)
+    return err or jsonify(stubs.strangers(group))
+
+
 @app.route('/api/groups/<slug>/members/<int:uid>/role', methods=['PUT'])
 @require_auth
 def set_member_role(slug, uid):

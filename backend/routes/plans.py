@@ -3,8 +3,10 @@
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
 import app as core
+import places
+import stubs
 import taste
-from app import (Movie, RSVP, Watchlist, _active_membership, _as_int, _profile_target, _screening_item,
+from app import (attended_showtime_ids, Movie, RSVP, Watchlist, _active_membership, _as_int, _profile_target, _screening_item,
     _with_attendance, app, apply_rsvp, can_share, current_user, db, discord_clubs, history_items, jsonify,
     next_showings, pending_attendance, public_showtimes, queue_rsvp_share, request, require_auth, require_role,
     set_attendance, set_share_pref, share_prefs, watch_shared)
@@ -83,10 +85,29 @@ def user_history(user_id):
     me, target, groups, err = _profile_target(user_id)
     if err:
         return err
-    if me.id == target.id:
-        return jsonify({'own': True, 'items': history_items(target, True)})
-    # Others see RSVP-based attendance only from groups you share.
-    return jsonify({'own': False, 'items': history_items(target, False, groups)})
+    # Others see RSVP-based attendance only from groups you share, and films watched
+    # elsewhere only if they were posted there.
+    own, groups = me.id == target.id, None if me.id == target.id else groups
+    items = history_items(target, own, groups)
+    wrote = {}
+    for gid in groups or [None]:
+        wrote.update(stubs.said_of_screenings([target.id], {i['showtime_id'] for i in items}, gid))
+    return jsonify({'own': own, 'items': [{**i, 'log': wrote.get((target.id, i['showtime_id']))} for i in items],
+                    'films': stubs.history(target, own, groups, at=attended_showtime_ids(target.id, groups))})
+
+
+@app.route('/api/stubs/<int:stub_id>', methods=['GET', 'PUT'])
+@require_auth
+def one_stub(stub_id):
+    """Where one of your films was: what it says now and our screenings of it that day
+    (?day= for another), or your word on it (stubs.fix)."""
+    user = current_user()
+    s = stubs.mine(user, stub_id)
+    if request.method == 'PUT':
+        stubs.fix(user, s, request.json or {})
+        return jsonify({'ok': True})
+    day = request.args.get('day')
+    return jsonify(stubs.form(user, s, stubs.read_day(day, places.person_now(user).date()) if day else None))
 
 
 # ─── Routes: Watchlist ────────────────────────────────────────────────────────

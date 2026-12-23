@@ -3,6 +3,7 @@
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
 import check_ins
+import stubs
 import taste
 import places
 from app import (CINEMA_EMOJIS, Challenge, ClubDigest, Tournament, DiscordDeletion, FEED_PAGE, Group, GroupMembership, KernelGift, Message, Movie,
@@ -67,6 +68,7 @@ def feed_events(group_id, since):
     if group and group.notes_enabled:                         # screening notes (R10f)
         import notes
         ev += notes.feed_events(group_id, members, since)
+    ev += stubs.feed_events(group_id, since)                  # films posted in the club's channel
     ev = [e for e in ev if e[3] in members]   # people who've since left drop out
     for p in Poll.query.filter_by(group_id=group_id):
         for kind, at in (('poll_opened', p.created_at), ('poll_closed', p.closed_at), ('poll_scored', p.scored_at)):
@@ -90,6 +92,7 @@ def feed_events(group_id, since):
 FEED_TYPES = {                 # ?type= on the feed page
     'screenings': lambda c: c['key'][0] == 's',
     'kernels': lambda c: c['key'][0] == 's' and any(e[0] == 'kernels' for e in c['events']),
+    'films': lambda c: c['key'][0] == 'f',
     'watchlists': lambda c: c['key'][0] == 'w',
     'polls': lambda c: c['key'][0] == 'p',
     'recaps': lambda c: c['key'][0] == 'r',
@@ -239,9 +242,12 @@ def _card_notes(group_id, sid, member_ids):
 
 
 def _letterboxd_ratings(went, sid, group_id):
-    """Ratings members who went chose to show with their check-ins (R10f)."""
+    """Ratings members who went chose to show with their check-ins (R10f), or that were
+    posted in the club's channel."""
     import letterboxd
     rated = letterboxd.ratings([u.id for u in went], sid, group_id)
+    rated.update({uid: {k: s[k] for k in ('rating', 'link', 'review', 'liked')}
+                  for (uid, _), s in stubs.said_of_screenings([u.id for u in went], {sid}, group_id).items() if s['rating'] or s['review']})
     by_id = {u.id: u for u in went}
     return [{'user': _feed_user(by_id[uid]), **r} for uid, r in rated.items()]
 
@@ -316,6 +322,9 @@ def hydrate_feed(viewer, group_id, skeletons, member_ids):
             card = _feed_screening(viewer, group_id, int(ref), c['events'], users, member_ids)
         elif kind == 'w':
             card = _feed_watchlist(viewer, int(ref), c['events'], users, member_ids)
+        elif kind == 'f':
+            card = {'type': 'films', 'user': _feed_user(users[c['events'][0][3]]),
+                    'films': stubs.feed_films([e[4] for e in c['events']])} if c['events'][0][3] in users else None
         elif kind == 'p':
             card = _feed_poll(viewer, int(ref))
         elif kind == 'c':

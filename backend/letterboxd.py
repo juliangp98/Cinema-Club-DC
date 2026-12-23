@@ -13,7 +13,8 @@ year) watched that day or the day after (late shows logged past midnight).
 What happens then is your choice, like the Discord sharing ones:
   ask     the "Did you make it?" prompt for it says your diary has it (default)
   always  you're checked in ("Went") automatically
-  never   the diary isn't used for check-ins
+  never   the diary isn't used for check-ins, or to count films
+The other films in it count as watched somewhere else, at home or out (stubs.py).
 Entries that match nothing are kept so they're not read twice — and (R15)
 in clubs that turn it on, the month's entries fill bingo's film squares
 ("home viewing"), so each recent one gets its film's genres and runtime
@@ -139,6 +140,13 @@ def same_film(movie, entry):
     return not y or not entry['year'] or abs(y - entry['year']) <= 1
 
 
+def same_film_as(a, b):
+    """Two diary films ({title, year, tmdb_id}): the same one?"""
+    if a['tmdb_id'] and b['tmdb_id']:
+        return a['tmdb_id'] == b['tmdb_id']
+    return clean_title(a['title']) == clean_title(b['title']) and (not a['year'] or not b['year'] or abs(a['year'] - b['year']) <= 1)
+
+
 # ─── Connecting one ───────────────────────────────────────────────────────────
 # A member connects their own, on the site or with /letterboxd. A club's admin can
 # do it for them (member_edits.py): the same checks, but it counts in that club
@@ -169,12 +177,15 @@ def find(raw, user, reader, limit=None):
 
 def link(user, name, entries, club_id=None):
     """Connect a diary find() answered with, and read it. Commits."""
+    import stubs
     from app import db, LetterboxdEntry
     if (user.letterboxd_username or '').lower() != name.lower():
+        stubs.forget(user)
         LetterboxdEntry.query.filter_by(user_id=user.id).delete()
     user.letterboxd_username, user.letterboxd_sync, user.letterboxd_club_id = name, True, club_id
     db.session.commit()
     sync(user, entries)
+    stubs.adopt(user)
 
 
 def connect(user, raw):
@@ -194,7 +205,9 @@ def connect(user, raw):
 
 def claim(user):
     """"It's mine": what a club's admin connected is the member's own, in every club."""
+    import stubs
     from app import Attendance
+    stubs.claim(user)
     user.letterboxd_club_id = None
     Attendance.query.filter_by(user_id=user.id, source='lb_admin').update({'source': 'letterboxd'})
 
@@ -202,7 +215,9 @@ def claim(user):
 def unlink(user):
     """Disconnect it and forget what was read. Check-ins the member made or
     confirmed stay; ones made by a diary an admin connected go. Caller commits."""
+    import stubs
     from app import db, Attendance, LetterboxdEntry
+    stubs.forget(user)
     if user.letterboxd_club_id:
         for a in Attendance.query.filter_by(user_id=user.id, source='lb_admin'):
             if a.prompted_at:
@@ -242,12 +257,12 @@ def fill_details(user, now=None):
     year), else TMDB by id. Entries without either keep None (only the era
     squares, from the diary's year, can use them). Caller commits."""
     import enrich
-    from app import LetterboxdEntry, Movie, _utcnow_naive
+    from app import LetterboxdEntry, Movie, Stub, _utcnow_naive
     now = now or places.person_now(user)
     todo = (LetterboxdEntry.query.filter(LetterboxdEntry.user_id == user.id, LetterboxdEntry.details_at.is_(None),
                                          LetterboxdEntry.watched_on >= (now - DETAILS_WINDOW).date())
             .order_by(LetterboxdEntry.watched_on.desc()).all())
-    looked_up, found = 0, []                              # look up first, write after: nobody waits on TMDB
+    looked_up, found, posters = 0, [], {}                              # look up first, write after: nobody waits on TMDB
     for e in todo:
         entry = {'tmdb_id': e.tmdb_id, 'title': e.title, 'year': e.year}
         m = Movie.query.filter_by(tmdb_id=e.tmdb_id).first() if e.tmdb_id else None
@@ -261,18 +276,23 @@ def fill_details(user, now=None):
             if d is None:
                 continue                                  # TMDB didn't answer: try again next sync
             found.append((e, d.get('genres') or '', d.get('runtime_minutes')))
+            posters[e.tmdb_id] = d.get('poster_url')
         elif e.tmdb_id:
             continue                                      # over this sync's lookups: next time
         else:
             found.append((e, e.genres, e.runtime))
     for e, genres, runtime in found:
         e.genres, e.runtime, e.details_at = genres, runtime, _utcnow_naive()
+    for s in Stub.query.filter(Stub.user_id == user.id, Stub.tmdb_id.in_(posters)) if posters else ():
+        s.poster_url = s.poster_url or posters[s.tmdb_id]
 
 
 def sync(user, entries=None, now=None):
     """Read `user`'s diary (or the given entries) and act on new matches by
-    their choice. Returns {'new', 'checked_in', 'suggested'} (or {'error'})."""
+    their choice; every film in it counts as one they watched (stubs.py), unless
+    they said not to use it. Returns {'new', 'checked_in', 'suggested'} (or {'error'})."""
     import check_ins
+    import stubs
     from app import db, LetterboxdEntry, _utcnow_naive, set_attendance
     if entries is None:
         entries, error = fetch(user.letterboxd_username)
@@ -282,6 +302,7 @@ def sync(user, entries=None, now=None):
             return {'error': error}
     now = now or places.person_now(user)
     seen = {e.guid for e in LetterboxdEntry.query.filter_by(user_id=user.id)}
+    before = set(seen)
     counts = {'new': 0, 'checked_in': 0, 'suggested': 0}
     choice = user.letterboxd_checkin if user.letterboxd_checkin in CHOICES else 'ask'
     for e in entries:
@@ -311,6 +332,8 @@ def sync(user, entries=None, now=None):
         elif status == 'suggested':
             counts['suggested'] += 1
     db.session.commit()                                       # before TMDB: an open write keeps everyone waiting
+    if choice != 'never':
+        stubs.from_diary(user, new=seen - before, sure=choice == 'always')
     fill_details(user, now)
     user.letterboxd_synced_at = _utcnow_naive()
     db.session.commit()
@@ -319,12 +342,14 @@ def sync(user, entries=None, now=None):
 
 def sync_due(now=None):
     """After a scrape run: sync every connected diary that's due."""
+    import stubs
     from app import app, db, User, _utcnow_naive, each_due
     done = []
 
     def read(user):
         if 'error' not in sync(user, now=now):
             done.append(user.id)
+        stubs.adopt(user)
     with app.app_context():
         cutoff = _utcnow_naive() - SYNC_EVERY
         each_due(User.query.filter(User.letterboxd_sync.is_(True), User.is_active.is_(True),
@@ -375,7 +400,7 @@ def _set_by(user):
     e = (MemberEdit.query.filter_by(user_id=user.id, group_id=user.letterboxd_club_id, kind='letterboxd', undone_at=None)
          .order_by(MemberEdit.id.desc()).first())
     return {'club': db.session.get(Group, user.letterboxd_club_id).name,
-            'by': e.actor.own_name if e and e.actor else 'A club admin'}
+            'by': e.actor.own_name if e and e.actor else 'CinemaBot' if e and e.via == 'filmlinkd' else 'A club admin'}
 
 
 # ─── "Which of these did you see at the theatre?" ─────────────────────────────
@@ -389,6 +414,12 @@ LATE = 20                                # a show from this hour on may be in th
 USUAL_TIME = 19.5                        # of several times that day, the one ticked
 
 
+def usual(shows):
+    """{theatre id: its likeliest time of these}"""
+    off_by = lambda s: abs(s.start_time.hour + s.start_time.minute / 60 - USUAL_TIME)
+    return {t: min((s for s in shows if s.theatre_id == t), key=off_by) for t in dict.fromkeys(s.theatre_id for s in shows)}
+
+
 def _their_theatres(user):
     """The theatres of their clubs (just one club's, if its admin connected it), or of their city."""
     from app import Group, GroupMembership, Theatre
@@ -400,45 +431,55 @@ def _their_theatres(user):
     return [i for (i,) in Theatre.query.filter(Theatre.slug.in_(slugs)).with_entities(Theatre.id)]
 
 
-def theatre_guesses(user):
-    """[{id, title, year, watched_on, rating, poster_url, pick, options: [a screening]}]"""
-    import check_ins
-    from app import db, LetterboxdEntry, Movie, Showtime, _screening_item
-    entries = (LetterboxdEntry.query.filter_by(user_id=user.id, status='unmatched')
-               .order_by(LetterboxdEntry.watched_on.desc(), LetterboxdEntry.id.desc()).all())
+def playing(user, entries):
+    """For each of these ({title, year, tmdb_id, watched_on}), the screenings of the film
+    at one of their theatres that day (or late the night before), soonest first."""
+    from app import db, Movie, Showtime
     if not entries:
         return []
-    ids = {e.tmdb_id for e in entries if e.tmdb_id}
-    titles = {clean_title(e.title) for e in entries}       # a film TMDB hasn't matched yet goes by its title
+    ids = {e['tmdb_id'] for e in entries if e['tmdb_id']}
+    titles = {clean_title(e['title']) for e in entries}    # a film one side has no TMDB id for goes by its title
     films = {m.id: m for m in Movie.query.filter(db.or_(Movie.tmdb_id.in_(ids), Movie.tmdb_id.is_(None)))
              if m.tmdb_id or clean_title(m.title) in titles}
+    if any(not e['tmdb_id'] for e in entries):
+        years = {str(e['year'] + d) for e in entries if not e['tmdb_id'] and e['year'] for d in (-1, 0, 1)}
+        films.update({m.id: m for m in Movie.query.filter(db.func.substr(Movie.release_year, 1, 4).in_(years)) if clean_title(m.title) in titles})
     if not films:
-        return []
-    first, last = entries[-1].watched_on - timedelta(days=1), entries[0].watched_on + timedelta(days=1)
+        return [[] for _ in entries]
+    days = [e['watched_on'] for e in entries]
+    first, last = min(days) - timedelta(days=1), max(days) + timedelta(days=1)
     shows = {}
     for s in places.started(Showtime.query.filter(
             Showtime.movie_id.in_(films), Showtime.theatre_id.in_(_their_theatres(user)), Showtime.is_cancelled.isnot(True),
             Showtime.start_time >= datetime.combine(first, datetime.min.time()),
             Showtime.start_time < datetime.combine(last, datetime.min.time()))).order_by(Showtime.start_time):
         shows.setdefault(s.start_time.date(), []).append(s)
-    said = {a.showtime_id: a.status for a in check_ins.answers([user.id])}
+    return [[s for s in shows.get(e['watched_on'], []) if same_film(films[s.movie_id], e)]
+            or [s for s in shows.get(e['watched_on'] - timedelta(days=1), []) if s.start_time.hour >= LATE and same_film(films[s.movie_id], e)]
+            for e in entries]
+
+
+def theatre_guesses(user):
+    """[{id, title, year, watched_on, rating, poster_url, pick, options: [a screening]}]"""
+    import check_ins
+    from app import LetterboxdEntry, _screening_item
+    entries = (LetterboxdEntry.query.filter_by(user_id=user.id, status='unmatched')
+               .order_by(LetterboxdEntry.watched_on.desc(), LetterboxdEntry.id.desc()).all())
+    said = {a.showtime_id: a.status for a in check_ins.answers([user.id])} if entries else {}
     out = []
-    for e in entries:
-        entry = {'tmdb_id': e.tmdb_id, 'title': e.title, 'year': e.year}
-        those = [s for s in shows.get(e.watched_on, []) if same_film(films[s.movie_id], entry)] or \
-            [s for s in shows.get(e.watched_on - timedelta(days=1), []) if s.start_time.hour >= LATE and same_film(films[s.movie_id], entry)]
+    for e, those in zip(entries, playing(user, [{'tmdb_id': e.tmdb_id, 'title': e.title, 'year': e.year, 'watched_on': e.watched_on}
+                                                for e in entries])):
         if not those or any(said.get(s.id) == 'went' for s in those):
             continue                                      # not playing here, or it's in their history already
         those = [s for s in those if s.id not in said]
         if not those:
             continue
-        off_by = lambda s: abs(s.start_time.hour + s.start_time.minute / 60 - USUAL_TIME)
-        usual = {t: min((s for s in those if s.theatre_id == t), key=off_by).id for t in dict.fromkeys(s.theatre_id for s in those)}
-        out.append({'id': e.id, 'title': films[those[0].movie_id].title, 'year': e.year, 'watched_on': e.watched_on.isoformat(),
-                    'rating': e.rating, 'poster_url': films[those[0].movie_id].poster_url,
-                    'pick': next(iter(usual.values())) if len(usual) == 1 else None,
+        likely = [s.id for s in usual(those).values()]
+        out.append({'id': e.id, 'title': those[0].movie.title, 'year': e.year, 'watched_on': e.watched_on.isoformat(),
+                    'rating': e.rating, 'poster_url': those[0].movie.poster_url,
+                    'pick': likely[0] if len(likely) == 1 else None,
                     # `usual`: each theatre's likeliest time, for a list with no room for all of them (Discord)
-                    'options': [{**_screening_item(s), 'usual': s.id in usual.values()} for s in those]})
+                    'options': [{**_screening_item(s), 'usual': s.id in likely} for s in those]})
         if len(out) >= GUESSES:
             break
     return out
@@ -457,8 +498,9 @@ def saw_at_theatre(user, seen, asked):
     """Their answer: `seen` {entry id: showtime id} become check-ins; the rest of
     `asked` (entry ids) weren't at a theatre here, and aren't asked again.
     Returns the screenings added."""
+    import stubs
     from app import db, LetterboxdEntry, set_attendance
-    added = []
+    added, not_here = [], []
     for g in theatre_guesses(user):
         sid = seen.get(g['id'])
         entry = db.session.get(LetterboxdEntry, g['id'])
@@ -470,6 +512,8 @@ def saw_at_theatre(user, seen, asked):
             added.append(next(o for o in g['options'] if o['showtime_id'] == sid))
         elif g['id'] in asked:
             entry.status = 'elsewhere'
+            not_here.append(entry)
+    stubs.not_here(user, not_here)
     db.session.commit()
     return added
 

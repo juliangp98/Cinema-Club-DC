@@ -388,8 +388,8 @@ def letterboxd_embed(s):
     """/letterboxd: yours, or how to connect it."""
     if not s['connected']:
         return discord.Embed(title='Letterboxd', colour=AMBER, description=(
-            "Not connected. Once it is, a film you log in your diary that you'd planned to see can check you in, "
-            'for the kernels. Only your public diary is read.\n\nTap the button, or `/letterboxd username:yours`.'))
+            'Not connected. Once it is, the films in your diary count here, at home or at a theatre, for the kernels. '
+            'Only your public diary is read.\n\nTap the button, or `/letterboxd username:yours`.'))
     name = s['username']
     embed = discord.Embed(title=f'Letterboxd: {name}', colour=AMBER, url=f'https://letterboxd.com/{name}/')
     by = s.get('set_by')
@@ -414,9 +414,9 @@ def edit_member_embed(d):
                     else 'Not connected' if d['can_connect'] else 'Not connected here (only they can connect one now)')
     embed.add_field(name='Role', value=next(label for key, label, _ in ROLES if key == d['role']))
     embed.add_field(name='Kernels here', value=f"🍿 {d['kernels']}")
-    seen = [w for w in d['watches'] if not w.get('taken_off')]
+    seen = [w for w in all_watched(d['watches'], d['films']) if not w.get('taken_off')]
     embed.add_field(name='Last seen', inline=False, value='\n'.join(
-        f"{w['title']} · {when_short(w['start_time'])}" for w in seen[:5])[:1024] or 'Nothing yet')
+        f"{w['title']} · {watched_when(w)}" for w in seen[:5])[:1024] or 'Nothing yet')
     if d['log']:
         embed.add_field(name='Changes', inline=False, value='\n'.join(
             (f"~~{e['text']}~~ {e['undone']}" if e['undone'] else f"{e['text']} · {e['by']}") for e in d['log'][:6])[:1024])
@@ -466,30 +466,71 @@ def compare_embed(data, limit=5):
 HISTORY_MARKS = {'went': '✅', 'going': '🎟️', 'missed': '❌'}
 
 
+def all_watched(screenings, films):
+    """Screenings and films watched anywhere else, in one list, newest first."""
+    return sorted([*screenings, *films], key=lambda i: i.get('start_time') or i['seen_on'] + 'T12', reverse=True)
+
+
+def plain(text):
+    """What a member typed (a theatre's name), as they typed it: no links or bold."""
+    return discord.utils.escape_markdown(text or '')
+
+
+def _where(film):
+    return plain(film['theatre']) or {'home': 'at home', 'theatre': 'at a theatre'}.get(film['place'])
+
+
+def watched_when(i):
+    """'Sat, Dec 12, 7:00 PM · AFI', or 'Dec 12 · at home' for a film from anywhere else."""
+    if i.get('start_time'):
+        return f"{when_short(i['start_time'])} · {i['theatre']}"
+    return ' · '.join(p for p in (datetime.fromisoformat(i['seen_on']).strftime('%b %-d'), _where(i), i['format_label']) if p)
+
+
+def film_embed(f):
+    """Fix this film: what's down for it now."""
+    title = f['title'] + (f" ({f['year']})" if f['year'] else '')
+    if f['off']:
+        return discord.Embed(title=title, colour=AMBER, description='Off your history, so it doesn’t count. Say where it was to put it back.')
+    at = next((s for s in f['options'] if s['showtime_id'] == f['showtime_id']), None)
+    embed = discord.Embed(title=title, colour=AMBER,
+                          description=watched_when(at or f) if at or _where(f) else f"{watched_when(f)} · where was it?")
+    if _image_url(f.get('poster_url')):
+        embed.set_thumbnail(url=_image_url(f['poster_url']))
+    embed.set_footer(text='Only you see this. Each choice saves at once.')
+    return embed
+
+
 def history_embed(data, limit=15, check_in=False):
     """History on /profile: screenings someone saw with the club, newest
     first (your own also lists the ones you missed). `check_in`: Went /
     Didn't go buttons are underneath."""
-    items = data.get('items') or []
+    items, films = data.get('items') or [], [f for f in data.get('films') or [] if not f.get('taken_off')]
     you = data.get('own')
     embed = discord.Embed(title='🎞️ Your watch history' if you else f"🎞️ {data.get('name', 'Someone')}'s watch history",
                           colour=AMBER)
-    if not items:
+    if not items and not films:
         embed.description = ("Nothing logged yet. RSVP to a screening, then check in (**Went**) afterwards."
                              if you else "Nothing logged yet.")
         return embed
     lines = []
-    for i in items[:limit]:
+    for i in all_watched(items, films)[:limit]:
+        if not i.get('start_time'):
+            lines.append(f"{'🏠' if i['place'] == 'home' else '✅'} **{i['title']}** · {watched_when(i)}")
+            continue
         fmt = f" · {i['format_label']}" if i.get('format_label') else ''
         day = datetime.fromisoformat(i['start_time']).strftime('%b %-d, %Y')
         lines.append(f"{HISTORY_MARKS.get(i['status'], '🎟️')} **{i['title']}** — {day} @ {i['theatre']}{fmt}")
-    if len(items) > limit:
-        lines.append(f"…and {len(items) - limit} more on the site")
+    if len(items) + len(films) > limit:
+        lines.append(f"…and {len(items) + len(films) - limit} more on the site")
     if check_in:
         lines.append('\nDid you make it to the 🎟️ ones? Check in below to keep your history and kernels right.')
     embed.description = '\n'.join(lines)[:4096]
+    poster = next((url for i in all_watched(items, films) if (url := _image_url(i.get('poster_url')))), None)        # the newest film's that has one
+    if poster:
+        embed.set_thumbnail(url=poster)
     seen = sum(1 for i in items if i['status'] != 'missed')
-    embed.set_footer(text=f"{plural(seen, 'screening', 'screenings')} · ✅ checked in · 🎟️ RSVP'd going"
+    embed.set_footer(text=f"{plural(seen, 'screening', 'screenings')}" + (f" · {plural(len(films), 'other film', 'other films')}" if films else '') + " · ✅ checked in · 🎟️ RSVP'd going"
                           + (' · ❌ missed' if you else ''))
     return embed
 
@@ -1091,7 +1132,8 @@ HELP_SECTIONS = [
     ]),
     ('👤 You and the club', [
         ('/profile', "yours, or @someone's: history (and check-ins), watchlist, compare, give kernels (club admins: Edit member)"),
-        ('/letterboxd', 'connect yours: films you log can check you in (club admins: `member:` for someone else)'),
+        ('/letterboxd', 'connect yours: the films you log count here (club admins: `member:` for someone else)'),
+        ('Fix this film', "press and hold (or right-click) Filmlinkd's post about you, then Apps: where you saw it, when, or that you didn't"),
         ('/club', "the club at a glance: members, theatres, this month's numbers"),
         ('/link', 'optional: connect an existing site account'),
     ]),
@@ -1245,12 +1287,13 @@ def kernels_embed(k):
     embed = discord.Embed(title=f"🍿 Your kernels: {k['kernels']}", colour=AMBER, url=f'{SITE_URL}/play/kernels',
                           description=kernel_parts(k))
     embed.add_field(name='Going out', inline=False, value=(
-        f"Checked in +{d['went']} · planned it +{d['planned']} · trailblazer +{d['trailblazer']} · crew nights +{d['crew']}"))
+        f"Checked in +{d['went']} · at home +{d['home']} · planned it +{d['planned']} · trailblazer +{d['trailblazer']} · crew nights +{d['crew']}"))
     embed.add_field(name='This week', inline=False, value=(
         f"{a['give_left']} to give, {a['take_left']} to take. 🍿 Give kernels on someone's `/profile`, "
         f"or the feed at {SITE_URL}/feed (resets Monday)"))
     embed.add_field(name='How to earn', inline=False, value='\n'.join([
         f"• Check in after a screening: **+{r['went']}** (+{r['planned']} more if you'd said you were going)",
+        f"• Watch a film at home and log it on Letterboxd: **+{r['home']}** (up to {r['home_per_day']} a day)",
         f"• Be first going to a screening: **+1** for each member who joins (up to {r['trailblazer_max']})",
         f"• Crew night, when {r['crew_min']}+ members check in to the same screening: **+{r['crew']}** each",
         '• Right picks in scored polls',

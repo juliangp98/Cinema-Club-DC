@@ -2,8 +2,9 @@
 
   polls      picks in scored polls (poll_rules.earned)
   going_out  checking in to a screening (+5), +2 more if you'd said you were
-             going; trailblazer: +1 for each member who joined a screening you
-             were going to first (up to +5); crew night: +3 each when 3+
+             going; a film at a theatre we don't list (+5) or at home (+2), up to
+             3 of those a day, from stubs.py; trailblazer: +1 for each member
+             who joined a screening you were going to first (up to +5); crew night: +3 each when 3+
              members checked in to the same screening
   trivia     right trivia answers (trivia.py; off unless the club turned it
              on): +2 for the question of the day, +1 anytime (up to 5 a day)
@@ -31,7 +32,7 @@ from datetime import timedelta
 import places
 
 WENT, PLANNED = 5, 2
-HOME = 2                                   # a film watched at home (logging one: the next phase)
+HOME, HOME_PER_DAY = 2, 3                  # a film watched at home, or nobody knows where; this many a day count, theatres we don't list included
 TRAIL_EACH, TRAIL_MAX = 1, 5
 CREW_MIN, CREW = 3, 3
 GIVE_PER_WEEK, TAKE_PER_WEEK = 10, 3       # each member's weekly allowance
@@ -78,18 +79,25 @@ def going_order(group_id, members):
 
 
 def going_out(user_ids, group_id=None, since=None, now=None):
-    """{uid: {'went', 'planned', 'trailblazer', 'crew'}} — kernels from going
-    to screenings, in one club (or overall: each screening counted once);
+    """{uid: {'went', 'home', 'planned', 'trailblazer', 'crew'}}: kernels from watching
+    films and going to screenings, in one club (or overall: each screening counted once);
     with `since`, only screenings from then to `now`."""
     import check_ins
+    import stubs
     from app import RSVP, member_ids
-    out = {u: {'went': 0, 'planned': 0, 'trailblazer': 0, 'crew': 0} for u in user_ids}
+    out = {u: {'went': 0, 'home': 0, 'planned': 0, 'trailblazer': 0, 'crew': 0} for u in user_ids}
     if not out:
         return out
     in_period = _in_period(since, now or places.now_in())
     went = {(a.user_id, a.showtime_id) for a in check_ins.went(out, group_id) if in_period(a.showtime_id)}
     for uid, _ in went:
         out[uid]['went'] += WENT
+    elsewhere = {}                                         # (person, day) -> was each film at a theatre? (the day their diary has: moving one makes no room)
+    for s in stubs.seen(out, group_id, since, now or places.now_in()):
+        elsewhere.setdefault((s.user_id, s.logged_on or s.seen_on), []).append(s.place == 'theatre')
+    for (uid, _), films in elsewhere.items():
+        for theatre in sorted(films, reverse=True)[:HOME_PER_DAY]:
+            out[uid]['went' if theatre else 'home'] += WENT if theatre else HOME
     q = RSVP.query.filter(RSVP.user_id.in_(list(out)), RSVP.status == 'going')
     if group_id:
         q = q.filter(RSVP.group_id == group_id)
@@ -192,7 +200,7 @@ def rules(group_id=None):
     import trivia
     from app import db, Group
     group = db.session.get(Group, group_id) if group_id else None
-    return {'went': WENT, 'planned': PLANNED, 'trailblazer_max': TRAIL_MAX, 'crew_min': CREW_MIN, 'crew': CREW,
+    return {'went': WENT, 'home': HOME, 'home_per_day': HOME_PER_DAY, 'planned': PLANNED, 'trailblazer_max': TRAIL_MAX, 'crew_min': CREW_MIN, 'crew': CREW,
             'give': GIVE_PER_WEEK, 'take': TAKE_PER_WEEK,
             'trivia': trivia.DAILY_KERNELS if group and group.trivia_enabled else None,      # by difficulty (R15)
             'trivia_anytime': {'each': trivia.ANYTIME_KERNEL_TABLE, 'per_day': trivia.ANYTIME_DAILY_CAP}

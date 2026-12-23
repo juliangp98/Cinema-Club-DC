@@ -15,7 +15,7 @@ import llm
 import quotes
 from .shared import (SITE_NAME, SITE_URL, InItsClub, api, api_failure, client, club, club_for_guild, discord_identity, dm_club,
                      manages_server, register, reply_failure, server_words, tell, use_club)
-from . import threads      # used at call time, so the order they load in doesn't matter
+from . import stubs, threads      # used at call time, so the order they load in doesn't matter
 
 
 # ─── Quotes ───────────────────────────────────────────────────────────────────
@@ -478,6 +478,9 @@ def wisdom_requested(message):
 async def on_message(message: discord.Message):
     # Ignore self, other bots and webhooks — including the bot's own posts of
     # site comments into screening threads (no feedback loops).
+    if message.author.id == stubs.FILMLINKD:             # someone logged a film on Letterboxd
+        await stubs.filmlinkd(message)
+        return
     if message.author.bot or message.webhook_id:
         return
     # Which club: the server's (none — not connected — means no chat or quotes:
