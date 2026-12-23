@@ -18,7 +18,7 @@ from .shared import (DEFAULT_GROUP_ID, NOT_CONNECTED_MSG, UNREACHABLE_MSG, _dm_l
                      register, tell, use_club)
 
 # Work in a server that isn't connected yet (everything they show is public).
-PUBLIC_COMMANDS = {'showtimes', 'movie', 'find', 'surprise', 'theatre', 'help', 'setup'}
+PUBLIC_COMMANDS = {'showtimes', 'movie', 'find', 'theatre', 'help', 'setup'}
 NO_CLUB_COMMANDS = {'help', 'setup'}            # never about a club: no menu in DMs
 DM_CLUBS_KEEP = 5 * 60                          # seconds a member's club list is remembered
 # What the bot needs in its channel (Discord's names for them, as Server Settings shows them).

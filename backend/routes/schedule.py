@@ -7,6 +7,7 @@ import places
 import poster_colors
 import stubs
 import taste
+from flask import abort
 from app import (FRONTEND_URL, Group, GroupMembership, Movie, RARE_MIN_SCORE, RSVP, SITE_NAME, Showtime,
     Theatre, User, Watchlist, _active_membership, _ai, _ai_searches, _as_int, _brief_user,
     _group_showtime_query, _with_attendance, ai_blocked, app, attended_showtime_ids, current_user, datetime,
@@ -369,15 +370,21 @@ def films_tmdb_search():
 FILMS_PER_HOUR, GUEST_FILMS_PER_HOUR = 60, 10         # new to the catalog, each
 
 
+def open_film(tmdb_id, who, limit=None):
+    """Our film for a TMDB one `who` asked for, on the site or in Discord: added if it's new,
+    so many an hour (past that the request ends in a 429)."""
+    ours = Movie.query.filter_by(tmdb_id=tmdb_id).first()
+    if not ours and too_many('add a film', who, limit or FILMS_PER_HOUR):
+        abort(make_response(jsonify({'error': "That's a lot of new films. Try again in a while."}), 429))
+    return ours or movie_for_tmdb(tmdb_id)
+
+
 @app.route('/api/films/from-tmdb', methods=['POST'])
 @require_auth
 def films_from_tmdb():
     """Open a TMDB film: {tmdb_id} → {movie_id} (added to the catalog if new)."""
     tmdb_id, user = _as_int((request.json or {}).get('tmdb_id')), current_user()
-    ours = Movie.query.filter_by(tmdb_id=tmdb_id).first() if tmdb_id else None
-    if tmdb_id and not ours and too_many('add a film', user.id, GUEST_FILMS_PER_HOUR if user.is_guest else FILMS_PER_HOUR):
-        return jsonify({'error': "That's a lot of new films. Try again in a while."}), 429
-    movie = ours or (movie_for_tmdb(tmdb_id) if tmdb_id else None)
+    movie = open_film(tmdb_id, user.id, GUEST_FILMS_PER_HOUR if user.is_guest else FILMS_PER_HOUR) if tmdb_id else None
     if not movie:
         return jsonify({'error': "Couldn't find that film."}), 404
     return jsonify({'movie_id': movie.id})

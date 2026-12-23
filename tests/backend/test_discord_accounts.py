@@ -52,7 +52,7 @@ def rsvp(sirat, create):
 
 @pytest.fixture
 def ana(sirat):
-    """Ana used /rsvp and /watch in the server: a Discord-only account."""
+    """Ana used /rsvp and + Watchlist in the server: a Discord-only account."""
     from app import app, User
     rsvp(sirat, True)
     client().post('/api/internal/watch', json={**ANA, 'create': True, 'discord_name': 'Ana B', 'title': sirat['title'],
@@ -81,7 +81,6 @@ def test_a_discord_only_member_uses_the_bot_like_anyone(ana):
     d = client().get('/api/internal/watchlist', query_string={**ANA, 'create': True, 'discord_name': 'Ana B'}, headers=H).json
     assert d['owner'] == 'Ana B' and len(d['items']) == 1
     assert client().get('/api/internal/watchlist', query_string={'member_id': ana['ana']}, headers=H).json['owner'] == 'Ana B'
-    assert any(m['id'] == ana['ana'] for m in client().get('/api/internal/members?group_id=1', headers=H).json)
 
 
 def test_profiles_from_discord(ana):

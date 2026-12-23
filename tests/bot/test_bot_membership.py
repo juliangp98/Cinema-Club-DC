@@ -1,5 +1,5 @@
 """R6a.1 in the bot: it reports who's in the server, and members who aren't
-are only ever counted — in /whosgoing, /rsvp, the leaderboard, thread cards,
+are only ever counted — in /showtimes, /rsvp, the leaderboard, thread cards,
 invites, poll results and the digest."""
 import asyncio
 import types
@@ -83,15 +83,17 @@ def bot():
         p = Poll(group_id=1, created_by=ana.id, title='Omega poll', poll_type='prediction', scoring_mode='single', status='scored')
         db.session.add(p)
         db.session.flush()
-        cat = PollCategory(poll_id=p.id, title='Winner')
-        db.session.add(cat)
-        db.session.flush()
-        right, wrong = PollOption(category_id=cat.id, text='Right'), PollOption(category_id=cat.id, text='Wrong')
-        db.session.add_all([right, wrong])
-        db.session.flush()
-        cat.correct_option_id = right.id
-        db.session.add_all([PollVote(category_id=cat.id, user_id=bo.id, option_id=right.id, confidence=1),
-                            PollVote(category_id=cat.id, user_id=ana.id, option_id=wrong.id, confidence=1)])
+        for title in ('Winner', 'Runner-up'):                  # Bo gets both, Ana the second
+            cat = PollCategory(poll_id=p.id, title=title)
+            db.session.add(cat)
+            db.session.flush()
+            right, wrong = PollOption(category_id=cat.id, text='Right'), PollOption(category_id=cat.id, text='Wrong')
+            db.session.add_all([right, wrong])
+            db.session.flush()
+            cat.correct_option_id = right.id
+            db.session.add_all([PollVote(category_id=cat.id, user_id=bo.id, option_id=right.id, confidence=1),
+                                PollVote(category_id=cat.id, user_id=ana.id, confidence=1,
+                                         option_id=(wrong if title == 'Winner' else right).id)])
         db.session.commit()
         sid = s.id
     b = patch_bot_api()
@@ -143,9 +145,10 @@ def test_whos_going_and_rsvp_count_the_rest(synced):
 
 def test_the_leaderboard_keeps_real_places(synced):
     it = Interaction(8801)
-    run(synced.leaderboard.callback(it))
+    from types import SimpleNamespace as NS
+    run(synced.leaderboard.callback(it, by=NS(value='kernels'), period=NS(value='all')))
     e = it.last[2]
-    assert 'Bo' not in e.description and '🥇' not in e.description       # Bo (first, site only) left out
+    assert e.description.startswith('2. **Ana**') and 'Bo' not in e.description       # Bo (first, site only) left out
     assert 'Ana' in e.description and 'on the site' in e.footer.text
 
 

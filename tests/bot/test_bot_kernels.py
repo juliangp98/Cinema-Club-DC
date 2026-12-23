@@ -58,10 +58,38 @@ def test_kernels_without_an_account(bot):
     assert it.last[1] == bot.NO_ACCOUNT_MSG
 
 
-def test_the_leaderboard_and_profile_say_where_kernels_came_from(bot):
+def choice(value):
+    from types import SimpleNamespace
+    return SimpleNamespace(value=value)
+
+
+def test_a_leaderboard_is_names_and_numbers(bot):
+    """Films this month unless you say otherwise; My kernels under it says where yours came from."""
     it = FakeInteraction(uid=9402, name='bo')
-    asyncio.run(bot.leaderboard.callback(it))
-    assert '🥇 **Ana** — 🍿 9 (polls 0 · going out 7 · from members 2)' in it.last[2]['embed'].description
+    asyncio.run(bot.leaderboard.callback(it, by=choice('kernels'), period=choice('all')))
+    kw = it.last[2]
+    assert kw['embed'].title == 'Kernels · All time' and kw['embed'].description == '1. **Ana** 9'
+    [mine] = [i.custom_id for i in items_of(kw['view'])]
+    it = FakeInteraction(uid=9401, name='ana')
+    tap(bot.PlayButton, mine, it)
+    assert it.last[2]['embed'].title == '🍿 Your kernels: 9' and it.last[2]['ephemeral']
+
+
+def test_the_film_leaderboard():
+    import embeds
+    from datetime import datetime
+    now = datetime(2026, 12, 23)
+    board = {'rows': [{'user': {'name': 'Ben'}, 'place': 1, 'films': 12, 'theatre': 7}, {'user': {'name': 'Ana'}, 'place': 2, 'films': 3, 'theatre': 3}],
+             'hidden': 2}
+    e = embeds.leaderboard_embed(board, 'films', 'month', now)
+    assert (e.title, e.description) == ('December', '1. **Ben** 12 (7 at the theatre)\n2. **Ana** 3 (3 at the theatre)')
+    assert e.footer.text == '+2 on the site'
+    out = embeds.leaderboard_embed({'rows': board['rows'][1:]}, 'films', 'year', now)
+    assert (out.title, out.description) == ('2026', '2. **Ana** 3')                       # all at a theatre: just the number
+    assert 'Post a ticket' in embeds.leaderboard_embed({}, 'films', 'all', now).description
+
+
+def test_the_profile_says_where_kernels_came_from(bot):
     it = FakeInteraction(uid=9401, name='ana')
     asyncio.run(bot.profile.callback(it))
     fields = {f.name: f.value for f in it.last[2]['embed'].fields}

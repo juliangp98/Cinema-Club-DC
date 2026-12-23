@@ -212,7 +212,7 @@ def test_the_digest_names_only_those_who_said_yes(watching):
     item = watch_item(d, g['S2'])
     assert [w['name'] for w in item['watchers']] == ['Ana'] and item['more'] == 3 and len(item['quiet_ids']) == 3
     one = watch_item(d, g['S1'])
-    assert one['watchers'] == [] and one['more'] == 1                                # added with /watch, but "never" wins
+    assert one['watchers'] == [] and one['more'] == 1                                # on their list, but "never" wins
 
 
 def test_whos_going_respects_never_share(watching):
@@ -245,12 +245,15 @@ def test_never_ask_again(watching):
 
 def test_bot_lookups_only_cover_server_members(going):
     g = going
-    lb = client().get('/api/internal/leaderboard', query_string={'group_id': 1}, headers=H).json
-    names = [r['user']['name'] for r in lb['rows']]
-    assert 'Ana' in names and 'Bo' not in names and 'Cy' not in names and lb['hidden'] >= 3
+    from app import app, db, Stub
+    with app.app_context():
+        db.session.add_all([Stub(user_id=g[n], title='HOME FILM', title_key='home film', seen_on=datetime.now().date(), place='home', source='message')
+                            for n in ('Ana', 'Bo', 'Cy')])
+        db.session.commit()
+    for by in ('kernels', 'films'):                              # only people with any; who's on the site is only counted
+        lb = client().get('/api/internal/leaderboard', query_string={'group_id': 1, 'by': by}, headers=H).json
+        assert [r['user']['name'] for r in lb['rows']] == ['Ana'] and lb['hidden'] == 2, by
     assert all('email' not in r['user'] for r in lb['rows']) and all(r['place'] >= 1 for r in lb['rows'])
-    picker = [m['name'] for m in client().get('/api/internal/members', query_string={'group_id': 1}, headers=H).json]
-    assert 'Ana' in picker and 'Bo' not in picker and 'Cy' not in picker
     assert client().get('/api/internal/watchlist', query_string={'member_id': g['Cy'], 'discord_user_id': '7101'},
                         headers=H).status_code == 404
     for path, q in (('profile', {'member_discord_id': '7102'}), ('history', {'member_discord_id': '7102', 'group_id': 1}),

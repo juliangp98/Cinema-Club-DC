@@ -79,5 +79,4 @@ def test_who_should_i_challenge(bot, monkeypatch):
 def test_help_says_so():
     import embeds
     rows = {name: desc for _, rows in embeds.HELP_SECTIONS for name, desc in rows}
-    assert 'double elimination' in rows['/play tournament start'] and '/play tournament list' in rows
-    assert 'who you should challenge' in rows['/play challenge scout']
+    assert 'bracket for 3 or more' in rows['/play tournament start'] and '/play tournament list' in rows

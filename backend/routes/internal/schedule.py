@@ -10,16 +10,17 @@ import places
 import taste
 from app import (DIGEST_CAPS, FRONTEND_URL, Message, Movie, PLAN_MIN_WATCHERS, Poll, Showtime, ShowtimeThread,
     Theatre, User, Watchlist, _as_int, _group_showtime_query, _utcnow_naive, app, apply_rsvp,
-    attended_showtime_ids, datetime, db, jsonify, movie_for_tmdb, on_discord, poll_scores,
+    attended_showtime_ids, datetime, db, jsonify, on_discord, poll_scores,
     present_user_ids, public_showtimes, request, require_role, share_prefs, split_present, timedelta,
     tmdb_matches, too_many, watch_shared)
+from routes.schedule import open_film
 from routes.internal.common import _discord_member, request_group, request_scope, require_internal, resolve_discord_user
 
 
 @app.route('/api/internal/films/find')
 @require_internal
 def internal_films_find():
-    """/watch's film picker: films we list (playing first), then TMDB's —
+    """/movie's film picker: films we list (playing first), then TMDB's —
     [{name, value}] with value 'movie:<id>' or 'tmdb:<id>'."""
     import discover
     q = (request.args.get('q') or '').strip()[:80]
@@ -36,6 +37,37 @@ def internal_films_find():
                 continue
             out.append({'name': f"{r['title']}{year(r)}", 'value': f"movie:{r['movie_id']}" if r['movie_id'] else f"tmdb:{r['tmdb_id']}"})
     return jsonify([{**o, 'name': o['name'][:100]} for o in out[:25]])
+
+
+def _film_named(title, who, mine=None):
+    """The film a picker's code ('movie:<id>', 'tmdb:<id>') or a typed title means: one of
+    `mine` first (a query), then ours, then any film (TMDB's best match, added to ours for `who`)."""
+    title = (title or '').strip()
+    kind, _, ref = title.partition(':')
+    if kind == 'movie' and ref.isdigit():
+        return db.session.get(Movie, int(ref))
+    if kind == 'tmdb' and ref.isdigit():
+        return open_film(int(ref), who)
+    if not title:
+        return None
+    for q in ([mine] if mine is not None else []) + [Movie.query]:
+        for words in (title, f'%{title}%'):
+            if movie := q.filter(Movie.title.ilike(words)).first():
+                return movie
+    if mine is None and len(title) >= 3:
+        from enrich import search_tmdb
+        best = search_tmdb(title)
+        return open_film(best['id'], who) if best else None
+    return None
+
+
+@app.route('/api/internal/films/card', methods=['POST'])
+@require_internal
+def internal_film_card():
+    """/movie: the film itself, playing or not ({title}: a picker's code, or typed; {discord_user_id})."""
+    data = request.json or {}
+    movie = _film_named(data.get('title'), f"discord {data.get('discord_user_id')}")
+    return jsonify(movie.to_dict()) if movie else (jsonify({'error': 'Movie not found'}), 404)
 
 
 def _listed(group):
@@ -95,7 +127,7 @@ def for_discord(d, group_id):
 
 
 # ─── Discover in Discord (R3b) ───────────────────────────────────────────────
-# /find and /surprise. Anyone can use them; an existing account (never created
+# /find, its Surprise me too. Anyone can use them; an existing account (never created
 # here) personalizes "For you", "Your list" and the you-are-going marks.
 
 def _internal_discover_args():
@@ -137,16 +169,17 @@ def internal_discover_find():
 @app.route('/api/internal/foryou')
 @require_internal
 def internal_foryou():
-    """/foryou: the caller's For you picks (R13) in the club, with reasons."""
+    """/find type:For you — the caller's picks (R13) in the club, with reasons."""
     import discover
     user, err = resolve_discord_user(request.args)
     if err:
         return err
     group = request_scope()
-    params = {'shelf': 'for-you', 'when': '2weeks'}
+    params = {**discover.find_params(where=request.args.get('where')), 'shelf': 'for-you',
+              'when': request.args.get('when') if request.args.get('when') in discover.WHEN else '2weeks'}
     result = discover.browse(group, user, params, limit=max(1, min(request.args.get('limit', 6, type=int), 10)))
     return jsonify({'films': result['films'], 'total': result['total'], 'taste_set': taste.is_set(user),
-                    'browse_path': discover.browse_path(params)})
+                    'when': params['when'], 'browse_path': discover.browse_path(params)})
 
 
 @app.route('/api/internal/discover/surprise')
@@ -237,7 +270,10 @@ def internal_showtime_facets():
     q = q.filter(Showtime.start_time <= (datetime.fromisoformat(end) if end
                                          else now + timedelta(days=60)))
     title = (request.args.get('q') or '').strip()
-    if title:
+    kind, _, ref = title.partition(':')
+    if kind == 'movie' and ref.isdigit():                # picked from /movie's list
+        q = q.filter(Showtime.movie_id == int(ref))
+    elif title:
         q = q.filter(Movie.title.ilike(f'%{title}%'))
     theatre = (request.args.get('theatre') or '').strip()
     if theatre:
@@ -477,30 +513,16 @@ def internal_rsvp():
 @app.route('/api/internal/watch', methods=['POST'])
 @require_internal
 def internal_watch():
-    """Watchlist a movie from Discord's /watch command. `action` is
-    'add' | 'remove' | 'toggle' (default toggle, for backwards compatibility).
-    A title typed to remove means one on their list, if one fits; `was_on` says
-    whether it was there at all."""
+    """The watchlist from Discord: + Watchlist on a film's card (`action` 'toggle', the
+    default), or 'add' / 'remove'. `title` as _film_named reads it; to remove, one on their
+    list if one fits. `was_on` says whether it was there at all."""
     data = request.json or {}
     user, err = resolve_discord_user(data)
     if err:
         return err
-    title = (data.get('title') or '').strip()
     action = (data.get('action') or 'toggle').lower()
-    kind, _, ref = title.partition(':')
-    if kind == 'movie' and ref.isdigit():
-        movie = db.session.get(Movie, int(ref))
-    elif kind == 'tmdb' and ref.isdigit():
-        movie = movie_for_tmdb(int(ref))
-    else:
-        films = Movie.query
-        mine = films.join(Watchlist, Watchlist.movie_id == Movie.id).filter(Watchlist.user_id == user.id)
-        movie = next((m for q in ([mine] if action == 'remove' else []) + [films] for words in (title, f'%{title}%')
-                      if (m := q.filter(Movie.title.ilike(words)).first())), None) if title else None
-        if not movie and action != 'remove' and len(title) >= 3:       # any film: TMDB's best match
-            from enrich import search_tmdb
-            best = search_tmdb(title)
-            movie = movie_for_tmdb(best['id']) if best else None
+    mine = Movie.query.join(Watchlist, Watchlist.movie_id == Movie.id).filter(Watchlist.user_id == user.id)
+    movie = _film_named(data.get('title'), user.id, mine if action == 'remove' else None)
     if not movie:
         return jsonify({'error': 'Movie not found'}), 404
 
@@ -539,7 +561,7 @@ def internal_watch():
 @require_internal
 def internal_watchlist():
     """A member's watchlist (+ each movie's next upcoming showtime), for
-    /watch show and Watchlist on /profile. Defaults to the caller; any active
+    Watchlist on /profile. Defaults to the caller; any active
     member is viewable (member_id, or member_discord_id).
     Optional start/end (ISO) keep only movies with a showtime in that window."""
     member_id = request.args.get('member_id', type=int)
@@ -578,7 +600,8 @@ def internal_watchlist():
         items.append({
             'title': w.movie.title,
             'year': w.movie.release_year,
-            'source': w.source,                       # 'letterboxd' = imported (/watch show marks it 📓)
+            'movie_id': w.movie_id,
+            'source': w.source,                       # 'letterboxd' = imported (marked 📓)
             'next_showtime': public_showtimes([next_st])[0] if next_st else None,   # no names needed
         })
     items.sort(key=lambda i: i['next_showtime']['start_time'] if i['next_showtime'] else '9999')

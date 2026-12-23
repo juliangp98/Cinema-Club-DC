@@ -1,4 +1,4 @@
-"""/poll list, vote, make, or answers (mark them). Whoever runs a poll
+"""/poll vote, make, or answers (mark them). Whoever runs a poll
 (the club's organizers and admins, and whoever made it) marks its answers,
 closes and reopens voting and finalizes it here too: the backend's rules,
 the same as the site's.
@@ -368,12 +368,12 @@ async def poll_make(interaction: discord.Interaction, request: str, based_on: ap
 
 
 async def poll_list(interaction: discord.Interaction):
-    """Open polls and predictions, posted here with a Vote button for each."""
+    """/poll vote post:True — what's open, posted here with a Vote button for each."""
     await interaction.response.defer()
     try:
         open_polls = await api.get('/api/internal/polls', group_id=club())
     except Exception as e:
-        await reply_failure(interaction, e, '/poll list', ephemeral=False)
+        await reply_failure(interaction, e, '/poll vote', ephemeral=False)
         return
     if not open_polls:
         await interaction.followup.send(f'No open polls right now. See past results and start one: {SITE_URL}/play/polls')
@@ -577,16 +577,14 @@ async def ready_made_autocomplete(interaction: discord.Interaction, current: str
 WHICH_POLL = 'Which poll (open ones first; closed ones show your picks and results)'
 
 
-@poll_group.command(name='list', description="What's open, posted here with a Vote button for each")
-async def poll_list_cmd(interaction: discord.Interaction):
-    await poll_list(interaction)
-
-
-@poll_group.command(name='vote', description='Your private ballot, one question at a time')
-@app_commands.describe(poll=WHICH_POLL)
+@poll_group.command(name='vote', description="What's open, and your private ballot")
+@app_commands.describe(poll=WHICH_POLL, post="Post what's open here instead, with a Vote button for each")
 @app_commands.autocomplete(poll=vote_poll_autocomplete)
-async def poll_vote_cmd(interaction: discord.Interaction, poll: str = None):
-    await poll_vote(interaction, poll)
+async def poll_vote_cmd(interaction: discord.Interaction, poll: str = None, post: bool = False):
+    if post:
+        await poll_list(interaction)
+    else:
+        await poll_vote(interaction, poll)
 
 
 @poll_group.command(name='make', description='Describe a poll and the AI drafts it, to create or edit (organizers)')

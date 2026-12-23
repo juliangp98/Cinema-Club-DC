@@ -26,11 +26,18 @@ def test_every_button_and_loop_is_registered():
 def test_every_command_is_on_the_tree():
     names = {c.name for c in shared.client.tree.get_commands(type=AppCommandType.chat_input)}
     assert {'showtimes', 'rsvp', 'discuss', 'profile', 'poll', 'play', 'llm', 'help', 'quote', 'setup', 'letterboxd'} <= names
-    assert len(names) == 23
+    assert len(names) == 20
     menus = [c for kind in (AppCommandType.user, AppCommandType.message) for c in shared.client.tree.get_commands(type=kind)]
     assert {c.name for c in menus} == {'Edit member', "Edit this member's watches", 'Fix this film'}
     assert all(c.guild_only for c in menus)
     assert all(c.default_permissions.manage_guild for c in menus if c.name != 'Fix this film')      # not in members' menus
+
+
+def test_the_admins_commands_are_only_shown_to_admins():
+    """Discord leaves them out of everyone else's list (the backend and the commands check too)."""
+    hidden = {c.name for c in shared.client.tree.get_commands(type=AppCommandType.chat_input)
+              if c.default_permissions and c.default_permissions.manage_guild}
+    assert hidden == {'setup', 'announcements', 'digest', 'llm'}
 
 
 def tree(c):
@@ -48,20 +55,20 @@ def test_commands_with_options_and_the_two_trees():
     from discord import app_commands
     by_name = {c.name: c for c in shared.client.tree.get_commands()}
     assert sorted(n for n, c in by_name.items() if isinstance(c, app_commands.Group)) == ['play', 'poll']
-    for name, option in (('quote', 'action'), ('llm', 'action'), ('leaderboard', 'period'), ('watch', 'action'),
+    for name, option in (('quote', 'action'), ('llm', 'action'), ('leaderboard', 'period'), ('leaderboard', 'by'),
                          ('announcements', 'action')):
         params = {p.name: p for p in by_name[name].parameters}
         assert params[option].choices and not params[option].required, (name, option)
     play = tree(by_name['play'])
-    assert set(play) == {'today', 'solo', 'kernels', 'challenge', 'tournament'}
-    assert play['today'] == play['kernels'] == set() and play['solo'] == {'game', 'level', 'decade'}
+    assert set(play) == {'today', 'solo', 'challenge', 'tournament'}
+    assert play['today'] == set() and play['solo'] == {'game', 'level', 'decade'}
     assert set(play['challenge']) == {'start', 'list', 'scout'} and set(play['tournament']) == {'start', 'list'}
     start, cup = play['challenge']['start'], play['tournament']['start']
     assert {'game', 'opponent', 'stake', 'closes', 'club'} <= start and not {'format', 'prizes', 'player'} & start
     assert {'format', 'game', 'player', 'player5', 'entry', 'prizes', 'match_time', 'club'} <= cup and 'opponent' not in cup
     assert play['challenge']['scout'] == set() and play['challenge']['list'] == play['tournament']['list'] == {'which'}
     poll = tree(by_name['poll'])
-    assert poll == {'list': set(), 'vote': {'poll'}, 'answers': {'poll'},
+    assert poll == {'vote': {'poll', 'post'}, 'answers': {'poll'},
                     'make': {'request', 'based_on', 'scoring', 'wrong_picks', 'answers', 'in_discord'}}
 
 

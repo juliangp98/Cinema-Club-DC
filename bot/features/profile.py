@@ -8,7 +8,7 @@ from api import ApiError
 import embeds
 from .shared import (NO_ACCOUNT_MSG, SITE_URL, InItsClub, api, client, club, discord_identity, no_account, register, reply_failure,
                      tell)
-from . import alerts, members      # used at call time, so the order they load in doesn't matter
+from . import alerts, members, schedule      # used at call time, so the order they load in doesn't matter
 
 
 # ─── /profile ─────────────────────────────────────────────────────────────────
@@ -147,8 +147,11 @@ async def send_watchlist(interaction, member_discord_id=None):
         await member_failure(interaction, e, 'profile watchlist', member_discord_id,
                              "They haven't used Cinema Club yet.", 'Watchlist lookup failed ({status}).')
         return
-    await interaction.followup.send(embed=embeds.watchlist_embed(data.get('items', []), data.get('owner', 'Someone')),
-                                    ephemeral=True)
+    items, view = data.get('items', []), discord.ui.View(timeout=None)
+    if items and not member_discord_id:                          # yours: tidy it here (more: + Watchlist on a film's card)
+        view.add_item(schedule.WatchlistOffSelect([
+            discord.SelectOption(label=embeds.film_title(i)[:100], value=str(i['movie_id'])) for i in items[:25]]))
+    await interaction.followup.send(embed=embeds.watchlist_embed(items, data.get('owner', 'Someone')), view=view, ephemeral=True)
 
 
 async def send_letterboxd(interaction, member_discord_id=None):

@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from helpers import FakeInteraction, H, all_linked_present, client, press
+from helpers import FakeInteraction, H, all_linked_present, client, items_of, press
 from test_bot_servers import run, two   # noqa: F401  (the two-club setup)
 
 DAYS = 8
@@ -71,7 +71,11 @@ def test_pickers_reach_the_whole_window(busy):
     it.namespace = NS(date=None, end=None, theatre='afi')
     picks = run(bot.rsvp._params['showtime'].autocomplete(it, ''))
     assert [p.value for p in picks] == [str(ids.rare)]
-    assert 'THE RARE ONE' in [c.value for c in run(bot.movie._params['title'].autocomplete(it, 'rare'))]
+    [pick] = run(bot.movie._params['title'].autocomplete(it, 'rare'))
+    assert pick.name == 'THE RARE ONE (1950) — playing' and pick.value == f'movie:{ids.rare_film}'
+    it.namespace = NS(date=None, end=None, theatre=None, title=pick.value)                  # what's picked narrows the other boxes
+    assert [c.value for c in run(bot.movie._params['theatre'].autocomplete(it, ''))] == ['afi']
+    assert [c.value for c in run(bot.movie._params['date'].autocomplete(it, ''))] == [ids.day.isoformat()]
 
 
 def test_a_long_run_fits_and_counts_the_rest(busy):
@@ -179,7 +183,7 @@ def test_a_typed_date_is_read_or_refused_never_ignored(busy):
     bot, ids = busy
     e = post(bot, date=f'{ids.day.strftime("%A")} {ids.day.month}/{ids.day.day}', theatre='afi')
     assert [f.name for f in e.fields] == [heading(ids.day)]
-    for cmd, kw in ((bot.showtimes, {}), (bot.movie, {'title': 'THE RARE ONE'}), (bot.watch, {'action': NS(value='show')})):
+    for cmd, kw in ((bot.showtimes, {}), (bot.movie, {'title': 'THE RARE ONE'})):
         it = FakeInteraction()
         run(cmd.callback(it, date='whenever', **kw))
         [(kind, content, kw)] = it.sent                                          # privately: nothing public was started
@@ -200,9 +204,9 @@ def test_dates_people_type(monkeypatch, typed, day):
 def test_an_end_date_starts_from_the_first_one(busy):
     bot, ids = busy
     first = (datetime.now() + timedelta(days=20)).date().isoformat()                             # nothing is playing by then
-    for cmd in (bot.showtimes, bot.movie, bot.rsvp, bot.watch):
+    for cmd in (bot.showtimes, bot.movie, bot.rsvp):
         it = FakeInteraction()
-        it.namespace = NS(date=first, end=None, theatre=None, title=None, action='show')
+        it.namespace = NS(date=first, end=None, theatre=None, title=None)
         picks = [c.value for c in run(cmd._params['end'].autocomplete(it, ''))]
         assert picks and min(picks) == first, cmd.name
 
@@ -216,40 +220,79 @@ def test_rsvp_without_a_picked_screening_is_answered_privately(busy):
         assert kind == 'message' and kw['ephemeral'] and 'Pick a screening' in content
 
 
-# ─── /watch ──────────────────────────────────────────────────────────────────
-
-def watch(bot, action, uid=501, **kw):
-    it = FakeInteraction(uid=uid, name='ana')
-    run(bot.watch.callback(it, action=NS(value=action), **kw))
-    return it
-
+# ─── The watchlist: a button on every film's card ────────────────────────────
 
 @pytest.fixture
-def dunes(bot):
-    """Two Dunes in the catalog; Ana (501) is watching for the second."""
+def dune(bot):
+    """In the catalog, not playing anywhere."""
     from app import app, db, Movie
     with app.app_context():
-        db.session.add_all([Movie(title='DUNE', release_year='1984'), Movie(title='DUNE: PART TWO', release_year='2024')])
+        m = Movie(title='DUNE', release_year='1984')
+        db.session.add(m)
         db.session.commit()
-    watch(bot, 'add', title='DUNE: PART TWO')
-    return bot
+        return bot, m.id
 
 
-def test_remove_means_the_one_on_your_list(dunes):
-    assert watch(dunes, 'remove', title='dune').last[1] == 'Removed **DUNE: PART TWO** from your watchlist.'
-    it = watch(dunes, 'remove', title='dune')
-    assert it.last[1] == "**DUNE** wasn't on your watchlist." and it.last[2]['ephemeral']
+def buttons(kw):
+    return {i.label: i.custom_id for i in items_of(kw.get('view')) if getattr(i, 'custom_id', None)}
 
 
-def test_remove_suggests_your_watchlist(dunes):
+def test_any_film_has_a_card_with_the_watchlist_on_it(dune):
+    bot, mid = dune
     it = FakeInteraction(uid=501, name='ana')
-    it.namespace = NS(action='remove')
-    assert [c.value for c in run(dunes.watch._params['title'].autocomplete(it, ''))] == ['DUNE: PART TWO']
+    run(bot.movie.callback(it, title=f'movie:{mid}'))
+    kw = it.last[2]
+    assert kw['embed'].title == 'DUNE' and kw['embed'].footer.text == 'Not playing in the next 30 days'
+    assert buttons(kw) == {'+ Watchlist': f'film:add:{mid}'}
+
+    tap = press(bot.WatchlistButton, f'film:add:{mid}', FakeInteraction(uid=501, name='ana'))
+    said, ask = tap.sent[1:]                                                       # then how to hear about it, once
+    assert said[1] == '**DUNE** is on your watchlist.' and said[2]['ephemeral'] and ask[1] == bot.ASK_ALERTS
+    again = press(bot.WatchlistButton, f'film:add:{mid}', FakeInteraction(uid=501, name='ana'))
+    assert again.last[1] == '**DUNE** is already on your watchlist.'                # a second tap never takes it off
+    off = buttons(again.last[2])
+    assert off == {'Take it off': f'film:remove:{mid}'}
+    assert press(bot.WatchlistButton, off['Take it off'], FakeInteraction(uid=501, name='ana')).last[1] == '**DUNE** is off your watchlist.'
 
 
-def test_watch_says_what_it_couldnt_find(dunes):
-    it = watch(dunes, 'add', title='movie:999999')                                # the list's code for a film, never shown
-    assert it.last[1].startswith("Couldn't find that film.")
-    it = watch(dunes, 'show', member='Bobb')                                      # typed, not picked: used to show your own list
-    [(kind, content, kw)] = it.sent
-    assert kind == 'message' and kw['ephemeral'] and content.startswith("I don't know who “Bobb” is.")
+def test_every_card_for_one_film_has_it(busy):
+    bot, ids = busy
+    it = FakeInteraction(uid=501, name='ana')
+    run(bot.movie.callback(it, title='THE RARE ONE'))
+    assert buttons(it.last[2]) == {'+ Watchlist': f'film:add:{ids.rare_film}'} and not it.last[2]['embed'].footer.text
+    it = FakeInteraction(data={'values': [str(ids.rare_film)]})
+    run(bot.FindPickSelect().callback(it))
+    assert buttons(it.last[2])['+ Watchlist'] == f'film:add:{ids.rare_film}'
+    it = FakeInteraction()
+    run(bot.find.callback(it, type='surprise', when=NS(value='2weeks')))
+    assert '+ Watchlist' in buttons(it.last[2])
+
+
+def test_your_watchlist_on_your_profile_takes_films_off(dune):
+    bot, mid = dune
+    me = lambda **kw: FakeInteraction(uid=501, name='ana', **kw)
+    press(bot.WatchlistButton, f'film:add:{mid}', me())
+    it = me()
+    run(bot.send_watchlist(it))
+    [pick] = items_of(it.last[2]['view'])
+    assert [(o.label, o.value) for o in pick.options] == [('DUNE (1984)', str(mid))]
+    assert press(bot.WatchlistOffSelect, pick.custom_id, me(), values=[str(mid)]).last[1] == '**DUNE** is off your watchlist.'
+    it = me()
+    run(bot.send_watchlist(it))
+    assert not items_of(it.last[2]['view']) and it.last[2]['embed'].description == 'Watchlist is empty.'
+
+
+def test_a_film_nobody_knows_is_said_privately(dune):
+    bot, _ = dune
+    for typed, says in (('movie:999999', "I don't know that film."), ('xyzzy plugh', "I don't know a film called **xyzzy plugh**.")):     # never the code
+        it = FakeInteraction()
+        run(bot.movie.callback(it, title=typed))
+        assert it.last[1].startswith(says) and it.last[2]['ephemeral']
+    assert press(bot.WatchlistButton, 'film:add:999999', FakeInteraction(uid=501, name='ana')).last[1] == "That film isn't listed anymore."
+
+
+def test_not_playing_there_says_where_you_looked(busy):
+    bot, ids = busy
+    it = FakeInteraction()
+    run(bot.movie.callback(it, title='THE RARE ONE', theatre='suns'))
+    assert it.last[2]['embed'].title == 'THE RARE ONE' and it.last[2]['embed'].footer.text == 'Not playing at suns in the next 30 days'

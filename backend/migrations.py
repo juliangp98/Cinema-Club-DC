@@ -177,7 +177,7 @@ def migrate():
     except Exception:
         db.session.rollback()   # already added
     # Opt-in notifications (Oct 2026): digest pings were turned on for every
-    # Discord member in R6a.1 and for every /watch add; clear those so each
+    # Discord member in R6a.1 and for every film added there; clear those so each
     # person is asked. A "No" stays, and so does "Always" chosen in settings.
     if not db.session.get(BotSetting, 'optin_reset_done'):
         db.session.execute(db.text("UPDATE watchlist SET share_discord = NULL WHERE share_discord = 1"))

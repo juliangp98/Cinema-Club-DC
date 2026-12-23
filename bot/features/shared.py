@@ -380,7 +380,7 @@ NO_ACCOUNT_MSG = ("Use this in your club's Discord server first. That sets up yo
                   "(no site sign-up needed).")
 NOT_CONNECTED_MSG = ("This server isn't connected to a club yet. A server admin can connect it: make a code in "
                      "Club settings → Discord on the site, then run /setup here. (/showtimes, /movie, /find, "
-                     "/surprise and /theatre work meanwhile.)")
+                     "/theatre work meanwhile.)")
 
 
 def manages_server(interaction):

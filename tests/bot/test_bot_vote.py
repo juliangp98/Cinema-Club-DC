@@ -172,7 +172,7 @@ def test_vote_without_a_poll_asks_which(polls):
 
 def test_polls_lists_open_polls_with_vote_buttons(polls):
     it = Interaction(VEE)
-    run(polls.bot.poll_list_cmd.callback(it))                               # the open polls
+    run(polls.bot.poll_vote_cmd.callback(it, post=True))                               # the open polls
     assert len(it.last[4].children) == 3 and 'Tap **Vote**' in it.last[2] and '`/poll vote`' in it.last[2]
     assert '/polls/' in it.last[2] and ' 1 categories' not in it.last[2]
     import embeds

@@ -38,32 +38,24 @@ def internal_club():
 @app.route('/api/internal/leaderboard')
 @require_internal
 def internal_leaderboard():
-    """/leaderboard (?period= month, year or all — the default): members in
-    the club's server, with their real place; `hidden` counts the members on the site."""
+    """/leaderboard: members in the club's server who have any, with their real place;
+    `hidden` counts the ones on the site. ?period= month, year or all (the default); ?by=
+    kernels (the default) or films: how many they've watched, and `theatre` of them at one."""
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
     shown_ids = present_user_ids(group.id)
     board = build_leaderboard(group, request.args.get('period') or 'all')
+    by = 'films' if request.args.get('by') == 'films' else 'kernels'
+    if by == 'films':
+        films = lambda r: r['attendance'] + r['stats']['home']
+        board = [{**r, 'films': films(r), 'theatre': r['attendance'], 'place': 1 + sum(films(x) > films(r) for x in board)}
+                 for r in sorted(board, key=lambda r: (-films(r), -r['attendance'], r['user']['name'].lower()))]
+    board = [r for r in board if r[by] > 0]
     rows = [{'user': {'name': r['user']['name']},
-             **{k: r[k] for k in ('place', 'kernels', 'correct', 'attendance', 'breakdown')}}
+             **{k: r[k] for k in ('place', 'kernels', 'correct', 'attendance', 'breakdown', 'films', 'theatre') if k in r}}
             for r in board if r['user']['id'] in shown_ids]
     return jsonify({'rows': rows, 'hidden': len(board) - len(rows)})
-
-
-@app.route('/api/internal/members')
-@require_internal
-def internal_members():
-    """Active members of a group who are in the club's server, for the /watch
-    member picker."""
-    group_id = request.args.get('group_id', type=int)
-    group = db.session.get(Group, group_id) if group_id else None
-    if not group:
-        return jsonify([])
-    members = [m.user for m in group.memberships
-               if m.status == 'active' and m.user and m.user.is_active and on_discord(m.user, group.id)]
-    members.sort(key=lambda u: (u.name or '').lower())
-    return jsonify([{'id': u.id, 'name': u.name} for u in members])
 
 
 def _profile_payload(user, own=True):

@@ -6,40 +6,36 @@ the channel.
 import discord
 from discord import app_commands
 from discord.ext import tasks
-from api import ApiError
 import embeds
-from .shared import (SITE_URL, api, channel_for, client, club, connected_clubs, discord_identity, marked, register,
+from .shared import (SITE_URL, api, channel_for, client, club, club_now, connected_clubs, discord_identity, marked, register,
                      reply_failure, send_once, use_club)
 from . import challenges, polls, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
 
 LEADERBOARD_PERIODS = [app_commands.Choice(name=n, value=v) for v, n in (
-    ('all', 'All time'), ('year', 'This year'), ('month', 'This month'))]
+    ('month', 'This month'), ('year', 'This year'), ('all', 'All time'))]
+LEADERBOARD_BY = [app_commands.Choice(name=n, value=v) for v, n in (('films', 'Films watched'), ('kernels', 'Kernels'))]
 
 
-@client.tree.command(name='leaderboard', description='Kernel standings 🍿: all time, this year or this month')
-@app_commands.describe(period='Which standings (default: all time)')
-@app_commands.choices(period=LEADERBOARD_PERIODS)
-async def leaderboard(interaction: discord.Interaction, period: app_commands.Choice[str] = None):
+@client.tree.command(name='leaderboard', description="Who's seen the most films, or has the most kernels")
+@app_commands.describe(by='What to count (default: films watched)', period='Since when (default: this month)')
+@app_commands.choices(by=LEADERBOARD_BY, period=LEADERBOARD_PERIODS)
+async def leaderboard(interaction: discord.Interaction, by: app_commands.Choice[str] = None,
+                      period: app_commands.Choice[str] = None):
     await interaction.response.defer()
+    await send_leaderboard(interaction, by.value if by else 'films', period.value if period else 'month')
+
+
+async def send_leaderboard(interaction, by='films', period='month', private=False):
+    """After a defer (as public as it was)."""
     try:
-        board = await api.get('/api/internal/leaderboard', group_id=club(), period=period.value if period else 'all')
-    except ApiError:
-        board = {}
-    rows = board.get('rows') or []
-    if not rows:
-        await interaction.followup.send('No standings yet for that stretch. Vote in a poll, or check in after a screening!')
+        board = await api.get('/api/internal/leaderboard', group_id=club(), by=by, period=period)
+    except Exception as e:
+        await reply_failure(interaction, e, '/leaderboard', ephemeral=private)
         return
-    lines = []
-    for r in rows[:10]:                       # real places (ties share one); members on the site keep theirs
-        parts = f" ({embeds.kernel_parts(r['breakdown'])})" if r.get('breakdown') else ''
-        lines.append(f"{embeds.medal(r['place'], r['kernels'])} **{r['user']['name']}** — 🍿 {r['kernels']}{parts}")
-    embed = discord.Embed(title=f"🍿 Kernel Leaderboard · {period.name if period else 'All time'}", description='\n'.join(lines),
-                          colour=embeds.AMBER, url=f'{SITE_URL}/club?tab=leaderboard')
-    if board.get('hidden'):
-        n = board['hidden']
-        embed.set_footer(text=f"+{n} member{'s' if n != 1 else ''} on the site. Full standings at {SITE_URL}/club?tab=leaderboard")
-    await interaction.followup.send(embed=embed)
+    view = discord.ui.View(timeout=None)
+    view.add_item(PlayButton('kernels'))
+    await interaction.followup.send(embed=embeds.leaderboard_embed(board, by, period, club_now()), view=view, ephemeral=private)
 
 
 # ─── Trivia (R10d) ────────────────────────────────────────────────────────────
@@ -262,8 +258,8 @@ def quiz_round_view(r):
 
 
 async def kernels_flow(interaction):
-    """🍿 My kernels on /play, after a defer: your total, where it came
-    from, this week's allowance, and how to earn more."""
+    """🍿 My kernels (under /leaderboard and /play today), after a defer: your total,
+    where it came from, this week's allowance, and how to earn more."""
     try:
         k = await api.get('/api/internal/kernels', **discord_identity(interaction))
     except Exception as e:
@@ -282,7 +278,7 @@ PLAY_BUTTONS = {'trivia': ('🧠 Play trivia', discord.ButtonStyle.primary),
 
 
 class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=r'play:(?P<what>trivia|bingo|kernels)'):
-    """🧠 Play trivia / 🎱 My bingo card / 🍿 My kernels under /play."""
+    """🧠 Play trivia / 🎱 My bingo card / 🍿 My kernels under /play today; the last under /leaderboard too."""
     def __init__(self, what, row=None):
         label, style = PLAY_BUTTONS[what]
         super().__init__(discord.ui.Button(label=label, style=style, row=row, custom_id=f'play:{what}'))
@@ -328,7 +324,7 @@ SOLO_GAMES = [app_commands.Choice(name=n, value=v) for v, n in (
 V = challenges                     # /play challenge (features/challenges.py)
 T = tournaments                    # /play tournament (features/tournaments.py)
 
-play_group = app_commands.Group(name='play', description='Games and kernels: today, solo games, challenges, tournaments')
+play_group = app_commands.Group(name='play', description='Games: what is waiting on you, solo games, challenges, tournaments')
 challenge_group = app_commands.Group(name='challenge', description='Challenge members: start one, yours and the club\'s, '
                                      'who to challenge', parent=play_group)
 tournament_group = app_commands.Group(name='tournament', description='Tournaments for 3 or more: start one, yours and '
@@ -375,12 +371,6 @@ async def play_solo(interaction: discord.Interaction, game: app_commands.Choice[
     else:
         await quiz_start_flow(interaction, game.value,
                               int(decade) if game.value == 'higher_lower' and decade and decade.isdigit() else None)
-
-
-@play_group.command(name='kernels', description="Your kernels: where they came from, and what's left to earn today")
-async def play_kernels(interaction: discord.Interaction):
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    await kernels_flow(interaction)
 
 
 @challenge_group.command(name='start', description='Challenge members: one game, a random one, or a gauntlet')

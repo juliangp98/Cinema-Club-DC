@@ -198,7 +198,7 @@ def test_comments_post_list_delete(world):
 
 # ─── The internal API ─────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize('path', ['/api/internal/showtimes', '/api/internal/digest', '/api/internal/members'])
+@pytest.mark.parametrize('path', ['/api/internal/showtimes', '/api/internal/digest'])
 def test_internal_api_needs_the_token(world, path):
     c = client()
     assert c.get(path).status_code == 403

@@ -1,4 +1,4 @@
-"""Discord members need no site account: /rsvp, /watch and /profile make
+"""Discord members need no site account: /rsvp, + Watchlist and /profile make
 one on first use (in the club's server), and its name follows Discord."""
 import asyncio
 import types
@@ -87,11 +87,17 @@ def bot():
     return b
 
 
+def film_id(bot):
+    from app import app, db, Showtime
+    with app.app_context():
+        return db.session.get(Showtime, int(bot.test_showtime)).movie_id
+
+
 @pytest.fixture
 def zoe(bot):
-    """Zoe has used /rsvp and added a film with /watch (so she has an account)."""
+    """Zoe has used /rsvp and added a film to her watchlist (so she has an account)."""
     run(bot.rsvp.callback(Interaction(ZOE), showtime=bot.test_showtime))
-    run(bot.watch.callback(Interaction(ZOE), action=Choice(name='Add', value='add'), title=bot.test_title))
+    run(bot.change_watchlist(Interaction(ZOE), film_id(bot), 'add'))
     return bot
 
 
@@ -109,14 +115,13 @@ def test_rsvp_in_the_server_needs_no_account(bot):
     assert it.last()[1] is True and 'log whether you made it' in it.last()[2]  # first Going: asked privately
 
 
-def test_watch_add_and_show(bot):
-    run(bot.rsvp.callback(Interaction(ZOE), showtime=bot.test_showtime))
+def test_the_watchlist_needs_no_account_either(bot):
     it = Interaction(ZOE)
-    run(bot.watch.callback(it, action=Choice(name='Add', value='add'), title=bot.test_title))
-    assert any('is watching for' in (x[2] or '') for x in it.log)
+    run(bot.change_watchlist(it, film_id(bot), 'add'))
+    assert any('is on your watchlist' in (x[2] or '') for x in it.log) and all(x[1] is not False for x in it.log)     # nobody else sees it
     assert it.last()[1] is True and 'books (or announces)' in it.last()[2]     # first add: asked privately
     it = Interaction(ZOE)
-    run(bot.watch.callback(it, action=Choice(name='Show', value='show')))
+    run(bot.send_watchlist(it))
     assert 'Zoe' in (it.last()[3].title or '')                                # under her Discord name
 
 

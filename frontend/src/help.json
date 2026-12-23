@@ -456,7 +456,7 @@
     {
      "id": "picks-discord",
      "q": "Can I see my picks in Discord?",
-     "a": "Yes. /foryou shows your For you picks privately, with why each one is there."
+     "a": "Yes. /find with type: For you shows your picks privately, with why each one is there."
     },
     {
      "id": "genres",
@@ -640,7 +640,7 @@
     {
      "id": "connect-server",
      "q": "Can I connect my club's Discord server?",
-     "a": "Yes. A club admin does it in [Club settings → Discord](club-settings-discord-server): Add to Discord (pick your server; you need Manage Server there), make a code, and run /setup with it in the channel the bot should post in. From then on the bot posts there what the club chooses (new showtimes, the Monday digest, game posts, screening threads), and anyone in the server who uses a command joins the club — no site account needed. Run /setup in another channel to move it; disconnect in Club settings. Until it's connected, the bot answers /showtimes, /movie, /find, /surprise and /theatre there."
+     "a": "Yes. A club admin does it in [Club settings → Discord](club-settings-discord-server): Add to Discord (pick your server; you need Manage Server there), make a code, and run /setup with it in the channel the bot should post in. From then on the bot posts there what the club chooses (new showtimes, the Monday digest, game posts, screening threads), and anyone in the server who uses a command joins the club — no site account needed. Run /setup in another channel to move it; disconnect in Club settings. Until it's connected, the bot answers /showtimes, /movie, /find and /theatre there."
     },
     {
      "id": "discord-shows",
@@ -650,7 +650,7 @@
     {
      "id": "bot",
      "q": "What can the bot do?",
-     "a": "Type /help in Discord for the list. Films: /showtimes (by day, theatre or tickets; going:True for who's going), /movie, /foryou, /find (🔔 Alert me saves the search), /surprise and /theatre. Plans: /rsvp, /discuss, /watch and /notifications. Games: /play today for what's waiting on you (trivia, your bingo card, the quiz games, polls to vote in, your kernels, each a button), /play solo to go straight into one (level: for an anytime trivia question, decade: for Higher or lower), /play kernels, /play challenge start, list or scout (who you should challenge, with a 🔥 roast), and /play tournament start or list. Polls: /poll list, vote, make, or answers (mark its answers, close and finalize it). And /leaderboard (period: all time, this year or this month). Each command's choices are options Discord lists as you type, like /showtimes; /play and /poll list their parts first (type /play and pick one). People: /profile (yours or someone's: history and check-ins, watchlist, compare, give kernels), /letterboxd (connect yours, change it, or say which films in it you saw at a theatre) and /club. Club admins also get Edit member, on someone's /profile or in the Apps menu of a person or a message. Replies to you are private unless they're meant for the channel. It works in each club's own server for that club; in a DM, if you're in more than one, it asks which club you mean."
+     "a": "Mostly, it listens: say what you saw or post your ticket in the club's channel and [it counts](help:post-a-film). Type /help in Discord for the commands. Films: /showtimes (by day, theatre or tickets; going:True for who's going), /movie (any film, with its showtimes and a + Watchlist button), /find (type: For you, My watchlist, Surprise me for one random pick, or a kind of film; 🔔 Alert me saves the search) and /theatre. Plans: /rsvp, /discuss and /notifications. Games: /play today for what's waiting on you (trivia, your bingo card, the quiz games, polls to vote in, your kernels, each a button), /play solo to go straight into one (level: for an anytime trivia question, decade: for Higher or lower), /play challenge start, list or scout (who you should challenge, with a 🔥 roast), and /play tournament start or list. Polls: /poll vote (post: puts the open ones in the channel), make, or answers (mark its answers, close and finalize it). And /leaderboard: films watched this month, or by: kernels, period: this year or all time. Each command's choices are options Discord lists as you type, like /showtimes; /play and /poll list their parts first (type /play and pick one). People: /profile (yours or someone's: history and check-ins, watchlist, compare, give kernels), /letterboxd (connect yours, change it, or say which films in it you saw at a theatre) /club and /quote. Club admins also get Edit member, on someone's /profile or in the Apps menu of a person or a message. Replies to you are private unless they're meant for the channel. It works in each club's own server for that club; in a DM, if you're in more than one, it asks which club you mean."
     }
    ]
   },

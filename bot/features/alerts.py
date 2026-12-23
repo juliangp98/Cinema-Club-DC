@@ -465,6 +465,7 @@ async def fetch_alerts():
 
 @client.tree.command(name='announcements',
                      description="New-showtime posts in the channel: which theatres post here, or turn one on/off")
+@app_commands.default_permissions(manage_guild=True)            # (club organizers have the same switches on the site)
 @app_commands.describe(
     action="Show what's on (default); Enable posts a theatre's new showtimes here; Disable stops them",
     theatre='The theatre to turn on or off',
@@ -549,6 +550,7 @@ _digest_posted = {}   # channel id -> monotonic time of the last /digest post th
 
 
 @client.tree.command(name='digest', description="This week's digest: post it here, or preview it just for you")
+@app_commands.default_permissions(manage_guild=True)
 @app_commands.describe(preview='Show it only to you instead of posting it in the channel')
 async def digest_now(interaction: discord.Interaction, preview: bool = False):
     if preview:

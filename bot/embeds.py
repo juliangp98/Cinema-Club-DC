@@ -57,6 +57,21 @@ def medal(place, kernels):
     return MEDALS[place - 1] if kernels > 0 and place <= len(MEDALS) else f'{place}.'
 
 
+def leaderboard_embed(board, by, period, now):
+    """/leaderboard: names and numbers, nothing else. Real places (ties share one);
+    members who aren't in the server keep theirs, and are only counted."""
+    title = {'month': now.strftime('%B'), 'year': str(now.year), 'all': 'All time'}[period]
+    embed = discord.Embed(title=f'Kernels · {title}' if by == 'kernels' else title, colour=AMBER, url=f'{SITE_URL}/club?tab=leaderboard')
+    rows = board.get('rows') or []
+    home = by == 'films' and any(r['theatre'] != r['films'] for r in rows)       # say how many were out, once anyone's weren't
+    embed.description = '\n'.join(f"{r['place']}. **{r['user']['name']}** {r[by]}" + (f" ({r['theatre']} at the theatre)" if home else '')
+                                  for r in rows[:15]) or ('Nothing yet. Post a ticket, or type “saw Heat at AFI”, and you\'re on it.' if by == 'films'
+                                                          else 'Nothing yet. Films, games and polls all earn them.')
+    if board.get('hidden'):
+        embed.set_footer(text=f"+{board['hidden']} on the site")
+    return embed
+
+
 def short_day(iso):
     """'Sat 10/18'."""
     return datetime.fromisoformat(iso).strftime('%a %-m/%-d')
@@ -352,7 +367,7 @@ def profile_embed(profile, own=False):
                           url=f"{SITE_URL}/people/{u['id']}" if u.get('id') else SITE_URL)
     genres = ', '.join(g['label'] for g in profile.get('genres') or [])
     embed.add_field(name='Favorite genres', inline=False, value=genres or (
-        'None yet. Pick some below (and the rest of Your taste on the site); they shape /foryou and the chatbot.' if own
+        'None yet. Pick some below (and the rest of Your taste on the site); they shape `/find type:For you` and the chatbot.' if own
         else 'Kept private' if profile.get('taste_hidden') else '—'))
     if u.get('letterboxd_username'):
         handle = u['letterboxd_username']
@@ -458,7 +473,7 @@ def compare_embed(data, limit=5):
         embed.add_field(name=f"🎨 Taste match: {t['score']}%", inline=False,
                         value=f"You both love {shared}"[:1024] if shared else 'Nothing in common yet.')
     if not embed.fields:
-        embed.description = "Nothing lines up yet. Add films with `/watch` and RSVP with `/rsvp`."
+        embed.description = "Nothing lines up yet. Add films with `/movie` and RSVP with `/rsvp`."
     embed.set_footer(text='Their profile on the site has the full picture')
     return embed
 
@@ -913,9 +928,9 @@ def backfilled_comment(item, zone=ET):
     return f"{item['body'][:1950]}\n-# {day} · on the site"
 
 
-# ─── Discover: /find and /surprise ────────────────────────────────────────────
+# ─── Discover: /find ────────────────────────────────────────────────────────
 
-def _film_title(movie):
+def film_title(movie):
     return f"{movie['title']} ({movie['year']})" if movie.get('year') else movie['title']
 
 
@@ -958,7 +973,7 @@ def find_embed(result):
         m = c['movie']
         extra = [f"*{' · '.join(_reasons(c))}*"] if _reasons(c) else []
         extra += _club_bits(c.get('club') or {})
-        lines.append(f"**[{_film_title(m)}]({SITE_URL}/films/{m['id']})**\n{_next_line(c)}"
+        lines.append(f"**[{film_title(m)}]({SITE_URL}/films/{m['id']})**\n{_next_line(c)}"
                      + (f"\n{' · '.join(extra)}" if extra else ''))
     embed.description = '\n\n'.join(lines)[:4000]
     thumb = _image_url(films[0]['movie'].get('poster_url'))
@@ -972,11 +987,11 @@ def find_embed(result):
 
 
 def foryou_embed(result):
-    """/foryou (R13): your For you picks, each with why — the site's shelf."""
-    films, total = result['films'], result['total']
+    """/find type:For you (R13): your picks, each with why — the site's shelf."""
+    films, total, when = result['films'], result['total'], FIND_WHEN.get(result.get('when'), 'in the next two weeks')
     embed = discord.Embed(title='✨ For you', colour=AMBER, url=f"{SITE_URL}{result['browse_path']}")
     if not films:
-        embed.description = ("Nothing for you in the next two weeks yet. Theatres add films every week."
+        embed.description = (f"Nothing for you {when} yet. Theatres add films every week."
                              if result.get('taste_set') else
                              "Tell us what you like and this fills with films for you: pick genres with `/profile`, "
                              f"or set favorite films, people and theatres in Your taste on the site: {SITE_URL}/me?tab=settings#settings-taste")
@@ -985,36 +1000,36 @@ def foryou_embed(result):
     for c in films:
         m = c['movie']
         why = ' · '.join(_reasons(c))
-        lines.append(f"**[{_film_title(m)}]({SITE_URL}/films/{m['id']})**\n{_next_line(c)}" + (f"\n*{why}*" if why else ''))
+        lines.append(f"**[{film_title(m)}]({SITE_URL}/films/{m['id']})**\n{_next_line(c)}" + (f"\n*{why}*" if why else ''))
     embed.description = '\n\n'.join(lines)[:4000]
     thumb = _image_url(films[0]['movie'].get('poster_url'))
     if thumb:
         embed.set_thumbnail(url=thumb)
-    embed.set_footer(text=f"{total} for you in the next two weeks" + (f" · showing {len(films)}" if total > len(films) else '')
+    embed.set_footer(text=f"{total} for you {when}" + (f" · showing {len(films)}" if total > len(films) else '')
                           + ' · pick one below for showtimes')
     return embed
 
 
-SURPRISE_WHEN = {'tonight': 'tonight', 'tomorrow': 'tomorrow', 'weekend': 'this weekend',
-                 'week': 'this week', '2weeks': 'in the next two weeks', 'month': 'this month'}
+FIND_WHEN = {'tonight': 'tonight', 'tomorrow': 'tomorrow', 'weekend': 'this weekend',
+             'week': 'this week', '2weeks': 'in the next two weeks', 'month': 'this month'}
 
 
 def surprise_embed(pick, asked_when=None, spun_by=None):
-    """/surprise: one film, why it was picked, and its next showing."""
+    """/find type:Surprise me: one film, why it was picked, and its next showing."""
     m = pick['movie']
     meta = [b for b in (f"dir. {m['director']}" if m.get('director') else None,
                         f"{m['runtime']} min" if m.get('runtime') else None,
                         ', '.join(g.title() for g in (m.get('genres') or [])[:3]) or None) if b]
     lines = []
     if asked_when and pick.get('when') != asked_when:
-        lines.append(f"*Nothing left {SURPRISE_WHEN.get(asked_when, asked_when)}, so here's one from this week.*")
+        lines.append(f"*Nothing left {FIND_WHEN.get(asked_when, asked_when)}, so here's one from this week.*")
     if meta:
         lines.append(' · '.join(meta))
     lines.append(f"**Next:** {_next_line(pick)}")
     why = _reasons(pick) + _club_bits(pick.get('club') or {})
     if why:
         lines.append(f"**Why:** {' · '.join(why)}")
-    embed = discord.Embed(title=f"🎲 {_film_title(m)}"[:256], description='\n'.join(lines)[:4000],
+    embed = discord.Embed(title=f"🎲 {film_title(m)}"[:256], description='\n'.join(lines)[:4000],
                           colour=AMBER, url=f"{SITE_URL}/films/{m['id']}")
     poster, backdrop = _image_url(m.get('poster_url')), _image_url(m.get('backdrop_url'))
     if backdrop:
@@ -1097,54 +1112,51 @@ def poll_post_embed(p):
 # ─── /help ────────────────────────────────────────────────────────────────────
 
 HELP_SECTIONS = [
-    ('🎬 Find something to see', [
-        ('/showtimes', "what's playing by day, date (pick one, or type Friday or 12/25), theatre or tickets; `going:True` for who's going; "
-                       "`city:` another city's"),
-        ('/movie', "a film's details and showtimes"),
-        ('/foryou', "films picked for you from Your taste and what you've seen"),
-        ('/find', 'a kind of film: rare, arthouse, a mood, a genre… (🔔 Alert me saves the search; `city:` another city)'),
-        ('/surprise', 'one random pick (spin again for another)'),
-        ('/theatre', "a theatre: where it is, what's on this week, your picks there, members' notes"),
+    ('🎟️ Seen something?', [
+        ('Say so', '“saw Heat at AFI last night”, or a photo of the ticket or the marquee. It counts, if your club has that on'),
+        ('Tap 🎟️', "on someone's post: you were there too"),
+        ('Fix this film', 'press and hold (or right-click) the post, then Apps: where, when, which film, or that you didn\'t'),
+        ('/letterboxd', 'connect yours, and the films you log there count too'),
+        ('/leaderboard', "who's seen the most this month (`by:` kernels, `period:` this year, all time)"),
+    ]),
+    ('🎬 Find a film', [
+        ('/showtimes', "what's playing: a day, a theatre, tickets, or `going:True` for who's going"),
+        ('/movie', 'any film: about it, its showtimes, + Watchlist'),
+        ('/find', '`type:` For you, My watchlist, Surprise me, or a kind: rare, a mood, a genre… (🔔 Alert me saves the search)'),
+        ('/theatre', "a theatre: where it is, and what's on"),
         ('@CinemaBot', 'ask for a rec, or just talk movies'),
     ]),
-    ('🎟️ Make plans', [
-        ('/rsvp', "Going / Maybe / Can't go to a screening"),
-        ('/discuss', "open a screening's thread (and comment)"),
-        ('/watch', "add to or remove from your watchlist, or show yours or a member's"),
-        ('/notifications', 'what alerts you get (watchlist, saved searches) and where'),
+    ('📅 Go with people', [
+        ('/rsvp', "Going, Maybe or Can't go"),
+        ('/discuss', "a screening's thread"),
+        ('/notifications', 'what alerts you get, and where'),
     ]),
-    ('🎮 Play & kernels', [
+    ('🎮 Play', [
         ('/play today', "what's waiting on you, and every game a tap away"),
-        ('/play solo', 'straight into trivia (`level`), your bingo card or a quiz game (Higher or lower: `decade`)'),
-        ('/play kernels', "yours, where they came from, and what's left to earn today"),
-        ('/play challenge start', 'one game, 🎲 a random one or a 🧩 gauntlet (`opponent`, `stake`, `seats`…)'),
+        ('/play solo', 'trivia, your bingo card or a quiz game'),
+        ('/play challenge start', 'one game or a gauntlet, against anyone'),
         ('/play challenge list', "yours, or the club's open ones"),
-        ('/play challenge scout', 'who you should challenge, with a 🔥 roast'),
-        ('/play tournament start', 'a bracket for 3 or more: double elimination, or round robin + a final'),
-        ('/play tournament list', "yours, or the club's open and running ones"),
-        ('/leaderboard', 'the kernel standings 🍿, `period:` all time, this year or this month'),
-    ]),
-    ('🗳️ Polls', [
-        ('/poll list', "what's open, posted here with a Vote button"),
-        ('/poll vote', 'your private ballot, one question at a time'),
-        ('/poll make', "describe one, or pick a ready-made awards ballot (organizers; `scoring`, `wrong_picks`, `answers`, `in_discord`)"),
-        ('/poll answers', 'mark the answers, close and finalize (whoever runs the poll)'),
+        ('/play challenge scout', 'who to challenge, with a 🔥 roast'),
+        ('/play tournament start', 'a bracket for 3 or more'),
+        ('/play tournament list', "yours, or the club's"),
+        ('/poll vote', "what's open, and your ballot (`post:True` puts them in the channel)"),
+        ('/poll make', 'describe one, or pick an awards ballot (organizers)'),
+        ('/poll answers', 'mark the answers, close and finalize (whoever runs it)'),
     ]),
     ('👤 You and the club', [
-        ('/profile', "yours, or @someone's: history (and check-ins), watchlist, compare, give kernels (club admins: Edit member)"),
-        ('/letterboxd', 'connect yours: the films you log count here (club admins: `member:` for someone else)'),
-        ('Say what you saw', '“saw Heat at AFI last night”, or a photo of the ticket or the marquee: it counts, if your club has that on'),
-        ('Fix this film', "press and hold (or right-click) that message, or Filmlinkd's post about you, then Apps: where, when, which film, or that you didn't"),
-        ('/club', "the club at a glance: members, theatres, this month's numbers"),
+        ('/profile', "yours, or @someone's: history, watchlist, compare, give kernels"),
+        ('/club', 'the club at a glance'),
+        ('/quote', 'a line from a film (`action:` add, fix, remove, find)'),
         ('/link', 'optional: connect an existing site account'),
     ]),
-    ('📰 Extras', [
-        ('/digest', "this week's digest (if your club has it on), or a preview just for you"),
-        ('/announcements', "which theatres' new showtimes post in the channel (organizers change it)"),
-        ('/quote', 'a random line of cinematic wisdom, or `action:` add, fix, remove and find quotes'),
-        ('/setup', "server admins: connect this server to your club, or move the bot's channel"),
-    ]),
 ]
+ADMIN_HELP = ('🔧 For server admins (members don\'t see these)', [
+    ('/setup', "connect this server to your club, or move the bot's channel"),
+    ('/announcements', "which theatres' new showtimes post in the channel"),
+    ('/digest', "this week's digest, here or as a preview"),
+    ('/llm', "the chatbot's AI models"),
+    ('Edit member', 'press and hold (or right-click) someone, then Apps: their Letterboxd and watches'),
+])
 
 
 GIVE_DID = {'went': 'checked in', 'going': 'going', 'maybe': 'maybe going', 'commented': 'commented',
@@ -1179,12 +1191,12 @@ def announced_embed(items, title):
     if not items:
         embed.description = 'Nothing announced for that window. These show up as theatres post upcoming dates.'
         return embed
-    lines = [f"**[{_film_title(a['movie'])}]({SITE_URL}/films/{a['movie']['id']})** — {short_day(a['date'])} @ "
+    lines = [f"**[{film_title(a['movie'])}]({SITE_URL}/films/{a['movie']['id']})** — {short_day(a['date'])} @ "
              f"{a['theatre'].get('short_name') or a['theatre']['name']}" for a in items[:20]]
     if len(items) > 20:
         lines.append(f"…and {len(items) - 20} more on the site")
     embed.description = '\n'.join(lines)[:4000]
-    embed.set_footer(text='Tickets not on sale yet · watchlist one (/watch) to hear when they are')
+    embed.set_footer(text='Tickets not on sale yet · watchlist one (/movie) to hear when they are')
     return embed
 
 
@@ -1195,13 +1207,13 @@ def theatre_embed(t):
             plural(t.get('films_month') or 0, 'film', 'films') + ' in the next month']
     embed = discord.Embed(title=f"🏛️ {t['name']}", colour=at_theatre(t.get('color')),
                           url=f"{SITE_URL}/theatres/{t['slug']}", description='\n'.join(h for h in head if h))
-    week = [f"**[{_film_title(c['movie'])}]({SITE_URL}/films/{c['movie']['id']})** — {_next_line(c)}" for c in t.get('week') or []]
+    week = [f"**[{film_title(c['movie'])}]({SITE_URL}/films/{c['movie']['id']})** — {_next_line(c)}" for c in t.get('week') or []]
     if t.get('week_total', 0) > len(week):
         week.append(f"…and {t['week_total'] - len(week)} more. Pick one below or see them all on the site.")
     _add_field(embed, '🎬 This week', week or ['Nothing on the schedule this week.'])
-    soon = [f"**{_film_title(a['movie'])}** — {short_day(a['date'])}" for a in t.get('announced') or []]
+    soon = [f"**{film_title(a['movie'])}** — {short_day(a['date'])}" for a in t.get('announced') or []]
     _add_field(embed, '🔜 Coming soon (not on sale yet)', soon, limit=5)
-    _add_field(embed, '✨ For you here', [f"**{_film_title(c['movie'])}** — " + (' · '.join(_reasons(c)) or _next_line(c))
+    _add_field(embed, '✨ For you here', [f"**{film_title(c['movie'])}** — " + (' · '.join(_reasons(c)) or _next_line(c))
                                           for c in t.get('for_you') or []], limit=3)
     n = t.get('notes') or {}
     if n.get('tags'):
@@ -1728,14 +1740,14 @@ def trivia_result(q):
     return f"{head}\n-# {st.get('correct', 0)} of {st.get('answered', 0)} got it so far. New question tomorrow."
 
 
-def help_embed():
-    """/help: the main commands, grouped, one line each."""
+def help_embed(admin=False):
+    """/help: the commands, grouped, one line each. `admin`: the ones only server admins see too."""
     embed = discord.Embed(title='🍿 CinemaBot quick guide', colour=AMBER, url=f'{SITE_URL}/help',
-                          description='No setup needed: commands work as soon as you use them here.\n'
-                                      f'📖 **Full guide** to how everything works, on the site and here: {SITE_URL}/help')
-    for name, rows in HELP_SECTIONS:
-        embed.add_field(name=name, inline=False, value='\n'.join(f'`{cmd}` — {what}' for cmd, what in rows))
-    embed.set_footer(text=f'Everything else (calendar, Discover, your lists) → {SITE_URL}')
+                          description=f'No setup and no sign-up: everything here works as soon as you use it.\n📖 **Full guide**: {SITE_URL}/help')
+    for name, rows in HELP_SECTIONS + ([ADMIN_HELP] if admin else []):
+        embed.add_field(name=name, inline=False, value='\n'.join(f'`{cmd}` {what}' if cmd.startswith(('/', '@')) else f'**{cmd}** {what}'
+                                                                 for cmd, what in rows))
+    embed.set_footer(text=f'Calendar, Discover and your lists: {SITE_URL}')
     return embed
 
 
@@ -1770,6 +1782,6 @@ def joined_server_embed():
                          "RSVPs, screening threads, the weekly digest and games.\n"
                          "**To connect me to your club:** a club admin makes a code in Club settings → Discord on "
                          f"{SITE_URL}, then a server admin runs `/setup code:…` in the channel I should use.\n"
-                         "Meanwhile `/showtimes`, `/movie`, `/find` and `/surprise` work for everyone.")
+                         "Meanwhile `/showtimes`, `/movie`, `/find` and `/theatre` work for everyone.")
     return embed
 

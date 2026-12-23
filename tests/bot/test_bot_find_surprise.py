@@ -1,4 +1,4 @@
-"""/find and /surprise in Discord (R3b): the real commands against the real
+"""/find in Discord (R3b), its Surprise me too: the real commands against the real
 backend (through the Flask test client), with fake interactions — and
 🔔 Alert me under /find (a saved search, opt-in), and /showtimes' ticket filter."""
 import asyncio
@@ -67,11 +67,37 @@ def test_find_type_suggestions(bot_with_films):
     assert any(c.name.startswith('Rare gems') and c.value == 'shelf:rare' for c in choices)
 
 
+def test_the_type_box_starts_with_yours_and_a_surprise(bot_with_films):
+    """First in the list, before anyone types."""
+    bot, _ = bot_with_films
+    first = run(bot.find_type_autocomplete(FakeInteraction(), ''))[:3]
+    assert [c.value for c in first] == ['surprise', 'shelf:for-you', 'club:mine'] and first[0].name.startswith('Surprise me')
+    assert [c.value for c in run(bot.find_type_autocomplete(FakeInteraction(), 'surp'))] == ['surprise']
+    assert [c.value for c in run(bot.find_type_autocomplete(FakeInteraction(), 'purple aliens'))] == ['purple aliens']   # any words
+
+
+def test_whats_playing_from_your_watchlist(bot_with_films):
+    """Only you see it, and it looks a month ahead."""
+    from app import app, db, User, Watchlist
+    bot, ids = bot_with_films
+    it = FakeInteraction(uid=9100, name='wen')
+    run(bot.find.callback(it, type='club:mine'))
+    assert it.sent[0][2]['ephemeral'] is True and it.last[2]['embed'].description.startswith('Nothing')
+    with app.app_context():
+        u = User(name='Wen', discord_user_id='9100', is_active=True)
+        db.session.add(u)
+        db.session.flush()
+        db.session.add(Watchlist(user_id=u.id, movie_id=ids['PSYCHO']))
+        db.session.commit()
+    run(bot.find.callback(it, type='My watchlist'))
+    assert 'PSYCHO' in it.last[2]['embed'].description and '1 film match' in it.last[2]['embed'].footer.text
+
+
 def test_surprise_and_spin_again_until_none_are_left(bot_with_films):
     bot, ids = bot_with_films
     week = type('Choice', (), {'value': 'week'})()
     it = FakeInteraction()
-    run(bot.surprise.callback(it, when=week, where=None, private=False))
+    run(bot.find.callback(it, type='surprise', when=week))
     kw = it.last[2]
     assert kw['embed'].title.startswith('🎲 ')
     spin = next(i for i in items_of(kw['view']) if (getattr(i, 'custom_id', '') or '').startswith('sur:'))
@@ -93,7 +119,7 @@ def test_surprise_and_spin_again_until_none_are_left(bot_with_films):
 def test_surprise_with_nothing_playing(bot_with_films):
     bot, _ = bot_with_films
     it = FakeInteraction()
-    run(bot.surprise.callback(it, when=None, where='region:virginia', private=False))
+    run(bot.find.callback(it, type='Surprise me', where='region:virginia'))
     assert it.last[0] == 'followup' and "Nothing's playing" in it.last[1]
 
 
@@ -109,7 +135,7 @@ def test_a_failure_meant_for_you_isnt_posted_for_everyone(bot_with_films, monkey
     bot, _ = bot_with_films
     told = []
     it = Public()
-    run(bot.surprise.callback(it, when=None, where='region:virginia', private=False))
+    run(bot.find.callback(it, type='Surprise me', where='region:virginia'))
     told.append(it)
     it = Public()
     run(bot.theatre_cmd.callback(it, theatre='nowhere'))

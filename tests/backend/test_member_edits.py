@@ -634,5 +634,11 @@ def test_your_own_letterboxd_from_discord(server):
 def test_posts_use_the_clubs_name_for_people(server):
     edit(server, do='name', name='Nana')
     assert bot('get', 'members/edit', member_discord_id='12').json['name'] == 'Nana'
-    r = client().get('/api/internal/leaderboard', query_string={'group_id': 1}, headers=H).json
+    from app import app, db, Stub, User
+    from datetime import date
+    with app.app_context():
+        db.session.add(Stub(user_id=User.query.filter_by(discord_user_id='12').one().id, title='HOME FILM', title_key='home film',
+                            seen_on=date.today(), place='home', source='message'))
+        db.session.commit()
+    r = client().get('/api/internal/leaderboard', query_string={'group_id': 1, 'by': 'films'}, headers=H).json
     assert 'Nana' in [x['user']['name'] for x in r['rows']] and 'Ana' not in [x['user']['name'] for x in r['rows']]

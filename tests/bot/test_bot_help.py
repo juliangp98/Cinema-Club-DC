@@ -14,7 +14,7 @@ def help_embed():
     class R:
         async def send_message(self, *a, **k):
             sent.update(k)
-    asyncio.run(bot.help_cmd.callback(types.SimpleNamespace(response=R())))
+    asyncio.run(bot.help_cmd.callback(types.SimpleNamespace(response=R(), user=types.SimpleNamespace())))
     return sent
 
 
@@ -37,13 +37,21 @@ def test_help_is_a_private_guide(help_embed):
 def test_help_lists_exactly_the_member_commands():
     import embeds
     listed = {cmd for _, rows in embeds.HELP_SECTIONS for cmd, _ in rows if cmd.startswith('/')}
-    hidden = {'/llm', '/help'}
-    assert listed <= commands()                                   # every command listed exists
-    assert commands() - listed <= hidden                          # every member command is listed (admin /llm left out)
+    admins = {cmd for cmd, _ in embeds.ADMIN_HELP[1] if cmd.startswith('/')}
+    assert listed <= commands() and admins <= commands()          # every command listed exists
+    assert commands() - listed == admins | {'/help'}              # and every one is listed, the admins' apart
 
 
-def test_help_fits_discords_limits(help_embed):
-    e = help_embed['embed']
+def test_help_starts_with_what_counts_and_shows_admins_theirs(help_embed):
+    import embeds
+    assert help_embed['embed'].fields[0].name == '🎟️ Seen something?'
+    assert not any('/setup' in f.value for f in help_embed['embed'].fields)
+    assert '/setup' in embeds.help_embed(admin=True).fields[-1].value
+
+
+def test_help_fits_discords_limits():
+    import embeds
+    e = embeds.help_embed(admin=True)
     assert len(e) <= 6000 and all(len(f.value) <= 1024 for f in e.fields)
 
 

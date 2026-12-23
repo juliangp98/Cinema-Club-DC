@@ -1,4 +1,4 @@
-"""/foryou (R13): your For you picks privately in Discord, with why; the
+"""/find type:For you (R13): your picks privately in Discord, with why; the
 taste match on Compare (/profile); and /theatre, with your picks there."""
 import asyncio
 from datetime import datetime, timedelta
@@ -31,8 +31,9 @@ def bot():
     return patch_bot_api()
 
 
-def run(bot, uid, cmd='foryou_cmd', **kw):
+def run(bot, uid, cmd='find', **kw):
     it = FakeInteraction(uid=uid, name='x')
+    kw = kw or {'type': 'shelf:for-you'}
     asyncio.run(getattr(bot, cmd).callback(it, **kw))
     return it.last
 
@@ -41,7 +42,16 @@ def test_your_picks_with_why(bot):
     _, _, kw = run(bot, 9501)
     e = kw['embed']
     assert kw['ephemeral'] is True and e.title == '✨ For you' and 'NIGHT SHIFT' in e.description and '*Horror*' in e.description
-    assert kw['view'] is not None and '1 for you' in e.footer.text
+    assert kw['view'] is not None and '1 for you in the next two weeks' in e.footer.text
+
+
+def test_your_picks_at_one_place_one_evening(bot):
+    """type:For you takes /find's when and where too, and stays private whatever `private` says."""
+    from types import SimpleNamespace as NS
+    _, _, kw = run(bot, 9501, type='For you', when=NS(value='week'), where='theatre:afi')
+    assert kw['ephemeral'] is True and 'NIGHT SHIFT' in kw['embed'].description and 'this week' in kw['embed'].footer.text
+    e = run(bot, 9501, type='shelf:for-you', where='theatre:suns')[2]['embed']
+    assert e.description.startswith('Nothing for you in the next two weeks yet')
 
 
 def test_nothing_yet_says_how_to_set_your_taste(bot):

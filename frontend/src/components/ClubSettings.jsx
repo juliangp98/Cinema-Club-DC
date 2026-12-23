@@ -296,7 +296,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
           {discord && followed.length > 0 && (
             <SettingsGroup title="New showtimes in Discord">
               <p className="ui-hint">A theatre that's on posts its new showtimes in the club's Discord channel as they're booked{group.digest?.enabled
-                ? "; the rest are in the Monday digest" : ""}. The same setting as /announcements in Discord.</p>
+                ? "; the rest are in the Monday digest" : ""}. The same setting as /announcements, which your Discord server's admins have.</p>
               {followed.map(t => <SwitchRow key={t.slug} label={t.name} checked={announced.has(t.slug)} onChange={() => announce(t.slug)} />)}
             </SettingsGroup>
           )}

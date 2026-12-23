@@ -663,7 +663,7 @@ def match_films(movies):
 
 
 def removed_here(user_id, movie_id):
-    """A film taken off the watchlist here (the site or /watch): if it's on
+    """A film taken off the watchlist here (the site or Discord): if it's on
     their Letterboxd list, the next import leaves it out."""
     from app import LetterboxdWatch
     LetterboxdWatch.query.filter_by(user_id=user_id, movie_id=movie_id).update({'dismissed': True})

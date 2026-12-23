@@ -1,4 +1,4 @@
-"""The Discover engine in Discord (R3b): /find's options and results, /surprise,
+"""The Discover engine in Discord (R3b): /find's options and results, Surprise me,
 and the chatbot's picks — the backend side (the bot's commands: tests/bot)."""
 from datetime import datetime, timedelta
 

@@ -784,7 +784,7 @@ def every_double(group, viewer, now=None, theatres=None):
             'doubles': double_features(catalog(group, start, end, viewer, theatres=theatres, tickets=SUGGEST), every=True)}
 
 
-# ─── Discord: /find, /surprise and the chatbot (R3b) ─────────────────────────
+# ─── Discord: /find and the chatbot (R3b) ────────────────────────────────────
 # The bot sends a "type" (shelf:rare, mood:laugh, genre:horror, or free text)
 # and a "where" (region:dc, theatre:afi, or free text); these turn them into
 # the same params Browse uses, so every answer can link to the matching view.
@@ -838,6 +838,7 @@ def find_types(group, now=None):
     now = now or places.club_now(group)
     blurbs = {k: b for k, _, b in SHELVES}
     out = [{'value': f'shelf:{k}', 'label': SHELF_TITLES[k], 'hint': blurbs[k]} for k in FIND_SHELVES]
+    out.insert(1, {'value': 'club:mine', 'label': 'My watchlist', 'hint': "What's playing from it, and your plans"})
     out += [{'value': f'mood:{k}', 'label': v['label'], 'hint': 'Mood'} for k, v in MOODS.items()]
     counts = {}
     for f in catalog(group, *window('month', now)).values():
@@ -958,7 +959,9 @@ def find_params(type_value=None, where=None, when=None, q=None):
     p = {}
     tv = (type_value or '').strip()
     kind, _, key = tv.partition(':')
-    if kind == 'shelf' and key in SHELF_TITLES:
+    if tv == 'club:mine' or normalize(tv) in ('my watchlist', 'watchlist'):
+        p['club'] = 'mine'
+    elif kind == 'shelf' and key in SHELF_TITLES:
         p['shelf'] = key
     elif kind == 'mood' and key in MOODS:
         p['mood'] = key

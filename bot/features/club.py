@@ -6,12 +6,12 @@ import discord
 from discord.ext import tasks
 import embeds
 from .shared import (DEFAULT_GROUP_ID, SITE_URL, api, backend_ready, client, club, club_for_guild, connected_clubs,
-                     is_home_guild, movies_channel, register, reply_failure)
+                     is_home_guild, manages_server, movies_channel, register, reply_failure)
 
 
 @client.tree.command(name='help', description='A quick guide to the club bot’s commands')
 async def help_cmd(interaction: discord.Interaction):
-    await interaction.response.send_message(embed=embeds.help_embed(), ephemeral=True)
+    await interaction.response.send_message(embed=embeds.help_embed(admin=manages_server(interaction)), ephemeral=True)
 
 
 @client.tree.command(name='club', description="The club at a glance: members, theatres, this month's numbers")

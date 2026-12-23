@@ -144,7 +144,7 @@ def test_a_failed_dm_club_lookup_isnt_remembered(monkeypatch):
 
 
 def test_where_answers_from_one_lookup(monkeypatch):
-    """/surprise and /find's `where:` box: the city's areas come with the
+    """/find's `where:` box: the city's areas come with the
     theatre list — one backend call, inside Discord's 3 seconds."""
     from helpers import patch_bot_api, setup_db
     setup_db()

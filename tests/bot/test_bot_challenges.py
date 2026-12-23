@@ -105,7 +105,7 @@ def test_help_lists_the_challenge_commands():
     import embeds
     rows = {name: desc for _, rows in embeds.HELP_SECTIONS for name, desc in rows}
     assert {'/play solo', '/play challenge start', '/play challenge list', '/play challenge scout'} <= set(rows)
-    assert '🧩 gauntlet' in rows['/play challenge start'] and '`opponent`' in rows['/play challenge start']
+    assert 'gauntlet' in rows['/play challenge start'] and 'roast' in rows['/play challenge scout']
 
 
 def test_the_person_challenged_finds_out(bot):

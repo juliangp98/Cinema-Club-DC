@@ -1,5 +1,5 @@
-"""What's playing: /link, /showtimes, /movie, /rsvp, /watch, /find, /surprise,
-/foryou and /theatre.
+"""What's playing: /link, /showtimes, /movie, /rsvp, /find (a kind of film, your picks,
+or one at random) and /theatre; and the watchlist button on every film's card.
 """
 
 import re
@@ -9,9 +9,9 @@ import discord
 from discord import app_commands
 from api import ApiError
 import embeds
-from .shared import (GONE_MSG, SITE_NAME, SITE_URL, api, api_error_text, city_choices, client, club, club_city, club_now, club_of, date_choices, discord_identity,
+from .shared import (GONE_MSG, SITE_NAME, SITE_URL, api, api_error_text, city_choices, client, club, club_city, club_now, club_of, discord_identity,
                      dynamic_date_ac, dynamic_end_ac, dynamic_theatre_ac, fetch_range, fetch_theatres, fetch_titles, where_args,
-                     parse_day, register, reply_failure, resolve_window, rsvp_date_autocomplete,
+                     register, reply_failure, resolve_window, rsvp_date_autocomplete,
                      rsvp_end_autocomplete, rsvp_showtime_autocomplete, rsvp_theatre_autocomplete, take_back, tell,
                      theatre_choices, unread_date)
 from . import alerts, threads      # used at call time, so the order they load in doesn't matter
@@ -108,9 +108,12 @@ async def showtimes_end_autocomplete(interaction: discord.Interaction, current: 
     return await dynamic_end_ac(interaction, current)
 
 
-@client.tree.command(name='movie', description='Details + upcoming showtimes for a movie')
+FILM_CODE = re.compile(r'(movie|tmdb):\d+')          # what the title list sends for a film: never shown
+
+
+@client.tree.command(name='movie', description="Any film: about it, when it's playing, and your watchlist")
 @app_commands.describe(
-    title='Movie title',
+    title='Any film, playing or not',
     theatre='Optional: only show this theatre',
     date='Optional: a specific date (or the start of a range)',
     end='Optional: end of a date range (use with date)',
@@ -122,27 +125,37 @@ async def movie(interaction: discord.Interaction, title: str,
         return
     await interaction.response.defer()
     start_iso, end_iso, label = resolve_window(30, date, end)
-    sts = await fetch_range(start_iso, end_iso, search=title, theatre=theatre)
-    if not sts:
-        where = f" at {theatre}" if theatre else ''
-        # only mention the window when the user actually narrowed it
-        window = '' if (date is None) else f" ({label})"
-        await interaction.followup.send(f"Nothing matching **{title}**{where}{window}.")
+    named = FILM_CODE.fullmatch(title.strip())
+    try:
+        film, sts = None, []
+        if not named:                # words: the film playing with that title, or else the first that has them in it
+            sts = await fetch_range(start_iso, end_iso, search=title, theatre=theatre)
+            film = next((s['movie'] for s in sts if s['movie']['title'].lower() == title.strip().lower()), sts[0]['movie'] if sts else None)
+        film = film or await api.post('/api/internal/films/card', {'title': title, 'discord_user_id': str(interaction.user.id)})       # picked, or not playing: any film
+        if not sts or any(s['movie']['id'] != film['id'] for s in sts):
+            sts = await fetch_range(start_iso, end_iso, movie_id=film['id'], theatre=theatre)
+    except Exception as e:
+        await take_back(interaction)
+        await reply_failure(interaction, e, '/movie', missing='I don\'t know that film. Pick one from the list.' if named
+                            else f'I don\'t know a film called **{title[:100]}**.')
         return
-    # One film: the one named, or else the first that has those words in its title.
-    film = next((s['movie'] for s in sts if s['movie']['title'].lower() == title.strip().lower()), sts[0]['movie'])
-    if any(s['movie']['id'] != film['id'] for s in sts):
-        sts = await fetch_range(start_iso, end_iso, movie_id=film['id'], theatre=theatre)
-    await interaction.followup.send(embed=embeds.movie_embed(sts, film))
+    embed = embeds.movie_embed(sts, film)
+    if not sts:
+        where = f' at {theatre}' if theatre else ''
+        embed.set_footer(text=f"Not playing{where}{' in the next 30 days' if date is None else f' ({label})'}")
+    await interaction.followup.send(embed=embed, view=film_view(film['id']))
 
 
 @movie.autocomplete('title')
 async def movie_autocomplete(interaction: discord.Interaction, current: str):
     try:
-        titles = await fetch_titles(30, search=current or None)
+        if len((current or '').strip()) >= 2:                  # any film: ours first (playing, then the rest), then TMDB's
+            return [app_commands.Choice(name=f['name'][:100], value=f['value'][:100])
+                    for f in (await api.get('/api/internal/films/find', q=current))[:25]]
+        titles = await fetch_titles(30)
     except Exception:
         return []
-    return [app_commands.Choice(name=t[:100], value=t[:100]) for t in titles[:25]]
+    return [app_commands.Choice(name=t[:100], value=t[:100]) for t in titles if (current or '').lower() in t.lower()][:25]
 
 
 @movie.autocomplete('theatre')
@@ -212,137 +225,69 @@ rsvp.autocomplete('theatre')(rsvp_theatre_autocomplete)
 rsvp.autocomplete('showtime')(rsvp_showtime_autocomplete)
 
 
-FILM_CODE = re.compile(r'(movie|tmdb):\d+')          # what the title list sends for a film: never shown
+# ─── Watchlist: a button on every film's card ────────────────────────────────
+
+WATCHLIST_BUTTONS = {'add': '+ Watchlist', 'remove': 'Take it off'}
 
 
-async def fetch_my_watchlist(interaction, member_id=None, start=None, end=None):
-    return await api.get('/api/internal/watchlist', **discord_identity(interaction),
-                         member_id=member_id, start=start, end=end)
+class WatchlistButton(discord.ui.DynamicItem[discord.ui.Button], template=r'film:(?P<do>add|remove):(?P<id>[0-9]+)'):
+    """+ Watchlist on a film's card, and Take it off under the answer. Only you see the answer."""
+    def __init__(self, movie_id, do='add'):
+        super().__init__(discord.ui.Button(label=WATCHLIST_BUTTONS[do], style=discord.ButtonStyle.secondary,
+                                           custom_id=f'film:{do}:{movie_id}'))
+        self.movie_id, self.do = movie_id, do
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(int(match['id']), match['do'])
+
+    async def callback(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await change_watchlist(interaction, self.movie_id, self.do)
 
 
-@client.tree.command(name='watch', description='Watchlist: add, remove, or show a member\'s list')
-@app_commands.describe(
-    action='Add to / remove from your watchlist, or show a list (default Add)',
-    title='Any film, playing or not (for Add/Remove)',
-    member='Whose watchlist to show (default you)',
-    date='Show only: a date (or start of a range) to filter the list',
-    end='Show only: end of a date range (use with date)',
-)
-@app_commands.choices(action=[
-    app_commands.Choice(name='Add', value='add'),
-    app_commands.Choice(name='Remove', value='remove'),
-    app_commands.Choice(name='Show', value='show'),
-])
-async def watch(interaction: discord.Interaction, action: app_commands.Choice[str] = None,
-                title: str = None, member: str = None, date: str = None, end: str = None):
-    # Add & Show are public — they're engaging for the group. Remove is a
-    # private one-off, so it (and its replies) stay ephemeral. Visibility is
-    # locked at defer time, so decide it from the action up front.
-    act = action.value if action else 'add'
-    eph = (act == 'remove')
-    wrong = None                                      # what they'd have to fix, said privately
-    if act != 'show':
-        wrong = None if title else 'Pick a movie to add or remove.'
-    elif member and not member.isdigit():
-        wrong = f"I don't know who “{member[:50]}” is. Pick someone from the **member** list."
-    else:
-        wrong = unread_date(date, end)
-    if wrong:
-        await tell(interaction, wrong)
-        return
-    await interaction.response.defer(ephemeral=eph)
+class WatchlistOffSelect(discord.ui.DynamicItem[discord.ui.Select], template=r'film:off'):
+    """"Take one off" under your own watchlist (/profile)."""
+    def __init__(self, options=None):
+        super().__init__(discord.ui.Select(custom_id='film:off', placeholder='Take one off…',
+                                           options=options or [discord.SelectOption(label='—', value='0')]))
 
-    if act == 'show':
-        member_id = int(member) if member else None
-        start_iso = end_iso = window_label = None
-        if parse_day(date):
-            start_iso, end_iso, window_label = resolve_window(0, date, end)
-        try:
-            data = await fetch_my_watchlist(interaction, member_id, start_iso, end_iso)
-        except Exception as e:
-            await reply_failure(interaction, e, '/watch show', 'Watchlist lookup failed ({status}).', ephemeral=eph)
-            return
-        await interaction.followup.send(
-            embed=embeds.watchlist_embed(data.get('items', []), data.get('owner', 'Someone'),
-                                         window_label),
-            ephemeral=eph)
-        return
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls()
 
-    # add / remove
+    async def callback(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await change_watchlist(interaction, (interaction.data or {}).get('values', ['0'])[0], 'remove')
+
+
+async def change_watchlist(interaction, movie_id, action):
+    """After a private defer."""
     try:
-        result = await api.post('/api/internal/watch', {
-            **discord_identity(interaction), 'title': title, 'action': act,
-        })
+        r = await api.post('/api/internal/watch', {**discord_identity(interaction), 'title': f'movie:{movie_id}', 'action': action})
     except Exception as e:
-        named = 'that film' if FILM_CODE.fullmatch(title) else f'**{title}**'
-        await reply_failure(interaction, e, '/watch', f"Couldn't find {named}. Try `/movie` to check what's tracked.",
-                            ephemeral=eph)
+        await reply_failure(interaction, e, 'watchlist', missing="That film isn't listed anymore.")
         return
-
-    if result['watching']:
-        # Public, engaging callout.
-        await interaction.followup.send(
-            f"{interaction.user.mention} is watching for **{result['movie_title']}** showtimes.")
-        await alerts.ask_after_watch(interaction, result)
-    elif not result.get('was_on', True):
-        await interaction.followup.send(f"**{result['movie_title']}** wasn't on your watchlist.", ephemeral=True)
-    else:
-        await interaction.followup.send(
-            f"Removed **{result['movie_title']}** from your watchlist.", ephemeral=True)
+    state = ('is already on' if r['was_on'] else 'is on') if action == 'add' else ('is off' if r['was_on'] else "wasn't on")
+    await interaction.followup.send(f"**{r['movie_title']}** {state} your watchlist.", ephemeral=True,
+                                    view=film_view(movie_id, 'remove' if action == 'add' else 'add'))
+    if r['watching']:
+        await alerts.ask_after_watch(interaction, r)
 
 
-@watch.autocomplete('title')
-async def watch_title_autocomplete(interaction: discord.Interaction, current: str):
-    action = getattr(interaction.namespace, 'action', None)
-    cur = (current or '').lower()
-    # For Remove, suggest what's actually on the caller's watchlist.
-    if action == 'remove':
-        try:
-            data = await fetch_my_watchlist(interaction)
-            titles = [it['title'] for it in data.get('items', [])]
-        except Exception:
-            titles = []
-    elif len(cur) >= 2:
-        # Any film (R8c): ours first (playing, then the catalog), then TMDB's.
-        try:
-            found = await api.get('/api/internal/films/find', q=current)
-        except Exception:
-            found = []
-        return [app_commands.Choice(name=f['name'][:100], value=f['value'][:100]) for f in found[:25]]
-    else:
-        try:
-            titles = await fetch_titles(60)
-        except Exception:
-            titles = []
-    matches = [t for t in titles if not cur or cur in t.lower()]
-    return [app_commands.Choice(name=t[:100], value=t[:100]) for t in matches[:25]]
+def film_view(movie_id, do='add'):
+    view = discord.ui.View(timeout=None)
+    view.add_item(WatchlistButton(movie_id, do))
+    return view
 
 
-@watch.autocomplete('member')
-async def watch_member_autocomplete(interaction: discord.Interaction, current: str):
-    try:
-        members = await api.get('/api/internal/members', group_id=club())
-    except Exception:
-        return []
-    cur = (current or '').lower()
-    matches = [m for m in members if not cur or cur in m['name'].lower()]
-    return [app_commands.Choice(name=m['name'], value=str(m['id'])) for m in matches[:25]]
+# ─── /find ────────────────────────────────────────────────────────────────────
+# The site's Discover engine, in Discord: a short list of a kind of film, or one
+# random pick (type: Surprise me). Both post in the channel (private:True keeps it
+# to you) and need no account. For you and My watchlist are always just for you.
 
-
-@watch.autocomplete('date')
-async def watch_date_autocomplete(interaction: discord.Interaction, current: str):
-    return date_choices(current)
-
-
-@watch.autocomplete('end')
-async def watch_end_autocomplete(interaction: discord.Interaction, current: str):
-    return date_choices(current, first=parse_day(getattr(interaction.namespace, 'date', None)))
-
-
-# ─── /find and /surprise ──────────────────────────────────────────────────────
-# The site's Discover engine, in Discord: a short list of a kind of film, or
-# one random pick. Both post in the channel (private:True keeps it to you) and
-# need no account; an existing one personalizes "For you" and "Your list".
+SURPRISE, FOR_YOU, MINE = 'surprise', 'shelf:for-you', 'club:mine'
+SURPRISE_NAME = 'Surprise me — one pick: rare, the club’s favorites and your taste weigh in'
 
 WHEN_CHOICES = [app_commands.Choice(name=n, value=v) for v, n in (
     ('tonight', 'Tonight'), ('tomorrow', 'Tomorrow'), ('weekend', 'This weekend'),
@@ -380,9 +325,11 @@ async def type_ac(interaction, current):
         return []
     cur = (current or '').strip().lower()
     hits = [t for t in types_ if not cur or cur in t['label'].lower() or cur in t['hint'].lower()]
+    hits.sort(key=lambda t: {FOR_YOU: 0, MINE: 1}.get(t['value'], 2))        # yours first, then the list's own order
+    surprise = [app_commands.Choice(name=SURPRISE_NAME, value=SURPRISE)] if cur in 'surprise me random' else []
     # Typing something that isn't on the list still works (it's read as words).
-    out = [app_commands.Choice(name=f"{t['label']} — {t['hint']}"[:100], value=t['value']) for t in hits[:25]]
-    if cur and not hits:
+    out = (surprise + [app_commands.Choice(name=f"{t['label']} — {t['hint']}"[:100], value=t['value']) for t in hits])[:25]
+    if cur and not out:
         out = [app_commands.Choice(name=f'Find “{current.strip()}”'[:100], value=current.strip()[:100])]
     return out
 
@@ -442,6 +389,7 @@ async def send_film_details(interaction, movie_id, city=None):
         when = datetime.fromisoformat(s['start_time']).strftime('%a %-m/%-d %-I:%M %p')
         view.add_item(threads.ThreadRsvpButton('going', s['id'], label=f'Going · {when} · {theatre}'))
     view.add_item(threads.DiscussButton(sts[0]['id']))
+    view.add_item(WatchlistButton(sts[0]['movie']['id']))
     await interaction.followup.send(embed=embeds.movie_embed(sts, sts[0]['movie']), view=view, ephemeral=True)
 
 
@@ -497,10 +445,10 @@ def find_view(result, alert=False, city=None):
     return view
 
 
-@client.tree.command(name='find', description='Find films by kind: rare, arthouse, a mood, a genre…')
+@client.tree.command(name='find', description='Find a film: your picks, one at random, or a kind (rare, a mood, a genre…)')
 @app_commands.describe(
-    type='What kind of film: rare, one night only, arthouse, a mood, a genre… (or type your own words)',
-    when='When (default: next 7 days)',
+    type='For you, Surprise me, or a kind: rare, arthouse, a mood, a genre… (or type your own words)',
+    when='When (default: next 7 days; Surprise me: tonight)',
     where='An area or theatre',
     search='Words in the title, director or cast',
     private='Show the answer only to you instead of posting it',
@@ -509,10 +457,19 @@ def find_view(result, alert=False, city=None):
 @app_commands.choices(when=WHEN_CHOICES)
 async def find(interaction: discord.Interaction, type: str = None, when: app_commands.Choice[str] = None,
                where: str = None, search: str = None, private: bool = False, city: str = None):
+    kind, when_ = (type or '').strip().lower(), when.value if when else None
+    if kind in (FOR_YOU, 'for you'):
+        await for_you(interaction, when_, where)
+        return
+    if kind in (SURPRISE, 'surprise me', 'random'):
+        await surprise(interaction, when_ or 'tonight', where, private, city)
+        return
+    mine = kind in (MINE, 'my watchlist', 'watchlist')
+    private, when_ = private or mine, when_ or ('month' if mine else None)
     await interaction.response.defer(ephemeral=private)
     try:
         result = await api.get('/api/internal/discover/find', **viewer_args(interaction, city), type=type,
-                               when=when.value if when else None, where=where, q=search, limit=8)
+                               when=when_, where=where, q=search, limit=8)
     except Exception as e:
         await take_back(interaction)
         await reply_failure(interaction, e, '/find')
@@ -596,24 +553,16 @@ def surprise_view(pick, when, where_code, seen=(), city=None):
     view = discord.ui.View(timeout=None)
     view.add_item(SpinButton(when, where_code, [*seen, pick['movie']['id']], city))
     view.add_item(threads.ThreadRsvpButton('going', pick['next']['showtime_id'], label="🎟️ I'm in"))
+    view.add_item(WatchlistButton(pick['movie']['id']))
     view.add_item(discord.ui.Button(label='Film page', url=f"{SITE_URL}/films/{pick['movie']['id']}"))
     return view
 
 
-@client.tree.command(name='surprise', description='One random pick: rare, the club’s favorites and your taste weigh in')
-@app_commands.describe(
-    when='When (default: tonight; widens to the week if tonight is empty)',
-    where='An area or theatre',
-    private='Show the pick only to you instead of posting it',
-    city="Optional: another city (when the site has more than one)",
-)
-@app_commands.choices(when=WHEN_CHOICES)
-async def surprise(interaction: discord.Interaction, when: app_commands.Choice[str] = None,
-                   where: str = None, private: bool = False, city: str = None):
+async def surprise(interaction, when='tonight', where=None, private=False, city=None):
+    """/find type:Surprise me. One pick (it widens to the week if tonight is empty)."""
     await interaction.response.defer(ephemeral=private)
-    w = when.value if when else 'tonight'
     try:
-        pick = await api.get('/api/internal/discover/surprise', **viewer_args(interaction, city), when=w, where=where)
+        pick = await api.get('/api/internal/discover/surprise', **viewer_args(interaction, city), when=when, where=where)
     except ApiError as e:
         msg = "Nothing's playing that matches. Try a wider `when` or another `where`." if e.status == 404 \
             else f'Surprise failed ({e.status}).'
@@ -622,21 +571,22 @@ async def surprise(interaction: discord.Interaction, when: app_commands.Choice[s
         return
     except Exception as e:
         await take_back(interaction)
-        await reply_failure(interaction, e, '/surprise')
+        await reply_failure(interaction, e, '/find surprise')
         return
     await interaction.followup.send(
-        embed=embeds.surprise_embed(pick, w, spun_by=interaction.user.display_name),
-        view=surprise_view(pick, w, _where_code(where), city=other_city(city)))
+        embed=embeds.surprise_embed(pick, when, spun_by=interaction.user.display_name),
+        view=surprise_view(pick, when, _where_code(where), city=other_city(city)))
 
 
-@surprise.autocomplete('city')
-async def surprise_city_autocomplete(interaction: discord.Interaction, current: str):
-    return await city_choices(current)
-
-
-@surprise.autocomplete('where')
-async def surprise_where_autocomplete(interaction: discord.Interaction, current: str):
-    return await where_ac(interaction, current)
+async def for_you(interaction, when=None, where=None):
+    """/find type:For you. Your own picks, with why; only you see them."""
+    await interaction.response.defer(ephemeral=True)
+    try:
+        result = await api.get('/api/internal/foryou', **discord_identity(interaction), when=when, where=where, limit=6)
+    except Exception as e:
+        await reply_failure(interaction, e, '/find for you')
+        return
+    await interaction.followup.send(embed=embeds.foryou_embed(result), view=find_view(result), ephemeral=True)
 
 
 @client.tree.command(name='theatre', description="A theatre: where it is, what's on this week, your picks there, members' notes")
@@ -660,15 +610,4 @@ async def theatre_cmd_autocomplete(interaction: discord.Interaction, current: st
     return await theatre_choices(current)
 
 
-@client.tree.command(name='foryou', description="Films picked for you: Your taste, your watchlist, what you've seen")
-async def foryou_cmd(interaction: discord.Interaction):
-    await interaction.response.defer(ephemeral=True)
-    try:
-        result = await api.get('/api/internal/foryou', **discord_identity(interaction), limit=6)
-    except Exception as e:
-        await reply_failure(interaction, e, '/foryou')
-        return
-    await interaction.followup.send(embed=embeds.foryou_embed(result), view=find_view(result), ephemeral=True)
-
-
-register(items=(FindPickSelect, FindAlertButton, SpinButton,))
+register(items=(FindPickSelect, FindAlertButton, SpinButton, WatchlistButton, WatchlistOffSelect))

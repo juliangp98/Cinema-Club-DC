@@ -1,5 +1,5 @@
 """Your taste (R13): what you like, so Discover, theatre pages, Browse and
-/foryou can pick films for you. One definition for the whole site:
+/find can pick films for you. One definition for the whole site:
 
   · GENRES — TMDB's genres (what films store, lowercased) plus the ones only
     OMDb/IMDb names (film noir, musical, biography, sport); merge_genres()

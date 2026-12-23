@@ -93,7 +93,7 @@ def test_a_still_in_discord():
 
 def test_play_game_goes_straight_into_one(bot):
     """/play solo game: a round of that game at once (no hub, no button); a
-    game the club has off says so. /play kernels: yours."""
+    game the club has off says so."""
     from discord import app_commands
     from app import app, db, Group
     pick = lambda v: app_commands.Choice(name=v, value=v)
@@ -107,9 +107,6 @@ def test_play_game_goes_straight_into_one(bot):
     run(bot.play_solo.callback(it, game=pick('higher_lower')))
     kind, _, kw = it.last
     assert kind == 'followup' and kw['ephemeral'] and 'come out before or after' in kw['embed'].description
-    it = FakeInteraction(uid=9611, name='ana')
-    run(bot.play_kernels.callback(it))
-    assert it.last[2]['embed'].title and it.last[2]['ephemeral']                        # your kernels, privately
 
 
 def test_higher_or_lower_in_a_decade_in_discord(bot, monkeypatch):

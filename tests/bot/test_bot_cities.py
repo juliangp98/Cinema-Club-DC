@@ -137,7 +137,7 @@ def test_find_and_surprise_stay_in_the_city_you_asked_for(testville):
     assert 'TV HOUSE' in ' '.join(f.value for f in it.last[2]['embed'].fields)
 
     it = FakeInteraction()
-    run(bot.surprise.callback(it, when=NS(value='week'), city='testville'))
+    run(bot.find.callback(it, type='surprise', when=NS(value='week'), city='testville'))
     spin = next(i for i in custom_ids(it) if i.startswith('sur:'))
     first = it.last[2]['embed'].title
     it = press(bot.SpinButton, spin, FakeInteraction())

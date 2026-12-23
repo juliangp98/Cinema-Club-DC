@@ -75,7 +75,7 @@ def test_nothing_in_common_gets_a_hint():
     import embeds
     empty = embeds.compare_embed({'name': 'Cal', 'both_want': [], 'both_going': [], 'they_go_you_want': [],
                                   'you_go_they_want': [], 'seen_together': []})
-    assert not empty.fields and '/watch' in empty.description
+    assert not empty.fields and '/movie' in empty.description
 
 
 def test_when_the_one_without_an_account_is_you(bot):

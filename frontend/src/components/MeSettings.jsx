@@ -341,7 +341,7 @@ export default function MeSettings({ user, apiBase }) {
         <ProfileSection user={user} apiBase={apiBase} onUpdate={onUpdate} save={save} />
 
         <SettingsSection id="settings-taste" title="Your taste"
-                         intro="What For you goes on: Discover, theatre pages and /foryou in Discord. Saved as you go.">
+                         intro="What For you goes on: Discover, theatre pages and /find in Discord. Saved as you go.">
           <TasteEditor apiBase={apiBase} onChange={t => { setTaste(t); shell.tasteChanged?.(); }} />
         </SettingsSection>
 

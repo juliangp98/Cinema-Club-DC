@@ -18,7 +18,7 @@ joins it to a site account later.
   for clubs that have it on (Club settings → Theatres: on for the home club, off for new ones); the site
   publishes the same picks in the Feed and the bell at the same time. With it off, `/digest` only previews.
 - **Schedule drops** — "AFI just added 23 showtimes", only for theatres the club turned on
-  (`/announcements` or Club → Settings). All start off.
+  (Club → Settings, or `/announcements` for the server's admins). All start off.
 - **Screening threads** — a card in the channel (poster, time, who's going, Going / Maybe buttons) with a
   thread mirrored both ways with the site's discussion: site comments appear under the commenter's name
   through a webhook, messages in the thread become site comments, edits and deletions follow.
@@ -42,25 +42,25 @@ joins it to a site account later.
 
 | | |
 |---|---|
-| **Find something to see** | `/showtimes` what's playing (days, a date, a theatre, tickets; `going:True` for who's going; `city:` another city's) · `/movie` a film's details and showtimes · `/foryou` picks from Your taste · `/find` a kind of film (🔔 Alert me saves the search) · `/surprise` one random pick · `/theatre` where it is, what's on, members' notes |
-| **Make plans** | `/rsvp` Going / Maybe / Can't go · `/discuss` open a screening's thread · `/watch` add to or remove from your watchlist, or show yours or a member's · `/notifications` your alerts and where they go |
-| **Play, polls & kernels** | `/play today` the games hub (what's waiting on you, a button for each game) · `/play solo game:` straight into trivia (`level:` easy, medium or hard for an anytime question), your bingo card or a quiz game (Higher or lower: `decade:`, the club's decades with enough films) · `/play kernels` · `/play challenge start game:` one game, 🎲 a random one or a 🧩 gauntlet (`games:`), with `opponent`…`opponent3`, `questions` (1–10), `stake`, `seats`, `closes`, `scores`, `club`, `post` · `/play challenge list which:` yours or the club's open ones · `/play challenge scout` who you should challenge, with 🔥 Roast and ⚔️ Challenge buttons · `/play tournament start format:` double elimination or round robin + final, with `game`, `player`…`player5`, `entry`, `seats`, `prizes`, `closes`, `match_time`, the rest as a challenge · `/play tournament list` ([challenges.md](challenges.md)) · `/poll list` the open polls · `/poll vote poll:` your private ballot · `/poll make request:` describe it and the AI drafts it, or pick one of the season's ready-made awards ballots (organizers; `scoring`, `wrong_picks` lose points or cost nothing, `answers` all at once or live, `in_discord` for a live poll: its post updates, a reply per answer, or both) · `/poll answers poll:` mark the answers, close, reopen and finalize (whoever runs it: organizers, admins, its maker) · `/leaderboard` with `period:` all time, this year or this month |
-| **You and the club** | `/profile` yours or @someone's (history, watchlist, compare, give kernels) · `/letterboxd username:` connect your diary, or see, change and disconnect it · `/club` the club at a glance · `/link` connect an existing site account |
-| **Extras** | `/digest` this week's digest (if the club has it on), or a private preview · `/announcements` which theatres post drops · `/quote` a random line, or `action:` add, fix, remove and find quotes |
+| **Find something to see** | `/showtimes` what's playing (days, a date, a theatre, tickets; `going:True` for who's going; `city:` another city's) · `/movie` any film: about it, its showtimes, and + Watchlist · `/find type:` For you (picks from Your taste), My watchlist, Surprise me (one random pick) or a kind of film (🔔 Alert me saves the search) · `/theatre` where it is, what's on, members' notes |
+| **Make plans** | `/rsvp` Going / Maybe / Can't go · `/discuss` open a screening's thread · `/notifications` your alerts and where they go |
+| **Play, polls & kernels** | `/play today` the games hub (what's waiting on you, a button for each game) · `/play solo game:` straight into trivia (`level:` easy, medium or hard for an anytime question), your bingo card or a quiz game (Higher or lower: `decade:`, the club's decades with enough films) · `/play challenge start game:` one game, 🎲 a random one or a 🧩 gauntlet (`games:`), with `opponent`…`opponent3`, `questions` (1–10), `stake`, `seats`, `closes`, `scores`, `club`, `post` · `/play challenge list which:` yours or the club's open ones · `/play challenge scout` who you should challenge, with 🔥 Roast and ⚔️ Challenge buttons · `/play tournament start format:` double elimination or round robin + final, with `game`, `player`…`player5`, `entry`, `seats`, `prizes`, `closes`, `match_time`, the rest as a challenge · `/play tournament list` ([challenges.md](challenges.md)) · `/poll vote poll:` your private ballot (`post:True` puts the open polls in the channel) · `/poll make request:` describe it and the AI drafts it, or pick one of the season's ready-made awards ballots (organizers; `scoring`, `wrong_picks` lose points or cost nothing, `answers` all at once or live, `in_discord` for a live poll: its post updates, a reply per answer, or both) · `/poll answers poll:` mark the answers, close, reopen and finalize (whoever runs it: organizers, admins, its maker) · `/leaderboard` films watched this month, with `period:` this year or all time and `by:` kernels; 🍿 My kernels under it is yours alone |
+| **You and the club** | `/profile` yours or @someone's (history, watchlist, compare, give kernels; take films off your own watchlist there) · `/letterboxd username:` connect your diary, or see, change and disconnect it · `/club` the club at a glance · `/link` connect an existing site account |
+| **Extras** | `/quote` a random line, or `action:` add, fix, remove and find quotes |
 | **Club admins** | Edit member, on someone's `/profile` or in the Apps menu of a person or a message: their Letterboxd, watches, kernels, role and name in the club · `/letterboxd username: member:` connect theirs in one go. Who's an admin is the club's say, not Discord's |
-| **Server admins** | `/setup` connect this server to your club (with a code from Club settings), or move the bot's channel · `/llm` (`action:` show or set) the AI models — the whole site's, so only in the home server (Manage Server by default; grant them to other roles in Server Settings → Integrations) |
+| **Server admins** | `/setup` connect this server to your club (with a code from Club settings), or move the bot's channel · `/announcements` which theatres post drops · `/digest` this week's digest (if the club has it on), or a private preview · `/llm` (`action:` show or set) the AI models — the whole site's, so only in the home server. Members don't see these: they're for Manage Server by default (grant them to other roles in Server Settings → Integrations) |
 
 Filters depend on each other: pick a film and the date and theatre options narrow to where it's showing.
-A date can be typed too (`/showtimes`, `/movie`, `/watch`): today, Friday, 12/25, Dec 25. If the bot can't
+A date can be typed too (`/showtimes`, `/movie`): today, Friday, 12/25, Dec 25. If the bot can't
 read it, it says so privately instead of showing other days.
 
 **Cities:** a club is in a city, and the bot keeps its clock (the digest, game posts, dates in its
 menus). Theatre choices list the club's first; once the site has more than one city, other cities'
-theatres carry their city's name, and `/showtimes`, `/find` and `/surprise` take `city:` to look at
+theatres carry their city's name, and `/showtimes` and `/find` take `city:` to look at
 another city. An unconnected server gets the site's first city.
 
 **Which club a command is for:** its server's. In a server that isn't connected yet, only `/showtimes`,
-`/movie`, `/find`, `/surprise`, `/theatre` and `/help` work (they're all public); the rest say how to
+`/movie`, `/find`, `/theatre` and `/help` work (they're all public); the rest say how to
 connect it, and the bot doesn't chat or drop quotes there. In a DM, someone in more than one connected club
 gets a menu first ("Which club is this for?"); buttons in the DM then follow that pick for half an hour.
 
@@ -178,12 +178,12 @@ bot/
 │   ├── servers.py   # which club a command is for (the DM menu), /setup, joining and leaving servers
 │   ├── chat.py      # quotes, the @-mention chatbot and its rate limits, /quote
 │   ├── alerts.py    # schedule drops, the digest, "did you go?", alerts by DM
-│   ├── schedule.py  # /link /showtimes /movie /rsvp /watch /find /surprise /foryou /theatre
+│   ├── schedule.py  # /link /showtimes /movie /rsvp /find /theatre, and + Watchlist on a film's card
 │   ├── threads.py   # screening threads and what members share from the site
 │   ├── profile.py   # /profile and giving kernels
 │   ├── members.py   # /letterboxd, a club admin's Edit member, and telling someone what an admin changed for them
 │   ├── stubs.py     # films people watched: Filmlinkd's posts, what members type and photograph, the emojis, Fix this film
-│   ├── polls.py     # /poll list|vote|make|answers: ballots, drafts, and running a poll (answers, close, finalize)
+│   ├── polls.py     # /poll vote|make|answers: ballots, drafts, and running a poll (answers, close, finalize)
 │   ├── games.py     # trivia, bingo, quiz games, the /play tree, /leaderboard, game posts
 │   ├── challenges.py # /play challenge start|list|scout's flows, a challenge's buttons and channel post, invite and match DMs
 │   ├── tournaments.py # /play tournament start's flow, a tournament's buttons and channel post, invite DMs
