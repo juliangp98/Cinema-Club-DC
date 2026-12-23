@@ -193,7 +193,7 @@ def look(group, now=None):
         if marks:
             _say(group, f'films:{at.year}:{uid}:{marks[-1]}', {'what': 'films', 'year': at.year, 'user_id': uid, 'n': marks[-1]})
     for tid, uid in keys.items():
-        if uid in rose and was['keys'].get(str(tid)) != uid and visits[tid][uid][1] >= since:
+        if uid in rose and was['keys'].get(str(tid)) != uid and visits[tid][uid][1][0] >= since:
             by = sorted(visits[tid], key=lambda u: (u != uid, -visits[tid][u][0], u))
             _say(group, f'key:{at.year}:{tid}:{uid}:{visits[tid][uid][0]}',
                  {'what': 'key', 'theatre_id': tid, 'user_id': uid, 'visits': [[u, visits[tid][u][0]] for u in by]})
@@ -273,7 +273,7 @@ def _marks(n):
 
 
 def _counts(group, at, since=None):
-    """({person: films this year}, {theatre id: {person: (visits, when the last one was)}}), or only those from `since` on."""
+    """({person: films this year}, club_stats.visits this year), or only those from `since` on."""
     from app import member_ids
     year = club_stats.since_of('year', at)
     seen = club_stats.watched(group, member_ids(group.id), max(since, year) if since else year, at)

@@ -506,6 +506,7 @@ def internal_rsvp():
     result = for_discord(showtime.to_dict(user_id=user.id, group_id=group_id), group_id)
     import notify
     result['attendance_prompt'] = data.get('status') == 'going' and notify.ask_once(user, 'attendance')
+    result['quiet'] = share_prefs(user)['rsvp'] == 'never'          # their plans aren't posted: /rsvp answers only them
     db.session.commit()
     return jsonify(result)
 

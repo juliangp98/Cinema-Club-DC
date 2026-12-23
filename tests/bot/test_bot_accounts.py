@@ -115,6 +115,19 @@ def test_rsvp_in_the_server_needs_no_account(bot):
     assert it.last()[1] is True and 'log whether you made it' in it.last()[2]  # first Going: asked privately
 
 
+def test_rsvps_nobody_should_see_are_answered_privately(zoe):
+    """My RSVPs: Never. Nothing about it is posted, not even "can't make"."""
+    from app import app, db, User, set_share_pref
+    with app.app_context():
+        set_share_pref(User.query.filter_by(discord_user_id=str(ZOE.id)).one(), 'rsvp', 'never')
+        db.session.commit()
+    for status, says in (('going', "You're going to"), ('maybe', 'You might go to'), ('not_going', "You can't make")):
+        it = Interaction(ZOE)
+        run(zoe.rsvp.callback(it, showtime=zoe.test_showtime, status=types.SimpleNamespace(value=status)))
+        assert not [x for x in it.log if x[0] == 'followup' and x[1] is False]
+        assert any(says in (x[2] or '') for x in it.log) and not any('<@' in (x[2] or '') for x in it.log)
+
+
 def test_the_watchlist_needs_no_account_either(bot):
     it = Interaction(ZOE)
     run(bot.change_watchlist(it, film_id(bot), 'add'))

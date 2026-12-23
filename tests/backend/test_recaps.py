@@ -60,6 +60,39 @@ def test_a_key_kept_is_not_a_key_taken(c, clock):
     assert dict(recap(c)['lines'])['Keys taken'] == 'AFI Silver by Cy'
 
 
+def test_a_tied_key_is_whoever_got_there_first(c, clock):
+    """Bo drew level with Cy, then they went together: it's still Cy's, as the map has it."""
+    saw(c, 'Cy', 3, theatre='afi', day=-12), saw(c, 'Bo', 3, theatre='afi', day=-8)
+    went(c, show('Together', day=-5), 'Bo', 'Cy')
+    assert dict(recap(c)['lines'])['Keys taken'] == 'AFI Silver by Cy'
+    assert recap(c, '2031')['map']['people'].keys() == {str(c['Cy'])}
+
+
+def test_a_month_still_going_settles_a_tie_as_the_map_does(c, clock):
+    """Bo had it when the bot last counted. Cy's visits, read in later, were earlier."""
+    import club_news
+    from app import app, db, Group
+    saw(c, 'Bo', 3, theatre='afi', day=-3)
+    with app.app_context():
+        club_news.settle(db.session.get(Group, 1))
+        db.session.commit()
+    saw(c, 'Cy', 3, theatre='afi', day=-4)
+    assert dict(recap(c)['lines'])['Keys taken'] == 'AFI Silver by Bo'
+
+
+def test_a_length_nobody_gave_is_no_longest(c, clock):
+    """The scrapers put 120 minutes when a venue doesn't say. Only TMDB makes a 120 real."""
+    from app import app, db, Showtime
+    marathon = show('Tales From the Crypt Marathon', day=-2)
+    film(marathon, runtime_minutes=120, tmdb_id=None)
+    went(c, marathon, 'Ana')
+    assert 'Longest' not in dict(recap(c)['lines'])
+    with app.app_context():
+        assert db.session.get(Showtime, marathon).movie.to_dict()['runtime_minutes'] is None
+    film(marathon, tmdb_id=77)
+    assert dict(recap(c)['lines'])['Longest'] == 'Tales From the Crypt Marathon, 2h 00m'
+
+
 def test_its_map_shows_who_holds_the_keys(c):
     """As big as the month's visits, in the color of whoever holds the keys, as on the site."""
     saw(c, 'Bo', 4, theatre='afi', day=-40), saw(c, 'Cy', 2, theatre='afi', day=-1), saw(c, 'Cy', theatre='suns', day=-1)

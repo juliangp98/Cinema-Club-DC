@@ -650,7 +650,7 @@ def _screening_event(s, uid, summary=None, extra=(), updated=None):
     start, end = ics.screening_times(s)
     lines = [x for x in (s.event_label, s.format_label,
                          ' · '.join(b for b in (f"Dir. {movie.director}" if movie.director else '',
-                                                f"{movie.runtime_minutes} min" if movie.runtime_minutes else '') if b),
+                                                f"{movie.minutes} min" if movie.minutes else '') if b),
                          *extra,
                          f"Tickets: {s.purchase_link}" if s.purchase_link else '',
                          f"{FRONTEND_URL}/calendar?showtime={s.id}") if x]

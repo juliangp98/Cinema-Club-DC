@@ -4,6 +4,7 @@ more than one connected club), each loop posts in each club's own channel,
 /setup connects a server, and the bot keeps each server's member list."""
 import asyncio
 import types
+from datetime import datetime
 
 import discord
 import pytest
@@ -151,6 +152,25 @@ def test_dms_ask_which_club_when_there_are_several(two):
     run(pick(802, str(two.G2)))
     assert ran == [(two.G2, 802)]
     assert shared.dm_club(802) == two.G2                                            # buttons in the DM follow the pick
+
+
+@pytest.fixture(autouse=True)
+def noon(monkeypatch):
+    """New showtimes only post from 9 AM to 2 AM."""
+    import places
+    monkeypatch.setattr(places, 'now_in', lambda city=None, real=places.now_in: real(city).replace(hour=12))
+
+
+def test_new_showtimes_wait_for_morning(two, monkeypatch):
+    import places
+    drop(two, (1, two.G2))
+    night = lambda city=None: datetime(2031, 6, 15, 3)
+    with monkeypatch.context() as m:
+        m.setattr(places, 'now_in', night)
+        run(two.bot.announce_loop.coro())
+    assert (two.home_ch.sent, two.other_ch.sent) == ([], [])
+    run(two.bot.announce_loop.coro())
+    assert (len(two.home_ch.sent), len(two.other_ch.sent)) == (1, 1)
 
 
 def test_drops_post_only_where_that_theatre_is_on(two):

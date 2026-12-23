@@ -13,7 +13,7 @@ from .shared import (GONE_MSG, SITE_NAME, SITE_URL, api, api_error_text, city_ch
                      dynamic_date_ac, dynamic_end_ac, dynamic_theatre_ac, fetch_range, fetch_theatres, fetch_titles, where_args,
                      register, reply_failure, resolve_window, rsvp_date_autocomplete,
                      rsvp_end_autocomplete, rsvp_showtime_autocomplete, rsvp_theatre_autocomplete, take_back, tell,
-                     theatre_choices, unread_date)
+                     theatre_choices, theatre_name, unread_date)
 from . import alerts, threads      # used at call time, so the order they load in doesn't matter
 
 
@@ -141,7 +141,7 @@ async def movie(interaction: discord.Interaction, title: str,
         return
     embed = embeds.movie_embed(sts, film)
     if not sts:
-        where = f' at {theatre}' if theatre else ''
+        where = f' at {await theatre_name(theatre)}' if theatre else ''
         embed.set_footer(text=f"Not playing{where}{' in the next 30 days' if date is None else f' ({label})'}")
     await interaction.followup.send(embed=embed, view=film_view(film['id']))
 
@@ -205,17 +205,21 @@ async def rsvp(interaction: discord.Interaction, date: str = None, end: str = No
         return
 
     dt = datetime.fromisoformat(result['start_time'])
-    theatre_name = result['theatre'].get('short_name') or result['theatre']['name']
-    verb = {'going': 'is going to', 'maybe': 'might go to', 'not_going': "can't make"}[status_value]
-    lines = [f"🎟️ {interaction.user.mention} {verb} **{result['movie']['title']}** — "
-             f"{dt.strftime('%A %-m/%-d %-I:%M %p')} at {theatre_name}"]
+    venue = result["theatre"].get("short_name") or result["theatre"]["name"]
+    quiet = bool(result.get('quiet'))                # "My RSVPs: Never": nobody else sees this
+    who = 'You' if quiet else interaction.user.mention
+    verb = {'going': "'re going to" if quiet else ' is going to', 'maybe': ' might go to', 'not_going': " can't make"}[status_value]
+    lines = [f"🎟️ {who}{verb} **{result['movie']['title']}** — "
+             f"{dt.strftime('%A %-m/%-d %-I:%M %p')} at {venue}"]
     # List everyone else already going to this screening (members who aren't
     # in this server are only counted).
     going, on_site = [a['name'] for a in result.get('attendees', [])], result.get('attendees_more') or 0
     if going or on_site:
         who = embeds.more_on_site(going[:12], on_site, max(0, len(going) - 12))
         lines.append(f"🍿 Going ({len(going) + on_site}): {who}")
-    await interaction.followup.send('\n'.join(lines), view=threads.discuss_view(int(showtime)))
+    if quiet:
+        await take_back(interaction)
+    await interaction.followup.send('\n'.join(lines), view=threads.discuss_view(int(showtime)), ephemeral=quiet)
     await alerts.ask_after_going(interaction, result)
 
 

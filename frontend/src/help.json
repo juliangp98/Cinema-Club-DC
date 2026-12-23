@@ -665,7 +665,7 @@
     {
      "id": "channel-posts",
      "q": "What does the bot post by itself?",
-     "a": "Only what your club has on. In [Club settings → Discord](club-settings-server): what's on tonight, once a day, when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them); [milestones](help:milestones); and [the month's card](help:month-card), on the 1st. They all go out between 9 AM and 2 AM, and none of them pings anyone. The rest is set elsewhere: new showtimes and the Monday digest in [Theatres](club-settings-digest), each game's posts in [Games](club-settings-discord)."
+     "a": "Only what your club has on. In [Club settings → Discord](club-settings-server): what's on tonight, once a day, when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them); [milestones](help:milestones); and [the month's card](help:month-card), on the 1st. They all go out between 9 AM and 2 AM, and none of them pings anyone. The rest is set elsewhere: new showtimes (same hours) and the Monday digest in [Theatres](club-settings-digest), each game's posts in [Games](club-settings-discord)."
     },
     {
      "id": "milestones",

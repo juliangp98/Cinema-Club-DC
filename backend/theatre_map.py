@@ -249,7 +249,7 @@ def _just_taken(out, by, keys, at):
     """The last key to change hands these two weeks: {theatre (its slug), by, from (None: nobody had it)}, or None."""
     ids = _ids()
     before = club_stats.keys(club_stats.visits(out, until=at - JUST_TAKEN))
-    new = [(by[tid][uid][1], tid) for tid, uid in keys.items() if tid in ids and before.get(tid) != uid and by[tid][uid][1] >= at - JUST_TAKEN]
+    new = [(by[tid][uid][1][0], tid) for tid, uid in keys.items() if tid in ids and before.get(tid) != uid and by[tid][uid][1][0] >= at - JUST_TAKEN]
     if not new:
         return None
     _, tid = max(new)

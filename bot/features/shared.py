@@ -557,6 +557,15 @@ def theatre_label(t, multi):
     return t['name']
 
 
+async def theatre_name(slug):
+    """What people call it, for the value a theatre parameter holds (what they typed, if we don't know it)."""
+    try:
+        known = {t['slug']: t.get('short_name') or t['name'] for t in (await fetch_theatres())['theatres']}
+    except Exception:
+        known = {}
+    return known.get(slug, slug)
+
+
 async def theatre_choices(current):
     """Autocomplete choices for a theatre parameter, filtered by typed text:
     the club's theatres first, other cities' labelled."""

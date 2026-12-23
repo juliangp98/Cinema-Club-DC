@@ -137,14 +137,18 @@ def internal_post_done(post_id):
 @app.route('/api/internal/scrape-events')
 @require_internal
 def internal_scrape_events():
+    """What the scrapes found. Not yet announced: a theatre's new showtimes wait until the bot posts by
+    itself (places.POST_HOURS, on that city's clock); an error goes to the owner at any hour."""
     q = ScrapeEvent.query
     if request.args.get('unannounced'):
         q = q.filter(ScrapeEvent.announced_at.is_(None))
     # Never announce stale events (e.g. backfill runs while the bot was down)
     since_hours = request.args.get('since_hours', 48, type=int)
     q = q.filter(ScrapeEvent.created_at > _utcnow_naive() - timedelta(hours=since_hours))
-    events = q.order_by(ScrapeEvent.created_at).limit(20).all()
-    return jsonify([e.to_dict() for e in events])
+    events = q.order_by(ScrapeEvent.created_at).all()
+    if request.args.get('unannounced'):
+        events = [e for e in events if e.event_type == 'scrape_error' or places.posting(places.now_in(places.city_of(e.theatre)))]
+    return jsonify([e.to_dict() for e in events[:20]])
 
 
 @app.route('/api/internal/scrape-events/<int:event_id>/announced', methods=['POST'])

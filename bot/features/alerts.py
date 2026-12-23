@@ -529,8 +529,9 @@ async def announcements(interaction: discord.Interaction,
         await interaction.followup.send(f"**{name}** announcements are already {state}.", ephemeral=True)
         return
     # Everyone sees what changed (and who changed it) — the setting is shared.
-    who = interaction.user.mention
-    note = (f"🔔 {who} turned on new-showtime announcements for **{name}**. Its drops will post here."
+    who, there = interaction.user.mention, channel_for(club())
+    where = f'in {there.mention}' if there and there.id != interaction.channel_id else 'here'
+    note = (f"🔔 {who} turned on new-showtime announcements for **{name}**. New showtimes will post {where}."
             if result['enabled'] else
             f"🔕 {who} turned off new-showtime announcements for **{name}**. "
             "Its new showtimes will be in Monday's digest.")

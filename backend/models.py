@@ -370,6 +370,12 @@ class Movie(db.Model):
     enrich_attempted_at = db.Column(db.DateTime)
     showtimes = db.relationship('Showtime', backref='movie', lazy=True)
 
+    @property
+    def minutes(self):
+        """How long it is, or None if nobody said: the scrapers put 120 when a venue doesn't, so a 120 is
+        only believed for a film TMDB knows."""
+        return None if self.runtime_minutes == 120 and not self.tmdb_id else self.runtime_minutes
+
     def to_dict(self):
         import json as _json
         return {
@@ -377,7 +383,7 @@ class Movie(db.Model):
             'title': self.title,
             'director': self.director,
             'release_year': self.release_year,
-            'runtime_minutes': self.runtime_minutes,
+            'runtime_minutes': self.minutes,
             'starring': self.starring,
             'description': self.description,
             'trailer_link': self.trailer_link,

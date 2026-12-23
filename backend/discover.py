@@ -186,7 +186,7 @@ def card(f, reasons=()):
     m, s = f.movie, f.next
     return {
         'movie': {'id': m.id, 'title': m.title, 'year': f.year, 'poster_url': m.poster_url,
-                  'backdrop_url': m.backdrop_url, 'genres': sorted(f.genres), 'runtime': m.runtime_minutes,
+                  'backdrop_url': m.backdrop_url, 'genres': sorted(f.genres), 'runtime': m.minutes,
                   'director': m.director},
         'next': {'showtime_id': s.id, 'start_time': s.start_time.isoformat(),
                  'theatre': s.theatre.short_name or s.theatre.name, 'format_label': s.format_label},

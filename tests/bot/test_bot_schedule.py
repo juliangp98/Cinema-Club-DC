@@ -295,4 +295,4 @@ def test_not_playing_there_says_where_you_looked(busy):
     bot, ids = busy
     it = FakeInteraction()
     run(bot.movie.callback(it, title='THE RARE ONE', theatre='suns'))
-    assert it.last[2]['embed'].title == 'THE RARE ONE' and it.last[2]['embed'].footer.text == 'Not playing at suns in the next 30 days'
+    assert it.last[2]['embed'].title == 'THE RARE ONE' and it.last[2]['embed'].footer.text == 'Not playing at SUNS in the next 30 days'

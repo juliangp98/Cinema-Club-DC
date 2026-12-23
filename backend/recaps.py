@@ -57,7 +57,9 @@ def of(group, period, people=None, seen=None):
     named = [f for f in films.values() if f['known']]
     may = members if people is None else members & set(people)
     out, all_year = club_stats.out_of(mine), club_stats.out_of(seen)
-    before, held = (club_stats.keys(club_stats.visits(all_year, until=at)) for at in (start, end))
+    so_far = club_news.held(group, start.year) if end > places.club_now(group) else None       # (still going: a tie as the map has it)
+    before = club_stats.keys(club_stats.visits(all_year, until=start))
+    held = club_stats.keys(club_stats.visits(all_year, until=end), so_far)
     users = {u.id: u for u in User.query.filter(User.id.in_((set(count) | set(held.values())) & may))}
     shape, theatres = theatre_map.with_visits(places.club_city(group), club_stats.visits(out), held, (), may, on=False)
     return {'period': period, 'title': period if len(period) == 4 else start.strftime('%B'), 'year': start.year, 'club': group.name,
@@ -74,7 +76,7 @@ def _film(s, ours):
     m = s.movie if not hasattr(s, 'title_key') else ours.get(s.id)
     if m:
         made = (m.release_year or '')[:4]
-        return m.id, {'title': m.title, 'year': int(made) if made.isdigit() else None, 'minutes': m.runtime_minutes}
+        return m.id, {'title': m.title, 'year': int(made) if made.isdigit() else None, 'minutes': m.minutes}
     return (s.title_key, s.year), {'title': s.title, 'year': s.year, 'minutes': None}
 
 

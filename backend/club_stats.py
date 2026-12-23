@@ -88,19 +88,21 @@ def _club_screenings(group, user_ids, since, now):
 
 
 def visits(out, since=None, until=None):
-    """{theatre id: {uid: (visits, when the last one was)}}, from who was out where (out_of)."""
+    """{theatre id: {uid: (visits, when they were, the latest first)}}, from who was out where (out_of)."""
     by_theatre = {}
     for uid, shows in out.items():
         for s in shows:
             if s.theatre_id and (not since or s.start_time >= since) and (not until or s.start_time < until):
                 by = by_theatre.setdefault(s.theatre_id, {})
-                by[uid] = (by.get(uid, (0,))[0] + 1, s.start_time)
+                n, when = by.get(uid, (0, ()))
+                by[uid] = (n + 1, (s.start_time, *when))
     return by_theatre
 
 
 def keys(by_theatre, held=None):
     """{theatre id: who holds its key}: the most visits this year, KEY_MIN or more. A tie leaves it
-    with whoever has it (`held`, {'theatre id': uid}), else the first of them to get there."""
+    with whoever has it (`held`, {'theatre id': uid}), else the first of them to get there (level after
+    the same screening: whoever was ahead before it)."""
     out = {}
     for tid, by in by_theatre.items():
         most = max(n for n, _ in by.values())
