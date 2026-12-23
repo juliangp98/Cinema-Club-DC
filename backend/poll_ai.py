@@ -6,9 +6,12 @@ The organizer says what it's based on (`scope`):
   * "playing": local showings — options come from films playing at the club's
     theatres (the Discover engine puts the ones that fit the ask first).
   * "all": films in general — the AI's own knowledge, not tied to what's on.
-Either way, options that name a film in our database are linked to it
-(poster, year, film page). For awards that haven't been announced yet, the AI
-drafts likely contenders and says so in `notes`.
+An ask about something newer than the AI knows (awards, box office, this
+year's releases) looks it up on the web first (ai.search). A whole awards show
+("Oscars 2027") is a ready-made ballot (awards.py). For awards, a name that
+isn't on a page it read is never used: no guessed nominees.
+Answers about films, shows and people get their pictures (poll_pictures.py),
+and films in our database link to their page.
 """
 
 import json
@@ -17,8 +20,9 @@ from datetime import timedelta
 
 import cities
 import places
+import poll_rules
 
-MAX_CATEGORIES = 25
+MAX_CATEGORIES = 40            # an awards show's film and television categories
 MAX_OPTIONS = 15
 MAX_FILMS = 80          # playing films offered to the AI (keeps the prompt small)
 WINDOW_DAYS = 45
@@ -26,19 +30,32 @@ WINDOW_DAYS = 45
 SCOPES = ('playing', 'all')
 
 SYSTEM = """You draft polls for a film club's website ({city}). Reply with ONE JSON object and nothing else:
-{"title": str, "description": str, "poll_type": "standard" | "prediction", "scoring_mode": "none" | "single" | "ranked" | "confidence",
- "categories": [{"title": str, "options": [str, ...]}], "notes": str}
+{"title": str, "description": str, "poll_type": "standard" | "prediction", "scoring_mode": "none" | "single" | "ranked" | "confidence" | "tiers",
+ "categories": [{"title": str, "about": "films" | "shows" | "people" | "other", "options": [str or {"text": str, "film": str}, ...]}], "notes": str}
 
 Rules:
 - "standard" polls are opinions (favorites, what to watch): scoring_mode "none" for plain votes, "ranked" for top-3 style.
-- "prediction" polls have right answers decided later (awards, box office): scoring_mode "single" (or "confidence"/"ranked" if asked).
+- "prediction" polls have right answers decided later (awards, box office): scoring_mode "single", unless the request asks
+  for something else: "tiers" for confidence (hunch, likely or lock), "confidence" for staking 1 to 10, "ranked" for top 3.
 - 1 to 25 categories; 2 to 12 options each (award categories: the nominees). Short titles; options are film titles or names.
+- "about": what the category's options are. For people, give each as {"text": name, "film": the film it's for} when there is one.
 - {scope_rule}
-- For awards: use the real nominees if they are known to you. If nominations aren't announced yet, use likely contenders
-  and say in "notes" that they're predicted and should be updated when nominations come out.
+- {facts_rule}
 - Never invent showtimes. "notes" is one short sentence for the organizer (or "").
 - Plain words in titles and the description; no em dashes.
 """
+
+
+KNOWN = "Never present a guess as a fact: leave out anything you aren't sure of, and say so in \"notes\"."
+SEARCHED = """Search the web first: this is about something recent. Use what the pages you open say, not your memory.
+- For awards: only nominees (or winners) published on a page you opened, copied exactly. Never fill in likely contenders. If
+  they aren't out yet, reply with only {"not_out": "one short sentence: what isn't out, and when it's due if a page says"}."""
+
+# Asks the AI's own knowledge is too old for. Awards are always looked up, whatever the poll's based on.
+AWARDS = re.compile(r"\b(awards?|nominees?|nominat(?:ed|ions?)|oscars?|golden globes?|globes?|baftas?|emmys?|grammys?|sag|c[eé]sars?|"
+                    r"palme d.or|golden (?:lion|bear)|critics.? choice|spirit awards?|razzies?)\b", re.I)
+RECENT = re.compile(r"\b(box office|upcoming|coming (?:out|soon)|releas(?:es?|ing)|this (?:year|month|week|season)|next (?:year|month)|"
+                    r"latest|newest|streaming now|right now|currently)\b", re.I)
 
 
 class DraftError(Exception):
@@ -88,9 +105,11 @@ def playing_films(group, prompt, now=None):
     return out
 
 
-def _parse(raw):
+def parse(raw):
+    """The JSON object in an AI's reply (some wrap it in a code block, or talk around it)."""
     text = (raw or '').strip()
     text = re.sub(r'^```(?:json)?\s*|\s*```$', '', text)
+    text = re.sub(r'\u3010[^\u3011]*\u3011', '', text)         # a search's footnotes
     try:
         return json.loads(text)
     except ValueError:
@@ -112,15 +131,24 @@ def clean(data, films=(), prompt=''):
     for f in films:
         by_title.setdefault(_norm(f.movie.title), f)
 
-    def option(o):
+    kinds = {'films': 'film', 'shows': 'tv', 'people': 'person'}
+
+    def option(o, kind):
+        film = str(o.get('film') or '').strip()[:120] if isinstance(o, dict) else ''
         text = (o.get('text') if isinstance(o, dict) else o)
         text = re.sub(r'\s+', ' ', str(text or '')).strip()[:200]
         if not text:
             return None
         out = {'text': text}
-        f = by_title.get(_norm(text))
+        f = by_title.get(_norm(text)) if kind != 'person' else None
         if f:
-            out['extra'] = {'movie_id': f.movie.id, 'poster_url': f.movie.poster_url, 'year': f.year}
+            out['extra'] = {'kind': 'film', 'movie_id': f.movie.id, 'poster_url': f.movie.poster_url, 'year': f.year}
+        elif kind == 'person':
+            out['about'] = {'kind': 'person', 'title': film, 'person': text}
+            if film:
+                out['extra'] = {'detail': film}
+        elif kind:
+            out['about'] = {'kind': kind, 'title': text}
         return out
 
     categories = []
@@ -130,7 +158,7 @@ def clean(data, films=(), prompt=''):
         title = re.sub(r'\s+', ' ', str(c.get('title') or '')).strip()[:200]
         opts, seen = [], set()
         for o in (c.get('options') or [])[:MAX_OPTIONS]:
-            o = option(o)
+            o = option(o, kinds.get(c.get('about')))
             if o and o['text'].casefold() not in seen:
                 seen.add(o['text'].casefold())
                 opts.append(o)
@@ -139,7 +167,7 @@ def clean(data, films=(), prompt=''):
     if not categories:
         raise DraftError("The AI couldn't draft categories for that. Try being more specific, or build the poll by hand.")
     poll_type = data.get('poll_type') if data.get('poll_type') in ('standard', 'prediction') else 'standard'
-    mode = data.get('scoring_mode') if data.get('scoring_mode') in ('none', 'single', 'ranked', 'confidence') else None
+    mode = data.get('scoring_mode') if data.get('scoring_mode') in poll_rules.MODES else None
     if mode is None or (poll_type == 'prediction' and mode == 'none'):
         mode = 'single' if poll_type == 'prediction' else 'none'
     return {
@@ -166,7 +194,7 @@ class _Linked:
         self.year = int(y) if y.isdigit() else None
 
 
-def _library_films(texts):
+def library_films(texts):
     """Films in our database whose titles match these option texts (for
     "all films" drafts): posters and years for whatever we know."""
     from app import db, Movie
@@ -186,12 +214,73 @@ def _library_films(texts):
     return list(best.values())
 
 
+def _needs_search(prompt, scope, now):
+    """Is this about something newer than the AI knows? 'awards', 'recent' or None."""
+    if AWARDS.search(prompt):
+        return 'awards'
+    years = [int(y) for y in re.findall(r'\b20\d\d\b', prompt)]
+    return 'recent' if scope == 'all' and (RECENT.search(prompt) or any(y >= now.year for y in years)) else None
+
+
+def _only_published(data, pages):
+    """An awards draft without the names that aren't on a page the AI read."""
+    from awards import _on_page, _people, plain
+    text = f" {' '.join(plain(p['text']) for p in pages)} "
+
+    def real(o):
+        name = (o.get('text') if isinstance(o, dict) else o) or ''
+        return _on_page(str(name), text) or (len(_people(str(name))) > 1 and all(_on_page(p, text) for p in _people(str(name))))
+    cats = [{**c, 'options': [o for o in c.get('options') or [] if real(o)]} for c in data.get('categories') or [] if isinstance(c, dict)]
+    cats = [c for c in cats if len(c['options']) >= 2]
+    if not cats:
+        raise DraftError("Couldn't confirm those nominees on the web just now. Try again in a few minutes, or build the poll by hand.")
+    return {**data, 'categories': cats}
+
+
+def _ask(messages, need):
+    """(the AI's draft, a note for the organizer): looked up on the web when it `need`s it."""
+    import ai
+    if not need:
+        return parse(ai.chat(messages, max_tokens=2500, json_mode=True)), None
+    try:
+        found = ai.search('polls', messages, max_tokens=5000, need=need == 'awards')
+    except (ai.RateLimited, ai.Unavailable):
+        if need == 'awards':
+            raise
+        messages[0]['content'] = messages[0]['content'].replace(SEARCHED, KNOWN)
+        return parse(ai.chat(messages, max_tokens=2500, json_mode=True)), "The web lookup wasn't available, so check anything recent."
+    data = parse(found.text)
+    if isinstance(data, dict) and data.get('not_out'):
+        raise DraftError(re.sub(r'\s+', ' ', str(data['not_out'])).strip()[:250])
+    return (_only_published(data, found.pages) if need == 'awards' and isinstance(data, dict) else data), None
+
+
+def with_pictures(data):
+    """A draft with its answers' pictures filled in. They're a nicety: a draft never fails over them."""
+    import poll_pictures
+    try:
+        poll_pictures.find(data['categories'])
+    except Exception as e:
+        print(f'poll pictures failed: {type(e).__name__}: {e}')
+        for c in data['categories']:
+            for o in c['options']:
+                o.pop('about', None)
+    return data
+
+
 def draft(group, prompt, now=None, scope='playing'):
     """Draft a poll for `prompt`, based on local showings ("playing") or films
     in general ("all"). Raises ai.RateLimited, ai.Unavailable or DraftError."""
-    import ai
+    import awards
     now = now or places.club_now(group)
     scope = scope if scope in SCOPES else 'playing'
+    ballot = awards.asked(prompt, now)
+    if ballot:
+        try:
+            return {**awards.ballot(group, *ballot, now), 'scope': 'all'}
+        except (awards.NotOut, awards.NotFound) as e:
+            raise DraftError(str(e))
+    need = _needs_search(prompt, scope, now)
     today = f"Today is {now.strftime('%A, %B %-d, %Y')}. Club: {group.name}.\n"
     if scope == 'playing':
         playing = playing_films(group, prompt, now)
@@ -201,12 +290,17 @@ def draft(group, prompt, now=None, scope='playing'):
         playing = []
         user = f"{today}Request: {prompt}"
     city = cities.get(places.club_city(group))
-    messages = [{'role': 'system', 'content': SYSTEM.replace('{scope_rule}', SCOPE_RULES[scope]).replace('{city}', city.name)},
+    messages = [{'role': 'system', 'content': SYSTEM.replace('{scope_rule}', SCOPE_RULES[scope]).replace('{city}', city.name)
+                 .replace('{facts_rule}', SEARCHED if need else KNOWN)},
                 {'role': 'user', 'content': user}]
-    data = _parse(ai.chat(messages, max_tokens=2000, json_mode=True))
+    data, note = _ask(messages, need)
     if scope == 'all':
         texts = [o.get('text') if isinstance(o, dict) else o
                  for c in (data.get('categories') or []) if isinstance(c, dict) for o in (c.get('options') or [])]
-        playing = _library_films([str(t) for t in texts])
-        return {**clean(data, playing, prompt), 'scope': scope}
-    return {**clean(data, [f for f, _ in playing], prompt), 'scope': scope}
+        films = library_films([str(t) for t in texts])
+    else:
+        films = [f for f, _ in playing]
+    out = {**clean(data, films, prompt), 'scope': scope}
+    if note:
+        out['notes'] = f"{out['notes']} {note}".strip()
+    return with_pictures(out)

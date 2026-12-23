@@ -111,3 +111,28 @@ def test_a_draft_gets_as_long_as_the_ai_can_take(bot, monkeypatch):
     monkeypatch.setattr(bot.api, 'post', post)
     make_draft(bot)
     assert dict(waits)['/api/internal/polls/draft'] >= 80
+
+
+def test_awards_ballots_are_suggested(bot):
+    """An empty request offers this season's ballots; anything else typed is just the ask."""
+    options = asyncio.run(bot.ready_made_autocomplete(Interaction(6201), ''))
+    assert [o.value for o in options][:2] == [options[0].value, f'{options[0].value} with TV'] and options[0].value.startswith('Golden Globes 20')
+    assert options[0].name.startswith('\U0001f3c6 Golden Globes') and 'usually come out' in options[0].name
+    assert [o.value[:6] for o in asyncio.run(bot.ready_made_autocomplete(Interaction(6201), 'osc'))] == ['Oscars']
+    assert asyncio.run(bot.ready_made_autocomplete(Interaction(6201), 'spooky films')) == []
+
+
+def test_the_scoring_options_reach_the_draft(bot):
+    """Confidence (basic) with wrong picks losing points: the preview says so, and the poll keeps it."""
+    from app import app, Poll
+    pick = lambda choices, value: next(c for c in choices if c.value == value)
+    it = Interaction(6201)
+    asyncio.run(bot.poll_make_cmd.callback(it, request='spookiest Halloween movies', scoring=pick(bot.POLL_SCORING, 'tiers'),
+                                           wrong_picks=pick(bot.POLL_WRONG, 1)))
+    _, _, embed, view, _ = it.last
+    assert 'Hunch (1 \U0001f37f), Likely (2) or a Lock (4)' in embed.footer.text and 'A wrong pick costs what you called it for' in embed.footer.text
+    create = items_of(view)[0]
+    asyncio.run(bot.DraftCreateButton(int(create.custom_id.split(':')[-1])).callback(Interaction(6201)))
+    with app.app_context():
+        p = Poll.query.order_by(Poll.id.desc()).first()
+        assert (p.scoring_mode, p.poll_type, json.loads(p.rules_json)) == ('tiers', 'prediction', {'points': [1, 2, 4], 'locks': 5, 'wrong': True})

@@ -24,6 +24,12 @@ being hard-coded:
   * configure(on_switch=…) is told whenever the choice changes, so the owner
     hears about it.
 
+chat() answers from what the model already knows. search() can look things up
+on the web first, with the search Groq builds into some models (SEARCH_MODELS),
+and hands back the pages it read so a caller can check the answer against them.
+Any feature can use it once it's in SEARCHES_PER_DAY: one search costs as much
+as dozens of chat replies, and every feature shares the same daily tokens.
+
 The choice is shared by every server process (configure(load_shared=…,
 save_shared=…), a setting in the database): a process re-reads it every
 SHARED_RELOAD_SEC, so a check or an /llm change in one reaches the others,
@@ -34,6 +40,7 @@ import os
 import re
 import threading
 import time
+from typing import NamedTuple
 
 ENV_PRIMARY = os.environ.get('GROQ_MODEL', '').strip()
 ENV_FALLBACK = os.environ.get('GROQ_FALLBACK_MODEL', '').strip()
@@ -52,6 +59,11 @@ MODEL_PREFERENCE = [
 ]
 # Text-in/text-out models that aren't chat models (moderation, classifiers).
 _NOT_CHAT = re.compile(r'guard|whisper|tts|orpheus|playai', re.I)
+# The models Groq gives its built-in web search to, best first.
+SEARCH_MODELS = [r'gpt-oss-120b', r'gpt-oss']
+SEARCH_TOOL = {'type': 'browser_search'}
+SEARCH_TIMEOUT = 50           # seconds: it opens a few pages before it answers
+SEARCHES_PER_DAY = {'polls': 20}        # which features may search the web, and how often (UTC days)
 MIN_CONTEXT = 8192            # the chatbot's system prompt alone is ~2k tokens
 REFRESH_EVERY_SEC = 24 * 3600
 SHARED_RELOAD_SEC = 30        # how often a process re-reads the shared choice
@@ -78,7 +90,7 @@ _checking = threading.Lock()  # one background check at a time in this process
 _state = {'primary': None, 'fallback': None, 'how': {}, 'available': [], 'checked_at': 0.0, 'loaded_at': 0.0}
 _extras = {}      # per-model request settings learned while probing
 _config = {'on_switch': None, 'load_overrides': None, 'load_shared': None, 'save_shared': None, 'claim_check': None,
-           'in_context': None}
+           'in_context': None, 'spend_search': None}
 
 
 class RateLimited(Exception):
@@ -94,6 +106,12 @@ class Unavailable(Exception):
     """No model could answer (no API key, Groq down, nothing usable)."""
 
 
+class Found(NamedTuple):
+    """search()'s answer, and the pages it read to get there: [{url, text}]."""
+    text: str
+    pages: list
+
+
 def _get_client():
     global _client
     if _client is None:
@@ -106,14 +124,16 @@ def _get_client():
 
 
 def configure(on_switch=None, load_overrides=None, load_shared=None, save_shared=None, claim_check=None,
-              in_context=None):
+              in_context=None, spend_search=None):
     """on_switch(message): told whenever the model choice changes.
     load_overrides(): {'primary': str, 'fallback': str} saved by /llm.
     load_shared() / save_shared(dict): the choice every server process uses.
     claim_check(): True if this process may run the background check now.
-    in_context(fn): fn wrapped to run on another thread (the app's context)."""
+    in_context(fn): fn wrapped to run on another thread (the app's context).
+    spend_search(feature, limit): count one web search today; False when `limit` are used up."""
     for key, fn in (('on_switch', on_switch), ('load_overrides', load_overrides), ('load_shared', load_shared),
-                    ('save_shared', save_shared), ('claim_check', claim_check), ('in_context', in_context)):
+                    ('save_shared', save_shared), ('claim_check', claim_check), ('in_context', in_context),
+                    ('spend_search', spend_search)):
         if fn:
             _config[key] = fn
 
@@ -385,3 +405,65 @@ def chat(messages, max_tokens=300, json_mode=False):
     if rate_limited:
         raise RateLimited(_retry_after_from(rate_limited), str(rate_limited)) from rate_limited
     raise Unavailable('no Groq chat model is available')
+
+
+def _search_models():
+    """The models that can search the web, best first, from Groq's live list
+    (or, before there is one, whichever of ours can)."""
+    known = _state['available'] or [m for m in (_state['primary'], _state['fallback']) if m]
+    out = []
+    for rx in SEARCH_MODELS:
+        out += [m for m in known if re.search(rx, m, re.I) and m not in out]
+    return out
+
+
+def _pages(message):
+    """The pages a search answer opened, as plain text (Groq numbers the lines
+    and wraps them, which would split a name in two)."""
+    out = []
+    for tool in getattr(message, 'executed_tools', None) or []:
+        get = tool.get if isinstance(tool, dict) else lambda k, t=tool: getattr(t, k, None)
+        text = get('output') or ''
+        if 'open' not in (get('type') or '') or not text:
+            continue
+        text = re.sub(r'\s+', ' ', re.sub(r'(?m)^L\d+: ?', '', text)).strip()
+        url = re.search(r'https?://[^\s\]\u3011]+', text)
+        out.append({'url': url.group(0) if url else None, 'text': text})
+    return out
+
+
+def search(feature, messages, max_tokens=4000, need=False, within=SEARCH_TIMEOUT):
+    """Like chat(), for a question whose answer may be newer than the model:
+    it can look things up on the web first. `feature`: who's asking (one of
+    SEARCHES_PER_DAY). Returns Found(text, pages); no pages means it answered
+    from memory (`need`: it must look). `within`: seconds to give it. Raises
+    RateLimited (the feature's searches for today are used up, or Groq's limit)
+    or Unavailable."""
+    from groq import APIConnectionError, BadRequestError, NotFoundError, RateLimitError
+    until = time.monotonic() + min(within, SEARCH_TIMEOUT)
+    limit = SEARCHES_PER_DAY[feature]
+    current()
+    spend = _config['spend_search']
+    if spend and not spend(feature, limit):
+        raise RateLimited(86400 - time.time() % 86400, f'{feature} has used its {limit} web searches for today')
+    rate_limited = None
+    for model in _search_models():
+        try:
+            # Not tried again by itself: a second go would outlast whoever's waiting.
+            resp = _get_client().with_options(max_retries=0).chat.completions.create(
+                model=model, max_tokens=max_tokens, messages=messages, tools=[SEARCH_TOOL],
+                tool_choice='required' if need else 'auto', timeout=max(5, until - time.monotonic()), **_LOW_REASONING)
+            m = resp.choices[0].message
+            return Found((m.content or '').strip(), _pages(m))
+        except RateLimitError as e:
+            rate_limited = e
+            if (_retry_after_from(e) or 999) <= 60:      # the best one is back in a moment: worth waiting for
+                break
+            print(f'ai: {model} is rate-limited for a search; trying the next')
+        except (NotFoundError, BadRequestError) as e:
+            print(f'ai: {model} could not search: {e}')
+        except APIConnectionError as e:                      # took too long, or Groq can't be reached
+            raise Unavailable(f'the web search did not answer ({type(e).__name__})') from e
+    if rate_limited:
+        raise RateLimited(_retry_after_from(rate_limited), str(rate_limited)) from rate_limited
+    raise Unavailable('no Groq model with web search is available')

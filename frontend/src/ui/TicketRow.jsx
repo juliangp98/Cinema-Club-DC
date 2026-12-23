@@ -51,6 +51,8 @@ export function Segmented({ options, value, onChange, label }) {
           type="button"
           className={`seg-btn seg-${o.status}${value === o.status ? " on" : ""}`}
           aria-pressed={value === o.status}
+          disabled={o.disabled}
+          title={o.title}
           onClick={() => onChange(value === o.status ? null : o.status)}
         >
           {o.label}

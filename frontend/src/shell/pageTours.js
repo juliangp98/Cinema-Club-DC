@@ -104,7 +104,7 @@ export const PAGE_TOURS = {
   ] },
   poll: { title: "a poll", help: "polls", steps: [
     { target: ".pv-tabs", title: "Vote or see results", body: "Switch between your ballot, how everyone voted (with the answers once they're in, all at once or live as they come) and the standings." },
-    { target: ".pv-progress", title: "Your progress", body: "Picks save as you go. Finish any time before voting closes. In a live poll, a category locks once its answer is in." },
+    { target: ".pv-progress", title: "Your progress", body: "Picks save as you go. Finish any time before voting closes. If the poll has Locks, it counts the ones you have left. In a live poll, a category closes once its answer is in." },
     { target: ".pv-jump", title: "Categories", body: "Jump to any category; the filled dots are ones you've picked." },
     { target: ".pv-manage", title: "Running the poll", body: "Organizers close voting, set the answers, finalize them (kernels to everyone's totals) and edit the poll here." },
   ] },

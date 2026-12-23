@@ -5,6 +5,7 @@ the same as the site's.
 """
 
 import json
+from datetime import datetime
 import discord
 from discord import app_commands
 from api import ApiError
@@ -21,6 +22,7 @@ from .shared import AI_WAIT, SITE_URL, api, api_failure, client, club, discord_i
 
 VOTE_ID = r'vote:(?P<kind>[bs]):(?P<act>[a-z]+):(?P<poll>[0-9]+):(?P<idx>[0-9]+):(?P<arg>[0-9]+):(?P<page>[0-9]+)'
 ORDINALS = {1: '1st', 2: '2nd', 3: '3rd'}
+LOCK = max(embeds.POLL_TIERS)
 
 
 def _vote_id(kind, act, poll, idx=0, arg=0, page=0):
@@ -29,8 +31,8 @@ def _vote_id(kind, act, poll, idx=0, arg=0, page=0):
 
 class VoteButton(discord.ui.DynamicItem[discord.ui.Button], template=VOTE_ID.replace('[bs]', 'b')):
     def __init__(self, act, poll, idx=0, arg=0, page=0, label='Vote', row=None,
-                 style=discord.ButtonStyle.secondary):
-        super().__init__(discord.ui.Button(label=label[:80], style=style, row=row,
+                 style=discord.ButtonStyle.secondary, disabled=False):
+        super().__init__(discord.ui.Button(label=label[:80], style=style, row=row, disabled=disabled,
                                            custom_id=_vote_id('b', act, poll, idx, arg, page)))
         self.act, self.poll, self.idx, self.arg, self.page = act, poll, idx, arg, page
 
@@ -78,6 +80,13 @@ def next_unanswered(ballot, after):
     return None
 
 
+def answer_option(cat, i, o, **kw):
+    """An answer in a dropdown: numbered as on its picture, with the line under it."""
+    number = f'{i}. ' if cat.get('sheet') else ''
+    return discord.SelectOption(label=f"{number}{o['text']}"[:100], value=str(o['id']),
+                                **{'description': (o.get('detail') or '')[:100] or None, **kw})
+
+
 def ballot_view(ballot, idx, page=0):
     poll, cats = ballot['poll'], ballot['categories']
     pid, cat, mode, is_open = poll['id'], cats[idx], poll['scoring_mode'], poll['status'] == 'open'
@@ -85,7 +94,7 @@ def ballot_view(ballot, idx, page=0):
     size = 24 if mode == 'ranked' else 25            # ranked dropdowns also carry "— none —"
     pages = max(1, -(-len(cat['options']) // size))
     page = min(page, pages - 1)
-    chunk = cat['options'][page * size:(page + 1) * size]
+    chunk = list(enumerate(cat['options'], 1))[page * size:(page + 1) * size]
     of_pages = f' ({page + 1}/{pages})' if pages > 1 else ''
     view, row = discord.ui.View(timeout=None), 0
 
@@ -94,23 +103,30 @@ def ballot_view(ballot, idx, page=0):
             by_rank = {p['rank']: p['option_id'] for p in cat['picks']}
             for r in range(1, poll.get('ranked_picks', 3) + 1):
                 opts = [discord.SelectOption(label='— none —', value='0')] + [
-                    discord.SelectOption(label=o['text'][:100], value=str(o['id']), default=by_rank.get(r) == o['id'])
-                    for o in chunk]
+                    answer_option(cat, i, o, default=by_rank.get(r) == o['id']) for i, o in chunk]
                 view.add_item(VoteSelect('rank', pid, idx, r, page, opts, f'{ORDINALS.get(r, r)} choice{of_pages}', row))
                 row += 1
         else:
             mine = cat['picks'][0] if cat['picks'] else None
-            opts = [discord.SelectOption(label=o['text'][:100], value=str(o['id']),
-                                         default=bool(mine) and mine['option_id'] == o['id']) for o in chunk]
+            opts = [answer_option(cat, i, o, default=bool(mine) and mine['option_id'] == o['id']) for i, o in chunk]
             view.add_item(VoteSelect('pick', pid, idx, 0, page, opts, f'Pick a nominee{of_pages}', row))
             row += 1
             if mode == 'confidence':
-                hints = {1: ' — total guess', 10: ' — sure thing'}
+                hints = {1: ' (total guess)', 10: ' (sure thing)'}
                 opts = [discord.SelectOption(label=f'{n} 🍿{hints.get(n, "")}', value=str(n),
                                              default=bool(mine) and mine['confidence'] == n) for n in range(1, 11)]
                 view.add_item(VoteSelect('conf', pid, idx, 0, page, opts,
                                          'How sure are you?' if mine else 'Pick a nominee first, then your stake',
                                          row, disabled=not mine))
+                row += 1
+            elif mode == 'tiers':
+                left, points = embeds.locks_left(poll), poll['rules']['points']
+                for tier, name in embeds.POLL_TIERS.items():
+                    on = bool(mine) and (mine['confidence'] or 1) == tier
+                    out = tier == LOCK and left == 0 and not on
+                    label = f'{name} · {points[tier - 1]} 🍿' + (f' ({left} left)' if tier == LOCK and left is not None else '')
+                    view.add_item(VoteButton('tier', pid, idx, tier, page, label=label, row=row, disabled=not mine or out,
+                                             style=discord.ButtonStyle.success if on else discord.ButtonStyle.secondary))
                 row += 1
 
     if len(cats) > 1:
@@ -197,6 +213,8 @@ async def handle_vote(interaction, act, pid, idx, arg, page, values):
             votes = [{'category_id': cat['id'], 'option_id': int(values[0]), 'confidence': stake}]
         elif act == 'conf' and values and mine:
             votes = [{'category_id': cat['id'], 'option_id': mine['option_id'], 'confidence': int(values[0])}]
+        elif act == 'tier' and mine:
+            votes = [{'category_id': cat['id'], 'option_id': mine['option_id'], 'confidence': arg}]
         elif act == 'rank' and values:
             by_rank = {p['rank']: p['option_id'] for p in cat['picks']}
             choice = int(values[0])
@@ -213,10 +231,11 @@ async def handle_vote(interaction, act, pid, idx, arg, page, values):
             return
         ballot = await api.post(f'{path}/vote', {**ident, 'votes': votes, 'clear': clear})
     except ApiError as e:
-        if e.status == 409:              # voting closed mid-ballot: show it read-only
+        if e.status == 409:              # out of Locks, or voting closed mid-ballot (it's shown read-only)
             try:
-                await show(json.loads(e.body), min(idx, len(json.loads(e.body)['categories']) - 1),
-                           note='🔒 Voting just closed. Your earlier picks stand.')
+                now = json.loads(e.body)
+                await show(now, min(idx, len(now['categories']) - 1),
+                           note=now.get('message') or '🔒 Voting just closed. Your earlier picks stand.')
                 return
             except Exception:
                 pass
@@ -226,8 +245,9 @@ async def handle_vote(interaction, act, pid, idx, arg, page, values):
         await reply_failure(interaction, e, '/poll vote')
         return
 
-    # Single-pick polls move on to the next unanswered category; confidence and
-    # ranked polls stay so the page can be finished (stake, other ranks).
+    # Single-pick polls move on to the next unanswered category; the others stay
+    # so the page can be finished (how sure you are, other ranks). Saying how
+    # sure you are finishes a Hunch / Likely / Lock page.
     if act == 'pick' and mode in ('single', 'none'):
         nxt = next_unanswered(ballot, idx)
         if nxt is None:
@@ -236,8 +256,16 @@ async def handle_vote(interaction, act, pid, idx, arg, page, values):
             names = {o['id']: o['text'] for o in cat['options']}
             note = f"✅ Saved **{names.get(int(values[0]), 'your pick')}** for {cat['title']}."
             idx, page = nxt, 0
-    elif act == 'pick' and mode == 'confidence':
-        note = '✅ Saved. Now set how sure you are.' if not mine else '✅ Pick changed (same stake).'
+    elif act == 'pick' and mode in ('confidence', 'tiers'):
+        note = '✅ Saved. Now set how sure you are.' if not mine else '✅ Pick changed (still as sure).'
+    elif act == 'tier':
+        names = {o['id']: o['text'] for o in cat['options']}
+        note = f"✅ **{names.get(mine['option_id'], 'Your pick')}** is a {embeds.POLL_TIERS[arg].split()[-1]} for {cat['title']}."
+        nxt = next_unanswered(ballot, idx)
+        if nxt is None:
+            note += f"\n🎉 All {len(ballot['categories'])} categories answered! Jump back to change any pick."
+        else:
+            idx, page = nxt, 0
     elif act == 'clear':
         note = 'Pick cleared.'
     elif ballot['answered'] == len(ballot['categories']) and act in ('conf', 'rank'):
@@ -267,21 +295,22 @@ def draft_embed(d):
     embed = discord.Embed(title=f"📝 Draft: {d['title']}"[:256], colour=embeds.AMBER,
                           description=(d.get('description') or '')[:1000] or None)
     for c in d['categories'][:8]:
-        opts = [o['text'] for o in c['options']]
+        opts = [embeds.answer_text({'text': o['text'], 'detail': (o.get('extra') or {}).get('detail')}) for o in c['options']]
         shown = ', '.join(opts[:8]) + (f" +{len(opts) - 8}" if len(opts) > 8 else '')
-        embed.add_field(name=c['title'][:256], value=shown[:1024], inline=False)
+        embed.add_field(name=c['title'][:256], value=shown[:500], inline=False)
     if len(d['categories']) > 8:
         embed.add_field(name='…', value=f"+{len(d['categories']) - 8} more categories", inline=False)
-    mode = {'none': 'Plain vote', 'single': 'Predictions · 1 🍿 per correct', 'ranked': 'Ranked top 3',
-            'confidence': 'Predictions · confidence-weighted'}.get(d.get('scoring_mode'), '')
+    if d.get('closes_at'):
+        embed.add_field(name='Voting closes', value=datetime.fromisoformat(d['closes_at']).strftime('%a, %b %-d · %-I:%M %p'), inline=False)
     live = d.get('reveal') == 'live' and d.get('scoring_mode') != 'none'
     shown = ({'post': "answers live: the poll's post updates", 'feed': 'answers live: each posted as a reply',
               'both': 'answers live: the post updates and each is posted'}.get(d.get('live_discord') or 'both') if live
              else 'answers when finalized' if d.get('scoring_mode') != 'none' else None)
-    foot = [mode, shown, 'Based on all films' if d.get('scope') == 'all' else 'Based on local showings', 'Draft, not posted yet']
+    foot = [(d.get('how') or '').rstrip('.'), shown, 'Based on all films' if d.get('scope') == 'all' else 'Based on local showings', 'Draft, not posted yet']
     if d.get('notes'):
         foot.insert(0, f"⚠️ {d['notes']}")
     embed.set_footer(text=' · '.join(f for f in foot if f)[:2048])
+    embeds._sheet(embed, d.get('sheet'))
     return embed
 
 
@@ -388,8 +417,9 @@ def answers_view(a, idx):
     pid, cat = poll['id'], cats[idx]
     view = discord.ui.View(timeout=None)
     opts = [discord.SelectOption(label='— No answer yet —', value='0', default=not cat['answer'])] + [
-        discord.SelectOption(label=o['text'][:100], value=str(o['id']), default=cat['answer'] == o['id'],
-                             description=f"{o['picks']} picked it") for o in cat['options'][:24]]
+        answer_option(cat, i, o, default=cat['answer'] == o['id'],
+                      description=' · '.join(x for x in (o.get('detail'), f"{o['picks']} picked it") if x)[:100])
+        for i, o in enumerate(cat['options'][:24], 1)]
     view.add_item(AnswerSelect(pid, idx, opts, row=0))
     if len(cats) > 1:
         view.add_item(RunButton('nav', pid, (idx - 1) % len(cats), label='◀ Prev', row=1))
@@ -521,7 +551,9 @@ async def poll_answers(interaction: discord.Interaction, poll: str = None):
 POLL_BASES = [app_commands.Choice(name='Local showings', value='playing'), app_commands.Choice(name='All films', value='all')]
 POLL_SCORING = [app_commands.Choice(name=n, value=v) for v, n in (
     ('none', 'Plain vote (no right answers)'), ('single', 'Predictions: 1 🍿 per right pick'),
-    ('confidence', 'Predictions: stake 1–10 🍿 on each pick'), ('ranked', 'Ranked top 3'))]
+    ('tiers', 'Confidence, basic: Hunch, Likely or Lock'),
+    ('confidence', 'Confidence, advanced: stake 1 to 10 🍿 on each pick'), ('ranked', 'Ranked top 3'))]
+POLL_WRONG = [app_commands.Choice(name='Cost nothing', value=0), app_commands.Choice(name='Lose points', value=1)]
 POLL_REVEALS = [app_commands.Choice(name='All at once, when it\'s finalized', value='final'),
                 app_commands.Choice(name='Live: each as you set it (that question then locks)', value='live')]
 POLL_LIVE = [app_commands.Choice(name="Update the poll's post", value='post'),
@@ -529,6 +561,19 @@ POLL_LIVE = [app_commands.Choice(name="Update the poll's post", value='post'),
 
 # /poll is a tree, like /play: each subcommand carries only its own options.
 poll_group = app_commands.Group(name='poll', description="The club's polls: what's open, your ballot, make one, run one")
+
+
+async def ready_made_autocomplete(interaction: discord.Interaction, current: str):
+    """This season's awards ballots, while the request is empty or sounds like one."""
+    try:
+        ready = await api.get('/api/internal/polls/ready-made', group_id=club())
+    except Exception:
+        return []
+    rows = [(f"🏆 {b['label']}{extra} · {b['note']}", f"{b['prompt']}{more}")
+            for b in ready for extra, more in [('', ''), *([(' with TV', ' with TV')] if b['tv'] and b['state'] != 'waiting' else [])]]
+    return [app_commands.Choice(name=n[:100], value=v[:100]) for n, v in rows if current.lower() in v.lower()][:25]
+
+
 WHICH_POLL = 'Which poll (open ones first; closed ones show your picks and results)'
 
 
@@ -545,17 +590,22 @@ async def poll_vote_cmd(interaction: discord.Interaction, poll: str = None):
 
 
 @poll_group.command(name='make', description='Describe a poll and the AI drafts it, to create or edit (organizers)')
-@app_commands.describe(request='e.g. "spookiest Halloween movies" or "tonight\'s Senate races"',
+@app_commands.describe(request='Pick an awards ballot, or describe any poll: "spookiest Halloween movies"',
                        based_on="Local showings (films at the club's theatres) or all films (default: local)",
                        scoring="How it's scored (default: the AI's pick)",
+                       wrong_picks='Do wrong picks lose points? (scored polls)',
                        answers='Show the answers all at once when finalized, or live as you set each',
                        in_discord="Live answers: update the poll's post, post each answer as a reply, or both")
-@app_commands.choices(based_on=POLL_BASES, scoring=POLL_SCORING, answers=POLL_REVEALS, in_discord=POLL_LIVE)
+@app_commands.choices(based_on=POLL_BASES, scoring=POLL_SCORING, wrong_picks=POLL_WRONG, answers=POLL_REVEALS, in_discord=POLL_LIVE)
+@app_commands.autocomplete(request=ready_made_autocomplete)
 async def poll_make_cmd(interaction: discord.Interaction, request: app_commands.Range[str, 3, 300],
                         based_on: app_commands.Choice[str] = None, scoring: app_commands.Choice[str] = None,
-                        answers: app_commands.Choice[str] = None, in_discord: app_commands.Choice[str] = None):
-    await poll_make(interaction, request, based_on, {k: c.value for k, c in (('scoring_mode', scoring), ('reveal', answers),
-                                                                              ('live_discord', in_discord)) if c})
+                        wrong_picks: app_commands.Choice[int] = None, answers: app_commands.Choice[str] = None,
+                        in_discord: app_commands.Choice[str] = None):
+    picked = {k: c.value for k, c in (('scoring_mode', scoring), ('reveal', answers), ('live_discord', in_discord)) if c}
+    if wrong_picks:
+        picked['wrong'] = bool(wrong_picks.value)
+    await poll_make(interaction, request, based_on, picked)
 
 
 @poll_group.command(name='answers', description='Mark the answers, close or finalize (organizers, or whoever made it)')

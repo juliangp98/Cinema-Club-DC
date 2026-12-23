@@ -4,6 +4,7 @@ import json
 import secrets
 
 import app as core
+import poll_rules
 import cities
 import places
 from app import (datetime, db, timezone)
@@ -1158,6 +1159,18 @@ class PollDraft(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.now)
 
 
+class AwardsList(db.Model):
+    """A year's nominations for an awards show (awards.py), looked up once and
+    kept: every club's ballot is made from it. `data_json`: whether they're
+    out, when they're due, the ceremony's date, and the categories found."""
+    id = db.Column(db.Integer, primary_key=True)
+    show = db.Column(db.String(20), nullable=False)
+    year = db.Column(db.Integer, nullable=False)              # the ceremony's
+    data_json = db.Column(db.Text, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+    __table_args__ = (db.UniqueConstraint('show', 'year'),)
+
+
 class SharedRsvp(db.Model):
     """One screening in an RSVP post (several quick RSVPs share one post)."""
     id = db.Column(db.Integer, primary_key=True)
@@ -1184,7 +1197,8 @@ class Poll(db.Model):
     title = db.Column(db.String(200), nullable=False)
     description = db.Column(db.Text, default='')
     poll_type = db.Column(db.String(20), default='standard')  # 'standard' | 'prediction'
-    scoring_mode = db.Column(db.String(20), default='none')   # 'none' | 'single' | 'ranked' | 'confidence'
+    scoring_mode = db.Column(db.String(20), default='none')   # one of poll_rules.MODES
+    rules_json = db.Column(db.Text)                           # that mode's settings (poll_rules); None: its defaults
     status = db.Column(db.String(20), default='open')         # 'open' | 'closed' | 'scored'
     # When members see the answers (scored polls): 'final' — all at once, when
     # it's finalized; 'live' — each as it's set, and that category stops
@@ -1228,6 +1242,7 @@ class Poll(db.Model):
             'description': self.description or '',
             'poll_type': self.poll_type,
             'scoring_mode': self.scoring_mode,
+            'rules': poll_rules.of(self),
             'status': self.status,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'closed_at': self.closed_at.isoformat() if self.closed_at else None,
@@ -1271,7 +1286,7 @@ class PollCategory(db.Model):
             d['saved_answer'] = self.correct_option_id
         user_votes = [v for v in self.votes if v.user_id == user_id] if user_id else []
         if show_winner and user_votes:
-            d['your_kernels'] = sum(core.vote_kernels(self.poll.scoring_mode, v, self.correct_option_id) for v in user_votes)
+            d['your_kernels'] = poll_rules.earned(self.poll.scoring_mode, poll_rules.of(self.poll), user_votes, self.correct_option_id)
         if user_id:
             if user_votes:
                 if self.poll.scoring_mode == 'ranked':
@@ -1324,7 +1339,7 @@ class PollVote(db.Model):
     category_id = db.Column(db.Integer, db.ForeignKey('poll_category.id'), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     option_id = db.Column(db.Integer, db.ForeignKey('poll_option.id'), nullable=False)
-    confidence = db.Column(db.Integer, default=1)  # 1-10 for confidence scoring
+    confidence = db.Column(db.Integer, default=1)  # 1-10 for confidence scoring; 1-3 (Hunch, Likely, Lock) for tiers
     rank = db.Column(db.Integer, nullable=True)     # for ranked scoring
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     user = db.relationship('User', lazy=True)

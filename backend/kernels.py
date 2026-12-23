@@ -1,6 +1,6 @@
 """Kernels 🍿 (R10b): one total per member, from three places —
 
-  polls      picks in scored polls (app.vote_kernels)
+  polls      picks in scored polls (poll_rules.earned)
   going_out  checking in to a screening (+5), +2 more if you'd said you were
              going; trailblazer: +1 for each member who joined a screening you
              were going to first (up to +5); crew night: +3 each when 3+

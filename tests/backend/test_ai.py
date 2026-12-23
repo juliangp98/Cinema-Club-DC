@@ -46,6 +46,64 @@ def chat():
     return client().post('/api/internal/ai/chat', json=HI, headers=H)
 
 
+def looking(fake, reply='found it', pages=(('https://a.test/list', '84th Golden\nGlobe Awards'),)):
+    """The fake can search the web, and opens these pages."""
+    import ai
+    import app as A
+    A._ai()                                                          # as the site sets it up: with the daily limit
+    fake.pages, fake.reply = list(pages), lambda m, msgs, kw: reply if kw.get('tools') else 'ok'
+    ai.current()
+    fake.calls.clear()
+
+
+ASK = [{'role': 'user', 'content': 'who is nominated?'}]
+
+
+def test_a_web_search_gives_the_answer_and_its_pages(fake):
+    import ai
+    from app import app
+    looking(fake)
+    with app.app_context():
+        found = ai.search('polls', ASK, need=True, within=30)
+    assert found.text == 'found it' and found.pages == [{'url': 'https://a.test/list', 'text': 'URL: https://a.test/list 84th Golden Globe Awards'}]
+    model, _, kw = fake.calls[-1]
+    assert model == 'openai/gpt-oss-120b' and kw['tool_choice'] == 'required' and kw['timeout'] <= 30      # one that can, in the time given
+
+
+def test_each_feature_has_its_own_searches_a_day(fake, monkeypatch):
+    import ai
+    from app import app, db, BotSetting
+    looking(fake)
+    monkeypatch.setitem(ai.SEARCHES_PER_DAY, 'polls', 2)
+    with app.app_context():
+        for _ in range(2):
+            ai.search('polls', ASK)
+        with pytest.raises(ai.RateLimited, match='polls has used its 2 web searches'):
+            ai.search('polls', ASK)
+        assert len(fake.calls) == 2                                      # the third never reached Groq
+        with pytest.raises(KeyError):
+            ai.search('chatbot', ASK)                                    # off for a feature that isn't listed
+        row = db.session.get(BotSetting, 'ai_searches_polls')
+        row.value = '2020-01-01 2'
+        db.session.commit()
+        assert ai.search('polls', ASK).text == 'found it'                # a new day
+
+
+def test_a_search_that_hangs_isnt_tried_again(fake):
+    import ai
+    import httpx
+    from app import app
+    from groq import APITimeoutError
+    looking(fake)
+
+    def hang(model, messages, kw):
+        raise APITimeoutError(request=httpx.Request('POST', 'https://api.groq.com'))
+    fake.reply = hang
+    with app.app_context(), pytest.raises(ai.Unavailable):
+        ai.search('polls', ASK)
+    assert len(fake.calls) == 1
+
+
 def test_first_use_picks_models_and_tells_the_owner_once(fake):
     import ai
     r = client().post('/api/internal/ai/chat', json={**HI, 'max_tokens': 50}, headers=H)

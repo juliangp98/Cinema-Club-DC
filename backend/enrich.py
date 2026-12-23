@@ -177,6 +177,105 @@ def tmdb_search_list(query, limit=8):
         return []
 
 
+# ── Pictures for a poll's nominees (poll_pictures.py) ──
+
+TMDB_IMG_CARD = 'https://image.tmdb.org/t/p/w342'
+
+
+def _tmdb_get(path, **params):
+    """One TMDB call's JSON, or {} (no token, or it failed)."""
+    if not _tmdb_token():
+        _warn_once('tmdb', "  [enrich] TMDB_API_TOKEN not set, skipping TMDB")
+        return {}
+    try:
+        r = _http.get(f'{TMDB_BASE}{path}', headers=_tmdb_headers(), params=params, timeout=8)
+        r.raise_for_status()
+        return r.json()
+    except Exception as e:
+        print(f'  [enrich] TMDB error for {path}: {e}')
+        return {}
+
+
+def _tmdb_title(x, kind=None):
+    """A film or show from TMDB's results, the way a poll keeps it."""
+    date = x.get('release_date') or x.get('first_air_date') or ''
+    return {'kind': kind or ('tv' if x.get('media_type') == 'tv' else 'film'), 'tmdb_id': x.get('id'),
+            'title': x.get('title') or x.get('name') or x.get('original_title') or x.get('original_name') or '',
+            'original': x.get('original_title') or x.get('original_name') or '',
+            'year': int(date[:4]) if date[:4].isdigit() else None,
+            'poster_url': f"{TMDB_IMG_CARD}{x['poster_path']}" if x.get('poster_path') else None}
+
+
+def tmdb_title(name, years=None, kind='film'):
+    """The film (kind 'film') or show ('tv') called `name`, or None. `years`:
+    it must have come out in one of these; the first is the likeliest."""
+    path = '/search/tv' if kind == 'tv' else '/search/movie'
+    asks = [{'year' if kind == 'film' else 'first_air_date_year': years[0]}] if years and kind == 'film' else []
+    for more in [*asks, {}]:
+        found = [_tmdb_title(x, kind) for x in _tmdb_get(path, query=name, include_adult='false', **more).get('results', [])]
+        ok = [f for f in found if (not years or f['year'] in years)
+              and (_title_ok(name, f['title']) or _title_ok(name, f['original']))]
+        exact = [f for f in ok if _norm(name) in (_norm(f['title']), _norm(f['original']))]
+        if exact or ok:
+            pool = exact or ok
+            return next((f for f in pool if f['poster_url']), pool[0])
+    return None
+
+
+def _tmdb_photo(x):
+    return f"{TMDB_IMG_PROFILE}{x['profile_path']}" if x.get('profile_path') else None
+
+
+def tmdb_credits(tmdb_id, kind='film'):
+    """{normalized name: photo} for everyone who worked on a film or show."""
+    d = _tmdb_get(f'/tv/{tmdb_id}/aggregate_credits' if kind == 'tv' else f'/movie/{tmdb_id}/credits')
+    out = {}
+    for x in [*(d.get('cast') or []), *(d.get('crew') or [])]:
+        if _tmdb_photo(x):
+            out.setdefault(_norm(x.get('name')), _tmdb_photo(x))
+    return out
+
+
+def tmdb_photo(name):
+    """A photo of the person with exactly this name (TMDB's best-known), or None."""
+    for x in _tmdb_get('/search/person', query=name, include_adult='false').get('results', []):
+        if _norm(x.get('name')) == _norm(name) and _tmdb_photo(x):
+            return _tmdb_photo(x)
+    return None
+
+
+def tmdb_anything(query, limit=8):
+    """Films, shows and people for a typed name, TMDB's order: films and shows
+    as _tmdb_title gives them, people as {kind: 'person', title, photo_url, known_for}."""
+    out = []
+    for x in _tmdb_get('/search/multi', query=query, include_adult='false').get('results', []):
+        if x.get('media_type') == 'person':
+            known = [k.get('title') or k.get('name') for k in x.get('known_for') or []]
+            out.append({'kind': 'person', 'tmdb_id': x.get('id'), 'title': x.get('name') or '', 'photo_url': _tmdb_photo(x),
+                        'known_for': next((k for k in known if k), None)})
+        elif x.get('media_type') in ('movie', 'tv'):
+            out.append(_tmdb_title(x))
+    return [x for x in out if x['title']][:limit]
+
+
+def omdb_poster(title, year=None):
+    """OMDb's poster for a film TMDB has none for, or None. Spends one of its
+    1,000 daily calls."""
+    if not _omdb_key() or omdb_limited():
+        return None
+    try:
+        r = _http.get('http://www.omdbapi.com/', params={'apikey': _omdb_key(), 't': title, **({'y': year} if year else {})}, timeout=8)
+        if r.status_code == 401:
+            _omdb_refused_at[0] = time.monotonic()
+            return None
+        d = r.json()
+        url = d.get('Poster') or ''
+        return url if _title_ok(title, d.get('Title')) and url.startswith('https://') else None
+    except Exception as e:
+        print(f"  [enrich] OMDb poster error for '{title}': {e}")
+        return None
+
+
 def tmdb_details(tmdb_id):
     """Full metadata for one TMDB film (credits + videos in the same call)."""
     try:

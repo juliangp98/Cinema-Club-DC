@@ -6,7 +6,9 @@ from app import (Group, HOME_GROUP_ID, Poll, PollCategory, PollDraft, PollVote, 
     LIVE_DISCORD, REVEALS, SCORING_MODES, can_share, finalize_poll, runs_poll, set_poll_answer, set_poll_status,
     role_at_least, _active_membership, _as_int, _draft_poll, _utcnow_naive, announce_new_poll, app, apply_votes,
     _live_post, build_poll, close_due_polls, db, jsonify, poll_open, poll_your_score, request, require_role, share_prefs, timedelta,
-    utc_iso, vote_kernels)
+    TooManyLocks, locks_used, utc_iso)
+import poll_rules
+import poll_sheets
 from routes.internal.common import require_internal, resolve_discord_user
 
 
@@ -27,14 +29,30 @@ def internal_draft_poll():
     # and a live poll in Discord — over the AI's.
     picked = {k: data[k] for k, allowed in (('scoring_mode', SCORING_MODES), ('reveal', REVEALS), ('live_discord', LIVE_DISCORD))
               if data.get(k) in allowed}
-    if status < 300 and picked:
+    if status < 300:
         d = db.session.get(PollDraft, body['id'])
-        if picked.get('scoring_mode') in ('single', 'confidence'):
+        if picked.get('scoring_mode') in ('single', 'confidence', 'tiers'):
             picked['poll_type'] = 'prediction'
-        d.data_json = _json.dumps({**_json.loads(d.data_json), **picked})
-        db.session.commit()
-        body.update(picked)
+        mode = picked.get('scoring_mode') or body.get('scoring_mode')
+        if isinstance(data.get('wrong'), bool) and mode != 'none':
+            picked['rules'] = {**(body.get('rules') or {}), 'wrong': data['wrong']}
+        if picked:
+            d.data_json = _json.dumps({**_json.loads(d.data_json), **picked})
+            db.session.commit()
+            body.update(picked)
+        body['how'] = poll_rules.describe(mode, poll_rules.clean(mode, body.get('rules')))
+        body['sheet'] = poll_sheets.of_draft(d.id, body['categories'])
     return jsonify(body), status
+
+
+@app.route('/api/internal/polls/ready-made')
+@require_internal
+def internal_ready_made_polls():
+    """/poll make's suggestions: this season's awards ballots."""
+    import awards
+    import places
+    group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
+    return jsonify(awards.ready_made(places.club_now(group)) if group else [])
 
 
 @app.route('/api/internal/poll-drafts/<int:draft_id>/create', methods=['POST'])
@@ -64,6 +82,12 @@ def internal_create_from_draft(draft_id):
     return jsonify({**poll.to_dict(include_categories=True), 'announced': _live_post('poll', poll.id, poll.group_id) is not None}), 201
 
 
+def _answer(option):
+    """An answer as the bot lists it: its text, and the line under it (a nominee's film)."""
+    d = option.to_dict()
+    return {'id': option.id, 'text': option.text, 'detail': d['extra'].get('detail')}
+
+
 def poll_answers(user, poll):
     """What whoever runs a poll sees in Discord to mark its answers: each
     question's answers with how many picked each (first picks, if ranked),
@@ -73,8 +97,8 @@ def poll_answers(user, poll):
     for c in poll.categories:
         first = [v for v in c.votes if (v.rank or 1) == 1]
         cats.append({'id': c.id, 'title': c.title, 'answer': c.correct_option_id,
-                     'options': [{'id': o.id, 'text': o.text, 'picks': sum(1 for v in first if v.option_id == o.id)}
-                                 for o in c.options]})
+                     'sheet': poll_sheets.of_question(c),
+                     'options': [{**_answer(o), 'picks': sum(1 for v in first if v.option_id == o.id)} for o in c.options]})
     return {'poll': {'id': poll.id, 'title': poll.title, 'status': poll.status, 'scoring_mode': poll.scoring_mode,
                      'reveal': poll.reveal or 'final', 'live': poll.live, 'live_discord': poll.live_discord or 'both',
                      'closes_at': utc_iso(poll.closes_at)},
@@ -143,12 +167,12 @@ def poll_ballot(user, poll):
     for v in PollVote.query.join(PollCategory).filter(PollCategory.poll_id == poll.id,
                                                        PollVote.user_id == user.id):
         mine.setdefault(v.category_id, []).append(v)
-    cats = []
+    cats, rules = [], poll_rules.of(poll)
     for c in poll.categories:
         votes = sorted(mine.get(c.id, []), key=lambda v: v.rank or 0)
         shown = poll.answer_shown(c)
         d = {'id': c.id, 'title': c.title,
-             'options': [{'id': o.id, 'text': o.text} for o in c.options],
+             'options': [_answer(o) for o in c.options], 'sheet': poll_sheets.of_question(c),
              'picks': [{'option_id': v.option_id, 'confidence': v.confidence, 'rank': v.rank} for v in votes],
              'correct_option_id': c.correct_option_id if shown else None,
              'locked': bool(c.correct_option_id) and poll.live}
@@ -159,11 +183,13 @@ def poll_ballot(user, poll):
             for v in c.votes:
                 d['split'][str(v.option_id)] = d['split'].get(str(v.option_id), 0) + 1
         if shown and votes:
-            d['kernels'] = sum(vote_kernels(poll.scoring_mode, v, c.correct_option_id) for v in votes)
+            d['kernels'] = poll_rules.earned(poll.scoring_mode, rules, votes, c.correct_option_id)
         cats.append(d)
     out = {'poll': {'id': poll.id, 'title': poll.title, 'status': poll.status,
                     'scoring_mode': poll.scoring_mode, 'poll_type': poll.poll_type, 'reveal': poll.reveal or 'final',
-                    'closes_at': utc_iso(poll.closes_at), 'ranked_picks': RANKED_PICKS,
+                    'closes_at': utc_iso(poll.closes_at), 'ranked_picks': RANKED_PICKS, 'rules': rules,
+                    'how': poll_rules.describe(poll.scoring_mode, rules),
+                    'locks_used': locks_used(user.id, poll),
                     'you_run': runs_poll(user, poll)},
            'categories': cats, 'answered': sum(1 for c in cats if c['picks']),
            'decided': sum(1 for c in cats if c['correct_option_id'])}
@@ -228,7 +254,10 @@ def internal_poll_vote(poll_id):
         return err
     if not poll_open(poll):
         return jsonify({'error': 'poll_closed', **poll_ballot(user, poll)}), 409
-    apply_votes(user, poll, data.get('votes'), data.get('clear'))
+    try:
+        apply_votes(user, poll, data.get('votes'), data.get('clear'))
+    except TooManyLocks as e:
+        return jsonify({'error': 'too_many_locks', 'message': str(e), **poll_ballot(user, poll)}), 409
     return jsonify(poll_ballot(user, poll))
 
 

@@ -44,7 +44,7 @@ See [discord-bot.md](discord-bot.md) for setting the bot up.
 
 | Setting | Needed | What it's for | Where to get it |
 |---|---|---|---|
-| `GROQ_API_KEY` | optional | Help's ✨ Ask, ✨ search, AI poll drafts, the Emoji plot game and the bot's chat. Only club members can use them. | console.groq.com → API Keys (free tier) |
+| `GROQ_API_KEY` | optional | Help's ✨ Ask, ✨ search, AI poll drafts, the Emoji plot game and the bot's chat. Only club members can use them. Poll drafts may also search the web (Groq's own search) for things like awards nominees, up to 20 times a day; which features may, and how often, is `SEARCHES_PER_DAY` in `backend/ai.py`. | console.groq.com → API Keys (free tier) |
 | `GROQ_MODEL`, `GROQ_FALLBACK_MODEL` | optional | Pin the models. Blank: chosen automatically from Groq's catalogue (checked daily, test-called before use). `none` turns the fallback off. A server admin can also change them with `/llm`. | |
 
 ## Push alerts

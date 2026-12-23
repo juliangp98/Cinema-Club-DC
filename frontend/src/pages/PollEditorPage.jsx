@@ -1,37 +1,46 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AI_WAIT, getJson, send } from "../api";
+import { AI_WAIT, getJson, send, useJson } from "../api";
 import ActionError from "../ui/ActionError";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import { Segmented } from "../ui/TicketRow";
 import { ShareWhen } from "../ui/DiscordShare";
 import { useShell } from "../shell/AppShell";
-import { SCORING_LABELS, TYPE_LABELS, REVEAL_LABELS, REVEAL_HINTS } from "../components/PollList";
+import { TYPE_LABELS, REVEAL_LABELS, REVEAL_HINTS } from "../components/PollList";
+import PollScoring from "../components/PollScoring";
+import { CONFIDENCE, CONFIDENCE_HINTS, DEFAULT_RULES, rulesText, scoringLabel } from "../components/pollRules";
+import { AnswerPic, AnswerStrip, answerImage } from "../ui/AnswerCard";
+import SuggestInput from "../ui/SuggestInput";
+import ToggleChip from "../ui/ToggleChip";
 import "./Polls.css";
 import { runsClub } from "../roles";
 
 const TYPES = [{ status: "standard", label: "Opinion" }, { status: "prediction", label: "Prediction" }];
 const MODES = {
   standard: [{ status: "none", label: "Plain vote" }, { status: "ranked", label: "Ranked top 3" }],
-  prediction: [{ status: "single", label: "1 🍿 per correct" }, { status: "confidence", label: "Confidence × 🍿" },
-               { status: "ranked", label: "Ranked top 3" }],
+  prediction: [{ status: "single", label: "One pick" }, { status: "tiers", label: "Confidence" }, { status: "ranked", label: "Ranked top 3" }],
 };
+const LEVELS = Object.entries(CONFIDENCE).map(([status, label]) => ({ status, label: `${label}: ${CONFIDENCE_HINTS[status]}` }));
 const REVEALS = [{ status: "final", label: REVEAL_LABELS.final }, { status: "live", label: REVEAL_LABELS.live }];
 // A live poll in the club's Discord (app.LIVE_DISCORD): its own post keeps the standings, a reply per answer, or both.
 const LIVE_DISCORD = [{ status: "post", label: "Update the poll's post" }, { status: "feed", label: "Post each answer" },
                       { status: "both", label: "Both" }];
 const LIVE_DISCORD_HINTS = {
   post: "The poll's post keeps its standings up to date. Edits don't notify anyone.",
-  feed: "Each answer goes up as a new reply under the poll: the result, how many called it and the top three. A running feed that shows as new messages.",
+  feed: "Each answer goes up as a new reply under the poll: the winner, who got it and who missed. Standings only when the lead changes, and at the end.",
   both: "The poll's post keeps its standings, and each answer also goes up as a new reply under it.",
 };
 const DEADLINES = [{ status: "manual", label: "When I close it" }, { status: "at", label: "At a set time" }];
 // What a draft is based on: the club's local showings, or films in general.
 const SCOPES = [{ status: "playing", label: "Local showings" }, { status: "all", label: "All films" }];
 const SCOPE_KEY = "cinemaclub_draft_scope";
-const EXAMPLES = ["Spookiest Halloween movies playing this month", "The 99th Oscar nominees", "Best repertory screening this fall"];
+const EXAMPLES = ["Spookiest Halloween movies playing this month", "Best films of 1999", "Best repertory screening this fall"];
+const MAX_CATEGORIES = 40, MAX_OPTIONS = 15;           // poll_ai's, the most a draft has
 const blankCategory = () => ({ title: "", options: [{ text: "" }, { text: "" }] });
-const BLANK = { title: "", description: "", poll_type: "standard", scoring_mode: "none", reveal: "final", closes: "",
+// A long poll opens with its categories folded to a line each: read down them, open one to change it.
+const FOLD_PAST = 3;
+const fold = categories => categories.map(c => ({ ...c, folded: categories.length > FOLD_PAST }));
+const BLANK = { title: "", description: "", poll_type: "standard", scoring_mode: "none", reveal: "final", closes: "", rules: {},
                 live_discord: "both", categories: [blankCategory()] };
 
 // <input type="datetime-local"> value an hour or so from now (the default deadline).
@@ -73,7 +82,10 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
 
   function applyDraft(d) {
     setForm(f => ({ ...f, title: d.title, description: d.description || "", poll_type: d.poll_type, scoring_mode: d.scoring_mode,
-                    categories: d.categories.map(c => ({ title: c.title, options: c.options.map(o => ({ text: o.text, extra: o.extra })) })) }));
+                    rules: { ...DEFAULT_RULES[d.scoring_mode], ...d.rules },
+                    ...(d.reveal ? { reveal: d.reveal } : {}), ...(d.closes_at ? { closes: d.closes_at } : {}),
+                    ...(d.live_discord ? { live_discord: d.live_discord } : {}),
+                    categories: fold(d.categories.map(c => ({ title: c.title, options: c.options.map(o => ({ text: o.text, extra: o.extra })) }))) }));
     setDraftId(d.id);
     setNotes(d.notes || "");
   }
@@ -93,35 +105,52 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
     getJson(`${apiBase}/api/polls/${pollId}`, { cache: false }).then(p => {
       setPoll(p);
       setForm({ title: p.title, description: p.description || "", poll_type: p.poll_type, scoring_mode: p.scoring_mode,
-                reveal: p.reveal || "final", closes: p.status === "open" ? (p.closes_at_local || "") : "",
+                rules: { ...DEFAULT_RULES[p.scoring_mode], ...p.rules }, reveal: p.reveal || "final", closes: p.status === "open" ? (p.closes_at_local || "") : "",
                 live_discord: p.live_discord || "both",
-                categories: p.categories.map(c => ({ id: c.id, title: c.title, picked: c.vote_count > 0,
-                                                     options: c.options.map(o => ({ id: o.id, text: o.text, extra: o.extra })) })) });
+                categories: fold(p.categories.map(c => ({ id: c.id, title: c.title, picked: c.vote_count > 0,
+                                                          options: c.options.map(o => ({ id: o.id, text: o.text, extra: o.extra })) }))) });
     }).catch(() => setError("That poll couldn't be opened."));
   }, [apiBase, pollId, editing]);
 
-  async function draft(e) {
-    e?.preventDefault();
-    if (ask.trim().length < 3) return;
+  // This season's awards ballots: each is just a ready-written ask for the same draft.
+  const { data: readyMade, reload: reloadReady } = useJson(!editing && canRun && activeGroupId ? `${apiBase}/api/groups/${activeGroupId}/polls/ready-made` : null);
+  const [withTv, setWithTv] = useState(false);
+
+  async function draft(prompt) {
+    if (prompt.trim().length < 3) return;
     setDrafting(true);
     setDraftError("");
+    setNotes("");
     try {
-      applyDraft(await send(`${apiBase}/api/groups/${activeGroupId}/polls/draft`, "POST", { prompt: ask, scope }, AI_WAIT));
+      applyDraft(await send(`${apiBase}/api/groups/${activeGroupId}/polls/draft`, "POST", { prompt, scope }, AI_WAIT));
     } catch (e) {
       setDraftError(e.data?.error || "Couldn't draft that right now. You can still build the poll by hand below.");
-    } finally { setDrafting(false); }
+    } finally { setDrafting(false); reloadReady(); }
   }
+  function draftReady(b) {
+    const prompt = `${b.prompt}${b.tv && withTv ? " with TV" : ""}`;
+    setAsk(prompt);
+    draft(prompt);
+  }
+
+  // Films and people for an answer being typed.
+  const suggest = (q, signal) => getJson(`${apiBase}/api/groups/${activeGroupId}/polls/suggest?${new URLSearchParams({ q })}`,
+                                         { signal, retries: 0, cache: false }).then(d => d?.results || []);
 
   const set = changes => setForm(f => ({ ...f, ...changes }));
   const setCat = (i, changes) => set({ categories: form.categories.map((c, j) => (j === i ? { ...c, ...changes } : c)) });
-  // Renaming keeps the nominee (its picks, and its poster when the AI linked a film).
-  const setOpt = (i, k, text) => setCat(i, { options: form.categories[i].options.map((o, j) => (j === k ? { ...o, text } : o)) });
+  const setOpt = (i, k, changes) => setCat(i, { options: form.categories[i].options.map((o, j) => (j === k ? { ...o, ...changes } : o)) });
+  // Renaming keeps the nominee (its picks and its picture); clearing the name takes the picture too.
+  const rename = (i, k, text) => setOpt(i, k, text.trim() ? { text } : { text, extra: undefined });
+  const noPicture = ({ photo_url, poster_url, ...rest } = {}) => rest;       // eslint-disable-line no-unused-vars
   const move = (list, from, to) => { const next = [...list]; const [x] = next.splice(from, 1); next.splice(to, 0, x); return next; };
 
   function setType(t) {
     if (!t) return;
-    set({ poll_type: t, scoring_mode: MODES[t].some(m => m.status === form.scoring_mode) ? form.scoring_mode : MODES[t][0].status });
+    set({ poll_type: t });
+    if (t === "standard" ? !MODES[t].some(m => m.status === form.scoring_mode) : form.scoring_mode === "none") setMode(MODES[t][0].status);
   }
+  const setMode = m => m && set({ scoring_mode: m, rules: DEFAULT_RULES[m] });
 
   const scored = form.scoring_mode !== "none";
   const deadline = form.closes ? "at" : "manual";
@@ -137,7 +166,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
     const body = {
       title: form.title, description: form.description, categories, live_discord: form.live_discord,
       ...(showDeadline ? { closes_at: form.closes || null } : {}),
-      ...(scoringSet ? {} : { poll_type: form.poll_type, scoring_mode: form.scoring_mode, reveal: scored ? form.reveal : "final" }),
+      ...(scoringSet ? {} : { poll_type: form.poll_type, scoring_mode: form.scoring_mode, rules: form.rules, reveal: scored ? form.reveal : "final" }),
     };
     try {
       if (editing) {
@@ -187,7 +216,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
       <PageHeader title={editing ? "Edit poll" : "New poll"} back={back} />
 
       {!editing && (
-        <form className="pv-ask" onSubmit={draft}>
+        <form className="pv-ask" onSubmit={e => { e.preventDefault(); draft(ask); }}>
           <label className="pv-label" htmlFor="pv-ask">Describe the poll you want</label>
           <div className="pv-ask-row">
             <input id="pv-ask" className="share-input" value={ask} maxLength={300} onChange={e => setAsk(e.target.value)}
@@ -202,7 +231,19 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
           <div className="pv-examples">
             {EXAMPLES.map(x => <button key={x} type="button" className="chip" onClick={() => setAsk(x)}>{x}</button>)}
           </div>
-          {drafting && <p className="ui-hint">The AI is drafting it{scope === "playing" ? " from what's playing" : ""}, which takes a few seconds.</p>}
+          {readyMade?.length > 0 && (
+            <div className="pv-ready" role="group" aria-label="Ready-made awards ballots">
+              <span className="pv-label">Ready-made ballots</span>
+              {readyMade.map(b => (
+                <div key={b.key} className="pv-ready-row">
+                  <button type="button" className="btn btn-sm" disabled={drafting || b.state === "waiting"} onClick={() => draftReady(b)}>{`🏆 ${b.label}`}</button>
+                  <span className="ui-hint">{b.note}</span>
+                  {b.tv && b.state !== "waiting" && <ToggleChip on={withTv} onClick={() => setWithTv(v => !v)}>TV categories too</ToggleChip>}
+                </div>
+              ))}
+            </div>
+          )}
+          {drafting && <p className="ui-hint">Drafting it{scope === "playing" ? " from what's playing" : ""}. A few seconds, or up to a minute when it has to look up nominees.</p>}
           <ActionError>{draftError}</ActionError>
           {draftId && !drafting && <p className="ui-hint">Drafted. Edit anything below, then create it.</p>}
           {notes && <p className="pv-note">⚠️ {notes}</p>}
@@ -218,7 +259,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
         {scoringSet ? (
           <div className="pv-set">
             <span className="pv-label">How it's scored</span>
-            <p>{TYPE_LABELS[form.poll_type]} · {SCORING_LABELS[form.scoring_mode]}{scored ? ` · Answers: ${REVEAL_LABELS[form.reveal].toLowerCase()}` : ""}</p>
+            <p>{TYPE_LABELS[form.poll_type]} · {scoringLabel(form)}{scored ? ` · Answers: ${REVEAL_LABELS[form.reveal].toLowerCase()}` : ""}</p>
             <p className="ui-hint">Members have voted, so this stays as it is: their picks were made for it.</p>
           </div>
         ) : (
@@ -230,8 +271,15 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
               </div>
               <div>
                 <span className="pv-label">Scoring</span>
-                <Segmented label="Scoring" options={MODES[form.poll_type]} value={form.scoring_mode} onChange={v => v && set({ scoring_mode: v })} />
+                <Segmented label="Scoring" options={MODES[form.poll_type]} value={form.scoring_mode === "confidence" ? "tiers" : form.scoring_mode}
+                           onChange={setMode} />
               </div>
+              {CONFIDENCE[form.scoring_mode] && (
+                <div>
+                  <span className="pv-label">How sure</span>
+                  <Segmented label="How sure" options={LEVELS} value={form.scoring_mode} onChange={setMode} />
+                </div>
+              )}
               {scored && (
                 <div>
                   <span className="pv-label">Show answers</span>
@@ -241,8 +289,9 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
             </div>
             <p className="ui-hint">
               {form.poll_type === "prediction" ? "Has right answers you'll mark later; correct picks earn 🍿." : "Opinions: no right answers."}
-              {" "}{SCORING_LABELS[form.scoring_mode]}.{scored ? ` ${REVEAL_HINTS[form.reveal]}` : ""}
+              {" "}{rulesText(form.scoring_mode, form.rules)}{scored ? ` ${REVEAL_HINTS[form.reveal]}` : ""}
             </p>
+            {scored && <PollScoring mode={form.scoring_mode} rules={form.rules} onChange={rules => set({ rules })} />}
           </>
         )}
 
@@ -271,7 +320,13 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
           </p>
         </div>}
 
-        {form.categories.map((c, i) => (
+        {form.categories.map((c, i) => c.folded ? (
+          <button key={c.id || `new-${i}`} type="button" className="pv-edit-fold" aria-expanded="false" onClick={() => setCat(i, { folded: false })}>
+            <span className="pv-edit-fold-name"><strong>{c.title}</strong><span>{c.options.length} answers</span></span>
+            <AnswerStrip options={c.options} />
+            <span className="pv-edit-fold-go">Edit</span>
+          </button>
+        ) : (
           <fieldset key={c.id || `new-${i}`} className="pv-edit-cat">
             <div className="pv-edit-cat-head">
               <input className="share-input" placeholder={`Category ${i + 1} (e.g. Best Picture)`} value={c.title} maxLength={200}
@@ -284,21 +339,42 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
             </div>
             {c.options.map((o, k) => (
               <div key={o.id || `new-${k}`} className="pv-edit-opt">
-                {o.extra?.poster_url ? <img src={o.extra.poster_url} alt="" /> : <span className="pv-edit-opt-dot" />}
-                <input className="share-input" placeholder={`Option ${k + 1}`} value={o.text} maxLength={200}
-                       onChange={e => setOpt(i, k, e.target.value)} aria-label={`Category ${i + 1} option ${k + 1}`} />
+                {answerImage(o.extra) ? (
+                  <button type="button" className="pv-edit-pic" title="Take the picture off" aria-label={`Take ${o.text}'s picture off`}
+                          onClick={() => setOpt(i, k, { extra: noPicture(o.extra) })}>
+                    <AnswerPic option={o} /><span aria-hidden="true">×</span>
+                  </button>
+                ) : <span className="pv-edit-opt-dot" />}
+                <div className="pv-edit-opt-fields">
+                  <SuggestInput value={o.text} maxLength={200} placeholder={`Option ${k + 1}: a film, a person or anything`} label={`Category ${i + 1} option ${k + 1}`}
+                                search={suggest} onChange={text => rename(i, k, text)} onPick={r => setOpt(i, k, { text: r.text, extra: r.extra })} />
+                  {o.extra?.kind && (o.extra.detail == null && o.extra.kind !== "person" ? (
+                    <button type="button" className="share-link pv-edit-more" onClick={() => setOpt(i, k, { extra: { ...o.extra, detail: "" } })}
+                            aria-label={`Category ${i + 1} option ${k + 1}: add a second line`}>＋ Line under it</button>
+                  ) : (
+                    <input className="share-input pv-edit-detail" value={o.extra.detail || ""} maxLength={120}
+                           placeholder={o.extra.kind === "person" ? "For which film? (optional)" : "A line under it (optional)"}
+                           aria-label={`Category ${i + 1} option ${k + 1}, second line`}
+                           onChange={e => setOpt(i, k, { extra: { ...o.extra, detail: e.target.value } })} />
+                  ))}
+                </div>
                 {c.options.length > 2 && (
                   <button type="button" className="share-link" aria-label="Remove option"
                           onClick={() => setCat(i, { options: c.options.filter((_, j) => j !== k) })}>×</button>
                 )}
               </div>
             ))}
-            {c.options.length < 15 && (
-              <button type="button" className="share-link" onClick={() => setCat(i, { options: [...c.options, { text: "" }] })}>＋ Option</button>
-            )}
+            <div className="pv-edit-cat-foot">
+              {c.options.length < MAX_OPTIONS && (
+                <button type="button" className="share-link" onClick={() => setCat(i, { options: [...c.options, { text: "" }] })}>＋ Option</button>
+              )}
+              {form.categories.length > FOLD_PAST && c.title.trim() && (
+                <button type="button" className="share-link" onClick={() => setCat(i, { folded: true })}>Done</button>
+              )}
+            </div>
           </fieldset>
         ))}
-        {form.categories.length < 25 && (
+        {form.categories.length < MAX_CATEGORIES && (
           <button type="button" className="btn btn-sm" onClick={() => set({ categories: [...form.categories, blankCategory()] })}>＋ Category</button>
         )}
         {editing && <p className="ui-hint">Rename anything any time. A category or nominee someone has picked can't be removed.</p>}

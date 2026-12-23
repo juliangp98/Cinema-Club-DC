@@ -11,7 +11,7 @@ class Fake:
     def __init__(self, models):
         self.models_ = models               # ids, in any order
         self.limited, self.gone, self.empty = set(), set(), set()
-        self.calls = []
+        self.calls, self.pages = [], []
         self.reply = lambda model, messages, kw: f'reply from {model}'
         fake = self
         class Models:
@@ -27,6 +27,11 @@ class Fake:
                 if model in fake.limited:
                     raise _err(RateLimitError, 429, 'Rate limit reached. Please try again in 11m12.5s.')
                 text = '' if model in fake.empty else fake.reply(model, messages, kw)
-                return types.SimpleNamespace(choices=[types.SimpleNamespace(message=types.SimpleNamespace(content=text))])
+                # A web search: the pages it opened come back beside the answer (fake.pages: [(url, text)]).
+                tools = [types.SimpleNamespace(type='browser.open', output=f'L0: \nL1: URL: {url}\n' + '\n'.join(
+                    f'L{i}: {line}' for i, line in enumerate(page.splitlines(), 2))) for url, page in fake.pages] if kw.get('tools') else None
+                return types.SimpleNamespace(choices=[types.SimpleNamespace(
+                    message=types.SimpleNamespace(content=text, executed_tools=tools))])
         self.models = Models()
+        self.with_options = lambda **kw: self
         self.chat = types.SimpleNamespace(completions=Completions())

@@ -266,8 +266,9 @@ def mark_posted(pid, message_id='5550001'):
 
 def test_each_live_answer_goes_up_under_the_poll_in_discord(club):
     """Election night: a live poll posted in Discord gets each answer as a
-    reply under it as it's set — the result, how many called it, how far
-    along it is, the top three — a correction says so. Its creator picks:
+    reply under it as it's set: the winner, who got it and for how much, who
+    missed; a correction says so. The standings come with it only when the
+    lead changes, and at the end. Its creator picks:
     the poll's post updates, a reply per answer, or both (the default).
     Questions are optional: a skipped one scores nothing."""
     c = live_fest(club)
@@ -279,12 +280,13 @@ def test_each_live_answer_goes_up_under_the_poll_in_discord(club):
     set_answer(c, 'bp', 'sirat')
     [call] = posts('poll_call', c['poll'])
     assert call == {'poll_id': c['poll'], 'title': 'Fest picks', 'question': 'Best Picture', 'answer': 'SIRÂT', 'changed': False,
-                    'got': 1, 'voters': 2, 'decided': 2, 'of': 2, 'reply_to': '5550001',
+                    'detail': None, 'picture': None, 'right': [{'name': 'Cy', 'kernels': 6}], 'missed': [{'name': 'Bo', 'kernels': -4}],
+                    'decided': 2, 'of': 2, 'reply_to': '5550001',
                     'top': [{'name': 'Cy', 'kernels': 6, 'correct': 1}, {'name': 'Bo', 'kernels': -4, 'correct': 0}]}
     set_answer(c, 'bp', 'sirat')                                             # saved again: nothing new
     set_answer(c, 'bp', 'hamnet')                                            # a correction
     calls = posts('poll_call', c['poll'])
-    assert [(x['answer'], x['changed'], x['got']) for x in calls] == [('SIRÂT', False, 1), ('HAMNET', True, 1)]
+    assert [(x['answer'], x['changed'], [p['name'] for p in x['right']]) for x in calls] == [('SIRÂT', False, ['Cy']), ('HAMNET', True, ['Bo'])]
     [post] = posts('poll', c['poll'])
     assert post['decided'] == 2 and post['live_top']                         # both: the poll's post keeps its standings too
     assert client(c['ana']).put(f"/api/polls/{c['poll']}", json={'live_discord': 'feed'}).json['live_discord'] == 'feed'

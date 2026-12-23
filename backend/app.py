@@ -18,6 +18,7 @@ from functools import wraps
 from dotenv import load_dotenv
 import sys as _sys
 import net_retry
+import poll_rules
 net_retry.install()          # a name lookup that fails for a moment (it happens on the NAS) is tried again
 
 import places
@@ -200,7 +201,7 @@ from models import (  # noqa: E402 — the tables (models.py), re-exported
     DiscordDeletion, DiscordPost,
     DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, GamePost, Group, GroupMembership,
     KernelGift, LetterboxdEntry, LetterboxdWatch, LoginToken, Message, Movie, MovieAlias, Notification, Poll,
-    PollCategory, PollDraft, PollOption, PollVote, PoolFilm, PushSubscription, QuizRound, Quote, RSVP,
+    PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PushSubscription, QuizRound, Quote, RSVP,
     Reaction, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SharedRsvp, Showtime,
     ShowtimeThread, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
     TriviaQuestion, User, Watchlist)
@@ -588,6 +589,25 @@ def tmdb_matches(q, who):
     return [{**r, 'movie_id': known.get(r['tmdb_id'])} for r in results]
 
 
+POLL_SUGGESTS_PER_HOUR = 400               # typing in a poll's answers, per person
+
+
+def poll_suggestions(q, who):
+    """Films, shows and people for an answer being typed (cached an hour), or
+    None if `who` searched too much this hour."""
+    import discover
+    import poll_pictures
+    key = ('poll', discover.normalize(q))
+    hit = _tmdb_cache.get(key)
+    if not hit or time.monotonic() - hit[0] > TMDB_CACHE_SECONDS:
+        if too_many('poll suggest', who, POLL_SUGGESTS_PER_HOUR):
+            return None
+        if len(_tmdb_cache) > 2000:
+            _tmdb_cache.clear()
+        hit = _tmdb_cache[key] = (time.monotonic(), poll_pictures.suggest(q))
+    return hit[1]
+
+
 def movie_for_tmdb(tmdb_id):
     """Our Movie for a TMDB film, added (with TMDB's details) if we don't have it."""
     from enrich import enrich_by_tmdb_id
@@ -872,13 +892,20 @@ def poll_payload(poll, results=False):
     members who aren't on Discord stay unnamed)."""
     payload = {'poll_id': poll.id, 'group_id': poll.group_id, 'title': poll.title, 'status': poll.status,
                'poll_type': poll.poll_type, 'scoring_mode': poll.scoring_mode, 'reveal': poll.reveal or 'final',
+               'how': poll_rules.describe(poll.scoring_mode, poll_rules.of(poll)),
                'categories': len(poll.categories), 'closes_at': utc_iso(poll.closes_at),
                'creator': poll.creator.name if on_discord(poll.creator, poll.group_id) else None}
     top = lambda board: _poll_top(poll, board)
+    import poll_sheets
     if results:
         payload['voters'] = poll_voter_count(poll)
         payload['top'] = top(poll_scores(poll))
-    elif poll.live and poll.status != 'scored' and poll.live_discord != 'feed':
+        payload['winners'] = [{'question': c.title, 'answer': o.text} for c in poll.categories for o in c.options
+                              if o.id == c.correct_option_id]
+        payload['sheet'] = poll_sheets.of_winners(poll)
+        return payload
+    payload['sheet'] = poll_sheets.of_poll(poll)
+    if poll.live and poll.status != 'scored' and poll.live_discord != 'feed':
         # A live poll's announcement keeps the standings as answers come in (unless it's the feed alone).
         payload['decided'] = sum(1 for c in poll.categories if c.correct_option_id)
         payload['live_top'] = top(poll_scores(poll, members_view=True)) if payload['decided'] else []
@@ -893,20 +920,39 @@ def _poll_top(poll, board):
 
 def poll_call_payload(poll, post):
     """A live poll's answer as it was set (the post's note says which): the
-    question and answer, how many called it, how far along the poll is, the
-    top three now, and the poll's own post to reply under."""
+    question and answer (with its picture), who got it and for how much, who
+    missed, and the poll's own post to reply under. `top`, the standings, only
+    when this answer changed who's in front, or was the last one."""
     import json
+    import poll_pictures
     info = json.loads(post.note or '{}')
     cat = db.session.get(PollCategory, info.get('category_id') or 0)
     opt = db.session.get(PollOption, info.get('option_id') or 0)
     if not cat or not opt or cat.poll_id != poll.id or opt.category_id != cat.id:
         return None
-    first = [v for v in PollVote.query.filter_by(category_id=cat.id) if (v.rank or 1) == 1]   # ranked: their first pick
+    picks, rules = {}, poll_rules.of(poll)
+    for v in cat.votes:
+        picks.setdefault(v.user_id, []).append(v)
+    people = {u.id: u for u in User.query.filter(User.id.in_(picks))} if picks else {}
+    right, missed = [], []
+    for uid, votes in picks.items():
+        if uid in people:
+            got = any(v.option_id == opt.id for v in votes)
+            (right if got else missed).append({'name': people[uid].name if on_discord(people[uid], poll.group_id) else None,
+                                               'kernels': poll_rules.earned(poll.scoring_mode, rules, votes, opt.id)})
+    right.sort(key=lambda p: (-p['kernels'], p['name'] is None, p['name'] or ''))
+    missed.sort(key=lambda p: (p['name'] is None, p['name'] or ''))
+    decided = sum(1 for c in poll.categories if c.correct_option_id)
+    board = poll_scores(poll, members_view=True)
+    front = lambda rows: {s['user'].id for s in rows if s['kernels'] == rows[0]['kernels']}
+    before = poll_scores(poll, members_view=True, but=cat.id)
+    standings = decided == len(poll.categories) or (before and board and front(before) != front(board))
+    extra = poll_pictures.clean(opt.to_dict()['extra']) or {}
     announcement = _live_post('poll', poll.id, poll.group_id)
     return {'poll_id': poll.id, 'title': poll.title, 'question': cat.title, 'answer': opt.text,
-            'changed': bool(info.get('changed')), 'got': sum(1 for v in first if v.option_id == opt.id), 'voters': len(first),
-            'decided': sum(1 for c in poll.categories if c.correct_option_id), 'of': len(poll.categories),
-            'top': _poll_top(poll, poll_scores(poll, members_view=True)),
+            'detail': extra.get('detail'), 'picture': poll_pictures.picture(extra, big=True),
+            'changed': bool(info.get('changed')), 'right': right, 'missed': missed,
+            'decided': decided, 'of': len(poll.categories), 'top': _poll_top(poll, board) if standings else [],
             'reply_to': announcement.message_id if announcement and announcement.status == 'posted' else None}
 
 
@@ -1369,6 +1415,7 @@ def build_poll(group_id, user, data):
                 scoring_mode=data.get('scoring_mode') if data.get('scoring_mode') in SCORING_MODES else 'none',
                 reveal=data.get('reveal') if data.get('reveal') in REVEALS else 'final', closes_at=closes_at,
                 live_discord=data.get('live_discord') if data.get('live_discord') in LIVE_DISCORD else 'both')
+    poll.rules_json = _json.dumps(poll_rules.clean(poll.scoring_mode, data.get('rules')))
     db.session.add(poll)
     db.session.flush()
     order = 0
@@ -1389,14 +1436,15 @@ def build_poll(group_id, user, data):
 
 
 POLL_TYPES = ('standard', 'prediction')
-SCORING_MODES = ('none', 'single', 'ranked', 'confidence')
+SCORING_MODES = poll_rules.MODES
 REVEALS = ('final', 'live')
 MAX_DEADLINE = timedelta(days=366)
 
 
 def _option_extra(opt_data):
-    extra = opt_data.get('extra')
-    return _json.dumps(extra) if isinstance(extra, dict) and extra else None
+    import poll_pictures
+    extra = poll_pictures.clean(opt_data.get('extra'))
+    return _json.dumps(extra) if extra else None
 
 
 def parse_closes_at(value, city):
@@ -1461,7 +1509,7 @@ def edit_poll_categories(poll, categories):
             if opt:
                 kept.add(opt.id)
                 opt.text, opt.sort_order = od['text'].strip()[:200], j
-                if 'extra' in od:
+                if 'extra' in od and od['extra'] != opt.to_dict()['extra']:       # sent back as it was: leave it be
                     opt.extra_data = _option_extra(od)
             else:
                 db.session.add(PollOption(category_id=cat.id, text=od['text'].strip()[:200], sort_order=j,
@@ -1509,15 +1557,21 @@ def _draft_poll(user, group, prompt, scope='playing'):
 
 # ─── Poll voting + scoring rules (shared by the site and Discord's /poll vote) ─
 
-RANKED_PICKS = 3
+RANKED_PICKS = poll_rules.RANKED_PICKS
+
+
+class TooManyLocks(Exception):
+    """More Locks than this poll gives each member (the message is safe to show)."""
 
 
 def apply_votes(user, poll, votes_data, clear=()):
     """Save a member's picks for an open poll. Each category mentioned (in
     votes, or in clear) is replaced wholesale, so an empty ranked list or a
     clear wipes it. Invalid entries are skipped. Returns how many were saved.
+    Raises TooManyLocks (and saves nothing) past the poll's limit.
     - single/none: one pick per category (the last one sent wins)
     - confidence: one pick, confidence clamped to 1–10
+    - tiers: one pick, confidence 1 (Hunch), 2 (Likely) or 3 (Lock)
     - ranked: up to RANKED_PICKS distinct nominees, distinct ranks 1..RANKED_PICKS"""
     cats = {c.id: c for c in poll.categories if not (poll.live and c.correct_option_id)}   # live: decided ones are locked
     picks = {}
@@ -1543,8 +1597,9 @@ def apply_votes(user, poll, votes_data, clear=()):
         else:
             opt_id, v = entries[-1]
             confidence = 1
-            if poll.scoring_mode == 'confidence':
-                confidence = max(1, min(10, _as_int(v.get('confidence')) or 1))
+            if poll.scoring_mode in ('confidence', 'tiers'):
+                top = 10 if poll.scoring_mode == 'confidence' else poll_rules.LOCK
+                confidence = max(1, min(top, _as_int(v.get('confidence')) or 1))
             rows.append(PollVote(category_id=cat_id, user_id=user.id, option_id=opt_id, confidence=confidence))
 
     touched = set(picks) | {c for c in (_as_int(x) for x in (clear or [])) if c in cats}
@@ -1552,8 +1607,24 @@ def apply_votes(user, poll, votes_data, clear=()):
         PollVote.query.filter(PollVote.user_id == user.id, PollVote.category_id.in_(touched)) \
             .delete(synchronize_session=False)
     db.session.add_all(rows)
+    locks = poll_rules.of(poll).get('locks')
+    if locks is not None and any(r.confidence == poll_rules.LOCK for r in rows):
+        # Counted once the picks are written: from here no other save (a second tab, the bot) can slip in between.
+        db.session.flush()
+        if locks_used(user.id, poll) > locks:
+            db.session.rollback()
+            raise TooManyLocks(f"That's more than your {locks} Lock{'' if locks == 1 else 's'}. Change one to Likely first." if locks
+                               else 'This poll has no Locks.')
     db.session.commit()
     return len(rows)
+
+
+def locks_used(user_id, poll):
+    """How many Locks a member has called in a poll."""
+    if poll.scoring_mode != 'tiers':
+        return 0
+    return PollVote.query.join(PollCategory).filter(
+        PollCategory.poll_id == poll.id, PollVote.user_id == user_id, PollVote.confidence == poll_rules.LOCK).count()
 
 
 def open_polls(group_id, user_id, limit):
@@ -1568,24 +1639,14 @@ def open_polls(group_id, user_id, limit):
     return [{'id': p.id, 'title': p.title, 'you_voted': p.id in voted} for p in open_]
 
 
-def vote_kernels(scoring_mode, vote, correct_option_id):
-    """Kernels one pick earned in a scored category (None if it has no winner yet)."""
-    if not correct_option_id:
-        return None
-    if vote.option_id == correct_option_id:
-        return {'confidence': vote.confidence, 'single': 1,
-                'ranked': max(1, 4 - (vote.rank or 1))}.get(scoring_mode, 0)
-    return -vote.confidence if scoring_mode == 'confidence' else 0
-
-
-def poll_scores(poll, members_view=False):
+def poll_scores(poll, members_view=False, but=None):
     """One poll's standings: [{user, correct, total, kernels}], best first —
     over the categories with an answer (`total`: those you picked in).
     `members_view`: only answers members may see yet (an all-at-once poll
-    shows nothing until it's finalized)."""
-    scores = {}
+    shows nothing until it's finalized). `but`: leave this category out."""
+    scores, rules = {}, poll_rules.of(poll)
     for cat in poll.categories:
-        if not cat.correct_option_id or (members_view and not poll.answer_shown(cat)):
+        if not cat.correct_option_id or cat.id == but or (members_view and not poll.answer_shown(cat)):
             continue
         mine = {}
         for vote in cat.votes:
@@ -1593,7 +1654,7 @@ def poll_scores(poll, members_view=False):
         for uid, votes in mine.items():
             s = scores.setdefault(uid, {'correct': 0, 'kernels': 0, 'total': 0})
             s['total'] += 1
-            s['kernels'] += sum(vote_kernels(poll.scoring_mode, v, cat.correct_option_id) for v in votes)
+            s['kernels'] += poll_rules.earned(poll.scoring_mode, rules, votes, cat.correct_option_id)
             s['correct'] += any(v.option_id == cat.correct_option_id for v in votes)
     users = {u.id: u for u in User.query.filter(User.id.in_(scores))} if scores else {}
     board = [{'user': users[uid], **s} for uid, s in scores.items() if uid in users]
@@ -1722,16 +1783,20 @@ def poll_kernels(user_ids, group_id=None, since=None):
     group's; with `since`, only polls scored since then)."""
     import places
     out = {uid: (0, 0) for uid in user_ids}
-    q = (db.session.query(PollVote, PollCategory.correct_option_id, Poll.scoring_mode)
+    q = (db.session.query(PollVote, PollCategory.correct_option_id, Poll.scoring_mode, Poll.rules_json)
          .join(PollCategory, PollVote.category_id == PollCategory.id).join(Poll, PollCategory.poll_id == Poll.id)
          .filter(PollVote.user_id.in_(list(out)), PollCategory.correct_option_id.isnot(None), Poll.status == 'scored'))
     if group_id:
         q = q.filter(Poll.group_id == group_id)
     if since:
         q = q.filter(db.func.coalesce(Poll.scored_at, Poll.closed_at, Poll.created_at) >= places.since_utc(since, group_id))
-    for vote, right, mode in q:
-        total, correct = out[vote.user_id]
-        out[vote.user_id] = total + vote_kernels(mode, vote, right), correct + (vote.option_id == right)
+    picks = {}                                  # each member's picks in each question
+    for vote, right, mode, rules in q:
+        picks.setdefault((vote.user_id, vote.category_id), (mode, rules, right, []))[3].append(vote)
+    for (uid, _), (mode, rules, right, votes) in picks.items():
+        total, correct = out[uid]
+        out[uid] = (total + poll_rules.earned(mode, poll_rules.parse(mode, rules), votes, right),
+                    correct + any(v.option_id == right for v in votes))
     return out
 
 
@@ -1918,6 +1983,20 @@ def _ai_claim_check():
     return took.rowcount == 1
 
 
+def _ai_spend_search(feature, limit):
+    """Count one of a feature's web searches for today (UTC), or False when they're used up."""
+    today = _utcnow_naive().date().isoformat()
+    key = f'ai_searches_{feature}'
+    with db.engine.begin() as conn:
+        conn.execute(db.text("INSERT OR IGNORE INTO bot_setting (key, value) VALUES (:k, '')"), {'k': key})
+        day, _, used = (conn.execute(db.text("SELECT value FROM bot_setting WHERE key = :k"), {'k': key}).scalar() or '').partition(' ')
+        used = int(used) if day == today and used.isdigit() else 0
+        if used >= limit:
+            return False
+        conn.execute(db.text("UPDATE bot_setting SET value = :v WHERE key = :k"), {'k': key, 'v': f'{today} {used + 1}'})
+    return True
+
+
 def _ai_in_context(fn):
     def run():
         with app.app_context():
@@ -1928,7 +2007,8 @@ def _ai_in_context(fn):
 def _ai():
     import ai
     ai.configure(on_switch=_ai_switched, load_overrides=_ai_overrides, load_shared=_ai_load_shared,
-                 save_shared=_ai_save_shared, claim_check=_ai_claim_check, in_context=_ai_in_context)
+                 save_shared=_ai_save_shared, claim_check=_ai_claim_check, in_context=_ai_in_context,
+                 spend_search=_ai_spend_search)
     return ai
 
 

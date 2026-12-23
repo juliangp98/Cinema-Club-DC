@@ -9,6 +9,8 @@ import { Segmented, ASK_ALWAYS_NEVER, POST_MODES } from "../ui/TicketRow";
 import ActionError, { useAction } from "../ui/ActionError";
 import { CardState } from "../ui/Loading";
 import NumberInput from "../ui/NumberInput";
+import AnswerCard, { AnswerGrid, AnswerStrip, AnswerWinner } from "../ui/AnswerCard";
+import SuggestInput from "../ui/SuggestInput";
 import Avatar, { ClubBadge } from "../ui/Avatar";
 import SearchField, { SearchAction } from "../ui/SearchField";
 import Select from "../ui/Select";
@@ -51,6 +53,15 @@ const SAMPLE_SQUARES = ["🎞️ On film", "🌍 Not in English", "📼 Before 1
   return { key: i === 4 ? "free" : `s${i}`, emoji, label: label.join(" "), hint: "What fills it", done: [0, 4, 8].includes(i) };
 });
 
+const TMDB = "https://image.tmdb.org/t/p/w342";
+const ANSWERS = [
+  { id: 1, text: "Agnès Varda", extra: { kind: "person", detail: "Cléo from 5 to 7", photo_url: `${TMDB}/aXnFLmz9EaRCt93uEXns8WVPmSG.jpg` } },
+  { id: 2, text: "The Thing", extra: { kind: "film", year: 1982, poster_url: `${TMDB}/tzGY49kseSE9QAKk47uuDGwnSCu.jpg` } },
+  { id: 3, text: "In the Mood for Love", extra: { kind: "film", detail: "Wong Kar-wai", poster_url: `${TMDB}/8BgGbbWiLNhPtkMkN0gGTnbtvBv.jpg` } },
+  { id: 4, text: "Suspiria", extra: { kind: "film", year: 1977, poster_url: `${TMDB}/f4EJQrq5bKCqJK6I5moST9kur2p.jpg` } },
+  { id: 5, text: "A film with no poster", extra: { kind: "film", detail: "Shows its name instead" } },
+];
+
 export default function StyleguidePage() {
   const shell = useShell();
   const [seg, setSeg] = useState("ask");
@@ -67,6 +78,8 @@ export default function StyleguidePage() {
   const [role, setRole] = useState("member");
   const [picks, setPicks] = useState(["afi"]);
   const [num, setNum] = useState(5);
+  const [answer, setAnswer] = useState(1);
+  const [typed, setTyped] = useState("");
   const [error, run] = useAction();
   if (!shell?.group) return null;
   if (shell.role !== "admin") return <Navigate to="/club" replace />;
@@ -143,6 +156,16 @@ export default function StyleguidePage() {
       <p className="ui-hint">One search bar everywhere (ui/SearchField): Discover, Browse, the Calendar, Help, Your taste, Find a club. Enter searches; ✨ is an optional action.</p>
       <SearchField label="Search (sample)" placeholder="Search, or describe what you want and tap ✨" value={find} onChange={setFind}
                    action={<SearchAction aria-label="AI search (sample)" disabled={find.trim().length < 3}>✨</SearchAction>} />
+
+      <SectionTitle>Poll answers</SectionTitle>
+      <p className="ui-hint">An answer with a poster or a photo is a card; the rest of a poll's answers are plain rows. Type three letters for films and people.</p>
+      <AnswerGrid label="Sample answers">
+        {ANSWERS.map(a => <AnswerCard key={a.id} option={a} on={answer === a.id} badge="✓" onClick={() => setAnswer(a.id)} />)}
+      </AnswerGrid>
+      <AnswerStrip options={ANSWERS} />
+      <AnswerWinner option={ANSWERS[0]}>You got it (+4 🍿).</AnswerWinner>
+      <SuggestInput value={typed} onChange={setTyped} onPick={r => setTyped(r.text)} label="Sample answer" placeholder="An answer: a film, a person or anything"
+                    search={async q => ANSWERS.filter(a => a.text.toLowerCase().includes(q.toLowerCase())).map(a => ({ ...a, sub: a.extra.detail }))} />
 
       <SectionTitle>Theatres and cities</SectionTitle>
       <p className="ui-hint">TheatrePicker is the one way to choose theatres (a club's, starting a club, Your taste, the Where

@@ -216,7 +216,7 @@ def test_a_pick_saves_and_moves_on(answered):
 
 def test_after_picking_the_split_shows(answered):
     click(answered, VEE, find(answered, view(answered, VEE), 'jump'), ['0'])
-    assert 'How everyone voted' in desc(answered, VEE) and '👉 HAMNET — 100%' in desc(answered, VEE)
+    assert 'How everyone voted' in desc(answered, VEE) and '👉 HAMNET: 100%' in desc(answered, VEE)
     click(answered, VEE, find(answered, view(answered, VEE), 'clear'))
     d = desc(answered, VEE)
     assert 'No pick yet' in d and 'Pick cleared' in d and '2/3 answered' in d
@@ -238,7 +238,7 @@ def test_a_confidence_ballot(polls):
     click(polls, VEE, find(polls, view(polls, VEE), 'conf'), ['8'])
     assert '**Rose** · 8 🍿' in desc(polls, VEE)
     pick(polls, VEE, 1)
-    assert '**Jessie** · 8 🍿' in desc(polls, VEE) and 'same stake' in desc(polls, VEE)     # a new pick keeps the stake
+    assert '**Jessie** · 8 🍿' in desc(polls, VEE) and 'still as sure' in desc(polls, VEE)     # a new pick keeps the stake
 
 
 def test_long_categories_page_through_their_nominees(polls):
@@ -253,6 +253,64 @@ def test_long_categories_page_through_their_nominees(polls):
     pick(polls, VEE, 2)
     d = desc(polls, VEE)
     assert '**Nominee 28** · 1 🍿' in d and '2/2 answered' in d
+
+
+# ── confidence, basic: Hunch, Likely, Lock ──
+
+@pytest.fixture
+def tiers(polls):
+    """Globes: two questions with pictures (and a line under each name), one Lock each."""
+    import json
+    from app import app, db, Poll, PollCategory, PollOption
+    with app.app_context():
+        p = Poll(group_id=1, created_by=Poll.query.first().created_by, title='Globes', poll_type='prediction', scoring_mode='tiers',
+                 status='open', rules_json=json.dumps({'points': [1, 2, 4], 'locks': 1, 'wrong': False}))
+        db.session.add(p)
+        db.session.flush()
+        for i, title in enumerate(('Best Actress', 'Best Director')):
+            c = PollCategory(poll_id=p.id, title=title, sort_order=i)
+            db.session.add(c)
+            db.session.flush()
+            for j, (name, film) in enumerate((('Rose Byrne', 'If I Had Legs'), ('Jessie Buckley', 'Hamnet'))):
+                extra = {'kind': 'person', 'photo_url': f'https://image.tmdb.org/t/p/w185/{i}{j}.jpg', 'detail': film}
+                db.session.add(PollOption(category_id=c.id, text=name, sort_order=j, extra_data=json.dumps(extra)))
+        db.session.commit()
+        polls.pid['Globes'] = p.id
+    return polls
+
+
+def tier(w, n):
+    return find(w, view(w, VEE), 'tier', arg=n)
+
+
+def test_a_hunch_likely_lock_ballot(tiers):
+    emb, v = vote(tiers, VEE, 'Globes').last[3:5]
+    assert '`2` Jessie Buckley (Hamnet)' in emb.description and '🔒 1 of 1 Locks left' in emb.description
+    assert emb.image.url.startswith(f'{tiers.bot.embeds.SITE_URL}/api/poll-sheets/q')
+    rose, jessie = find(tiers, v, 'pick').options
+    assert (jessie.label, jessie.description) == ('2. Jessie Buckley', 'Hamnet') and limits_ok(v)
+    assert all(tier(tiers, n).disabled for n in (1, 2, 3))                                    # a pick first
+    pick(tiers, VEE, 1)
+    assert 'Now set how sure' in desc(tiers, VEE) and tier(tiers, 1).style == discord.ButtonStyle.success       # a Hunch until you say
+    click(tiers, VEE, tier(tiers, 3))
+    d = desc(tiers, VEE)
+    assert '**Jessie Buckley** is a Lock for Best Actress' in d and '### Best Director' in d and '🔒 0 of 1' in d     # on to the next
+    pick(tiers, VEE, 0)
+    assert tier(tiers, 3).disabled and tier(tiers, 3).label == '🔒 Lock · 4 🍿 (0 left)' and not tier(tiers, 2).disabled
+    click(tiers, VEE, tier(tiers, 2))
+    assert 'All 2 categories answered' in desc(tiers, VEE) and '**Rose Byrne** · Likely (2 🍿)' in desc(tiers, VEE)
+
+
+def test_one_lock_too_many_says_so(tiers):
+    """The button on an old copy of the ballot still works: the site says no, and why."""
+    vote(tiers, VEE, 'Globes')
+    pick(tiers, VEE, 1)
+    stale = tier(tiers, 3)
+    click(tiers, VEE, stale)
+    pick(tiers, VEE, 0)
+    second = tiers.bot.VoteButton('tier', tiers.pid['Globes'], 1, 3)
+    click(tiers, VEE, second.item)
+    assert "That's more than your 1 Lock. Change one to Likely first." in desc(tiers, VEE) and find(tiers, view(tiers, VEE), 'pick')
 
 
 # ── ranked ──
@@ -310,9 +368,35 @@ def test_poll_announcements_show_the_deadline_and_live_standings(polls):
     e = polls.bot.embeds.poll_post_embed({**p, 'decided': 8, 'live_top': [{'name': 'Ben', 'kernels': 21, 'correct': 6},
                                                                          {'name': None, 'kernels': 14, 'correct': 5}]})
     assert e.fields[0].name == 'Live standings · 8 of 24 decided'
-    assert e.fields[0].value == '🥇 **Ben** — 21 🍿\n🥈 *a member on the site* — 14 🍿' and '<@' not in e.fields[0].value
+    assert e.fields[0].value == '🥇 **Ben**: 21 🍿\n🥈 *a member on the site*: 14 🍿' and '<@' not in e.fields[0].value
     closed = polls.bot.embeds.poll_post_embed({**p, 'status': 'closed', 'decided': 8, 'live_top': []})
     assert closed.description == 'Answers are coming in.'
+
+
+def test_an_answer_as_its_called(polls):
+    """Each call: the winner with its picture, who got it, who missed. Members
+    who aren't on Discord are counted, not named; standings only when sent."""
+    call = polls.bot.embeds.poll_call_embed
+    p = {'poll_id': 7, 'title': 'Globes', 'question': 'Best Actress', 'answer': 'Jessie Buckley', 'detail': 'Hamnet',
+         'picture': 'https://image.tmdb.org/t/p/h632/j.jpg', 'changed': False, 'decided': 3, 'of': 15, 'top': [],
+         'right': [{'name': 'Ben', 'kernels': 4}, {'name': 'Ana', 'kernels': 2}, {'name': None, 'kernels': 1}],
+         'missed': [{'name': 'Cy', 'kernels': 0}]}
+    e = call(p)
+    assert e.title == '📣 Best Actress: Jessie Buckley' and e.image.url == p['picture'] and not e.fields
+    assert e.description == 'Hamnet\n✅ **Ben** +4, **Ana** +2 and 1 more\n❌ **Cy**'
+    e = call({**p, 'changed': True, 'detail': None, 'picture': None, 'right': [], 'missed': [{'name': 'Cy', 'kernels': -4}, {'name': None, 'kernels': 0}],
+              'decided': 15, 'top': [{'name': 'Ben', 'kernels': 31, 'correct': 9}, {'name': None, 'kernels': 12, 'correct': 5}]})
+    assert e.title.startswith('🔁') and e.description == '✅ Nobody\n❌ **Cy** -4 and 1 more' and not e.image.url
+    assert e.fields[0].name == 'Final standings' and e.fields[0].value == '🥇 **Ben**: 31 🍿\n🥈 a member on the site: 12 🍿'
+
+
+def test_results_list_the_winners_with_their_pictures(polls):
+    p = {'poll_id': 7, 'title': 'Globes', 'top': [{'name': 'Ben', 'kernels': 31, 'correct': 9}], 'voters': 3, 'categories': 2, 'group_id': 1,
+         'scoring_mode': 'tiers', 'sheet': '/api/poll-sheets/w7-a-b.jpg',
+         'winners': [{'question': f'Award {i}', 'answer': 'X' * 150} for i in range(30)]}
+    e = polls.bot.embeds.poll_results_embed(p)
+    assert e.image.url.endswith(p['sheet']) and '**Award 0:** XXX' in e.description and 'more on the site' in e.description
+    assert len(e.description) <= 4096
 
 
 def test_a_live_polls_answers_show_and_lock_in_the_ballot(polls):

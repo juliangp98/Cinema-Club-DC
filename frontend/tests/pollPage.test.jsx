@@ -134,3 +134,33 @@ test("a list of polls that couldn't be loaded has another go", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("No open polls.")).toBeInTheDocument();
 });
+
+test("pictures: a question whose answers have them is cards, one without stays rows", async () => {
+  const extra = n => ({ kind: "film", detail: `Line ${n}`, poster_url: `https://image.tmdb.org/t/p/w500/${n}.jpg` });
+  mockApi({ ...GROUPS, "GET /api/polls/3": { ...OPEN, categories: [
+    cat(10, 100, 101, { options: [{ id: 100, text: "Film 100", extra: extra(100) }, { id: 101, text: "Film 101", extra: extra(101) }] }), cat(11, 102, 103)] } });
+  const { container } = openPoll();
+  await userEvent.click(await screen.findByRole("button", { name: "All" }));
+  expect(screen.getByRole("button", { name: /Film 100\s*Line 100/ })).toHaveClass("answer-card");
+  expect(screen.getByRole("button", { name: /Film 102/ })).not.toHaveClass("answer-card");
+  expect([...container.querySelectorAll("img")].map(i => i.getAttribute("src"))).toEqual([100, 101].map(n => `https://image.tmdb.org/t/p/w500/${n}.jpg`));
+});
+
+test("Hunch, Likely or Lock: what each is worth, and no more Locks than you get", async () => {
+  const rules = { points: [1, 2, 4], locks: 1, wrong: false };
+  const calls = mockApi({ ...GROUPS, "POST /api/polls/3/vote": {},
+                          "GET /api/polls/3": { ...OPEN, scoring_mode: "tiers", rules,
+                                                categories: [cat(10, 100, 101, { user_vote: { option_id: 100, confidence: 1 } }), cat(11, 102, 103, { user_vote: { option_id: 102, confidence: 2 } })] } });
+  openPoll();
+  await userEvent.click(await screen.findByRole("button", { name: "Vote 2/2" }));        // all picked: it opens on the results
+  await userEvent.click(screen.getByRole("button", { name: "All" }));
+  expect(screen.getByText(/1 of 1 Locks? left/)).toBeInTheDocument();
+  const locks = () => screen.getAllByRole("button", { name: /Lock · 4/ });
+  await userEvent.click(locks()[0]);
+  await waitFor(() => expect(calls.filter(c => c.method === "POST").at(-1)?.body).toMatchObject({ votes: [{ category_id: 10, option_id: 100, confidence: 3 }] }));
+  expect(screen.getByText(/0 of 1 Locks? left/)).toBeInTheDocument();
+  expect(locks()[0]).toBeEnabled();                                                       // the one you have can be changed
+  expect(locks()[1]).toBeDisabled();
+  expect(locks()[1]).toHaveAttribute("title", "You've used all your Locks. Change one to use it here.");
+  expect(screen.getByText(/Right, \+4 🍿\. Wrong, nothing lost/)).toBeInTheDocument();
+});

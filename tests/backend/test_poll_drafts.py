@@ -84,10 +84,10 @@ def test_a_draft_is_grounded_cleaned_and_linked(club):
 
 
 def test_prediction_polls_get_scoring_and_notes(club):
-    club['next'] = {'title': '99th Oscars', 'poll_type': 'prediction', 'scoring_mode': 'none', 'notes': 'Nominations are predicted.',
-                    'categories': [{'title': 'Best Picture', 'options': ['A', 'B', 'C']}]}
-    d = draft(club, 'the 99th Oscar winners poll').json
-    assert d['scoring_mode'] == 'single' and d['notes'] == 'Nominations are predicted.'
+    club['next'] = {'title': 'Box office', 'poll_type': 'prediction', 'scoring_mode': 'none', 'notes': 'Check the opening dates.',
+                    'categories': [{'title': 'Biggest opening', 'options': ['A', 'B', 'C']}]}
+    d = draft(club, 'which film opens biggest this weekend?').json
+    assert d['scoring_mode'] == 'single' and d['notes'] == 'Check the opening dates.'
 
 
 def test_when_the_ai_cant_help(club):

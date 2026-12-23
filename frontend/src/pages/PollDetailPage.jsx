@@ -12,7 +12,9 @@ import Select from "../ui/Select";
 import Facts from "../ui/Facts";
 import { PollDiscord } from "../ui/DiscordShare";
 import { dayDateAt } from "../dates";
-import { SCORING_LABELS, TYPE_LABELS, REVEAL_LABELS, POLL_STATUS as STATUS, untilText } from "../components/PollList";
+import { TYPE_LABELS, REVEAL_LABELS, POLL_STATUS as STATUS, untilText } from "../components/PollList";
+import { LOCK, TIERS, rulesOf, rulesText, scoringLabel, worth } from "../components/pollRules";
+import AnswerCard, { AnswerGrid, AnswerPic, AnswerWinner, answerLine, pictured } from "../ui/AnswerCard";
 import "./Polls.css";
 
 const LAYOUTS = [{ status: "one", label: "One at a time" }, { status: "all", label: "All" }];
@@ -20,49 +22,73 @@ const LAYOUT_KEY = "cinemaclub_ballot_layout";
 const ORDINAL = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"}`;
 const signed = n => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
 
-// One category's choices: single pick (± confidence) or ranked top 3. Options
-// linked to a film show its poster (AI drafts link them). A live poll's
-// decided category is locked: its answer, and how your pick did.
-function Choices({ cat, mode, vote, onPick, onRank, onConfidence, onRetry, status }) {
+// What a right pick is worth here: the 1–10 slider, or Hunch / Likely / Lock.
+function Stake({ cat, mode, rules, vote, locksLeft, onConfidence }) {
+  if (!vote?.option_id || (mode !== "confidence" && mode !== "tiers")) return null;
+  const at = vote.confidence || 1, n = worth(mode, rules, vote);
+  return (
+    <div className="pv-sure">
+      {mode === "confidence" ? (
+        <label className="pv-confidence">
+          <span>Confidence</span>
+          <input type="range" min="1" max="10" value={at} onChange={e => onConfidence(cat.id, e.target.value)} />
+          <strong>{at} 🍿</strong>
+        </label>
+      ) : (
+        <Segmented label={`How sure are you about ${cat.title}?`} value={at} onChange={v => v && onConfidence(cat.id, v)}
+                   options={TIERS.map((name, i) => {
+                     const none = i + 1 === LOCK && at !== LOCK && locksLeft === 0;
+                     return { status: i + 1, label: `${i + 1 === LOCK ? "🔒 " : ""}${name} · ${rules.points[i]}`, disabled: none,
+                              title: none ? "You've used all your Locks. Change one to use it here." : undefined };
+                   })} />
+      )}
+      <p className="ui-hint pv-stake">
+        Right, +{n} 🍿. Wrong, {rules.wrong && n ? `−${n} 🍿` : "nothing lost"}.
+        {mode === "tiers" && locksLeft !== null && ` ${locksLeft} Lock${locksLeft === 1 ? "" : "s"} left.`}
+      </p>
+    </div>
+  );
+}
+
+// One category's choices: a single pick (and how sure you are of it), or a
+// ranked top 3. When its answers have pictures (posters, photos) they're
+// cards; plain text answers are a list. A live poll's decided category is
+// locked: its answer, and how your pick did.
+function Choices({ cat, mode, rules, vote, locksLeft, onPick, onRank, onConfidence, onRetry, status }) {
   const ranked = vote?.ranked || [];
   if (cat.locked) {
     const answer = cat.options.find(o => o.id === cat.correct_option_id);
     return (
       <div className="pv-choices">
-        <p className="pv-locked">🔒 The answer's in: <strong>🏆 {answer?.text}</strong>
-          {cat.your_kernels !== undefined ? <>. You {cat.your_kernels > 0 ? "got it" : "missed it"} ({signed(cat.your_kernels)} 🍿)</>
-                                           : <>. No pick from you</>}
-        </p>
+        {answer && (
+          <AnswerWinner option={answer}>
+            🔒 The answer's in. {cat.your_kernels === undefined ? "No pick from you."
+              : `${(cat.user_vote?.option_id === answer.id || cat.user_votes?.some(v => v.option_id === answer.id)) ? "You got it" : "You missed it"} (${signed(cat.your_kernels)} 🍿).`}
+          </AnswerWinner>
+        )}
       </div>
     );
   }
+  const rankOf = opt => (mode === "ranked" ? ranked.indexOf(opt.id) + 1 : 0);
+  const isOn = opt => (mode === "ranked" ? rankOf(opt) > 0 : vote?.option_id === opt.id);
+  const tap = opt => (mode === "ranked" ? onRank(cat.id, opt.id) : onPick(cat.id, opt.id));
   return (
     <div className="pv-choices">
       {mode === "ranked" && <p className="ui-hint">Pick up to 3, in order. Tap again to remove.</p>}
-      {cat.options.map(opt => {
-        const rank = mode === "ranked" ? ranked.indexOf(opt.id) + 1 : 0;
-        const on = mode === "ranked" ? rank > 0 : vote?.option_id === opt.id;
-        const extra = opt.extra || {};
-        return (
-          <button key={opt.id} type="button" className={`pv-choice${on ? " on" : ""}`} aria-pressed={on}
-                  onClick={() => (mode === "ranked" ? onRank(cat.id, opt.id) : onPick(cat.id, opt.id))}>
-            {extra.poster_url ? <img src={extra.poster_url} alt="" loading="lazy" /> : <span className="pv-choice-dot" aria-hidden="true" />}
-            <span className="pv-choice-text">{opt.text}{extra.year ? <span className="pv-choice-year"> ({extra.year})</span> : null}</span>
-            {mode === "ranked" && rank > 0 && <span className="pv-rank">#{rank}</span>}
-            {mode !== "ranked" && on && <span className="pv-check">✓</span>}
-          </button>
-        );
-      })}
-      {mode === "confidence" && vote?.option_id && (
-        <label className="pv-confidence">
-          <span>Confidence</span>
-          <input type="range" min="1" max="10" value={vote.confidence || 1} onChange={e => onConfidence(cat.id, e.target.value)} />
-          <strong>{vote.confidence || 1} 🍿</strong>
-        </label>
-      )}
-      {mode === "confidence" && vote?.option_id && (
-        <p className="ui-hint pv-stake">Right, +{vote.confidence || 1} 🍿. Wrong, −{vote.confidence || 1} 🍿</p>
-      )}
+      {pictured(cat.options) ? (
+        <AnswerGrid label={cat.title}>
+          {cat.options.map(opt => (
+            <AnswerCard key={opt.id} option={opt} on={isOn(opt)} badge={mode === "ranked" ? `#${rankOf(opt)}` : "✓"} onClick={() => tap(opt)} />
+          ))}
+        </AnswerGrid>
+      ) : cat.options.map(opt => (
+        <button key={opt.id} type="button" className={`pv-choice${isOn(opt) ? " on" : ""}`} aria-pressed={isOn(opt)} onClick={() => tap(opt)}>
+          <span className="pv-choice-dot" aria-hidden="true" />
+          <span className="pv-choice-text">{opt.text}{answerLine(opt.extra) && <span className="pv-choice-line">{answerLine(opt.extra)}</span>}</span>
+          {isOn(opt) && (mode === "ranked" ? <span className="pv-rank">#{rankOf(opt)}</span> : <span className="pv-check">✓</span>)}
+        </button>
+      ))}
+      <Stake cat={cat} mode={mode} rules={rules} vote={vote} locksLeft={locksLeft} onConfidence={onConfidence} />
       <span className={`pv-saved ${status || ""}`} aria-live="polite">
         {status === "saving" ? "Saving…" : status === "saved" ? "Saved ✓" : ""}
         {status === "error" && <>Couldn't save. <button type="button" className="linkish" onClick={() => onRetry(cat.id)}>Try again</button></>}
@@ -193,7 +219,9 @@ function Poll({ pollId, user, apiBase }) {
     } while (s.changed);
     s.busy = false;
     setSaveStatus(prev => ({ ...prev, [catId]: failed ? "error" : "saved" }));
-    if (failed?.data?.code === "closed") setVoteError(failed.data.error);      // the deadline passed while you were picking
+    // The deadline passed, or your Locks ran out in another window, while you were picking.
+    if (["closed", "locks"].includes(failed?.data?.code)) setVoteError(failed.data.error);
+    else if (!failed) setVoteError("");
     // Your pick unlocks this category's vote split; a "no" means something changed (closed, answered).
     if (!failed || (failed.status >= 400 && failed.status < 500)) fetchPollQuiet();
   }
@@ -214,7 +242,7 @@ function Poll({ pollId, user, apiBase }) {
     else if (ranked.length < 3) change(catId, { ranked: [...ranked, optId] });
   }
   const setConfidence = (catId, val) =>
-    change(catId, { ...picks.current[catId], confidence: Math.max(1, Math.min(10, parseInt(val) || 1)) }, 400);
+    change(catId, { ...picks.current[catId], confidence: Math.max(1, Math.min(10, parseInt(val) || 1)) }, poll.scoring_mode === "tiers" ? 0 : 400);
   const retry = catId => change(catId, picks.current[catId]);
 
   async function saveWinnerForCategory(catId, optionId) {
@@ -273,7 +301,10 @@ function Poll({ pollId, user, apiBase }) {
 
   const cats = poll.categories || [];
   const mode = poll.scoring_mode;
+  const rules = rulesOf(poll);
   const live = poll.reveal === "live" && mode !== "none";
+  const locksLeft = mode === "tiers" && rules.locks != null
+    ? Math.max(0, rules.locks - cats.filter(c => votes[c.id]?.option_id && votes[c.id].confidence === LOCK).length) : null;
   const isPicked = c => (mode === "ranked" ? votes[c.id]?.ranked?.length > 0 : !!votes[c.id]?.option_id);
   const isDone = c => isPicked(c) || c.locked;          // nothing left to do there
   const totalCategories = cats.length;
@@ -286,7 +317,7 @@ function Poll({ pollId, user, apiBase }) {
     setCurrent(any === -1 ? Math.min(idx + 1, cats.length - 1) : any);
   };
   const choicesFor = cat => (
-    <Choices cat={cat} mode={mode} vote={votes[cat.id]} status={saveStatus[cat.id]}
+    <Choices cat={cat} mode={mode} rules={rules} locksLeft={locksLeft} vote={votes[cat.id]} status={saveStatus[cat.id]}
              onPick={pick} onRank={rank} onConfidence={setConfidence} onRetry={retry} />
   );
   const tabs = [
@@ -302,10 +333,11 @@ function Poll({ pollId, user, apiBase }) {
     <div className="page polls">
       <PageHeader title={poll.title} back={{ to: "/play/polls", label: "Play" }} tour="poll"
                   meta={[{ label: STATUS[poll.status] || poll.status, gold: poll.status === "open" },
-                         { label: TYPE_LABELS[poll.poll_type] || "Poll" }, { label: SCORING_LABELS[mode] },
+                         { label: TYPE_LABELS[poll.poll_type] || "Poll" }, { label: scoringLabel(poll) },
                          ...(mode !== "none" ? [{ label: `Answers: ${REVEAL_LABELS[live ? "live" : "final"].toLowerCase()}` }] : []),
                          { label: `${totalCategories} ${totalCategories === 1 ? "category" : "categories"}` }]} />
       {poll.description && <p className="pv-desc">{poll.description}</p>}
+      {mode !== "none" && <p className="pv-rules-line">{rulesText(mode, rules)}</p>}
       {poll.status === "open" && poll.closes_at && (
         <p className="pv-closes">⏰ Voting closes {dayDateAt(poll.closes_at)} ({untilText(poll.closes_at)})</p>
       )}
@@ -350,6 +382,7 @@ function Poll({ pollId, user, apiBase }) {
             <span className="pv-progress-text">
               {doneCategories === totalCategories ? "All picked ✓. Change anything until voting closes." : `${votedCategories} of ${totalCategories} picked, saved as you go.`}
               {live && poll.decided > 0 ? ` ${poll.decided} answered so far.` : ""}
+              {locksLeft !== null ? ` 🔒 ${locksLeft} of ${rules.locks} Locks left.` : ""}
             </span>
           </div>
 
@@ -409,9 +442,13 @@ function Poll({ pollId, user, apiBase }) {
             const userVotes = cat.user_votes || [];
             const correctId = cat.correct_option_id;
             const isRanked = mode === "ranked";
+            const pics = pictured(cat.options);
+            const answer = cat.options.find(o => o.id === correctId);
+            const called = mode === "tiers" && cat.user_vote ? `your ${TIERS[(cat.user_vote.confidence || 1) - 1]}` : "your pick";
             return (
               <article key={cat.id} className="pv-cat">
                 <h2 className="pv-cat-title"><span>{i + 1}</span>{cat.title}{cat.locked && <span className="pv-cat-locked">🔒 answered</span>}</h2>
+                {pics && answer && <AnswerWinner option={answer} />}
                 {splitHidden && <p className="ui-hint">Pick yours to see how everyone voted.</p>}
                 <div className="pv-bars">
                   {cat.options.map(opt => {
@@ -424,9 +461,10 @@ function Poll({ pollId, user, apiBase }) {
                     return (
                       <div key={opt.id} className={`pv-bar${isWinner ? " winner" : ""}${isMine ? " mine" : ""}${isMine && correctId ? (isWinner ? " right" : " wrong") : ""}`}>
                         <span className="pv-bar-fill" style={{ width: `${splitHidden ? 0 : pct}%` }} />
+                        {pics && <AnswerPic option={opt} className="pv-bar-pic" />}
                         <span className="pv-bar-label">
-                          {isWinner && "🏆 "}{opt.text}
-                          {isMine && <span className="pv-bar-you">{isRanked ? `your #${mine.rank}` : "your pick"}{correctId ? (isWinner ? " ✓" : " ✗") : ""}{earned}</span>}
+                          {isWinner && "🏆 "}{opt.text}{opt.extra?.detail && <span className="pv-bar-line">{opt.extra.detail}</span>}
+                          {isMine && <span className="pv-bar-you">{isRanked ? `your #${mine.rank}` : called}{correctId ? (isWinner ? " ✓" : " ✗") : ""}{earned}</span>}
                         </span>
                         {!splitHidden && <span className="pv-bar-count">{count} ({pct}%)</span>}
                       </div>
@@ -437,7 +475,7 @@ function Poll({ pollId, user, apiBase }) {
                   <label className="pv-winner">
                     <span>Answer</span>
                     <Select size="sm" value={winners[cat.id] || ""}
-                            options={[{ value: "", label: "—" }, ...cat.options.map(opt => ({ value: opt.id, label: opt.text }))]}
+                            options={[{ value: "", label: "Not yet" }, ...cat.options.map(opt => ({ value: opt.id, label: opt.extra?.detail ? `${opt.text} (${opt.extra.detail})` : opt.text }))]}
                             onChange={v => {
                               const val = v ? parseInt(v) : null;
                               setWinners(prev => { const next = { ...prev }; if (val) next[cat.id] = val; else delete next[cat.id]; return next; });

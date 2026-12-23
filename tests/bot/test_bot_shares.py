@@ -202,8 +202,8 @@ def test_a_live_polls_answers_reply_under_it_as_theyre_set(world):
     world.tick()
     call = world.ch.last()
     assert call is not poll_msg and call.reference.message_id == poll_msg.id and not call.reference.fail_if_not_exists
-    assert call.embed.title == '📣 Called: Senate: PA' and call.embed.description == '**Blue**\n1 of 1 called it'
-    assert call.embed.fields[0].name == 'Standings · 1 of 2 called' and '**Bo**: 1 🍿' in call.embed.fields[0].value
+    assert call.embed.title == '📣 Senate: PA: Blue' and call.embed.description == '✅ **Bo** +1'
+    assert not call.embed.fields and call.embed.footer.text == 'Election night · 1 of 2'       # standings only when the lead changes
     assert world.ch.log[-1][2] == discord.AllowedMentions.none() or not world.ch.log[-1][2].replied_user
     assert 'Live standings · 1 of 2 decided' in poll_msg.embed.fields[0].name                 # the poll's own post follows too
 

@@ -57,7 +57,7 @@ def test_commands_with_options_and_the_two_trees():
     assert play['challenge']['scout'] == set() and play['challenge']['list'] == play['tournament']['list'] == {'which'}
     poll = tree(by_name['poll'])
     assert poll == {'list': set(), 'vote': {'poll'}, 'answers': {'poll'},
-                    'make': {'request', 'based_on', 'scoring', 'answers', 'in_discord'}}
+                    'make': {'request', 'based_on', 'scoring', 'wrong_picks', 'answers', 'in_discord'}}
 
 
 def test_play_offers_every_quiz_game():

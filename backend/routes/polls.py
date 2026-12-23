@@ -3,13 +3,15 @@
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
 import json as _json
+from flask import send_file
 import places
+import poll_rules
 from app import (DiscordPost, Group, Poll, PollCategory, PollDraft, PollOption, PollVote, POLL_TYPES, REVEALS,
     SCORING_MODES, _active_membership, _as_int, _draft_poll, _live_post, announce_new_poll, app, apply_votes,
-    LIVE_DISCORD, finalize_poll, queue_poll_call, runs_poll, set_poll_answer, set_poll_status,
+    LIVE_DISCORD, TooManyLocks, finalize_poll, queue_poll_call, runs_poll, set_poll_answer, set_poll_status,
     build_poll, can_share, clear_poll_results, close_due_polls, close_poll, current_user, datetime, db,
     edit_poll_categories, jsonify, notify_poll_results, parse_closes_at, poll_open, poll_posts_changed, poll_scores,
-    poll_your_score, post_dict, queue_poll_post, request, require_auth, require_group_member, require_role,
+    poll_suggestions, poll_your_score, post_dict, queue_poll_post, request, require_auth, require_group_member, require_role,
     role_at_least, share_prefs, timezone)
 
 
@@ -71,6 +73,48 @@ def draft_poll(group_id):
     return jsonify(body), status
 
 
+@app.route('/api/groups/<int:group_id>/polls/ready-made')
+@require_auth
+def ready_made_polls(group_id):
+    """The awards ballots to offer beside "describe the poll you want", this
+    season's: each is a prompt for the same draft (awards.py)."""
+    import awards
+    _, err = require_role(current_user(), group_id, 'organizer')
+    if err:
+        return err
+    return jsonify(awards.ready_made(places.club_now(db.session.get(Group, group_id))))
+
+
+@app.route('/api/groups/<int:group_id>/polls/suggest')
+@require_auth
+def suggest_poll_answers(group_id):
+    """?q=: films, shows and people for an answer being typed, with their
+    pictures: [{text, sub, extra}]."""
+    user = current_user()
+    _, err = require_role(user, group_id, 'organizer')
+    if err:
+        return err
+    q = (request.args.get('q') or '').strip()[:80]
+    results = poll_suggestions(q, user.id) if len(q) >= 3 else []
+    if results is None:
+        return jsonify({'error': 'Lots of searching. Try again in a while.', 'results': []}), 429
+    return jsonify({'results': results})
+
+
+@app.route('/api/poll-sheets/<string:name>.jpg')
+def poll_sheet(name):
+    """A question's pictures as one, for Discord (poll_sheets.py). Public, by signed link."""
+    import re
+    import poll_sheets
+    m = re.fullmatch(r'([qpw]\d{1,9}|d\d{1,9}\.\d{1,3})-([0-9a-f]{16})-([0-9a-f]{20})', name)
+    path = poll_sheets.render(*m.groups()) if m else None
+    if not path:
+        return jsonify({'error': 'Not found'}), 404
+    resp = send_file(path, mimetype='image/jpeg')
+    resp.headers['Cache-Control'] = 'public, max-age=300' if path.endswith('.part') else 'public, max-age=31536000, immutable'
+    return resp
+
+
 @app.route('/api/poll-drafts/<int:draft_id>')
 @require_auth
 def get_poll_draft(draft_id):
@@ -130,6 +174,11 @@ def update_poll(poll_id):
     # How it's scored can't change once anyone has picked: their picks were made for it.
     changes = {k: data[k] for k, allowed in (('poll_type', POLL_TYPES), ('scoring_mode', SCORING_MODES), ('reveal', REVEALS))
                if k in data and data[k] in allowed and data[k] != getattr(poll, k)}
+    mode = changes.get('scoring_mode', poll.scoring_mode)
+    if 'rules' in data or 'scoring_mode' in changes:
+        rules = poll_rules.clean(mode, data.get('rules'))
+        if mode != poll.scoring_mode or rules != poll_rules.of(poll):
+            changes['rules_json'] = _json.dumps(rules)
     if changes and poll.has_votes():
         return jsonify({'error': "Members have voted, so how it's scored can't change now.", 'code': 'has_votes'}), 409
     for k, v in changes.items():
@@ -188,7 +237,10 @@ def submit_votes(poll_id):
 
     # { votes: [{ category_id, option_id, confidence?, rank? }], clear: [category_id] }
     data = request.json or {}
-    count = apply_votes(user, poll, data.get('votes'), data.get('clear'))
+    try:
+        count = apply_votes(user, poll, data.get('votes'), data.get('clear'))
+    except TooManyLocks as e:
+        return jsonify({'error': str(e), 'code': 'locks'}), 409
     return jsonify({'message': 'Votes submitted', 'count': count})
 
 

@@ -374,7 +374,7 @@ def club():
     return DEFAULT_GROUP_ID if c is _UNSET else c
 
 
-AI_WAIT = 90       # seconds for a request the site's AI answers: a slow model is tried twice, 20 s each, then another
+AI_WAIT = 110      # seconds for a request the site's AI answers: awards nominees and their pictures take up to 90
 
 NO_ACCOUNT_MSG = ("Use this in your club's Discord server first. That sets up your account "
                   "(no site sign-up needed).")

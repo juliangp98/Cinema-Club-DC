@@ -1,0 +1,171 @@
+"""Picture sheets for polls in Discord, where a message shows one picture, not
+a row of them: a question's posters and photos in a grid, numbered like its
+list of answers, or the winners of a finished poll side by side.
+
+Discord fetches a sheet from the site's public address, so its link is signed
+(nobody can walk through other clubs' polls) and names what's in it: change a
+nominee's picture and the link changes too. A sheet is made the first time
+it's asked for and kept with the uploaded pictures."""
+import hashlib
+import hmac
+import os
+import time
+from io import BytesIO
+
+import poll_pictures
+
+CELL, GAP = (180, 270), 8
+MOST = {'q': 15, 'd': 15, 'p': 6, 'w': 24}     # pictures on a sheet: a question's, a draft's, a poll's, its winners'
+MAX_BYTES = 6 * 1024 * 1024
+KEEP_DAYS = 45
+RETRY_AFTER = 600                # seconds before a sheet with a picture missing is tried again
+INK, GOLD, SHADE = (16, 14, 12), (232, 178, 72), (38, 34, 30)      # the site's dark, amber and card colors
+
+
+def _sign(text):
+    from app import app
+    return hmac.new(app.secret_key.encode(), f'poll-sheet:{text}'.encode(), hashlib.sha256).hexdigest()[:20]
+
+
+def _digest(urls, numbered):
+    return hashlib.sha256('\n'.join([str(numbered), *(u or '' for u in urls)]).encode()).hexdigest()[:16]
+
+
+def _pictures(kind, options):
+    """Each answer's picture (None where it has none)."""
+    return [poll_pictures.picture(poll_pictures.clean(o.get('extra'))) for o in options[:MOST[kind]]]
+
+
+def _path(what, urls, numbered):
+    """A sheet's address, or None when there's too little to show: fewer than half have pictures."""
+    if not urls or sum(1 for u in urls if u) * 2 < len(urls):
+        return None
+    name = f'{what}-{_digest(urls, numbered)}'
+    return f'/api/poll-sheets/{name}-{_sign(name)}.jpg'
+
+
+def of_question(cat):
+    """A question's answers, numbered like its list."""
+    return _path(f'q{cat.id}', _question(cat, 'q'), True)
+
+
+def _question(cat, kind):
+    return _pictures(kind, [o.to_dict() for o in cat.options])
+
+
+def of_poll(poll):
+    """A new poll's picture: the answers of its first question that has any."""
+    return next((path for c in poll.categories if (path := _path(f'p{c.id}', _question(c, 'p'), False))), None)
+
+
+def of_draft(draft_id, categories):
+    """The same, before it's a poll."""
+    return next((path for i, c in enumerate(categories) if (path := _path(f'd{draft_id}.{i}', _pictures('d', c['options']), False))), None)
+
+
+def _winners(poll):
+    return [o.to_dict() for c in poll.categories for o in c.options if o.id == c.correct_option_id]
+
+
+def of_winners(poll):
+    return _path(f'w{poll.id}', _pictures('w', _winners(poll)), False)
+
+
+def _asked(what):
+    """(pictures, numbered) for a sheet's name, as things stand now."""
+    import json
+    from app import Poll, PollCategory, PollDraft, db
+    kind, _, index = what[1:].partition('.')
+    row = db.session.get({'q': PollCategory, 'p': PollCategory, 'd': PollDraft, 'w': Poll}[what[0]], int(kind))
+    if not row:
+        return None, None
+    if what[0] in 'qp':
+        return _question(row, what[0]), what[0] == 'q'
+    if what[0] == 'w':
+        return _pictures('w', _winners(row)), False
+    cats = json.loads(row.data_json).get('categories') or []
+    return (_pictures('d', cats[int(index)]['options']), False) if index and int(index) < len(cats) else (None, None)
+
+
+def render(what, digest, sig):
+    """The path of a sheet's file, made if need be; None if the link isn't one
+    of ours, or what it showed has changed."""
+    from app import app
+    import media
+    if not hmac.compare_digest(_sign(f'{what}-{digest}'), sig):
+        return None
+    folder = os.path.join(media.media_dir(app.instance_path), 'sheets')
+    path = os.path.join(folder, f'{digest}.jpg')
+    if os.path.exists(path):
+        return path
+    part = f'{path}.part'
+    if os.path.exists(part) and time.time() - os.path.getmtime(part) < RETRY_AFTER:
+        return part
+    urls, numbered = _asked(what)
+    if urls is None or _digest(urls, numbered) != digest:
+        return None
+    os.makedirs(folder, exist_ok=True)
+    _tidy(folder)
+    whole, img = _draw(urls, numbered)
+    tmp = f'{path}.{os.getpid()}.tmp'
+    img.save(tmp, 'JPEG', quality=86, optimize=True)
+    if not whole:                    # a picture didn't load: good enough for a while, then tried again
+        os.replace(tmp, part)
+        return part
+    os.replace(tmp, path)
+    return path
+
+
+def _tidy(folder):
+    """Drop sheets nobody has needed made for a while (they're made again if asked for)."""
+    old = time.time() - KEEP_DAYS * 86400
+    for name in os.listdir(folder):
+        at = os.path.join(folder, name)
+        try:
+            if os.path.getmtime(at) < old:
+                os.remove(at)
+        except OSError:
+            pass
+
+
+def _fetch(url):
+    """A picture from the web, cropped to a cell; None if it doesn't load."""
+    import enrich
+    from PIL import Image, ImageOps
+    try:
+        r = enrich._http.get(url, timeout=8)
+        r.raise_for_status()
+        if len(r.content) > MAX_BYTES:
+            return None
+        img = Image.open(BytesIO(r.content))
+        if img.width * img.height > 30_000_000:
+            return None
+        return ImageOps.fit(img.convert('RGB'), CELL, Image.LANCZOS, centering=(0.5, 0.3))
+    except Exception as e:
+        print(f'poll sheet: a picture did not load ({type(e).__name__})')
+        return None
+
+
+def _draw(urls, numbered):
+    """(every picture loaded, the sheet)."""
+    from PIL import Image, ImageDraw, ImageFont
+    found = poll_pictures._gather({u: (_fetch, u) for u in set(urls) if u}, time.monotonic() + 20)
+    n = len(urls)
+    across = min(n, 3 if n <= 6 else 4 if n <= 8 else 5 if n <= 15 else 6)
+    down = -(-n // across)
+    w, h = CELL
+    sheet = Image.new('RGB', (across * (w + GAP) - GAP, down * (h + GAP) - GAP), INK)
+    pen = ImageDraw.Draw(sheet)
+    for i, url in enumerate(urls):
+        x, y = (i % across) * (w + GAP), (i // across) * (h + GAP)
+        img = found.get(url)
+        if img:
+            sheet.paste(img, (x, y))
+        else:
+            pen.rectangle((x, y, x + w - 1, y + h - 1), fill=SHADE)
+        if numbered:
+            r = 24
+            cx, cy = x + r + 6, y + r + 6
+            pen.ellipse((cx - r, cy - r, cx + r, cy + r), fill=GOLD, outline=INK, width=3)
+            pen.text((cx, cy), str(i + 1), fill=INK, font=ImageFont.load_default(size=30), anchor='mm')
+    return all(found.get(u) for u in urls if u), sheet

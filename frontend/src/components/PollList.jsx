@@ -3,14 +3,9 @@ import { Link, useNavigate } from "react-router-dom";
 import { useJson } from "../api";
 import { MetaRow } from "../ui/Facts";
 import { CardState } from "../ui/Loading";
+import { scoringLabel } from "./pollRules";
 import "../pages/Polls.css";
 
-export const SCORING_LABELS = {
-  none: "Plain vote",
-  single: "1 🍿 per correct pick",
-  ranked: "Ranked top 3",
-  confidence: "Confidence × 🍿",
-};
 export const TYPE_LABELS = { standard: "Opinion", prediction: "Prediction" };
 export const POLL_STATUS = { open: "Open", closed: "Voting closed", scored: "Results in" };
 // When members see a scored poll's answers (Poll.reveal).
@@ -74,7 +69,7 @@ function PollCard({ poll: p, onOpen }) {
         <span className="pv-card-title">{p.title}</span>
         <MetaRow label="About it" items={[
           { icon: p.poll_type === "prediction" ? "🔮" : "🗳️", text: TYPE_LABELS[p.poll_type] || "Poll" },
-          { icon: "🍿", text: SCORING_LABELS[p.scoring_mode] },
+          { icon: "🍿", text: scoringLabel(p) },
           p.reveal === "live" && p.scoring_mode !== "none" && { icon: "📡", text: "Live answers" },
           { icon: "📋", text: `${total} ${total === 1 ? "category" : "categories"}` },
           { icon: "👥", text: `${p.voters || 0} voted` },

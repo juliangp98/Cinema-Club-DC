@@ -20,7 +20,7 @@ test("a live poll's editor: in Discord, the post updates, a reply per answer, or
   await userEvent.click(screen.getByRole("button", { name: "Live" }));
   expect(screen.getByRole("button", { name: "Both" })).toHaveAttribute("aria-pressed", "true");
   await userEvent.click(screen.getByRole("button", { name: "Post each answer" }));
-  expect(screen.getByText(/A running feed that shows as new messages/)).toBeInTheDocument();
+  expect(screen.getByText(/Each answer goes up as a new reply under the poll/)).toBeInTheDocument();
   await userEvent.type(screen.getByLabelText("Category 1 title"), "Senate: PA");
   await userEvent.type(screen.getByLabelText("Category 1 option 1"), "Red");
   await userEvent.type(screen.getByLabelText("Category 1 option 2"), "Blue");
