@@ -148,7 +148,8 @@ Database changes apply themselves on start.
 
 The database is one SQLite file in the `db-data` volume. The backend copies it to `backups/` in the
 project folder every night at 4 (the newest 14 are kept), before the day's first start, so before an
-update's migrations (the newest 5), and before a club is deleted (`before-delete`, the newest 5). Each copy is checked before it gets its name. They hold members' emails:
+update's migrations (the newest 5), again before an update rewrites what's saved (`before-update`, the newest 3), and
+before a club is deleted (`before-delete`, the newest 5). Each copy is checked before it gets its name. They hold members' emails:
 `backups/` stays out of git and the images, so add it to Hyper Backup to have a copy off the NAS.
 `sudo docker logs cinemaclub-backend | grep -i backup` says when the last ones were made, or why one failed.
 

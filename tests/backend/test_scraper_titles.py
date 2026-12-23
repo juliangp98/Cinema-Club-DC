@@ -32,6 +32,15 @@ def test_same_film_across_venues_and_billing_kept():
     assert parse_movie_title('SOS26: The Thing (1982)')[1] == '1982'
 
 
+@pytest.mark.parametrize('listed, film', [
+    ('WHEN HARRY MET SALLY', 'When Harry Met Sally...'),
+    ('SOULEYMANE’S STORY', "Souleymane's Story"),
+    ('AMELIE (35mm)', 'Amélie'),
+])
+def test_the_same_title_punctuated_another_way_isnt_said_twice(listed, film):
+    assert event_label(listed, film) is None
+
+
 def test_cleanup_repairs_films_already_saved_with_a_code():
     from app import app, db, Movie, MovieAlias, Showtime, Theatre
     from scrapers.sync import consolidate_catalog
@@ -71,6 +80,8 @@ def test_cleanup_repairs_films_already_saved_with_a_code():
     ("L'AVVENTURA", None, "L'Avventura"),
     ('CALLE MÁLAGA', None, 'Calle Málaga'),
     ('RRR', None, 'RRR'),
+    ('M*A*S*H', None, 'M*A*S*H'),
+    ('WWII FROM SPACE', None, 'WWII from Space'),
     # TMDB's own spelling when it's the same words, and only then
     ('WHEN HARRY MET SALLY', 'When Harry Met Sally...', 'When Harry Met Sally...'),
     ('EXISTENZ', 'eXistenZ', 'eXistenZ'),
@@ -86,7 +97,8 @@ def test_capitals_read_like_titles(listed, tmdb, title):
     assert nice_title(listed, tmdb) == title
 
 
-def test_films_saved_in_capitals_are_put_right_once():
+def test_films_saved_in_capitals_are_put_right_once(monkeypatch):
+    import backup
     import migrations
     from app import app, db, BotSetting, Movie, MovieAlias, PoolFilm
     setup_db()
@@ -96,6 +108,12 @@ def test_films_saved_in_capitals_are_put_right_once():
         if done := db.session.get(BotSetting, 'titles_out_of_capitals_done'):
             db.session.delete(done)
         db.session.commit()
+        copies = []
+        monkeypatch.setattr(backup, 'folder', lambda: '/backups')
+        monkeypatch.setattr(backup, 'save', lambda kind: copies.append(kind))                 # no copy could be made: nothing changes
+        migrations._titles_out_of_capitals()
+        assert copies == ['before-update'] and Movie.query.filter_by(title='THE APARTMENT').count() == 1
+        monkeypatch.setattr(backup, 'save', lambda kind: f'/backups/{kind}.db.gz')
         migrations._titles_out_of_capitals()
         assert {m.title for m in Movie.query.order_by(Movie.id.desc()).limit(3)} == {'When Harry Met Sally...', 'The Apartment', 'Paris, Texas'}
         sally = Movie.query.filter_by(tmdb_id=990639).one()

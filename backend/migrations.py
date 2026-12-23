@@ -357,17 +357,19 @@ def _migrate_user_email_nullable():
 def _titles_out_of_capitals():
     """Once (Dec 2026): films titled the way a theatre lists them ("THE APARTMENT") get
     their title as people write it. The theatre's own spelling stays a venue label (so
-    the scraper still knows it, and it can be put back from there)."""
+    the scraper still knows it, and it can be put back from there), and the database is
+    copied first. No copy, no change: the next start tries again."""
     if db.session.get(BotSetting, 'titles_out_of_capitals_done'):
         return
+    import backup
     from app import MovieAlias, PoolFilm
     from scrapers.base import nice_title, normalize_title
     tmdb = dict(db.session.query(PoolFilm.tmdb_id, PoolFilm.title))
     labels = {title for title, in db.session.query(MovieAlias.title)}
-    for m in Movie.query.all():
-        title = nice_title(m.title, tmdb.get(m.tmdb_id))[:200]
-        if title == m.title:
-            continue
+    nicer = [(m, title) for m in Movie.query.all() if (title := nice_title(m.title, tmdb.get(m.tmdb_id))[:200]) != m.title]
+    if nicer and backup.folder() and not backup.save('before-update'):
+        return
+    for m, title in nicer:
         if m.title not in labels:
             db.session.add(MovieAlias(title=m.title, movie_id=m.id))
             labels.add(m.title)

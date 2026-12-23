@@ -382,7 +382,7 @@ def event_label(raw, film_title):
     """A screening's own billing when it says more than the film's title (shown
     under the film in the drawer), else None."""
     billing = billing_title(raw)
-    return billing if billing and billing.casefold() != (film_title or '').casefold() else None
+    return billing if billing and _letters_of(billing) != _letters_of(film_title) else None
 
 
 def extract_format_label(raw):
@@ -396,7 +396,7 @@ def extract_format_label(raw):
 _ROMAN = re.compile(r'(?=[IVXLC])(X{0,3})(IX|IV|V?I{0,3})')                 # II, III, IV… stay capitals
 _SMALL_WORDS = {'a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'or', 'the', 'to', 'vs', 'with'}
 _SHORT_FORMS = {'MR', 'MRS', 'MS', 'DR', 'ST', 'JR', 'SR', 'VS', 'PT', 'MT'}          # no vowels, but not initials either
-_INITIALS = {'AFI', 'CIA', 'DVD', 'FBI', 'IMAX', 'NASA', 'NASM', 'UFO', 'USA'}
+_INITIALS = {'AFI', 'CIA', 'DVD', 'FBI', 'IMAX', 'NASA', 'NASM', 'UFO', 'USA', 'WWI', 'WWII'}
 _PUNCTUATION = '"“”\'’‘()[].,:;!?…'
 
 
@@ -413,7 +413,7 @@ def _in_capitals(title):
 
 def _nice_word(word, first, last):
     core = word.strip(_PUNCTUATION)
-    if (word != word.upper() or _ROMAN.fullmatch(core) or core in _INITIALS or re.fullmatch(r'[A-Z](\.[A-Z])+', core)      # E.T.
+    if (word != word.upper() or _ROMAN.fullmatch(core) or core in _INITIALS or re.fullmatch(r'[A-Z]([.*][A-Z])+', core)     # E.T., M*A*S*H
             or re.fullmatch(r'\d+D', core)                                                                                 # 3D
             or (re.fullmatch('[A-Z]{2,4}', core) and not re.search('[AEIOUY]', core) and core not in _SHORT_FORMS)):       # RRR, JFK
         return word
