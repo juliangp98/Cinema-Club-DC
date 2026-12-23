@@ -16,10 +16,17 @@
   position: absolute; width: calc(200% * var(--r) / var(--w)); aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; padding: 0;
   display: flex; align-items: center; justify-content: center; border: 2px solid var(--map-land); background: var(--tone); color: var(--ink);
   font: 700 clamp(10px, calc(80cqw * var(--r) / var(--w)), 22px)/1 var(--font-body); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
-  animation: tmap-pin 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; transition: width 0.35s ease, background-color 0.35s ease, box-shadow 0.2s ease;
+  animation: tmap-pin var(--slow) var(--spring) backwards; transition: width var(--slow) ease, background-color var(--slow) ease, box-shadow var(--move) ease;
 }
 @keyframes tmap-pin { from { scale: 0.4; opacity: 0; } }
 .tmap-pin:nth-child(3n) { animation-delay: 0.05s; }  .tmap-pin:nth-child(3n + 1) { animation-delay: 0.1s; }
+.tmap-pin.taken { animation: tmap-taken 0.9s ease 0.6s backwards; }                                     /* its keys just changed hands */
+@keyframes tmap-taken {
+  0% { rotate: y 0deg; background: var(--was, var(--map-none)); color: transparent; }
+  49% { background: var(--was, var(--map-none)); color: transparent; }
+  50% { rotate: y 90deg; }
+  100% { rotate: y 0deg; }
+}
 button.tmap-pin::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }          /* room for a finger */
 button.tmap-pin:hover { filter: brightness(1.12); }
 .tmap-pin:focus-visible, .tmap-away button:focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
@@ -27,7 +34,7 @@ button.tmap-pin:hover { filter: brightness(1.12); }
 .tmap-pin.on { z-index: 2; border: 3px solid var(--cream); box-shadow: 0 0 0 6px rgba(245, 236, 215, 0.22); }
 
 .tmap-name { --gap: calc(100cqw * var(--r) / var(--w) + 6px); position: absolute; z-index: 1; pointer-events: none; white-space: nowrap; font-size: 13px; line-height: 1.2; font-weight: 500;
-  text-shadow: 0 0 4px var(--map-land), 0 0 4px var(--map-land), 0 1px 6px var(--map-land); transition: translate 0.35s ease; }
+  text-shadow: 0 0 4px var(--map-land), 0 0 4px var(--map-land), 0 1px 6px var(--map-land); transition: translate var(--slow) ease; }
 .tmap-name.right { translate: var(--gap) -50%; }
 .tmap-name.left { translate: calc(-100% - var(--gap)) -50%; }
 .tmap-name.under { translate: -50% calc(var(--gap) - 3px); }
@@ -54,5 +61,5 @@ button.tmap-pin:hover { filter: brightness(1.12); }
   left: clamp(100cqw - var(--wide), 72cqw - var(--cx) * var(--wide), 0px); top: clamp(100cqh - var(--deep), 40cqh - var(--cy) * var(--deep), 0px); }
 
 .mixbar-bar { display: flex; gap: 2px; height: 11px; border-radius: 6px; overflow: hidden; }
-.mixbar-bar > span { flex: 1 1 0; background: var(--tone); transition: flex-grow 0.35s ease; }
+.mixbar-bar > span { flex: 1 1 0; background: var(--tone); transition: flex-grow var(--slow) ease; }
 .mixbar ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; font-size: var(--fs-sm); color: var(--parchment); }

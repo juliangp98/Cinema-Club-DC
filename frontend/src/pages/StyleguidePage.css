@@ -17,3 +17,7 @@
 .styleguide-ph.small { width: 56px; border-radius: 3px; }
 .styleguide-map { max-width: 640px; margin-bottom: 1rem; border: 1px solid var(--gold-line); border-radius: var(--radius-lg); overflow: hidden; }
 .styleguide-map.strip .tmap { height: 150px; }
+
+.styleguide-motion { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; }
+.styleguide-moments { display: grid; gap: 1rem; max-width: 640px; }
+.styleguide-moments > * { margin: 0; }

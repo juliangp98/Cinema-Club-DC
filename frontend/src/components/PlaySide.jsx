@@ -7,6 +7,7 @@ import PersonLink from "../ui/PersonLink";
 import { KernelBar } from "./ClubBoard";
 import { SkippedPosts, useGamePosts } from "./GamePostsWaiting";
 import Facts from "../ui/Facts";
+import { RollUp } from "../ui/motion";
 import { KERNEL_PARTS, OPTIONAL_PARTS } from "../kernels";
 
 // Play's boards: your kernels, this month's standings (top five and you),
@@ -40,7 +41,7 @@ export function YourKernels({ k, month, viewerId }) {
   const mine = month?.[i];
   return (
     <Panel as="div" tone="plain" title="Your kernels" kicker id="kernels">
-      <span className="rail-big">🍿 {k.kernels}</span>
+      <span className="rail-big">🍿 <RollUp>{k.kernels}</RollUp></span>
       <KernelBar breakdown={k} total={k.kernels} most={k.kernels} />
       <Facts label="Where they came from" items={KERNEL_PARTS.filter(p => !OPTIONAL_PARTS.includes(p.key) || k[p.key])
         .map(p => ({ label: p.label[0].toUpperCase() + p.label.slice(1), value: k[p.key] }))} />
@@ -69,7 +70,7 @@ export function LeftToday({ k }) {
     <Panel as="div" tone="plain" title="Still on the table today" kicker className="play-today">
       {t.total ? (
         <>
-          <span className="rail-big">🎯 {t.total}</span>
+          <span className="rail-big">🎯 <RollUp>{t.total}</RollUp></span>
           <ul className="play-today-parts">
             {t.parts.map(p => <li key={p.key}><Link to={p.to}>{p.label}</Link><strong>+{p.left}</strong></li>)}
           </ul>
@@ -125,8 +126,8 @@ export function KernelStrip({ k, month, viewerId }) {
   const i = rankOf(month, viewerId);
   return (
     <nav className="games-strip play-strip" aria-label="Your kernels">
-      <Link to="/play/kernels" className="chip gold">🍿 {k.kernels}</Link>
-      {k.today?.total > 0 && <Link to="/play/games" className="chip gold">🎯 {k.today.total} left today</Link>}
+      <Link to="/play/kernels" className="chip gold">🍿 <RollUp>{k.kernels}</RollUp></Link>
+      {k.today?.total > 0 && <Link to="/play/games" className="chip gold">🎯 <RollUp>{k.today.total}</RollUp> left today</Link>}
       {i >= 0 && <Link to="/club?tab=leaderboard" className="chip">#{month[i].place} this month</Link>}
       <span className="chip">{k.allowance.give_left} to give</span>
     </nav>

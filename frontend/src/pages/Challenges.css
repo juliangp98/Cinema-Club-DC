@@ -28,7 +28,7 @@
 .ch-ballot { margin-bottom: 1rem; }
 .ch-clock { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.75rem; color: var(--cream); }
 .ch-clock-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
-.ch-clock-bar span { display: block; height: 100%; background: var(--amber); transition: width 0.25s linear; }
+.ch-clock-bar span { display: block; height: 100%; background: var(--amber); transition: width var(--move) linear; }
 .ch-clock.low .ch-clock-bar span { background: var(--soft-red); }
 .ch-clock.low strong { color: var(--soft-red); }
 .ch-backing { margin-bottom: 1.5rem; }
@@ -76,7 +76,7 @@
 .ch-picks > div { scroll-snap-align: start; display: flex; }
 .ch-pick { flex: 1; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.8rem; min-width: 0;
   background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--card-radius);
-  transition: border-color 0.2s, box-shadow 0.2s; }
+  transition: border-color var(--move), box-shadow var(--move); }
 .ch-pick.spotlight { border-color: var(--amber); box-shadow: 0 0 0 3px var(--gold-wash); animation: pick-pulse 1s ease 2; }
 @keyframes pick-pulse { 50% { box-shadow: 0 0 0 7px var(--gold-wash); } }
 .ch-pick-head { display: flex; align-items: center; gap: 0.6rem; }
@@ -87,7 +87,7 @@
 .ch-pick-try { margin: 0; font-size: var(--fs-sm); color: var(--amber); }
 .ch-pick-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: auto; }
 .ch-roast { margin: 0; padding: 0.6rem 0.75rem; border-radius: var(--radius); background: var(--gold-wash);
-  border-left: 3px solid var(--amber); animation: slideIn 0.25s ease; }
+  border-left: 3px solid var(--amber); animation: slideIn var(--move) ease; }
 @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } }
 .ch-roast p { margin: 0; color: var(--cream); font-size: var(--fs-sm); line-height: 1.45; }
 .ch-roast footer { margin-top: 0.3rem; font-size: var(--fs-xs); color: var(--muted); }

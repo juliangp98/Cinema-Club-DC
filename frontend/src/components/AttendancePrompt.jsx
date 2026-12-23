@@ -6,6 +6,7 @@ import ActionError, { useAction } from "../ui/ActionError";
 import Panel from "../ui/Panel";
 import { stars } from "../ui/stars";
 import { ASK_ALWAYS_NEVER, Segmented } from "../ui/TicketRow";
+import { ScreeningRow } from "./listParts";
 
 const formatDay = numericDay;
 
@@ -37,11 +38,13 @@ export default function AttendancePrompt({ apiBase, refreshKey, onAnswer, onOpen
     <Panel tone="go" className="attendance-prompt" aria-label="Did you make it?" title="🎬 Did you make it?" kicker
            aside={<button className="attendance-prompt-close" onClick={() => setHidden(true)} aria-label="Hide for now">&times;</button>}>
       {logged && (
-        <div className="attendance-prompt-done">
-          🍿 Logged <strong>{logged.title}</strong> to <Link to="/me?tab=stubs">your stubs</Link>.{" "}
-          <button className="attendance-link" onClick={() => onOpenShowtime(logged.showtime_id)}>
-            Share your take in the discussion →
-          </button>
+        <div className="attendance-prompt-done" role="status">
+          <ScreeningRow key={logged.showtime_id} as="div" item={logged} fresh onOpen={onOpenShowtime} />
+          <p className="ui-hint">It's in <Link to="/me?tab=stubs">your stubs</Link>.{" "}
+            <button className="attendance-link" onClick={() => onOpenShowtime(logged.showtime_id)}>
+              Share your take in the discussion →
+            </button>
+          </p>
         </div>
       )}
       {items.map(item => (

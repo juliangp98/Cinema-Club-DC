@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import PlayPage from "../src/pages/PlayPage";
@@ -59,12 +59,12 @@ test("Today's boards follow what you earn: your kernels, the month's board and t
   const side = await screen.findByRole("complementary", { name: "Kernels and standings" });
   const panel = title => within(side).getByText(title, { selector: ".ui-panel-title" }).closest(".ui-panel");
   await within(side).findByText("Your kernels");
-  expect(within(panel("Your kernels")).getByText("🍿 0")).toBeInTheDocument();
-  expect(within(panel("Still on the table today")).getByText("🎯 5")).toBeInTheDocument();
+  expect(panel("Your kernels").querySelector(".rail-big")).toHaveTextContent("🍿 0");
+  expect(panel("Still on the table today").querySelector(".rail-big")).toHaveTextContent("🎯 5");
   earned = 1;
   act(() => changed("kernels"));                                                             // a game paid, on another page
-  expect(await within(panel("Your kernels")).findByText("🍿 1")).toBeInTheDocument();         // your total
-  expect(await within(panel("Still on the table today")).findByText("🎯 4")).toBeInTheDocument();
+  await waitFor(() => expect(panel("Your kernels").querySelector(".rail-big")).toHaveTextContent("🍿 1"));                // your total
+  await waitFor(() => expect(panel("Still on the table today").querySelector(".rail-big")).toHaveTextContent("🎯 4"));
   expect(await within(panel("This month")).findByText("🍿 1")).toBeInTheDocument();           // this month's board
   expect(await within(panel("This week's movers")).findByText("+1")).toBeInTheDocument();      // and the movers
 });

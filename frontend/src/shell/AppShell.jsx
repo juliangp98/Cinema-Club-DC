@@ -20,6 +20,7 @@ import { routeMeta, setPageMeta, setSeoCity } from "../seo";
 import { PAGE_TOURS } from "./pageTours";
 import { TopbarTour } from "../ui/PageTourControls";
 import { AskHost, askFirst } from "../ui/ask";
+import { PopHost } from "../ui/motion";
 
 const Tour = lazyPage(() => import("./Tour"));                                 // R11, on demand
 const PageTour = lazyPage(() => import("./Tour"), "PageTour");                  // 7f, on demand
@@ -211,6 +212,7 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
 
         <InstallPrompt />
         <AskHost />
+        <PopHost />
 
         {pageTour && <Suspense fallback={null}>
           <PageTour tour={PAGE_TOURS[pageTour]} onFinish={() => setPageTour(null)} /></Suspense>}

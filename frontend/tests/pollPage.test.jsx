@@ -27,7 +27,7 @@ test("a live poll part way through: your score, a locked answer, the split", asy
   renderPage(<Routes><Route path="/polls/:pollId" element={<PollDetailPage user={{ id: 1 }} apiBase="" />} /></Routes>,
              { route: "/polls/3" });
   const score = await screen.findByRole("group", { name: "Your score" });
-  expect(within(score).getByText("+1 🍿")).toBeInTheDocument();
+  expect(score).toHaveTextContent("+1 🍿");
   expect(within(score).getByLabelText("How you did")).toHaveTextContent("Right1 of 1Place1st of 4Answered so far1 of 2");
   expect(screen.getByText("🔒 answered")).toBeInTheDocument();                     // Senate: PA is decided
   expect(screen.getAllByText("3 (75%)")).toHaveLength(1);                          // the split, count and share

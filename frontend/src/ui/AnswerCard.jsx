@@ -7,7 +7,7 @@ import Poster from "./Poster";
 //   AnswerGrid + AnswerCard   answers to pick from (`badge`: ✓, #1…)
 //   AnswerPic                 just the picture, for rows and lists
 //   AnswerStrip               a question's pictures in one short row
-//   AnswerWinner              the answer, once it's in, on its film's color (`option.color`)
+//   AnswerWinner              the answer, once it's in, on its film's color (`option.color`); `fresh`: just called
 export const answerImage = extra => extra?.photo_url || extra?.poster_url || null;
 export const answerLine = extra => extra?.detail || (extra?.year ? String(extra.year) : "");
 // Worth showing as pictures: at least half of a question's answers have one.
@@ -44,10 +44,10 @@ export default function AnswerCard({ option, on, badge, onClick }) {
   );
 }
 
-export function AnswerWinner({ option, children }) {
+export function AnswerWinner({ option, fresh = false, children }) {
   const line = answerLine(option.extra);
   return (
-    <div className={`answer-winner${option.color ? " toned" : ""}`} style={option.color ? { "--film": option.color } : undefined}>
+    <div className={`answer-winner${option.color ? " toned" : ""}${fresh ? " fresh" : ""}`} style={option.color ? { "--film": option.color } : undefined}>
       {answerImage(option.extra) && <AnswerPic option={option} className="answer-winner-pic" big />}
       <div>
         <span className="answer-winner-label">Winner</span>

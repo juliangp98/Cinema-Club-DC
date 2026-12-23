@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import MAPS from "../maps.json";
 import { count } from "../names";
+import { keep, recall } from "../storage";
 import { initialsStyle } from "./Avatar";
 import "./TheatreMap.css";
 
@@ -11,6 +12,7 @@ import "./TheatreMap.css";
 //   plays    what plays: as big as its films, in the color of the kind it has most of
 //   tonight  lit, with how many showings are left
 // Without `onPick` it's a picture (the Club page's strip), with no names on it.
+// Keys that just changed hands (`map.taken`) turn over once, from the color they were.
 // On phones it's wider than the screen and pans, bringing `selected` into view.
 export const VIEWS = [{ status: "who", label: "Who goes" }, { status: "plays", label: "What plays" }, { status: "tonight", label: "Tonight" }];
 export const KINDS = { repertory: "Repertory", independent: "New independent", big: "Big releases", documentary: "Documentary" };
@@ -65,7 +67,17 @@ function middle(on, [w, h]) {
   return { "--cx": on.reduce((n, t) => n + t.x * weigh(t), 0) / all / w, "--cy": on.reduce((n, t) => n + t.y * weigh(t), 0) / all / h };
 }
 
+// The takeover you haven't watched yet on this device, or null.
+const SEEN = "map-taken";
+function useTakeover({ taken }) {
+  const it = taken && `${taken.theatre}:${taken.from}:${taken.by}`;
+  const [fresh] = useState(() => it && recall(SEEN) !== it);
+  useEffect(() => { if (it) keep(SEEN, it); }, [it]);
+  return fresh ? taken : null;
+}
+
 export default function TheatreMap({ map, view = "who", selected, onPick }) {
+  const taken = useTakeover(map);
   const pan = useRef(null), sheet = useRef(null), placed = useRef(false);
   const [w, h] = map.size || [1, 1];
   const on = map.theatres.filter(t => !t.off), off = map.theatres.filter(t => t.off);
@@ -96,11 +108,13 @@ export default function TheatreMap({ map, view = "who", selected, onPick }) {
   if (!map.size) return <p className="pv-empty">We don't know where these theatres are yet, so there's no map.</p>;
   const spot = t => ({ left: `${(100 * t.x) / w}%`, top: `${(100 * t.y) / h}%`, "--r": t.r[view], "--w": w });
   const pin = t => {
-    const it = look(t, view, map.people), cls = `tmap-pin ${it.tone || ""}${t.slug === selected ? " on" : ""}`;
+    const it = look(t, view, map.people), turns = view === "who" && taken?.theatre === t.slug && taken.by === t.key;
+    const cls = `tmap-pin ${it.tone || ""}${t.slug === selected ? " on" : ""}${turns ? " taken" : ""}`;
+    const was = turns && map.people[taken.from] && { "--was": faceOf(map.people[taken.from]).background };
     return onPick ? (
-      <button key={t.slug} type="button" className={cls} style={{ ...spot(t), ...it.style }} aria-pressed={t.slug === selected}
+      <button key={t.slug} type="button" className={cls} style={{ ...spot(t), ...it.style, ...was }} aria-pressed={t.slug === selected}
               aria-label={`${t.name}: ${it.says}`} onClick={() => onPick(t.slug)}>{it.text}</button>
-    ) : <span key={t.slug} className={cls} style={{ ...spot(t), ...it.style }} />;
+    ) : <span key={t.slug} className={cls} style={{ ...spot(t), ...it.style, ...was }} />;
   };
   return (
     <div className={`tmap${onPick ? "" : " strip"}`} style={onPick ? undefined : { ...middle(on.length ? on : map.theatres, map.size), "--tall": h / w }}>

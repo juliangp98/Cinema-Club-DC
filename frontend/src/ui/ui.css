@@ -35,7 +35,7 @@
   font: 500 var(--fs-sm) / 1 var(--font-body);
   color: var(--cream); background: transparent;
   border: 1px solid var(--border-strong);
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  transition: background var(--quick), border-color var(--quick), color var(--quick);
   white-space: nowrap;
 }
 .btn:hover { border-color: var(--amber); color: var(--amber); }
@@ -232,7 +232,7 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
   position: fixed; inset: 0; z-index: 60;
   background: rgba(10, 2, 4, 0.66);
   display: flex; justify-content: flex-end; align-items: stretch;
-  animation: ui-fade 0.15s ease;
+  animation: ui-fade var(--quick) ease;
 }
 .ui-sheet {
   position: relative; width: 460px; max-width: 100vw; height: 100%;
@@ -242,7 +242,7 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
   overflow-y: auto; overscroll-behavior: contain; outline: none;
   display: flex; flex-direction: column;
   box-shadow: var(--shadow);
-  animation: ui-slide-left 0.22s ease;
+  animation: ui-slide-left var(--move) ease;
 }
 .ui-sheet-handle { display: none; }
 .ui-sheet-close {
@@ -256,6 +256,7 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
 .ui-sheet::-webkit-scrollbar { width: 6px; }
 .ui-sheet::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
 @keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ui-pop { from { transform: scale(0.96); opacity: 0; } }
 @keyframes ui-slide-left { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes ui-slide-up { from { transform: translateY(60px); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -265,8 +266,8 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
     width: 100%; height: auto; max-height: 92dvh;
     border-left: none; border-top: 1px solid var(--border-strong);
     border-radius: 20px 20px 0 0;
-    animation: ui-slide-up 0.24s ease;
-    transition: transform 0.15s ease;
+    animation: ui-slide-up var(--move) ease;
+    transition: transform var(--quick) ease;
   }
   .ui-sheet-handle {
     display: block; position: sticky; top: 0; z-index: 4; flex-shrink: 0;
@@ -281,7 +282,7 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
 
 /* A question before something you can't take back (ask.jsx) */
 .ui-sheet-backdrop.center { justify-content: center; align-items: center; }
-.ui-sheet-backdrop.center .ui-sheet { width: 420px; height: auto; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); animation-name: ui-fade; }
+.ui-sheet-backdrop.center .ui-sheet { width: 420px; height: auto; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); animation-name: ui-pop; }
 .ui-ask { display: flex; flex-direction: column; gap: 0.6rem; padding: 1.4rem 1.4rem 1.3rem; }
 .ui-ask-question { margin: 0; padding-right: 2.6rem; font: 700 var(--fs-lg) / 1.3 var(--font-body); color: var(--cream); }
 .ui-ask-detail { margin: 0; color: var(--muted); line-height: 1.5; }
@@ -302,8 +303,9 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
   padding: 0.35rem; border-radius: var(--radius);
   background: var(--bg3); border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
-  animation: ui-fade 0.12s ease;
+  animation: menu-roll var(--quick) var(--ease);
 }
+@keyframes menu-roll { from { clip-path: inset(0 -30px 100%); transform: translateY(-6px); } to { clip-path: inset(0 -30px -40px); transform: none; } }
 .ui-menu-panel.align-end { right: 0; }
 .ui-menu-panel.align-start { left: 0; }
 .ui-menu-item {
@@ -482,7 +484,7 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
   flex: 1 1 auto; text-align: center;
   min-height: 34px; padding: 0.35rem 0.85rem;
   font: 500 var(--fs-sm) / 1 var(--font-body); color: var(--muted);
-  border-right: 1px solid var(--border); transition: background 0.15s, color 0.15s;
+  border-right: 1px solid var(--border); transition: background var(--quick), color var(--quick);
 }
 .seg-btn:last-child { border-right: none; }
 .seg-btn:hover { color: var(--cream); background: var(--gold-wash); }
@@ -541,7 +543,7 @@ a.feed-poster { display: block; }
 .poster-card.sm { width: 120px; }
 .poster-card-img {
   position: relative; aspect-ratio: 2 / 3; border-radius: var(--radius); overflow: hidden;
-  background: var(--bg3); border: 1px solid var(--border); transition: transform 0.15s, border-color 0.15s;
+  background: var(--bg3); border: 1px solid var(--border); transition: transform var(--quick), border-color var(--quick);
 }
 .poster-card:hover .poster-card-img { transform: translateY(-2px); border-color: var(--amber); }
 .poster-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -900,7 +902,7 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 .tour-help { margin: 0.75rem 0 0; font-size: var(--fs-xs); color: var(--muted); }
 .tour-hole {
   position: fixed; border-radius: var(--radius); box-shadow: 0 0 0 9999px rgba(10, 4, 6, 0.72);
-  outline: 2px solid var(--amber); outline-offset: 2px; pointer-events: none; transition: all 0.2s ease;
+  outline: 2px solid var(--amber); outline-offset: 2px; pointer-events: none; transition: all var(--move) ease;
 }
 
 /* A page with a side column (7f): the main column beside a side one on wide
@@ -966,9 +968,9 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
   .ui-setting-control { justify-content: flex-start; }
 }
 .ui-switch { position: relative; flex: none; width: 40px; height: 22px; border-radius: 11px; padding: 0; cursor: pointer;
-             background: var(--bg3); border: 1px solid var(--border-strong); transition: background 0.15s, border-color 0.15s; }
+             background: var(--bg3); border: 1px solid var(--border-strong); transition: background var(--quick), border-color var(--quick); }
 .ui-switch-knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted);
-                  transition: transform 0.15s, background 0.15s; }
+                  transition: transform var(--quick), background var(--quick); }
 .ui-switch.on { background: var(--amber); border-color: var(--amber); }
 .ui-switch.on .ui-switch-knob { transform: translateX(18px); background: var(--ink); }
 .ui-switch:disabled { opacity: 0.45; cursor: default; }
@@ -1082,7 +1084,7 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
   background: none; border: 0; color: var(--cream); font: inherit; cursor: pointer;
 }
 .answer-card-frame { position: relative; display: block; margin-bottom: 0.3rem; border-radius: var(--radius); box-shadow: 0 0 0 1px var(--border);
-  transition: box-shadow 0.15s, transform 0.15s; }
+  transition: box-shadow var(--quick), transform var(--quick); }
 .answer-card-frame .answer-pic { width: 100%; aspect-ratio: 2 / 3; }
 .answer-card:hover .answer-card-frame { box-shadow: 0 0 0 1px var(--border-strong); transform: translateY(-2px); }
 .answer-card.on .answer-card-frame { box-shadow: 0 0 0 3px var(--amber); }
@@ -1090,7 +1092,7 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 .answer-card-badge {
   position: absolute; top: 0.4rem; right: 0.4rem; min-width: 1.7rem; height: 1.7rem; padding: 0 0.35rem; border-radius: var(--radius-pill);
   display: grid; place-items: center; background: var(--amber); color: var(--ink); font-weight: 700; font-size: var(--fs-sm);
-  animation: answer-pop 0.18s ease-out;
+  animation: answer-pop var(--quick) ease-out;
 }
 .answer-strip { display: flex; flex-shrink: 0; }
 .answer-strip .answer-pic { width: 26px; height: 39px; border-radius: 3px; box-shadow: 0 0 0 2px var(--card-bg); }
@@ -1128,3 +1130,39 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
   .color-swatch { width: 34px; height: 34px; }
   .play-today-parts a { flex: 1; padding-block: 0.35rem; }
 }
+
+/* ── Motion ────────────────────────────────────────────────────────────
+   Timings and curves are tokens (index.css); motion.jsx has the pieces and the style guide
+   shows them. Short distances, once, and only where something happened. */
+.roll { display: inline-block; overflow: clip; overflow-clip-margin: 0.1em; vertical-align: bottom; }
+.roll > span { display: inline-block; animation: roll-up var(--slow) var(--ease) backwards; }
+@keyframes roll-up { from { transform: translateY(100%); } }
+
+.pop-note {
+  position: fixed; z-index: 90; left: 50%; bottom: calc(1.5rem + env(safe-area-inset-bottom)); translate: -50% 0;
+  width: max-content; max-width: min(26rem, calc(100vw - 2rem)); margin: 0; padding: 0.7rem 1.1rem; border-radius: var(--radius);
+  background: var(--paper-plain); color: var(--ink); font-weight: 600; line-height: 1.35; text-align: center; box-shadow: var(--shadow); pointer-events: none;
+  animation: pop-in var(--slow) var(--spring) backwards, pop-away var(--move) ease 4.25s forwards;
+}
+@keyframes pop-in { from { transform: translateY(24px); opacity: 0; } }
+@keyframes pop-away { to { opacity: 0; } }
+@media (max-width: 767px) { .pop-note { bottom: calc(var(--tabbar-h) + 0.8rem + env(safe-area-inset-bottom)); } }
+
+/* Lists arrive once: each thing a moment after the one before it */
+.poster-grid > *, .shelf-row > *, .theatre-cards > *, .spotlights > *, .doubles > *, .cal-tiles > *, .club-stubs > *, .stubs-list > * { animation: arrives var(--move) var(--ease) backwards; }
+:is(.poster-grid, .shelf-row, .theatre-cards, .spotlights, .doubles, .cal-tiles, .club-stubs, .stubs-list) > :nth-child(2) { animation-delay: 0.03s; }
+:is(.poster-grid, .shelf-row, .theatre-cards, .spotlights, .doubles, .cal-tiles, .club-stubs, .stubs-list) > :nth-child(3) { animation-delay: 0.06s; }
+:is(.poster-grid, .shelf-row, .theatre-cards, .spotlights, .doubles, .cal-tiles, .club-stubs, .stubs-list) > :nth-child(4) { animation-delay: 0.09s; }
+:is(.poster-grid, .shelf-row, .theatre-cards, .spotlights, .doubles, .cal-tiles, .club-stubs, .stubs-list) > :nth-child(n + 5) { animation-delay: 0.12s; }
+@keyframes arrives { from { transform: translateY(8px); opacity: 0; } }
+
+/* A film that's just been added: its ticket drops in, then the stub tears off and stays torn */
+.paper-ticket.fresh { background: none; animation: ticket-drop var(--slow) var(--spring) backwards; animation-delay: 0s; }
+.paper-ticket.fresh > .paper-body { background: var(--paper); }
+.paper-ticket.fresh > .paper-stub { transform-origin: 0 100%; animation: stub-tear var(--slow) var(--ease) 0.5s forwards; }
+@keyframes ticket-drop { from { transform: translateY(-22px) rotate(-1.5deg); opacity: 0; } }
+@keyframes stub-tear { 45% { transform: translateX(-6px) rotate(-4deg); } to { transform: translateX(-4px); } }
+
+/* A category called while you're looking */
+.answer-winner.fresh { animation: winner-in var(--slow) var(--spring) backwards; }
+@keyframes winner-in { from { transform: translateY(-14px) scale(0.97); opacity: 0; } }

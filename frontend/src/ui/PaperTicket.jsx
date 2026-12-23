@@ -36,11 +36,11 @@ export const filmTicket = f => ({
 });
 
 // `poster`: its address (with none, Poster draws the film's initials); `chip`: a word
-// at the end ("Going"); `actions`: buttons instead; `missed`: crossed out; children:
-// lines under the time.
-export default function PaperTicket({ title, poster, at, theatre, format, chip, actions, missed = false, onOpen, as: Tag = "div", children }) {
+// at the end ("Going"); `actions`: buttons instead; `missed`: crossed out; `fresh`: just
+// added, so it drops in and its stub tears off; children: lines under the time.
+export default function PaperTicket({ title, poster, at, theatre, format, chip, actions, missed = false, fresh = false, onOpen, as: Tag = "div", children }) {
   return (
-    <Tag {...paper(theatre, `paper-ticket${missed ? " missed" : ""}`)}>
+    <Tag {...paper(theatre, `paper-ticket${missed ? " missed" : ""}${fresh ? " fresh" : ""}`)}>
       <span className="paper-stub" aria-hidden="true">
         <span>{weekday(moment(at))}</span><strong>{dayOfMonth(moment(at))}</strong><span>{month(moment(at))}</span>
       </span>

@@ -55,6 +55,9 @@
   --card-radius: var(--radius-lg);
   --card-pad: 1rem 1.1rem;
   --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  /* Motion (ui/motion.jsx): an answer to a tap, something arriving, a moment. Loops (a spinner) keep their own time. */
+  --quick: 0.15s;  --move: 0.24s;  --slow: 0.45s;
+  --ease: cubic-bezier(0.2, 0.8, 0.3, 1);  --spring: cubic-bezier(0.2, 1.3, 0.4, 1);      /* settles; settles with a little give */
   --page-max: 1100px;  /* every page's width: .page uses it, nothing else sets one */
   --topbar-h: 58px;
   --tabbar-h: 62px;
@@ -155,7 +158,7 @@ input { font-family: inherit; }
   font-size: var(--fs-md);
   outline: none;
   margin-bottom: 1.25rem;
-  transition: border-color 0.2s;
+  transition: border-color var(--move);
   border-radius: var(--radius);
 }
 .auth-input:focus { border-color: var(--amber); }
@@ -376,7 +379,7 @@ input { font-family: inherit; }
 /* "Did you make it?" (a Panel, tone "go") */
 .attendance-prompt-close { color: var(--muted); font-size: var(--fs-lg); line-height: 1; }
 .attendance-prompt-close:hover { color: var(--cream); }
-.attendance-prompt-done { font-size: var(--fs-sm); color: var(--cream); margin-bottom: 0.5rem; }
+.attendance-prompt-done { display: grid; gap: 0.45rem; margin-bottom: 0.6rem; }
 .attendance-link { color: var(--amber); font-size: var(--fs-sm); text-decoration: underline; }
 .attendance-item {
   display: flex;
@@ -481,7 +484,7 @@ button.list-row:hover .list-row-title { color: var(--amber); }
   text-transform: uppercase;
   color: var(--muted);
   margin-top: 1.5rem;
-  transition: color 0.15s;
+  transition: color var(--quick);
 }
 .trailer-link:hover { color: var(--cream); }
 
@@ -601,7 +604,7 @@ button.list-row:hover .list-row-title { color: var(--amber); }
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
-  transition: color 0.15s;
+  transition: color var(--quick);
 }
 .drawer-section-toggle:hover { color: var(--cream); }
 .drawer-section-count { color: var(--muted); }
@@ -651,7 +654,7 @@ button.list-row:hover .list-row-title { color: var(--amber); }
   border-radius: 50%;
   border: 2px solid transparent;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all var(--quick);
 }
 .color-swatch:hover { opacity: 0.8; }
 .color-swatch.active { border-color: var(--cream); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--cream); }
@@ -680,7 +683,7 @@ button.list-row:hover .list-row-title { color: var(--amber); }
   border: 1px solid var(--border);
   border-radius: 14px;
   font-size: var(--fs-sm);
-  transition: all 0.15s;
+  transition: all var(--quick);
   color: var(--cream);
 }
 .reaction-pill:hover { border-color: var(--muted); }
@@ -700,7 +703,7 @@ button.list-row:hover .list-row-title { color: var(--amber); }
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s;
+  transition: all var(--quick);
 }
 .reaction-add-btn:hover { border-color: var(--amber); color: var(--amber); }
 
@@ -722,7 +725,7 @@ button.list-row:hover .list-row-title { color: var(--amber); }
   font-size: var(--fs-lg);
   padding: 0.3rem;
   border-radius: var(--radius);
-  transition: background 0.1s;
+  transition: background var(--quick);
 }
 .reaction-picker-item:hover { background: var(--gold-wash); }
 
@@ -1035,7 +1038,7 @@ button.feed-title:hover { color: var(--amber); }
   padding: 0 0.15rem;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--quick);
 }
 .chat-bubble:hover .chat-delete, .chat-delete:focus-visible { opacity: 1; }
 .chat-delete:hover { color: var(--red); }
@@ -1102,7 +1105,7 @@ button.feed-title:hover { color: var(--amber); }
 .play-tiles li { display: flex; }
 .play-tile { flex: 1; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 0.75rem; row-gap: 0.15rem;
   align-items: center; padding: 1rem; min-height: 92px; text-decoration: none; color: var(--cream);
-  background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--card-radius); transition: border-color 0.15s; }
+  background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--card-radius); transition: border-color var(--quick); }
 .play-tile:hover, .play-tile:focus-visible { border-color: var(--amber); }
 .play-tile.hot { border-color: var(--amber); box-shadow: inset 3px 0 0 var(--amber); }
 .play-tile-icon { grid-row: span 2; font-size: 2rem; line-height: 1; }
@@ -1146,7 +1149,7 @@ a.profile-tab { text-decoration: none; }
 .quiz-vs { color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.08em; }
 .quiz-answers { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
 .quiz-quote { margin: 0; font-family: var(--font-serif); font-size: var(--fs-md); font-style: italic; }
-.quiz-result { margin: 0; font-weight: 600; }
+.quiz-result { margin: 0; font-weight: 600; animation: answer-pop var(--move) var(--spring); }
 .quiz-still { width: 100%; max-width: 560px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg2); }
 .quiz-emojis { margin: 0; font-size: 2.2rem; letter-spacing: 0.12em; text-align: center; line-height: 1.3; }
 .quiz-clues { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.45rem; font-family: var(--font-serif); }
@@ -1196,7 +1199,7 @@ a.profile-tab { text-decoration: none; }
 .trivia-option.right { border-color: var(--green); background: rgba(80, 160, 100, 0.15); }
 .trivia-option.wrong { border-color: var(--red); opacity: 0.85; }
 .trivia-letter { font-weight: 700; color: var(--amber); margin-right: 0.25rem; }
-.trivia-result { margin: 0; font-size: var(--fs-sm); }
+.trivia-result { margin: 0; font-size: var(--fs-sm); animation: answer-pop var(--move) var(--spring); }
 .trivia-card > .btn { align-self: flex-start; }
 /* Repertory bingo (R10e) */
 .bingo-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; }

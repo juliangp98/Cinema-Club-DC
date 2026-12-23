@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import Panel from "./Panel";
 import MiniBingo from "./MiniBingo";
+import { RollUp } from "./motion";
 
 // What there is to play today (R10 Play), from /api/play: the feed's side
 // rail on wide screens, and one row of chips on phones,
@@ -47,7 +48,7 @@ export function GamesRail({ summary }) {
         </Panel>
       )}
       <Panel as={Link} to="/play/kernels" tone="tile" title="Your kernels" kicker>
-        <span className="rail-big">🍿 {kernels.kernels}</span>
+        <span className="rail-big">🍿 <RollUp>{kernels.kernels}</RollUp></span>
         {kernels.today?.total > 0 && <span className="ui-hint rail-today">🎯 {kernels.today.total} still to earn today</span>}
         <span className="ui-hint">{kernels.allowance.give_left} to give and {kernels.allowance.take_left} to take this week</span>
       </Panel>
@@ -74,7 +75,7 @@ export function GamesStrip({ summary, className = "" }) {
         <Link to="/play/polls" className={`chip${toVote ? " gold" : ""}`}>🗳️ {toVote ? `${toVote} to vote` : "Polls"}</Link>
       )}
       {waiting > 0 && <Link to="/play/challenges" className="chip gold">⚔️ {waiting} waiting</Link>}
-      <Link to="/play/kernels" className="chip">🍿 {kernels.kernels}</Link>
+      <Link to="/play/kernels" className="chip">🍿 <RollUp>{kernels.kernels}</RollUp></Link>
       {kernels.today?.total > 0 && <Link to="/play/games" className="chip gold">🎯 {kernels.today.total} left today</Link>}
       <Link to="/play" className="chip">Play →</Link>
     </nav>

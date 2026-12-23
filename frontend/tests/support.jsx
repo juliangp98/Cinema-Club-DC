@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { ShellContext } from "../src/shell/AppShell";
 import { AskHost } from "../src/ui/ask";
+import { PopHost } from "../src/ui/motion";
 
 // A fake server for one test: routes are "METHOD /path?query" (or just
 // "METHOD /path", matching any query) → the JSON to answer with, a
@@ -27,7 +28,7 @@ export const reply = (status, json) => ({ __reply: true, status, json });
 
 // Render inside a router (and, if given, the app shell's context).
 export function renderPage(ui, { route = "/", shell } = {}) {
-  const tree = <MemoryRouter initialEntries={[route]}>{ui}<AskHost /></MemoryRouter>;
+  const tree = <MemoryRouter initialEntries={[route]}>{ui}<AskHost /><PopHost /></MemoryRouter>;
   return render(shell ? <ShellContext.Provider value={shell}>{tree}</ShellContext.Provider> : tree);
 }
 

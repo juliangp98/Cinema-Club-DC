@@ -15,7 +15,7 @@ const k = { kernels: 42, polls: 2, going_out: 30, trivia: 4, bingo: 5, members: 
 
 test("your kernels: all time by source, this month's place, what's left to give", () => {
   renderPage(<YourKernels k={k} month={month} viewerId={7} />);
-  expect(screen.getByText("🍿 42")).toBeInTheDocument();
+  expect(document.querySelector(".rail-big")).toHaveTextContent("🍿 42");
   expect(screen.getByRole("img")).toHaveAttribute("aria-label", "polls 2, going out 30, trivia 4, bingo 5, from members 1");
   expect(screen.getByLabelText("Where they came from")).toHaveTextContent("Polls2Going out30Trivia4Bingo5From members1");
   expect(screen.getByLabelText("This month and this week")).toHaveTextContent("This month3 🍿, #7To give8To take3");
@@ -46,7 +46,7 @@ test("this week's movers: the three who earned most since Monday", () => {
 test("phones: your numbers in one strip", () => {
   renderPage(<KernelStrip k={k} month={month} viewerId={2} />);
   const strip = screen.getByRole("navigation", { name: "Your kernels" });
-  expect(within(strip).getByText("🍿 42")).toBeInTheDocument();
+  expect(within(strip).getByRole("link", { name: "🍿 42" })).toBeInTheDocument();
   expect(within(strip).getByRole("link", { name: "#2 this month" })).toHaveAttribute("href", "/club?tab=leaderboard");
 });
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { attend, send, useEditable } from "../api";
 import { monthName } from "../dates";
 import { useShell } from "../shell/AppShell";
@@ -6,6 +6,7 @@ import { keep, recall } from "../storage";
 import ActionError, { useAction } from "../ui/ActionError";
 import BigCount from "../ui/BigCount";
 import DiaryNote from "../ui/DiaryNote";
+import { popUp } from "../ui/motion";
 import Panel from "../ui/Panel";
 import PaperTicket, { filmTicket } from "../ui/PaperTicket";
 import { Segmented } from "../ui/TicketRow";
@@ -20,6 +21,8 @@ import { ListState, ScreeningRow, useList } from "./listParts";
 // count either way.
 const MOST = 200;                                          // films the server lists (stubs.SHOWN)
 const PAGE = 30;
+const MARKS = [10, 25, 50, 100];                           // films in a year (the bot says these too: club_news.MARKS), then every 50
+const markPassed = (from, to) => (to >= 150 && Math.floor(to / 50) > Math.floor(from / 50) ? Math.floor(to / 50) * 50 : MARKS.filter(m => from < m && m <= to).at(-1));
 const KINDS = [{ status: "all", label: "All" }, { status: "out", label: "At a theatre" }, { status: "home", label: "At home" }];
 
 // "With you, Bo and 2 more"
@@ -30,7 +33,7 @@ function together(people, me) {
 }
 
 // A film they watched anywhere else: at home, or at a theatre we don't list. Yours can be put right.
-function FilmSeen({ film, own, off, busy, onHome, onFix, onBack }) {
+function FilmSeen({ film, own, off, busy, fresh, onHome, onFix, onBack }) {
   const actions = film.taken_off ? <span className="ui-hint">Taken off by a club admin</span>
     : off ? <button type="button" className="btn btn-sm" disabled={busy} onClick={onBack}>Put back</button>
     : own && (
@@ -40,7 +43,7 @@ function FilmSeen({ film, own, off, busy, onHome, onFix, onBack }) {
       </>
     );
   return (
-    <PaperTicket as="li" {...filmTicket(film)} missed={off || film.taken_off} actions={actions || undefined}>
+    <PaperTicket as="li" {...filmTicket(film)} missed={off || film.taken_off} fresh={fresh} actions={actions || undefined}>
       <DiaryNote log={film} className="paper-note" />
     </PaperTicket>
   );
@@ -87,9 +90,15 @@ export default function Stubs({ userId, apiBase, own = false, groupId, onOpen, o
   const [adding, setAdding] = useState(false);
   const [away, setAway] = useState(() => Number(recall(AWAY)) || 0);
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState("");
+  const [fresh, setFresh] = useState(null);           // the film just added
   const [error, run] = useAction();
   useEffect(() => { setAnswers({}); }, [data]);
+  const films = own ? data?.counts?.films : null, had = useRef(films);
+  useEffect(() => {
+    const mark = had.current != null && films != null && markPassed(had.current, films);
+    had.current = films;
+    if (mark) popUp(`That's ${mark} films in ${data.counts.year}.`);
+  }, [films, data]);
 
   function again() {
     list.reload();
@@ -117,9 +126,10 @@ export default function Stubs({ userId, apiBase, own = false, groupId, onOpen, o
     if (await run(() => send(`${apiBase}/api/stubs/unplaced`, "PUT", { home: unplaced.ids }), "Couldn't save that. Try again.")) again();
     setBusy(false);
   }
-  function added({ title, had }) {
+  function added({ stub_id, title, had: before }) {
     setAdding(false);
-    setSaid(had ? `${title} was on your list for that day already. It's up to date now.` : `${title} is on your list.`);
+    setFresh(before ? null : stub_id);
+    popUp(before ? `${title} was on your list for that day already. It's up to date now.` : `${title} is on your list.`);
     again();
   }
 
@@ -128,26 +138,25 @@ export default function Stubs({ userId, apiBase, own = false, groupId, onOpen, o
   const newest = Math.max(0, ...(unplaced?.ids || []));
   const asking = own && newest > away;
   const asked = new Set(asking ? unplaced.films.map(f => f.stub_id) : []);      // up there, so not twice
-  const films = [...listed, ...off.filter(o => !listed.some(f => f.stub_id === o.stub_id))];
+  const seen = [...listed, ...off.filter(o => !listed.some(f => f.stub_id === o.stub_id))];
   const items = data.items.map(i => (answers[i.showtime_id] ? { ...i, status: answers[i.showtime_id] } : i));
   const out = items.some(i => i.status !== "missed") || listed.some(f => f.place === "theatre");
   const home = listed.some(f => f.place !== "theatre");
-  const rows = [...(kind === "home" ? [] : items), ...films.filter(f => kind === "all" || f.place === (kind === "out" ? "theatre" : "home"))]
+  const rows = [...(kind === "home" ? [] : items), ...seen.filter(f => kind === "all" || f.place === (kind === "out" ? "theatre" : "home"))]
     .sort((a, b) => (b.start_time || `${b.seen_on}T12`).localeCompare(a.start_time || `${a.seen_on}T12`));
   const now = new Date();
   return (
     <>
       {c && <BigCount value={c.films} label={`film${c.films === 1 ? "" : "s"} in ${c.year}`}
                       side={[c.month > 0 && `${c.month} in ${monthName(now)}`, c.top && `${c.top.visits} at ${c.top.name}`, c.home > 0 && `${c.home} at home`]}
-                      action={own && <button type="button" className="btn btn-primary" onClick={() => { setSaid(""); setAdding(true); }}>Add a stub</button>} />}
-      {said && <p className="ui-note" role="status">{said}</p>}
+                      action={own && <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>Add a stub</button>} />}
       {asking && <Unplaced list={unplaced} busy={busy} onAway={() => { keep(AWAY, newest); setAway(newest); }} onPlace={setFilm} onFix={f => setFixing({ ...f, place: "theatre", elsewhere: true })} onRest={restAtHome} />}
       {out && home && <Segmented label="Show" options={KINDS} value={kind} onChange={v => { if (v) { setKind(v); setShown(PAGE); } }} />}
       <ActionError>{error}</ActionError>
       {rows.length === 0 && <div className="list-empty">{own ? "Nothing here yet. Say what you saw in your club's Discord channel, or add it here." : "Nothing here yet."}</div>}
       <ul className="ticket-list stubs-list">
         {rows.slice(0, shown).map(i => (i.stub_id ? (
-          <FilmSeen key={`f${i.stub_id}`} film={i} own={data.own && !asked.has(i.stub_id)} off={!listed.includes(i)} busy={busy} onFix={() => setFixing(i)}
+          <FilmSeen key={`f${i.stub_id}`} film={i} own={data.own && !asked.has(i.stub_id)} off={!listed.includes(i)} busy={busy} fresh={i.stub_id === fresh} onFix={() => setFixing(i)}
                     onHome={() => setFilm(i, "home")} onBack={() => setFilm(i, "back")} />
         ) : (
           <ScreeningRow key={i.showtime_id} item={i} onOpen={onOpen} missed={i.status === "missed"}

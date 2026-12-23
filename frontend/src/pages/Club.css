@@ -38,7 +38,7 @@
 /* The front (components/ClubHome.jsx): tonight beside the map, the month, the
    latest films. */
 .club-front { display: grid; gap: 1rem; margin-bottom: 1.75rem; }
-.club-tonight { flex-direction: row; gap: 1.1rem; margin: 0; animation: ui-fade 0.35s ease; }
+.club-tonight { flex-direction: row; gap: 1.1rem; margin: 0; animation: ui-fade var(--slow) ease; }
 .club-tonight.empty { flex-direction: column; justify-content: center; align-items: flex-start; gap: 0.5rem; }
 .club-tonight-poster { flex: none; width: 104px; aspect-ratio: 2 / 3; align-self: flex-start; border-radius: var(--radius-sm); }
 .club-tonight-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
@@ -48,7 +48,7 @@ button.club-tonight-title:hover { color: var(--amber); }
 .club-tonight-going { width: 100%; margin-top: auto; padding-top: 0.9rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; font-size: var(--fs-md); }
 .club-tonight-going > .btn { margin-left: auto; }
 .club-map { position: relative; display: block; min-height: 176px; overflow: hidden; color: var(--cream); border: 1px solid var(--gold-line); border-radius: var(--card-radius); }
-.club-map .tmap { position: absolute; inset: 0; transition: transform 0.6s ease; }
+.club-map .tmap { position: absolute; inset: 0; transition: transform var(--slow) ease; }
 .club-map:hover .tmap { transform: scale(1.03); }
 .club-map-text { position: absolute; inset: auto 0 0; padding: 2.5rem 1rem 0.8rem; display: flex; flex-direction: column; background: linear-gradient(to top right, rgba(31, 7, 12, 0.92), transparent 58%);
   text-shadow: 0 0 5px var(--map-land), 0 0 5px var(--map-land); }
@@ -59,7 +59,7 @@ button.club-tonight-title:hover { color: var(--amber); }
 .film-bars li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; }
 .film-bars li.me .person-link { color: var(--amber-bright); }
 .film-bars .person-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.film-bar { height: 13px; border-radius: 3px; transform-origin: left; animation: film-bar 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; animation-delay: calc(var(--i) * 45ms); }
+.film-bar { height: 13px; border-radius: 3px; transform-origin: left; animation: film-bar var(--slow) var(--ease) backwards; animation-delay: calc(var(--i) * 45ms); }
 @keyframes film-bar { from { transform: scaleX(0); } }
 .club-facts > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid var(--border); }
 .club-facts > div:first-child { padding-top: 0; }

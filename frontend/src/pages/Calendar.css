@@ -50,7 +50,7 @@ a.cal-theatre:hover { color: var(--amber); }
   border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg3);
 }
 .cal-tile.mine .cal-tile-poster { border-color: rgba(111, 191, 152, 0.8); box-shadow: 0 0 0 1px rgba(111, 191, 152, 0.5); }
-.cal-tile-poster img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.2s; }
+.cal-tile-poster img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--move); }
 .cal-tile-poster:hover img { transform: scale(1.03); }
 .cal-pill {
   position: absolute; font-size: var(--fs-2xs); font-weight: 600; line-height: 1; padding: 0.22rem 0.42rem;

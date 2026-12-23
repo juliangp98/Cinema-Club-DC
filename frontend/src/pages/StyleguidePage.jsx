@@ -5,6 +5,7 @@ import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import Panel from "../ui/Panel";
 import BigCount from "../ui/BigCount";
 import Prompt from "../ui/Prompt";
+import { RollUp, popUp } from "../ui/motion";
 import ToggleChip, { RemovableChip } from "../ui/ToggleChip";
 import { Segmented, ASK_ALWAYS_NEVER, POST_MODES } from "../ui/TicketRow";
 import ActionError, { useAction } from "../ui/ActionError";
@@ -35,6 +36,7 @@ import ChangeList from "../ui/ChangeList";
 import TheatrePicker from "../ui/TheatrePicker";
 import TheatreMap, { MixBar, VIEWS } from "../ui/TheatreMap";
 import CityMenu from "../shell/CityMenu";
+import { keep } from "../storage";
 import "./StyleguidePage.css";
 
 // The style guide (R15), for club admins: every piece of the UI kit in one
@@ -103,6 +105,7 @@ export default function StyleguidePage() {
   const [typed, setTyped] = useState("");
   const [mapView, setMapView] = useState("who");
   const [spot, setSpot] = useState("suns");
+  const [take, setTake] = useState(1);
   const [error, run] = useAction();
   if (!shell?.group) return null;
   if (shell.role !== "admin") return <Navigate to="/club" replace />;
@@ -334,6 +337,29 @@ export default function StyleguidePage() {
       <div className="styleguide-map"><TheatreMap map={SAMPLE_MAP} view={mapView} selected={spot} onPick={setSpot} /></div>
       <div className="styleguide-map strip"><TheatreMap map={SAMPLE_MAP} /></div>
       <MixBar mix={SAMPLE_MAP.theatres[0].mix} />
+
+      <SectionTitle>Motion</SectionTitle>
+      <p className="ui-hint">Something moves when it has just happened, once, and not far. Three timings (index.css): <code>--quick</code> (0.15s)
+        answers a tap, <code>--move</code> (0.24s) brings something in, <code>--slow</code> (0.45s) is a moment. <code>--ease</code> settles, <code>--spring</code> has
+        a little give. Pages, reading and scrolling don't move, only a spinner loops, and someone who asks for less motion gets none.</p>
+      <ul className="styleguide-motion">
+        <li><strong>A number rolls up</strong> when it arrives or changes: kernels, scores, films (RollUp).</li>
+        <li><strong>A ticket drops in and its stub tears off</strong> when a film's just been added (PaperTicket <code>fresh</code>).</li>
+        <li><strong>Keys turn over</strong> the first time you see a takeover (TheatreMap, from <code>map.taken</code>).</li>
+        <li><strong>A winner drops in</strong> when it's called while you're looking (AnswerWinner <code>fresh</code>).</li>
+        <li><strong>A small pop-up</strong> says a result or a milestone you'd otherwise miss (popUp). It's on the page too.</li>
+        <li><strong>Lists arrive once</strong>, menus roll down, sheets slide, right and wrong pop. The kit does these by itself.</li>
+      </ul>
+      <div className="styleguide-row">
+        <button type="button" className="btn" onClick={() => { keep("map-taken", null); setTake(n => n + 1); }}>Play them again</button>
+        <button type="button" className="btn" onClick={() => popUp("Paddington is on your list.")}>Show a pop-up</button>
+      </div>
+      <div className="styleguide-moments" key={take}>
+        <BigCount value={40 + take} label="films in 2099" />
+        <PaperTicket title="Suspiria" at="2099-01-12T21:30:00" theatre={SAMPLE_THEATRES[0]} poster={ANSWERS[3].extra.poster_url} fresh />
+        <AnswerWinner option={{ ...ANSWERS[1], color: "#1c4b5f" }} fresh />
+        <div className="styleguide-map strip"><TheatreMap map={{ ...SAMPLE_MAP, taken: { theatre: "suns", from: 2, by: 1 } }} /></div>
+      </div>
 
       <SectionTitle>Bingo</SectionTitle>
       <p className="ui-hint">MiniBingo is a card at a glance (a line gives a gold edge, a full card a double one); BingoGrid is the

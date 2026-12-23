@@ -16,6 +16,7 @@ import { TYPE_LABELS, REVEAL_LABELS, POLL_STATUS as STATUS, untilText } from "..
 import { LOCK, TIERS, rulesOf, rulesText, scoringLabel, worth } from "../components/pollRules";
 import AnswerCard, { AnswerGrid, AnswerPic, AnswerWinner, answerLine, pictured } from "../ui/AnswerCard";
 import { askFirst } from "../ui/ask";
+import { RollUp, popUp } from "../ui/motion";
 import "./Polls.css";
 
 const LAYOUTS = [{ status: "one", label: "One at a time" }, { status: "all", label: "All" }];
@@ -108,6 +109,7 @@ export default function PollDetailPage(props) {
   return <Poll key={pollId} pollId={pollId} {...props} />;
 }
 
+const answersIn = data => Object.fromEntries((data.categories || []).map(c => [c.id, c.correct_option_id || null]));
 const savedAnswers = data => Object.fromEntries((data.categories || []).filter(c => c.saved_answer).map(c => [c.id, c.saved_answer]));
 
 function Poll({ pollId, user, apiBase }) {
@@ -160,7 +162,23 @@ function Poll({ pollId, user, apiBase }) {
       const more = askedToVote || cats.some(c => !picked[c.id] && !c.locked);
       setTab(data.status === "open" && !viewer && more ? "vote" : "results");
       setPoll(data);
+      answers.current = answersIn(data);
     } catch (e) { setLoadError(e); }
+  }
+
+  // Answers that came in while you were looking: each is said once, wherever you are on the page.
+  // One you set yourself you've seen.
+  const answers = useRef(null), mine = useRef(new Set());
+  const [justCalled, setJustCalled] = useState([]);
+  function sayCalled(data) {
+    const now = answersIn(data), before = answers.current;
+    answers.current = now;
+    const fresh = before ? data.categories.filter(c => now[c.id] && now[c.id] !== before[c.id]) : [];
+    if (!fresh.length) return;
+    setJustCalled(prev => [...prev, ...fresh.map(c => c.id)]);
+    const news = fresh.filter(c => !mine.current.has(c.id));
+    if (news.length > 2) popUp(data.status === "scored" ? "The results are in." : `${news.length} categories have been called.`);
+    else news.forEach(c => popUp(`${c.title}: ${c.options.find(o => o.id === now[c.id])?.text}${c.your_kernels > 0 ? `. You had it, +${c.your_kernels} 🍿` : ""}`));
   }
 
   async function fetchPollQuiet() {
@@ -168,6 +186,7 @@ function Poll({ pollId, user, apiBase }) {
     try {
       const data = await getJson(`${apiBase}/api/polls/${pollId}`, { cache: false });
       setPoll(data);
+      sayCalled(data);
       setWinners(prev => {
         const next = savedAnswers(data);
         for (const [id, s] of Object.entries(winnerSaveStatus)) if (s === "saving" && prev[id]) next[id] = prev[id];
@@ -249,6 +268,7 @@ function Poll({ pollId, user, apiBase }) {
   async function saveWinnerForCategory(catId, optionId) {
     setWinnerSaveStatus(prev => ({ ...prev, [catId]: "saving" }));
     try {
+      mine.current.add(catId);
       await send(`${apiBase}/api/polls/${pollId}/categories/${catId}/winner`, "PUT", { option_id: optionId || null });
       setWinnerSaveStatus(prev => ({ ...prev, [catId]: "saved" }));
       fetchPollQuiet();   // a live poll shows it (and locks it) right away
@@ -425,7 +445,7 @@ function Poll({ pollId, user, apiBase }) {
         <div className="pv-results">
           {score && (
             <div className="pv-score" role="group" aria-label="Your score">
-              <strong>{signed(score.kernels)} 🍿</strong>
+              <strong><RollUp>{signed(score.kernels)}</RollUp> 🍿</strong>
               <Facts label="How you did" items={[
                 { label: "Right", value: `${score.correct} of ${score.total}` },
                 { label: "Place", value: `${ORDINAL(score.place)} of ${score.of}`, tone: score.place === 1 ? "gold" : undefined },
@@ -447,9 +467,9 @@ function Poll({ pollId, user, apiBase }) {
             const answer = cat.options.find(o => o.id === correctId);
             const called = mode === "tiers" && cat.user_vote ? `your ${TIERS[(cat.user_vote.confidence || 1) - 1]}` : "your pick";
             return (
-              <article key={cat.id} className="pv-cat">
+              <article key={cat.id} className={`pv-cat${justCalled.includes(cat.id) ? " called" : ""}`}>
                 <h2 className="pv-cat-title"><span>{i + 1}</span>{cat.title}{cat.locked && <span className="pv-cat-locked">🔒 answered</span>}</h2>
-                {pics && answer && <AnswerWinner option={answer} />}
+                {pics && answer && <AnswerWinner option={answer} fresh={justCalled.includes(cat.id)} />}
                 {splitHidden && <p className="ui-hint">Pick yours to see how everyone voted.</p>}
                 <div className="pv-bars">
                   {cat.options.map(opt => {
