@@ -37,6 +37,14 @@ test("the front: tonight, the map's news, the month and the latest films", async
   expect(screen.getByText("You and Ana")).toBeInTheDocument();                                    // the latest stub
 });
 
+test("what stood out this month, on a ticket each", async () => {
+  const night = { name: "biggest_night:club:2099-01", text: "Five of you were at Vertigo on January 9.", number: "5", unit: "of you", picture: { poster: null, icon: "users" }, film: { id: 3, title: "Vertigo" }, share: "x" };
+  front({ month: { ...HOME.month, tidbits: [night] } });
+  const list = await screen.findByRole("list", { name: "What stood out" });
+  expect(within(list).getByText(night.text)).toBeInTheDocument();
+  expect(within(list).getByRole("link", { name: "Vertigo" })).toHaveAttribute("href", "/films/3");
+});
+
 test("I'm in: saved, and the ticket opens only when there's something to ask", async () => {
   const { calls, openShowtime } = front({}, { "POST /api/rsvp": { id: 9 } });
   await userEvent.click(await screen.findByRole("button", { name: "I'm in" }));

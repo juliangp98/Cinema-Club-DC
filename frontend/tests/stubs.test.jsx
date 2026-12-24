@@ -157,3 +157,31 @@ test("yours is a tab on Me; someone else's is on their page", async () => {
   await userEvent.click(screen.getByRole("tab", { name: "Stubs" }));
   expect(await screen.findByText("Paddington (2014)")).toBeInTheDocument();
 });
+
+const stat = (name, more = {}) => ({ name, text: "Your longest sit this year: Jeanne Dielman, 3h 21m.", number: "201", unit: "minutes", picture: { poster: null, icon: "clock" },
+                                     film: { id: 12, title: "Jeanne Dielman" }, share: null, ...more });
+
+test("what they add up to: over your own stubs, and counted again after a change", async () => {
+  let stats = [stat("longest_sit:2:2026"), stat("weeks:2:2026", { text: "You've been out five weeks in a row.", number: "5", unit: "weeks", film: null })];
+  const { calls } = page({ films: [film(4, "Paddington", { place: null })] }, undefined,
+    { "GET /api/users/2/tidbits": () => stats, "PUT /api/stubs/4": () => { stats = [stats[1]]; return { ok: true }; } });
+  const list = await screen.findByRole("list", { name: "What your films add up to" });
+  expect(within(list).getAllByRole("listitem").map(li => li.querySelector("p").textContent)).toEqual(["Your longest sit this year: Jeanne Dielman, 3h 21m.", "You've been out five weeks in a row."]);
+  expect(within(list).getByRole("link", { name: "Jeanne Dielman" })).toHaveAttribute("href", "/films/12");
+  expect(within(list).queryAllByRole("button")).toHaveLength(0);                     // sending one comes later
+  expect(calls.filter(c => c.path === "/api/users/2/tidbits?group_id=7")).toHaveLength(1);
+  await userEvent.click(screen.getByRole("button", { name: "At home" }));
+  await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(1));
+});
+
+test("nothing to add up is nothing there", async () => {
+  page({}, undefined, { "GET /api/users/2/tidbits": [] });
+  await screen.findByText("films in 2026");
+  expect(screen.queryByRole("list", { name: "What your films add up to" })).toBeNull();
+});
+
+test("a member's Stubs tab doesn't have them", async () => {
+  const { calls } = page({ own: false }, undefined, { "GET /api/users/2/tidbits": [stat("longest_sit:2:2026")] });
+  await screen.findByText("films in 2026");
+  expect(calls.some(c => c.path.includes("tidbits"))).toBe(false);
+});

@@ -19,16 +19,17 @@ KEEPS, JANUARY_KEEPS = 3, 7              # days into the month it can still go u
 SHOWN = 3                                # names in a tie; more and nobody's named
 
 
-def of(group, period, people=None):
+def of(group, period, people=None, card=True):
     """{period, title, year, club, films, together, since, people: [{user, films}] (most first), lines: [[what, who or
     which]], map: {city, size, theatres, people}}: `films` are different films, `together` the ones two or
     more saw at the same screening, a person's `films` every viewing. `since`: the month a year's films start
     in, if that isn't January (most clubs start counting later). Its map is as big as the visits in that time, with whoever held each
     key at the end of it (map.people). `people`: only these are named. A film from someone's diary counts,
-    but it's only named if the club knows about it (tidbits.Facts.told)."""
+    but it's only named if the club knows about it (tidbits.Look). `card`: a month's lines are the best of them (tidbits.card);
+    without it they're the same few every time, for a page."""
     import club_news
     import theatre_map
-    from app import User, _brief_user
+    from app import db, User, _brief_user
     facts, (start, end) = tidbits.facts(group), bounds(period)
     views, until, members = facts.between(start, end), min(end, facts.until), facts.members
     count, there = Counter(v.who for v in views), Counter(v.show for v in views if v.show)
@@ -38,13 +39,14 @@ def of(group, period, people=None):
     before = club_stats.keys(club_stats.visits(all_year, until=start), club_news.held_at(group, start))
     held = club_stats.keys(club_stats.visits(all_year, until=end), so_far)
     users = {u.id: u for u in User.query.filter(User.id.in_((set(count) | set(held.values())) & may))}
+    heard = lambda uid, show: club_news._heard(group, db.session.get(User, uid), show)
     shape, theatres = theatre_map.with_visits(places.club_city(group), club_stats.visits(all_year, start, end), held, (), may, on=False)
     return {'period': period, 'title': period if len(period) == 4 else start.strftime('%B'), 'year': start.year, 'club': group.name,
             'films': len({v.film.key for v in views}), 'together': len({v.film.key for v in views if there[v.show] > 1}),
             'since': views[0].at.strftime('%B') if len(period) == 4 and views and views[0].at.month > 1 else None,
             'people': [{'user': _brief_user(users[uid]), 'films': n} for uid, n in sorted(count.items(), key=lambda c: (-c[1], c[0])) if uid in users],
             'lines': [line for line in (_most(count, users), _keys(before, held, len(period) == 4, users)) if line]
-            + tidbits.lines(facts, period, ('oldest', 'longest', 'low_point')),
+            + (tidbits.card(group, period, people, heard) if card and len(period) == 7 else tidbits.lines(group, period, ('oldest', 'longest', 'low_point'))),
             'map': {'city': places.club_city(group), 'size': shape['size'] if shape else None, 'theatres': theatres,
                     'people': {t['key']: _brief_user(users[t['key']]) for t in theatres if t['key']}}}
 

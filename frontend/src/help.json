@@ -411,6 +411,11 @@
      "id": "add-stub",
      "q": "How do I add a film I saw?",
      "a": "Open [Your stubs](me-stubs) and tap Add a stub: pick the film, the day, and whether it was at home or at a theatre (any theatre, even one that isn't on the site). If one of your club's theatres was showing it that day, pick the screening and you're checked in. It counts on the leaderboard and earns kernels. You can also [tell the bot](help:post-a-film), or let [Letterboxd](help:letterboxd-connect) do it."
+    },
+    {
+     "id": "film-stats",
+     "q": "What are the lines over my stubs?",
+     "a": "Up to three things [the films you've seen this year](me-stubs) add up to: your longest sit, a film you went back for, your weeks in a row. They change as you see more, and there's nothing there until there's something worth saying. Yours count every film on your list. On your page, members of your clubs see one or two, from films the club already knows about: one that's only in your diary is never named or counted there. [The Club page](club) has a couple for the club's month. To keep yours to yourself, and your name out of the club's, turn off “Show what my films add up to” in [Settings → Privacy and sharing](settings-privacy)."
     }
    ]
   },
@@ -492,7 +497,7 @@
     {
      "id": "month-card",
      "q": "What's the month's card?",
-     "a": "The club's month in one picture: how many films, how many of them together, who saw the most, whose keys are new, the oldest and the longest, over the map of where everyone went. The number is of different films; who saw the most goes by viewings, so a second time counts again. On [the Club page](club), See the card has this month so far, any of the last 12, or a whole year, to save or send on. On the 1st the bot posts the last one in Discord if the club has that on, and in January the year's with it ([Club settings → Discord](club-settings-server))."
+     "a": "The club's month in one picture: how many films, how many of them together, who saw the most, whose keys are new and up to four things that stood out (the oldest film, a big night, an actor you all kept seeing), over the map of where everyone went. It doesn't say the same thing two months running. The number is of different films; who saw the most goes by viewings, so a second time counts again. On [the Club page](club), See the card has this month so far, any of the last 12, or a whole year, to save or send on. On the 1st the bot posts the last one in Discord if the club has that on, and in January the year's with it ([Club settings → Discord](club-settings-server))."
     },
     {
      "id": "leaderboard",
@@ -752,7 +757,7 @@
     {
      "id": "members-see",
      "q": "What can other members see?",
-     "a": "Your name, picture, bio, your plans and check-ins in clubs you share, your Letterboxd link if you added one, and your taste only if you switch on showing it. Your email is only visible to admins of clubs you're in, and your settings are private. When members look for someone to challenge, they see your challenge record and kernels and, unless you switch off \"Fair game for challenge scouting\" in [Privacy and sharing](settings-privacy), your movie habits next to theirs, from what your clubs already see (and your Letterboxd diary, if you connected it; star ratings only if you show them), with a playful roast."
+     "a": "Your name, picture, bio, your plans and check-ins in clubs you share, your Letterboxd link if you added one, and your taste only if you switch on showing it. Your page also has a line or two on [what your films add up to](help:film-stats), unless you switch that off. Your email is only visible to admins of clubs you're in, and your settings are private. When members look for someone to challenge, they see your challenge record and kernels and, unless you switch off \"Fair game for challenge scouting\" in [Privacy and sharing](settings-privacy), your movie habits next to theirs, from what your clubs already see (and your Letterboxd diary, if you connected it; star ratings only if you show them), with a playful roast."
     },
     {
      "id": "public",

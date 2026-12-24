@@ -64,6 +64,11 @@ test("your settings: a section menu, alerts by category, privacy in one place, s
   await userEvent.click(within(privacy).getByRole("switch", { name: "Show my taste on my profile" }));
   expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/me/taste", body: { public: true } });
 
+  const adds = within(privacy).getByRole("switch", { name: "Show what my films add up to" });
+  expect(adds).toBeChecked();
+  await userEvent.click(adds);
+  expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/auth/profile", body: { stats_shown: false } });
+
   const name = screen.getByRole("textbox", { name: "Name" });
   await userEvent.clear(name);
   await userEvent.type(name, "Ana B.{Enter}");                                 // saved when you leave the box

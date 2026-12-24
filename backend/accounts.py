@@ -262,8 +262,9 @@ def _profile(keep, gone):
     for col in PROFILE:
         if not getattr(keep, col) and getattr(gone, col):
             setattr(keep, col, getattr(gone, col))
-    if gone.roastable is False:                                # asked not to be: still so
-        keep.roastable = False
+    for col in ('roastable', 'stats_shown'):                   # asked not to be: still so
+        if getattr(gone, col) is False:
+            setattr(keep, col, False)
     if not keep.calendar_token and gone.calendar_token:       # their subscribed calendar keeps working
         token, gone.calendar_token = gone.calendar_token, None
         from app import db

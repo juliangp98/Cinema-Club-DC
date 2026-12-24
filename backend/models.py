@@ -81,6 +81,8 @@ class User(db.Model):
     # Challenge scouting (scout.py): members may see your movie habits next to
     # theirs, and get a roast of them. On by default; off: only the numbers.
     roastable = db.Column(db.Boolean, default=True)
+    # Your page may say what your films add up to (tidbits.of_person), from the ones your clubs can see.
+    stats_shown = db.Column(db.Boolean, default=True)
     # R8: where your alerts reach you and which ones you get (see notify.py);
     # JSON of only what you changed — the rest follows your account's defaults.
     notify_prefs = db.Column(db.Text)
@@ -121,6 +123,7 @@ class User(db.Model):
             'tour_seen': self.tour_seen_at is not None,
             'taste_public': bool(self.taste_public),
             'roastable': self.roastable is not False,
+            'stats_shown': self.stats_shown is not False,
         }
 
     def own_dict(self):
@@ -130,7 +133,7 @@ class User(db.Model):
     # What other members see: no email (unless they're an admin of a club you
     # share), and none of your private settings.
     PRIVATE = ('email', 'share_prefs', 'discord_avatar_url', 'avatar_kind', 'tour_seen', 'taste_public',
-               'roastable')
+               'roastable', 'stats_shown')
 
     def public_dict(self, with_email=False, clubs=None):
         """`clubs`: the clubs this is being shown in. Letterboxd that one club's

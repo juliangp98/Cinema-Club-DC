@@ -103,7 +103,7 @@ export const PAGE_TOURS = {
     { target: ".route-tabs", title: "Your club's pages",
       body: "The feed, the map of theatres, every member, the leaderboard and, for organizers and admins, the club's settings." },
     { target: ".club-tonight", title: "The next plan", body: "What people are going to tonight, or next this week. I'm in adds you; tap the title to talk about it." },
-    { target: ".club-month", title: "The month so far", body: "Who's seen how many films, and what stood out. See the card is the same as a picture, for any month or year." },
+    { target: ".club-month", title: "The month so far", body: "Who's seen how many films, and what stood out, on a ticket or two when there's something to say. See the card is the same as a picture, for any month or year." },
     { target: ".club-latest", title: "Latest stubs", body: "The last films anyone saw, at a theatre or at home." },
     { target: ".club-settings .section-menu", title: "Settings",
       body: "The theatres you follow and the Monday digest; the Discord server and what the bot posts there; games; and members, where an admin can edit someone's role, name, Letterboxd, stubs and kernels." },
@@ -128,7 +128,7 @@ export const PAGE_TOURS = {
   me: { title: "the Me page", help: "lists", steps: [
     { target: ".me-card", title: "You", body: "Your picture, name and a line about you, as your clubs see them." },
     { target: "#me-lists", title: "Your lists", body: "Your watchlist (📓 marks films from Letterboxd) and what you're going to." },
-    { target: '[data-tab="stubs"]', title: "Your stubs", body: "Every film you've seen, wherever that was. Add one that's missing, or say where you saw one." },
+    { target: '[data-tab="stubs"]', title: "Your stubs", body: "Every film you've seen, wherever that was, and what they add up to. Add one that's missing, or say where you saw one." },
     { target: '[data-tab="settings"]', title: "Settings", body: "Your profile and taste, notifications, Discord, Letterboxd (your diary, and your watchlist brought in) and calendar links and privacy, all in one place." },
     { target: ".me-links", title: "Your club, and more", body: "The Club page, theatres, other clubs, the tour and Help." },
   ] },
