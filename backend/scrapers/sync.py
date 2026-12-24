@@ -74,6 +74,24 @@ def look_up_first(db, Movie, MovieAlias, items, enrich_movie):
     return lookup
 
 
+def other_film(movie, year):
+    """Is a film from `year` with `movie`'s title another one? Where `movie`'s own year was TMDB's and had to go
+    (tmdb_terms.forget), nothing says it's the same, so yes."""
+    if not year:
+        return False
+    if movie.release_year:
+        return str(movie.release_year) != str(year)
+    return bool(movie.tmdb_id or movie.year_until)
+
+
+def found_again(movie, enriched):
+    """A lookup's answer about a film by its title. For one TMDB dropped, only if the year says it's the same film: a
+    later one with that title mustn't take over its screenings and what people did with it."""
+    if movie.year_until and enriched and (not enriched.get('release_year') or other_film(movie, enriched['release_year'])):
+        return None
+    return enriched
+
+
 def _match_movie(Movie, MovieAlias, m, enrich_movie):
     """Find the Movie for scraped dict `m`.
 
@@ -83,12 +101,13 @@ def _match_movie(Movie, MovieAlias, m, enrich_movie):
     """
     label = m['title'].strip()[:255]
     alias = MovieAlias.query.filter_by(title=label).first()
-    # (a film TMDB identified is found by its id below: another "Nosferatu" may be the other one)
-    movie = alias.movie if alias else Movie.query.filter_by(title=label, tmdb_id=None).first()
+    # (a film TMDB identified, or did once, is found below, by its id or its year: another "Nosferatu" may be the other one)
+    movie = alias.movie if alias else Movie.query.filter_by(title=label, tmdb_id=None, year_until=None).first()
     if movie:
         if not enrichment_due(movie):
             return movie, None, False
-        return movie, lookup_film(enrich_movie, label, m.get('release_year') or movie.release_year), True
+        year = (movie.year_until and movie.release_year) or m.get('release_year') or movie.release_year
+        return movie, found_again(movie, lookup_film(enrich_movie, label, year)), True
 
     enriched = lookup_film(enrich_movie, label, m.get('release_year'))
     if enriched:
@@ -100,9 +119,9 @@ def _match_movie(Movie, MovieAlias, m, enrich_movie):
     year = str((enriched or {}).get('release_year') or title_year or m.get('release_year') or '')
     for cand in Movie.query.filter_by(title_normalized=normalize_title(label)).all():
         # Same clean title; require year agreement when both sides have one
-        if year and cand.release_year and str(cand.release_year) != year:
+        if other_film(cand, year):
             continue
-        return cand, enriched, True
+        return cand, found_again(cand, enriched), True
     return None, enriched, True
 
 
@@ -164,8 +183,7 @@ def consolidate_catalog():
             if mv.tmdb_id or mv.id in gone:
                 continue
             cands = [c for c in matched.get(mv.title_normalized, [])
-                     if not (mv.release_year and c.release_year
-                             and str(mv.release_year) != str(c.release_year))]
+                     if not other_film(c, mv.release_year) and found_again(mv, {'release_year': c.release_year})]
             if len(cands) == 1:
                 fill_gaps(cands[0], mv)
                 gone.add(mv.id)
@@ -222,11 +240,13 @@ def _apply_movie_fields(movie, m, enriched):
     else:
         # Once TMDB has identified the film, scraped data only fills gaps —
         # otherwise every scrape would replace TMDB's details with the venue's
-        # (e.g. a 1940 film's year becoming the 2026 re-release date).
+        # (e.g. a 1940 film's year becoming the 2026 re-release date). The year
+        # of one it dropped is what found_again goes by, so nothing fills that.
         def scraped(field, current):
-            return (current or m.get(field)) if movie.tmdb_id else (m.get(field) or current)
+            return (current or m.get(field)) if movie.tmdb_id or movie.year_until else (m.get(field) or current)
         movie.director = scraped('director', movie.director)
-        movie.release_year = scraped('release_year', movie.release_year)
+        if not movie.year_until:
+            movie.release_year = scraped('release_year', movie.release_year)
         movie.runtime_minutes = scraped('runtime_minutes', movie.runtime_minutes) or 120
         movie.starring = scraped('starring', movie.starring)
         movie.description = scraped('description', movie.description)
