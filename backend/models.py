@@ -198,6 +198,7 @@ class Group(db.Model):
     bingo_home = db.Column(db.Boolean, default=False)       # R15: Letterboxd diaries fill film squares
     trivia_source = db.Column(db.String(8), default='both')  # R15: local | tmdb | both (film_pool.SOURCES)
     quizzes_json = db.Column(db.Text)                        # R15: {game: on} — each quiz game's switch (quizzes.GAMES)
+    emoji_approval = db.Column(db.Boolean, default=False)    # Emoji plot: only puzzles an organizer or admin said yes to (emoji_plots.py)
     # Challenges (challenges.py): off to start; the most each player can stake; whether others may back players
     challenges_enabled = db.Column(db.Boolean, default=False)
     challenge_max_stake = db.Column(db.Integer, default=10)
@@ -247,7 +248,7 @@ class Group(db.Model):
             'tonight_post': bool(self.tonight_post), 'milestones_post': bool(self.milestones_post), 'recap_post': bool(self.recap_post),
             'show': __import__('showing').places_for(self),
             'digest': {'enabled': bool(self.digest_enabled)},
-            'quizzes': __import__('quizzes').switches(self),
+            'quizzes': __import__('quizzes').switches(self), 'emoji_approval': bool(self.emoji_approval),
             'challenges': {'enabled': bool(self.challenges_enabled), 'max_stake': self.challenge_max_stake or 10,
                            'backing': self.challenge_backing is not False},
             'announce_theatres': __import__('bot_posts').announced(self),      # 7g: whose new showtimes the bot posts in #movies
@@ -1159,6 +1160,18 @@ class EmojiPlot(db.Model):
     key = db.Column(db.String(40), unique=True, nullable=False)
     emojis = db.Column(db.String(80), nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+
+
+class EmojiPlotChoice(db.Model):
+    """What a club said of a puzzle: it may come up there, or not (emoji_plots.for_club). The puzzle
+    (key: EmojiPlot's) is everyone's; the choice is that club's alone."""
+    id = db.Column(db.Integer, primary_key=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
+    key = db.Column(db.String(40), nullable=False)
+    ok = db.Column(db.Boolean, nullable=False)
+    decided_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    decided_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    __table_args__ = (db.UniqueConstraint('group_id', 'key'),)
 
 
 class FilmPlot(db.Model):
