@@ -440,6 +440,25 @@ def open_polls(group_id, user_id, limit):
     return [{'id': p.id, 'title': p.title, 'you_voted': p.id in voted} for p in open_]
 
 
+FRESH = timedelta(days=30)                       # how long a poll's winners stay up on Play
+
+
+def latest_results(group_id, since=FRESH):
+    """The last poll finalized, if that was this past month (`since`), or None."""
+    return (Poll.query.filter(Poll.group_id == group_id, Poll.status == 'scored', Poll.scored_at >= _utcnow_naive() - since)
+            .order_by(Poll.scored_at.desc()).first())
+
+
+def winners_sheet(poll, most=6):
+    """A finalized poll's winners for Play, as Discord's results post has them: the first few questions' answers with
+    their pictures, how many there are, and who did best. None if nothing won."""
+    won = [{'question': c.title, **o.to_dict()} for c in poll.categories for o in c.options if o.id == c.correct_option_id]
+    board = poll_scores(poll)
+    best = [s for s in board if (s['kernels'], s['correct']) == (board[0]['kernels'], board[0]['correct']) and s['correct']]
+    return {'winners': won[:most], 'total': len(won), 'best': [s['user'].name for s in best[:3]], 'tied': len(best),
+            'correct': best[0]['correct'] if best else 0} if won else None
+
+
 def poll_scores(poll, members_view=False, but=None):
     """One poll's standings: [{user, correct, total, kernels}], best first —
     over the categories with an answer (`total`: those you picked in).

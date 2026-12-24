@@ -537,7 +537,7 @@
     {
      "id": "polls",
      "q": "How do polls work?",
-     "a": "Pick your answers before the poll closes; if it closes by itself, the time is at the top. Every question is optional, and one you skip scores nothing. Some polls are [scored](help:poll-scoring), and some just ask what people think. Answers come out all together when the poll's finalized or, in a live poll, one at a time as they're known, and a category stops taking picks once its answer is in. Your kernels are added when the poll's finalized, and your result lands in [the 🔔 bell](bell)."
+     "a": "Pick your answers before the poll closes; if it closes by itself, the time is at the top. Every question is optional, and one you skip scores nothing. Some polls are [scored](help:poll-scoring), and some just ask what people think. Answers come out all together when the poll's finalized or, in a live poll, one at a time as they're known, and a category stops taking picks once its answer is in. Your kernels are added when the poll's finalized, and your result lands in [the 🔔 bell](bell). For a month after, the winners are on [Play, under Polls](play-polls)."
     },
     {
      "id": "poll-scoring",

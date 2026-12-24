@@ -61,6 +61,31 @@ def test_all_at_once_answers_wait_for_finalize(fest):
     assert member['your_score'] == {'kernels': 6, 'correct': 1, 'total': 1, 'place': 1, 'of': 2}
 
 
+def test_play_shows_the_last_polls_winners_for_a_month(fest):
+    from datetime import timedelta
+    from app import app, db, Poll
+    listed = lambda: {p['id']: p['results'] for p in client(fest['cy']).get(f"/api/groups/{fest['group']}/polls").json}[fest['poll']]
+    today = lambda: client(fest['cy']).get(f"/api/play?group_id={fest['group']}").json['poll_results']
+    site_vote(fest, fest['cy'], 'bp', 'sirat', 6)
+    site_vote(fest, fest['ana'], 'bp', 'hamnet', 6)
+    set_answer(fest, 'bp', 'sirat')
+    assert listed() is None and today() is None                                                        # the answers are still a secret
+    client(fest['ana']).post(f"/api/polls/{fest['poll']}/score", json={})
+    got = listed()
+    assert [w['text'] for w in got['winners']] == ['SIRÂT'] and got['winners'][0]['question'] == 'Best Picture'
+    assert (got['total'], got['best'], got['tied'], got['correct']) == (1, ['Cy'], 1, 1) and today()['id'] == fest['poll']
+
+    def ago(days):
+        with app.app_context():
+            p = db.session.get(Poll, fest['poll'])
+            p.scored_at -= timedelta(days=days)
+            db.session.commit()
+    ago(8)
+    assert listed() and today() is None                                                                # a week on Today, a month on Polls
+    ago(23)
+    assert listed() is None
+
+
 def test_finalizing_needs_an_answer(fest):
     r = client(fest['ana']).post(f"/api/polls/{fest['poll']}/score", json={})
     assert r.status_code == 400 and 'at least one answer' in r.json['error']

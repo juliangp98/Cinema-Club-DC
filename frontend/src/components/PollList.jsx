@@ -4,6 +4,7 @@ import { useJson } from "../api";
 import { MetaRow } from "../ui/Facts";
 import { CardState } from "../ui/Loading";
 import { scoringLabel } from "./pollRules";
+import { AnswerWinners } from "../ui/AnswerCard";
 import "../pages/Polls.css";
 
 export const TYPE_LABELS = { standard: "Opinion", prediction: "Prediction" };
@@ -57,6 +58,22 @@ export default function PollList({ apiBase, groupId, canRun }) {
   );
 }
 
+// The last poll to finish, for a month: who won each question, and who in the club called it best.
+function Results({ results: r, title }) {
+  const more = r.total - r.winners.length;
+  const others = r.tied - r.best.length;
+  const best = [...r.best, ...(others ? [`${others} more`] : [])].join(", ").replace(/, ([^,]*)$/, " and $1");
+  return (
+    <div className="pv-winners">
+      <AnswerWinners winners={r.winners} label={`${title}: the winners`} />
+      {(r.best.length > 0 || more > 0) && <p className="ui-hint">
+        {r.best.length > 0 && `${best} did best, ${r.correct} of ${r.total} right${r.tied > 1 ? " each" : ""}. `}
+        {more > 0 && `${more} more ${more === 1 ? "winner" : "winners"} in the results.`}
+      </p>}
+    </div>
+  );
+}
+
 function PollCard({ poll: p, onOpen }) {
   const total = p.category_count || 0;
   const picked = Math.min(p.you_picked || 0, total);
@@ -82,6 +99,7 @@ function PollCard({ poll: p, onOpen }) {
           </span>
         )}
       </button>
+      {p.results && <Results results={p.results} title={p.title} />}
       <button type="button" className={`btn btn-sm${open && picked < total ? " btn-primary" : ""}`} onClick={() => onOpen({ vote: open })}>{action}</button>
     </article>
   );
