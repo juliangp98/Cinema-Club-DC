@@ -2,11 +2,13 @@
 and your own settings. (Edit member's card and "Fix this film" are in embeds.py: a right-click
 opens those too.)
 
-The first four can go in the channel. What's on one there is the backend's to decide
+The first four, and somebody's month, can go in the channel. What's on one there is the backend's to decide
 (person_cards.py): these draw whatever they're given, and leave out what they aren't.
 """
 import re
 from datetime import datetime
+
+import discord
 
 import embeds
 import wording
@@ -92,6 +94,14 @@ def stat_embed(t, alone=False):
     if alone:
         embed.set_footer(text="Only for you. It counts a film the club doesn't know you saw.")
     return embed
+
+
+def recap_embed(card, picture=None):
+    """Somebody's month (or year) in a sentence, over its picture; without one, what would have been on it. Your own says what's only for you to see."""
+    embed = discord.Embed(colour=embeds.AMBER, description=(plain(card['says']) if picture or not card['films'] else embeds.recap_text(card)))
+    if card.get('only_you'):
+        embed.set_footer(text=card['only_you'])
+    return embed.set_image(url=f'attachment://{picture}') if picture else embed
 
 
 def showing_stub_embed(s):

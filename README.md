@@ -21,7 +21,7 @@ keep watchlists, check in after screenings, and earn 🍿 kernels.
 | **Feed** | The club's activity: who's going where, check-ins (with Letterboxd ratings if shared), discussion, polls, weekly recaps, and the Monday digest of the week ahead (a club setting). |
 | **Play** | The games hub: daily and anytime **trivia**, **repertory bingo** (a monthly card filled by screenings, with their posters — and Letterboxd diary entries, if the club allows), **quiz games** (Higher or lower, Who said it, Guess the still, Guess from the reviews, Emoji plot), **polls and predictions** (kernel stakes, answers revealed live or all at once, voting deadlines), **challenges** (members against each other — one game or a gauntlet — for a pot of kernels, others backing a player, with stats and a "who should you challenge?" scout that roasts their movie habits), **tournaments** (double elimination or round robin + a final, with prizes), and **Records** for you, everyone and the club. |
 | **Club** | Members, the leaderboard, the club's theatres and settings (organizers and admins). |
-| **Me** | Your plans and watchlist, **Your stubs** (every film you've seen, wherever that was; add one, or say where) and **Settings** — by category: profile, Your taste, notifications, connections (Discord, Letterboxd, calendar feeds), privacy. |
+| **Me** | Your plans and watchlist, **Your stubs** (every film you've seen, wherever that was; add one, or say where), **Your month** (or your year, on a card to save or post) and **Settings** — by category: profile, Your taste, notifications, connections (Discord, Letterboxd, calendar feeds), privacy. |
 | **People** pages | A member's profile, taste match, stubs and game records (within your clubs). |
 | **Help** | Every question answered, with links to the place; **Ask** answers in your own words (club members). Every page has a short tour (**?** in the top bar). |
 
@@ -88,7 +88,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 │   ├── club_news.py           # What the bot posts there by itself: what's on tonight, milestones
 │   ├── stat_news.py           # …somebody's new stats, and the word under a post when their stars for a film move
 │   ├── quote_replies.py       # Who and what a message in the club's channel names, and the quote that answers it
-│   ├── trivia.py, bingo.py, quizzes.py, stills.py, emoji_plots.py, emoji_list.py, review_clues.py, film_plots.py, made_ahead.py, play.py, kernels.py, club_stats.py, tidbits.py, second_looks.py, years.py, chat_stats.py   # Games and standings
+│   ├── trivia.py, bingo.py, quizzes.py, stills.py, emoji_plots.py, emoji_list.py, review_clues.py, film_plots.py, made_ahead.py, play.py, kernels.py, club_stats.py, tidbits.py, second_looks.py, years.py, recaps.py, person_recaps.py, chat_stats.py   # Games and standings, a month or a year on a card
 │   ├── challenges.py, tournaments.py, stakes.py   # Playing each other, and what both share: stakes, seats, backing
 │   ├── award_questions.py  # The question of the day after an awards night, from the club's ballot
 │   ├── poll_ai.py, awards.py, poll_rules.py, poll_pictures.py, poll_sheets.py   # Polls: drafts, awards ballots, scoring, posters and photos

@@ -1,7 +1,10 @@
 """People, for the bot: profiles, the server's members, kernels, the
-leaderboard, comparing members, history and "did you go?".
+leaderboard, comparing members, history, their month and "did you go?".
 """
+from flask import send_file
+
 import person_cards
+import person_recaps
 import places
 import stubs
 import tidbits
@@ -106,6 +109,7 @@ def _profile_payload(user, own=True):
         'upcoming_rsvps': upcoming,
         'site_account': user.email is not None,
         'kernels': {key: k[key] for key in ('kernels', *kernels.PARTS)},
+        'recap': user.stats_shown is not False,            # there's a month of theirs for others to open
     }
 
 
@@ -201,6 +205,53 @@ def internal_stat_posted():
         pass
     db.session.commit()
     return jsonify({'ok': True})
+
+
+def _person_recap():
+    """(the club, whoever's asking, whose month or year it's about, which one). Nobody's asking for a post in the channel (`public=1`): then it's about whoever's
+    posting it (&by=), and nobody else. Raises Refused."""
+    import recaps
+    group = db.session.get(Group, request_group() or 0)
+    period = recaps.asked(group, request.args.get('period'))
+    if not request.args.get('discord_user_id'):
+        return group, None, _discord_member(request.args.get('by'), group.id), period
+    me, err = resolve_discord_user(request.args)
+    other = request.args.get('member_discord_id')
+    user = None if err else _discord_member(other, group.id) if other else me
+    if not user or not person_recaps.may_look(group, user, me):
+        raise Refused('unknown_member', 404)
+    return group, me, user, period
+
+
+@app.route('/api/internal/person-recap')
+@require_internal
+@club_or_channel
+def internal_person_recap():
+    """Somebody's month or year in words (?period= 2026-12 or 2026; person_recaps.py): the caller's own, with `only_you` (what nobody else sees of it) and
+    `goes`: 'as it is' if it can go in the channel like this, 'with less', or None; ?member_discord_id='s as the club sees it. With &goes=1 their own as it
+    would go there, and for the post itself (`public=1`) &by= whoever is posting theirs."""
+    group, me, user, period = _person_recap()
+    if not me or request.args.get('goes') and me.id == user.id:
+        return jsonify({**person_recaps.words(person_cards.recap(group, user, period)), 'own': bool(me)})
+    if me.id != user.id:
+        return jsonify({**person_recaps.words(person_recaps.of(group, user, period)), 'own': False, 'user_id': user.id})
+    card, clubs, only_you = person_recaps.as_they_see(group, user, period)
+    can = clubs['films'] and person_cards.may_post(user, group, 'stubs', own=True)
+    return jsonify({**person_recaps.words(card), 'own': True, 'only_you': only_you, 'goes': ('with less' if only_you else 'as it is') if can else None})
+
+
+@app.route('/api/internal/person-recap/picture')
+@require_internal
+@club_or_channel
+def internal_person_recap_picture():
+    """The same as a picture, for the same people."""
+    group, me, user, period = _person_recap()
+    if not me or request.args.get('goes') and me.id == user.id:
+        card = person_cards.recap(group, user, period)
+    else:
+        card = person_recaps.of(group, user, period, mine=me.id == user.id)
+    path = person_recaps.picture(card)
+    return send_file(path, mimetype='image/png') if path else (jsonify({'error': 'Not found'}), 404)
 
 
 @app.route('/api/internal/kernels')

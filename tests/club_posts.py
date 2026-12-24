@@ -46,9 +46,10 @@ def put_everything_up(stage):
 
 def _two_months_of_going_out(stage):
     """Enough films seen, together and alone, for the stats, the board, the map and the bingo card to say something
-    (Thaddeus told the channel about theirs, so others can post a stat of theirs); and an emoji plot of a member's, waiting for a yes."""
+    (Thaddeus told the channel about theirs, so others can post a stat of theirs); one that only Wilhelmina knows about, so the month
+    they'd post isn't quite the one they see; and an emoji plot of a member's, waiting for a yes."""
     import quotes
-    from app import Attendance, DiscordPost, EmojiPlot, EmojiSuggestion, Movie, Quote, RSVP, SharedRsvp, Showtime, Theatre, app, db
+    from app import Attendance, DiscordPost, EmojiPlot, EmojiSuggestion, Movie, Quote, RSVP, SharedRsvp, Showtime, Stub, Theatre, app, db
     i = stage.ids
     today = datetime.now().replace(hour=19, minute=0, second=0, microsecond=0)
     with app.app_context():
@@ -66,6 +67,7 @@ def _two_months_of_going_out(stage):
                                     Attendance(user_id=i.u[who], showtime_id=s.id, status='went', source='site', answered_at=at + timedelta(hours=3))])
                 if who == 'Thaddeus':
                     told.rsvps.append(SharedRsvp(user_id=i.u[who], showtime_id=s.id))
+        db.session.add(Stub(user_id=i.u['Wilhelmina'], title='A film kept quiet', title_key='a film kept quiet', year=1950, seen_on=today.date().replace(day=1), place='home', source='letterboxd'))
         db.session.add_all([EmojiPlot(key=f'tmdb:{f.tmdb_id}', emojis=e) for f, e in zip(films, PLOTS)])
         big = db.session.get(Movie, i.film)                                                                    # one to ask "who said it?" about
         big.cast_json = json.dumps([{'name': f'{who} Player', 'character': who} for who in ('Marguerite', 'Lysander', 'Old Tobias', 'Ferdinand', 'Celestine')])
@@ -171,6 +173,7 @@ def _say_it_on_the_site(stage):
     share('Benedek', 'thread', showtime_id=i.show)
     stats = made(site['Wilhelmina'].get(f"/api/users/{i.u['Wilhelmina']}/tidbits?group_id=1"))
     share('Wilhelmina', 'stat', stat=next(t['name'] for t in stats if t['share']))
+    share('Wilhelmina', 'recap', period=f'{datetime.now():%Y}')
     share('Benedek', 'poll', poll_id=i.poll)
 
     against = lambda who, *whom, **k: made(site[who].post('/api/challenges', json={

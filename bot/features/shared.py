@@ -309,6 +309,15 @@ def club_now(group_id=None):
     return datetime.now(club_zone(group_id)).replace(tzinfo=None)
 
 
+def recap_periods():
+    """What there's a card for, the club's or somebody's own: this month, the one before, and the year (in January, last year's: it's just
+    finished). [(what it's called, its address)]"""
+    now = club_now()
+    before = now.replace(day=1) - timedelta(days=1)
+    return [(f'{now:%B} so far', f'{now:%Y-%m}'), (f'{before:%B}', f'{before:%Y-%m}'),
+            (f'{now:%Y} so far', f'{now:%Y}') if now.month > 1 else (f'{before:%Y}', f'{before:%Y}')]
+
+
 def zone_now(tz):
     """The time somewhere (a person's zone, from the backend), as a naive local time."""
     try:

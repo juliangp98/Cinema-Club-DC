@@ -32,6 +32,8 @@ def table(i):
         ('GET', '/api/internal/recap'): (PEOPLE, {'period': i.month}),
         ('GET', '/api/internal/keys'): (PEOPLE, {}),
         ('GET', '/api/internal/pictures/<what>'): (PEOPLE, {'what': 'nothing', 'gone': True}),
+        ('GET', '/api/internal/person-recap'): (PEOPLE, {'period': i.month, **W}),
+        ('GET', '/api/internal/person-recap/picture'): (PEOPLE, {'period': '2001', 'gone': True, **W}),
         ('GET', '/api/internal/stats'): (PEOPLE, {'of': 'club'}),
         ('POST', '/api/internal/stats'): (PEOPLE, {'name': f'nights:club:{i.month}', 'quiet': True}),
         ('GET', '/api/internal/cards/<what>'): (PEOPLE, {'what': 'profile', **W}),

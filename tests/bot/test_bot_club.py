@@ -213,9 +213,9 @@ def test_the_month_without_its_picture(bot, monkeypatch):
 
 
 def test_in_january_its_last_year(bot, monkeypatch):
-    from features import club
+    from features import shared
     patch_bot(club_now=lambda gid=None: datetime(2027, 1, 4))
-    assert club._periods() == [('January so far', '2027-01'), ('December', '2026-12'), ('2026', '2026')]
+    assert shared.recap_periods() == [('January so far', '2027-01'), ('December', '2026-12'), ('2026', '2026')]
 
 
 def test_a_period_there_is_no_card_for(bot):
