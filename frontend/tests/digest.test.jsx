@@ -53,18 +53,15 @@ test("organizers turn the Monday digest on, on What the bot posts", async () => 
   expect(calls.at(-1).body).toEqual({ digest_enabled: true });
 });
 
-test("'by email, push or DM too' waits on the digest alert itself", async () => {
-  const types_info = [
-    { key: "digest", label: "The Monday digest is up", hint: "h", group: "club", group_label: "Your club", needs: null },
-    { key: "digest_out", label: "The Monday digest by email, push or DM too", hint: "h", group: "club", group_label: "Your club", needs: "digest" },
-  ];
+test("the digest alert is one choice: Off, Bell or Everywhere", async () => {
+  const types_info = [{ key: "digest", label: "The Monday digest", hint: "Bell: a note when it’s up. Everywhere: it’s sent to you as well.", group: "club", group_label: "Your club" }];
   const settings = { channels: { discord: false, email: true, push: false }, available: { discord: false, email: true, push: false },
-                     push_ready: false, types: { digest: true, digest_out: false }, types_info, searches: [] };
-  mockApi({ "GET /api/me/notifications": settings,
-            "PUT /api/me/notifications": body => ({ ...settings, types: { ...settings.types, ...body.types } }) });
+                     push_ready: false, types: { digest: true, digest_out: false }, digest: "bell", types_info, searches: [] };
+  const calls = mockApi({ "GET /api/me/notifications": settings, "PUT /api/me/notifications": body => ({ ...settings, ...body }) });
   renderPage(<NotifySettings apiBase="" />);
-  const out = await screen.findByRole("switch", { name: "The Monday digest by email, push or DM too" });
-  expect(out).toBeEnabled();
-  await userEvent.click(screen.getByRole("switch", { name: "The Monday digest is up" }));
-  expect(await screen.findByRole("switch", { name: "The Monday digest by email, push or DM too" })).toBeDisabled();
+  const choice = within(await screen.findByRole("group", { name: "The Monday digest" }));
+  expect(choice.getAllByRole("button").map(b => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["Off", "false"], ["Bell", "true"], ["Everywhere", "false"]]);
+  await userEvent.click(choice.getByRole("button", { name: "Everywhere" }));
+  expect(calls.at(-1).body).toEqual({ digest: "all" });
+  expect(choice.getByRole("button", { name: "Everywhere" })).toHaveAttribute("aria-pressed", "true");
 });

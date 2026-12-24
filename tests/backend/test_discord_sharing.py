@@ -76,9 +76,15 @@ def at(**k):
 
 def test_preferences(club):
     r = client(club['ana']).get('/api/discord/prefs').json
+    choices = {c['label']: (c['value'], [name for _, name in c['modes']]) for c in r.pop('choices')}
     assert r == {'prefs': {'rsvp': 'ask', 'poll': 'ask', 'comment': 'ask', 'watchlist': 'ask', 'games': 'always', 'challenge': 'ask',
                            'milestones': 'always'},
-                 'available': True, 'reason': None}
+                 'available': True, 'reason': None, 'channel': None}
+    three, two = ['Ask me', 'Always', 'Never'], ['Off', 'On']
+    assert choices == {'Your plans': ('ask', three), "Milestones, stats and the month's card": ('always', two), 'Your bingo wins': ('always', two),
+                       'Your watchlist': ('ask', three), 'Your comments': ('ask', three), 'Challenges and tournaments': ('ask', three),
+                       'Your polls': ('ask', three)}                         # (she's an admin: nobody else makes polls)
+    assert 'Your polls' not in [c['label'] for c in client(club['cy']).get('/api/discord/prefs').json['choices']]
     r = client(club['cy']).put('/api/discord/prefs', json={'rsvp': 'never', 'comment': 'bogus', 'games': 'ask'}).json
     assert r['prefs'] == {'rsvp': 'never', 'poll': 'ask', 'comment': 'ask', 'watchlist': 'ask', 'games': 'always',
                           'challenge': 'ask', 'milestones': 'always'}  # bad values ignored

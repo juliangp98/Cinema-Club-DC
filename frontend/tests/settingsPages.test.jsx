@@ -37,11 +37,12 @@ const SERVER = {
   "GET /api/me/taste": { options: { genres: [{ key: "noir", label: "Film noir" }], ways: [], theatres: [] }, genres: ["noir"], avoid: [], ways: [], theatres: [], movies: [], people: [{}, {}], hidden: [], public: false },
   "GET /api/me/letterboxd": { connected: true, username: "ana", checkin: "ask", ratings: true, clues: true, synced_at: "2020-01-02T10:00:00Z", at_theatre: 0,
     history: { on: true, diary: 1204, films: 96, since: 2016 }, watchlist: { on: true, films: 12, matched: 3, alerts: true } },
-  "GET /api/me/notifications": { channels: { discord: true, email: false, push: false }, available: { discord: true, email: true, push: false }, push_ready: false, posts: [], types: { showings: true },
-    types_info: [{ key: "showings", label: "Booked", hint: "h", group: "films", group_label: "Your films" }], searches: [{ id: 1, label: "Noir", path: "/browse?mood=noir" }] },
+  "GET /api/me/notifications": { channels: { discord: true, email: false, push: false }, available: { discord: true, email: true, push: false }, push_ready: false, posts: [], types: { showings: true }, digest: "bell", zips_quiet: false, letterboxd_watchlist: { films: 12, alerts: true },
+    types_info: [["showings", "films"], ["favorites", "films"], ["searches", "films"], ["digest", "club"], ["join_requests", "running"]].map(([key, group]) => ({ key, label: key, hint: "h", group, group_label: group })), searches: [{ id: 1, label: "Noir", path: "/browse?mood=noir" }] },
   "GET /api/me/calendar": { personal: "https://x.test/1.ics", clubs: [] }, "GET /api/auth/providers": { discord: true },
   "GET /api/me/changes": { items: [{ id: 1, headline: "Ana gave you 2 kernels", club: "Club", detail: "for the popcorn", at: "2026-10-01T10:00:00Z" }] },
-  "GET /api/discord/prefs": { available: true, prefs: { rsvp: "ask", poll: "ask", comment: "ask", watchlist: "ask", games: "always", challenge: "ask", milestones: "always" } },
+  "GET /api/discord/prefs": { available: true, channel: "movies", prefs: { rsvp: "ask", poll: "ask", comment: "ask", watchlist: "ask", games: "always", challenge: "ask", milestones: "always" },
+    choices: [{ kind: "rsvp", label: "Your plans", hint: "h", value: "ask", modes: THREE }, { kind: "milestones", label: "Milestones", hint: "h", value: "always", modes: [["never", "Off"], ["always", "On"]] }] },
 };
 
 let at;
@@ -127,7 +128,7 @@ test("the front: a row for each page, saying what it's set to now, and what's wa
   expect(rows().map(r => r.slice(0, 2))).toEqual([
     ["Profile", "Ana. Your picture, color and bio"], ["Taste", "Film noir, 2 favorite people. Only you see it"],
     ["Letterboxd", "@ana, read Jan 2. 1,300 films brought in"], ["Alerts", "In the bell and by Discord DM. No email"],
-    ["Privacy", "The bot can use your name in Discord"], ["Account", "Signed in as ana@x.test. Calendar links, changes by admins"]]);
+    ["Privacy", "The bot can use your name in #movies"], ["Account", "Signed in as ana@x.test. Calendar links, changes by admins"]]);
 });
 
 test("an organizer has every page but About the club, by its address too", async () => {

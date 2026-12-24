@@ -25,6 +25,20 @@ SHARE_CHOICES = ('ask', 'always', 'never')
 SHARE_ONLY = {'games': ('always', 'never'),        # R14: your bingo, posted in #movies
               'milestones': ('always', 'never')}   # your 25th film of the year, the most visits to a theatre (club_news.py)
 SHARE_DEFAULT = {'games': 'always', 'milestones': 'always'}
+# What each is called and what choosing it does, in the order Privacy lists them, on the site and in /profile. ({name}: theirs.)
+SHARE_WORDS = {
+    'rsvp': ('Your plans', "Ask me: you get a button to post each one. What's on tonight names you for the ones you've posted, and only counts you for the rest. "
+                           "The Monday digest and a showing's card still say you're going, unless it's Never."),
+    'milestones': ("Milestones, stats and the month's card", "“{name}'s 25th film of the year.” It also puts your name on the leaderboard and the keys, when somebody posts them. "
+                                                             "Off: you're only counted, and the stats about you that are up come down."),
+    'games': ('Your bingo wins', '“{name} got bingo”, with a picture of your card.'),
+    'watchlist': ('Your watchlist', "Always: the Monday digest names you, with a ping, when a film you want is playing, and What's on tonight can too. "
+                                    "Ask me: you say for each film. Never: nobody else can post your list, either."),
+    'comment': ('Your comments', 'Always: what you say about a screening goes in its Discord thread too.'),
+    'challenge': ('Challenges and tournaments', "Ask me: one you start goes up unless you untick it. Never also keeps your name out of other people's."),
+    'poll': ('Your polls', 'Always: one you make is announced, and so are its results. Ask me: you say as you make it.'),      # (for whoever runs a club)
+}
+CHOICE_NAMES = {'ask': 'Ask me', 'always': 'Always', 'never': 'Never'}
 RSVP_BATCH_WAIT = timedelta(seconds=60)    # quick RSVPs in a row become one post...
 RSVP_BATCH_MAX = timedelta(minutes=5)      # ...but none waits longer than this
 SAID_WAIT = timedelta(seconds=30)          # said from Discord: the bot posts it there and then; after this, the queue does
@@ -45,6 +59,19 @@ def share_prefs(user):
     raw = _chosen(user)
     return {k: raw[k] if raw.get(k) in SHARE_ONLY.get(k, SHARE_CHOICES) else SHARE_DEFAULT.get(k, 'ask')
             for k in SHARE_KINDS}
+
+
+def runs_a_club(user):
+    """Whether they run a club that has a Discord server: only they make polls."""
+    return any(m.role in ('organizer', 'admin') and discord_group(m.group_id) for m in GroupMembership.query.filter_by(user_id=user.id, status='active'))
+
+
+def share_choices(user):
+    """Their choices as Privacy lists them: [{kind, label, hint, value, modes: [[value, its name]]}]. Two modes is a switch, its first one off."""
+    now, runs = share_prefs(user), runs_a_club(user)
+    return [{'kind': k, 'label': label, 'hint': hint.replace('{name}', user.name), 'value': now[k],
+             'modes': [['never', 'Off'], ['always', 'On']] if k in SHARE_ONLY else [[v, CHOICE_NAMES[v]] for v in SHARE_CHOICES]}
+            for k, (label, hint) in SHARE_WORDS.items() if k != 'poll' or runs]
 
 
 def set_share_pref(user, kind, value):

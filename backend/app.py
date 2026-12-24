@@ -513,15 +513,21 @@ HOME_GROUP_ID = int(os.environ.get('DEFAULT_GROUP_ID', '1') or 1)
 # ─── Alerts (R8) ──────────────────────────────────────────────────────────────
 # Your alerts (the bell's "For you") and your one notification setting.
 
+def _letterboxd_watchlist(user):
+    """{films, alerts} of the watchlist somebody brought in from Letterboxd: whether it counts like their own (None: they haven't said). None: there isn't one."""
+    import letterboxd
+    w = letterboxd.watch_status(user)
+    return {'films': w['films'], 'alerts': w['alerts']} if w['on'] else None
+
+
 def _notify_settings(user):
     import notify
     roles = {m.role for m in GroupMembership.query.filter_by(user_id=user.id, status='active')}
     return {**notify.prefs(user), 'available': notify.available(user), 'push_ready': bool(VAPID_PUBLIC_KEY),
             'posts': [k for k, v in share_prefs(user).items() if v == 'always'],           # what goes in the channel by itself
-            'types_info': [{'key': k, 'label': label, 'hint': hint, 'group': notify.GROUP_OF[k][0], 'group_label': notify.GROUP_OF[k][1],
-                            'needs': notify.NEEDS.get(k)}
-                           for k, (label, hint) in notify.TYPES.items()
-                           if k not in notify.RUNNERS or roles & set(notify.RUNNERS[k])],
+            'types_info': notify.types_for(roles), 'digest': notify.digest_choice(user),
+            'zips_quiet': notify.zips_quiet(user.discord_user_id) if user.discord_user_id else None,          # (it's only ever a DM)
+            'letterboxd_watchlist': _letterboxd_watchlist(user),
             'searches': [notify.search_dict(s) for s in
                          SavedSearch.query.filter_by(user_id=user.id).order_by(SavedSearch.created_at)]}
 

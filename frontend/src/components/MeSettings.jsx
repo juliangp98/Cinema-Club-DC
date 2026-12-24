@@ -12,8 +12,8 @@ import PicturePicker, { sendPicture } from "../ui/PicturePicker";
 import Prompt from "../ui/Prompt";
 import { SavedBeside, SavedHere, SettingRow, SettingsGroup, SwitchRow, useSaveStatus } from "../ui/Settings";
 import SettingsPage, { SettingsFront } from "../ui/SettingsPages";
-import { MY_SETTINGS } from "../settingsPages";
-import { ALWAYS_NEVER, ASK_ALWAYS_NEVER, Segmented } from "../ui/TicketRow";
+import { MY_SETTINGS, settingsPath } from "../settingsPages";
+import { ASK_ALWAYS_NEVER, Segmented } from "../ui/TicketRow";
 import { setSharePrefs } from "../ui/DiscordShare";
 import { useShell } from "../shell/AppShell";
 import CalendarLinks from "./CalendarLinks";
@@ -27,15 +27,6 @@ import { askFirst } from "../ui/ask";
 // change it (the name and bio when you leave the box), and says so beside it.
 const AVATAR_COLORS = ["#e8a838", "#c45c3a", "#4a7c6f", "#7b5ea7", "#3a6bb5", "#b5503a"];
 
-const SHARE_KINDS = [
-  ["rsvp", "My RSVPs", "Ask me: you get a button to post each one. What's on tonight names you only for the ones you've posted, and counts you for the rest; the Monday digest and a showing's card still say you're going. Always: they go up as you say so. Never: you're only counted, everywhere in the channel. Members see who's going on the site either way."],
-  ["poll", "Polls I create", "Announcements and results (organizers and admins)."],
-  ["comment", "My comments", "Only where a screening has a Discord thread. Ask = remember my last choice."],
-  ["watchlist", "My watchlist", "Whether the weekly digest names (and pings) you when a film you want is playing, and whether others can post your watchlist there. You can always post it yourself."],
-  ["games", "My game wins", "Getting bingo, or filling the card: your club's Discord hears about it by itself, with a picture of your card (if the club posts wins). You can always post your card yourself.", ALWAYS_NEVER],
-  ["challenge", "Challenges and tournaments I start or play", "The ones you start are posted in the channel, so the people you invite see them, unless you say Never here or don't post that one. Never also keeps your name out of others' posts."],
-  ["milestones", "My milestones", "In clubs that post them: your 25th film of the year, the most visits to a theatre, what your films add up to (eight weeks in a row), and a reply when your stars for a film change on a rewatch. Never also keeps you off the year's line for everyone, stops others posting your profile, stubs or stats there, and takes down the stats that are up.", ALWAYS_NEVER],
-];
 // Why sharing isn't on offer: only members who've linked Discord and are in
 // the club's server ever appear there.
 const UNAVAILABLE = {
@@ -68,15 +59,15 @@ function ProfileSection({ user, apiBase, onUpdate, save }) {
                onBlur={() => name.trim() && name.trim() !== user.name && putProfile({ name: name.trim() })}
                onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()} />
       </SettingRow>
-      <SettingRow label="Initials color" hint="Behind your initials when you don't use a picture.">
+      {(user.avatar_kind || "initials") === "initials" && <SettingRow label="Initials color" hint="Behind your initials.">
         <div className="color-swatches" role="group" aria-label="Initials color">
           {AVATAR_COLORS.map(c => (
             <button key={c} type="button" className={`color-swatch${color === c ? " active" : ""}`} style={{ background: c }}
                     aria-label={`Color ${c}`} aria-pressed={color === c} onClick={() => putProfile({ avatar_color: c })} />
           ))}
         </div>
-      </SettingRow>
-      <SettingRow stack label={<label htmlFor="settings-bio">Bio</label>} hint="On your page for your clubs. Saved when you leave the box.">
+      </SettingRow>}
+      <SettingRow stack label={<label htmlFor="settings-bio">Bio</label>} hint="On your page and your /profile in Discord. Saved when you leave the box.">
         <textarea id="settings-bio" className="profile-textarea" value={bio} maxLength={500} rows={3}
                   placeholder="Tell the club about yourself…" onChange={e => setBio(e.target.value)}
                   onBlur={() => bio !== (user.bio || "") && putProfile({ bio })} />
@@ -112,10 +103,10 @@ function DiscordRow({ user, apiBase }) {
   );
 }
 
-// Letterboxd (Connections): one row per thing connected. The diary (R10f):
+// Letterboxd: one row per thing connected. The diary (R10f):
 // connect it by username (we check the diary exists); then what a diary entry
-// for a screening you were going to does. (Showing ratings and quiz clues are
-// in Privacy.)
+// for a screening you were going to does. (Showing your stars and lines from your
+// reviews are under Privacy, and alerts for your watchlist there under Alerts.)
 function DiaryRows({ lb, call, busy }) {
   const [name, setName] = useState(lb.username || "");
   if (!lb.connected) {
@@ -149,7 +140,7 @@ function DiaryRows({ lb, call, busy }) {
         <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => call("DELETE")}>Disconnect</button>
       </SettingRow>
       <SettingRow label="Check me in from my diary"
-                  hint={'For a film you said you were going to. Ask = your "Did you make it?" prompt says it\'s in your diary (one Filmlinkd posts in the club\'s channel counts straight away). Never = we don\'t use your diary at all.'}>
+                  stack hint="For films you said you were going to. Ask me: “Did you make it?” says it's in your diary (one Filmlinkd posts in the club's channel counts straight away). Never: your diary isn't used for anything.">
         <Segmented label="Check me in from my diary" options={ASK_ALWAYS_NEVER} value={lb.checkin} onChange={v => v && call("PUT", { checkin: v })} />
       </SettingRow>
     </>
@@ -162,7 +153,6 @@ function DiaryRows({ lb, call, busy }) {
 // what the file brought. The watchlist's films join yours as they turn up in
 // our listings; the first import asks whether they alert you.
 const EXPORT_PAGE = "https://letterboxd.com/settings/data/";
-const WATCH_ALERTS = [{ status: "yes", label: "Alert me" }, { status: "no", label: "Just For you" }];
 const films = (n, more = "") => `${n.toLocaleString("en-US")} ${more}film${n === 1 ? "" : "s"}`;
 const onDay = at => at && new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
@@ -226,37 +216,34 @@ function ExportRows({ lb, apiBase, save, onChange }) {
                          onClick={() => takeOut("watchlist", "Turn off your Letterboxd watchlist?", "Turn off",
                            "The films it brought in leave your watchlist. Films you added here stay.", "Turned off")}>Turn off</button>}
       </SettingRow>
-      {w.on && (ask ? (
+      {w.on && ask && (                                /* (later: under Alerts) */
         <Prompt question="Alert you about these like your watchlist?"
-                hint="When a theatre books or announces one, or tickets go on sale. Or just use them for For you and the digest's counts."
+                hint="When a theatre books or announces one, or tickets go on sale. Or just use them for For you and the digest's counts. You can change it under Alerts."
                 onClose={() => setAsk(false)}
                 actions={<>
                   <button type="button" className="btn btn-sm btn-primary" onClick={() => setAlerts(true)}>Alert me</button>
                   <button type="button" className="btn btn-sm" onClick={() => setAlerts(false)}>Just For you</button>
                 </>} />
-      ) : (
-        <SettingRow label="Alerts for these films"
-                    hint="Alert me: like the rest of your watchlist (where they reach you is under Alerts). Just For you: they shape your picks, nothing more.">
-          <Segmented label="Alerts for Letterboxd watchlist films" options={WATCH_ALERTS}
-                     value={w.alerts === true ? "yes" : w.alerts === false ? "no" : null}
-                     onChange={v => v && setAlerts(v === "yes")} />
-        </SettingRow>
-      ))}
+      )}
     </>
   );
 }
 
 function LetterboxdRows({ lb, call, busy, apiBase, save, onChange }) {
   return (
-    <SettingsGroup title="Letterboxd">
-      <DiaryRows key={lb.username} lb={lb} call={call} busy={busy} />
-      {lb.at_theatre > 0 && (
+    <>
+      <SettingsGroup title="Your diary">
+        <DiaryRows key={lb.username} lb={lb} call={call} busy={busy} />
+        {lb.at_theatre > 0 && (
           <SettingRow label="Seen at a theatre?" hint={`${lb.at_theatre} film${lb.at_theatre === 1 ? "" : "s"} in your diary ${lb.at_theatre === 1 ? "was" : "were"} playing here the day you logged ${lb.at_theatre === 1 ? "it" : "them"}.`}>
             <Link className="btn btn-sm" to="/me?tab=stubs">Say where</Link>
           </SettingRow>
-      )}
-      <ExportRows lb={lb} apiBase={apiBase} save={save} onChange={onChange} />
-    </SettingsGroup>
+        )}
+      </SettingsGroup>
+      <SettingsGroup title="Everything you've ever logged">
+        <ExportRows lb={lb} apiBase={apiBase} save={save} onChange={onChange} />
+      </SettingsGroup>
+    </>
   );
 }
 
@@ -284,26 +271,15 @@ function AdminChanges({ apiBase, save }) {
   );
 }
 
-function SharingRows({ user, apiBase, onUpdate, save }) {
-  const [state, setState, lost, reload] = useEditable(`${apiBase}/api/discord/prefs`);
-  if (state && !state.available && UNAVAILABLE[state.reason]) return <p className="ui-hint">{UNAVAILABLE[state.reason]}</p>;
-  if (!state) return <CardState what="your sharing choices" error={lost} onRetry={reload} />;
-  if (!state.available) return null;
-  const choose = (kind, value) => value && save(async () => {
-    const next = await setSharePrefs(apiBase, { [kind]: value });
-    setState(next);
-    onUpdate?.({ ...user, share_prefs: next.prefs });
-  });
-  return (
-    <>
-      <p className="ui-hint">What you do here posts to your clubs' Discord servers only if you choose to. Milestones and new stats, where a club has them on, name you unless you say Never. None of it pings anyone else.</p>
-      {SHARE_KINDS.map(([kind, label, hint, options = ASK_ALWAYS_NEVER]) => (
-        <SettingRow key={kind} label={label} hint={hint}>
-          <Segmented label={label} options={options} value={state.prefs[kind]} onChange={v => choose(kind, v)} />
-        </SettingRow>
-      ))}
-    </>
-  );
+function SharingRows({ state, choose }) {
+  if (!state.available) return UNAVAILABLE[state.reason] ? <p className="ui-hint">{UNAVAILABLE[state.reason]}</p> : <p className="ui-hint">Your clubs have no Discord server, so there's nothing to choose here.</p>;
+  return state.choices.map(({ kind, label, hint, value, modes }) => (modes.length === 2 ? (            // (the backend's words: sharing.SHARE_WORDS)
+    <SwitchRow key={kind} id={`share-${kind}`} label={label} hint={hint} checked={value === modes[1][0]} onChange={v => choose(kind, modes[v ? 1 : 0][0])} />
+  ) : (
+    <SettingRow key={kind} stack id={`share-${kind}`} label={label} hint={hint}>
+      <Segmented label={label} options={modes.map(([status, name]) => ({ status, label: name }))} value={value} onChange={v => v && choose(kind, v)} />
+    </SettingRow>
+  )));
 }
 
 // What each page is set to now, for the front. (Until something's loaded, what the page is for.)
@@ -347,7 +323,7 @@ function alertsNow(s) {
 
 function privacyNow(s) {
   if (!s?.available) return "What people see of you";
-  return Object.values(s.prefs).every(v => v === "never") ? "The bot never uses your name in Discord" : "The bot can use your name in Discord";
+  return Object.values(s.prefs).every(v => v === "never") ? `The bot doesn't use your name in ${inChannel(s)}` : `The bot can use your name in ${inChannel(s)}`;
 }
 
 export function MeSettingsFront({ user, apiBase }) {
@@ -357,11 +333,11 @@ export function MeSettingsFront({ user, apiBase }) {
 }
 
 const INTROS = {
-  profile: "How you appear to your clubs: your name, picture and a line about you.",
-  taste: "What For you goes on: Discover, theatre pages and For you in Discord. Saved as you go.",
-  alerts: "Nothing is emailed, sent by Discord DM or pushed until you turn it on here. Every alert also lands in the bell.",
-  letterboxd: "Your diary, everything you ever logged, and your watchlist.",
-  privacy: "What your clubs see beyond your plans and check-ins, and what goes to the club's Discord.",
+  profile: "How you appear to your clubs.",
+  taste: <>What For you goes by, here and in Discord. Your favorites can set off alerts, too. Only you see it, unless you show it, under <Link to={settingsPath(MY_SETTINGS, "privacy", "show-taste")}>Privacy</Link>.</>,
+  letterboxd: "What you log there counts here. We only read what's public, or the file you bring in.",
+  alerts: "Every alert is kept in the bell. Nothing is sent anywhere else unless you turn it on here.",
+  privacy: "What people see of you, in your club's Discord and here. Only a club's admins see your email.",
 };
 
 export default function MeSettings({ user, apiBase, page }) {
@@ -415,41 +391,46 @@ function LetterboxdPage({ user, apiBase, save }) {
 }
 
 function AlertsPage({ user, apiBase, save }) {
-  return <NotifySettings apiBase={apiBase} save={save} key={`${user.discord_linked}-${!!user.email}`} />;
+  return <NotifySettings apiBase={apiBase} email={user.email} save={save} key={`${user.discord_linked}-${!!user.email}`} />;
 }
+
+const inChannel = state => (state?.channel ? `#${state.channel}` : "Discord");
 
 function PrivacyPage({ user, apiBase, save }) {
   const [onUpdate] = useMine();
   const [taste, setTaste, tasteLost, reloadTaste] = useEditable(`${apiBase}/api/me/taste`);
+  const [sharing, setSharing, sharingLost, reloadSharing] = useEditable(user.is_guest ? null : `${apiBase}/api/discord/prefs`);
   const { lb, call } = useLetterboxd(user, apiBase, save);
   const setPublic = v => save(async () => setTaste(await send(`${apiBase}/api/me/taste`, "PUT", { public: v })));
   const setMine = fields => save(async () => onUpdate((await send(`${apiBase}/api/auth/profile`, "PUT", fields)).user));
-  const noLb = !lb?.connected;
+  const choose = (kind, value) => save(async () => {
+    const next = await setSharePrefs(apiBase, { [kind]: value });
+    setSharing(next);
+    onUpdate({ ...user, share_prefs: next.prefs });
+  });
+  const noLb = !lb?.connected, first = "Connect Letterboxd first.";
   return (
     <>
-      {!taste && tasteLost && <CardState what="your taste settings" error={tasteLost} onRetry={reloadTaste} />}
-      {taste && <SwitchRow label="Show my taste on my profile" checked={taste.public} onChange={setPublic}
-                           hint="People in your clubs see it on your page and in Discord. Off: only you see it." />}
-      {lb && (
-        <>
-          <SwitchRow label="Show my star ratings with my check-ins" checked={!!lb.ratings} disabled={noLb}
-                     hint={noLb ? "Connect Letterboxd first." : "In the club feed, with a link to your review, and on your page when one changes on a rewatch."}
-                     onChange={v => call("PUT", { ratings: v })} />
-          <SwitchRow label="Let a line from my reviews be a quiz clue" checked={lb.clues !== false} disabled={noLb}
-                     hint={noLb ? "Connect Letterboxd first."
-                       : "Guess from the reviews may use a sentence of yours, never with your name and never one that gives the film away."}
-                     onChange={v => call("PUT", { clues: v })} />
-        </>
+      {!user.is_guest && (
+        <div id="profile-sharing">
+          <SettingsGroup title={`In ${inChannel(sharing)}`}>
+            {sharing ? <SharingRows state={sharing} choose={choose} /> : <CardState what="your sharing choices" error={sharingLost} onRetry={reloadSharing} />}
+          </SettingsGroup>
+        </div>
       )}
-      <SwitchRow label="Show what my films add up to" checked={user.stats_shown !== false} onChange={v => setMine({ stats_shown: v })}
-                 hint="A line or two on your page, like the kinds of film you go to most or your weeks in a row, and your month on a card, from films your clubs can already see. The bot may post a new one in the club's Discord, if the club has that on. Off: only you see them, over your stubs, nobody can post yours but you, the ones in the channel come down, and the club's leave your name out." />
-      <SwitchRow label="Fair game for challenge scouting" checked={user.roastable !== false} onChange={v => setMine({ roastable: v })}
-                 hint="When members look for someone to challenge, they can see your movie habits next to theirs (only what your clubs already see) and get a playful roast of them. Off: only your challenge numbers show." />
-      <div id="profile-sharing">
-        <SettingsGroup title="Sharing to Discord">
-          <SharingRows key={String(!!user.discord_linked)} user={user} apiBase={apiBase} onUpdate={onUpdate} save={save} />
-        </SettingsGroup>
-      </div>
+      <SettingsGroup title="On your page here">
+        {!taste && tasteLost && <CardState what="your taste settings" error={tasteLost} onRetry={reloadTaste} />}
+        {taste && <SwitchRow id="show-taste" label="Your taste" checked={taste.public} onChange={setPublic}
+                             hint={`Your clubs ${taste.public ? "" : "would "}see the genres, films and people you picked${taste.public ? ", in Discord too" : ""}.`} />}
+        {lb && <SwitchRow id="show-stars" label="Your stars" checked={!!lb.ratings} disabled={noLb} onChange={v => call("PUT", { ratings: v })}
+                          hint={noLb ? first : "Your clubs see your Letterboxd stars beside your check-ins, with a link to the review."} />}
+        <SwitchRow id="show-stats" label="Your stats" checked={user.stats_shown !== false} onChange={v => setMine({ stats_shown: v })}
+                   hint={`A line or two about your films, like your weeks in a row, and your month or year on a card. Off: only you see them, and they leave ${inChannel(sharing)} too.`} />
+        <SwitchRow id="show-habits" label="Your movie habits" checked={user.roastable !== false} onChange={v => setMine({ roastable: v })}
+                   hint="Anyone looking for somebody to challenge sees yours beside theirs, and can ask for a roast." />
+        {lb && <SwitchRow id="show-lines" label="Lines from your reviews" checked={lb.clues !== false} disabled={noLb} onChange={v => call("PUT", { clues: v })}
+                          hint={noLb ? first : "One can be a clue in Guess from the reviews. Never with your name."} />}
+      </SettingsGroup>
     </>
   );
 }

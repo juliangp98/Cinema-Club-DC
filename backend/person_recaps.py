@@ -259,7 +259,7 @@ def of(group, user, period, mine=False):
 
 def _who_else(group):
     """Who may be named on the club's, and by what: whoever the bot may name, once the channel has heard they were there. In a club with no Discord, whoever
-    hasn't said Never to that (My milestones), by what its members can see. (A Look's `named` and `heard`.)"""
+    hasn't turned that off (Milestones, stats and the month's card), by what its members can see. (A Look's `named` and `heard`.)"""
     import club_news
     import recaps
     from app import discord_group, share_prefs

@@ -169,6 +169,21 @@ def a_month_goes_by():
             db.session.commit()
 
 
+def test_the_same_switch_is_on_the_site(room):
+    """Settings, Alerts: whether they're told, for anybody with a Discord account."""
+    from app import app, User
+    from helpers import client
+    with app.app_context():
+        uid = User.query.filter_by(discord_user_id=str(ANA)).one().id
+    site = client(uid)
+    assert site.get('/api/me/notifications').json['zips_quiet'] is False
+    assert site.put('/api/me/notifications', json={'zips_quiet': True}).json['zips_quiet'] is True
+    assert in_channel().hands(ZIP) is None
+    assert site.put('/api/me/notifications', json={'zips_quiet': False}).json['zips_quiet'] is False
+    a_month_goes_by()
+    assert "I haven't read it" in in_channel().hands(ZIP).content
+
+
 def test_dont_tell_me_again(room):
     """Under that message: it's kept for good, through a restart of the bot, and can be taken back."""
     said = in_channel().hands(ZIP)

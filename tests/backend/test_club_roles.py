@@ -169,13 +169,14 @@ def test_organizers_choose_which_theatres_announce_new_showtimes(club):
 
 
 def test_alerts_come_in_groups_for_settings(club):
-    """7g: Settings → Notifications groups the alert types (notify.TYPE_GROUPS) — every type in one group."""
+    """7g: Settings → Alerts groups the alert types (notify.TYPE_GROUPS) — every type in one group, but the half of the digest's choice."""
     import notify
-    assert set(notify.GROUP_OF) == set(notify.TYPES)
+    assert sorted(t for _, _, types in notify.TYPE_GROUPS for t in types) == sorted(set(notify.TYPES) - {'digest_out'})
+    assert all(len(hint) <= 100 for _, hint in notify.TYPES.values())                    # (what a Discord list holds)
     info = as_(club, 'olly').get('/api/me/notifications').json['types_info']
     groups = [t['group'] for t in info]
     assert groups == sorted(groups, key=[k for k, _, _ in notify.TYPE_GROUPS].index)   # in order, each group together
-    assert {t['group_label'] for t in info} >= {'Your films', 'Going out', 'Games', 'Running a club'}
+    assert {t['group_label'] for t in info} >= {'Films you want', 'Going out', 'Your club', 'Only ever in the bell', 'Running the club'}
 
 
 def test_invite_only_clubs_refuse_join_requests_and_admins_choose(club):

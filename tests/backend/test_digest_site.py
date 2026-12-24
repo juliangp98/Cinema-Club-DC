@@ -161,8 +161,24 @@ def test_each_weeks_first_line_is_kept_for_the_next(club):
 def test_the_settings_list_it_under_your_club(club):
     s = client(club['Ivy']).get('/api/me/notifications').json
     info = {t['key']: t for t in s['types_info']}
-    assert info['digest']['group'] == 'club' and info['digest_out']['needs'] == 'digest'
-    assert s['types']['digest'] is True and s['types']['digest_out'] is False
+    assert info['digest']['group'] == 'club' and 'digest_out' not in info              # one choice of three, kept as the two switches it was
+    assert s['types']['digest'] is True and s['types']['digest_out'] is False and s['digest'] == 'bell'
+
+
+@pytest.mark.parametrize('choice, types, sent_to', [('off', (False, False), None), ('bell', (True, False), ''), ('all', (True, True), 'email')])
+def test_off_the_bell_or_everywhere(club, choice, types, sent_to):
+    s = client(club['Ivy']).put('/api/me/notifications', json={'digest': choice}).json
+    assert s['digest'] == choice and (s['types']['digest'], s['types']['digest_out']) == types
+    publish(club['monday'])
+    assert notes().get(club['Ivy']) == sent_to
+    assert client(club['Ivy']).put('/api/me/notifications', json={'digest': 'loudly'}).json['digest'] == choice
+
+
+def test_somebody_who_had_the_note_off_and_the_rest_on_had_nothing(club):
+    """The second switch only ever counted with the first: that's Off now."""
+    s = client(club['Ivy']).put('/api/me/notifications', json={'types': {'digest': False, 'digest_out': True}}).json
+    publish(club['monday'])
+    assert s['digest'] == 'off' and club['Ivy'] not in notes()
 
 
 def test_new_on_the_calendar_is_the_clubs_own_theatres(club):

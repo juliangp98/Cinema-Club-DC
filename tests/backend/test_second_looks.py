@@ -154,7 +154,7 @@ def test_a_post_that_had_no_stars(c, clock):
 
 
 def test_showing_your_ratings_doesnt_show_your_diary(c, clock):
-    """"Show my star ratings with my check-ins" is about films the club knows they saw."""
+    """"Your stars" (Settings, Privacy) is about films the club knows they saw."""
     shares_ratings(c, 'Ana')
     rated(c, 'Ana', 'Secret', -40, 1, posted=False), rated(c, 'Ana', 'Secret', -2, 5, posted=False)
     assert told(c, 'changed', 'Ana', to='Ana') and told(c, 'changed', 'Ana', to='Bo') is None is told(c, 'changed')

@@ -212,7 +212,7 @@ def schedule_horizons(group, now):
 
 def screening_card(showtime, group_id, private=False):
     """A screening as that club's Discord shows it: going / maybe name only
-    members in its server who haven't said Never to "My RSVPs"; going_more / maybe_more count everyone else.
+    members in its server who haven't said Never to "Your plans"; going_more / maybe_more count everyone else.
     `private`: one member is looking, who can see the same on the site, so those are named too."""
     rsvps = (RSVP.query.filter(RSVP.showtime_id == showtime.id, RSVP.group_id == group_id,
                                RSVP.status.in_(('going', 'maybe'))).order_by(RSVP.created_at).all())

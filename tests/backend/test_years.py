@@ -408,7 +408,7 @@ def test_a_private_film_is_only_ever_counted(c, clock):
 
 
 def test_who_is_on_it(c, clock):
-    """Never to My milestones: not at all, here or there. Stats off: only how many. Not in the server: only on the site."""
+    """Milestones, stats and the month's card off: not at all, here or there. Stats off: only how many. Not in the server: only on the site."""
     for n in ('Ana', 'Bo', 'Cy', 'Vi'):
         for i in range(5):
             out(c, f'{n}{i}', n, day=-1 - 7 * i)

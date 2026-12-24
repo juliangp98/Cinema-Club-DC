@@ -105,7 +105,7 @@ def knows(group):
 
 def everyone(group, year, people=None):
     """A line for each of them (years.everyone). `people`: it's for the club's channel, so only these, and only what it has heard. Without,
-    it's for the club's own page. Neither has anyone who said Never to My milestones on it."""
+    it's for the club's own page. Neither has anyone who turned off "Milestones, stats and the month's card" on it."""
     import person_cards
     if people is not None:
         return years.everyone(group, year, people, said=lambda uid: was_at(group, uid))

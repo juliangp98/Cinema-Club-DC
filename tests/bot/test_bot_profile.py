@@ -315,7 +315,7 @@ def test_alerts_are_off_until_you_say(pair):
     assert bo.words == 'Saved.' and bo.chosen('Where') == ['Discord DMs'] and '\nDiscord DMs' in bo.text
     was = bo.chosen('Which')
     bo.pick('Which', 'showings')
-    assert was != ['showings'] and bo.chosen('Which') == ['A film on your watchlist is booked or announced']
+    assert was != ['showings'] and bo.chosen('Which') == ['One on your watchlist is booked']
     bo.pick('Where')
     assert bo.chosen('Where') == []
 
@@ -324,10 +324,10 @@ def test_whether_milestones_name_you(pair):
     from app import app, User, share_prefs
     bo = phone().open('alerts')
     bo.pick('Goes in the channel by itself', 'games')
-    assert bo.words == 'Saved.' and 'My milestones' not in bo.text
+    assert bo.words == 'Saved.' and 'Milestones, stats' not in bo.text
     with app.app_context():
         assert share_prefs(User.query.filter_by(discord_user_id=str(BO)).one())['milestones'] == 'never'
-    assert 'My milestones' in bo.pick('Goes in the channel by itself', 'games', 'milestones').text
+    assert 'Milestones, stats' in bo.pick('Goes in the channel by itself', 'games', 'milestones').text
 
 
 def test_stopping_a_saved_search(pair):

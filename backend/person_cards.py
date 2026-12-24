@@ -6,9 +6,9 @@ At most it's what any member already sees of them in Discord: not what they miss
 keep to themselves, or where their kernels came from. And when it's anybody else who posts it
 (`own` False), only what they've let the channel have (Me → Settings → Privacy):
 
-    My milestones: Never     no profile or stubs with their name on
-    My watchlist: Never      no watchlist
-    My RSVPs: Never          no plans: not which, and not how many
+    Milestones…: off         no profile or stubs with their name on
+    Your watchlist: Never    no watchlist
+    Your plans: Never        no plans: not which, and not how many
     a film they checked in to that the channel never heard about isn't listed
     any of those three: Never      no roast, which is made from all of them at once
 

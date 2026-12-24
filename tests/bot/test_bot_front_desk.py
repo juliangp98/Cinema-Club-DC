@@ -540,7 +540,7 @@ def test_the_invite_asks_for_what_setup_checks():
 
 def test_keeping_your_name_out_from_discord(w):
     bo = Phone('bo', uid=72).open('alerts').pick('Goes in the channel by itself', 'games')
-    assert 'My milestones' not in bo.text and bo.chosen('Goes in the channel by itself') == ['My game wins']
+    assert 'Milestones, stats' not in bo.text and bo.chosen('Goes in the channel by itself') == ['Your bingo wins']
     from app import app, db, User, share_prefs
     with app.app_context():
         assert share_prefs(db.session.get(User, w.c['Bo']))['milestones'] == 'never'

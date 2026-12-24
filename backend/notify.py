@@ -12,41 +12,39 @@ DM / email per run listing everything new, not one per film.
 import json
 from datetime import datetime, timedelta
 
-# Alert types, in the order the settings list them.
+# Alert types: (its name, when it comes). Both settings pages (the site's Alerts, and Alerts in /profile) say them from here.
 TYPES = {
-    'showings': ('A film on your watchlist is booked or announced', 'When a theatre books or announces it (not every new time in a run).'),
-    'on_sale': ('Tickets go on sale', 'For announced films on your watchlist.'),
-    'searches': ('A film fits a search you saved', 'When a theatre books a film that fits one of your saved searches.'),
-    'favorites': ('A favorite’s film is booked', 'When a theatre books one of your favorite films, or one by a director, actor or writer in Your taste.'),
-    'attendance': ('"Did you make it?" DMs', 'After screenings you said you were going to, a Discord DM to log it.'),
+    'showings': ('One on your watchlist is booked', 'Or announced. Once for each film, not for every new time.'),
+    'on_sale': ('Tickets go on sale', 'For films on your watchlist that were only announced.'),
+    'favorites': ('A favorite’s film is booked', 'One of your favorite films, or anything by the people in Taste.'),
+    'searches': ('A film fits a saved search', 'Save one on Browse, with Alert me.'),
+    'attendance': ('Ask me “Did you make it?”', 'A Discord DM the day after something you were going to. This one comes even with DMs off above.'),
     # Your club: the Monday digest (digest.py) — only in clubs that have it on
-    'digest': ('The Monday digest is up', 'In the bell, when your club publishes the week’s picks.'),
-    'digest_out': ('The Monday digest by email, push or DM too', 'It goes wherever your other alerts go, not only the bell.'),
+    'digest': ('The Monday digest', 'Bell: a note when it’s up. Everywhere: it’s sent to you as well.'),
+    'digest_out': ('The Monday digest, sent to you', 'Everywhere, in the one choice for the digest (DIGEST).'),
     # Games (R14, game_posts.py) — only in clubs with the game on
-    'trivia_daily': ('The question of the day is up', 'Once a day, around 9 AM.'),
-    'trivia_result': ('Question of the day: yesterday\u2019s answer', 'The answer, whether you got it, and how the club did.'),
-    'bingo_card': ('Bingo: a new card', 'On the 1st, with this month\u2019s squares.'),
-    'bingo_win': ('Bingo: your line or full card', 'When your check-ins complete a line or the card, with the kernels.'),
-    'poll_result': ('Polls: your results', 'When a poll you voted in is finalized: your kernels and your place. In the bell only.'),
-    'challenge_invite': ('Challenges: someone challenges you', 'An invite to a challenge or tournament, with what’s on the line, and when your tournament match is ready. It waits in the bell until you answer or play.'),
-    'challenge_result': ('Challenges: results and backing', 'How a challenge or tournament you played or backed came out, and when someone backs you. In the bell only.'),
-    'challenge_open': ('Challenges: new ones to watch and back', 'When members start a challenge or tournament the club can see. In the bell only.'),
-    'reviews': ('A game post is waiting for your OK', 'Club organizers and admins: the question of the day or the month\u2019s card, when Club settings say Ask first.'),
+    'trivia_daily': ('The question of the day', 'When it’s up, around 9 AM.'),
+    'trivia_result': ('Yesterday’s answer', 'Whether you got it, and how the club did.'),
+    'bingo_card': ('A new bingo card', 'On the 1st, with the month’s squares.'),
+    'bingo_win': ('Your bingo line or full card', 'With the kernels it paid.'),
+    'challenge_invite': ('Someone challenges you', 'Or your tournament match is ready.'),
+    'poll_result': ('How a poll came out', 'Your kernels and your place.'),
+    'challenge_result': ('How a challenge came out', 'One you played or backed, and when somebody backs you.'),
+    'challenge_open': ('New challenges to watch', 'When members start one the club can see.'),
+    'reviews': ('A post is waiting for your OK', 'The question of the day or the bingo card, where the club says Ask first.'),
     # Running a club (R15): an email per join request (admins always get one)
-    'join_requests': ('Someone asks to join your club', 'Club organizers: an email when someone asks to join, to approve or deny it. (Admins always get one.)'),
+    'join_requests': ('Someone asks to join', 'An email, whatever you chose above. The club’s admins always get one.'),
 }
-# How Settings → Alerts groups them (7g), in this order.
-TYPE_GROUPS = (('films', 'Your films', ('showings', 'on_sale', 'searches', 'favorites')),
+# How Settings → Alerts groups them (7g), in this order. (digest_out is part of the digest's one choice.)
+TYPE_GROUPS = (('films', 'Films you want', ('showings', 'on_sale', 'favorites', 'searches')),
                ('going', 'Going out', ('attendance',)),
-               ('club', 'Your club', ('digest', 'digest_out')),
-               ('games', 'Games', ('trivia_daily', 'trivia_result', 'bingo_card', 'bingo_win', 'poll_result',
-                                   'challenge_invite', 'challenge_result', 'challenge_open')),
-               ('running', 'Running a club', ('reviews', 'join_requests')))
-GROUP_OF = {t: (key, label) for key, label, types in TYPE_GROUPS for t in types}
+               ('club', 'Your club', ('digest', 'trivia_daily', 'trivia_result', 'bingo_card', 'bingo_win', 'challenge_invite')),
+               ('bell', 'Only ever in the bell', ('poll_result', 'challenge_result', 'challenge_open')),
+               ('running', 'Running the club', ('reviews', 'join_requests')))
 # Switches only for people who run a club: {type: the roles it's for}.
 RUNNERS = {'reviews': ('organizer', 'admin'), 'join_requests': ('organizer',)}
-# Switches that only mean something while another is on.
-NEEDS = {'digest_out': 'digest'}
+# The Monday digest is one choice, kept as two switches: whether there's a note in the bell, and whether it's sent out too.
+DIGEST = {'off': {'digest': False, 'digest_out': False}, 'bell': {'digest': True, 'digest_out': False}, 'all': {'digest': True, 'digest_out': True}}
 CHANNELS = ('discord', 'email', 'push')
 REALERT_AFTER = timedelta(days=3)         # a theatre's listing flickering doesn't re-alert
 RELEASE_AFTER = timedelta(minutes=30)     # a crashed scrape run still gets its alerts out
@@ -102,14 +100,50 @@ def ask_once(user, key):
     return True
 
 
+def types_for(roles):
+    """The switches for somebody with these roles in their clubs, as the settings list them: [{key, label, hint, group, group_label}]."""
+    return [{'key': k, 'label': TYPES[k][0], 'hint': TYPES[k][1], 'group': key, 'group_label': label}
+            for key, label, types in TYPE_GROUPS for k in types if k not in RUNNERS or set(roles) & set(RUNNERS[k])]
+
+
+def digest_choice(user):
+    """'off', 'bell' or 'all' (DIGEST): the note is what it hangs on, so without it nothing's sent either."""
+    on = prefs(user)['types']
+    return 'off' if not on['digest'] else 'all' if on['digest_out'] else 'bell'
+
+
 def set_prefs(user, data):
-    """Save the parts of {'channels': {...}, 'types': {...}} that were sent."""
+    """Save the parts of {'channels': {...}, 'types': {...}, 'digest': one of DIGEST, 'zips_quiet': bool} that were sent."""
     raw = _raw(user)
+    if isinstance((data or {}).get('zips_quiet'), bool) and user.discord_user_id:
+        set_zips_quiet(user.discord_user_id, data['zips_quiet'])
+    if (data or {}).get('digest') in DIGEST:
+        data = {**data, 'types': {**(data.get('types') or {}), **DIGEST[data['digest']]}}
     for key, allowed in (('channels', CHANNELS), ('types', tuple(TYPES))):
         for k, v in ((data or {}).get(key) or {}).items():
             if k in allowed and isinstance(v, bool):
                 raw.setdefault(key, {})[k] = v
     user.notify_prefs = json.dumps(raw)
+
+
+# Whoever puts their Letterboxd file in a channel, where everybody can download it, is told in a DM, until they've had enough.
+# Kept by their Discord id (they may have no account here): "never", or when they were last told.
+def zips_key(discord_id):
+    return f'zip-told:{discord_id}'[:60]
+
+
+def zips_quiet(discord_id):
+    """Whether they've said not to be told again."""
+    from app import BotSetting, db
+    kept = db.session.get(BotSetting, zips_key(discord_id))
+    return bool(kept) and kept.value == 'never'
+
+
+def set_zips_quiet(discord_id, quiet):
+    """The caller commits. (Asked to be told again, that's from the next one on, a month after the last at the soonest.)"""
+    from app import BotSetting, db
+    if quiet != zips_quiet(discord_id):
+        db.session.merge(BotSetting(key=zips_key(discord_id), value='never' if quiet else _now().isoformat()))
 
 
 def wants(user, kind):

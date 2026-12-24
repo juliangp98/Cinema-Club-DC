@@ -7,7 +7,7 @@ from app import (DiscordPost, Group, GroupMembership, Poll, RSVP, Showtime, Show
     _as_int, _live_post, _parse_post_at, app, current_user, db, discord_clubs, discord_group, jsonify,
     on_discord, post_dict, queue_poll_post, queue_rsvp_share, request, require_auth, require_role,
     role_at_least, set_share_pref, share_prefs, unshare_rsvp)
-from sharing import ask_whos_in, post_bingo, post_recap, post_stat
+from sharing import ask_whos_in, post_bingo, post_recap, post_stat, share_choices
 
 
 def _can_manage_post(user, p):
@@ -21,7 +21,7 @@ def _can_manage_post(user, p):
 @app.route('/api/discord/prefs', methods=['GET', 'PUT'])
 @require_auth
 def discord_prefs():
-    """Your "Ask / Always / Never" choice per kind, and whether sharing is
+    """Your "Ask / Always / Never" choice per kind (`choices`: as Settings, Privacy lists them), and whether sharing is
     available to you: in the club tied to the Discord server, with Discord
     linked, and in that server. `reason` says what's missing."""
     user = current_user()
@@ -35,7 +35,11 @@ def discord_prefs():
     reason = ('no_club' if not with_server
               else 'not_linked' if not user.discord_user_id
               else 'not_in_server' if not discord_clubs(user) else None)
-    return jsonify({'prefs': share_prefs(user), 'available': reason is None, 'reason': reason})
+    from app import discord_server
+    channels = {(s and s.channel_name) for s in map(discord_server, discord_clubs(user) if reason is None else ())}
+    return jsonify({'prefs': share_prefs(user), 'available': reason is None, 'reason': reason,
+                    'channel': channels.pop() if len(channels) == 1 else None,              # its name, if they're all called the same
+                    'choices': share_choices(user)})
 
 
 @app.route('/api/discord/shares', methods=['POST'])

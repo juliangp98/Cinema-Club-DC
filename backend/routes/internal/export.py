@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 
 import letterboxd
 import letterboxd_export
+import notify
 import photos
 from app import BotSetting, DiscordServer, DiscordServerMember, GroupMembership, _utcnow_naive, app, db, jsonify, request
 from refused import Refused
@@ -57,13 +58,12 @@ def internal_letterboxd_dropped():
     who = str(data.get('discord_user_id') or '')
     if not who.isdigit():
         return jsonify({'error': 'discord_user_id required'}), 400
-    key, now = f'zip-told:{who}'[:60], _utcnow_naive()
+    key, now = notify.zips_key(who), _utcnow_naive()
     kept = db.session.get(BotSetting, key)
     if isinstance(data.get('quiet'), bool):
-        tell, value = not data['quiet'], 'never' if data['quiet'] else now.isoformat()
-    else:
-        tell = not kept or kept.value != 'never' and now - datetime.fromisoformat(kept.value) >= TELL_AGAIN
-        value = now.isoformat() if tell else kept.value
-    db.session.merge(BotSetting(key=key, value=value))
+        tell = not data['quiet']
+        notify.set_zips_quiet(who, data['quiet'])
+    elif tell := not kept or kept.value != 'never' and now - datetime.fromisoformat(kept.value) >= TELL_AGAIN:
+        db.session.merge(BotSetting(key=key, value=now.isoformat()))
     db.session.commit()
     return jsonify({'tell': tell})

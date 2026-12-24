@@ -261,7 +261,7 @@ def test_standings_count_answered_categories(club):
 
 def test_create_now_in_discord_follows_the_creators_setting(club):
     """Discord's "Create now" announces like the site's form does by default —
-    but not when their "Polls I create" setting says Never."""
+    but not when their "Your polls" setting says Never."""
     from app import app, db, DiscordPost, PollDraft, User, set_share_pref
     with app.app_context():
         set_share_pref(db.session.get(User, club['ana']), 'poll', 'never')

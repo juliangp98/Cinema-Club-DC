@@ -266,9 +266,9 @@ CHANNELS = (('discord', 'Discord DMs'), ('email', 'Email'), ('push', 'Push'))
 
 
 # What of yours can go in the club's channel without you pressing anything (the site has the same, and more, in Privacy).
-BY_ITSELF = [('rsvp', 'My RSVPs', "As you say Going or Maybe. Not ticked: What's on tonight only counts you, unless you post it."),
-             ('games', 'My game wins', "Getting bingo, or filling the card, with a picture of it."),
-             ('milestones', 'My milestones', "Your 25th film, a theatre's key, eight weeks in a row, or a film you rate differently the next time.")]
+BY_ITSELF = [('rsvp', 'Your plans', "As you say Going or Maybe. Not ticked: What's on tonight only counts you, unless you post it."),
+             ('games', 'Your bingo wins', "Getting bingo, or filling the card, with a picture of it."),
+             ('milestones', "Milestones, stats and the month's card", "Your 25th film, a theatre's key, eight weeks in a row, or a film you rate differently the next time.")]
 
 
 def alert_settings_embed(s):

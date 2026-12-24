@@ -97,7 +97,7 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
   Letterboxd diary only if they connected one (star ratings only if they share them).
 - **Roasts** — the AI writes one from those habits, never told a name (it writes about THEM and YOU,
   filled in after); kept for the day, three a day per pair; without the AI, a line from the facts.
-  Members can switch roasts off ("Fair game for challenge scouting", Settings → Privacy) — then only
+  Members can switch roasts off ("Your movie habits", Settings → Privacy) — then only
   their numbers show. Whoever asked can post one, unless its subject says Never to challenges, RSVPs, the
   watchlist or milestones: a roast is made from all of those. Kept two days, in `roast`.
 

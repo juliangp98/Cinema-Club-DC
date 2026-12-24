@@ -12,7 +12,7 @@ weeks: that's not news). Later answers change the same post.
 
 Milestones: someone's 10th, 25th, 50th… film of the year (as the leaderboard counts them), and
 who holds the "key" to a theatre: the most visits this year, three or more; a tie leaves
-it where it is. Nobody's named who said Never to "My milestones" (Settings → Privacy).
+it where it is. Nobody's named who said Never to "Milestones, stats and the month's card" (Settings → Privacy).
 
 Only what's just happened is news: the film (or the visit) that got someone there was in the last
 two days, however it came in. What each club has counted so far is kept (a BotSetting, `news:<club>`),
@@ -115,7 +115,7 @@ def tonight(group, now, day, posted=()):
     """That day's screenings worth a line, by time: [{showtime_id, title, start_time, theatre,
     format_label, note, open, going, going_more, maybe, maybe_more, watch, watch_more, minutes (how
     long it is, if that's known), last (it's the film's last showing)}]. Going and Maybe name only who said so in the club's
-    channel themselves, or has "My RSVPs" on Always; everybody else is counted. `posted`: the ones already on the post, which stay on it."""
+    channel themselves, or has "Your plans" on Always; everybody else is counted. `posted`: the ones already on the post, which stay on it."""
     import digest
     import notify
     from app import RSVP, Showtime, Watchlist, db, member_ids, share_prefs, split_present, watch_shared

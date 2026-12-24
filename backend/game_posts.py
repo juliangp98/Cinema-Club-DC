@@ -6,7 +6,7 @@ picks otherwise (Group.trivia_post / bingo_card_post / bingo_wins_post; wins are
     never | ask (an organizer or admin OKs it first — on the site, or with the
     buttons in the DM the bot sends those who take DMs) | always
   · bingo wins, with a picture of the card (bingo.for_channel): never | always, like milestones:
-    not for whoever said Never to "My game wins". (They can still post their own, here or from the
+    not for whoever turned "Your bingo wins" off. (They can still post their own, here or from the
     DM about it: sharing.post_bingo.) Only a win that's just happened (bingo.just_now): not one that
     turned up in old posts or a diary. Whether it goes up is settled when it's first seen, so switching wins
     on later, for the club or for yourself, never brings up an old one

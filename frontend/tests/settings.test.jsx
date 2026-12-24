@@ -16,9 +16,9 @@ const notify = {
   channels: { discord: false, email: true, push: false }, available: { discord: false, email: true, push: false }, push_ready: false,
   types: { showings: true, attendance: false, trivia_daily: false },
   types_info: [
-    { key: "showings", label: "A film on your watchlist is booked or announced", hint: "h", group: "films", group_label: "Your films" },
-    { key: "attendance", label: '"Did you make it?" DMs', hint: "h", group: "going", group_label: "Going out" },
-    { key: "trivia_daily", label: "The question of the day is up", hint: "h", group: "games", group_label: "Games" },
+    { key: "showings", label: "One on your watchlist is booked", hint: "h", group: "films", group_label: "Films you want" },
+    { key: "attendance", label: "Ask me “Did you make it?”", hint: "h", group: "going", group_label: "Going out" },
+    { key: "trivia_daily", label: "The question of the day", hint: "h", group: "club", group_label: "Your club" },
   ],
   searches: [{ id: 3, label: "Horror · AFI", path: "/browse?genres=horror" }],
 };
@@ -30,7 +30,7 @@ function server() {
     "GET /api/me/notifications": notify, "PUT /api/me/notifications": body => ({ ...notify, types: { ...notify.types, ...body.types } }),
     "GET /api/me/taste": taste, "PUT /api/me/taste": body => ({ ...taste, ...body }),
     "GET /api/me/letterboxd": { connected: false }, "GET /api/auth/providers": { discord: false },
-    "GET /api/me/calendar": null, "GET /api/me/share-prefs": { available: false, reason: "not_linked" },
+    "GET /api/me/calendar": null,
     "PUT /api/auth/profile": body => ({ user: { ...user, ...body } }),
   });
 }
@@ -44,33 +44,86 @@ test("a switch row is a labelled switch", async () => {
   expect(onChange).toHaveBeenCalledWith(true);
 });
 
-test("your settings: alerts by category, privacy, and your name, saved as you go", async () => {
+test("your settings: which alerts, and your name, saved as you go", async () => {
   const calls = server();
   const setUser = vi.fn();
-  let page = myPage("alerts", user, { shell: { setUser } });
-  for (const g of ["Where alerts reach you", "Your films", "Going out", "Games", "Saved searches"]) {
+  const page = myPage("alerts", user, { shell: { setUser } });
+  for (const g of ["Send them to", "Films you want", "Going out", "Your club"]) {
     expect(await screen.findByRole("group", { name: g })).toBeInTheDocument();
   }
-  await userEvent.click(screen.getByRole("switch", { name: "The question of the day is up" }));
+  await userEvent.click(screen.getByRole("switch", { name: "The question of the day" }));
   expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/me/notifications", body: { types: { trivia_daily: true } } });
   expect(await screen.findByRole("status")).toHaveTextContent("Saved");
-  page.unmount();
-
-  page = myPage("privacy", user, { shell: { setUser } });
-  await userEvent.click(await screen.findByRole("switch", { name: "Show my taste on my profile" }));
-  expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/me/taste", body: { public: true } });
-  const adds = screen.getByRole("switch", { name: "Show what my films add up to" });
-  expect(adds).toBeChecked();
-  await userEvent.click(adds);
-  expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/auth/profile", body: { stats_shown: false } });
+  expect(screen.getByText("To ana@x.test, one for each batch of news.")).toBeInTheDocument();
   page.unmount();
 
   myPage("profile", user, { shell: { setUser } });
+  expect(screen.getByRole("group", { name: "Initials color" })).toBeInTheDocument();
   const name = screen.getByRole("textbox", { name: "Name" });
   await userEvent.clear(name);
   await userEvent.type(name, "Ana B.{Enter}");                                 // saved when you leave the box
   expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/auth/profile", body: { name: "Ana B." } });
   expect(setUser).toHaveBeenCalledWith(expect.objectContaining({ name: "Ana B." }));
+  cleanup();
+  myPage("profile", { ...user, avatar_kind: "emoji" });
+  expect(screen.queryByRole("group", { name: "Initials color" })).toBeNull();  // it's only behind initials
+});
+
+const PREFS = { rsvp: "ask", poll: "ask", comment: "ask", watchlist: "never", games: "always", challenge: "ask", milestones: "always" };
+const THREE = [["ask", "Ask me"], ["always", "Always"], ["never", "Never"]], TWO_WAYS = [["never", "Off"], ["always", "On"]];
+const kinds = prefs => [["rsvp", "Your plans", THREE], ["milestones", "Milestones, stats and the month's card", TWO_WAYS], ["comment", "Your comments", THREE]]       // the backend's (sharing.share_choices)
+  .map(([kind, label, modes]) => ({ kind, label, hint: "h", modes, value: prefs[kind] }));
+const sharing = { available: true, reason: null, prefs: PREFS, channel: "movies", choices: kinds(PREFS) };
+
+test("privacy: what the bot can say in the channel, then what's on your page", async () => {
+  const calls = mockApi({ "GET /api/me/taste": taste, "PUT /api/me/taste": body => ({ ...taste, ...body }), "PUT /api/auth/profile": body => ({ user: { ...user, ...body } }),
+    "GET /api/me/letterboxd": { connected: true, username: "ana", ratings: false, clues: true }, "PUT /api/me/letterboxd": body => ({ connected: true, username: "ana", ...body }),
+    "GET /api/discord/prefs": sharing, "PUT /api/discord/prefs": body => ({ ...sharing, prefs: { ...PREFS, ...body }, choices: kinds({ ...PREFS, ...body }) }) });
+  const setUser = vi.fn();
+  myPage("privacy", user, { shell: { setUser } });
+  const channel = within(await screen.findByRole("group", { name: "In #movies" }));
+  expect([...document.querySelectorAll("#profile-sharing .ui-setting-label > span")].map(e => e.textContent))
+    .toEqual(["Your plans", "Milestones, stats and the month's card", "Your comments"]);
+  await userEvent.click(within(channel.getByRole("group", { name: "Your plans" })).getByRole("button", { name: "Never" }));
+  await userEvent.click(channel.getByRole("switch", { name: "Milestones, stats and the month's card" }));
+  await userEvent.click(within(channel.getByRole("group", { name: "Your comments" })).getByRole("button", { name: "Ask me" }));       // already that
+  const mine = within(screen.getByRole("group", { name: "On your page here" }));
+  await userEvent.click(mine.getByRole("switch", { name: "Your taste" }));
+  await userEvent.click(mine.getByRole("switch", { name: "Your stars" }));
+  await userEvent.click(mine.getByRole("switch", { name: "Your stats" }));
+  await userEvent.click(mine.getByRole("switch", { name: "Your movie habits" }));
+  await userEvent.click(mine.getByRole("switch", { name: "Lines from your reviews" }));
+  expect(calls.filter(c => c.method === "PUT").map(c => [c.path, c.body])).toEqual([
+    ["/api/discord/prefs", { rsvp: "never" }], ["/api/discord/prefs", { milestones: "never" }], ["/api/me/taste", { public: true }], ["/api/me/letterboxd", { ratings: true }],
+    ["/api/auth/profile", { stats_shown: false }], ["/api/auth/profile", { roastable: false }], ["/api/me/letterboxd", { clues: false }]]);
+  expect(setUser).toHaveBeenCalledWith(expect.objectContaining({ share_prefs: { ...PREFS, rsvp: "never" } }));
+  cleanup();
+  mockApi({ "GET /api/me/taste": taste, "GET /api/me/letterboxd": noLists, "GET /api/discord/prefs": { ...sharing, channel: null } });
+  myPage("privacy", user);
+  expect(await screen.findByRole("group", { name: "In Discord" })).toBeInTheDocument();                             // two clubs, two channels
+  expect(screen.getByRole("switch", { name: "Your stars" })).toBeDisabled();
+  cleanup();
+  mockApi({ "GET /api/me/taste": taste, "GET /api/me/letterboxd": noLists, "GET /api/discord/prefs": { available: false, reason: "not_linked", prefs: PREFS } });
+  myPage("privacy", user);
+  expect(await screen.findByText(/Link your Discord \(under Account\)/)).toBeInTheDocument();
+});
+
+test("alerts: your Letterboxd watchlist, saved searches, and the DM about a file in a channel", async () => {
+  const base = { ...notify, available: { discord: true, email: false, push: false }, digest: "bell", zips_quiet: true, letterboxd_watchlist: { films: 88, alerts: true },
+                 types_info: [...notify.types_info, { key: "searches", label: "A film fits a saved search", hint: "h", group: "films", group_label: "Films you want" }] };
+  const calls = mockApi({ "GET /api/me/notifications": base, "PUT /api/me/notifications": body => ({ ...base, ...body }), "PUT /api/me/letterboxd": noLists, "DELETE /api/searches/3": {} });
+  myPage("alerts", { ...user, email: null, discord_linked: true });
+  const lb = await screen.findByRole("switch", { name: "Your Letterboxd watchlist too" });
+  expect(lb).toBeChecked();
+  await userEvent.click(lb);
+  expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/me/letterboxd", body: { watch_alerts: false } });
+  expect(lb).not.toBeChecked();
+  expect(screen.getByRole("link", { name: "Horror · AFI" })).toHaveAttribute("href", "/browse?genres=horror");
+  await userEvent.click(screen.getByRole("button", { name: "Remove Horror · AFI" }));
+  expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/api/searches/3" });
+  expect(await screen.findByText("None saved yet.")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("switch", { name: "Your Letterboxd file in a channel" }));
+  expect(calls.at(-1).body).toEqual({ zips_quiet: false });
 });
 
 test("an account with no email isn't offered email, nor told to add one: there's no way to", async () => {
@@ -203,14 +256,13 @@ test("a club's settings: a theatre that didn't save goes back", async () => {
   expect(followed.getByRole("button", { name: "AFI" })).toHaveAttribute("aria-pressed", "true");
 });
 
-// Letterboxd's export (Connections → Letterboxd): one file brings in the history and the watchlist; the first asks about alerts.
+// Letterboxd's export (Settings → Letterboxd): one file brings in the history and the watchlist; the first asks about alerts.
 const noLists = { connected: false, username: "", watchlist: { on: false, films: 0, matched: 0, alerts: null, imported_at: null },
   history: { on: false, imported_at: null, diary: 0, since: null, films: 0 } };
 const withFile = alerts => ({ ...noLists, watchlist: { on: true, films: 312, matched: 41, alerts, imported_at: "2026-10-19T14:00:00Z" },
   history: { on: true, imported_at: "2026-10-19T14:00:00Z", diary: 1204, since: 2016, films: 96 } });
 const settingsRoutes = {
   "GET /api/me/notifications": notify, "GET /api/me/taste": taste, "GET /api/auth/providers": { discord: false }, "GET /api/me/calendar": null,
-  "GET /api/me/share-prefs": { available: false, reason: "not_linked" },
 };
 
 test("Letterboxd's file: the history and the watchlist, the alerts question, and taking either out", async () => {
@@ -240,8 +292,7 @@ test("Letterboxd's file: the history and the watchlist, the alerts question, and
   const ask = screen.getByRole("group", { name: "Alert you about these like your watchlist?" });
   await userEvent.click(within(ask).getByRole("button", { name: "Just For you" }));
   expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/me/letterboxd", body: { watch_alerts: false } });
-  const choice = await screen.findByRole("group", { name: "Alerts for Letterboxd watchlist films" });
-  expect(within(choice).getByRole("button", { name: "Just For you" })).toHaveAttribute("aria-pressed", "true");
+  await waitFor(() => expect(screen.queryByRole("group", { name: "Alert you about these like your watchlist?" })).toBeNull());       // from here on it's under Alerts
   expect(screen.getByRole("button", { name: "Bring in a newer file" })).toBeInTheDocument();
 
   await userEvent.click(screen.getByRole("button", { name: "Turn off" }));

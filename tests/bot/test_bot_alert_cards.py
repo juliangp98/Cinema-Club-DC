@@ -253,7 +253,7 @@ def test_one_that_fails_doesnt_hold_up_the_rest(club, monkeypatch):
 def test_choosing_what_of_yours_goes_up(club):
     ana = Phone('ana', uid=ANA)
     ana.open('alerts')
-    assert ana.chosen('Goes in the channel by itself') == ['My game wins', 'My milestones']
+    assert ana.chosen('Goes in the channel by itself') == ['Your bingo wins', "Milestones, stats and the month's card"]
     ana.pick('Goes in the channel by itself', 'rsvp', 'games')
     prefs = client(club.ids['Ana']).get('/api/discord/prefs').json['prefs']
     assert (prefs['rsvp'], prefs['games'], prefs['milestones'], prefs['poll']) == ('always', 'always', 'never', 'ask')

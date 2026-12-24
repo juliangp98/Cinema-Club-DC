@@ -128,7 +128,7 @@ def test_going_in_the_server_needs_no_account(bot):
 
 
 def test_plans_nobody_should_see_are_answered_privately(zoe):
-    """My RSVPs: Never. Nothing about it is posted, not even "can't make"."""
+    """Your plans: Never. Nothing about it is posted, not even "can't make"."""
     from app import app, db, User, set_share_pref
     with app.app_context():
         set_share_pref(User.query.filter_by(discord_user_id=str(ZOE.id)).one(), 'rsvp', 'never')

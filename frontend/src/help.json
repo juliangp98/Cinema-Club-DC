@@ -271,6 +271,50 @@
    "label": "Cinema Club DC on GitHub",
    "to": "https://github.com/juliangp98/Cinema-Club-DC#docs"
   },
+  "privacy-taste": {
+   "label": "Settings → Privacy",
+   "to": "/me?tab=settings&page=privacy#show-taste"
+  },
+  "privacy-stars": {
+   "label": "Settings → Privacy",
+   "to": "/me?tab=settings&page=privacy#show-stars"
+  },
+  "privacy-stats": {
+   "label": "Settings → Privacy",
+   "to": "/me?tab=settings&page=privacy#show-stats"
+  },
+  "privacy-habits": {
+   "label": "Settings → Privacy",
+   "to": "/me?tab=settings&page=privacy#show-habits"
+  },
+  "privacy-lines": {
+   "label": "Settings → Privacy",
+   "to": "/me?tab=settings&page=privacy#show-lines"
+  },
+  "privacy-milestones": {
+   "label": "Settings → Privacy",
+   "to": "/me?tab=settings&page=privacy#share-milestones"
+  },
+  "alert-favorites": {
+   "label": "Settings → Alerts",
+   "to": "/me?tab=settings&page=alerts#alert-favorites"
+  },
+  "alert-join-requests": {
+   "label": "Settings → Alerts",
+   "to": "/me?tab=settings&page=alerts#alert-join_requests"
+  },
+  "alert-digest": {
+   "label": "Settings → Alerts",
+   "to": "/me?tab=settings&page=alerts#alert-digest"
+  },
+  "alert-zip": {
+   "label": "Settings → Alerts",
+   "to": "/me?tab=settings&page=alerts#alert-zip"
+  },
+  "alert-letterboxd": {
+   "label": "Settings → Alerts",
+   "to": "/me?tab=settings&page=alerts#alert-letterboxd"
+  },
   "profile-letterboxd-watchlist": {
    "label": "Settings → Letterboxd → Watchlist",
    "to": "/me?tab=settings&page=letterboxd#profile-letterboxd-watchlist"
@@ -419,12 +463,12 @@
     {
      "id": "film-stats",
      "q": "What are the lines over my stubs?",
-     "a": "Up to three things [the films you've seen this year](me-stubs) add up to: your longest sit, a film you went back for, one you rated differently the second time, your weeks in a row. They change as you see more, and there's nothing there until there's something worth saying. See all has the rest. Yours count every film on your list. Share puts one in your club's Discord by itself, and shows you what goes up first: there it's told from the films your club knows about, so a line that rests on one only you know about has no Share button. They're in Discord too, under Stats in `/profile`, all of it makes [a card for your month](help:your-month), and the bot can [post a new one by itself](help:new-stats). On your page, members of your clubs see one or two, from films the club already knows about: one that's only in your diary is never named or counted there, and a rating is only there if your club can [already see it](help:ratings-shown). [The Club page](club) has a couple for the club's month. To keep yours to yourself, and your name out of the club's, turn off “Show what my films add up to” in [Settings → Privacy](settings-privacy)."
+     "a": "Up to three things [the films you've seen this year](me-stubs) add up to: your longest sit, a film you went back for, one you rated differently the second time, your weeks in a row. They change as you see more, and there's nothing there until there's something worth saying. See all has the rest. Yours count every film on your list. Share puts one in your club's Discord by itself, and shows you what goes up first: there it's told from the films your club knows about, so a line that rests on one only you know about has no Share button. They're in Discord too, under Stats in `/profile`, all of it makes [a card for your month](help:your-month), and the bot can [post a new one by itself](help:new-stats). On your page, members of your clubs see one or two, from films the club already knows about: one that's only in your diary is never named or counted there, and a rating is only there if your club can [already see it](help:ratings-shown). [The Club page](club) has a couple for the club's month. To keep yours to yourself, and your name out of the club's, turn off “Your stats” in [Settings → Privacy](privacy-stats)."
     },
     {
      "id": "your-month",
      "q": "Can I get my own month on a card?",
-     "a": "Yes, or your year. Your month, over [your stubs](me-stubs), opens it: how many films, the theatres you went to on the map, a few of the posters, and up to five things that stood out, like who you went with the most, your usual theatre or the film you rated highest. A year has up to eight. With three films or fewer, it says which they were, and if you saw them all at home, the posters are where the map would be. Pick any of the last 12 months or a whole year, and save the picture.\n\nYours has everything you've seen, with what's only in your diary or came with [Letterboxd's file](help:letterboxd-history), and it says so when there's something on it nobody else can see. Post to Discord shows you what would go up first: that one is made only from films your club can already see, as if the rest had never happened. A film you said not to share is counted and not named, and whoever you go with is on it only if the channel has heard they were there. Nobody else can post yours, none goes up by itself, and Take it down takes it back.\n\nMembers of your clubs can look at that same one on your page, under Their month, unless you turn off “Show what my films add up to” in [Settings → Privacy](settings-privacy). In Discord they're My month in `/profile`, and Their month on anybody else's."
+     "a": "Yes, or your year. Your month, over [your stubs](me-stubs), opens it: how many films, the theatres you went to on the map, a few of the posters, and up to five things that stood out, like who you went with the most, your usual theatre or the film you rated highest. A year has up to eight. With three films or fewer, it says which they were, and if you saw them all at home, the posters are where the map would be. Pick any of the last 12 months or a whole year, and save the picture.\n\nYours has everything you've seen, with what's only in your diary or came with [Letterboxd's file](help:letterboxd-history), and it says so when there's something on it nobody else can see. Post to Discord shows you what would go up first: that one is made only from films your club can already see, as if the rest had never happened. A film you said not to share is counted and not named, and whoever you go with is on it only if the channel has heard they were there. Nobody else can post yours, none goes up by itself, and Take it down takes it back.\n\nMembers of your clubs can look at that same one on your page, under Their month, unless you turn off “Your stats” in [Settings → Privacy](privacy-stats). In Discord they're My month in `/profile`, and Their month on anybody else's."
     }
    ]
   },
@@ -445,7 +489,7 @@
     {
      "id": "taste-who",
      "q": "Who can see my taste?",
-     "a": "Only you, unless you switch on “Show my taste on my profile” in [Settings → Privacy](settings-privacy); then people in your clubs see it on your profile and with /profile in Discord."
+     "a": "Only you, unless you switch on “Your taste” in [Settings → Privacy](privacy-taste); then people in your clubs see it on your profile and with /profile in Discord."
     },
     {
      "id": "for-you",
@@ -465,7 +509,7 @@
     {
      "id": "favorites-booked",
      "q": "Will I hear when a favorite's film is booked?",
-     "a": "Yes. When a theatre books one of your favorite films, or a film by a director, actor or writer in Your taste, it lands in [the bell](bell) (by DM, email or push too only if you've turned those on). Switch it off under [Settings → Alerts](notify-which)."
+     "a": "Yes. When a theatre books one of your favorite films, or a film by a director, actor or writer in Your taste, it lands in [the bell](bell) (by DM, email or push too only if you've turned those on). Switch it off under [Settings → Alerts](alert-favorites)."
     },
     {
      "id": "taste-match",
@@ -511,7 +555,7 @@
     {
      "id": "year-card",
      "q": "What's on the year's card?",
-     "a": "The club's year in one picture, like [the month's](help:month-card), with up to eight lines: who saw the most, who holds the most theatres' keys, the pair who went together the most, and the best of the rest, such as the biggest month, what the year opened and closed with, or every decade you've covered. A year is only said to have opened with something if you were counting in January. With it comes a line for everyone: the best true thing about each person's year, no two the same if it can be helped. It takes five viewings to have one; until then it's how many films. It's in order of names, and nobody is told who saw the least. On January 1 the bot posts them with December's card, if the club has the month's card on. On [the Club page](club), See the card has any year, so far or finished, with both lists under it; in Discord, The month in /club has them too. A film only you know about is counted and never named. To be left off the line for everyone, on the site too, choose Never for My milestones in [Settings → Privacy](profile-sharing); with “Show what my films add up to” off, it has only how many you've seen."
+     "a": "The club's year in one picture, like [the month's](help:month-card), with up to eight lines: who saw the most, who holds the most theatres' keys, the pair who went together the most, and the best of the rest, such as the biggest month, what the year opened and closed with, or every decade you've covered. A year is only said to have opened with something if you were counting in January. With it comes a line for everyone: the best true thing about each person's year, no two the same if it can be helped. It takes five viewings to have one; until then it's how many films. It's in order of names, and nobody is told who saw the least. On January 1 the bot posts them with December's card, if the club has the month's card on. On [the Club page](club), See the card has any year, so far or finished, with both lists under it; in Discord, The month in /club has them too. A film only you know about is counted and never named. To be left off the line for everyone, on the site too, turn off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones); with “Your stats” off, it has only how many you've seen."
     },
     {
      "id": "leaderboard",
@@ -577,7 +621,7 @@
     {
      "id": "who-to-challenge",
      "q": "Who should I challenge?",
-     "a": "At the top of [Play](play-challenges): your record (your nemesis, your favorite victim, your best game) and the club's best (most wins, kernels won, the hottest streak, the biggest pot, the fiercest rivalry), then “Who should you challenge?”, best first: their kernels next to yours, their record and win rate, how you've done against them, a reason or two (a grudge match, a streak to end, a big fish) and a game and stake to try. Habits puts their movie habits beside yours: only what your clubs already see, and their Letterboxd diary if they connected it (star ratings only if they show them). Roast pokes fun at them (the AI writes it without being told anyone's name; a few a day). Challenge starts one with them. In Discord: Who to challenge, in /play, where you can also post a roast, unless its subject says Never to challenges, RSVPs, their watchlist or milestones. Rather not be roasted? Switch off \"Fair game for challenge scouting\" in [Settings → Privacy](settings-privacy)."
+     "a": "At the top of [Play](play-challenges): your record (your nemesis, your favorite victim, your best game) and the club's best (most wins, kernels won, the hottest streak, the biggest pot, the fiercest rivalry), then “Who should you challenge?”, best first: their kernels next to yours, their record and win rate, how you've done against them, a reason or two (a grudge match, a streak to end, a big fish) and a game and stake to try. Habits puts their movie habits beside yours: only what your clubs already see, and their Letterboxd diary if they connected it (star ratings only if they show them). Roast pokes fun at them (the AI writes it without being told anyone's name; a few a day). Challenge starts one with them. In Discord: Who to challenge, in /play, where you can also post a roast, unless its subject says Never to challenges, RSVPs, their watchlist or milestones. Rather not be roasted? Switch off “Your movie habits” in [Settings → Privacy](privacy-habits)."
     },
     {
      "id": "trivia",
@@ -632,12 +676,12 @@
     {
      "id": "join-requests",
      "q": "Can organizers get join requests by email?",
-     "a": "Yes, if they want them: [Settings → Alerts → Someone asks to join your club](notify-which). It's off until you turn it on (admins always get one). Requests also wait on [the Members tab](club-settings-members)."
+     "a": "Yes, if they want them: [Settings → Alerts → Someone asks to join](alert-join-requests). It's off until you turn it on (admins always get one). Requests also wait on [the Members tab](club-settings-members)."
     },
     {
      "id": "bingo-win-name",
      "q": "Will a bingo win post name me?",
-     "a": "Yes, with a picture of your card, unless My game wins says Never in [Settings → Privacy](profile-sharing), or in Discord under /profile, Alerts. Then nothing's posted. A square on that picture names a film only if the channel has heard you saw it. You can post your card yourself either way: Share on [the bingo page](play-bingo), or the button in the bot's message about your bingo."
+     "a": "Yes, with a picture of your card, unless you've turned off “Your bingo wins” in [Settings → Privacy](profile-sharing), or in Discord under /profile, Alerts. Then nothing's posted. A square on that picture names a film only if the channel has heard you saw it. You can post your card yourself either way: Share on [the bingo page](play-bingo), or the button in the bot's message about your bingo."
     },
     {
      "id": "game-reminders",
@@ -668,12 +712,12 @@
     {
      "id": "alert-kinds",
      "q": "What can I get alerts about?",
-     "a": "A film on your watchlist being booked or announced (films from your Letterboxd watchlist too, if you said so when you imported it), tickets going on sale, a newly booked film that fits [a search you saved](help:save-search), a favorite's film being booked (from [Your taste](profile-taste)), the club's games (if you turn those on), and (Discord members) a “Did you make it?” DM after screenings."
+     "a": "A film on your watchlist being booked or announced (films from [your Letterboxd watchlist](help:letterboxd-watchlist) too, if you said so), tickets going on sale, a newly booked film that fits [a search you saved](help:save-search), a favorite's film being booked (from [Your taste](profile-taste)), the club's games (if you turn those on), and (Discord members) a “Did you make it?” DM after screenings."
     },
     {
      "id": "monday-digest",
      "q": "What's the Monday digest?",
-     "a": "The week ahead in one card: films members want and nobody's going to yet, what's rare, new in theatres and about to go, open polls and, at the top, the films on your own watchlist that are playing. Two more sections take turns, from what the club has watched (films you've loved, ones you only know from home, more by a director you've been watching) or what's on, like late shows. It only counts who's seen what, never says who. A week that's mostly one-night showings is set out by day. A club organizer or admin turns it on in [Club settings → What the bot posts](club-settings-digest); then it's published every Monday at 10 AM in [the feed](feed-filters), with a note in [the bell](bell), and posted in the club's Discord server if one is connected. The bell note is on unless you turn it off; to get it by email, push or Discord DM as well, turn that on in [Settings → Alerts](notify-which)."
+     "a": "The week ahead in one card: films members want and nobody's going to yet, what's rare, new in theatres and about to go, open polls and, at the top, the films on your own watchlist that are playing. Two more sections take turns, from what the club has watched (films you've loved, ones you only know from home, more by a director you've been watching) or what's on, like late shows. It only counts who's seen what, never says who. A week that's mostly one-night showings is set out by day. A club organizer or admin turns it on in [Club settings → What the bot posts](club-settings-digest); then it's published every Monday at 10 AM in [the feed](feed-filters), with a note in [the bell](bell), and posted in the club's Discord server if one is connected. The note in the bell is on unless you turn it off; to get it by email, push or Discord DM as well, pick Everywhere for it in [Settings → Alerts](alert-digest)."
     },
     {
      "id": "clear-alerts",
@@ -709,7 +753,7 @@
     {
      "id": "discord-shows",
      "q": "What shows up in the club's Discord?",
-     "a": "Only what you choose. In [Settings → Privacy](profile-sharing), pick Ask, Always or Never for your RSVPs, the polls you create, your comments and the Monday digest naming you, and Always or Never for [your bingo wins](help:bingo-win-name) and [milestones](help:milestones), which goes for [new stats](help:new-stats) too (both start at Always). With Ask for your RSVPs, what's on tonight names you only for the plans you've posted in the channel yourself, and counts you for the rest; the Monday digest and a showing's own card still say you're going. With Never you're only counted. In Discord, /profile, Alerts has your RSVPs, wins and milestones too. Each club's Discord server shows only that club, and only members who've linked Discord and are in that server ever appear there."
+     "a": "Only what you choose. In [Settings → Privacy](profile-sharing), pick Ask me, Always or Never for your plans, your watchlist (the Monday digest naming you), your comments, challenges and any polls you make, and switch [your bingo wins](help:bingo-win-name) and [milestones](help:milestones) on or off, which goes for [new stats](help:new-stats) too (both start on). With Ask me for your plans, what's on tonight names you only for the plans you've posted in the channel yourself, and counts you for the rest; the Monday digest and a showing's own card still say you're going. With Never you're only counted. In Discord, /profile, Alerts has your plans, wins and milestones too. Each club's Discord server shows only that club, and only members who've linked Discord and are in that server ever appear there."
     },
     {
      "id": "channel-posts",
@@ -729,7 +773,7 @@
     {
      "id": "ask-the-bot",
      "q": "Can I ask CinemaBot what I've seen?",
-     "a": "Yes. Tag it in your club's server (“@CinemaBot how many films have I seen this year?”), or just write to it in a DM, where it answers everything. Try “what did I think of Heat?”, “who's seen the most?”, “has Ben seen Alien?”. It knows your numbers and your ratings of a film each time you saw it, who's ahead, and the club's month and year. In a channel, where everybody reads the answer, it's only told what's been said there already, even about you: a film or a rating you never posted stays out of it. In a DM it has all of yours. About anybody else it only has what your club can already see, and nothing about somebody who said Never to My milestones in [Settings → Privacy](profile-sharing). An AI service (Groq) writes the answer: a few of those numbers go with your message, with people's names and nothing else about them, and only when that's what you asked. If it isn't told something it should say it doesn't know."
+     "a": "Yes. Tag it in your club's server (“@CinemaBot how many films have I seen this year?”), or just write to it in a DM, where it answers everything. Try “what did I think of Heat?”, “who's seen the most?”, “has Ben seen Alien?”. It knows your numbers and your ratings of a film each time you saw it, who's ahead, and the club's month and year. In a channel, where everybody reads the answer, it's only told what's been said there already, even about you: a film or a rating you never posted stays out of it. In a DM it has all of yours. About anybody else it only has what your club can already see, and nothing about somebody who's turned off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones). An AI service (Groq) writes the answer: a few of those numbers go with your message, with people's names and nothing else about them, and only when that's what you asked. If it isn't told something it should say it doesn't know."
     },
     {
      "id": "answers-start",
@@ -739,12 +783,12 @@
     {
      "id": "milestones",
      "q": "What are milestones?",
-     "a": "Someone's 10th, 25th, 50th or 100th film of the year, posted in the club's Discord if the club has milestones on. So is whoever has just taken [a theatre's keys](help:theatre-map), by having been there the most this year. The film is named too, but only if the channel has heard about it already: you shared your RSVP there, or posted about the film. Only a film seen in the last couple of days sets one off. Older ones still count, but adding or reading them in is never announced. To keep your name out, choose Never for My milestones in [Settings → Privacy](profile-sharing), or in Discord /profile, then Alerts."
+     "a": "Someone's 10th, 25th, 50th or 100th film of the year, posted in the club's Discord if the club has milestones on. So is whoever has just taken [a theatre's keys](help:theatre-map), by having been there the most this year. The film is named too, but only if the channel has heard about it already: you shared your RSVP there, or posted about the film. Only a film seen in the last couple of days sets one off. Older ones still count, but adding or reading them in is never announced. To keep your name out, turn off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones), or in Discord /profile, then Alerts."
     },
     {
      "id": "new-stats",
      "q": "When does the bot post someone's stats?",
-     "a": "When a film somebody has just seen makes their [stats](help:film-stats) say something new, if the club has New stats on: four weeks in a row at the movies, and eight, and twelve; the longest sit of the year, when it's beaten; a second or third time at the same film; the fifth and tenth on film. What drifts with every film, like the kind you go to most, is said once a year. The channel gets three a day at most, and one a day about anyone, and only what it has heard about already: a film that's only in your diary is never in it. Films from more than a couple of days ago never set one off, and neither does a history somebody brings in. One you've shared yourself isn't posted again.\n\nThe same switch has the bot say a word under a Filmlinkd post now and then, when someone gives a film a star or more differently from the last time they posted it: “Up a star and a half since October.” Twice a day at most, and once for anybody.\n\nTo keep out of both, choose Never for My milestones in [Settings → Privacy](profile-sharing), or turn off “Show what my films add up to” there. The ones about you that are up come down, too, but for any you posted yourself. Organizers have the switch in [Club settings → What the bot posts](club-settings-server), and in the same place in Discord, under /club."
+     "a": "When a film somebody has just seen makes their [stats](help:film-stats) say something new, if the club has New stats on: four weeks in a row at the movies, and eight, and twelve; the longest sit of the year, when it's beaten; a second or third time at the same film; the fifth and tenth on film. What drifts with every film, like the kind you go to most, is said once a year. The channel gets three a day at most, and one a day about anyone, and only what it has heard about already: a film that's only in your diary is never in it. Films from more than a couple of days ago never set one off, and neither does a history somebody brings in. One you've shared yourself isn't posted again.\n\nThe same switch has the bot say a word under a Filmlinkd post now and then, when someone gives a film a star or more differently from the last time they posted it: “Up a star and a half since October.” Twice a day at most, and once for anybody.\n\nTo keep out of both, turn off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones), or “Your stats” there. The ones about you that are up come down, too, but for any you posted yourself. Organizers have the switch in [Club settings → What the bot posts](club-settings-server), and in the same place in Discord, under /club."
     },
     {
      "id": "bot",
@@ -790,22 +834,22 @@
     {
      "id": "letterboxd-history",
      "q": "Can I bring in everything I've ever logged on Letterboxd?",
-     "a": "Yes. Your diary feed only has about the last 50 films, but Letterboxd gives you all of it in one file. There, go to Settings → Import & Export → Export your data. Then choose the zip it gives you, just as it is, in [Settings → Letterboxd](profile-letterboxd-history), or send it to CinemaBot in a DM (no site account needed). Not in a channel, where everybody could download it: the bot doesn't read one there, and tells you so in a DM, with a button to never hear it again. It brings in your diary, reviews, ratings, likes and [watchlist](help:letterboxd-watchlist). Your whole diary goes in [your stubs](me-stubs) and your stats, so a rewatch can be set beside what you gave it in 2019, [For you](help:for-you) knows what you've seen and liked, and the Monday digest counts you in, without your name. Films you marked as watched but never gave a day count as seen, and never in a month or a year. Only you can see any of it, and nothing gets posted or sent. [Kernels](help:earn-kernels) and the leaderboards go back to January 1 of the year your club started: older films don't earn any. Send a newer file whenever you like: it brings things up to date and never counts a film twice. Remove, beside it (or the button under the bot's answer), takes out only what the file brought: your check-ins, films posted in Discord and what your diary feed has stay. We read the file and don't keep it."
+     "a": "Yes. Your diary feed only has about the last 50 films, but Letterboxd gives you all of it in one file. There, go to Settings → Import & Export → Export your data. Then choose the zip it gives you, just as it is, in [Settings → Letterboxd](profile-letterboxd-history), or send it to CinemaBot in a DM (no site account needed). Not in a channel, where everybody could download it: the bot doesn't read one there, and tells you so in a DM, with a button to never hear it again (it's in [Settings → Alerts](alert-zip) too). It brings in your diary, reviews, ratings, likes and [watchlist](help:letterboxd-watchlist). Your whole diary goes in [your stubs](me-stubs) and your stats, so a rewatch can be set beside what you gave it in 2019, [For you](help:for-you) knows what you've seen and liked, and the Monday digest counts you in, without your name. Films you marked as watched but never gave a day count as seen, and never in a month or a year. Only you can see any of it, and nothing gets posted or sent. [Kernels](help:earn-kernels) and the leaderboards go back to January 1 of the year your club started: older films don't earn any. Send a newer file whenever you like: it brings things up to date and never counts a film twice. Remove, beside it (or the button under the bot's answer), takes out only what the file brought: your check-ins, films posted in Discord and what your diary feed has stay. We read the file and don't keep it."
     },
     {
      "id": "letterboxd-watchlist",
      "q": "Can I bring in my Letterboxd watchlist?",
-     "a": "Yes. It's in the same file as [your whole history](help:letterboxd-history). On Letterboxd, go to Settings → Import & Export → Export your data, then choose the zip (or just the watchlist.csv inside it) in [Settings → Letterboxd](profile-letterboxd-history), or send it to CinemaBot in a DM. Its films join your watchlist here once they're in our listings (now, or whenever a theatre books one later), marked Letterboxd. The first time, you choose whether they alert you like the rest of your watchlist or just shape For you. Import again any time: films you've taken off Letterboxd leave, ones you added here stay, and one you remove here stays off. Imports don't show in the club feed. Turn it off and the films it brought in leave."
+     "a": "Yes. It's in the same file as [your whole history](help:letterboxd-history). On Letterboxd, go to Settings → Import & Export → Export your data, then choose the zip (or just the watchlist.csv inside it) in [Settings → Letterboxd](profile-letterboxd-history), or send it to CinemaBot in a DM. Its films join your watchlist here once they're in our listings (now, or whenever a theatre books one later), marked Letterboxd. The first time, you choose whether they alert you like the rest of your watchlist or just shape For you; it's in [Settings → Alerts](alert-letterboxd) after that. Import again any time: films you've taken off Letterboxd leave, ones you added here stay, and one you remove here stays off. Imports don't show in the club feed. Turn it off and the films it brought in leave."
     },
     {
      "id": "reviews-in-games",
      "q": "Can my reviews end up in a game?",
-     "a": "Guess from the reviews uses lines from film reviews: first your club's own (Letterboxd diaries of members who've connected theirs), then reviews posted on TMDB (The Movie Database). Letterboxd's other reviews can't be used: it has no way for sites to read them. A line from yours says it's “from a club member's Letterboxd diary”, never whose, and it's never one that names the film, its year or its people. You don't get your own. Don't want yours used? In [Settings → Privacy](settings-privacy), turn off “Let a line from my reviews be a quiz clue”."
+     "a": "Guess from the reviews uses lines from film reviews: first your club's own (Letterboxd diaries of members who've connected theirs), then reviews posted on TMDB (The Movie Database). Letterboxd's other reviews can't be used: it has no way for sites to read them. A line from yours says it's “from a club member's Letterboxd diary”, never whose, and it's never one that names the film, its year or its people. You don't get your own. Don't want yours used? In [Settings → Privacy](privacy-lines), turn off “Lines from your reviews”."
     },
     {
      "id": "ratings-shown",
      "q": "Will people see my ratings?",
-     "a": "The ones Filmlinkd posts in your club's channel show on the site too, in the feed and your stubs, as they were posted: your club has seen them already. If you change one on Letterboxd later, only you see the new one until it's posted. A review with spoilers stays in Discord. The rest of your diary's ratings show only to you, unless you turn on “Show my star ratings with my check-ins” in [Settings → Privacy](settings-privacy); then a rating and a link to your review appear on that screening in the feed. When you rate a film again, your page can say how it changed, if your club can see both ratings. The month's and year's cards can too, only from ratings posted in the channel. Disconnecting forgets your username and everything we read from your diary; films posted in the channel stay in your stubs until you take them off."
+     "a": "The ones Filmlinkd posts in your club's channel show on the site too, in the feed and your stubs, as they were posted: your club has seen them already. If you change one on Letterboxd later, only you see the new one until it's posted. A review with spoilers stays in Discord. The rest of your diary's ratings show only to you, unless you turn on “Your stars” in [Settings → Privacy](privacy-stars); then a rating and a link to your review appear on that screening in the feed. When you rate a film again, your page can say how it changed, if your club can see both ratings. The month's and year's cards can too, only from ratings posted in the channel. Disconnecting forgets your username and everything we read from your diary; films posted in the channel stay in your stubs until you take them off."
     }
    ]
   },
@@ -816,7 +860,7 @@
     {
      "id": "members-see",
      "q": "What can other members see?",
-     "a": "Your name, picture, bio, your plans and check-ins in clubs you share, your Letterboxd link if you added one, and your taste only if you switch on showing it. Your page also has a line or two on [what your films add up to](help:film-stats), and [your month](help:your-month) on a card, unless you switch those off. Your email is only visible to admins of clubs you're in, and your settings are private. When members look for someone to challenge, they see your challenge record and kernels and, unless you switch off \"Fair game for challenge scouting\" in [Settings → Privacy](settings-privacy), your movie habits next to theirs, from what your clubs already see (and your Letterboxd diary, if you connected it; star ratings only if you show them), with a playful roast. Films you [bring in with Letterboxd's file](help:letterboxd-history) are only ever shown to you."
+     "a": "Your name, picture, bio, your plans and check-ins in clubs you share, your Letterboxd link if you added one, and your taste only if you switch on showing it. Your page also has a line or two on [what your films add up to](help:film-stats), and [your month](help:your-month) on a card, unless you switch those off. Your email is only visible to admins of clubs you're in, and your settings are private. When members look for someone to challenge, they see your challenge record and kernels and, unless you switch off “Your movie habits” in [Settings → Privacy](privacy-habits), your movie habits next to theirs, from what your clubs already see (and your Letterboxd diary, if you connected it; star ratings only if you show them), with a playful roast. Films you [bring in with Letterboxd's file](help:letterboxd-history) are only ever shown to you."
     },
     {
      "id": "public",

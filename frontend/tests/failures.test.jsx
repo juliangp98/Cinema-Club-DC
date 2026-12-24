@@ -34,7 +34,7 @@ test.each([
   ["your challenge stats", "/api/challenges/scout", <ChallengeStats apiBase="" groupId={1} />],
   ["the Discord connection", "/api/groups/club/discord", <ClubDiscord apiBase="" group={group} club={{}} />],
   ["your calendar links", "/api/me/calendar", <CalendarLinks apiBase="" />],
-  ["your notification settings", "/api/me/notifications", <NotifySettings apiBase="" />],
+  ["your alerts", "/api/me/notifications", <NotifySettings apiBase="" />],
   ["the leaderboard", "/api/groups/1/leaderboard", <ClubBoard apiBase="" group={group} />],
   ["the records", "/api/groups/1/leaderboard", <RecordsTab apiBase="" group={{ ...group, quizzes: { who_said: true } }} />],
   ["your taste", "/api/me/taste", <TasteEditor apiBase="" />],
@@ -78,7 +78,7 @@ test("your stubs: marking one keeps the list where it is; one that didn't save s
 
 test("your settings: each part that didn't load says so", async () => {
   mockApi({});
-  for (const [page, ...parts] of [["taste", "your taste"], ["alerts", "your notification settings"], ["letterboxd", "Letterboxd"], ["account", "your calendar links"], ["privacy", "your sharing choices", "your taste settings"]]) {
+  for (const [page, ...parts] of [["taste", "your taste"], ["alerts", "your alerts"], ["letterboxd", "Letterboxd"], ["account", "your calendar links"], ["privacy", "your sharing choices", "your taste settings"]]) {
     const { unmount } = myPage(page, { id: 1, name: "Ana", is_guest: false }, { shell: {} });
     for (const what of parts) expect(await screen.findByText(`Couldn't load ${what}.`)).toBeInTheDocument();
     unmount();

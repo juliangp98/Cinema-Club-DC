@@ -3,7 +3,7 @@ now seen three times. And one short reply under a post, when they rate a film di
 choice (Club settings → What the bot posts: Group.stats_post), and neither pings anyone.
 
 The stats are tidbits.py's, told as anybody else could put them in the channel (person_cards.py): only from what it has heard,
-and nothing about whoever said Never to "My milestones" or turned their stats off.
+and nothing about whoever turned off "Milestones, stats and the month's card", or their stats.
 
 What's news: one that has just reached its next step (tidbits.STEPS), because of a film they saw in the last two days that the
 channel has heard about. Without that film it wasn't there yet: that's worked out each time, so nothing that old films

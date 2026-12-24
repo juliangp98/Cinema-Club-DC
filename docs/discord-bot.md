@@ -25,20 +25,20 @@ joins it to a site account later.
   through a webhook, messages in the thread become site comments, edits and deletions follow.
 - **What's on tonight** — once a day between 9 AM and 2 AM on the club's clock, as soon as someone's Going or Maybe, or a watchlisted film has just a few
   showings left (`FEW_LEFT`). "I'm in" buttons; later answers change the same post. Nothing to say: no post. It names only who has put that plan in the
-  club's channel themselves (`sharing.told_plans`) or has "My RSVPs" on Always; everybody else is counted ("2 going").
+  club's channel themselves (`sharing.told_plans`) or has "Your plans" on Always; everybody else is counted ("2 going").
 - **Milestones** — someone's 10th, 25th, 50th, 100th film of the year (then every 50), and who's been to a theatre the most
   this year (`backend/club_news.py`). 9 AM to 2 AM too, several in one message, and only for a film seen in the last two days: old
-  posts, newly connected diaries and what an admin adds are counted without a word. Members can keep their name out ("My milestones": Never).
+  posts, newly connected diaries and what an admin adds are counted without a word. Members can keep their name out ("Milestones, stats and the month's card": off).
 - **New stats** — when a film someone has just seen makes one of their stats new (`backend/stat_news.py`): the fourth, eighth, twelfth week in a
   row, a longest sit that's beaten, a film they've now seen three times. The steps are in one table, `STEPS` in `backend/tidbits.py`. The same card as one
   somebody shares, told only from what the channel has heard. Three a day in a club (the best, and the next best a day later if they're still news),
   one a day about anyone, never one that's been shared by hand, and never because of old films, by Milestones' own count. In one message
-  with a milestone when both are due. Members keep out with "My milestones": Never, or by turning their stats off.
+  with a milestone when both are due. Members keep out with "Milestones, stats and the month's card" off, or by turning their stats off.
 - **A word when a rating moves** — "Up a star and a half since October.", as a reply under a Filmlinkd post that has just gone up, when its stars are one or more away from
   the last ones the channel saw from them for that film. Twice a day in a club, once to anyone, and only on the spot: if it can't be sent it's dropped. Same switch as New stats.
 - **Game posts** — the question of the day and bingo cards and wins, as each club
   chooses (Never / Ask first, where an admin approves each by DM / Always; in the site's own club they start at Always). A win goes up with a
-  picture of the card, unless that member's "My game wins" is Never; what it shows is only what the channel has heard. Posters to pick from are one picture, lettered
+  picture of the card, unless that member's "Your bingo wins" is off; what it shows is only what the channel has heard. Posters to pick from are one picture, lettered
   like the buttons (`poll_sheets.of_trivia`); with one missing the question is asked in words. An answer is private, and for
   films to put in order the first press opens your own copy with that one placed.
 - **The month's card**: on the 1st, last month's in one picture (`backend/recaps.py`), and in January three pictures in one message: December, the year,
@@ -81,7 +81,7 @@ Days can be typed too (`when:`, and Pick dates in the menu): today, Friday, 12/2
 them. If the bot can't read one, it says so privately instead of showing other days.
 
 **Going, from Discord:** Going, Maybe, "I'm in too" and the digest's Going buttons answer only whoever pressed, with
-"Post it here" under it. Nothing goes in the channel unless they press that, or they (My RSVPs: Always) or the club
+"Post it here" under it. Nothing goes in the channel unless they press that, or they (Your plans: Always) or the club
 (Where answers start) chose the channel; then the showing says so before they press, and a button switches it off. What's said is one line per person per showing, in the same words as a share from the site, in the
 channel it was pressed in; it changes if they change their mind, and goes if they can't make it. Said from the site
 first, that line is the one that changes. Can't go is never posted, and nothing pressed in a DM is said anywhere.
@@ -90,12 +90,12 @@ posted; on your own screen you see who's going, as on
 the site.
 
 **Cards about people, in the channel:** posting your own profile, stubs or watchlist is your say-so for that one card.
-Someone else's follows what they chose under Privacy on the site: My milestones (profile and stubs), My
-watchlist (their list). Compare needs one of those or My RSVPs, and leaves out the parts they said Never to. With Never,
+Someone else's follows what they chose under Privacy on the site: Milestones, stats and the month's card (profile and stubs), Your
+watchlist (their list). Compare needs one of those or Your plans, and leaves out the parts they said Never to. With Never,
 the card is still there for whoever looks, with no Post button, and it says why. A posted card has less on it than your
 own screen: someone else's stubs are only the ones the channel already heard about, kernels are a total, and a film kept
 out of Discord isn't named. One stat by itself: yours is told from the films the club knows about, someone else's only from what the channel has
-already heard (and not at all with Never to My milestones, or if they've turned their stats off), the club's names only
+already heard (and not at all with Milestones, stats and the month's card off, or if they've turned their stats off), the club's names only
 who the bot may name. Shared from the site it's the same card, and the same one again within a day is the post that's
 already up. Somebody's month or year on a card (`person_recaps.py`) is only theirs to post, from the site or from Discord, and what goes up is made as if
 the films their club can't see didn't exist: they aren't named, counted or on the map. Who they went with is on it by what the channel has heard about that person.

@@ -100,7 +100,7 @@ def internal_ready_made_polls():
 @require_internal
 def internal_create_from_draft(draft_id):
     """Discord's "Create now": the draft becomes an open poll, once however often it's pressed. `announce`: now | none
-    (left out: unless their "Polls I create" setting says Never), in `channel_id` (none: the club's channel)."""
+    (left out: unless their "Your polls" setting says Never), in `channel_id` (none: the club's channel)."""
     data = request.json or {}
     user, d, err = _draft_of(draft_id, data)
     if err:

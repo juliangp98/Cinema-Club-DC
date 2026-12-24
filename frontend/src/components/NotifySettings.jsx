@@ -1,17 +1,21 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getJson, send, useEditable } from "../api";
+import { count } from "../names";
 import { CardState } from "../ui/Loading";
 import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
+import { Segmented } from "../ui/TicketRow";
+import { RemovableChip } from "../ui/ToggleChip";
 
 // Push on this device (R8d): needs the browser's permission and, on iPhone,
 // the site added to the Home Screen.
 const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+const thisDevice = () => (/iPhone|iPod|Android.*Mobile/.test(navigator.userAgent) ? "this phone" : /iPad|Android/.test(navigator.userAgent) ? "this tablet" : "this computer");
 const standalone = () => window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone;
 const keyBytes = b64 => Uint8Array.from(atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 
-export function PushDevice({ apiBase, onSettings }) {
+export function PushDevice({ apiBase, onSettings, more }) {
   const [key, setKey] = useState(null);
   const [sub, setSub] = useState(undefined);       // this device's subscription (null: none)
   const [busy, setBusy] = useState(false);
@@ -50,21 +54,22 @@ export function PushDevice({ apiBase, onSettings }) {
   }
   async function test() {
     const ok = await post("test", {}).then(() => true, () => false);
-    setMsg(ok ? "Sent! It should pop up in a moment." : "Couldn't send a test just now.");
+    setMsg(ok ? "Sent. It should pop up in a moment." : "Couldn't send a test just now.");
   }
 
   let body;
   if (!pushSupported()) {
     body = isIos() && !standalone()
-      ? "On iPhone: tap Share → Add to Home Screen, open Cinema Club from there, and turn push on in this menu."
-      : "This browser can't get push notifications.";
+      ? "On iPhone: tap Share → Add to Home Screen, open Cinema Club from there, and turn it on here."
+      : "This browser can't get them.";
   } else if (sub === undefined) {
     body = null;
   } else if (sub) {
-    body = <>On for this device. <button type="button" className="linkish" disabled={busy} onClick={test}>Send a test</button> ·{" "}
+    body = <>On for {thisDevice()}. <button type="button" className="linkish" disabled={busy} onClick={test}>Send a test</button> ·{" "}
       <button type="button" className="linkish" disabled={busy} onClick={turnOff}>Turn off here</button></>;
   } else {
-    body = <button type="button" className="btn btn-sm" disabled={busy} onClick={turnOn}>Turn on push on this device</button>;
+    body = more ? <button type="button" className="linkish" disabled={busy} onClick={turnOn}>Turn on for {thisDevice()} too</button>
+      : <button type="button" className="btn btn-sm" disabled={busy} onClick={turnOn}>Turn on</button>;
   }
   return (
     <div className="notify-push">
@@ -74,63 +79,80 @@ export function PushDevice({ apiBase, onSettings }) {
   );
 }
 
-// Your one notification setting (R8): where alerts reach you, and which you
-// get, grouped (7g: Your films / Going out / Games / Running a club — the
-// backend's notify.TYPE_GROUPS), and your saved searches. The same setting
-// as Alerts in /profile in Discord. Email is only there for an account that has
-// an address: there's no way to add one. Saved as you change it (`save`: the page's
-// useSaveStatus, so it says "Saved" in one place).
-const CHANNELS = [
-  ["discord", "Discord DMs", "Link Discord (Settings → Connections) to get alerts as DMs."],
-  ["email", "Email"],
-  ["push", "Push notifications", "Pop-ups on your phone or computer, even with the site closed."],
-];
+// Your one notification setting (R8), Settings → Alerts: where they're sent
+// (the bell always has them), and which you get, in the groups and words of
+// the backend's notify.py. Alerts in /profile in Discord is the same setting.
+// Saved as you change it (`save`: the page's useSaveStatus, so it's said
+// beside the row). Email is only there for an account that has an address:
+// there's no way to add one.
+const DIGEST = [{ status: "off", label: "Off" }, { status: "bell", label: "Bell" }, { status: "all", label: "Everywhere" }];
+const capital = text => text[0].toUpperCase() + text.slice(1);
 
-export default function NotifySettings({ apiBase, save = fn => fn() }) {
+export default function NotifySettings({ apiBase, email, save = fn => fn() }) {
   const [s, setS, lost, reload] = useEditable(`${apiBase}/api/me/notifications`);
-
   const put = change => save(async () => setS(await send(`${apiBase}/api/me/notifications`, "PUT", change)));
   const removeSearch = id => save(async () => {
     await send(`${apiBase}/api/searches/${id}`, "DELETE");
     setS(cur => ({ ...cur, searches: cur.searches.filter(x => x.id !== id) }));
   }, "Removed");
+  const letterboxd = alerts => save(async () => {
+    await send(`${apiBase}/api/me/letterboxd`, "PUT", { watch_alerts: alerts });
+    setS(cur => ({ ...cur, letterboxd_watchlist: { ...cur.letterboxd_watchlist, alerts } }));
+  });
 
-  if (!s) return <CardState what="your notification settings" error={lost} onRetry={reload} />;
+  if (!s) return <CardState what="your alerts" error={lost} onRetry={reload} />;
   const groups = [];
   for (const t of s.types_info) {
     if (!groups.length || groups.at(-1).key !== t.group) groups.push({ key: t.group, label: t.group_label, types: [] });
     groups.at(-1).types.push(t);
   }
+  const channel = key => ({ checked: s.channels[key], disabled: !s.available[key], onChange: v => put({ channels: { [key]: v } }) });
+  const row = t => {
+    if (t.key === "digest") {
+      return (
+        <SettingRow key={t.key} stack id="alert-digest" label={t.label} hint={t.hint}>
+          <Segmented label={t.label} options={DIGEST} value={s.digest} onChange={v => v && put({ digest: v })} />
+        </SettingRow>
+      );
+    }
+    const more = t.key !== "searches" ? null : (
+      <span id="notify-searches" className="filter-chips">
+        {s.searches.map(x => <RemovableChip key={x.id} label={x.label} onRemove={() => removeSearch(x.id)}><Link to={x.path}>{x.label}</Link></RemovableChip>)}
+        {!s.searches.length && <span className="ui-hint">None saved yet.</span>}
+      </span>
+    );
+    return <SwitchRow key={t.key} id={`alert-${t.key}`} label={t.label} hint={t.hint} checked={s.types[t.key]} onChange={v => put({ types: { [t.key]: v } })} links={more} />;
+  };
+  const w = s.letterboxd_watchlist;
   return (
     <div className="notify-settings">
-      <SettingsGroup title="Where alerts reach you">
-        <SwitchRow label="Site bell" hint="Always on: every alert is kept here." checked disabled onChange={() => {}} />
-        {CHANNELS.filter(([key]) => (key === "push" ? s.push_ready : key !== "email" || s.available.email)).map(([key, name, missing]) => (
-          <div key={key}>
-            <SwitchRow label={name} hint={s.available[key] ? null : missing} checked={s.channels[key]} disabled={!s.available[key]}
-                       onChange={v => put({ channels: { [key]: v } })} />
-            {key === "push" && <PushDevice apiBase={apiBase} onSettings={setS} />}
-          </div>
+      <SettingsGroup title="Send them to">
+        <SwitchRow label="Discord DMs" {...channel("discord")} hint={s.available.discord ? "CinemaBot messages you between 8 AM and 11 PM."
+          : <>Connect Discord first, under <Link to="/me?tab=settings&page=account#profile-discord">Account</Link>.</>} />
+        {s.available.email && <SwitchRow label="Email" {...channel("email")} hint={`${email ? `To ${email}, one` : "One"} for each batch of news.`} />}
+        {s.push_ready && (s.available.push ? (
+          <SwitchRow label="Push" {...channel("push")} hint="A pop-up on each device you've turned it on for, even with the site closed."
+                     links={<PushDevice apiBase={apiBase} onSettings={setS} more />} />
+        ) : (
+          <SettingRow label={capital(thisDevice())} hint="A pop-up, even with the site closed."><PushDevice apiBase={apiBase} onSettings={setS} /></SettingRow>
         ))}
       </SettingsGroup>
-      <div id="notify-which">
-        {groups.map(g => (
-          <SettingsGroup key={g.key} title={g.label}>
-            {g.types.map(t => <SwitchRow key={t.key} label={t.label} hint={t.hint} checked={s.types[t.key]}
-                                         disabled={!!t.needs && !s.types[t.needs]}
-                                         onChange={v => put({ types: { [t.key]: v } })} />)}
+      {groups.map(g => (
+        <div key={g.key} id={`alerts-${g.key}`}>
+          <SettingsGroup title={g.label}>
+            {g.types.flatMap(t => [row(t), t.key === "showings" && w && (
+              <SwitchRow key="letterboxd" id="alert-letterboxd" label="Your Letterboxd watchlist too" checked={w.alerts === true} onChange={letterboxd}
+                         hint={w.alerts ? `The ${count(w.films, "film")} you brought in count the same.` : `The ${count(w.films, "film")} you brought in would count the same. Now they only shape For you.`} />
+            )])}
           </SettingsGroup>
-        ))}
-      </div>
-      <div id="notify-searches">
-        <SettingsGroup title="Saved searches">
-          {s.searches?.length ? s.searches.map(x => (
-            <SettingRow key={x.id} label={<Link to={x.path}>{x.label}</Link>} hint="A theatre books a film that fits it">
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => removeSearch(x.id)}>Remove</button>
-            </SettingRow>
-          )) : <p className="ui-hint">None yet. On Browse, pick some filters and tap Alert me.</p>}
+        </div>
+      ))}
+      {s.zips_quiet != null && (
+        <SettingsGroup title="If it goes wrong">
+          <SwitchRow id="alert-zip" label="Your Letterboxd file in a channel" checked={!s.zips_quiet} onChange={v => put({ zips_quiet: !v })}
+                     hint="If you put the zip in a channel by mistake, CinemaBot DMs you that everybody there can download it. Once a month at most." />
         </SettingsGroup>
-      </div>
+      )}
     </div>
   );
 }
