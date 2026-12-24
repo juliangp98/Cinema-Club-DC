@@ -30,6 +30,7 @@ import DiaryNote from "../ui/DiaryNote";
 import PaperTicket, { PaperStrip, filmTicket } from "../ui/PaperTicket";
 import Poster from "../ui/Poster";
 import Icon from "../ui/Icon";
+import Place from "../ui/Place";
 import ICON_NAMES from "../../brand/ui/names.json";
 import TicketChips from "../ui/TicketChips";
 import TicketRow from "../ui/TicketRow";
@@ -49,8 +50,8 @@ import "./StyleguidePage.css";
 // Nothing on it saves anything. Linked from Club → Settings.
 const BADGES = [["", "Closed"], ["go", "Going"], ["gold", "Maybe"], ["strong", "Saw it"], ["discord", "via Discord"],
                 ["solid", "3 tonight"]];
-const SAMPLE_GAMES = [{ value: "random", label: "🎲 Random" }, { value: "trivia", label: "🧠 Trivia" },
-                      { value: "who_said", label: "🗣️ Who said it" }];
+const SAMPLE_GAMES = [{ value: "random", label: "Random" }, { value: "trivia", label: "Trivia" },
+                      { value: "who_said", label: "Who said it" }];
 const SAMPLE_CHANGES = [
   { id: 1, text: "Kernels: +5 for running the raffle", by: "Ana", at: "2026-12-20T18:00:00Z", can_undo: true },
   { id: 2, text: "Name here: Nana", by: "Ana", at: "2026-12-18T18:00:00Z", undone: "Undone by Bo", can_undo: false },
@@ -66,11 +67,8 @@ const SAMPLE_THEATRES = [
   { slug: "afi", name: "AFI Silver Theatre", short_name: "AFI", color: "#c45c3a", city: "dc", area_label: "Maryland" },
   { slug: "tv-house", name: "Testville House", short_name: "TV HOUSE", color: "#6aa08f", city: "testville", area_label: "Downtown" },
 ];
-const SAMPLE_SQUARES = ["🎞️ On film", "🌍 Not in English", "📼 Before 1970", "🌙 Late show", "⭐ Free", "🏛️ A museum",
-                        "🎬 A director's debut", "👯 With a friend", "🏠 At home"].map((t, i) => {
-  const [emoji, ...label] = t.split(" ");
-  return { key: i === 4 ? "free" : `s${i}`, emoji, label: label.join(" "), hint: "What fills it", done: [0, 4, 8].includes(i) };
-});
+const SAMPLE_SQUARES = ["On film", "Not in English", "Before 1970", "Late show", "Free", "A museum", "A director's debut", "With a friend", "At home"]
+  .map((label, i) => ({ key: i === 4 ? "free" : `s${i}`, label, hint: "What fills it", done: [0, 4, 8].includes(i) }));
 
 const SAMPLE_VISITS = { 1: { id: 1, name: "Ana", avatar_color: "#5fa392" }, 2: { id: 2, name: "Ben", avatar_color: "#8fb3e8" } };
 const SAMPLE_MAP = { city: "dc", size: [1760, 1428], people: SAMPLE_VISITS, theatres: [
@@ -166,8 +164,8 @@ export default function StyleguidePage() {
       <SectionTitle>Icons</SectionTitle>
       <p className="ui-hint">Our own, in place of emoji: &lt;Icon name="stub" /&gt;, drawn in frontend/brand/ui as if cut from the ticket in the
         site's mark. An icon earns its place by standing in for words (a count, a tick, a lock), by marking which game something is where
-        several are mixed, or as navigation. Never beside a word that already says it, and one to a card, at the top. 🍿 stays, next to a
-        number of kernels and nowhere else. Alone, an icon needs a label.</p>
+        several are mixed, or as navigation. Never beside a word that already says it, and one to a card, at the top. The standard popcorn emoji
+        stays, after a number of kernels (5 🍿) and nowhere else. Alone, an icon needs a label.</p>
       <ul className="styleguide-icons" aria-label="Every icon">
         {Object.entries(ICON_NAMES).filter(([, n]) => n.site).map(([name, { means }]) => (
           <li key={name}><Icon name={name} /><span><b>{name}</b><small>{means}</small></span></li>
@@ -215,14 +213,14 @@ export default function StyleguidePage() {
       <p className="ui-hint">NumberInput: a whole number, held to its limits when you leave the box, so it can be cleared and retyped.</p>
 
       <SectionTitle>Search</SectionTitle>
-      <p className="ui-hint">One search bar everywhere (ui/SearchField): Discover, Browse, the Calendar, Help, Your taste, Find a club. Enter searches; ✨ is an optional action.</p>
-      <SearchField label="Search (sample)" placeholder="Search, or describe what you want and tap ✨" value={find} onChange={setFind}
-                   action={<SearchAction aria-label="AI search (sample)" disabled={find.trim().length < 3}>✨</SearchAction>} />
+      <p className="ui-hint">One search bar everywhere (ui/SearchField): Discover, Browse, the Calendar, Help, Your taste, Find a club. Enter searches; a button at the end ("Ask") is optional.</p>
+      <SearchField label="Search (sample)" placeholder="Search, or describe what you want and tap Ask" value={find} onChange={setFind}
+                   action={<SearchAction aria-label="Ask the AI (sample)" disabled={find.trim().length < 3}>Ask</SearchAction>} />
 
       <SectionTitle>Poll answers</SectionTitle>
       <p className="ui-hint">An answer with a poster or a photo is a card; the rest of a poll's answers are plain rows. Type three letters for films and people.</p>
       <AnswerGrid label="Sample answers">
-        {ANSWERS.map(a => <AnswerCard key={a.id} option={a} on={answer === a.id} badge="✓" onClick={() => setAnswer(a.id)} />)}
+        {ANSWERS.map(a => <AnswerCard key={a.id} option={a} on={answer === a.id} badge={<Icon name="check" size={16} />} onClick={() => setAnswer(a.id)} />)}
       </AnswerGrid>
       <AnswerStrip options={ANSWERS} />
       <AnswerWinner option={ANSWERS[0]}>You got it (+4 🍿).</AnswerWinner>
@@ -266,7 +264,7 @@ export default function StyleguidePage() {
           </SettingsSection>
           <p className="ui-hint">ChangeList: what changed and who by, with Undo while it can still be undone.</p>
           <ChangeList onUndo={() => {}} items={SAMPLE_CHANGES} />
-          <Panel as="div" className="game-setting" title="🎱 A game" aside={<Switch label="A game (sample)" checked={sw} onChange={setSw} />}>
+          <Panel as="div" className="game-setting" title="A game" aside={<Switch label="A game (sample)" checked={sw} onChange={setSw} />}>
             <p className="ui-hint">A setting that's a whole thing: its switch at the head, its options under it.</p>
           </Panel>
         </div>
@@ -277,7 +275,7 @@ export default function StyleguidePage() {
       <p className="ui-hint">Every box sits on the one card surface (--card-bg, --card-border, --card-radius, --card-pad).</p>
       <div className="styleguide-grid">
         <Panel title="Panel" hint="A hint beside the title">The default box.</Panel>
-        <Panel tone="gold" title="🧠 Gold" hint="Games">For games and highlights.</Panel>
+        <Panel tone="gold" title="Gold" hint="Games">For games and highlights.</Panel>
         <Panel tone="go" title="Go" hint="Green edge">"Did you make it?" and other yes-moments.</Panel>
         <Panel tone="tile" title="Tile" kicker>Compact, for side rails.</Panel>
         <Panel tone="plain" title="Plain" kicker>No box: something to read. A box is for what you can act on.</Panel>
@@ -313,7 +311,7 @@ export default function StyleguidePage() {
       <SectionTitle>Numbers and tables</SectionTitle>
       <p className="ui-hint">Numbers people can scan, never a run-on line joined with dots. StatTiles for numbers at a glance
         (game records, club totals; size="sm" inside a card); Facts for a few label/value chips (a record, a poll score);
-        MetaRow for a card's details, each with its icon, the one that matters most in gold; VersusBar to set two numbers
+        MetaRow for a card's details, in words with no icons, the one that matters most in gold; VersusBar to set two numbers
         side by side. .ui-table (in .ui-table-wrap, which scrolls on phones) for rows to compare, with a sort button in
         each heading.</p>
       <StatTiles label="Sample records" items={[{ label: "Trivia", value: "72%", sub: "18 of 25, best streak 6" },
@@ -323,9 +321,13 @@ export default function StyleguidePage() {
                                                                { label: "Players", value: 4 }]} />
       <Facts label="Sample facts" items={[{ label: "Record", value: "3–1" }, { label: "Won", value: "75%", tone: "good" },
                                           { label: "You vs them", value: "0–2", tone: "bad" }, { label: "Place", value: "1st", tone: "gold" }]} />
-      <MetaRow label="Sample details" items={[{ icon: "👤", text: "Bo started it" }, { icon: "🎮", text: "3 games" },
-                                              { icon: "🍿", text: "5 🍿 each, pot 10 🍿" }, { icon: "⏰", text: "closes in 2 days", strong: true }]} />
+      <MetaRow label="Sample details" items={[{ text: "Bo started it" }, { text: "3 games" }, { text: "5 🍿 each, pot 10 🍿" },
+                                              { text: "closes in 2 days", strong: true }]} />
       <VersusBar label="Sample comparison: Bo 120 kernels, you 80" rows={[{ label: "Bo", value: 120 }, { label: "You", value: 80, tone: "you" }]} />
+      <div className="styleguide-row">
+        {[1, 2, 3, 4].map(n => <Place key={n} n={n} />)}
+        <span className="ui-hint">Place: where someone finished or stands, gold for the first three. A number, never a medal.</span>
+      </div>
       <div className="ui-table-wrap">
         <table className="ui-table" aria-label="Sample table">
           <thead><tr><th scope="col">Member</th><th scope="col" aria-sort="descending"><button type="button">Trivia ↓</button></th>
