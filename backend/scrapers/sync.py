@@ -303,7 +303,7 @@ def set_service_ready(need, ok):
         if ok and before is not True:
             names = ', '.join(c.name for c in configs)
             db.session.add(ActivityEvent(kind='owner_note', payload_json=json.dumps({'message': (
-                f"✅ {SERVICE_NAMES.get(need, need)} accepted the API key: {len(configs)} theatres are on the site now "
+                f"{SERVICE_NAMES.get(need, need)} accepted the API key: {len(configs)} theatres are on the site now "
                 f"({names}). Their showtimes are coming in with this scrape.")})))
         db.session.commit()
         return before

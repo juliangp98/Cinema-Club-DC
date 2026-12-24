@@ -319,7 +319,7 @@ def test_amc_theatres_wait_for_the_key_then_switch_on_by_themselves(monkeypatch)
     monkeypatch.setattr(amc, 'key_check', lambda tid: (True, ''))
     left = scraper.ready(enabled_configs())
     works = told()[1]
-    assert len(works) == 1 and works[0].startswith('✅ AMC accepted the API key: 7 theatres are on the site now')
+    assert len(works) == 1 and works[0].startswith('AMC accepted the API key: 7 theatres are on the site now')
     assert 'AMC Empire 25' in works[0] and 'AMC Georgetown 14' in works[0]
     scraper.ready(enabled_configs())                                                   # still working: no more
     assert len(told()[1]) == 1

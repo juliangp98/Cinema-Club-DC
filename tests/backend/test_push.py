@@ -74,7 +74,7 @@ def test_turning_push_on_and_getting_alerts(pushy):
     notify.release()
     assert len(pushy['sent']) == 1                                   # never twice
     assert c.post('/api/push/test').json == {'sent': 1}
-    assert pushy['sent'][-1][1]['title'] == 'Push is on 🎬'
+    assert pushy['sent'][-1][1]['title'] == 'Push is on'
 
 
 def test_one_alert_links_to_its_film_and_gone_devices_are_forgotten(pushy):

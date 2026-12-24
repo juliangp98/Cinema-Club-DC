@@ -82,6 +82,12 @@ def test_discords_icons_are_the_ones_named_for_it():
         assert struct.unpack('>II', data[16:24]) == (128, 128) and len(data) < 256 * 1024
 
 
+def test_the_bells_icons_are_ones_the_site_has():
+    import notify
+    names = json.loads((ROOT / 'frontend/brand/ui/names.json').read_text())
+    assert all(names[name]['site'] for name in notify.ICONS.values()) and set(notify.GAME_KINDS) <= set(notify.ICONS)
+
+
 if __name__ == '__main__':
     book = json.loads(LIMITS.read_text())
     now = counts(book['stays'])

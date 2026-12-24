@@ -35,17 +35,17 @@ import review_clues
 import stills
 from once import once
 
-# key: (emoji, label, what it is, kernels per right answer)
+# key: (label, what it is, kernels per right answer)
 GAMES = {
-    'higher_lower': ('↕️', 'Higher or lower', 'Two films: did the second come out before or after the first? '
+    'higher_lower': ('Higher or lower', 'Two films: did the second come out before or after the first? '
                      'Or is it longer, or did critics score it higher? Keep the streak going.', 1),
-    'who_said': ('🗣️', 'Who said it', 'A line from a film and four of its characters: who says it? '
+    'who_said': ('Who said it', 'A line from a film and four of its characters: who says it? '
                  'Or finish the line: the end is missing.', 1),
-    'still': ('🖼️', 'Guess the still', 'A still from a film, close up. Zoom out if you need to. '
+    'still': ('Guess the still', 'A still from a film, close up. Zoom out if you need to. '
               'The less you see, the more it pays.', 3),
-    'reviews': ('📝', 'Guess from the reviews', 'A line from a review, and another if you need it. '
+    'reviews': ('Guess from the reviews', 'A line from a review, and another if you need it. '
                 'The fewer it takes, the more it pays.', 3),
-    'emoji': ('🎭', 'Emoji plot', "A film's story told in emojis: which film is it?", 1),
+    'emoji': ('Emoji plot', "A film's story told in emojis: which film is it?", 1),
 }
 STEP_PAY = {1: 3, 2: 2, 3: 1}       # still / reviews: kernels for a right answer at each reveal
 BY_STEP = ('still', 'reviews')      # the games that pay by how much you needed to see
@@ -539,11 +539,11 @@ def refuse(kind, choice, options=()):
 
 def as_dict(r):
     """A round as its player sees it — answers only once it's over."""
-    emoji, label, _, each = GAMES[r.kind]
+    label, _, each = GAMES[r.kind]
     state = json.loads(r.state_json)
     done = r.status == 'done'
     view = _view(r.kind, state, done, r.id)
-    return {'id': r.id, 'turn': turn(state), 'kind': r.kind, 'label': label, 'emoji': emoji, 'done': done, 'score': r.score,
+    return {'id': r.id, 'turn': turn(state), 'kind': r.kind, 'label': label, 'done': done, 'score': r.score,
             'earned': r.earned, 'each': each, 'by_step': r.kind in BY_STEP, 'left_today': left_today(r),
             'last': state.get('last'), 'picked': state.get('picked') if done else None,
             'mode': mode_of(state), 'mode_label': said_mode(r.kind, state), **view, 'sheet': poll_sheets.of_round(r, view),
@@ -573,9 +573,8 @@ def result(r):
 def score_card(r):
     """How a finished round went, for everyone: never the question, the film or the answer."""
     from app import User, db
-    emoji, label, _, _ = GAMES[r.kind]
     state = json.loads(r.state_json)
-    return {'kind': r.kind, 'label': label, 'name': db.session.get(User, r.user_id).name, 'score': r.score,
+    return {'kind': r.kind, 'label': GAMES[r.kind][0], 'name': db.session.get(User, r.user_id).name, 'score': r.score,
             'new_best': result(r)['new_best'], 'run': r.kind == 'higher_lower',
             'mode_label': said_mode(r.kind, state),
             'clues': state['step'] if r.kind in BY_STEP else None}
@@ -591,7 +590,7 @@ def _check(group, user, kind):
     if kind not in GAMES:
         return "There's no such game."
     if not on(group, kind):
-        return f'{GAMES[kind][1]} is off for this club.'
+        return f'{GAMES[kind][0]} is off for this club.'
     _, err = require_role(user, group.id, 'member')
     return "Only club members can play." if err else None
 
@@ -654,7 +653,7 @@ def answer(group, user, round_id, choice, rng=None, on_turn=None):
     pay = 0
     if right:
         r.score += 1
-        worth = STEP_PAY[state['step']] if r.kind in BY_STEP else GAMES[r.kind][3]
+        worth = STEP_PAY[state['step']] if r.kind in BY_STEP else GAMES[r.kind][2]
         pay = min(worth, left_today(r))
         r.earned += pay
     state['last'], state['picked'] = {'right': right, 'paid': pay}, choice
@@ -670,12 +669,12 @@ def summary(group, user):
     it today, and the round you're in the middle of."""
     from app import QuizRound
     out = []
-    for kind, (emoji, label, blurb, each) in GAMES.items():
+    for kind, (label, blurb, each) in GAMES.items():
         if not on(group, kind):
             continue
         r = QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind, status='open').first()
         best = max((x.score for x in QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind)), default=0)
-        out.append({'kind': kind, 'emoji': emoji, 'label': label, 'blurb': blurb, 'each': each, 'cap': DAILY_CAP,
+        out.append({'kind': kind, 'label': label, 'blurb': blurb, 'each': each, 'cap': DAILY_CAP,
                     'by_step': kind in BY_STEP, 'modes': modes(group, kind) if kind == 'who_said' else [],
                     'nothing': None if r else nothing_yet(group, kind),
                     'earned_today': earned_today(user.id, group.id, kind), 'best': best,

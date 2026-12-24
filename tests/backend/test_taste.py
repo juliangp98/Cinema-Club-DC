@@ -118,7 +118,7 @@ def test_your_taste_is_yours_unless_you_show_it(club):
     assert client(club['Ana']).get(f"/api/users/{club['Ana']}/profile").json['taste']['genres'] == ['Horror']   # your own
     put(club, public=True)
     shown = client(club['Bo']).get(f"/api/users/{club['Ana']}/profile").json['taste']
-    assert shown['genres'] == ['Horror'] and shown['ways'] == ['🎞️ On film prints']
+    assert shown['genres'] == ['Horror'] and shown['ways'] == ['On film prints']
     assert shown['people'] == [{'kind': 'actor', 'label': 'Faye Wong'}]
 
 

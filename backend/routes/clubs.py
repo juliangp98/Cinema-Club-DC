@@ -35,7 +35,7 @@ def email_join_request(admin_email, requester_name, group_name):
 
 def email_approved(to_email, group_name):
     core.send_email(to_email, f"Welcome to {group_name}!", email_page(
-        f"""<p>Your request to join <strong>{esc(group_name)}</strong> has been approved! 🎉</p>
+        f"""<p>Your request to join <strong>{esc(group_name)}</strong> has been approved.</p>
         {email_button(FRONTEND_URL, f'Open {esc(SITE_NAME)}')}"""))
 
 

@@ -57,7 +57,7 @@ def save(kind='manual', now=None, path=None):
     try:
         os.makedirs(where, exist_ok=True)
     except OSError as e:
-        print(f'⚠️  Backup failed: {e}', flush=True)
+        print(f'Backup failed: {e}', flush=True)
         return None
     try:
         if os.path.exists(part) and time.time() - os.path.getmtime(part) > 3600:
@@ -67,7 +67,7 @@ def save(kind='manual', now=None, path=None):
         print(f'{kind} backup: another one is being made (or was cut off in the last hour), so not this time', flush=True)
         return None
     except OSError as e:
-        print(f'⚠️  Backup failed: {e}', flush=True)
+        print(f'Backup failed: {e}', flush=True)
         return None
     copy = target + '.copy'
     try:
@@ -85,7 +85,7 @@ def save(kind='manual', now=None, path=None):
         prune(where)
         return target
     except Exception as e:
-        print(f'⚠️  Backup failed: {e}', flush=True)
+        print(f'Backup failed: {e}', flush=True)
         return None
     finally:
         for leftover in (copy, part):

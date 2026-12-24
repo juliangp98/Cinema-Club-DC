@@ -57,33 +57,31 @@ QUESTIONS = (1, 10)          # how many questions a game can have (higher or low
 MAX_ROUNDS = 6               # games in a gauntlet
 HL_CHAIN = 30                # higher or lower: films lined up for a run
 DEADLINES = {'hour': 'In an hour', 'tonight': 'Tonight', 'days': 'In 3 days'}
-TRIVIA = ('🧠', 'Trivia', 'Movie trivia questions: easy, medium and hard.')
-GAUNTLET = ('🧩', 'Gauntlet')
+TRIVIA, GAUNTLET = 'Trivia', 'Gauntlet'
 
 
 # ─── Games ────────────────────────────────────────────────────────────────────
 
 def games(group):
-    """[{kind, emoji, label}] — the games this club can challenge in: its quiz
+    """[{kind, label}] — the games this club can challenge in: its quiz
     games that are on, and trivia if either kind is on."""
     import quizzes
-    out = [{'kind': k, 'emoji': g[0], 'label': g[1]} for k, g in quizzes.GAMES.items() if quizzes.on(group, k)]
+    out = [{'kind': k, 'label': g[0]} for k, g in quizzes.GAMES.items() if quizzes.on(group, k)]
     if group.trivia_enabled or group.trivia_anytime:
-        out.append({'kind': 'trivia', 'emoji': TRIVIA[0], 'label': TRIVIA[1]})
+        out.append({'kind': 'trivia', 'label': TRIVIA})
     return out
 
 
 def versus(group):
     """[{value, label}] — what you can pick for a challenge or a tournament: those, a random one, or a gauntlet."""
     on = [{'value': g['kind'], 'label': g['label']} for g in games(group)]
-    return on + [{'value': 'random', 'label': 'A random game'}, {'value': 'gauntlet', 'label': GAUNTLET[1]}] if on else []
+    return on + [{'value': 'random', 'label': 'A random game'}, {'value': 'gauntlet', 'label': GAUNTLET}] if on else []
 
 
 def label(kind):
+    """A game's name: 'Who said it', 'Trivia', 'Gauntlet', or 'Random' (a tournament draws it for each match)."""
     import quizzes
-    if kind == 'gauntlet':
-        return GAUNTLET
-    return TRIVIA[:2] if kind == 'trivia' else quizzes.GAMES[kind][:2]
+    return {'gauntlet': GAUNTLET, 'trivia': TRIVIA, 'random': 'Random'}.get(kind) or quizzes.GAMES[kind][0]
 
 
 def _state(ch):
@@ -222,8 +220,7 @@ def _view(ch, p, r, i, q, step, answered, last):
     import questions
     import quizzes
     kind = rounds(ch)[r]['kind']
-    emoji, name = label(kind)
-    out = {'id': ch.id, 'challenge': True, 'kind': kind, 'emoji': emoji, 'label': name, 'done': answered,
+    out = {'id': ch.id, 'challenge': True, 'kind': kind, 'label': label(kind), 'done': answered,
            'turn': f'{r}-{i}-{step}', 'round': r, 'rounds': len(rounds(ch)), 'q': i, 'of': _round_len(ch, r), 'score': p.score,
            'round_score': round_points(p).get(r, 0), 'last': last, 'each': 1,
            'by_step': kind in quizzes.BY_STEP, 'left_today': None,
@@ -805,18 +802,17 @@ def _show_scores(ch, p, viewer_id):
 
 
 def games_line(ch):
-    """'🗣️ Who said it' — or '🧩 Gauntlet: Who said it, Trivia, Emoji plot'."""
+    """'Who said it', or 'Gauntlet: Who said it, Trivia, Emoji plot'."""
     rs = rounds(ch)
     if len(rs) == 1:
-        return ' '.join(label(rs[0]['kind']))
-    return f"{' '.join(GAUNTLET)}: " + ', '.join(label(rd['kind'])[1] for rd in rs)
+        return label(rs[0]['kind'])
+    return f'{GAUNTLET}: ' + ', '.join(label(rd['kind']) for rd in rs)
 
 
 def as_dict(ch, viewer_id, asked=True):
     """A challenge as `viewer_id` sees it. `asked`: with what was asked, once it's decided (its own page; lists don't show it)."""
     from app import db, Challenge, Group
     group = db.session.get(Group, ch.group_id)
-    emoji, name = label(ch.kind)
     me = player(ch, viewer_id)
     state = _state(ch)
     winners = set(state.get('winners', []))
@@ -829,10 +825,9 @@ def as_dict(ch, viewer_id, asked=True):
                 'took_ms': p.took_ms if _show_scores(ch, p, viewer_id) else None,
                 'net': p.net if ch.status == 'done' else None, 'winner': p.user_id in winners,
                 'backers': sum(1 for b in ch.bets if b.backing_id == p.user_id)} for p in ch.players]
-    out = {'id': ch.id, 'group_id': ch.group_id, 'kind': ch.kind, 'emoji': emoji, 'label': name,
+    out = {'id': ch.id, 'group_id': ch.group_id, 'kind': ch.kind, 'label': label(ch.kind),
            'games_line': games_line(ch), 'gauntlet': len(rs) > 1,
-           'rounds': [{'kind': rd['kind'], 'emoji': label(rd['kind'])[0], 'label': label(rd['kind'])[1],
-                       'questions': rd['questions']} for rd in rs],
+           'rounds': [{'kind': rd['kind'], 'label': label(rd['kind']), 'questions': rd['questions']} for rd in rs],
            'questions': rs[0]['questions'] if len(rs) == 1 else None, 'stake': ch.stake,
            'double': min(ch.stake * 2, group.challenge_max_stake or 10),           # what double or nothing would be
            'pot': ch.stake * len(in_game(ch)), 'seats': ch.seats, 'seats_left': seats_left(ch),
@@ -883,7 +878,7 @@ def visible(group_id, viewer_id, now=None):
 
 def _about(ch):
     n = len(rounds(ch))
-    game = ' '.join(label(ch.kind)) + (f' ({n} games)' if n > 1 else '')
+    game = label(ch.kind) + (f' ({n} games)' if n > 1 else '')
     return {'challenge_id': ch.id, 'group_id': ch.group_id, 'game': game, 'stake': ch.stake,
             'by': ch.creator.name if ch.creator else None}
 

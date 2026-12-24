@@ -478,7 +478,7 @@ def _describe_game(kind, p):
     if kind == 'trivia_daily':
         return {'headline': 'Today’s trivia question is up', 'detail': p.get('prompt', ''), 'link': '/play/trivia'}
     if kind == 'trivia_result':
-        you = {'right': 'You got it ✅', 'wrong': 'You missed this one', None: 'You didn’t answer'}[p.get('you')]
+        you = {'right': 'You got it', 'wrong': 'You missed this one', None: 'You didn’t answer'}[p.get('you')]
         return {'headline': f"Yesterday’s trivia: {p.get('answer', '')}",
                 'detail': ' · '.join(b for b in (p.get('prompt'), you, f"{p.get('correct', 0)} of {p.get('answered', 0)} got it") if b),
                 'link': '/play/trivia'}
@@ -496,9 +496,8 @@ def _describe_game(kind, p):
                 'detail': ' · '.join(b for b in (f"{p.get('kernels', 0):+d} 🍿".replace('-', '−'), right, place) if b),
                 'link': f"/polls/{p.get('poll_id')}"}
     if kind == 'bingo_win':
-        what = 'the full card 🎉🎉' if p.get('which') == 'full' else 'bingo 🎉'
-        return {'headline': f'You got {what}', 'detail': f"+{p.get('kernels', 0)} kernels · {p.get('month_label', '')}",
-                'link': '/play/bingo'}
+        return {'headline': 'You filled the whole card' if p.get('which') == 'full' else 'You got bingo',
+                'detail': f"+{p.get('kernels', 0)} kernels · {p.get('month_label', '')}", 'link': '/play/bingo'}
     what = 'Today’s trivia question' if p.get('post_kind') == 'trivia' else f"{p.get('month_label', 'This month')}’s bingo card"
     return {'headline': f'{what} is waiting for your OK', 'detail': 'Look it over, then post it in Discord, skip it or change it.',
             'link': '/club?tab=settings#game-posts'}
@@ -513,11 +512,8 @@ def bundle_title(ns):
             else f'{len(ns)} new alerts')
 
 
-# The bell's picture for alerts that aren't about one film.
-ICONS = {'digest': '🍿', 'member_edit': '🪪', 'trivia_daily': '🧠', 'trivia_result': '🧠', 'bingo_card': '🎱', 'bingo_win': '🎱',
-         'game_review': '👀', 'poll_result': '🏆', 'challenge_invite': '⚔️', 'challenge_result': '⚔️',
-         'challenge_backed': '🍿', 'challenge_open': '⚔️', 'tournament_invite': '🏆', 'tournament_open': '🏆',
-         'tournament_match': '⚔️', 'tournament_backed': '🍿', 'tournament_result': '🏆'}
+# The bell's icon for alerts that aren't about one film: which game it is, mostly (ui/Icon.jsx has them).
+ICONS = {'digest': 'calendar', 'member_edit': 'user', **{kind: kind.partition('_')[0] for kind in GAME_KINDS}, 'game_review': 'games'}
 
 
 def _describe_challenge(kind, p):
@@ -607,7 +603,7 @@ def needs_answer(n):
 def item(n):
     """An alert for the bell."""
     p = json.loads(n.payload_json or '{}')
-    return {'id': n.id, 'kind': n.kind, **describe(n), 'movie_id': n.movie_id, 'icon': ICONS.get(n.kind),
+    return {'id': n.id, 'kind': n.kind, **describe(n), 'movie_id': n.movie_id, 'icon_name': ICONS.get(n.kind),
             'needs_answer': needs_answer(n),
             'poster_url': p.get('poster_url') or (n.movie.poster_url if n.movie else None),
             'title': p.get('title'), 'theatre_slug': p.get('theatre_slug'),

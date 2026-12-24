@@ -434,7 +434,7 @@ def internal_play():
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
-    games = [{k: g[k] for k in ('kind', 'emoji', 'label', 'each', 'cap', 'by_step', 'earned_today')}
+    games = [{k: g[k] for k in ('kind', 'label', 'each', 'cap', 'by_step', 'earned_today')}
              for g in quizzes.summary(group, user)]
     return jsonify({'club': group.name, **play.summary(group, user), 'games': games})
 
@@ -450,7 +450,7 @@ def internal_games_on():
         return jsonify({'solo': [], 'versus': []})
     solo = ([{'value': 'trivia', 'label': 'Trivia'}] if group.trivia_enabled or group.trivia_anytime else [])
     solo += [{'value': 'bingo', 'label': 'Bingo card'}] if group.bingo_enabled else []
-    solo += [{'value': kind, 'label': g[1]} for kind, g in quizzes.GAMES.items() if quizzes.on(group, kind)]
+    solo += [{'value': kind, 'label': g[0]} for kind, g in quizzes.GAMES.items() if quizzes.on(group, kind)]
     return jsonify({'solo': solo, 'versus': challenges.versus(group) if group.challenges_enabled else []})
 
 

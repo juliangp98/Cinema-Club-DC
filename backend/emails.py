@@ -44,7 +44,7 @@ def send_email(to, subject, html_body):
         return False  # Discord-only accounts have no email address
     subject = ' '.join(str(subject).split())        # one line: a name can't add headers
     if not core.SMTP_EMAIL or not core.SMTP_PASSWORD:
-        print("\n📧 EMAIL (console fallback — set core.SMTP_EMAIL & core.SMTP_PASSWORD to send for real)")
+        print("\nEMAIL (console fallback — set core.SMTP_EMAIL & core.SMTP_PASSWORD to send for real)")
         print(f"   To: {to}")
         print(f"   Subject: {subject}")
         print(f"   Body: {html_body[:200]}...")
@@ -67,11 +67,11 @@ def send_email(to, subject, html_body):
             with smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=20) as server:
                 server.login(core.SMTP_EMAIL, core.SMTP_PASSWORD)
                 server.sendmail(core.SMTP_EMAIL, to, msg.as_string())
-            print(f"📧 Email sent to {to}: {subject}" + (f" (try {attempt})" if attempt > 1 else ''), flush=True)
+            print(f"Email sent to {to}: {subject}" + (f" (try {attempt})" if attempt > 1 else ''), flush=True)
             return True
         except Exception as e:
             kind = email_failure(e)
-            print(f"⚠️  Email failed to {to} ({kind}): {e}", flush=True)
+            print(f"Email failed to {to} ({kind}): {e}", flush=True)
             if kind == 'password' or wait is None:
                 return False
             time.sleep(wait)                         # a name lookup or the network hiccuped: try again
@@ -82,7 +82,7 @@ def email_page(body):
     """Every email's HTML: the site's name at the top, then `body` (HTML)."""
     import html
     return (f'<div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;">'
-            f'<h2 style="color:#e8a838;">🎬 {html.escape(SITE_NAME)}</h2>{body}</div>')
+            f'<h2 style="color:#e8a838;">{html.escape(SITE_NAME)}</h2>{body}</div>')
 
 
 def email_button(href, label):

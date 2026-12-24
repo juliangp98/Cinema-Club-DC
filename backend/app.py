@@ -177,11 +177,11 @@ def guest_blocked(user):
 
 
 def ai_blocked(user):
-    """The AI features (✨ search, Help's ✨ Ask) are for club members (SEO,
+    """The AI features (Ask, in search and in Help) are for club members (SEO,
     Oct 2026): they spend the allowance the Discord chatbot uses too, and
     anyone can sign up once the site is in search results."""
     if not user or user.is_guest or not GroupMembership.query.filter_by(user_id=user.id, status='active').first():
-        return jsonify({'error': '✨ is for club members. The regular search works for everyone.', 'code': 'members'}), 403
+        return jsonify({'error': 'Ask is for club members. The regular search works for everyone.', 'code': 'members'}), 403
     return None
 
 
