@@ -278,7 +278,7 @@ def refresh(reason='scheduled'):
         _save_shared()
 
         if _config['on_switch'] and (new != old or notes):
-            lines = [f'🤖 **AI models** ({reason}): primary `{new[0]}`, fallback `{new[1]}`']
+            lines = [f'**AI models** ({reason}): primary `{new[0]}`, fallback `{new[1]}`']
             lines += [f'• Note: {n}.' for n in notes]
             if notes:
                 lines.append('`/setup`, then AI models, picks others. Or update the env pins.')

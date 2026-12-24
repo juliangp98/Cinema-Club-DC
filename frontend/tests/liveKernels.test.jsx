@@ -16,7 +16,7 @@ const kernels = (n, left) => ({ kernels: n, polls: 0, going_out: 0, trivia: 0, b
                                 allowance: { give_left: 10, take_left: 3 }, rules: RULES,
                                 today: { total: left, parts: left ? [{ key: "who_said", label: "Who said it", left, to: "/play/games" }] : [] } });
 const row = (n, place = 1) => ({ user: me, kernels: n, place });
-const who = (extra = {}) => ({ id: 3, kind: "who_said", label: "Who said it", emoji: "🗣️", done: false, score: 0, earned: 0, each: 1,
+const who = (extra = {}) => ({ id: 3, kind: "who_said", label: "Who said it", done: false, score: 0, earned: 0, each: 1,
                                left_today: 5, last: null, quote: "Here's looking at you, kid.", film: { title: "Casablanca", year: 1942 },
                                options: ["Rick", "Ilsa", "Victor", "Louis"], ...extra });
 
@@ -32,16 +32,16 @@ test("a game that pays updates your kernels at once (the strip on top of every P
   let earned = 0;
   mockApi({
     "GET /api/kernels": () => kernels(earned, 5 - earned),
-    "GET /api/quizzes": { games: [{ kind: "who_said", emoji: "🗣️", label: "Who said it", blurb: "", each: 1, cap: 5, earned_today: 0,
+    "GET /api/quizzes": { games: [{ kind: "who_said", label: "Who said it", blurb: "", each: 1, cap: 5, earned_today: 0,
                                     best: 0, round: who() }] },
     "POST /api/quizzes/answer": () => { earned = 1; return who({ done: true, answer: 0, score: 1, earned: 1, left_today: 4, last: { right: true, paid: 1 } }); },
   });
   play("/play/games");
   const strip = await screen.findByRole("navigation", { name: "Your kernels" });
-  expect(within(strip).getByRole("link", { name: "🍿 0" })).toHaveAttribute("href", "/play/kernels");
+  expect(within(strip).getByRole("link", { name: "0 🍿" })).toHaveAttribute("href", "/play/kernels");
   await userEvent.click(await screen.findByRole("button", { name: /Rick/ }));
-  expect(await within(strip).findByRole("link", { name: "🍿 1" })).toBeInTheDocument();
-  expect(within(strip).getByRole("link", { name: "🎯 4 left today" })).toHaveAttribute("href", "/play/games");
+  expect(await within(strip).findByRole("link", { name: "1 🍿" })).toBeInTheDocument();
+  expect(within(strip).getByRole("link", { name: "4 🍿 left today" })).toHaveAttribute("href", "/play/games");
 });
 
 test("Today's boards follow what you earn: your kernels, the month's board and the movers", async () => {
@@ -59,13 +59,13 @@ test("Today's boards follow what you earn: your kernels, the month's board and t
   const side = await screen.findByRole("complementary", { name: "Kernels and standings" });
   const panel = title => within(side).getByText(title, { selector: ".ui-panel-title" }).closest(".ui-panel");
   await within(side).findByText("Your kernels");
-  expect(panel("Your kernels").querySelector(".rail-big")).toHaveTextContent("🍿 0");
-  expect(panel("Still on the table today").querySelector(".rail-big")).toHaveTextContent("🎯 5");
+  expect(panel("Your kernels").querySelector(".rail-big")).toHaveTextContent("0 🍿");
+  expect(panel("Still on the table today").querySelector(".rail-big")).toHaveTextContent("5 🍿");
   earned = 1;
   act(() => changed("kernels"));                                                             // a game paid, on another page
-  await waitFor(() => expect(panel("Your kernels").querySelector(".rail-big")).toHaveTextContent("🍿 1"));                // your total
-  await waitFor(() => expect(panel("Still on the table today").querySelector(".rail-big")).toHaveTextContent("🎯 4"));
-  expect(await within(panel("This month")).findByText("🍿 1")).toBeInTheDocument();           // this month's board
+  await waitFor(() => expect(panel("Your kernels").querySelector(".rail-big")).toHaveTextContent("1 🍿"));                // your total
+  await waitFor(() => expect(panel("Still on the table today").querySelector(".rail-big")).toHaveTextContent("4 🍿"));
+  expect(await within(panel("This month")).findByText("1 🍿")).toBeInTheDocument();           // this month's board
   expect(await within(panel("This week's movers")).findByText("+1")).toBeInTheDocument();      // and the movers
 });
 

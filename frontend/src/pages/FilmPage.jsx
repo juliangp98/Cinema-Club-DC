@@ -200,7 +200,7 @@ export default function FilmPage({ user, apiBase, groupId }) {
                 </button>
                 <button className="btn" onClick={share}>{copied ? "Link copied" : "Share"}</button>
                 {(movie.trailer_key || movie.trailer_link) && (
-                  <a className="btn btn-ghost" href="#trailer" onClick={toTrailer}>▶ Trailer</a>
+                  <a className="btn btn-ghost" href="#trailer" onClick={toTrailer}>Trailer</a>
                 )}
               </div>
               <ActionError>{watchError}</ActionError>
@@ -235,7 +235,7 @@ export default function FilmPage({ user, apiBase, groupId }) {
               {!user ? "Sign in and add it to your watchlist to hear the moment tickets go on sale."
                 : watching ? "It's on your watchlist. We'll tell you the moment tickets go on sale."
                 : "Add it to your watchlist and we'll tell you the moment tickets go on sale."}
-              {a.url && <> · <a href={a.url} target="_blank" rel="noreferrer">The theatre's page ↗</a></>}
+              {a.url && <> · <a href={a.url} target="_blank" rel="noreferrer">The theatre's page</a></>}
             </div>
           </div>
         ))}

@@ -42,7 +42,7 @@ export function recordItems(row, on) {
     on.quizzes && { label: "Quiz games", value: q?.right || 0, sub: `right in ${plural(q?.rounds || 0, "round")}` },
     on.challenges && { label: "Challenges", value: `${row.stats.challenges?.won || 0}–${row.stats.challenges?.lost || 0}`,
                        sub: [row.stats.challenges?.streak > 1 ? `won–lost, ${row.stats.challenges.streak} in a row` : "won–lost",
-                             row.stats.challenges?.titles ? `🏆 ${plural(row.stats.challenges.titles, "title")}` : null].filter(Boolean).join(", ") },
+                             row.stats.challenges?.titles ? plural(row.stats.challenges.titles, "title") : null].filter(Boolean).join(", ") },
     { label: "Polls", value: row.correct, sub: "right picks" },
   ];
 }
@@ -137,7 +137,7 @@ export function RecordsTab({ apiBase, group, viewerId }) {
 export function MemberBingo({ apiBase, groupId, userId, name }) {
   const { data } = useJson(`${apiBase}/api/bingo/people/${userId}?group_id=${groupId}`);
   if (!data?.enabled) return null;
-  const status = data.full ? "full card 🎉" : data.line ? "a line 🎉" : `${data.filled} of 8`;
+  const status = data.full ? "full card" : data.line ? "a line" : `${data.filled} of 8`;
   return (
     <div className="member-bingo">
       <div className="member-bingo-card">
@@ -185,7 +185,7 @@ function Rivals({ apiBase, groupId, userId, name }) {
   if (!data || (!data.rivals.length && !data.versus_you?.played)) return null;
   const vs = data.versus_you;
   return (
-    <Panel as="div" tone="plain" className="ch-rivals" title="⚔️ Rivalries" kicker>
+    <Panel as="div" tone="plain" className="ch-rivals" title="Rivalries" kicker>
       {vs?.played > 0 && <p className="ch-versus-you">Against you: <strong>{name} {vs.won}–{vs.lost}</strong>{vs.tied ? ` (${plural(vs.tied, "tie")})` : ""}</p>}
       <ul className="rail-list">
         {data.rivals.map(r => (

@@ -16,7 +16,7 @@ SETTINGS = (
     ('INTERNAL_API_TOKEN', 'the Discord bot can\'t reach the backend', True),
     ('TMDB_API_TOKEN', 'films get no posters, cast or details from TMDB', False),
     ('OMDB_API_KEY', 'no IMDb / Rotten Tomatoes / Metacritic ratings, awards or new Emoji plot puzzles', False),
-    ('GROQ_API_KEY', 'no ✨ Ask in Help, ✨ search or the bot\'s chat', False),
+    ('GROQ_API_KEY', 'no Ask in search or Help, and no bot chat', False),
     ('VAPID_PUBLIC_KEY', 'no phone / browser push alerts', False),
     ('VAPID_PRIVATE_KEY', 'no phone / browser push alerts', False),
 )
@@ -38,7 +38,7 @@ def report(env=os.environ, out=print):
     if not gaps:
         return gaps
     live = production(env)
-    lines = ['⚠️  Settings not set (see docs/configuration.md):']
+    lines = ['Settings not set (see docs/configuration.md):']
     for name, why, needed in gaps:
         flag = '  NEEDED' if needed and live else ''
         lines.append(f'   {name:<20} {why}{flag}')

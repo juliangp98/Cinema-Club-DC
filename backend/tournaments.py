@@ -47,7 +47,6 @@ PAYOUT_LABELS = {'all': 'Winner takes all', 'top3': '60 / 30 / 10'}
 MATCH_TIMES = {'hour': 'An hour', 'tonight': 'Till tonight', 'day': 'A day'}
 SEEDINGS = {'random': 'Random', 'record': 'By challenge record'}
 MAX_SEATS = 8
-EMOJI = '🏆'
 
 
 def rounds(t):
@@ -575,16 +574,15 @@ def titles(user_ids, group_id, since=None):
 # ─── Showing it ───────────────────────────────────────────────────────────────
 
 def games_line(t):
-    """'🗣️ Who said it' · '🎲 Random' · '🧩 3 games: Who said it, Random, Trivia'."""
+    """'Who said it', 'Random', or '3 games: Who said it, Random, Trivia'."""
     rs = rounds(t)
-    name = lambda k: ('🎲', 'Random') if k == 'random' else challenges.label(k)
     if len(rs) == 1:
-        return ' '.join(name(rs[0]['kind']))
-    return f"🧩 {len(rs)} games: " + ', '.join(name(r['kind'])[1] for r in rs)
+        return challenges.label(rs[0]['kind'])
+    return f'{len(rs)} games: ' + ', '.join(challenges.label(r['kind']) for r in rs)
 
 
 def title(t):
-    return f"{EMOJI} {FORMATS[t.format]}"
+    return FORMATS[t.format]
 
 
 def _side_dict(t, uid, users):
@@ -649,10 +647,8 @@ def as_dict(t, viewer_id):
     lo, hi = PLAYERS[t.format]
     return {
         'id': t.id, 'group_id': t.group_id, 'title': title(t), 'format': t.format, 'format_label': FORMATS[t.format],
-        'emoji': EMOJI, 'games_line': games_line(t),
-        'rounds': [{'kind': r['kind'], 'emoji': '🎲' if r['kind'] == 'random' else challenges.label(r['kind'])[0],
-                    'label': 'Random' if r['kind'] == 'random' else challenges.label(r['kind'])[1], 'questions': r['questions']}
-                   for r in rs],
+        'games_line': games_line(t),
+        'rounds': [{'kind': r['kind'], 'label': challenges.label(r['kind']), 'questions': r['questions']} for r in rs],
         'stake': t.stake, 'pot': t.stake * len(people), 'payout': t.payout, 'payout_label': PAYOUT_LABELS[t.payout],
         'prizes': prizes(t.stake * len(people), t.payout),
         'seats': t.seats, 'seats_left': seats_left(t), 'seeding': t.seeding, 'match_time': t.match_time,

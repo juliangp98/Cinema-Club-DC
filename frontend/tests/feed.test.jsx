@@ -38,3 +38,15 @@ test("a page that fails is asked for once, then waits for Try again", async () =
   expect(screen.queryByText(/Couldn't load the feed/)).toBeNull();
   expect(second()).toBe(2);
 });
+
+test("a card from one of the games says which with its icon; the rest are words", async () => {
+  mockApi({ "GET /api/feed?group_id=1&offset=0": { cards: [card(1),
+    { key: "p1", type: "poll", at: "2026-12-18T12:00:00+00:00", voters: 2, poll: { id: 4, title: "Oscars", status: "scored", categories: 3 } },
+    { key: "r1", type: "recap", at: "2026-12-14T12:00:00+00:00", recap: { week_of: "2026-12-14", checkins: 9, people_out: 6, crew_nights: 0,
+      kernels: [], polls: [], plans: 3, comments: 5, joined: [], bingo: [] } }], next_offset: null, days: 30 } });
+  renderPage(<Feed user={{ id: 9, name: "Ana" }} apiBase="" groupId={1} />);
+  expect((await screen.findByText("Results are in")).querySelectorAll(".ui-icon")).toHaveLength(1);
+  expect(screen.getByText(/joined the club/).textContent).toBe("Member 1 joined the club");
+  expect(document.querySelectorAll(".feed-kicker .ui-icon")).toHaveLength(1);
+  expect([...document.querySelectorAll(".recap-lines li")].map(li => li.textContent)).toEqual(["6 members went out — 9 check-ins", "3 plans made · 5 comments"]);
+});

@@ -22,12 +22,12 @@ test("higher or lower: start, call it, and the run goes on", async () => {
                                         next: film("c", "Heat", null) }),
   });
   renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
-  await userEvent.click(await screen.findByRole("button", { name: "▶ Play" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Play" }));
   const group = await screen.findByRole("group", { name: "Did Alien come out before or after 1958?" });
-  await userEvent.click(within(group).getByRole("button", { name: "After 1958 ➡️" }));
+  await userEvent.click(within(group).getByRole("button", { name: "After 1958" }));
   expect(calls.at(-1)).toEqual({ method: "POST", path: "/api/quizzes/answer", body: { group_id: 1, round_id: 4, choice: "after", turn: "t0" } });
-  expect(await screen.findByRole("status")).toHaveTextContent("✅ Right! +1 🍿");
-  expect(screen.getByRole("button", { name: "⬅️ Before 1979" })).toBeInTheDocument();          // the next call
+  expect(await screen.findByRole("status")).toHaveTextContent("Right! +1 🍿");
+  expect(screen.getByRole("button", { name: "Before 1979" })).toBeInTheDocument();          // the next call
   expect(screen.getByText(/4 left today/)).toBeInTheDocument();
 });
 
@@ -51,12 +51,12 @@ test("each game is its own switch in Club settings", async () => {
 });
 
 test("guess from the reviews: another review costs a kernel, the source is said but no one's named", async () => {
-  const rev = (extra = {}) => ({ id: 9, kind: "reviews", label: "Guess from the reviews", emoji: "📝", done: false, score: 0, earned: 0,
+  const rev = (extra = {}) => ({ id: 9, kind: "reviews", label: "Guess from the reviews", done: false, score: 0, earned: 0,
                                  each: 3, by_step: true, left_today: 5, last: null, step: 1, steps: 3, worth: 3,
                                  clues: [{ text: "The score alone will follow you home.", from: "club" }],
                                  options: ["Vertigo (1958)", "Psycho (1960)", "The Birds (1963)", "Rear Window (1954)"], ...extra });
   const calls = mockApi({
-    "GET /api/quizzes": { games: [{ ...game, kind: "reviews", label: "Guess from the reviews", emoji: "📝", each: 3, by_step: true }] },
+    "GET /api/quizzes": { games: [{ ...game, kind: "reviews", label: "Guess from the reviews", each: 3, by_step: true }] },
     "POST /api/quizzes/start": rev(),
     "POST /api/quizzes/answer": body => (body.choice === "more"
       ? rev({ step: 2, worth: 2, clues: [...rev().clues, { text: "Dreamy, sad and perfectly made.", from: "tmdb" }] })
@@ -65,13 +65,13 @@ test("guess from the reviews: another review costs a kernel, the source is said 
   });
   renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
   expect(await screen.findByText("3, 2 or 1 🍿, 5 left today")).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "▶ Play" }));
+  await userEvent.click(screen.getByRole("button", { name: "Play" }));
   expect(await screen.findByText(/from a club member's diary/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Another line (then worth 2)" }));
   expect(await screen.findByText(/from a review on TMDB/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: /Vertigo \(1958\)/ }));
   expect(calls.at(-1).body).toEqual({ group_id: 1, round_id: 9, choice: 0 });
-  expect(await screen.findByRole("status")).toHaveTextContent("✅ Right! +2 🍿");
+  expect(await screen.findByRole("status")).toHaveTextContent("Right! +2 🍿");
 });
 
 test("play again shows the loading reel while the next round is found", async () => {
@@ -81,9 +81,9 @@ test("play again shows the loading reel while the next round is found", async ()
     "POST /api/quizzes/start": () => new Promise(r => { release = () => r(round({ id: 5 })); }),
   });
   renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
-  await userEvent.click(await screen.findByRole("button", { name: "🔁 Play again" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Play again" }));
   expect(await screen.findByText("Setting up a round…")).toBeInTheDocument();             // the site's loading reel
-  expect(screen.getByRole("button", { name: "🔁 Play again" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Play again" })).toBeDisabled();
   release();
   expect(await screen.findByRole("group", { name: /Did Alien come out before or after 1958/ })).toBeInTheDocument();
   expect(screen.queryByText("Setting up a round…")).not.toBeInTheDocument();
@@ -92,11 +92,11 @@ test("play again shows the loading reel while the next round is found", async ()
 test("a round started in Discord shows here, even over what this tab remembers", async () => {
   mockApi({ "GET /api/quizzes": { games: [game] } });
   const { unmount } = renderPage(<QuizGames apiBase="" groupId={1} />);
-  await screen.findByRole("button", { name: "▶ Play" });
+  await screen.findByRole("button", { name: "Play" });
   unmount();
   mockApi({ "GET /api/quizzes": { games: [{ ...game, round: round() }] } });
   renderPage(<QuizGames apiBase="" groupId={1} />);
-  expect(await screen.findByRole("button", { name: "After 1958 ➡️" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "After 1958" })).toBeInTheDocument();
 });
 
 test("an answer to a call that's behind you: shows the one you're on, with nothing to say about it", async () => {
@@ -105,8 +105,8 @@ test("an answer to a call that's behind you: shows the one you're on, with nothi
             "POST /api/quizzes/answer": () => { now = round({ turn: "t3", score: 3, current: film("c", "Heat", 1995) });
                                                 return reply(409, { error: "That one has moved on.", code: "stale" }); } });
   renderPage(<QuizGames apiBase="" groupId={1} />);
-  await userEvent.click(await screen.findByRole("button", { name: "After 1958 ➡️" }));
-  expect(await screen.findByRole("button", { name: "After 1995 ➡️" })).toBeEnabled();
+  await userEvent.click(await screen.findByRole("button", { name: "After 1958" }));
+  expect(await screen.findByRole("button", { name: "After 1995" })).toBeEnabled();
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -115,15 +115,15 @@ test("a round finished somewhere else: says so, and you can start another", asyn
   mockApi({ "GET /api/quizzes": () => ({ games: [{ ...game, round: now }] }),
             "POST /api/quizzes/answer": () => { now = null; return reply(400, { error: "That round is over. Start another." }); } });
   renderPage(<QuizGames apiBase="" groupId={1} />);
-  await userEvent.click(await screen.findByRole("button", { name: "After 1958 ➡️" }));
+  await userEvent.click(await screen.findByRole("button", { name: "After 1958" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("That round is over. Start another.");
-  expect(screen.getByRole("button", { name: "▶ Play" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Play" })).toBeEnabled();
 });
 
-const still = (extra = {}) => ({ id: 12, turn: "1", kind: "still", label: "Guess the still", emoji: "🖼️", done: false, score: 0, earned: 0, each: 3,
+const still = (extra = {}) => ({ id: 12, turn: "1", kind: "still", label: "Guess the still", done: false, score: 0, earned: 0, each: 3,
                                  by_step: true, left_today: 5, last: null, picked: null, step: 1, steps: 3, worth: 3, image: "/api/quizzes/still/12/tok-1.jpg",
                                  options: ["Vertigo (1958)", "Psycho (1960)", "The Birds (1963)", "Rear Window (1954)"], ...extra });
-const stillGame = { ...game, kind: "still", label: "Guess the still", emoji: "🖼️", each: 3, by_step: true };
+const stillGame = { ...game, kind: "still", label: "Guess the still", each: 3, by_step: true };
 
 test("higher or lower by running time and by critics' scores", async () => {
   const by = (kind, now, next, extra = {}) => round({ by: kind, mode: kind, mode_label: kind === "runtime" ? "running times" : "critics’ scores",
@@ -136,15 +136,15 @@ test("higher or lower by running time and by critics' scores", async () => {
   renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
   expect(await screen.findByRole("group", { name: "Is Alien shorter or longer than 128 min?" })).toBeInTheDocument();
   expect(screen.getByText("Alien (1979)").nextSibling).toHaveTextContent("?");
-  await userEvent.click(screen.getByRole("button", { name: "⬅️ Shorter than 128 min" }));
+  await userEvent.click(screen.getByRole("button", { name: "Shorter than 128 min" }));
   expect(calls.at(-1).body.choice).toBe("before");
   expect(await screen.findByRole("group", { name: "Did critics score Alien lower or higher than 92%?" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Higher than 92% ➡️" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Higher than 92%" })).toBeEnabled();
   expect(screen.getByText("Rotten Tomatoes scores, when we last checked.")).toBeInTheDocument();
 });
 
-const whoGame = { ...game, kind: "who_said", label: "Who said it", emoji: "🗣️" };
-const said = (extra = {}) => ({ id: 14, turn: "1", kind: "who_said", label: "Who said it", emoji: "🗣️", done: false, score: 0, earned: 0, each: 1,
+const whoGame = { ...game, kind: "who_said", label: "Who said it" };
+const said = (extra = {}) => ({ id: 14, turn: "1", kind: "who_said", label: "Who said it", done: false, score: 0, earned: 0, each: 1,
                                 left_today: 5, last: null, picked: null, mode: "", mode_label: null, quote: "Here’s looking at you, kid.",
                                 film: film("c", "Casablanca", 1942), options: ["Ilsa", "Rick", "Sam", "Ugarte"], ...extra });
 
@@ -178,7 +178,7 @@ test("finish the line: picked before a round, and it says whose line it was afte
   });
   renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
   await userEvent.click(within(await screen.findByRole("group", { name: "How to play" })).getByRole("button", { name: "Finish the line" }));
-  await userEvent.click(screen.getByRole("button", { name: "▶ Play" }));
+  await userEvent.click(screen.getByRole("button", { name: "Play" }));
   expect(calls.at(-1).body).toEqual({ group_id: 1, kind: "who_said", mode: "line" });
   expect(await screen.findByText("“We'll always have …”")).toBeInTheDocument();
   expect(screen.getByText(/How does it end, in/)).toHaveTextContent("How does it end, in Casablanca (1942)?");
@@ -186,7 +186,7 @@ test("finish the line: picked before a round, and it says whose line it was afte
   await userEvent.click(screen.getByRole("button", { name: /Paris/ }));
   expect(await screen.findByText("“We'll always have Paris.”")).toBeInTheDocument();
   expect(screen.getByText(/Rick Blaine, in/)).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "🔁 Play again" }));                     // the same way again
+  await userEvent.click(screen.getByRole("button", { name: "Play again" }));                     // the same way again
   expect(calls.at(-1).body).toEqual({ group_id: 1, kind: "who_said", mode: "line" });
 });
 
@@ -197,7 +197,7 @@ test("a wrong pick is marked, next to the right answer", async () => {
   });
   renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
   await userEvent.click(await screen.findByRole("button", { name: /The Birds/ }));
-  expect(await screen.findByRole("status")).toHaveTextContent("❌ Not quite.");
+  expect(await screen.findByRole("status")).toHaveTextContent("Not quite.");
   expect(screen.getByRole("button", { name: /The Birds/ })).toHaveClass("wrong");
   expect(screen.getByRole("button", { name: /Vertigo/ })).toHaveClass("right");
   expect(screen.getByRole("button", { name: /Psycho/ })).not.toHaveClass("wrong");
@@ -211,7 +211,7 @@ test("a still that won't load shows a card in its place, and never names the fil
   expect(picture).toHaveAttribute("src", "/api/quizzes/still/12/tok-1.jpg");
   fireEvent.error(picture);
   expect(screen.getByRole("img", { name: "This still won't load" })).toHaveClass("quiz-still", "poster-ph");
-  await userEvent.click(screen.getByRole("button", { name: "🔍 Zoom out (then worth 2)" }));       // the next one gets its own try
+  await userEvent.click(screen.getByRole("button", { name: "Zoom out (then worth 2)" }));       // the next one gets its own try
   expect(await screen.findByRole("img", { name: "A still, close up" })).toHaveAttribute("src", "/api/quizzes/still/12/tok-2.jpg");
 });
 

@@ -48,7 +48,7 @@ test("Theatres: how many films are for you at each", async () => {
   mockApi({ "GET /api/theatres-overview": [theatre("afi", "AFI Silver"), theatre("suns", "Suns Cinema")],
             "GET /api/for-you/theatres?group_id=1&": { afi: 2 } });
   renderPage(<TheatresPage apiBase="" />, { shell: { user: { id: 7 }, groupId: 1 } });
-  const chip = await screen.findByRole("link", { name: "✨ 2 for you" });
+  const chip = await screen.findByRole("link", { name: "2 for you" });
   expect(chip).toHaveAttribute("href", "/theatres/afi#shelf-for-you");
   expect(within(screen.getByText("Suns Cinema").closest("article")).queryByText(/for you/)).toBeNull();
 });

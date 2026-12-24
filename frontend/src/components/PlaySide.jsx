@@ -4,6 +4,7 @@ import { CardState } from "../ui/Loading";
 import Panel from "../ui/Panel";
 import Avatar from "../ui/Avatar";
 import PersonLink from "../ui/PersonLink";
+import Place from "../ui/Place";
 import { KernelBar } from "./ClubBoard";
 import { SkippedPosts, useGamePosts } from "./GamePostsWaiting";
 import Facts from "../ui/Facts";
@@ -41,7 +42,7 @@ export function YourKernels({ k, month, viewerId }) {
   const mine = month?.[i];
   return (
     <Panel as="div" tone="plain" title="Your kernels" kicker id="kernels">
-      <span className="rail-big">🍿 <RollUp>{k.kernels}</RollUp></span>
+      <span className="rail-big"><RollUp>{k.kernels}</RollUp> 🍿</span>
       <KernelBar breakdown={k} total={k.kernels} most={k.kernels} />
       <Facts label="Where they came from" items={KERNEL_PARTS.filter(p => !OPTIONAL_PARTS.includes(p.key) || k[p.key])
         .map(p => ({ label: p.label[0].toUpperCase() + p.label.slice(1), value: k[p.key] }))} />
@@ -50,7 +51,7 @@ export function YourKernels({ k, month, viewerId }) {
         { label: "To give", value: k.allowance.give_left },
         { label: "To take", value: k.allowance.take_left },
       ]} />
-      <span className="ui-hint">Use the 🍿 Kernels buttons in the Feed.</span>
+      <span className="ui-hint">Use the Kernels buttons in the Feed.</span>
       <details className="play-earn">
         <summary>How to earn kernels</summary>
         <ul>{earnList(k.rules).map(e => <li key={e}>{e}</li>)}</ul>
@@ -70,12 +71,12 @@ export function LeftToday({ k }) {
     <Panel as="div" tone="plain" title="Still on the table today" kicker className="play-today">
       {t.total ? (
         <>
-          <span className="rail-big">🎯 <RollUp>{t.total}</RollUp></span>
+          <span className="rail-big"><RollUp>{t.total}</RollUp> 🍿</span>
           <ul className="play-today-parts">
             {t.parts.map(p => <li key={p.key}><Link to={p.to}>{p.label}</Link><strong>+{p.left}</strong></li>)}
           </ul>
         </>
-      ) : <p className="ui-hint">✓ You've earned every game kernel there is today. More tomorrow.</p>}
+      ) : <p className="ui-hint">You've earned every game kernel there is today. More tomorrow.</p>}
     </Panel>
   );
 }
@@ -83,7 +84,7 @@ export function LeftToday({ k }) {
 function BoardRow({ row, place, viewerId, value }) {
   return (
     <li className={row.user.id === viewerId ? "me" : ""}>
-      <span className="club-rank">{place}</span>
+      <Place n={place} className="club-rank" />
       <Avatar user={row.user} size={26} link />
       <PersonLink user={row.user} className="play-board-name" />
       <strong>{value}</strong>
@@ -97,9 +98,9 @@ export function MonthBoard({ month, viewerId }) {
   return (
     <Panel as="div" tone="plain" title="This month" kicker>
       <ol className="play-board">
-        {month.slice(0, 5).map(row => <BoardRow key={row.user.id} row={row} place={row.place} viewerId={viewerId} value={`🍿 ${row.kernels}`} />)}
+        {month.slice(0, 5).map(row => <BoardRow key={row.user.id} row={row} place={row.place} viewerId={viewerId} value={`${row.kernels} 🍿`} />)}
         {i >= 5 && <><li className="play-board-gap" aria-hidden="true">⋯</li>
-          <BoardRow row={month[i]} place={month[i].place} viewerId={viewerId} value={`🍿 ${month[i].kernels}`} /></>}
+          <BoardRow row={month[i]} place={month[i].place} viewerId={viewerId} value={`${month[i].kernels} 🍿`} /></>}
       </ol>
       <Link to="/club?tab=leaderboard" className="ui-section-link">Full leaderboard →</Link>
     </Panel>
@@ -126,8 +127,8 @@ export function KernelStrip({ k, month, viewerId }) {
   const i = rankOf(month, viewerId);
   return (
     <nav className="games-strip play-strip" aria-label="Your kernels">
-      <Link to="/play/kernels" className="chip gold">🍿 <RollUp>{k.kernels}</RollUp></Link>
-      {k.today?.total > 0 && <Link to="/play/games" className="chip gold">🎯 <RollUp>{k.today.total}</RollUp> left today</Link>}
+      <Link to="/play/kernels" className="chip gold"><RollUp>{k.kernels}</RollUp> 🍿</Link>
+      {k.today?.total > 0 && <Link to="/play/games" className="chip gold"><RollUp>{k.today.total}</RollUp> 🍿 left today</Link>}
       {i >= 0 && <Link to="/club?tab=leaderboard" className="chip">#{month[i].place} this month</Link>}
       <span className="chip">{k.allowance.give_left} to give</span>
     </nav>
@@ -142,7 +143,7 @@ export function GamesRunPanel({ apiBase, slug }) {
   return (
     <Panel as="div" tone="plain" title="Running the games" kicker className="play-run">
       {waiting > 0 ? (
-        <Link to="/club?tab=settings#game-posts" className="chip gold">👀 {waiting} waiting for your OK →</Link>
+        <Link to="/club?tab=settings#game-posts" className="chip gold">{waiting} waiting for your OK →</Link>
       ) : posts && !puzzles && <span className="ui-hint">Nothing waiting for an OK.</span>}
       {puzzles > 0 && <Link to="/club?tab=settings#emoji-puzzles" className="chip gold">{puzzles} emoji {puzzles === 1 ? "puzzle" : "puzzles"} to check →</Link>}
       {lost && <CardState what="what's waiting for your OK" error={lost} onRetry={reload} />}

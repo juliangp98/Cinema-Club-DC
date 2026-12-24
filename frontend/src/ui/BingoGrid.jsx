@@ -2,7 +2,7 @@ import { dayDateTime, monthDay } from "../dates";
 import Poster from "./Poster";
 
 // A bingo card's nine squares (R10e; shared since 7g): what each asks for,
-// and the screening — or the Letterboxd diary entry (🏠) — that filled it,
+// and the screening — or the Letterboxd diary entry (At home) — that filled it,
 // with its film's poster. Your card on Play, and anyone's (the club strip, a member's page).
 export default function BingoGrid({ squares, label = "Your card", compact = false }) {
   return (
@@ -15,7 +15,7 @@ export default function BingoGrid({ squares, label = "Your card", compact = fals
           <span className="bingo-text">
             <span className="bingo-label">{s.label}</span>
             {s.key !== "free" && (
-              <span className="bingo-sub">{s.by ? `✓ ${s.by.title}` : s.home ? `🏠 ${s.home.title}` : s.hint}</span>
+              <span className="bingo-sub">{s.by ? s.by.title : s.home ? `At home: ${s.home.title}` : s.hint}</span>
             )}
             <span className="sr-only">{s.done ? "— done" : "— not yet"}</span>
           </span>

@@ -1,3 +1,5 @@
+import Icon from "../../ui/Icon";
+
 // Film details shared by the screening sheet and the film page.
 
 const RATING_LABELS = {
@@ -55,7 +57,7 @@ export function Awards({ movie }) {
   return (
     <>
       <div className="drawer-awards-stats">
-        {awards.headline && <span className="drawer-award-stat marquee">🏆 {awards.headline}</span>}
+        {awards.headline && <span className="drawer-award-stat marquee">{awards.headline.startsWith("Won") && <Icon name="tournament" size={16} />} {awards.headline}</span>}
         {awards.wins != null && (
           <span className="drawer-award-stat"><b>{awards.wins}</b> win{awards.wins !== 1 ? "s" : ""}</span>
         )}

@@ -12,7 +12,7 @@ import embeds
 import wording
 from embeds import AMBER, SITE_URL, plural
 from icon_set import place, square
-from wording import both, no_icon, number, plain, start
+from wording import both, number, plain, start
 
 
 def card(title, words, url=None):
@@ -28,9 +28,9 @@ def hub_embed(p):
         lines.append("Today's trivia question. One try.")
     elif t.get('waiting'):
         lines.append('The trivia question you asked for.')
-    lines += [f"**{plain(c['by'])}** challenged you to {no_icon(c['game'])}." for c in ch.get('invites', [])[:3]]
-    lines += [f"**{plain(c['by'])}** invited you to a tournament: {no_icon(c['title'])}." for c in ch.get('tournaments', [])[:2]]
-    lines += [f"Your turn{' against ' + plain(c['against']) if c.get('against') else ''}: {no_icon(c['game'])}." for c in ch.get('your_turn', [])[:3]]
+    lines += [f"**{plain(c['by'])}** challenged you to {c['game']}." for c in ch.get('invites', [])[:3]]
+    lines += [f"**{plain(c['by'])}** invited you to a tournament: {c['title']}." for c in ch.get('tournaments', [])[:2]]
+    lines += [f"Your turn{' against ' + plain(c['against']) if c.get('against') else ''}: {c['game']}." for c in ch.get('your_turn', [])[:3]]
     lines += [f"Your ballot for **{plain(x['title'])}**." for x in p.get('polls', []) if not x['you_voted']][:3]
     k = p['kernels']
     mine = f"You have {k['kernels']} 🍿, with {k['allowance']['give_left']} to give and {k['allowance']['take_left']} to take this week."
@@ -235,8 +235,8 @@ def challenge_title(c):
     if c['status'] == 'done':
         return wording.challenge_result(p)[0]
     if c['status'] == 'cancelled':
-        return f"Called off: {no_icon(c['label'])}"
-    return f"{t['match']}: {no_icon(c['label'])}" if t else wording.challenge_opens(p)
+        return f"Called off: {c['label']}"
+    return f"{t['match']}: {c['label']}" if t else wording.challenge_opens(p)
 
 
 def net(n, stake):
@@ -270,7 +270,7 @@ def challenge_embed(c, note=None):
     t, on = c.get('tournament'), c['status'] == 'open'
     lines = [note, ''] if note else []
     if t:
-        lines.append(f"{no_icon(t['title'])}. One winner goes on.")
+        lines.append(f"{t['title']}. One winner goes on.")
     if c.get('gauntlet'):
         what = f"{start(plural(len(c['rounds']), 'game', 'games'))}: {', '.join(r['label'] for r in c['rounds'])}. Most games won takes it."
     else:
@@ -427,7 +427,7 @@ def _entrant(t, p):
 def cup_embed(t, note=None):
     """A tournament as one member sees it (tournaments.as_dict): how it works, everyone in it, and the matches so far."""
     lines = [note, ''] if note else ['Your match is ready. 30 seconds a question.', ''] if t['you'].get('match') else []
-    lines += [f"{t['format_label']}. Each match: {no_icon(t['games_line'])}, open {OPEN_FOR[t['match_time']]}.",
+    lines += [f"{t['format_label']}. Each match: {t['games_line']}, open {OPEN_FOR[t['match_time']]}.",
               f"{t['stake']} 🍿 to enter, pot {t['pot']} 🍿. {_prize(t['payout_label'])}" if t['stake'] else 'For bragging rights.']
     if t['status'] == 'open':
         lines += [closes(t['closes_at'], 'Entries close'), f"It takes {t['min_players']} to {t['max_players']} players.",
@@ -460,11 +460,11 @@ def _cup_standing(t):
 
 def cup_option(t):
     """One in a list to pick from: (what, its id, how it stands)."""
-    return f"{t['created_by']['name']}'s: {t['format_label']}", t['id'], f'{start(_cup_standing(t))}, {no_icon(t["games_line"])}'
+    return f"{t['created_by']['name']}'s: {t['format_label']}", t['id'], f'{start(_cup_standing(t))}, {t["games_line"]}'
 
 
 def cups_embed(rows, clubs):
-    lines = [f"**{plain(t['created_by']['name'])}'s {t['format_label'].lower()}**: {no_icon(t['games_line'])}"
+    lines = [f"**{plain(t['created_by']['name'])}'s {t['format_label'].lower()}**: {t['games_line']}"
              f"{', ' + each(t['stake'], 'to enter') if t['stake'] else ''}. {start(_cup_standing(t))}." for t in rows]
     none = 'The club has no tournaments on.' if clubs else "You aren't in any tournaments."
     return card("The club's tournaments" if clubs else 'Your tournaments', embeds.fit_lines(lines, 3800) or none, f'{SITE_URL}/play/challenges')

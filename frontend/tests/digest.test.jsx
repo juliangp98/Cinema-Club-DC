@@ -19,7 +19,7 @@ test("the card: your watchlist, then the week's picks; titles open the showtime"
     opening: [], last_chance: [], polls: [{ id: 9, title: "Fest picks" }], new_on_calendar: [{ theatre: "AFI", showtimes: 23 }] } };
   renderPage(<DigestCard card={card} onOpenShowtime={onOpen} />);
   expect(screen.getByText(/This week at the movies · Oct 19 – Oct 25/)).toBeInTheDocument();
-  const yours = screen.getByText("👀 On your watchlist").closest("section");
+  const yours = screen.getByText("On your watchlist").closest("section");
   expect(within(yours).getByText(/2 showings/)).toBeInTheDocument();
   expect(within(yours).getByRole("link", { name: "+1 more on your watchlist" })).toBeInTheDocument();
   expect(screen.getByText(/3 members want to see it/)).toBeInTheDocument();

@@ -1,5 +1,5 @@
 // Chrome on a Mac reserves less room for an emoji than it draws (14px of
-// layout for 18px of picture at text size), so "🍿 Kernels" reads "🍿Kernels".
+// layout for 18px of picture at text size), so "5 🍿 each" reads "5 🍿each".
 // There, the space after an emoji becomes a wider one, wherever text is
 // rendered: every element is made by jsx-runtime.js beside this file (vite's
 // jsxImportSource), so nobody has to remember it. Other browsers are left alone.
@@ -26,7 +26,7 @@ export function drawsWide() {
   } catch { return false; }
 }
 
-// An element's children, with room after each emoji: in one string ("🍿 Kernels")
+// An element's children, with room after each emoji: in one string ("5 🍿 each")
 // or across two ({icon}, " ", label). The same array back when nothing changed.
 export function roomy(children) {
   if (typeof children === "string") return children.replace(SPACED, `$1${WIDE}`);

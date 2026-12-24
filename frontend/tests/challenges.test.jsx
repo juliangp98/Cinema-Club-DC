@@ -16,14 +16,14 @@ const you = (extra = {}) => ({ status: null, can_accept: false, can_join: false,
 const player = (user, status, extra = {}) => ({ user, status, seat: false, score: null, round_scores: null, rounds_won: null,
                                                 took_ms: null, net: null, winner: false, backers: 0, ...extra });
 const challenge = (extra = {}) => ({
-  id: 5, group_id: 1, kind: "who_said", emoji: "🗣️", label: "Who said it", games_line: "🗣️ Who said it", gauntlet: false,
-  rounds: [{ kind: "who_said", emoji: "🗣️", label: "Who said it", questions: 2 }], questions: 2, stake: 3, pot: 6, seats: 0,
+  id: 5, group_id: 1, kind: "who_said", label: "Who said it", games_line: "Who said it", gauntlet: false,
+  rounds: [{ kind: "who_said", label: "Who said it", questions: 2 }], questions: 2, stake: 3, pot: 6, seats: 0,
   seats_left: 0, visibility: "club", reveal: "sealed", status: "open", closes_at: new Date(Date.now() + 3600e3).toISOString(),
   created_at: new Date().toISOString(), decided_at: null, created_by: { id: 1, name: "Ana" }, rematch_of: null, rematch: null,
   players: [player(ana, "accepted"), player(bo, "invited")], available: 17,
   backing: { open: true, total: 0, count: 0, allowed: true, mine: null, max: 10 }, you: you(), game_choices: null, ...extra,
 });
-const SETTINGS = { enabled: true, games: [{ kind: "who_said", emoji: "🗣️", label: "Who said it" }, { kind: "trivia", emoji: "🧠", label: "Trivia" }],
+const SETTINGS = { enabled: true, games: [{ kind: "who_said", label: "Who said it" }, { kind: "trivia", label: "Trivia" }],
                    max_stake: 10, backing: true, max_bet: 10, max_players: 8, max_seats: 6, questions: [1, 10], max_rounds: 6,
                    deadlines: { hour: "In an hour", tonight: "Tonight", days: "In 3 days" }, available: 17, on_the_line: 3 };
 const SHELL = { role: "member", group: { id: 1, slug: "club", discord: false }, user: { id: 2, share_prefs: {} } };
@@ -42,20 +42,20 @@ test("Play's challenges: yours first, then the club's, then results — and a ne
   expect(await screen.findByRole("heading", { name: "Waiting for you" })).toBeInTheDocument();
   const [mine, live, done] = ["Waiting for you", "Live in the club", "Decided"].map(t => screen.getByRole("heading", { name: t }).nextSibling);
   expect(within(mine).getByRole("button", { name: "Accept or decline" })).toHaveClass("btn-primary");
-  expect(within(live).getByRole("button", { name: "🍿 Back a player" })).toBeInTheDocument();
-  expect(within(done).getByText("🏆 Ana")).toBeInTheDocument();
+  expect(within(live).getByRole("button", { name: "Back a player" })).toBeInTheDocument();
+  expect(within(done).getByText("Ana").closest(".ch-person")).toContainElement(within(done).getByRole("img", { name: "won" }));
   expect(screen.getByText(/You have 17 🍿 to put in, and 3 🍿 on the line/)).toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole("button", { name: "⚔️ Challenge someone" }));
+  await userEvent.click(screen.getByRole("button", { name: "Challenge someone" }));
   const sheet = within(screen.getByRole("dialog", { name: "New challenge" }));
-  await userEvent.click(sheet.getByRole("button", { name: "🧩 Gauntlet" }));
+  await userEvent.click(sheet.getByRole("button", { name: "Gauntlet" }));
   const games = sheet.getAllByRole("combobox", { name: /Game \d/ });
   expect(games).toHaveLength(3);
   await userEvent.selectOptions(games[0], "trivia");
   await userEvent.click(await sheet.findByRole("button", { name: /Cy/ }));
   await userEvent.click(sheet.getByRole("button", { name: "5 🍿" }));
   await userEvent.click(sheet.getByRole("button", { name: "Live" }));
-  await userEvent.click(sheet.getByRole("button", { name: "⚔️ Send the challenge" }));
+  await userEvent.click(sheet.getByRole("button", { name: "Send the challenge" }));
   const sent = calls.find(c => c.method === "POST").body;
   expect(sent).toMatchObject({ group_id: 1, opponents: [3], stake: 5, reveal: "live", visibility: "club", deadline: "tonight",
                                rounds: [{ kind: "trivia", questions: 5 }, { kind: "random", questions: 5 }, { kind: "random", questions: 5 }] });
@@ -63,7 +63,7 @@ test("Play's challenges: yours first, then the club's, then results — and a ne
 });
 
 test("a challenge's page: accept, play against the clock, then the results", async () => {
-  const q = (n, extra = {}) => ({ id: 5, challenge: true, kind: "who_said", emoji: "🗣️", label: "Who said it", done: false, round: 0,
+  const q = (n, extra = {}) => ({ id: 5, challenge: true, kind: "who_said", label: "Who said it", done: false, round: 0,
                                   rounds: 1, q: n, of: 2, score: n, round_score: n, last: null, each: 1, by_step: false,
                                   quote: `Line ${n + 1}`, film: { title: "Casablanca", year: 1942 }, options: ["Rick", "Ilsa", "Victor", "Louis"],
                                   turn: `0-${n}-1`, ends_at: new Date(Date.now() + 30e3).toISOString(), ...extra });
@@ -77,28 +77,28 @@ test("a challenge's page: accept, play against the clock, then the results", asy
   });
   renderPage(<Routes><Route path="/challenges/:challengeId" element={<ChallengePage apiBase="" />} /></Routes>, { route: "/challenges/5" });
   expect(await screen.findByText(/The kernels you score decide the winner/)).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "✓ Accept (3 🍿)" }));
+  await userEvent.click(screen.getByRole("button", { name: "Accept (3 🍿)" }));
   expect(calls.at(-1)).toEqual({ method: "POST", path: "/api/challenges/5/respond", body: { accept: true } });
-  await userEvent.click(await screen.findByRole("button", { name: "▶ Play now" }));
-  expect(await screen.findByRole("timer")).toHaveTextContent(/⏱️ (29|30)s/);
+  await userEvent.click(await screen.findByRole("button", { name: "Play now" }));
+  expect(await screen.findByRole("timer")).toHaveTextContent(/(29|30)s/);
   expect(screen.getByText("“Line 1”")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: /A Rick/ }));
   expect(await screen.findByText("“Line 2”")).toBeInTheDocument();
   expect(calls.at(-1).body).toEqual({ choice: 0, turn: "0-0-1" });
-  expect(screen.getByRole("status")).toHaveTextContent("✅ Right! +1 🍿");                        // kernels, like the solo games
+  expect(screen.getByRole("status")).toHaveTextContent("Right! +1 🍿");                        // kernels, like the solo games
   expect(screen.getByText(/Question 2 of 2\. 1 🍿 scored/)).toBeInTheDocument();
 });
 
 test("decided: game by game, side by side, and a rematch", async () => {
   const done = challenge({
-    status: "done", gauntlet: true, games_line: "🧩 Gauntlet: Who said it, Trivia", kind: "gauntlet", emoji: "🧩", label: "Gauntlet",
-    rounds: [{ kind: "who_said", emoji: "🗣️", label: "Who said it", questions: 1 }, { kind: "trivia", emoji: "🧠", label: "Trivia", questions: 1 }],
+    status: "done", gauntlet: true, games_line: "Gauntlet: Who said it, Trivia", kind: "gauntlet", label: "Gauntlet",
+    rounds: [{ kind: "who_said", label: "Who said it", questions: 1 }, { kind: "trivia", label: "Trivia", questions: 1 }],
     players: [player(ana, "finished", { score: 3, rounds_won: 2, winner: true, net: 3 }), player(bo, "finished", { score: 0, rounds_won: 0, net: -3 })],
     you: you({ status: "finished", can_rematch: true }),
-    results: [{ round: 0, kind: "who_said", emoji: "🗣️", label: "Who said it", winners: [1],
+    results: [{ round: 0, kind: "who_said", label: "Who said it", winners: [1],
                 questions: [{ q: 0, what: null, prompt: "“Play it.”", answer: "Ilsa", picture: { title: "Casablanca", poster_url: "/casablanca.jpg" },
                               answers: { 1: { right: true, points: 1 }, 2: { right: false, points: 0, said: "Rick" } } }] },
-              { round: 1, kind: "trivia", emoji: "🧠", label: "Trivia", winners: [1],
+              { round: 1, kind: "trivia", label: "Trivia", winners: [1],
                 questions: [{ q: 0, what: "Who directed it", prompt: "Who directed Vertigo?", answer: "Hitchcock", picture: { title: "Vertigo", poster_url: null },
                               answers: { 1: { right: true, points: 2 }, 2: { timeout: true, points: 0 } } },
                             { q: 1, what: "Put in order", prompt: "Oldest first.", answer: "Vertigo, Alien", picture: { title: "Vertigo", poster_url: null },
@@ -106,21 +106,21 @@ test("decided: game by game, side by side, and a rematch", async () => {
   });
   const calls = mockApi({ "GET /api/challenges/5": done, "POST /api/challenges/5/rematch": challenge({ id: 8, stake: 6 }), "GET /api/challenges/8": challenge({ id: 8 }) });
   renderPage(<Routes><Route path="/challenges/:challengeId" element={<ChallengePage apiBase="" />} /></Routes>, { route: "/challenges/5" });
-  expect(await screen.findByText("Game 1: 🗣️ Who said it")).toBeInTheDocument();
-  expect(screen.getByText("🏆 2 games, 3 🍿 scored")).toBeInTheDocument();
-  const trivia = screen.getByText("Game 2: 🧠 Trivia").closest(".ui-panel");
+  expect(await screen.findByText("Game 1: Who said it")).toBeInTheDocument();
+  expect(screen.getByText("2 games, 3 🍿 scored")).toBeInTheDocument();
+  const trivia = screen.getByText("Game 2: Trivia").closest(".ui-panel");
   const said = panel => within(panel).getAllByRole("list", { name: "Who got it" }).map(l => within(l).getAllByRole("listitem").map(x => x.lastChild.textContent));
   expect(said(trivia)).toEqual([["Ana +2 🍿", "Bo ran out of time"], ["Ana +3 🍿", "Bo didn't get to it"]]);
   expect(within(trivia).getByText("Hitchcock")).toBeInTheDocument();
-  const lines = screen.getByText("Game 1: 🗣️ Who said it").closest(".ui-panel");
+  const lines = screen.getByText("Game 1: Who said it").closest(".ui-panel");
   expect(said(lines)).toEqual([["Ana +1 🍿", "Bo said Rick"]]);                                   // what they said instead
   expect(lines.querySelector("img.ch-asked-poster")).toHaveAttribute("src", expect.stringContaining("/casablanca.jpg"));
-  await userEvent.click(screen.getByRole("button", { name: "🔁 Double or nothing" }));
+  await userEvent.click(screen.getByRole("button", { name: "Double or nothing" }));
   expect(calls.find(c => c.path === "/api/challenges/5/rematch").body).toEqual({ double: true });
 });
 
 const question = (n, extra = {}) => ({
-  id: 5, challenge: true, kind: "who_said", emoji: "🗣️", label: "Who said it", done: false, round: 0, rounds: 1, q: n, of: 3,
+  id: 5, challenge: true, kind: "who_said", label: "Who said it", done: false, round: 0, rounds: 1, q: n, of: 3,
   score: 0, round_score: 0, last: null, each: 1, by_step: false, quote: `Line ${n + 1}`, film: { title: "Casablanca", year: 1942 },
   options: ["Rick", "Ilsa", "Victor", "Louis"], turn: `0-${n}-1`, left_ms: 30000, ends_at: new Date(Date.now() + 30e3).toISOString(), ...extra });
 const playing = challenge({ players: [player(ana, "accepted"), player(bo, "accepted")], you: you({ status: "accepted", can_play: true }) });
@@ -131,8 +131,8 @@ test("the clock counts from what the server says is left, whatever this phone's 
             // This phone is ten minutes ahead: by its clock the question ended long ago.
             "GET /api/challenges/5/play": { challenge: playing, question: question(0, { left_ms: 20000, ends_at: new Date(Date.now() - 580e3).toISOString() }) } });
   openPage();
-  await userEvent.click(await screen.findByRole("button", { name: "▶ Play now" }));
-  expect(await screen.findByRole("timer")).toHaveTextContent(/⏱️ (19|20)s/);
+  await userEvent.click(await screen.findByRole("button", { name: "Play now" }));
+  expect(await screen.findByRole("timer")).toHaveTextContent(/(19|20)s/);
 });
 
 test("an answer to a question that's behind you: shows where you are, with nothing to say about it", async () => {
@@ -141,7 +141,7 @@ test("an answer to a question that's behind you: shows where you are, with nothi
                           "GET /api/challenges/5/play": () => ({ challenge: playing, question: question(at) }),
                           "POST /api/challenges/5/play": () => { at = 2; return reply(409, { error: "That question has moved on.", code: "stale" }); } });
   openPage();
-  await userEvent.click(await screen.findByRole("button", { name: "▶ Play now" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Play now" }));
   const rick = await screen.findByRole("button", { name: /A Rick/ });
   fireEvent.click(rick);
   fireEvent.click(rick);                                                  // the same tap, twice
@@ -154,19 +154,19 @@ test("an answer that couldn't be saved says so", async () => {
   mockApi({ "GET /api/challenges/5": playing, "GET /api/challenges/5/play": { challenge: playing, question: question(0) },
             "POST /api/challenges/5/play": reply(500, {}) });
   openPage();
-  await userEvent.click(await screen.findByRole("button", { name: "▶ Play now" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Play now" }));
   await userEvent.click(await screen.findByRole("button", { name: /A Rick/ }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save that. Try again.");
   expect(screen.getByRole("button", { name: /A Rick/ })).toBeEnabled();
 });
 
 test("films to put in order, in a challenge: sent together, and the next question starts with none placed", async () => {
-  const order = n => question(n, { kind: "trivia", emoji: "🧠", label: "Trivia", what: "Put in order", difficulty: "hard", shape: "order", quote: null, film: null,
+  const order = n => question(n, { kind: "trivia", label: "Trivia", what: "Put in order", difficulty: "hard", shape: "order", quote: null, film: null,
                                    prompt: "Put these in order, oldest first.", options: ["Vertigo", "Heat", "Alien", "Stalker"] });
   const calls = mockApi({ "GET /api/challenges/5": playing, "GET /api/challenges/5/play": { challenge: playing, question: order(0) },
                           "POST /api/challenges/5/play": () => ({ challenge: playing, answered: {}, question: { ...order(1), options: ["Ran", "Jaws", "Brazil", "Tampopo"] } }) });
   openPage();
-  await userEvent.click(await screen.findByRole("button", { name: "▶ Play now" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Play now" }));
   for (const film of [/Vertigo/, /Stalker/, /Alien/]) await userEvent.click(await screen.findByRole("button", { name: film }));
   expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
   await userEvent.keyboard("2");
@@ -191,11 +191,11 @@ test("one failed check for news leaves the challenge on the page; none while it'
     const calls = mockApi({ "GET /api/challenges/5": () => (up ? playing : reply(404, {})) });
     openPage();
     await act(() => vi.advanceTimersByTimeAsync(10));
-    expect(screen.getByRole("button", { name: "▶ Play now" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play now" })).toBeInTheDocument();
     up = false;
     await act(() => vi.advanceTimersByTimeAsync(15000));
     expect(calls).toHaveLength(2);
-    expect(screen.getByRole("button", { name: "▶ Play now" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play now" })).toBeInTheDocument();
     hidden.mockReturnValue(true);
     await act(() => vi.advanceTimersByTimeAsync(60000));
     expect(calls).toHaveLength(2);

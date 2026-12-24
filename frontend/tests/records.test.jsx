@@ -44,7 +44,7 @@ test("everyone's card this month, and a tap opens theirs", async () => {
   const bo = await screen.findByRole("button", { name: "Bo's card: a line" });
   expect(screen.getByRole("button", { name: "Your card: 2 of 8" })).toHaveTextContent("You");
   await userEvent.click(bo);
-  expect(await screen.findByText("✓ VERTIGO")).toBeInTheDocument();
+  expect(await screen.findByText("VERTIGO", { selector: ".bingo-sub" })).toBeInTheDocument();
   expect(screen.getByRole("img", { name: "Sep: full card" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Bo's page →" })).toHaveAttribute("href", "/people/2");
 });

@@ -14,7 +14,7 @@ export const tourFor = pathname => ROUTES.find(([re]) => re.test(pathname))?.[1]
 export const PAGE_TOURS = {
   discover: { title: "Discover", help: "finding", steps: [
     { target: "#site-search", title: "Search, or just ask",
-      body: "Type a film, person, theatre or genre, or describe what you're in the mood for (\"a 70mm epic this weekend\") and tap ✨." },
+      body: "Type a film, person, theatre or genre, or describe what you're in the mood for (\"a 70mm epic this weekend\") and tap Ask." },
     { target: "#shelf-for-you", title: "For you",
       body: "Films in the next two weeks that fit Your taste, each with why. Tap “Not for me” on any that miss." },
     { target: "#surprise", title: "Surprise me",
@@ -36,7 +36,7 @@ export const PAGE_TOURS = {
     { target: ".browse-when", title: "When", body: "Tonight, this weekend, the next two weeks or the month." },
     { target: "#browse-tickets", title: "Tickets", body: "All, available, sold out, or coming soon." },
     { target: "#browse-filters", title: "Filters, sort and alerts",
-      body: "Theatre, region, on film, decade, genre, mood and more. 🔔 Alert me saves the search: you'll hear when a theatre books a film that fits." },
+      body: "Theatre, region, on film, decade, genre, mood and more. Alert me saves the search: you'll hear when a theatre books a film that fits." },
     { target: ".browse .poster-grid", title: "The films", body: "Each with its next showing. Every view is a link you can share." },
   ] },
   theatres: { title: "the map", help: "theatre-map", steps: [
@@ -80,7 +80,7 @@ export const PAGE_TOURS = {
   "play-challenges": { title: "Challenges", help: "challenges", steps: [
     { target: ".ch-head", title: "Start one", body: "Challenge members to a game or a gauntlet for a pot of kernels, or start a tournament for three or more." },
     { target: ".ch-arena", title: "Your record", body: "Your wins and losses, your nemesis and your best game, and the club's best." },
-    { target: ".ch-scout", title: "Who to challenge", body: "Picked by your record, theirs and the kernels, with a game to try. Compare habits, or ask for a roast 🔥." },
+    { target: ".ch-scout", title: "Who to challenge", body: "Picked by your record, theirs and the kernels, with a game to try. Compare habits, or ask for a roast." },
   ] },
   "play-trivia": { title: "Trivia", help: "trivia", steps: [
     { target: ".trivia-card", title: "Today's question", body: "The club's question of the day: posters to pick, films to put in order, a face to name, and more. One try; the harder it is, the more it pays." },
@@ -120,13 +120,13 @@ export const PAGE_TOURS = {
   ] },
   tournament: { title: "a tournament", help: "tournaments", steps: [
     { target: ".ch-actions", title: "Your move", body: "Join, take a seat or, once it's under way, play your match: a 1-v-1 challenge, 30 seconds a question." },
-    { target: ".ch-players", title: "Who's in", body: "Seeds, who's still alive and, at the end, the medals and the prizes." },
+    { target: ".ch-players", title: "Who's in", body: "Seeds, who's still alive and, at the end, the places and the prizes." },
     { target: ".ch-backing", title: "Back a winner", body: "Not playing? Put kernels on who'll win it all, until the first match is decided." },
     { target: ".tour-bracket", title: "The bracket", body: "Every match: winners' and losers' brackets and the grand final, or the round robin's standings and its final. Tap a match to watch or play it." },
   ] },
   me: { title: "the Me page", help: "lists", steps: [
     { target: ".me-card", title: "You", body: "Your picture, name and a line about you, as your clubs see them." },
-    { target: "#me-lists", title: "Your lists", body: "Your watchlist (📓 marks films from Letterboxd) and what you're going to." },
+    { target: "#me-lists", title: "Your lists", body: "Your watchlist (films from your Letterboxd one say so) and what you're going to." },
     { target: '[data-tab="stubs"]', title: "Your stubs", body: "Every film you've seen, wherever that was, and what they add up to. Add one that's missing, or say where you saw one." },
     { target: '[data-tab="settings"]', title: "Settings", body: "Your profile and taste, notifications, Discord, Letterboxd (your diary, and your watchlist brought in) and calendar links and privacy, all in one place." },
     { target: ".me-links", title: "Your club, and more", body: "The Club page, theatres, other clubs, the tour and Help." },

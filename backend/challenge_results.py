@@ -5,7 +5,7 @@ import question_pictures
 import questions
 
 def of(ch):
-    """[{round, kind, emoji, label, winners: [user id], questions}] for a challenge that's been decided. A question:
+    """[{round, kind, label, winners: [user id], questions}] for a challenge that's been decided. A question:
     {q, what, prompt, answer, picture: {title, poster_url}, answers: {user id: {right, points, ms, timeout, said}}}.
     `what`: which kind of trivia question; `said`: what they answered, in words, when it was wrong."""
     state = challenges._state(ch)
@@ -13,9 +13,8 @@ def of(ch):
     won, out = challenges.games_won(ch, state), []
     for r, rd in enumerate(challenges.rounds(ch)):
         kind, qs = rd['kind'], challenges._made(state, r)
-        emoji, label = challenges.label(kind)
         asked = sorted({q for by in answers.values() for (rr, q) in by if rr == r and (kind == 'higher_lower' or q < len(qs))})
-        out.append({'round': r, 'kind': kind, 'emoji': emoji, 'label': label, 'winners': won[r] if r < len(won) else [],
+        out.append({'round': r, 'kind': kind, 'label': challenges.label(kind), 'winners': won[r] if r < len(won) else [],
                     'questions': [_question(kind, state, r, i, qs, {uid: by[(r, i)] for uid, by in answers.items() if (r, i) in by}) for i in asked]})
     return out
 

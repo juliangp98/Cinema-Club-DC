@@ -209,7 +209,7 @@ def test_finish_the_line(bot, monkeypatch):
 def test_who_plays_them_once_its_over(bot):
     """Their names in the answers, and their photos on one picture, lettered like them."""
     import embeds
-    r = {'kind': 'who_said', 'emoji': '🗣️', 'label': 'Who said it', 'each': 1, 'left_today': 4, 'done': True, 'last': {'right': True, 'paid': 1},
+    r = {'kind': 'who_said', 'label': 'Who said it', 'each': 1, 'left_today': 4, 'done': True, 'last': {'right': True, 'paid': 1},
          'quote': 'Here’s looking at you, kid.', 'film': {'title': 'Casablanca', 'year': 1942}, 'options': ['Ilsa', 'Rick', 'Sam', 'Ugarte'],
          'answer': 1, 'picked': 1, 'players': [{'name': n, 'photo': 'x'} for n in ('Bea', 'Ann', 'Cy', 'Di')], 'sheet': '/api/poll-sheets/r5-a-b.jpg'}
     over = embeds.quiz_round_embed(r)
@@ -230,7 +230,7 @@ def test_any_kind_of_question_fits(bot):
     """A picture, four answers, and one more clue: the screen has no rules of its own about the game."""
     import embeds
     from features import menu, play
-    r = {'id': 7, 'turn': '1', 'kind': 'still', 'label': 'Guess the still', 'emoji': '🖼️', 'done': False, 'score': 0, 'earned': 0, 'each': 3,
+    r = {'id': 7, 'turn': '1', 'kind': 'still', 'label': 'Guess the still', 'done': False, 'score': 0, 'earned': 0, 'each': 3,
          'by_step': True, 'left_today': 5, 'last': None, 'image': '/api/quizzes/still/7/abc-1.jpg', 'step': 1, 'steps': 3,
          'worth': 3, 'options': ['Vertigo (1958)', 'Psycho (1960)', 'The Birds (1963)', 'Rear Window (1954)']}
     e = embeds.quiz_round_embed(r)
@@ -243,7 +243,7 @@ def test_any_kind_of_question_fits(bot):
 
 def test_a_finished_round_marks_your_pick_and_the_answer(bot):
     import embeds
-    r = {'kind': 'who_said', 'emoji': '🗣️', 'label': 'Who said it', 'each': 1, 'left_today': 4, 'done': False, 'last': None,
+    r = {'kind': 'who_said', 'label': 'Who said it', 'each': 1, 'left_today': 4, 'done': False, 'last': None,
          'quote': 'Here’s looking at you, kid.', 'film': {'title': 'Casablanca', 'year': 1942}, 'options': ['Ilsa', 'Rick', 'Sam', 'Ugarte']}
     asked = embeds.quiz_round_embed({**r, 'picked': None}).description
     assert '**Rick**' not in asked and 'yours' not in asked                              # nothing's given away before

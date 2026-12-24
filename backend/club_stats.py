@@ -23,8 +23,6 @@ CREW_MIN = 3                     # members at one screening for a crew night (as
 KEY_MIN = 3                      # visits in a year it takes to hold a theatre's key
 BUSIEST_MIN = 3                  # visits in a month before a theatre is its busiest
 
-MARKS = {'night_owl': '🦉', 'purist': '🎞️', 'explorer': '🧭', 'early_bird': '🐦', 'critic': '✍️', 'sharpshooter': '🎯', 'regular': '🔥'}      # the titles' (tidbits.TITLES)
-
 
 def since_of(period, now=None):
     """When a period starts, on the club's clock (None: all time). Compare it
@@ -260,7 +258,7 @@ def leaderboard(group, period='all', now=None):
     for r in rows:                     # ties share a place: 1, 1, 3
         r['place'] = 1 + sum(1 for x in rows if x['kernels'] > r['kernels'])
     return {'period': period, 'since': since.isoformat() if since else None, 'rows': rows,
-            'superlatives': [{**t, 'emoji': MARKS[t['key']]} for t in tidbits.titles(rows)]}
+            'superlatives': tidbits.titles(rows)}
 
 
 def most_wanted(group, members, now):

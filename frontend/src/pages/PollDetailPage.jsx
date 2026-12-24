@@ -5,6 +5,8 @@ import usePolling from "../usePolling";
 import ActionError from "../ui/ActionError";
 import PageHeader from "../ui/PageHeader";
 import Avatar from "../ui/Avatar";
+import Icon from "../ui/Icon";
+import Place from "../ui/Place";
 import Loading, { CardState, LoadError } from "../ui/Loading";
 import PersonLink from "../ui/PersonLink";
 import { Segmented } from "../ui/TicketRow";
@@ -40,7 +42,7 @@ function Stake({ cat, mode, rules, vote, locksLeft, onConfidence }) {
         <Segmented label={`How sure are you about ${cat.title}?`} value={at} onChange={v => v && onConfidence(cat.id, v)}
                    options={TIERS.map((name, i) => {
                      const none = i + 1 === LOCK && at !== LOCK && locksLeft === 0;
-                     return { status: i + 1, label: `${i + 1 === LOCK ? "🔒 " : ""}${name} · ${rules.points[i]}`, disabled: none,
+                     return { status: i + 1, label: `${name} · ${rules.points[i]}`, disabled: none,
                               title: none ? "You've used all your Locks. Change one to use it here." : undefined };
                    })} />
       )}
@@ -64,7 +66,7 @@ function Choices({ cat, mode, rules, vote, locksLeft, onPick, onRank, onConfiden
       <div className="pv-choices">
         {answer && (
           <AnswerWinner option={answer}>
-            🔒 The answer's in. {cat.your_kernels === undefined ? "No pick from you."
+            The answer's in. {cat.your_kernels === undefined ? "No pick from you."
               : `${(cat.user_vote?.option_id === answer.id || cat.user_votes?.some(v => v.option_id === answer.id)) ? "You got it" : "You missed it"} (${signed(cat.your_kernels)} 🍿).`}
           </AnswerWinner>
         )}
@@ -80,19 +82,19 @@ function Choices({ cat, mode, rules, vote, locksLeft, onPick, onRank, onConfiden
       {pictured(cat.options) ? (
         <AnswerGrid label={cat.title}>
           {cat.options.map(opt => (
-            <AnswerCard key={opt.id} option={opt} on={isOn(opt)} badge={mode === "ranked" ? `#${rankOf(opt)}` : "✓"} onClick={() => tap(opt)} />
+            <AnswerCard key={opt.id} option={opt} on={isOn(opt)} badge={mode === "ranked" ? `#${rankOf(opt)}` : <Icon name="check" size={16} />} onClick={() => tap(opt)} />
           ))}
         </AnswerGrid>
       ) : cat.options.map(opt => (
         <button key={opt.id} type="button" className={`pv-choice${isOn(opt) ? " on" : ""}`} aria-pressed={isOn(opt)} onClick={() => tap(opt)}>
           <span className="pv-choice-dot" aria-hidden="true" />
           <span className="pv-choice-text">{opt.text}{answerLine(opt.extra) && <span className="pv-choice-line">{answerLine(opt.extra)}</span>}</span>
-          {isOn(opt) && (mode === "ranked" ? <span className="pv-rank">#{rankOf(opt)}</span> : <span className="pv-check">✓</span>)}
+          {isOn(opt) && (mode === "ranked" ? <span className="pv-rank">#{rankOf(opt)}</span> : <Icon name="check" size={16} className="pv-check" />)}
         </button>
       ))}
       <Stake cat={cat} mode={mode} rules={rules} vote={vote} locksLeft={locksLeft} onConfidence={onConfidence} />
       <span className={`pv-saved ${status || ""}`} aria-live="polite">
-        {status === "saving" ? "Saving…" : status === "saved" ? "Saved ✓" : ""}
+        {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : ""}
         {status === "error" && <>Couldn't save. <button type="button" className="linkish" onClick={() => onRetry(cat.id)}>Try again</button></>}
       </span>
     </div>
@@ -344,7 +346,7 @@ function Poll({ pollId, user, apiBase }) {
   const tabs = [
     ...(canVote ? [{ status: "vote", label: `Vote ${votedCategories}/${totalCategories}` }] : []),
     { status: "results", label: "Results" },
-    ...(mode !== "none" ? [{ status: "leaderboard", label: "🍿 Leaderboard" }] : []),
+    ...(mode !== "none" ? [{ status: "leaderboard", label: "Leaderboard" }] : []),
   ];
   const score = poll.your_score;
   const answered = Object.keys(winners).length;
@@ -360,7 +362,7 @@ function Poll({ pollId, user, apiBase }) {
       {poll.description && <p className="pv-desc">{poll.description}</p>}
       {mode !== "none" && <p className="pv-rules-line">{rulesText(mode, rules)}</p>}
       {poll.status === "open" && poll.closes_at && (
-        <p className="pv-closes">⏰ Voting closes {dayDateAt(poll.closes_at)} ({untilText(poll.closes_at)})</p>
+        <p className="pv-closes">Voting closes {dayDateAt(poll.closes_at)} ({untilText(poll.closes_at)})</p>
       )}
       {readOnly && poll.status === "open" && <p className="ui-hint">You're read-only in this club: you can follow the poll and its results, but not vote.</p>}
 
@@ -374,7 +376,7 @@ function Poll({ pollId, user, apiBase }) {
             {poll.status !== "scored" && mode !== "none" && (
               <button className="btn btn-sm btn-primary" onClick={handleFinalize} disabled={scoring || answered === 0}
                       title={answered === 0 ? "Set the answers on the Results tab first" : undefined}>
-                {scoring ? "Finalizing…" : "🏆 Finalize results"}
+                {scoring ? "Finalizing…" : "Finalize results"}
               </button>
             )}
             <Link className="btn btn-sm btn-ghost" to={`/polls/${poll.id}/edit`}>Edit poll</Link>
@@ -401,9 +403,9 @@ function Poll({ pollId, user, apiBase }) {
           <div className="pv-progress big" aria-label={`${votedCategories} of ${totalCategories} picked`}>
             <span className="pv-progress-bar"><span style={{ width: `${totalCategories ? (doneCategories / totalCategories) * 100 : 0}%` }} /></span>
             <span className="pv-progress-text">
-              {doneCategories === totalCategories ? "All picked ✓. Change anything until voting closes." : `${votedCategories} of ${totalCategories} picked, saved as you go.`}
+              {doneCategories === totalCategories ? "All picked. Change anything until voting closes." : `${votedCategories} of ${totalCategories} picked, saved as you go.`}
               {live && poll.decided > 0 ? ` ${poll.decided} answered so far.` : ""}
-              {locksLeft !== null ? ` 🔒 ${locksLeft} of ${rules.locks} Locks left.` : ""}
+              {locksLeft !== null ? ` ${locksLeft} of ${rules.locks} Locks left.` : ""}
             </span>
           </div>
 
@@ -413,7 +415,7 @@ function Poll({ pollId, user, apiBase }) {
                 {cats.map((c, i) => (
                   <button key={c.id} type="button" role="tab" aria-selected={i === idx} title={c.title}
                           className={`pv-jump-dot${i === idx ? " current" : ""}${isDone(c) ? " done" : ""}`} onClick={() => setCurrent(i)}>
-                    {c.locked ? "🔒" : i + 1}
+                    {c.locked ? <Icon name="lock" size={14} label={`${i + 1}, answered`} /> : i + 1}
                   </button>
                 ))}
               </div>
@@ -468,7 +470,7 @@ function Poll({ pollId, user, apiBase }) {
             const called = mode === "tiers" && cat.user_vote ? `your ${TIERS[(cat.user_vote.confidence || 1) - 1]}` : "your pick";
             return (
               <article key={cat.id} className={`pv-cat${justCalled.includes(cat.id) ? " called" : ""}`}>
-                <h2 className="pv-cat-title"><span>{i + 1}</span>{cat.title}{cat.locked && <span className="pv-cat-locked">🔒 answered</span>}</h2>
+                <h2 className="pv-cat-title"><span>{i + 1}</span>{cat.title}{cat.locked && <span className="pv-cat-locked">answered</span>}</h2>
                 {pics && answer && <AnswerWinner option={answer} fresh={justCalled.includes(cat.id)} />}
                 {splitHidden && <p className="ui-hint">Pick yours to see how everyone voted.</p>}
                 <div className="pv-bars">
@@ -484,8 +486,8 @@ function Poll({ pollId, user, apiBase }) {
                         <span className="pv-bar-fill" style={{ width: `${splitHidden ? 0 : pct}%` }} />
                         {pics && <AnswerPic option={opt} className="pv-bar-pic" />}
                         <span className="pv-bar-label">
-                          {isWinner && "🏆 "}{opt.text}{opt.extra?.detail && <span className="pv-bar-line">{opt.extra.detail}</span>}
-                          {isMine && <span className="pv-bar-you">{isRanked ? `your #${mine.rank}` : called}{correctId ? (isWinner ? " ✓" : " ✗") : ""}{earned}</span>}
+                          {isWinner && <Icon name="tournament" size={16} label="The answer:" />} {opt.text}{opt.extra?.detail && <span className="pv-bar-line">{opt.extra.detail}</span>}
+                          {isMine && <span className="pv-bar-you">{isRanked ? `your #${mine.rank}` : called}{correctId && <> <Icon name={isWinner ? "check" : "cross"} size={14} label={isWinner ? "right" : "wrong"} /></>}{earned}</span>}
                         </span>
                         {!splitHidden && <span className="pv-bar-count">{count} ({pct}%)</span>}
                       </div>
@@ -503,7 +505,7 @@ function Poll({ pollId, user, apiBase }) {
                               saveWinnerForCategory(cat.id, val);
                             }} />
                     <span className={`pv-saved ${winnerSaveStatus[cat.id] || ""}`}>
-                      {winnerSaveStatus[cat.id] === "saving" ? "Saving…" : winnerSaveStatus[cat.id] === "saved" ? (live ? "Saved ✓. Members see it now" : "Saved ✓") : winnerSaveStatus[cat.id] === "error" ? "Couldn't save" : ""}
+                      {winnerSaveStatus[cat.id] === "saving" ? "Saving…" : winnerSaveStatus[cat.id] === "saved" ? (live ? "Saved. Members see it now" : "Saved") : winnerSaveStatus[cat.id] === "error" ? "Couldn't save" : ""}
                     </span>
                   </label>
                 )}
@@ -526,7 +528,7 @@ function Poll({ pollId, user, apiBase }) {
           )}
           {leaderboard?.map((entry, i) => (
             <div key={entry.user.id} className={`pv-board-row${entry.user.id === user.id ? " me" : ""}`}>
-              <span className="pv-board-rank">{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`}</span>
+              <Place n={i + 1} className="pv-board-rank" />
               <Avatar user={entry.user} size={28} link />
               <PersonLink user={entry.user} className="pv-board-name" />
               <span className="pv-board-stats">{entry.correct} of {entry.total} right</span>

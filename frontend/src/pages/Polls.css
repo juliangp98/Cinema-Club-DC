@@ -150,6 +150,7 @@
   background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); }
 .pv-board-row.me { border-color: var(--amber); }
 .pv-board-rank { width: 2rem; text-align: center; }
+.pv-bar-label > .ui-icon { color: var(--amber); }
 .pv-board-name { flex: 1; font-weight: 500; }
 .pv-board-stats { font-size: var(--fs-xs); color: var(--muted); }
 .pv-board-kernels { font-weight: 700; color: var(--amber); }

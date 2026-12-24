@@ -91,7 +91,7 @@ function Members({ group, apiBase, viewerId }) {
   const stat = uid => {
     const s = stats?.members?.[uid];
     if (!s) return null;
-    if (s.screenings) return `🎟️ ${s.screenings} this month`;
+    if (s.screenings) return `${s.screenings} screening${s.screenings === 1 ? "" : "s"} this month`;
     return s.last_out ? `Last out ${monthDay(s.last_out)}` : "No screenings yet";
   };
   return (

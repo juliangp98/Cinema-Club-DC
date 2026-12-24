@@ -19,7 +19,7 @@ export default function ChallengeResults({ challenge: c }) {
   const players = c.players.filter(p => ["finished", "forfeit"].includes(p.status));
   const name = id => players.find(p => p.user.id === id)?.user.name;
   return c.results.map(game => (
-    <Panel key={game.round} as="div" tone="plain" className="ch-results" title={`${c.gauntlet ? `Game ${game.round + 1}: ` : ""}${game.emoji} ${game.label}`}
+    <Panel key={game.round} as="div" tone="plain" className="ch-results" title={`${c.gauntlet ? `Game ${game.round + 1}: ` : ""}${game.label}`}
            hint={game.winners.length ? `Won by ${game.winners.map(name).join(" and ")}` : "Nobody scored"}>
       <ol className="ch-asked">
         {game.questions.map(q => {

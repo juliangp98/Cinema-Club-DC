@@ -19,7 +19,7 @@ from emoji_list import ANY  # noqa: E402
 
 LIMITS = ROOT / 'tests' / 'emoji_limits.json'
 SKIP = {'venv', 'instance', '__pycache__'}
-AMOUNT = re.compile(r'(?<=[\d}])( ?)🍿')                          # "5 🍿", "{n} 🍿"
+AMOUNT = re.compile(r'(?:(?<=[\d}])|(?<=</RollUp>))( ?)🍿')        # "5 🍿", "{n} 🍿", "<RollUp>{n}</RollUp> 🍿"
 
 
 def count(text):
@@ -70,7 +70,7 @@ def test_no_file_gains_an_emoji():
 
 
 def test_what_counts():
-    assert [count(t) for t in ('5 🍿 each', '}🍿', 'pot 10 🍿', '🍿 This week', '✅ Saved', '✓ → ▶ ×', '⚔️ and 🎟️', '⬜⬜')] == [0, 0, 0, 1, 1, 0, 2, 2]
+    assert [count(t) for t in ('5 🍿 each', '}🍿', 'pot 10 🍿', '{n}</RollUp> 🍿', '🍿 This week', '✅ Saved', '✓ → ▶ ×', '⚔️ and 🎟️', '⬜⬜')] == [0, 0, 0, 0, 1, 1, 0, 2, 2]
 
 
 def test_discords_icons_are_the_ones_named_for_it():
@@ -80,6 +80,12 @@ def test_discords_icons_are_the_ones_named_for_it():
     assert set(names) == drawn and set(pictures) == {n for n, about in names.items() if about['discord']}
     for data in pictures.values():                                   # what Discord takes: 128 square, under 256 KB
         assert struct.unpack('>II', data[16:24]) == (128, 128) and len(data) < 256 * 1024
+
+
+def test_the_bells_icons_are_ones_the_site_has():
+    import notify
+    names = json.loads((ROOT / 'frontend/brand/ui/names.json').read_text())
+    assert all(names[name]['site'] for name in notify.ICONS.values()) and set(notify.GAME_KINDS) <= set(notify.ICONS)
 
 
 if __name__ == '__main__':

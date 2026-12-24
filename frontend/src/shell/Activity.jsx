@@ -123,7 +123,7 @@ function ForYou({ apiBase, onSeen, onClose }) {
       <ActionError>{unsaved}</ActionError>
       {!items ? <CardState what="your alerts" error={error} onRetry={reload} /> : !items.length ? (
         <p className="feed-empty">
-          No alerts yet. Add films to your watchlist (even ones that aren't playing) or tap 🔔 Alert me on a
+          No alerts yet. Add films to your watchlist (even ones that aren't playing) or tap Alert me on a
           Browse search, and you'll hear here (and by Discord or email, as you choose) when a theatre books one.
         </p>
       ) : (
@@ -131,7 +131,7 @@ function ForYou({ apiBase, onSeen, onClose }) {
           {items.map(n => (
             <li key={n.id} className={`alert${n.read ? "" : " unread"}`}>
               <Link to={n.link} onClick={onClose} className="alert-link">
-                {n.icon ? <span className="alert-poster alert-icon" aria-hidden="true">{n.icon}</span>
+                {n.icon_name ? <span className="alert-poster alert-icon"><Icon name={n.icon_name} /></span>
                   : <Poster movie={{ title: n.title || n.headline, poster_url: n.poster_url }} className="alert-poster" wide={42} />}
                 <span className="alert-text">
                   <span className="alert-headline">{n.headline}</span>

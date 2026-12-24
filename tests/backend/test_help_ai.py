@@ -1,4 +1,4 @@
-"""✨ Ask on the Help page (7f): answers come from the Help guide only — the
+"""Ask on the Help page (7f): answers come from the Help guide only — the
 likeliest topics by keywords, then the AI; links to anything that isn't a
 real place or topic become plain words; answers are cached; no AI means
 the closest topics. Signed-in accounts only, a few an hour. And page tours
@@ -20,7 +20,7 @@ def fresh():
 
 
 def user(name, guest=False, member=True):
-    """A user — in a club unless `member` is False (✨ is for club members)."""
+    """A user — in a club unless `member` is False (Ask is for club members)."""
     from app import app, db, GroupMembership, User
     with app.app_context():
         u = User(name=name, email=None if guest else f'{name.lower()}@help.test', is_active=True, is_guest=guest)
@@ -80,7 +80,7 @@ def test_who_can_ask_and_how_often(monkeypatch):
     assert client().post('/api/help/ask', json={'q': 'how do I rsvp'}).status_code == 401
     assert client(user('Gus', guest=True)).post('/api/help/ask', json={'q': 'how do I rsvp'}).status_code == 403
     stranger = client(user('Stu', member=False)).post('/api/help/ask', json={'q': 'how do I rsvp'})
-    assert stranger.status_code == 403 and stranger.json['code'] == 'members'          # signed up from Google: no ✨
+    assert stranger.status_code == 403 and stranger.json['code'] == 'members'          # signed up from Google: no Ask
     ann = client(user('Ann'))
     assert ann.post('/api/help/ask', json={'q': 'rsvp'}).status_code == 400                  # a word isn't a question
     r = ann.post('/api/help/ask', json={'q': 'how do I rsvp to a show'}).json

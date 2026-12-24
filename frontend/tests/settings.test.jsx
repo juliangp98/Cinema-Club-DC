@@ -58,7 +58,7 @@ test("your settings: a section menu, alerts by category, privacy in one place, s
   }
   await userEvent.click(screen.getByRole("switch", { name: "Trivia: the question of the day is up" }));
   expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/me/notifications", body: { types: { trivia_daily: true } } });
-  expect(await screen.findByRole("status")).toHaveTextContent("✓ Saved");
+  expect(await screen.findByRole("status")).toHaveTextContent("Saved");
 
   const privacy = screen.getByRole("region", { name: "Privacy and sharing" });
   await userEvent.click(within(privacy).getByRole("switch", { name: "Show my taste on my profile" }));
@@ -112,7 +112,7 @@ test("a club's settings: saving one doesn't wipe what you're typing in another",
   await userEvent.click(screen.getByRole("switch", { name: "Listed on the Clubs page" }));
   await userEvent.type(screen.getByRole("textbox", { name: "Description" }), "Noir on Tuesdays");
   await act(async () => go());
-  expect(await screen.findByText("✓ Saved")).toBeInTheDocument();
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("Noir on Tuesdays");
 });
 
@@ -222,7 +222,7 @@ test("connecting a club's Discord server", async () => {
   });
   const run = (fn) => fn();
   const { unmount } = renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={run} onSwitch={() => () => {}} />);
-  const add = await screen.findByRole("link", { name: "Add to Discord ↗" });
+  const add = await screen.findByRole("link", { name: "Add to Discord" });
   expect(add).toHaveAttribute("href", "https://discord.com/oauth2/authorize?client_id=1");
   await userEvent.click(screen.getByRole("button", { name: "Make a code" }));
   expect(await screen.findByLabelText("Setup command")).toHaveValue("/setup code:ABCD2345");

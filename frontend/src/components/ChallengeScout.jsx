@@ -28,26 +28,24 @@ export function ChallengeStats({ apiBase, groupId, children }) {
     <section className="ch-arena" aria-label="Challenge stats">
       {you && you.played > 0 ? (
         <StatTiles label="Your challenges" items={[
-          { label: "Your record", value: `${you.won}–${you.lost}`, sub: `${you.win_rate}% won${you.streak > 1 ? `, ${you.streak} in a row 🔥` : ""}` },
+          { label: "Your record", value: `${you.won}–${you.lost}`, sub: `${you.win_rate}% won${you.streak > 1 ? `, ${you.streak} in a row` : ""}` },
           { label: "Kernels from challenges", value: `${signed(you.kernels)} 🍿`, sub: you.biggest_win ? `biggest win +${you.biggest_win} 🍿` : "no big wins yet" },
           you.nemesis && { label: "Your nemesis", value: you.nemesis.user.name, sub: `beat you ${plural(you.nemesis.lost, "time")}` },
           you.victim && { label: "Your favorite victim", value: you.victim.user.name, sub: `you beat them ${plural(you.victim.won, "time")}` },
-          you.best_game && { label: "Your best game", value: `${you.best_game.emoji} ${you.best_game.label}`, sub: `${you.best_game.win_rate}% won` },
-          you.titles > 0 && { label: "Tournament titles", value: `🏆 ${you.titles}` },
+          you.best_game && { label: "Your best game", value: you.best_game.label, sub: `${you.best_game.win_rate}% won` },
+          you.titles > 0 && { label: "Tournament titles", value: you.titles },
         ]} />
       ) : <p className="ui-hint">You haven't played a challenge yet. Your record, your nemesis and your best game will show up here.</p>}
       {stats.club.length > 0 && (
         <ul className="ch-trophies" aria-label="The club's challenge stats">
           {stats.club.map(row => (
             <li key={row.key} className="ch-trophy">
-              <span className="ch-trophy-icon" aria-hidden="true">{row.icon}</span>
               <span className="ch-trophy-label">{row.label}</span>
               {row.user && <strong>{row.user.name}{row.other && ` vs ${row.other.name}`}</strong>}
               <span className="ch-trophy-value">{row.value}</span>
             </li>
           ))}
           <li className="ch-trophy muted">
-            <span className="ch-trophy-icon" aria-hidden="true">🍿</span>
             <span className="ch-trophy-label">Decided so far</span>
             <strong>{plural(stats.decided, "challenge")}</strong>
             <span className="ch-trophy-value">{stats.kernels_moved} 🍿 changed hands</span>
@@ -66,7 +64,7 @@ function Habits({ rows }) {
       <thead><tr><th scope="col">Habit</th><th scope="col">You</th><th scope="col">Them</th></tr></thead>
       <tbody>
         {rows.map(r => (
-          <tr key={r.label}><th scope="row"><span aria-hidden="true">{r.icon}</span> {r.label}</th><td>{r.you ?? "—"}</td><td>{r.them ?? "—"}</td></tr>
+          <tr key={r.label}><th scope="row">{r.label}</th><td>{r.you ?? "—"}</td><td>{r.them ?? "—"}</td></tr>
         ))}
       </tbody>
     </table>
@@ -95,7 +93,7 @@ function PickCard({ apiBase, groupId, p, spotlight, onChallenge }) {
         <Avatar user={p.user} size={40} link />
         <div className="ch-pick-who">
           <PersonLink user={p.user} className="ch-pick-name" />
-          <span className="ui-badge gold">{p.tag.emoji} {p.tag.label}</span>
+          <span className="ui-badge gold">{p.tag.label}</span>
         </div>
       </div>
       <VersusBar label={`${p.user.name} has ${k.them} kernels; you have ${k.you}`}
@@ -110,31 +108,31 @@ function PickCard({ apiBase, groupId, p, spotlight, onChallenge }) {
         ]} />
       ) : <p className="ui-hint">Hasn't played a challenge yet.</p>}
       <ul className="ch-pick-why">{p.why.map(w => <li key={w}>{w}</li>)}</ul>
-      {p.suggest.kind && <p className="ch-pick-try">Try: {p.suggest.emoji} {p.suggest.label}{p.suggest.stake ? ` for ${p.suggest.stake} 🍿` : ""}</p>}
+      {p.suggest.kind && <p className="ch-pick-try">Try: {p.suggest.label}{p.suggest.stake ? ` for ${p.suggest.stake} 🍿` : ""}</p>}
       {roast && (
         <blockquote className="ch-roast" aria-live="polite">
-          <p>🔥 {roast.roast}</p>
+          <p>{roast.roast}</p>
           <footer>{roast.by === "ai" ? "Written by the AI from their habits" : "From their habits"}</footer>
         </blockquote>
       )}
       <ActionError>{error}</ActionError>
       {habits && <Habits rows={p.habits} />}
       <div className="ch-pick-actions">
-        <button type="button" className="btn btn-sm btn-primary" onClick={() => onChallenge(p)}>⚔️ Challenge</button>
+        <button type="button" className="btn btn-sm btn-primary" onClick={() => onChallenge(p)}>Challenge</button>
         {p.roastable ? (
           <button type="button" className="btn btn-sm" disabled={roasting || (roast && !roast.more)} onClick={() => fire(!!roast)}>
-            {roasting ? "🔥 Heating up…" : roast ? (roast.more ? "🔥 Another" : "🔥 That's all today") : "🔥 Roast"}
+            {roasting ? "Heating up…" : roast ? (roast.more ? "Another roast" : "That's all today") : "Roast"}
           </button>
-        ) : <span className="ui-hint">🛡️ Roasts off</span>}
+        ) : <span className="ui-hint">Roasts off</span>}
         {p.habits.length > 0 && (
-          <button type="button" className="btn btn-sm btn-ghost" aria-pressed={habits} onClick={() => setHabits(h => !h)}>📊 Habits</button>
+          <button type="button" className="btn btn-sm btn-ghost" aria-pressed={habits} onClick={() => setHabits(h => !h)}>Habits</button>
         )}
       </div>
     </article>
   );
 }
 
-// "Who should you challenge?" — the best picks first, side by side; 🎲 picks one for you.
+// "Who should you challenge?" — the best picks first, side by side; the button picks one for you.
 export function ScoutPicks({ apiBase, groupId, picks, onChallenge }) {
   const [spot, setSpot] = useState(null);
   const row = useRef(null);
@@ -146,7 +144,7 @@ export function ScoutPicks({ apiBase, groupId, picks, onChallenge }) {
   }
   return (
     <div className="ch-scout">
-      <SectionTitle action={<button type="button" className="btn btn-sm" onClick={luck}>🎲 Pick for me</button>}>Who should you challenge?</SectionTitle>
+      <SectionTitle action={<button type="button" className="btn btn-sm" onClick={luck}>Pick for me</button>}>Who should you challenge?</SectionTitle>
       <p className="ui-hint">By your record, theirs and the kernels. With a roast, if they're up for one.</p>
       <div className="ch-picks" ref={row}>
         {picks.map(p => (

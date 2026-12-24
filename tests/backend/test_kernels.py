@@ -3,6 +3,7 @@ trailblazer, crew nights — worked out from RSVPs and check-ins, so they
 follow any change — and kernels members give (or take) for each other's
 activity, within weekly limits. One total, with where it came from."""
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -235,3 +236,9 @@ def test_a_month_counts_a_screening_once_its_happened(club):
         now = places.now_in()
         lead = lambda at: kernels.breakdowns([club['Ana']], club['G'], now - timedelta(days=20), at)[club['Ana']]['detail']['trailblazer']
         assert lead(now) == 0 and lead(now + timedelta(days=6)) == 1
+
+
+def test_every_source_has_its_color_in_the_bar():
+    import kernels
+    css = (Path(__file__).resolve().parents[2] / 'frontend/src/pages/Club.css').read_text()
+    assert [p for p in kernels.PARTS if f'.kbar-{p} {{ background: var(--' not in css] == []

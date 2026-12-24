@@ -10,6 +10,7 @@ import { CardState } from "../ui/Loading";
 import { useOpenShowtime } from "../shell/useShowtimeSheet";
 import { useShell } from "../shell/AppShell";
 import { AvatarFace, initialsStyle } from "../ui/Avatar";
+import Icon from "../ui/Icon";
 import Poster from "../ui/Poster";
 import DiaryNote from "../ui/DiaryNote";
 import PaperTicket, { PaperStrip } from "../ui/PaperTicket";
@@ -66,7 +67,7 @@ export function KernelPanel({ people, allowance, error, busy, onToss }) {
         {people.map(p => (
           <li key={p.user.id} className="kernel-row">
             <span className="kernel-who"><strong><PersonLink user={p.user} /></strong> {DID[p.did]}</span>
-            <span className="kernel-net" title="Kernels from members for this screening">🍿 {signed(p.net)}</span>
+            <span className="kernel-net" title="Kernels from members for this screening">{signed(p.net)} 🍿</span>
             <span className="kernel-buttons" role="group" aria-label={`Kernels for ${p.user.name}`}>
               <button type="button" className="kernel-btn" onClick={() => onToss(p.user.id, -1)}
                       disabled={busy || p.mine <= -1 || (p.mine <= 0 && allowance.take_left < 1)}
@@ -97,10 +98,11 @@ function Avatars({ users, max = 5 }) {
   );
 }
 
-function CardHead({ at, children }) {
+// `icon`: which game or list a card is from, where the feed mixes them all.
+function CardHead({ at, icon, children }) {
   return (
     <div className="feed-card-top">
-      <span className="feed-kicker">{children}</span>
+      <span className="feed-kicker">{icon && <Icon name={icon} size={16} />}{children}</span>
       <time className="feed-time" dateTime={at}>{timeAgo(at)}</time>
     </div>
   );
@@ -117,16 +119,16 @@ function ScreeningCard({ card, viewerId, groupId, apiBase, expanded, onToggle, o
   const going = s.attendees || [];
   const maybes = s.maybes || [];
   let headline;
-  if (past && card.went.length) headline = <>🍿 <Names users={card.went} viewerId={viewerId} /> went</>;
+  if (past && card.went.length) headline = <><Names users={card.went} viewerId={viewerId} /> went</>;
   else if (past && going.length) {
-    headline = <>🎟️ <Names users={going} viewerId={viewerId} /> {pluralVerb(going, viewerId, "was", "were")} going</>;
+    headline = <><Names users={going} viewerId={viewerId} /> {pluralVerb(going, viewerId, "was", "were")} going</>;
   } else if (going.length || maybes.length) {
     headline = <>
-      {going.length > 0 && <>🎟️ <Names users={going} viewerId={viewerId} /> {pluralVerb(going, viewerId, "is", "are")} going</>}
+      {going.length > 0 && <><Names users={going} viewerId={viewerId} /> {pluralVerb(going, viewerId, "is", "are")} going</>}
       {going.length > 0 && maybes.length > 0 && " · "}
       {maybes.length > 0 && <><Names users={maybes} viewerId={viewerId} /> maybe</>}
     </>;
-  } else headline = "💬 Talking about";
+  } else headline = "Talking about";
   const latest = card.activity[0];
   const reactions = Object.entries(s.reactions || {});
   const people = [...new Map([...card.went, ...going, ...maybes].map(u => [u.id, u])).values()];
@@ -211,17 +213,17 @@ function ScreeningCard({ card, viewerId, groupId, apiBase, expanded, onToggle, o
 
       <div className="feed-actions">
         <button type="button" className="btn btn-sm" onClick={onToggle} aria-expanded={expanded}>
-          {expanded ? "Hide discussion" : `💬 Discuss${s.message_count ? ` (${s.message_count})` : ""}`}
+          {expanded ? "Hide discussion" : `Discuss${s.message_count ? ` (${s.message_count})` : ""}`}
         </button>
         {kernelPeople.length > 0 && allowance && (
           <button type="button" className="btn btn-sm feed-kernels-btn" aria-expanded={kernelsOpen}
                   onClick={() => { setKernelsOpen(o => !o); setKernelError(null); }}>
-            🍿 Kernels
+            Kernels
           </button>
         )}
         <button type="button" className="btn btn-sm" onClick={onOpen}>Open screening</button>
         {s.discord_thread_url && (
-          <a className="btn btn-sm" href={s.discord_thread_url} target="_blank" rel="noreferrer">In Discord ↗</a>
+          <a className="btn btn-sm" href={s.discord_thread_url} target="_blank" rel="noreferrer">In Discord</a>
         )}
       </div>
     </article>
@@ -235,7 +237,7 @@ function WatchlistCard({ card, viewerId, onOpenShowtime }) {
   const others = card.wanters - users.length;
   return (
     <article className="feed-card">
-      <CardHead at={card.at}>🎯 <Names users={users} viewerId={viewerId} /> added this to {whose}</CardHead>
+      <CardHead at={card.at} icon="watchlist"><Names users={users} viewerId={viewerId} /> added this to {whose}</CardHead>
       <div className="feed-card-main">
         <Link className="feed-poster" to={`/films/${movie.id}`} aria-label={movie.title}>
           <Poster movie={movie} className="feed-poster-img" wide={56} />
@@ -277,7 +279,7 @@ function FilmsCard({ card, viewerId }) {
   const shown = all ? films : films.slice(0, FEW_FILMS);
   return (
     <article className="feed-card">
-      <CardHead at={card.at}>🎬 <Who user={user} viewerId={viewerId} /> watched {films.length === 1 ? "a film" : `${films.length} films`}</CardHead>
+      <CardHead at={card.at}><Who user={user} viewerId={viewerId} /> watched {films.length === 1 ? "a film" : `${films.length} films`}</CardHead>
       {shown.map(f => {
         const title = `${f.title}${f.year ? ` (${f.year})` : ""}`;
         const place = f.theatre || { home: "At home", theatre: "At a theatre" }[f.place];
@@ -301,9 +303,9 @@ function FilmsCard({ card, viewerId }) {
 }
 
 const POLL_HEADLINE = {
-  open: p => `🗳️ New poll${p.creator ? ` from ${p.creator}` : ""}`,
-  closed: () => "🔒 Voting closed",
-  scored: () => "🏆 Results are in",
+  open: p => `New poll${p.creator ? ` from ${p.creator}` : ""}`,
+  closed: () => "Voting closed",
+  scored: () => "Results are in",
 };
 
 function PollCard({ card, onOpenPoll }) {
@@ -311,7 +313,7 @@ function PollCard({ card, onOpenPoll }) {
   const open = p.status === "open";
   return (
     <article className="feed-card">
-      <CardHead at={card.at}>{(POLL_HEADLINE[p.status] || POLL_HEADLINE.open)(p)}</CardHead>
+      <CardHead at={card.at} icon="poll">{(POLL_HEADLINE[p.status] || POLL_HEADLINE.open)(p)}</CardHead>
       <div className="feed-card-body">
         <button type="button" className="feed-title" onClick={onOpenPoll}>{p.title}</button>
         <div className="feed-meta">
@@ -331,11 +333,11 @@ function PollCard({ card, onOpenPoll }) {
 // A club-visible challenge (opened → decided, updated in place like a poll).
 function ChallengeFeedCard({ card, onOpen }) {
   const c = card.challenge;
-  const head = c.status === "done" ? `🏆 ${c.players.filter(p => p.winner).map(p => p.user.name).join(" and ")} won a challenge`
-    : `⚔️ ${c.created_by.name} started a challenge`;
+  const head = c.status === "done" ? `${c.players.filter(p => p.winner).map(p => p.user.name).join(" and ")} won a challenge`
+    : `${c.created_by.name} started a challenge`;
   return (
     <article className="feed-card">
-      <CardHead at={card.at}>{head}</CardHead>
+      <CardHead at={card.at} icon="challenge">{head}</CardHead>
       <div className="feed-card-body"><ChallengeCard c={c} onOpen={onOpen} /></div>
     </article>
   );
@@ -345,12 +347,12 @@ function ChallengeFeedCard({ card, onOpen }) {
 function TournamentFeedCard({ card, onOpen }) {
   const t = card.tournament;
   const champ = t.players.find(p => p.place === 1);
-  const head = t.status === "done" ? `🏆 ${champ?.user.name || "Someone"} won the tournament`
-    : t.status === "running" ? `⚔️ The ${t.format_label.toLowerCase()} tournament is under way`
-    : `🏆 ${t.created_by.name} started a tournament`;
+  const head = t.status === "done" ? `${champ?.user.name || "Someone"} won the tournament`
+    : t.status === "running" ? `The ${t.format_label.toLowerCase()} tournament is under way`
+    : `${t.created_by.name} started a tournament`;
   return (
     <article className="feed-card">
-      <CardHead at={card.at}>{head}</CardHead>
+      <CardHead at={card.at} icon="tournament">{head}</CardHead>
       <div className="feed-card-body"><TournamentCard t={t} onOpen={onOpen} /></div>
     </article>
   );
@@ -360,7 +362,7 @@ function JoinedCard({ card, viewerId }) {
   const viaDiscord = card.users.filter(u => u.discord_only).length;
   return (
     <article className="feed-card">
-      <CardHead at={card.at}>👋 <Names users={card.users} viewerId={viewerId} max={3} /> joined the club</CardHead>
+      <CardHead at={card.at}><Names users={card.users} viewerId={viewerId} max={3} /> joined the club</CardHead>
       <div className="feed-card-body">
         <Avatars users={card.users} max={8} />
         {viaDiscord > 0 && (
@@ -379,11 +381,11 @@ function BingoFeedCard({ card, viewerId }) {
   const full = card.winners.filter(w => w.kind === "full").map(w => w.user);
   return (
     <article className="feed-card feed-recap">
-      <CardHead at={card.at}>🎱 Repertory bingo · {card.month_label}</CardHead>
+      <CardHead at={card.at} icon="bingo">Repertory bingo · {card.month_label}</CardHead>
       <div className="feed-card-body">
         <Avatars users={card.winners.map(w => w.user)} max={8} />
-        {full.length > 0 && <div className="feed-activity">🎉🎉 <Names users={full} viewerId={viewerId} max={3} /> filled the whole card</div>}
-        {lines.length > 0 && <div className="feed-activity">🎉 <Names users={lines} viewerId={viewerId} max={3} /> got bingo</div>}
+        {full.length > 0 && <div className="feed-activity"><Names users={full} viewerId={viewerId} max={3} /> filled the whole card</div>}
+        {lines.length > 0 && <div className="feed-activity"><Names users={lines} viewerId={viewerId} max={3} /> got bingo</div>}
       </div>
     </article>
   );
@@ -399,15 +401,15 @@ function RecapCard({ card, viewerId, onOpenShowtime }) {
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   return (
     <article className="feed-card feed-recap">
-      <CardHead at={card.at}>📅 Last week in the club · {span}</CardHead>
+      <CardHead at={card.at}>Last week in the club · {span}</CardHead>
       <ul className="recap-lines">
         {r.checkins > 0 && (
-          <li>🍿 {plural(r.people_out, "member")} went out — {plural(r.checkins, "check-in")}
+          <li>{plural(r.people_out, "member")} went out — {plural(r.checkins, "check-in")}
             {r.crew_nights > 0 && `, ${plural(r.crew_nights, "crew night")}`}</li>
         )}
         {r.top && (
           <li>
-            🏆 Most seen:{" "}
+            Most seen:{" "}
             <button type="button" className="linkish" onClick={() => onOpenShowtime(r.top.screening.showtime_id)}>
               {r.top.screening.title}
             </button>{" "}
@@ -415,20 +417,20 @@ function RecapCard({ card, viewerId, onOpenShowtime }) {
           </li>
         )}
         {r.kernels.length > 0 && (
-          <li>🍿 Most kernels from members: {r.kernels.map((k, i) => (
+          <li>Most kernels from members: {r.kernels.map((k, i) => (
             <span key={k.user.id}>{i > 0 && ", "}
               {k.user.id === viewerId ? "you" : <PersonLink user={k.user} />} +{k.amount}</span>
           ))}</li>
         )}
         {r.polls.map(p => (
-          <li key={p.id}>🗳️ <Link to={`/polls/${p.id}`}>{p.title}</Link> was scored{p.winner && ` — ${p.winner} came out on top`}</li>
+          <li key={p.id}><Link to={`/polls/${p.id}`}>{p.title}</Link> was scored{p.winner && ` — ${p.winner} came out on top`}</li>
         ))}
         {(r.plans > 0 || r.comments > 0) && (
-          <li>{[r.plans > 0 && `🎟️ ${plural(r.plans, "plan")} made`, r.comments > 0 && `💬 ${plural(r.comments, "comment")}`]
+          <li>{[r.plans > 0 && `${plural(r.plans, "plan")} made`, r.comments > 0 && `${plural(r.comments, "comment")}`]
             .filter(Boolean).join(" · ")}</li>
         )}
-        {r.bingo?.length > 0 && <li>🎱 Bingo: <Names users={r.bingo} viewerId={viewerId} max={4} /></li>}
-        {r.joined.length > 0 && <li>👋 Welcome, <Names users={r.joined} viewerId={viewerId} max={4} /></li>}
+        {r.bingo?.length > 0 && <li>Bingo: <Names users={r.bingo} viewerId={viewerId} max={4} /></li>}
+        {r.joined.length > 0 && <li>Welcome, <Names users={r.joined} viewerId={viewerId} max={4} /></li>}
       </ul>
     </article>
   );
@@ -437,10 +439,10 @@ function RecapCard({ card, viewerId, onOpenShowtime }) {
 // Monday's digest (Club settings → Theatres): the week's picks as they were
 // published, plus the viewer's own watchlist films playing that week.
 const DIGEST_SECTIONS = [
-  ["plans", "🤝", "Make plans (nobody's going yet)", x => `${x.wanted} members want to see it`],
-  ["rare", "💎", "Rare this week", x => x.reasons?.join(" · ")],
-  ["opening", "🆕", "Opening this week", x => (x.theatres > 1 ? `at ${x.theatres} theatres` : null)],
-  ["last_chance", "⏳", "Last chance", () => "last showing"],
+  ["plans", "Make plans (nobody's going yet)", x => `${x.wanted} members want to see it`],
+  ["rare", "Rare this week", x => x.reasons?.join(" · ")],
+  ["opening", "Opening this week", x => (x.theatres > 1 ? `at ${x.theatres} theatres` : null)],
+  ["last_chance", "Last chance", () => "last showing"],
 ];
 
 export function DigestCard({ card, onOpenShowtime }) {
@@ -457,27 +459,27 @@ export function DigestCard({ card, onOpenShowtime }) {
   const sections = DIGEST_SECTIONS.filter(([key]) => d[key]?.length);
   return (
     <article className="feed-card feed-recap feed-digest">
-      <CardHead at={card.at}>🍿 This week at the movies · {span}</CardHead>
+      <CardHead at={card.at}>This week at the movies · {span}</CardHead>
       {d.yours.length > 0 && (
         <section>
-          <h4 className="feed-digest-head">👀 On your watchlist</h4>
+          <h4 className="feed-digest-head">On your watchlist</h4>
           <ul className="recap-lines">
             {d.yours.map(x => line(x, x.count > 1 ? `${x.count} showings` : null))}
             {d.yours_more > 0 && <li><Link to="/me#me-lists">+{d.yours_more} more on your watchlist</Link></li>}
           </ul>
         </section>
       )}
-      {sections.map(([key, icon, title, extra]) => (
+      {sections.map(([key, title, extra]) => (
         <section key={key}>
-          <h4 className="feed-digest-head">{icon} {title}</h4>
+          <h4 className="feed-digest-head">{title}</h4>
           <ul className="recap-lines">{d[key].map(x => line(x, extra(x)))}</ul>
         </section>
       ))}
       {(d.polls?.length > 0 || d.new_on_calendar?.length > 0) && (
         <ul className="recap-lines">
-          {d.polls.map(p => <li key={p.id}>🗳️ <Link to={`/polls/${p.id}`}>{p.title}</Link> is open</li>)}
+          {d.polls.map(p => <li key={p.id}><Link to={`/polls/${p.id}`}>{p.title}</Link> is open</li>)}
           {d.new_on_calendar.length > 0 && (
-            <li>📥 New on the calendar: {d.new_on_calendar.map(n => `${n.theatre} +${n.showtimes}`).join(" · ")}</li>
+            <li>New on the calendar: {d.new_on_calendar.map(n => `${n.theatre} +${n.showtimes}`).join(" · ")}</li>
           )}
         </ul>
       )}

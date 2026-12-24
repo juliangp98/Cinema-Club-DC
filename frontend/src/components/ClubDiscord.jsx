@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getJson, send, useEditable } from "../api";
+import Icon from "../ui/Icon";
 import { CardState } from "../ui/Loading";
 import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
 import { askFirst } from "../ui/ask";
@@ -89,7 +90,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
         </SettingRow>
         {s.missing?.length > 0 && (
           <p className="ui-hint club-discord-missing" role="note">
-            ⚠️ The bot can't do everything in #{s.channel || "its channel"}. Give it: {s.missing.join(", ")} (the channel's permissions, or
+            <Icon name="warning" size={16} /> The bot can't do everything in #{s.channel || "its channel"}. Give it: {s.missing.join(", ")} (the channel's permissions, or
             Server Settings → Integrations).
           </p>
         )}
@@ -114,7 +115,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
       <SettingRow label="1. Add the bot" id="club-settings-discord-server"
                   hint="Opens Discord: pick your club's server (you need Manage Server there).">
         {info.invite_url
-          ? <a className="btn btn-sm btn-discord" href={info.invite_url} target="_blank" rel="noopener noreferrer">Add to Discord ↗</a>
+          ? <a className="btn btn-sm btn-discord" href={info.invite_url} target="_blank" rel="noopener noreferrer">Add to Discord</a>
           : <span className="ui-hint">The bot isn't running yet. Try again in a bit.</span>}
       </SettingRow>
       <SettingRow stack label="2. Connect it"

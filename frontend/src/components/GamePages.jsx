@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useJson } from "../api";
 import { dayDate, monthYear } from "../dates";
+import Icon from "../ui/Icon";
 import Facts, { MetaRow } from "../ui/Facts";
 import Loading, { CardState, LoadError } from "../ui/Loading";
 import MiniBingo from "../ui/MiniBingo";
@@ -97,15 +98,15 @@ export function TriviaPage({ apiBase, groupId, role, viewerId }) {
               {data.history.length ? (
                 <ul className="game-history">
                   {data.history.map(h => (
-                    <li key={h.id}>
-                      <span className="game-history-what">{h.correct ? "✅" : "❌"} {h.prompt}</span>
+                    <li key={h.id} className={h.correct ? "" : "missed"}>
+                      <span className="game-history-what"><Icon name={h.correct ? "check" : "cross"} size={16} label={h.correct ? "Right:" : "Wrong:"} /> {h.prompt}</span>
                       <span className="game-history-answer">
                         {h.correct ? <>You said <strong>{h.answer}</strong>.</>
                           : <>You said {h.yours}; it was <strong>{h.answer}</strong>.</>}
                       </span>
                       <MetaRow label="About it" items={[
-                        { icon: "📅", text: day(h.day) },
-                        { icon: h.daily ? "🧠" : "🎲", text: h.daily ? "Question of the day" : "Anytime" },
+                        { text: day(h.day) },
+                        { text: h.daily ? "Question of the day" : "Anytime" },
                         { text: cap(h.difficulty) },
                       ]} />
                     </li>
@@ -134,8 +135,8 @@ export function HigherLowerPage({ apiBase, groupId, viewerId, canRun }) {
   const g = games?.games.find(x => x.kind === "higher_lower");
   if (data && !data.enabled) {
     return canRun ? (
-      <p className="ui-note">↕️ Higher or lower is off for the club. <Link to="/club?tab=settings#settings-games">Turn it on in Club settings</Link></p>
-    ) : <p className="ui-note">↕️ Higher or lower isn't on in this club yet.</p>;
+      <p className="ui-note">Higher or lower is off for the club. <Link to="/club?tab=settings#settings-games">Turn it on in Club settings</Link></p>
+    ) : <p className="ui-note">Higher or lower isn't on in this club yet.</p>;
   }
   const you = data?.you;
   return (
@@ -162,8 +163,8 @@ export function HigherLowerPage({ apiBase, groupId, viewerId, canRun }) {
                   <li key={h.id}>
                     <span className="game-history-what"><strong>{h.score}</strong> in a row</span>
                     <MetaRow label="About it" items={[
-                      { icon: "📅", text: day(h.day) }, { icon: "🎞️", text: h.mode },
-                      h.earned > 0 && { icon: "🍿", text: `+${h.earned}` },
+                      { text: day(h.day) }, { text: h.mode },
+                      h.earned > 0 && { text: `+${h.earned} 🍿` },
                     ]} />
                   </li>
                 ))}

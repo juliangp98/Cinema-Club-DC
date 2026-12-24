@@ -309,11 +309,11 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
             'closes_at': '2031-06-21T01:00:00+00:00'}
     call = {**poll, 'question': film, 'answer': film, 'detail': film, 'right': scores, 'missed': [{'name': 'Cy', 'kernels': 0}], 'decided': 3, 'of': 14, 'top': scores}
     seat = lambda name, status, **kw: {'name': name, 'status': status, 'invited': name != ana, 'score': None, 'net': None, 'rounds_won': None, 'winner': False, **kw}
-    duel = {'game': '🧠 Trivia', 'kind': 'trivia', 'by': ana, 'games': 1, 'questions': 5, 'stake': 10, 'pot': 20, 'status': 'open', 'challenge_id': 1, 'seats_left': 1,
+    duel = {'game': 'Trivia', 'kind': 'trivia', 'by': ana, 'games': 1, 'questions': 5, 'stake': 10, 'pot': 20, 'status': 'open', 'challenge_id': 1, 'seats_left': 1,
             'closes_at': '2031-06-21T01:00:00+00:00', 'backing': {'count': 2, 'open': True, 'total': 15}, 'players': [seat(ana, 'accepted'), *[seat('Bo', 'invited')] * (n - 1)]}
     done = {**duel, 'status': 'done', 'backing': {'count': 0, 'open': False, 'total': 0}, 'players': [seat(ana, 'finished', score=4, winner=True, net=10), seat('Bo', 'finished', score=2, net=-10)]}
     match = lambda **kw: {'key': 'W1-0', 'label': 'Round 1', 'a': ana, 'b': 'Bo', 'winner': None, 'status': 'open', **kw}
-    cup = {'tournament_id': 1, 'title': '🏆 Double elimination', 'game': '🧠 Trivia', 'by': ana, 'stake': 10, 'pot': 40, 'payout': '60 / 30 / 10', 'status': 'open', 'seats_left': 1,
+    cup = {'tournament_id': 1, 'title': 'Double elimination', 'game': 'Trivia', 'by': ana, 'stake': 10, 'pot': 40, 'payout': '60 / 30 / 10', 'status': 'open', 'seats_left': 1,
            'closes_at': duel['closes_at'], 'places': [None] * 3, 'matches': [], 'backing': duel['backing'], 'players': [seat(ana, 'accepted')] * n}
     bracket = [match(), match(status='done', winner='b')] * n
     drop = {'theatre_name': 'AFI Silver', 'theatre_slug': 'afi', 'new_showtime_count': 23, 'date_min': '2031-06-20T10:00:00', 'date_max': '2031-07-02T10:00:00', 'on_film': 4,
@@ -355,7 +355,7 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
         'results': embeds.poll_results_embed({**poll, 'top': scores[:5], 'tied': 1, 'voters': 5, 'winners': [{'question': film, 'answer': film}] * n}),
         'results, tied': embeds.poll_results_embed({**poll, 'top': [scores[0], {**scores[0], 'name': 'Bo'}], 'tied': 2, 'voters': 2}),
         'results, nobody voted': embeds.poll_results_embed({**poll, 'top': [], 'tied': 0, 'voters': 0}),
-        'challenge': embeds.challenge_post_embed(duel), 'challenge, a gauntlet': embeds.challenge_post_embed({**duel, 'game': '🧩 Gauntlet: Trivia, Who said it', 'games': 2}),
+        'challenge': embeds.challenge_post_embed(duel), 'challenge, a gauntlet': embeds.challenge_post_embed({**duel, 'game': 'Gauntlet: Trivia, Who said it', 'games': 2}),
         'challenge, done': embeds.challenge_post_embed(done), 'challenge, called off': embeds.challenge_post_embed({**duel, 'status': 'cancelled'}),
         'challenge, tied': embeds.challenge_post_embed({**done, 'players': [{**x, 'score': 4, 'winner': True, 'net': 0} for x in done['players']]}),
         'tournament': embeds.tournament_post_embed(cup), 'tournament, under way': embeds.tournament_post_embed({**cup, 'status': 'running', 'matches': bracket}),

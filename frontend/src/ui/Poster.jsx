@@ -9,7 +9,7 @@ export function posterInitials(title) {
   const rest = words.length > 1 && ARTICLES.has(words[0].toLowerCase()) ? words.slice(1) : words;
   const minor = new Set(["of", "and", "in", "on", "at", "to", "the", "a", "an", "for"]);
   const picked = [rest[0], ...rest.slice(1).filter(w => !minor.has(w.toLowerCase()))].filter(Boolean).slice(0, 2);
-  return picked.map(w => w[0]).join("").toUpperCase() || "🎬";
+  return picked.map(w => w[0]).join("").toUpperCase();              // none ("2001", all symbols…): the mark alone
 }
 
 // A film's poster, everywhere on the site. With no poster (or one that fails

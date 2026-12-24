@@ -18,7 +18,7 @@ test("the icons are as they were drawn: after changing a drawing, run frontend/b
 });
 
 test("every icon the site asks for exists, and no page draws its own", () => {
-  const asked = files(SRC).flatMap(path => [...readFileSync(path, "utf8").matchAll(/<Icon name="([\w-]+)"|\bicon: "([a-z_]+)"/g)].map(m => m[1] || m[2]));
+  const asked = files(SRC).flatMap(path => [...readFileSync(path, "utf8").matchAll(/<Icon name="([\w-]+)"|\bicon(?:: |=)"([a-z_]+)"/g)].map(m => m[1] || m[2]));
   expect(asked.length).toBeGreaterThan(20);
   expect(asked.filter(name => !SHAPES[name])).toEqual([]);
   const drawn = files(SRC).filter(path => /<svg/.test(readFileSync(path, "utf8"))).map(path => path.slice(SRC.length + 1)).sort();

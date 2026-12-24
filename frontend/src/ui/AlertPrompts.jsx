@@ -43,7 +43,7 @@ export function WatchAlertPrompt({ apiBase, movieId, digest, onDone,
   }
   return (
     <Prompt question={question} label="How to get alerts" onClose={() => onDone?.()}
-            hint="They'll always show in the 🔔 here. Pick any way you'd also like to be told. Nothing is sent otherwise."
+            hint="They'll always show in the bell here. Pick any way you'd also like to be told. Nothing is sent otherwise."
             actions={<>
               <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={save}>Save</button>
               <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onDone?.()}>Not now</button>

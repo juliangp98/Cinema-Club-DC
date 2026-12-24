@@ -38,7 +38,7 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
   // they've searched: a lookup still on its way then is dropped.
   const typed = useRef(false);
   const user = shell?.user;
-  const canAi = ai && user && !user.is_guest && !!shell?.groupId;          // ✨ is for club members (it spends the club's AI allowance)
+  const canAi = ai && user && !user.is_guest && !!shell?.groupId;          // Ask is for club members (it spends the club's AI allowance)
 
   useEffect(() => setQ(initial), [initial]);
 
@@ -121,7 +121,7 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
       setError(e.data?.error || "Couldn't reach the AI. Try again.");
       return;
     } finally { setThinking(false); }
-    const text = `${d.ai ? "✨ " : ""}Showing: ${d.explain}${d.note ? ` — ${d.note}` : ""}`;
+    const text = `Showing: ${d.explain}${d.note ? ` — ${d.note}` : ""}`;
     setNote(text);
     apply(d.params, { replace: true, note: text });
   }
@@ -136,7 +136,7 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
   let i = -1;
   return (
     <div className="searchbox-wrap">
-      <SearchField value={q} label="Search films" placeholder={canAi ? "Search, or describe what you want and tap ✨" : placeholder}
+      <SearchField value={q} label="Search films" placeholder={canAi ? "Search, or describe what you want" : placeholder}
                    onSubmit={submit} onChange={v => { typed.current = true; setQ(v); setError(""); }}
                    onClear={() => { setQ(""); setResults(null); setNote(""); typed.current = false; onSearch?.(""); }}
                    inputProps={{
@@ -146,8 +146,8 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
                    }}
                    action={canAi && (
                      <SearchAction busy={thinking} onClick={askAi} disabled={thinking || q.trim().length < 3}
-                                   title="AI search: describe what you're in the mood for" aria-label="AI search">
-                       {thinking ? "…" : "✨"}
+                                   title="Describe what you're in the mood for, and the AI finds it" aria-label="Ask the AI">
+                       {thinking ? "…" : "Ask"}
                      </SearchAction>
                    )} />
       {showList && (
@@ -182,7 +182,7 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
           ))}
           {canAi && q.trim().length >= 3 && (
             <button type="button" className="searchbox-ai-row" onMouseDown={e => e.preventDefault()} onClick={askAi}>
-              ✨ Ask the AI: “{q.trim()}”
+              Ask the AI: “{q.trim()}”
             </button>
           )}
         </div>

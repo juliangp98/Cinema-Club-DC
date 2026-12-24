@@ -28,7 +28,7 @@ const made = calls => calls.find(c => c.method === "POST" && c.path === "/api/gr
 
 test("a ready-made ballot: one tap fills the editor, and it's created as drafted", async () => {
   const calls = open();
-  await userEvent.click(await screen.findByRole("button", { name: "🏆 Golden Globes 2027" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Golden Globes 2027" }));
   await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Golden Globes 2027"));
   expect(calls.find(c => c.path.endsWith("/draft")).body).toMatchObject({ prompt: "Golden Globes 2027" });
   expect(screen.getByRole("button", { name: "Confidence" })).toHaveAttribute("aria-pressed", "true");
@@ -41,27 +41,27 @@ test("a ready-made ballot: one tap fills the editor, and it's created as drafted
 
 test("nominations that aren't out: it says when, and can't be tapped", async () => {
   open();
-  expect(await screen.findByRole("button", { name: "🏆 Oscars 2027" })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "Oscars 2027" })).toBeDisabled();
   expect(screen.getByText("Nominations are due Thursday, January 21")).toBeInTheDocument();
 });
 
 test("TV categories too is part of the ask", async () => {
   const calls = open();
   await userEvent.click(await screen.findByRole("button", { name: "TV categories too" }));
-  await userEvent.click(screen.getByRole("button", { name: "🏆 Golden Globes 2027" }));
+  await userEvent.click(screen.getByRole("button", { name: "Golden Globes 2027" }));
   await waitFor(() => expect(calls.find(c => c.path.endsWith("/draft"))?.body.prompt).toBe("Golden Globes 2027 with TV"));
 });
 
 test("a draft that fails says why, and the poll can still be built by hand", async () => {
   open({ "POST /api/groups/1/polls/draft": reply(503, { error: "The AI is busy. Try again in a minute." }) });
-  await userEvent.click(await screen.findByRole("button", { name: "🏆 Golden Globes 2027" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Golden Globes 2027" }));
   expect(await screen.findByText("The AI is busy. Try again in a minute.")).toBeInTheDocument();
   expect(screen.getByLabelText("Category 1 title")).toBeInTheDocument();
 });
 
 test("a long poll opens folded: open a category to change it", async () => {
   const calls = open();
-  await userEvent.click(await screen.findByRole("button", { name: "🏆 Golden Globes 2027" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Golden Globes 2027" }));
   const row = await screen.findByRole("button", { name: /Comedy.*2 answers/ });
   expect(screen.queryByLabelText("Category 2 title")).toBeNull();
   await userEvent.click(row);

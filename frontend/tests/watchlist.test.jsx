@@ -33,8 +33,8 @@ test("films from a Letterboxd watchlist are marked on the list", async () => {
   ] } });
   renderPage(<WatchlistTab userId={1} apiBase="" onOpen={() => {}} />);
   const stalker = (await screen.findByText(/STALKER/)).closest("button");
-  expect(within(stalker).getByText("📓 Letterboxd")).toBeInTheDocument();
-  expect(within(screen.getByText(/VERTIGO/).closest("button")).queryByText("📓 Letterboxd")).toBeNull();
+  expect(within(stalker).getByText("Letterboxd")).toBeInTheDocument();
+  expect(within(screen.getByText(/VERTIGO/).closest("button")).queryByText("Letterboxd")).toBeNull();
 });
 
 test("a watchlist change that didn't save says so on the film's page", async () => {
@@ -53,13 +53,13 @@ test("a film's page has the stars you gave it, each time", async () => {
   expect(await screen.findByRole("img", { name: "You gave it 3, then 4½ out of 5" })).toHaveTextContent("★★★, then ★★★★½");
 });
 
-test("▶ Trailer goes down the page without adding a step to Back", async () => {
+test("Trailer goes down the page without adding a step to Back", async () => {
   mockApi({ "GET /api/films/5": { ...FILM, movie: { ...FILM.movie, trailer_key: "abc" } } });
   Element.prototype.scrollIntoView = vi.fn();
   renderPage(<Routes><Route path="/films/:id" element={<FilmPage user={{ id: 1 }} apiBase="" />} /></Routes>,
              { route: "/films/5", shell: { user: { id: 1 } } });
   const before = window.history.length;
-  await userEvent.click(await screen.findByRole("link", { name: "▶ Trailer" }));
+  await userEvent.click(await screen.findByRole("link", { name: "Trailer" }));
   expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   expect(window.location.hash).toBe("");
   expect(window.history.length).toBe(before);

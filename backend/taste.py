@@ -27,12 +27,12 @@ GENRE_LABELS = dict(GENRES)
 ALIASES = {'sci-fi': 'science fiction', 'science-fiction': 'science fiction', 'film noir': 'film-noir',
            'noir': 'film-noir', 'biographical': 'biography', 'biopic': 'biography'}
 
-WAYS = [                       # key, label, emoji — what each means is discover.way_fits()
-    ('film', 'On film prints', '🎞️'), ('big', '70mm, IMAX & Dolby', '🖥️'), ('events', 'Q&As & special events', '🎤'),
-    ('classics', 'Classics', '🏛️'), ('foreign', 'Foreign-language', '🌍'), ('arthouse', 'Arthouse & indie', '🎨'),
-    ('late', 'Late shows', '🌙'), ('matinee', 'Matinees', '☀️'),
+WAYS = [                       # key, label: what each means is discover.way_fits()
+    ('film', 'On film prints'), ('big', '70mm, IMAX & Dolby'), ('events', 'Q&As & special events'),
+    ('classics', 'Classics'), ('foreign', 'Foreign-language'), ('arthouse', 'Arthouse & indie'),
+    ('late', 'Late shows'), ('matinee', 'Matinees'),
 ]
-WAY_KEYS = [k for k, _, _ in WAYS]
+WAY_KEYS = [k for k, _ in WAYS]
 
 # The old profile list (before R13): names that weren't genres become ways.
 LEGACY_WAYS = {'classic': 'classics', 'foreign': 'foreign', 'indie': 'arthouse', 'experimental': 'arthouse'}
@@ -124,7 +124,7 @@ def update(user, data):
         avoid = [k for k in (genre_key(g) for g in data['avoid'] or []) if k and k not in genres(user)]
         _replace(user, 'avoid', avoid, GENRE_LABELS.get)
     if 'ways' in data:
-        _replace(user, 'way', data['ways'] or [], {k: label for k, label, _ in WAYS}.get)
+        _replace(user, 'way', data['ways'] or [], dict(WAYS).get)
     if 'theatres' in data:
         _replace(user, 'theatre', data['theatres'] or [], known.get)
     if 'public' in data:
@@ -190,7 +190,7 @@ def view(user):
     return {
         'options': {
             'genres': [{'key': k, 'label': label} for k, label in GENRES],
-            'ways': [{'key': k, 'label': label, 'emoji': e} for k, label, e in WAYS],
+            'ways': [{'key': k, 'label': label} for k, label in WAYS],
             'theatres': [t.to_dict() for t in places.theatres_in()],     # with city and area (the picker groups them)
         },
         'genres': genres(user),
@@ -210,7 +210,7 @@ def summary(user):
     """What a profile shows of someone's taste (when they've made it public):
     labels only."""
     mine = items(user)
-    ways = {k: f'{e} {label}' for k, label, e in WAYS}
+    ways = dict(WAYS)
     return {
         'genres': [GENRE_LABELS[k] for k in genres(user)],
         'ways': [ways[i.key] for i in mine if i.kind == 'way' and i.key in ways],
@@ -264,7 +264,7 @@ def migrate_legacy_genres():
     classic, foreign, indie… become ways to watch — and clear the column.
     Safe to re-run."""
     from app import db, TasteItem, User
-    way_labels = {k: label for k, label, _ in WAYS}
+    way_labels = dict(WAYS)
     for u in User.query.filter(User.favorite_genres.isnot(None), User.favorite_genres != ''):
         names = [g.strip().lower() for g in u.favorite_genres.split(',') if g.strip()]
         have = {(i.kind, i.key) for i in TasteItem.query.filter_by(user_id=u.id)}
