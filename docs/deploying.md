@@ -77,6 +77,11 @@ How the scrapers pace themselves: [scrapers.md](scrapers.md).
   up who's in each one, with photos and stills, so no game waits on TMDB: about 4,000 films, a few at a time over an hour or
   so, adding some 15 to 20 MB to the database. A restart picks up where it stopped, and films that arrive later are found
   within ten minutes. `sudo docker logs cinemaclub-backend | grep "Film facts"` says how it's going.
+- **TMDB's six months** — nothing to do. TMDB's terms don't allow keeping what it says about a film any longer, so the
+  backend asks again after five months, under 600 films a day, and that renews the film pages, games, polls, stubs and
+  diaries. If TMDB can't be reached until the six months are up, its texts and pictures go. Films get them back when it
+  answers; old polls keep only their words. Theatres' own details and everything members wrote stay. Copies of the
+  database are kept by number, not by age, so delete any in `backups/` older than six months.
 - **Push alerts** — `sudo docker exec cinemaclub-backend python vapid_keys.py`, paste the two lines into
   `.env.production`, set `VAPID_SUBJECT`, and rebuild.
 - **Someone can't sign in** — `sudo docker exec cinemaclub-backend python account_check.py person@example.com`

@@ -154,7 +154,7 @@ def _clash(mine, theirs, keep):
         if theirs.told and not mine.told or not mine.place:
             for col in ('place', 'told', 'theatre_id', 'theatre_name', 'format'):
                 setattr(mine, col, getattr(theirs, col))
-        for col in ('rating', 'liked', 'rewatch', 'review', 'link', 'poster_url'):
+        for col in ('rating', 'liked', 'rewatch', 'review', 'link', 'poster_url', 'poster_of'):
             if getattr(mine, col) is None:
                 setattr(mine, col, getattr(theirs, col))
     elif kind == 'KernelGift':

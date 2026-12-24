@@ -43,6 +43,7 @@ def tmdb(monkeypatch):
     """A site with two films of its own and four in the pool, one in both, and a TMDB that answers."""
     import enrich
     import film_facts
+    import tmdb_terms
     from app import app, db, Movie, PoolFilm, _utcnow_naive
     setup_db()
     with app.app_context():
@@ -55,8 +56,10 @@ def tmdb(monkeypatch):
     fake.slept = []
     monkeypatch.setattr(enrich._http, 'get', fake.get)
     monkeypatch.setattr(film_facts.time, 'sleep', fake.slept.append)
-    monkeypatch.setattr(film_facts, '_skip', set())
     monkeypatch.setattr(film_facts, '_last', set())
+    monkeypatch.setattr(film_facts, '_swept', None)
+    monkeypatch.setattr(tmdb_terms, '_off', {})
+    monkeypatch.setenv('TMDB_API_TOKEN', 'x')
     return fake
 
 
@@ -77,7 +80,7 @@ def more_films(n, start=100):
 def test_each_film_is_looked_up_once_ours_first(tmdb):
     from app import app, db, FilmFacts, PoolFilm
     assert fill() == 4 and tmdb.asked == [11, 950, 12, 13]                       # one in both: one call; a deep cut: none
-    assert tmdb.params[0] == {'append_to_response': 'credits,images', 'include_image_language': 'null'}
+    assert tmdb.params[0] == {'append_to_response': 'credits,images,videos', 'include_image_language': 'null'}
     with app.app_context():
         f = db.session.get(FilmFacts, 12)
         assert json.loads(f.directors_json) == [[12090, 'Actor 12-90', '/p12-90.jpg'], [12092, 'Actor 12-92', None]]
@@ -127,6 +130,7 @@ def test_it_rests_between_batches_with_nothing_open(tmdb, monkeypatch):
 
 def test_when_tmdb_stops_so_does_it_and_the_rest_comes_later(tmdb):
     import film_facts
+    import tmdb_terms
     from app import app, FilmFacts
     more_films(26)
     tmdb.answers = 14
@@ -136,7 +140,7 @@ def test_when_tmdb_stops_so_does_it_and_the_rest_comes_later(tmdb):
     with app.app_context():
         assert FilmFacts.query.count() == 14
     kept, tmdb.asked, tmdb.answers = tmdb.asked[:14], [], 10 ** 6
-    assert fill() == 16 and not set(tmdb.asked) & set(kept) and not film_facts._skip
+    assert fill() == 16 and not set(tmdb.asked) & set(kept) and not tmdb_terms._off
 
 
 def test_a_film_tmdb_fails_on_holds_nothing_up(tmdb):
@@ -146,7 +150,7 @@ def test_a_film_tmdb_fails_on_holds_nothing_up(tmdb):
     tmdb.asked.clear()
     assert fill() == 0 and tmdb.asked == []                                     # not every ten minutes
     with app.app_context():
-        assert not FilmFacts.query.filter_by(tmdb_id=950).count()               # nor marked: a restart asks again
+        assert not FilmFacts.query.filter_by(tmdb_id=950).count()               # nor marked: tomorrow it's asked about again
 
 
 def test_the_last_film_left_failing_is_tmdb_down(tmdb):
@@ -207,9 +211,6 @@ def test_the_server_starts_without_asking(tmdb, monkeypatch):
     import film_facts
     started = []
     monkeypatch.setattr(threading, 'Thread', lambda **k: type('T', (), {'start': lambda self: started.append(k)})())
-    film_facts.start()
-    assert not started                                                          # no token: nothing to do
-    monkeypatch.setenv('TMDB_API_TOKEN', 'x')
     film_facts.start()
     assert [(k['name'], k['daemon']) for k in started] == [('film-facts', True)] and not tmdb.asked
 

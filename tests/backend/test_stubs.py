@@ -315,7 +315,7 @@ def test_films_we_dont_list_get_tmdbs_poster(channel, monkeypatch):
         with app.app_context():
             return stubs.fill_posters(), {s.title: s.poster_url for s in Stub.query.filter(Stub.title.in_(['Paddington', 'Nobody Has This']))}
     assert posters() == (0, {'Paddington': None, 'Nobody Has This': None})                         # TMDB may be down: asked again
-    answers['Paddington'] = {'poster_url': 'https://image.tmdb.org/p.jpg'}
+    answers['Paddington'] = {'poster_url': 'https://image.tmdb.org/p.jpg', 'tmdb_id': 116149}
     assert posters() == (1, {'Paddington': 'https://image.tmdb.org/p.jpg', 'Nobody Has This': ''})
     asked.clear()
     assert posters()[0] == 0 and not asked                                                         # each film once

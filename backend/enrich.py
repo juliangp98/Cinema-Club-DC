@@ -286,77 +286,77 @@ def tmdb_details(tmdb_id):
             timeout=10,
         )
         r2.raise_for_status()
-        detail = r2.json()
-
-        # Extract cast (top 6)
-        cast = []
-        for c in detail.get('credits', {}).get('cast', [])[:6]:
-            cast.append({
-                'name': c.get('name', ''),
-                'character': c.get('character', ''),
-                'profile_path': f"{TMDB_IMG_PROFILE}{c['profile_path']}" if c.get('profile_path') else None,
-            })
-
-        # Extract key crew (director + top writers)
-        crew = []
-        for c in detail.get('credits', {}).get('crew', []):
-            if c.get('job') in ('Director', 'Writer', 'Screenplay'):
-                crew.append({'name': c.get('name', ''), 'job': c.get('job', '')})
-
-        # Find trailer (prefer Official Trailer, else first YouTube video)
-        trailer_key = None
-        videos = detail.get('videos', {}).get('results', [])
-        for v in videos:
-            if v.get('site') == 'YouTube' and v.get('type') == 'Trailer' and 'Official' in v.get('name', ''):
-                trailer_key = v['key']
-                break
-        if not trailer_key:
-            for v in videos:
-                if v.get('site') == 'YouTube' and v.get('type') == 'Trailer':
-                    trailer_key = v['key']
-                    break
-        if not trailer_key:
-            for v in videos:
-                if v.get('site') == 'YouTube':
-                    trailer_key = v['key']
-                    break
-
-        # Genres, in taste.py's terms (TMDB's names, lowercased)
-        import taste
-        genres = taste.merge_genres([g['name'] for g in detail.get('genres', [])])
-
-        # Starring string from top cast
-        starring = ', '.join(c['name'] for c in cast[:4])
-
-        # Director from crew
-        director = next((c['name'] for c in crew if c['job'] == 'Director'), None)
-
-        result = {
-            'tmdb_id': tmdb_id,
-            'tmdb_title': detail.get('title'),
-            'imdb_id': detail.get('imdb_id'),
-            'description': detail.get('overview'),
-            'runtime_minutes': detail.get('runtime'),
-            'release_year': (detail.get('release_date') or '')[:4] or None,
-            'poster_url': f"{TMDB_IMG_POSTER}{detail['poster_path']}" if detail.get('poster_path') else None,
-            'backdrop_url': f"{TMDB_IMG_BACKDROP}{detail['backdrop_path']}" if detail.get('backdrop_path') else None,
-            'tagline': detail.get('tagline') or None,
-            'vote_average': detail.get('vote_average'),
-            'genres': genres,
-            'original_language': detail.get('original_language') or None,
-            'cast_json': json.dumps(cast),
-            'crew_json': json.dumps(crew),
-            'trailer_key': trailer_key,
-            'trailer_link': f"https://www.youtube.com/watch?v={trailer_key}" if trailer_key else None,
-            'starring': starring,
-            'director': director,
-        }
-
-        return result
-
+        return read_details(tmdb_id, r2.json())
     except Exception as e:
         print(f"  [enrich] TMDB details error for id={tmdb_id}: {e}")
         return None
+
+
+def read_details(tmdb_id, detail):
+    """What we keep of TMDB's answer about a film (its credits and videos with it), as a Movie's fields."""
+    # Extract cast (top 6)
+    cast = []
+    for c in detail.get('credits', {}).get('cast', [])[:6]:
+        cast.append({
+            'name': c.get('name', ''),
+            'character': c.get('character', ''),
+            'profile_path': f"{TMDB_IMG_PROFILE}{c['profile_path']}" if c.get('profile_path') else None,
+        })
+
+    # Extract key crew (director + top writers)
+    crew = []
+    for c in detail.get('credits', {}).get('crew', []):
+        if c.get('job') in ('Director', 'Writer', 'Screenplay'):
+            crew.append({'name': c.get('name', ''), 'job': c.get('job', '')})
+
+    # Find trailer (prefer Official Trailer, else first YouTube video)
+    trailer_key = None
+    videos = detail.get('videos', {}).get('results', [])
+    for v in videos:
+        if v.get('site') == 'YouTube' and v.get('type') == 'Trailer' and 'Official' in v.get('name', ''):
+            trailer_key = v['key']
+            break
+    if not trailer_key:
+        for v in videos:
+            if v.get('site') == 'YouTube' and v.get('type') == 'Trailer':
+                trailer_key = v['key']
+                break
+    if not trailer_key:
+        for v in videos:
+            if v.get('site') == 'YouTube':
+                trailer_key = v['key']
+                break
+
+    # Genres, in taste.py's terms (TMDB's names, lowercased)
+    import taste
+    genres = taste.merge_genres([g['name'] for g in detail.get('genres', [])])
+
+    # Starring string from top cast
+    starring = ', '.join(c['name'] for c in cast[:4])
+
+    # Director from crew
+    director = next((c['name'] for c in crew if c['job'] == 'Director'), None)
+
+    return {
+        'tmdb_id': tmdb_id,
+        'tmdb_title': detail.get('title'),
+        'imdb_id': detail.get('imdb_id'),
+        'description': detail.get('overview'),
+        'runtime_minutes': detail.get('runtime'),
+        'release_year': (detail.get('release_date') or '')[:4] or None,
+        'poster_url': f"{TMDB_IMG_POSTER}{detail['poster_path']}" if detail.get('poster_path') else None,
+        'backdrop_url': f"{TMDB_IMG_BACKDROP}{detail['backdrop_path']}" if detail.get('backdrop_path') else None,
+        'tagline': detail.get('tagline') or None,
+        'vote_average': detail.get('vote_average'),
+        'genres': genres,
+        'original_language': detail.get('original_language') or None,
+        'cast_json': json.dumps(cast),
+        'crew_json': json.dumps(crew),
+        'trailer_key': trailer_key,
+        'trailer_link': f"https://www.youtube.com/watch?v={trailer_key}" if trailer_key else None,
+        'starring': starring,
+        'director': director,
+    }
 
 
 # OMDb's free tier allows 1,000 calls a day; past that it answers 401

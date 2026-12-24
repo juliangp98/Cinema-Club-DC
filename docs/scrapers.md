@@ -43,8 +43,10 @@ amc-empire: area 'brooklyn' isn't one of nyc's (manhattan, new-jersey)".
 - **Bot checks** — si.edu and nga.gov sometimes answer with a verification page instead. That page is
   recognized (`base.looks_blocked`), not parsed, and not asked for again in the run; NGA then uses the
   titles on its listing. Nothing tries to get around a bot check.
-- **Every film is looked up once.** TMDB and OMDb are asked about a film the first time it appears;
-  films TMDB can't identify (shorts programs, trivia nights) are retried at most weekly.
+- **Every film is looked up once by the scraper.** TMDB and OMDb are asked about a film the first time it appears;
+  films TMDB can't identify (shorts programs, trivia nights) are retried at most weekly. After that the backend asks
+  TMDB again every five months, a few films at a time and without OMDb, because its terms allow six
+  (`backend/tmdb_terms.py`). A theatre's own text and poster stay as they are.
 
 ## What sync does with a run
 

@@ -358,6 +358,7 @@ class Movie(db.Model):
     ratings_json = db.Column(db.Text)    # JSON: [{source, value}]
     trailer_key = db.Column(db.String(50))  # YouTube video key
     original_language = db.Column(db.String(8))   # TMDB's ISO 639-1 code (R13: foreign-language films)
+    tmdb_fields = db.Column(db.Text)     # which details are TMDB's, of those a theatre can give too (tmdb_terms.py); None: from before that
     details_refreshed_at = db.Column(db.DateTime)  # last time TMDB *and* OMDb both answered (backfill --refresh)
     # Last TMDB lookup that found nothing; retried weekly, not every scrape.
     enrich_attempted_at = db.Column(db.DateTime)
@@ -792,6 +793,7 @@ class Stub(db.Model):
     link = db.Column(db.String(300))
     tap_club_id = db.Column(db.Integer, db.ForeignKey('group.id'))             # where they tapped "I was there too", or added it from (it's listed in that club)
     poster_url = db.Column(db.Text)                                            # from TMDB, when it isn't one of our films
+    poster_of = db.Column(db.Integer)                                          # TMDB's id of the film it's of, when that was found by title
     undone_at = db.Column(db.DateTime)                                         # they took it off their history
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     theatre = db.relationship('Theatre', lazy=True)
@@ -1101,7 +1103,8 @@ class PoolFilm(db.Model):
 
 class FilmFacts(db.Model):
     """What TMDB has on a film for the games, ours or the pool's, looked up ahead of time (film_facts.py). Photos and
-    stills are TMDB's file names. cast_names '': it has nothing on this one."""
+    stills are TMDB's file names. cast_names '': it has nothing on this one. `asked_at` is the clock for everything we
+    keep of TMDB's about the film (tmdb_terms.py); tries 0: it hasn't answered yet."""
     tmdb_id = db.Column(db.Integer, primary_key=True, autoincrement=False)
     directors_json = db.Column(db.Text)                       # JSON: [[person's id, name, photo], …]
     cast_json = db.Column(db.Text)                            # JSON: [[id, name, photo, character], …], top billed first
@@ -1110,6 +1113,7 @@ class FilmFacts(db.Model):
     runtime = db.Column(db.Integer)
     language = db.Column(db.String(8))
     series_id = db.Column(db.Integer)                         # TMDB's collection
+    genres = db.Column(db.Text)                               # TMDB's alone (a film of ours has OMDb's too)
     asked_at = db.Column(db.DateTime, nullable=False)
     tries = db.Column(db.Integer, nullable=False, default=1)
 

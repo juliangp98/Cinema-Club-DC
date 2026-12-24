@@ -116,6 +116,16 @@ def render(what, digest, sig):
     return path
 
 
+def tidy():
+    """Every sheet and drawing kept too long, even when nobody asks for a new one (tmdb_terms.py)."""
+    from app import app
+    import media
+    for kind in ('sheets', 'pictures'):
+        folder = os.path.join(media.media_dir(app.instance_path), kind)
+        if os.path.isdir(folder):
+            _tidy(folder)
+
+
 def _tidy(folder):
     """Drop sheets nobody has needed made for a while (they're made again if asked for)."""
     old = time.time() - KEEP_DAYS * 86400
