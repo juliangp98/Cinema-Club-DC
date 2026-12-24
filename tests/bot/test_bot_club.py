@@ -171,6 +171,25 @@ def test_the_month(bot):
     assert a.menu.said['files'][0].filename == '2026.png'
 
 
+def test_the_year_has_a_line_for_everyone_under_it(bot, ids):
+    """In words, with its card: whoever the bot can name, and only once there's something to say that the channel has heard."""
+    from app import app, db, Attendance, DiscordPost, SharedRsvp
+    a = ana().open('month', show='me').pick('Which month', '2026')
+    assert a.menu.said['files'][0].filename == '2026.png' and 'A line for everyone' not in a.text
+    with app.app_context():
+        for n in range(4):
+            seen(f'MORE {n}', [ids['Ana'], ids['Oz'], ids['Cy']], day=10 + n)
+        db.session.add(DiscordPost(group_id=1, kind='rsvp', user_id=ids['Ana'], status='posted', post_at=NOW,
+                                   rsvps=[SharedRsvp(user_id=ids['Ana'], showtime_id=a.showtime_id) for a in Attendance.query.filter_by(user_id=ids['Ana'])]))
+        db.session.commit()
+    a = ana().open('month', show='me').pick('Which month', '2026')
+    assert '**A line for everyone, 2026 so far**\nAna: ' in a.embed.description and 'Oz: Four films' in a.embed.description and 'Cy: ' not in a.text and 'Bo: ' not in a.text
+    a.press('Post it here')
+    assert 'Oz: Four films' in a.channel.up[0].text
+    a.pick('Which month', '2026-12')
+    assert 'A line for everyone' not in a.text
+
+
 def test_the_month_a_line_at_a_time(bot):
     from app import app, db, Movie
     with app.app_context():

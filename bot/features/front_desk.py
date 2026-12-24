@@ -123,13 +123,25 @@ async def show_news(channel, news):
 
 
 async def show_recap(channel, post):
-    """The month's card, and the year's with December's: the pictures, under a sentence each, or their words if one can't be had."""
+    """The month's card, and with December's the year's and a line for everyone: the pictures, under a sentence each, or their words if one
+    can't be had. The cards don't wait for everyone's: without its picture, that one's in words under them."""
     async def send():
-        cards = post['cards']
-        pictures = [await api.picture('/api/internal/pictures/card', **PUBLIC, group_id=club(), period=c['period']) for c in cards]
+        cards, everyone = post['cards'], post.get('everyone')
+        ask = lambda what, **which: api.picture(f'/api/internal/pictures/{what}', **PUBLIC, group_id=club(), **which)
+        pictures = [await ask('card', period=c['period']) for c in cards]
         files = [_file(p, c['period'], embeds.recap_text(c)) for p, c in zip(pictures, cards)] if all(pictures) else []
-        return await send_pictures(channel, files, '\n\n'.join(embeds.recap_text(c) for c in cards)[:2000],
-                                   '\n'.join(wording.month(c) for c in cards)[:2000])
+        over, words = '\n'.join(wording.month(c) for c in cards), '\n\n'.join(embeds.recap_text(c) for c in cards)
+        if everyone:
+            title, pages = everyone['title'], everyone['pages']
+            lists = [await ask('everyone', period=everyone['period'], page=i + 1) for i in range(len(pages))] if files else []
+            if lists and all(lists):
+                files += [_file(p, f"{everyone['period']}-everyone{f'-{i + 1}' if i else ''}", embeds.everyone_text(title, rows, 1000)) for i, (p, rows) in enumerate(zip(lists, pages))]
+                over += f'\n{wording.EVERYONE}'
+            rows = [r for page in pages for r in page]
+            if len(files) == len(cards):
+                over += '\n\n' + embeds.everyone_text(title, rows, 1998 - len(over))
+            words += '\n\n' + embeds.everyone_text(title, rows, 1998 - len(words))
+        return await send_pictures(channel, files, words[:2000], over[:2000])
     key = ('game', post['id'])
     msg = await send_once(key, send)
     await api.post('/api/internal/games/posted', {'post_id': post['id'], 'message_id': str(msg.id)})

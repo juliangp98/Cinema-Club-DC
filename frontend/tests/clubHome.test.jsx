@@ -103,6 +103,29 @@ test("the card: this month's picture, another's, a year's, and a month with noth
   expect(within(which).getAllByRole("option").map(o => o.textContent).filter(t => /^All|^Jan|December/.test(t))).toEqual(["January", "December 2098", "All of 2099", "All of 2098"]);
   await userEvent.selectOptions(which, "2099");
   expect(await within(sheet).findByRole("img", { name: /^2099, Club: 40 films since March, 2 together/ })).toHaveAttribute("src", "/api/groups/1/recap.png?period=2099");
+  expect(within(sheet).queryByRole("list")).toBeNull();                                            // nobody's year has anything to say yet
   await userEvent.selectOptions(which, "2098-12");
   expect(await within(sheet).findByText("Nobody saw anything the club knows about then.")).toBeInTheDocument();
+});
+
+test("a year has what's on its card in words, and a line for everyone", async () => {
+  const everyone = [{ user: ANA, line: "Went back to see Heat again", film: { id: 7, title: "Heat", poster: "/heat.jpg" } }, { user: BO, line: "Two films", film: null },
+                    { user: { id: 3, name: "Cy" }, line: "7h 19m of Satantango in one sitting", film: { id: null, title: "Satantango", poster: null } }];
+  const year = { ...HOME.month, title: "2099", period: "2099", lines: [["Most films", "Ana, 40"], ["Pair of the year", "Ana and Bo, 9 films together"]], everyone };
+  front({}, { "GET /api/groups/1/recap?period=2099-01": HOME.month, "GET /api/groups/1/recap?period=2099": year, "GET /api/groups/1/recap?period=2098": { ...year, title: "2098", period: "2098" } });
+  await userEvent.click(await screen.findByRole("button", { name: "See the card" }));
+  const sheet = screen.getByRole("dialog", { name: "The club's card" });
+  await within(sheet).findByRole("img");
+  expect(within(sheet).queryByText("A line for everyone")).toBeNull();                             // a month has only its picture
+  const which = within(sheet).getByRole("combobox", { name: "Which month or year" });
+  await userEvent.selectOptions(which, "2099");
+  expect(await within(sheet).findByRole("heading", { name: "2099 so far" })).toBeInTheDocument();
+  expect([...sheet.querySelectorAll(".club-facts div")].map(d => d.textContent)).toEqual(["Most filmsAna, 40", "Pair of the yearAna and Bo, 9 films together"]);
+  const rows = within(within(sheet).getByRole("list")).getAllByRole("listitem");
+  expect(rows.map(r => r.querySelector("p").textContent)).toEqual(["AnaWent back to see Heat again", "BoTwo films", "Cy7h 19m of Satantango in one sitting"]);
+  expect(within(rows[0]).getByRole("link", { name: "Ana" })).toHaveAttribute("href", "/people/1");
+  expect(within(rows[0]).getByRole("link", { name: "Heat" })).toHaveAttribute("href", "/films/7");
+  expect(within(rows[2]).queryByRole("link", { name: "Satantango" })).toBeNull();                  // one we don't list has no page
+  await userEvent.selectOptions(which, "2098");
+  expect(await within(sheet).findByRole("heading", { name: "2098" })).toBeInTheDocument();           // over
 });

@@ -134,12 +134,39 @@ function Month({ month, wanted, me }) {
           </ol>
         </div>
       )}
-      <dl className="club-facts">{facts.map(([what, which]) => <div key={what}><dt>{what}</dt><dd>{which}</dd></div>)}</dl>
+      <What facts={facts} />
     </div>
   );
 }
 
-// The month's card (or any month's, or a year's), to look at and save.
+const What = ({ facts }) => <dl className="club-facts">{facts.map(([what, which]) => <div key={what}><dt>{what}</dt><dd>{which}</dd></div>)}</dl>;
+
+// A year's own part under its card: what's on it in words, and a line for everyone,
+// by name (recaps.everyone). Nobody's told who saw the least.
+function Year({ year, title }) {
+  return (
+    <>
+      <SectionTitle>{title}</SectionTitle>
+      <What facts={year.lines} />
+      {year.everyone?.length > 0 && <>
+        <SectionTitle>A line for everyone</SectionTitle>
+        <ul className="year-lines">
+          {year.everyone.map(({ user: u, line, film }) => (
+            <li key={u.id}>
+              <Avatar user={u} size={36} />
+              <p><PersonLink user={u} /><span>{line}</span></p>
+              {film && (film.id ? <Link to={`/films/${film.id}`} aria-label={film.title}><FilmPoster film={film} /></Link> : <FilmPoster film={film} />)}
+            </li>
+          ))}
+        </ul>
+      </>}
+    </>
+  );
+}
+
+const FilmPoster = ({ film }) => <Poster movie={{ title: film.title, poster_url: film.poster }} className="paper-poster" wide={44} />;
+
+// The month's card (or any month's, or a year's), to look at and save. A year has more to it than its picture.
 function CardSheet({ group, apiBase, now, years, onClose }) {
   const [period, setPeriod] = useState(now);
   const url = `${apiBase}/api/groups/${group.id}/recap`;
@@ -147,8 +174,9 @@ function CardSheet({ group, apiBase, now, years, onClose }) {
   const [year, month] = now.split("-").map(Number), first = years.at(-1);
   const months = Array.from({ length: 12 }, (_, i) => new Date(year, month - 1 - i, 1)).filter(d => d.getFullYear() >= first)
     .map(d => ({ value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, label: `${monthName(d)}${d.getFullYear() === year ? "" : ` ${d.getFullYear()}`}` }));
+  const whole = period.length === 4;
   const says = data && [`${data.title}, ${group.name}: ${count(data.films, "film")}${data.since ? ` since ${data.since}` : ""}, ${data.together} together.`,
-                        ...data.people.map(p => `${p.user.name} ${p.films}.`), ...data.lines.map(l => `${l[0]}: ${l[1]}.`)].join(" ");
+                        ...data.people.map(p => `${p.user.name} ${p.films}.`), ...(whole ? ["The rest is under it."] : data.lines.map(l => `${l[0]}: ${l[1]}.`))].join(" ");
   const src = `${url}.png?period=${period}`;
   return (
     <Sheet label="The club's card" onClose={onClose} className="share-sheet">
@@ -161,6 +189,7 @@ function CardSheet({ group, apiBase, now, years, onClose }) {
             <>
               <img key={src} src={src} alt={says} width="1080" height="1350" />
               <a className="btn btn-primary" href={src} download={`${group.slug}-${period}.png`}>Save the picture</a>
+              {whole && <Year year={data} title={now.startsWith(period) ? `${data.title} so far` : data.title} />}
             </>
           )}
       </div>

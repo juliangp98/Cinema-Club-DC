@@ -398,8 +398,12 @@ def group_map(group_id):
 @app.route('/api/groups/<int:group_id>/recap')
 @require_auth
 def group_recap(group_id):
-    """A club's month (?period=2026-12) or year (?period=2026) in numbers (recaps.of); none given: this month so far."""
+    """A club's month (?period=2026-12) or year (?period=2026) in numbers (recaps.of); none given: this month so far. A year has
+    `everyone`, too: a line for each of them (recaps.everyone)."""
+    import recaps
     recap, err = _recap_asked(group_id)
+    if not err and len(recap['period']) == 4:
+        recap['everyone'] = recaps.everyone(db.session.get(Group, group_id), recap['period'])
     return err or jsonify(recap)
 
 

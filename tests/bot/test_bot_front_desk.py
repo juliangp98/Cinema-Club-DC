@@ -254,6 +254,73 @@ def test_the_months_card_in_words(w, monkeypatch):
     assert m.said == {'content': '**December**: 3 films\nMost films: Bo, 3\n\n**2031**: 3 films\nMost films: Bo, 3'}
 
 
+def a_year(w):
+    """Three films for Bo in December, eight weeks running for Cy before it, and New Year's Day."""
+    saw(w.c, 'Bo', 3, day=195)
+    for week in range(8):
+        saw(w.c, 'Cy', theatre='suns', day=100 + 7 * week)
+    from app import app, db, Attendance, DiscordPost, SharedRsvp
+    with app.app_context():                                            # Cy said they were going, in the channel
+        shows = [a.showtime_id for a in Attendance.query.filter_by(user_id=w.c['Cy'])]
+        db.session.add(DiscordPost(group_id=1, kind='rsvp', user_id=w.c['Cy'], status='posted', post_at=datetime(2031, 9, 1), rsvps=[SharedRsvp(user_id=w.c['Cy'], showtime_id=s) for s in shows]))
+        db.session.commit()
+    w.clock(day=197)
+
+
+LIST = '**A line for everyone, 2031**\nBo: Three films\nCy: '
+
+
+def test_januarys_has_a_line_for_everyone(w):
+    a_year(w)
+    w.passes(3)
+    [m] = w.ch.up.values()
+    december, year, everyone = m.said['files']
+    assert [f.filename for f in m.said['files']] == ['2031-12.png', '2031.png', '2031-everyone.png'] and all(map(png, m.said['files']))
+    assert m.said['content'].split('\n')[1:] == ['2031: 11 films. Cy saw the most, 8.', 'And a line for each of you.']
+    assert everyone.description.startswith(LIST) and 'Most films: Cy, 8' in year.description and w.ch.sent == 1
+
+
+def test_everybodys_picture_failing_doesnt_stop_the_cards(w, monkeypatch):
+    """One post, once: the two cards, and the list under them in words."""
+    a_year(w)
+    picture = w.bot.api.picture
+
+    async def not_that_one(path, **params):
+        return None if path.endswith('everyone') else await picture(path, **params)
+    monkeypatch.setattr(w.bot.api, 'picture', not_that_one)
+    w.passes(3)
+    [m] = w.ch.up.values()
+    assert [f.filename for f in m.said['files']] == ['2031-12.png', '2031.png'] and w.ch.sent == 1
+    assert LIST in m.said['content'] and 'And a line for each of you' not in m.said['content']
+
+
+def test_januarys_in_words(w, monkeypatch):
+    a_year(w)
+    w.ch.refuses = discord.Forbidden(SimpleNamespace(status=403, reason=''), 'Missing Permissions')
+    w.passes(3)
+    [m] = w.ch.up.values()
+    assert m.said['content'].startswith('**December**: 3 films') and LIST in m.said['content'] and 'files' not in m.said
+
+
+def test_a_long_list_in_words_fits_a_message(w):
+    import embeds
+    from features import front_desk
+    rows = [[f'Maximiliana Featherstonehaugh {i}', 'Kept going back to The Assassination of Jesse James by the Coward Robert Ford, four times in all'] for i in range(20)]
+    cards = [{'period': p, 'title': p, 'films': 900, 'together': 90, 'lines': [['Oldest', 'x' * 60]] * 8} for p in ('2031-12', '2031')]
+
+    async def nothing_at_all(path, **params):
+        return None
+    w.bot.api.picture, kept = nothing_at_all, w.bot.api.picture
+    try:
+        asyncio.run(front_desk.show_recap(w.ch, {'id': 1, 'cards': cards, 'everyone': {'title': '2031', 'period': '2031', 'pages': [rows[:10], rows[10:]]}}))
+    except Exception:                                                  # (there's no such post to mark)
+        pass
+    finally:
+        w.bot.api.picture = kept
+    [m] = w.ch.up.values()
+    assert 1500 < len(m.said['content']) <= 2000 and m.said['content'].endswith('more') and len(embeds.everyone_text('2031', rows[:10], 1000)) <= 1000
+
+
 def test_where_the_bot_cannot_attach_files_the_words_go_out(w):
     saw(w.c, 'Bo', 2, theatre='afi')
     w.passes()
@@ -345,6 +412,7 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
         'news': embeds.milestones_embed([{'what': 'films', 'name': ana, 'n': 25, 'year': None, 'film': film, 'at': 'AFI Silver'},
                                      {'what': 'key', 'theatre': 'Suns', 'people': [['Bo', 4], [ana, 3]]}] * (n // 2)),
         'month': wording.month(card), 'month, in words': embeds.recap_text(card),
+        'the year, for everyone': embeds.everyone_text('2031', [[ana, f'Went back to see {film} again'], ['Bo', 'Two films']] * n, 1000), 'the line over it': wording.EVERYONE,
         'question of the day': embeds.trivia_embed(q, was, posted=True), 'the first question': embeds.trivia_embed(q, None, posted=True),
         'bingo card': embeds.bingo_card_post_embed({'month_label': 'June', 'squares': [{'label': 'On film', 'hint': 'Anything on 35mm or 70mm'}], 'rules': {'line': 5, 'full': 15}}),
         'bingo win': embeds.bingo_win_embed({'name': ana, 'which': 'line', 'month_label': 'June', 'kernels': 5, 'first': True, 'square': 'On film'}),

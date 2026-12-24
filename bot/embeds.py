@@ -852,7 +852,7 @@ HELP_SECTIONS = [
     ('You and the club', [
         ('/profile', "yours: stubs (check in, fix one), stats, watchlist, taste, Letterboxd, your site account, and alerts: what I send you, and what of yours I post by myself"),
         ('Someone else', "`/profile member:` their stubs, stats and watchlist, compare, give kernels"),
-        ('/club', "the club at a glance: the leaderboard, the month's card and stats, theatres and keys, members"),
+        ('/club', "the club at a glance: the leaderboard, the month's card and the year's, stats, theatres and keys, members"),
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
         ('In a DM', "most of this works there too, for a club you're in. In none? `/films` works for anybody"),
         ('Club settings', "in `/club`, for organizers: what I post, where answers start, new showtimes, the Monday digest, and which games are on"),
@@ -1309,6 +1309,12 @@ def recap_text(card):
     """A month's card (or a year's) in words."""
     head = f"**{card['title']}**: {card['films']} film{'' if card['films'] == 1 else 's'}" + (f", {card['together']} together" if card['together'] else '')
     return '\n'.join([head, *(f'{what}: {plain(who)}' for what, who in card['lines'])])
+
+
+def everyone_text(title, rows, limit=3400):
+    """A year's line for everyone, in words: `rows` is [[name, their line]]."""
+    head = f'**A line for everyone, {title}**\n'
+    return head + _fit([f'{plain(name)}: {plain(line)}' for name, line in rows], limit - len(head))
 
 
 def keys_text(keys):
