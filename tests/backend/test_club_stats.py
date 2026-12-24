@@ -125,12 +125,12 @@ def test_superlatives_go_to_the_leader_once_they_reach_the_minimum(season):
 
 
 def test_a_title_goes_to_everyone_whos_level_on_it():
-    import club_stats
-    row = lambda name, theatres, late=0: {'user': {'name': name}, 'stats': {**{stat: 0 for *_, stat, _ in club_stats.SUPERLATIVES}, 'theatres': theatres, 'late': late,
+    import tidbits
+    row = lambda name, theatres, late=0: {'user': {'name': name}, 'stats': {**{stat: 0 for *_, stat, _ in tidbits.TITLES}, 'theatres': theatres, 'late': late,
                                                                          'trivia': {'answered': 0, 'accuracy': None}}}
-    won = club_stats.superlatives([row('Dee', 6), row('Ana', 2, 1), row('Ben', 6), row('Cam', 6)])
+    won = tidbits.titles([row('Dee', 6), row('Ana', 2, 1), row('Ben', 6), row('Cam', 6)])
     assert [(t['key'], t['value'], [u['name'] for u in t['users']]) for t in won] == [('explorer', 6, ['Dee', 'Ben', 'Cam'])]
-    assert club_stats.superlatives([]) == [] == club_stats.superlatives([row('Dee', 2)])
+    assert tidbits.titles([]) == [] == tidbits.titles([row('Dee', 2)])
 
 
 def test_a_theatre_is_the_busiest_from_three_visits_and_on_its_own(season):

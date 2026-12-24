@@ -172,8 +172,19 @@ def ours(stubs):
     from app import db, Movie
     ids, years = {s.tmdb_id for s in stubs if s.tmdb_id}, {str(s.year) for s in stubs if s.year and not s.tmdb_id}
     movies = Movie.query.filter(db.or_(Movie.tmdb_id.in_(ids), db.func.substr(Movie.release_year, 1, 4).in_(years))).all() if ids or years else []
-    out = {s.id: next((m for m in movies if letterboxd.same_film(m, s.film)), None) for s in stubs}
-    return {sid: m for sid, m in out.items() if m}
+    by_id, by_title = {}, {}                                  # (compared with those two could be the same as, not with every film)
+    for n, m in enumerate(movies):
+        by_title.setdefault(letterboxd.clean_title(m.title), []).append((n, m))
+        if m.tmdb_id:
+            by_id.setdefault(m.tmdb_id, []).append((n, m))
+    out = {}
+    for s in stubs:
+        film = s.film
+        could_be = by_id.get(s.tmdb_id, []) + by_title.get(letterboxd.clean_title(s.title), [])
+        same = [n for n, m in could_be if letterboxd.same_film(m, film)]
+        if same:
+            out[s.id] = movies[min(same)]
+    return out
 
 
 def fill_posters(limit=150):
