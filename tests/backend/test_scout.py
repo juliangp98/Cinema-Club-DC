@@ -103,7 +103,7 @@ def test_the_roast(club, monkeypatch):
         return '"THEM has a watchlist longer than YOUR attention span 🍿"'
     monkeypatch.setattr(ai, 'chat', chat)
     again = roast(again=True)
-    assert again == {'roast': 'Bo has a watchlist longer than your attention span 🍿', 'by': 'ai', 'more': True}
+    assert {**again, 'id': None} == {'roast': 'Bo has a watchlist longer than your attention span 🍿', 'by': 'ai', 'more': True, 'id': None}
     assert 'Bo' not in asked[0] and 'Ana' not in asked[0]                # the AI never hears a name
     roast(again=True)
     assert roast(again=True)['more'] is False and len(asked) == 2        # a few a day

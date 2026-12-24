@@ -9,9 +9,9 @@ from discord.ext import tasks
 from discord.ui import DynamicItem
 
 import bot  # noqa: F401 — loads every feature
-from features import shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk, commands, posting, menu, films
+from features import shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk, commands, posting, menu, films, play
 
-FEATURES = (shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk, commands, posting, menu, films)
+FEATURES = (shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk, commands, posting, menu, films, play)
 
 
 def test_every_button_and_loop_is_registered():
@@ -26,7 +26,7 @@ def test_every_button_and_loop_is_registered():
 def test_every_command_is_on_the_tree():
     names = {c.name for c in shared.client.tree.get_commands(type=AppCommandType.chat_input)}
     assert {'cinemabot', 'films', 'profile', 'poll', 'play', 'llm', 'help', 'quote', 'setup', 'letterboxd'} <= names
-    assert len(names) == 16
+    assert len(names) == 18
     menus = [c for kind in (AppCommandType.user, AppCommandType.message) for c in shared.client.tree.get_commands(type=kind)]
     assert {c.name for c in menus} == {'Edit member', "Edit this member's watches", 'Fix this film'}
     assert all(c.guild_only for c in menus)
@@ -41,7 +41,7 @@ def test_the_admins_commands_are_only_shown_to_admins():
 
 
 def tree(c):
-    """{subcommand: its options as members see them}, nested for a group: /play's shape."""
+    """{subcommand: its options as members see them}, nested for a group."""
     from discord import app_commands
     if isinstance(c, app_commands.Group):
         return {s.name: tree(s) for s in c.commands}
@@ -50,33 +50,30 @@ def tree(c):
 
 def test_commands_with_options_and_the_two_trees():
     """Most commands are one command, its choices as options Discord shows
-    (action:, period:…), like /leaderboard. /play and /poll do many different
+    (action:, period:…), like /leaderboard. /challenge, /tournament and /poll do many different
     things, so they're trees: each subcommand carries only its own options."""
     from discord import app_commands
     by_name = {c.name: c for c in shared.client.tree.get_commands()}
-    assert sorted(n for n, c in by_name.items() if isinstance(c, app_commands.Group)) == ['play', 'poll']
+    assert sorted(n for n, c in by_name.items() if isinstance(c, app_commands.Group)) == ['challenge', 'poll', 'tournament']
     for name, option in (('quote', 'action'), ('llm', 'action'), ('leaderboard', 'period'), ('leaderboard', 'by'),
                          ('announcements', 'action')):
         params = {p.name: p for p in by_name[name].parameters}
         assert params[option].choices and not params[option].required, (name, option)
-    play = tree(by_name['play'])
-    assert set(play) == {'today', 'solo', 'challenge', 'tournament'}
-    assert play['today'] == set() and play['solo'] == {'game', 'level', 'decade'}
-    assert set(play['challenge']) == {'start', 'list', 'scout'} and set(play['tournament']) == {'start', 'list'}
-    start, cup = play['challenge']['start'], play['tournament']['start']
+    assert tree(by_name['play']) == {'game', 'show'}
+    versus, cups = tree(by_name['challenge']), tree(by_name['tournament'])
+    assert set(versus) == {'start', 'list'} and set(cups) == {'start', 'list'}
+    start, cup = versus['start'], cups['start']
     assert {'game', 'opponent', 'stake', 'closes', 'club'} <= start and not {'format', 'prizes', 'player'} & start
     assert {'format', 'game', 'player', 'player5', 'entry', 'prizes', 'match_time', 'club'} <= cup and 'opponent' not in cup
-    assert play['challenge']['scout'] == set() and play['challenge']['list'] == play['tournament']['list'] == {'which'}
+    assert versus['list'] == cups['list'] == {'which'}
     poll = tree(by_name['poll'])
     assert poll == {'vote': {'poll', 'post'}, 'answers': {'poll'},
                     'make': {'request', 'based_on', 'scoring', 'wrong_picks', 'answers', 'in_discord'}}
 
 
-def test_play_offers_every_quiz_game():
-    """/play solo lists the backend's quiz games (quizzes.GAMES), each once,
-    and /play challenge start the same, plus trivia."""
+def test_a_challenge_offers_every_quiz_game():
+    """/challenge start lists the backend's quiz games (quizzes.GAMES), each once, plus trivia."""
     import quizzes
-    assert [k for k, _ in games.QUIZ_GAMES] == list(quizzes.GAMES)
     assert [c.value for c in challenges.VERSUS_GAMES] == ['random', 'gauntlet', *quizzes.GAMES, 'trivia']
 
 

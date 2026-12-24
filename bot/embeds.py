@@ -1110,13 +1110,13 @@ HELP_SECTIONS = [
         ('/notifications', 'what alerts you get and where, and if milestones can name you'),
     ]),
     ('🎮 Play', [
-        ('/play today', "what's waiting on you, and every game a tap away"),
-        ('/play solo', 'trivia, your bingo card or a quiz game'),
-        ('/play challenge start', 'one game or a gauntlet, against anyone'),
-        ('/play challenge list', "yours, or the club's open ones"),
-        ('/play challenge scout', 'who to challenge, with a 🔥 roast'),
-        ('/play tournament start', 'a bracket for 3 or more'),
-        ('/play tournament list', "yours, or the club's"),
+        ('/play', "what's waiting on you, and every game a button away"),
+        ('Quicker', 'fill in `game:` and it opens right there'),
+        ('Post it', 'how a round went, your bingo card or a roast: only you see it until you post it, and never the answers'),
+        ('/challenge start', 'one game or a gauntlet, against anyone'),
+        ('/challenge list', "yours, or the club's open ones"),
+        ('/tournament start', 'a bracket for 3 or more'),
+        ('/tournament list', "yours, or the club's"),
         ('/poll vote', "what's open, and your ballot (`post:True` puts them in the channel)"),
         ('/poll make', 'describe one, or pick an awards ballot (organizers)'),
         ('/poll answers', 'mark the answers, close and finalize (whoever runs it)'),
@@ -1274,7 +1274,7 @@ def kernel_parts(k):
 
 
 def kernels_embed(k):
-    """🍿 My kernels on /play: your total, where it came from, this week's allowance, and how to earn more."""
+    """My kernels: your total, where it came from, this week's allowance, and how to earn more."""
     d, r, a = k['detail'], k['rules'], k['allowance']
     embed = discord.Embed(title=f"🍿 Your kernels: {k['kernels']}", colour=AMBER, url=f'{SITE_URL}/play/kernels',
                           description=kernel_parts(k))
@@ -1289,13 +1289,13 @@ def kernels_embed(k):
         f"• Be first going to a screening: **+1** for each member who joins (up to {r['trailblazer_max']})",
         f"• Crew night, when {r['crew_min']}+ members check in to the same screening: **+{r['crew']}** each",
         '• Right picks in scored polls',
-        *([f"• Trivia question of the day: {by_level(r['trivia'])} for a right answer (`/play solo`)"] if r.get('trivia') else []),
+        *([f"• Trivia question of the day: {by_level(r['trivia'])} for a right answer (`/play`)"] if r.get('trivia') else []),
         *([f"• Anytime trivia: {by_level(r['trivia_anytime']['each'])} each, up to {r['trivia_anytime']['per_day']} a day"]
           if r.get('trivia_anytime') else []),
-        *([f"• Repertory bingo: **+{r['bingo']['line']}** for a line, **+{r['bingo']['full']}** for the full card (`/play solo`)"]
+        *([f"• Repertory bingo: **+{r['bingo']['line']}** for a line, **+{r['bingo']['full']}** for the full card (`/play`)"]
           if r.get('bingo') else []),
         *[f"• {g['label']}: " + ('**3 / 2 / 1** by how much you needed to see' if g.get('by_step') else f"**+{g['each']}** a right call")
-          + f", up to {g['per_day']} a day (`/play solo`)" for g in r.get('games') or []],
+          + f", up to {g['per_day']} a day (`/play`)" for g in r.get('games') or []],
         f"• Members can give you up to {r['give']} a week for what you do (and take a few back)",
     ]))
     return embed
@@ -1304,7 +1304,7 @@ def kernels_embed(k):
 LETTERS = 'ABCD'
 
 
-def trivia_embed(q, yesterday=None, title='🧠 Daily trivia'):
+def trivia_embed(q, yesterday=None, title='Question of the day'):
     """The question of the day (R10d): the options lettered, how hard it is
     and what it's worth (R15), and yesterday's answer underneath when there was one."""
     embed = discord.Embed(title=title, colour=AMBER, url=f'{SITE_URL}/play/trivia', description='\n'.join(
@@ -1350,9 +1350,9 @@ def said_last(last):
     if not last:
         return ''
     if last.get('timeout'):
-        return '⏱️ Time ran out on that one.'
+        return 'Time ran out on that one.'
     got = f" +{last['points']}" if last.get('points') else f" +{last['paid']} 🍿" if last.get('paid') else ''
-    return f'✅ Right!{got}' if last.get('right') else '❌ Not quite.'
+    return f'Right.{got}' if last.get('right') else 'Not quite.'
 
 
 def quiz_round_embed(r):
@@ -1363,13 +1363,13 @@ def quiz_round_embed(r):
         if r['done']:
             body = (f"{said}\n{_year_film(nxt)} came out in **{nxt['year']}**, "
                     f"{'before' if nxt['year'] < cur['year'] else 'after'} {_year_film(cur)}.\n\n"
-                    f"Streak: **{r['score']}**")
+                    f"Your run ends at **{r['score']}**")
         else:
             body = (f"{said + chr(10) if said else ''}{_year_film(cur)}\n\nDid **{nxt['title']}** come out before or after "
-                    f"{cur['year']}?\n-# Streak: {r['score']}{', in the ' + r['decade'] if r.get('decade') else ''}")
+                    f"{cur['year']}?\n-# {r['score']} in a row{', in the ' + r['decade'] if r.get('decade') else ''}")
     else:
-        mark = {r.get('picked'): ' ❌', r.get('answer'): ' ✅'} if r['done'] else {}       # yours, and the right one
-        opts = '\n'.join(f"**{LETTERS[i]}.** {o}{mark.get(i, '')}" for i, o in enumerate(r['options']))
+        right, yours = (r.get('answer'), r.get('picked')) if r['done'] else (None, None)
+        opts = '\n'.join(f"**{LETTERS[i]}.** {f'**{o}**' if i == right else o}{' (yours)' if i == yours else ''}" for i, o in enumerate(r['options']))
         if r['kind'] == 'who_said':
             body = f"{said + chr(10) if said else ''}“{r['quote']}”\n\nWho says it in {_year_film(r['film'])}?\n\n{opts}"
         elif r['kind'] == 'emoji':
@@ -1378,18 +1378,17 @@ def quiz_round_embed(r):
             body = f"{said + chr(10) if said else ''}**{r['prompt']}**\n\n{opts}"
         elif r['kind'] == 'reviews':
             frm = {'club': "from a club member's diary", 'tmdb': 'from a review on TMDB'}
-            clues = '\n'.join(f"> {c['text']}\n-# — {frm.get(c['from'], '')}" for c in r['clues'])
+            clues = '\n'.join(f"> {c['text']}\n-# {wording.start(frm.get(c['from'], ''))}" for c in r['clues'])
             body = f"{said + chr(10) if said else ''}{clues}\n\nWhich film?\n\n{opts}"
         else:
             body = f"{said + chr(10) if said else ''}Which film is this still from?\n\n{opts}"
         if r['done'] and r.get('film'):
-            body += f"\n\n🎬 {_year_film(r['film'])}"
-    embed = discord.Embed(title=f"{r['emoji']} {r['label']}", colour=AMBER, url=f'{SITE_URL}/play/games', description=body)
-    if r['kind'] == 'still':
+            body += f"\n\nIt's {_year_film(r['film'])}."
+    embed = discord.Embed(title=r['label'], colour=AMBER, url=f'{SITE_URL}/play/games', description=body)
+    if r.get('image'):
         embed.set_image(url=f"{SITE_URL}{r['image']}")
-    worth = (f"worth {r['worth']} 🍿 now" if r.get('by_step') and not r['done'] else
-             '3 / 2 / 1 🍿' if r.get('by_step') else f"+{r['each']} 🍿 a right call")
-    embed.set_footer(text=f"{worth} · {r['left_today']} left to earn today · only you see this")
+    worth = ('' if r['done'] else f"Worth {r['worth']} 🍿 now, " if r.get('by_step') else f"{r['each']} 🍿 a right call, ")
+    embed.set_footer(text=wording.start(f"{worth}{r['left_today']} left to earn today. Only you see this."))
     return embed
 
 
@@ -1573,47 +1572,16 @@ def tournament_post_embed(p):
                          url=f"{SITE_URL}/tournaments/{p['tournament_id']}")
 
 
-def scout_embed(got):
-    """/play challenge scout: your record, the club's best, and the three best
-    people to challenge, each with why (scout.py)."""
-    s, lines = got['stats'], []
-    you = s.get('you')
-    if you and you['played']:
-        bits = [f"**{you['won']}–{you['lost']}** ({you['win_rate']}%)"]
-        if you.get('nemesis'):
-            bits.append(f"nemesis: {you['nemesis']['user']['name']} ({you['nemesis']['lost']} losses)")
-        if you.get('best_game'):
-            bits.append(f"best at {you['best_game']['label']}")
-        lines.append('🪞 You: ' + ' · '.join(bits))
-    for row in s['club'][:4]:
-        who = f" {row['user']['name']}" + (f" vs {row['other']['name']}" if row.get('other') else '') if row.get('user') else ''
-        lines.append(f"{row['icon']} {row['label']}:{who} — {row['value']}")
-    if not got['picks']:
-        lines.append('\nNobody else in the club can play yet.')
-    for p in got['picks'][:3]:
-        k = p['kernels']
-        lines += ['', f"{p['tag']['emoji']} **{p['user']['name']}** — {p['tag']['label']}",
-                  f"🍿 {k['them']} to your {k['you']} · {p['record']['won']}–{p['record']['lost']} in challenges"
-                  + (f" · you're {p['versus']['won']}–{p['versus']['lost']} against them" if p['versus']['played'] else ''),
-                  *[f"• {w}" for w in p['why'][:2]]]
-        if p['suggest']['kind']:
-            lines.append(f"Try: {p['suggest']['emoji']} {p['suggest']['label']}" + (f" for {p['suggest']['stake']} 🍿" if p['suggest']['stake'] else ''))
-    embed = discord.Embed(title='🔍 Who should you challenge?', colour=AMBER, description='\n'.join(lines)[:4000],
-                          url=f"{SITE_URL}/play/challenges")
-    embed.set_footer(text='Only you see this · 🔥 for a roast of their movie habits')
-    return embed
-
-
 def challenge_question_embed(q):
     """A challenge question: the solo round's look, with the clock and where you are."""
     embed = quiz_round_embed(q)
     if not q['done'] and q.get('ends_at'):
         ts = int(datetime.fromisoformat(q['ends_at'].replace('Z', '+00:00')).timestamp())
-        embed.description = f"{embed.description}\n\n⏱️ Time's up <t:{ts}:R>"[:4000]
-    worth = f"worth {q['worth']} 🍿 now · " if q.get('worth') and not q['done'] else ''
-    game = f"Game {q['round'] + 1} of {q['rounds']}: {q['label']} · " if q.get('rounds', 1) > 1 else ''
-    embed.set_footer(text=f"{game}Question {q['q'] + 1}{' of ' + str(q['of']) if q['kind'] != 'higher_lower' else ''} · "
-                          f"{worth}score {q['score']} · only you see this")
+        embed.description = f"{embed.description}\n\nTime's up <t:{ts}:R>"[:4000]
+    game = f"Game {q['round'] + 1} of {q['rounds']}, {q['label']}. " if q.get('rounds', 1) > 1 else ''
+    worth = f"Worth {q['worth']} now. " if q.get('worth') and not q['done'] else ''
+    embed.set_footer(text=f"{game}Question {q['q'] + 1}{' of ' + str(q['of']) if q['kind'] != 'higher_lower' else ''}. "
+                          f"{worth}Your score so far: {q['score']}. Only you see this.")
     return embed
 
 
@@ -1636,90 +1604,6 @@ def review_note(post, error=None):
         return f"Skipped, so nothing was posted. Changed your mind? You can post it after all until {post['until']}."
     return {'approved': "Approved. It goes up in the club's channel in a minute.", 'posted': "Posted in the club's channel.",
             'skipped': 'Skipped. Nothing was posted.', 'expired': 'Too late. Nothing was posted.'}.get(status, '')
-
-
-def play_embed(p):
-    """/play today, the games hub: trivia, bingo, the quiz games, polls waiting for
-    your vote, your kernels (games the club has off are left out)."""
-    lines = []
-    t = p.get('trivia')
-    if t:
-        if t['to_answer']:
-            lines.append("🧠 **Today's trivia question is waiting** (one try)")
-        elif t['answered']:
-            lines.append(f"🧠 Today's question: {'✅ you got it' if t['correct'] else '❌ missed'}"
-                         + (' · more anytime' if t['anytime'] else ' · a new one tomorrow'))
-        elif t['anytime']:
-            lines.append('🎲 Anytime trivia is on: play a question whenever you like')
-    b = p.get('bingo')
-    if b:
-        grid = '\n'.join(' '.join('🟩' if b['cells'][r * 3 + c] else '⬛' for c in range(3)) for r in range(3))
-        lines.append(f"🎱 Bingo · {b['month_label']}: **{b['filled']}/8**"
-                     + (' — 🎉 full card!' if b['full'] else ' — 🎉 bingo!' if b['line'] else '') + f"\n{grid}")
-    games = p.get('games') or []
-    if games:
-        left = sum(max(0, g['cap'] - g['earned_today']) for g in games)
-        lines.append('🎮 Quiz games: ' + ' · '.join(f"{g['emoji']} {g['label']}" for g in games)
-                     + f" — {left} 🍿 left to earn today")
-    ch = p.get('challenges')
-    if ch and (ch['invites'] or ch['your_turn'] or ch.get('tournaments')):
-        bits = [f"**{c['by']}** challenged you ({c['game']})" for c in ch['invites'][:3]]
-        bits += [f"**{t['by']}** invited you to a tournament" for t in (ch.get('tournaments') or [])[:2]]
-        bits += [f"your turn{' vs ' + c['against'] if c.get('against') else ''} in {c['game']}" for c in ch['your_turn'][:3]]
-        lines.append('⚔️ ' + ' · '.join(bits))
-    elif ch is not None:
-        lines.append('⚔️ Challenge someone: `/play challenge start`')
-    waiting = [x for x in p.get('polls', []) if not x['you_voted']]
-    if waiting:
-        lines.append('🗳️ Waiting for your vote: ' + ', '.join(f"**{x['title']}**" for x in waiting[:3]))
-    elif p.get('polls'):
-        lines.append("🗳️ You've voted in every open poll")
-    k = p['kernels']
-    lines.append(f"🍿 **{k['kernels']}** kernels ({kernel_parts(k)}) · {k['allowance']['give_left']} to give, "
-                 f"{k['allowance']['take_left']} to take this week")
-    embed = discord.Embed(title=f"🎮 Play at {p.get('club') or 'the club'}", colour=AMBER, url=f'{SITE_URL}/play',
-                          description='\n\n'.join(lines))
-    embed.set_footer(text='Tap a button to play (only you see it). How to earn kernels: 🍿 My kernels')
-    return embed
-
-
-def bingo_embed(b):
-    """🎱 My bingo card on /play: your card for the month (R10e) — the grid, what each square
-    asks for (✅ with the screening that filled it; 🏠 with the diary entry,
-    when the club counts home viewing, R15), and your lines."""
-    sq = b['squares']
-    mark = lambda s: '🏠' if s.get('home') else '✅'
-    grid = '\n'.join(' '.join(mark(sq[r * 3 + c]) if sq[r * 3 + c]['done'] and sq[r * 3 + c]['key'] != 'free'
-                               else sq[r * 3 + c]['emoji'] if sq[r * 3 + c]['key'] == 'free' else '⬜'
-                               for c in range(3)) for r in range(3))
-    lines = [f"{mark(s) if s['done'] else '⬜'} {s['emoji']} **{s['label']}**"
-             + (f" — {s['by']['title']}" if s.get('by') else f" — {s['home']['title']} (at home)" if s.get('home')
-                else f" — *{s['hint']}*") for s in sq if s['key'] != 'free']
-    status = ('🎉 **Full card!**' if b['full'] else '🎉 **Bingo!** Now the full card…' if b['line']
-              else f"{b['filled']} of 8. A line of 3 (the middle's free) is bingo")
-    embed = discord.Embed(title=f"🎱 Repertory bingo · {b['month_label']}", colour=AMBER, url=f'{SITE_URL}/play/bingo',
-                          description=f"{grid}\n\n{status}\n\n" + '\n'.join(lines))
-    leaders = [f"{r['user']['name']} {r['filled']}/8" + (' 🎉' if r['line'] else '') for r in b.get('club', [])[:6]]
-    if leaders:
-        embed.add_field(name='The club', value=' · '.join(leaders)[:1024], inline=False)
-    r = b['rules']
-    home = (f" · 🏠 your Letterboxd diary fills film squares (a line that needs one +{r['home_line']}, "
-            f"the full card +{r['home_full']})") if r.get('home') else ''
-    embed.set_footer(text=f"Fills in from your check-ins · first line +{r['line']} 🍿, full card "
-                          f"+{r['full']} 🍿{home} · you've earned {b['kernels']} this month")
-    return embed
-
-
-def trivia_result(q):
-    """What you see after answering: right or not, the answer, and the tally."""
-    right = q['options'][q['answer']]
-    st = q.get('stats') or {}
-    earned = q.get('earned', q.get('kernels', 2))
-    head = (f"✅ Right, it's **{right}**!" + (f" +{earned} 🍿" if earned else '') if q['mine']['correct']
-            else f"❌ Not quite. It was **{right}**.")
-    if q.get('anytime'):
-        return head
-    return f"{head}\n-# {st.get('correct', 0)} of {st.get('answered', 0)} got it so far. New question tomorrow."
 
 
 def help_embed(admin=False):

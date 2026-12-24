@@ -406,6 +406,17 @@ def member_cards(group, user_id, month=None):
             'history': history}
 
 
+def score_card(group, user):
+    """How somebody's card stands, for everyone: which squares are filled, never what with. None: bingo's off."""
+    if not group or not group.bingo_enabled:
+        return None
+    card = card_for(group)
+    mine = progress(card, user.id)
+    return {'name': user.name, 'month_label': month_bounds(card.month)[0].strftime('%B %Y'), 'filled': mine['filled'],
+            'line': bool(mine['line_at']), 'full': bool(mine['full_at']),
+            'squares': [{k: s[k] for k in ('key', 'emoji', 'label', 'done')} for s in squares_of(mine)]}
+
+
 def view(group, user, month=None):
     """The card as the site and /play (My bingo card) show it: every square (and the
     screening — or, R15, the diary entry — that filled it), your lines, and

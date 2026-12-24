@@ -48,8 +48,8 @@ def test_a_versus_from_play(bot):
     assert 'Who says it in' in q.description and "Time's up <t:" in q.description and q.footer.text.startswith('Question 1 of 2')
     assert ids(kw['view']) == [f'chans:{cid}:0:t0-0-1:{n}' for n in range(4)]
     it = press(bot.ChallengeAnswer, f'chans:{cid}:0:{right(cid, 0, 0)}', FakeInteraction(501, 'ana'))   # an id from before turns
-    assert it.last[0] == 'edit' and it.last[2]['embed'].description.startswith('✅ Right! +1\n')
-    assert it.last[2]['embed'].description.count('Right!') == 1
+    assert it.last[0] == 'edit' and it.last[2]['embed'].description.startswith('Right. +1\n')
+    assert it.last[2]['embed'].description.count('Right.') == 1
     assert it.last[2]['embed'].footer.text.startswith('Question 2 of 2')
     it = press(bot.ChallengeAnswer, f'chans:{cid}:1:{(right(cid, 0, 1) + 1) % 4}', FakeInteraction(501, 'ana'))
     assert "You've played" in it.last[2]['embed'].description and 'the results come once everyone has' in it.last[2]['embed'].description
@@ -66,7 +66,7 @@ def test_a_gauntlet_and_picking_its_games(bot):
                values=['who_said', 'higher_lower'])
     assert '2 games: 🗣️ Who said it, ↕️ Higher or lower' in it.last[2]['embed'].description
     _, _, kw = press(bot.ChallengeButton, f'chal:play:{cid}', FakeInteraction(501, 'ana')).last
-    assert kw['embed'].footer.text.startswith('Game 1 of 2: Who said it · Question 1 of 3')
+    assert kw['embed'].footer.text.startswith('Game 1 of 2, Who said it. Question 1 of 3.')
 
 
 def test_the_channel_post_names_and_buttons():
@@ -104,8 +104,7 @@ def test_invites_by_dm_and_your_list(bot):
 def test_help_lists_the_challenge_commands():
     import embeds
     rows = {name: desc for _, rows in embeds.HELP_SECTIONS for name, desc in rows}
-    assert {'/play solo', '/play challenge start', '/play challenge list', '/play challenge scout'} <= set(rows)
-    assert 'gauntlet' in rows['/play challenge start'] and 'roast' in rows['/play challenge scout']
+    assert {'/play', '/challenge start', '/challenge list'} <= set(rows) and 'gauntlet' in rows['/challenge start']
 
 
 def test_the_person_challenged_finds_out(bot):
@@ -124,7 +123,7 @@ def test_the_person_challenged_finds_out(bot):
     said, posts, cid = start()
     assert posts == 1 and 'Challenge sent and posted in the channel.' in said
     said, posts, quiet = start(post=False)
-    assert posts == 0 and "isn't posted in the channel, so tell Bea yourself" in said and '`/play today`' in said
+    assert posts == 0 and "isn't posted in the channel, so tell Bea yourself" in said and '`/play`' in said
     said, posts, _ = start(club_visible=False)                    # only the players may see it: never the channel
     assert posts == 0 and 'tell Bea yourself' in said
     with app.app_context():
@@ -175,9 +174,9 @@ def test_a_double_tap_answers_once_and_says_nothing(bot):
 
 def test_time_ran_out_is_said_on_the_next_question():
     import embeds
-    assert embeds.said_last({'right': False, 'timeout': True}) == '⏱️ Time ran out on that one.'
-    assert embeds.said_last({'right': True, 'points': 3, 'paid': 3}) == '✅ Right! +3'
-    assert embeds.said_last({'right': True, 'paid': 1}) == '✅ Right! +1 🍿' and embeds.said_last(None) == ''
+    assert embeds.said_last({'right': False, 'timeout': True}) == 'Time ran out on that one.'
+    assert embeds.said_last({'right': True, 'points': 3, 'paid': 3}) == 'Right. +3'
+    assert embeds.said_last({'right': True, 'paid': 1}) == 'Right. +1 🍿' and embeds.said_last(None) == ''
 
 
 def test_a_refusal_is_in_words_not_codes(bot):

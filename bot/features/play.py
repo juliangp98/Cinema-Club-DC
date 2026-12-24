@@ -1,0 +1,249 @@
+"""/play: what's waiting on you, trivia, the quiz games and the bingo card. Screens on the
+menus' frame (menu.py). Challenges, tournaments and polls are under it too: challenges.py,
+tournaments.py and polls.py have their screens.
+
+In an address: `g` which game, `d` a decade (1980), `r` a round, `t` the turn it's on, `c` the
+answer (or a level), `q` a trivia question, `u` whose card.
+
+A question of any kind is drawn by embeds.quiz_round_embed (its words, its picture) over the
+answers it can take (answers()), so a new kind of question needs nothing here.
+"""
+import discord
+from discord import app_commands
+
+import embeds
+import play_embeds
+from wording import both, no_icon
+from .shared import ApiError, SITE_URL, api, club, no_account, server_words, tell
+from . import challenges, films, games, menu, polls, tournaments      # used at call time, so the order they load in doesn't matter
+
+LEVELS = ('easy', 'medium', 'hard')
+BINGO_OFF = 'Bingo is off for this club. A club admin can turn it on in Club settings on the site.'
+SITE = ('Play on the site', f'{SITE_URL}/play')
+
+
+# ─── The start ────────────────────────────────────────────────────────────────
+
+@menu.screen('play')
+async def hub(m):
+    """What's waiting on you, a button each, and then every part of it."""
+    p = await api.get('/api/internal/play', **m.who)
+    t, ch = p.get('trivia') or {}, p.get('challenges')
+    waiting = [menu.button("Today's question" if t.get('to_answer') else 'Your question', menu.to('trivia'), 'main')
+               ] if t.get('to_answer') or t.get('waiting') else []
+    if ch:
+        waiting += [challenges.ChallengeButton('view', c['id'], label=f"{c['by']}'s challenge"[:80]) for c in ch['invites'][:3]]
+        waiting += [tournaments.TournamentButton('view', x['id'], label=f"{x['by']}'s tournament"[:80]) for x in ch['tournaments'][:2]]
+        waiting += [challenges.ChallengeButton('view', c['id'], label=f"Your turn: {no_icon(c['game'])}"[:80]) for c in ch['your_turn'][:3]]
+    waiting += [polls.VoteButton('open', x['id'], label=f"Vote: {x['title']}"[:80]) for x in p['polls'] if not x['you_voted']]
+    return menu.Card(play_embeds.hub_embed(p), films.rows_of(
+        waiting[:5],
+        [t and menu.button('Trivia', menu.to('trivia')), p.get('bingo') and menu.button('Bingo card', menu.to('bingo')),
+         p['games'] and menu.button('Quiz games', menu.to('games'))],
+        ch is not None and [menu.button('Who to challenge', menu.to('scout'))],
+        [games.kernels_button()]), site=SITE)
+
+
+async def games_on():
+    """What `game:` lists: [(value, label)]."""
+    return [(g['value'], g['label']) for g in (await api.get('/api/internal/play/games', group_id=club()))['solo']]
+
+
+async def game_autocomplete(interaction: discord.Interaction, current: str):
+    try:
+        on = await games_on()
+    except Exception:
+        return []
+    return [app_commands.Choice(name=label, value=value) for value, label in on if current.lower().strip() in label.lower()][:25]
+
+
+async def _which(typed, on):
+    """The game picked from the list, or typed by its name (or part of it)."""
+    said = typed.strip().lower()
+    return next((v for v, label in on if said in (v, label.lower())), None) or next((v for v, label in on if said and said in label.lower()), None)
+
+
+def way_in(kind):
+    """Where a game's button goes: Higher or lower asks which years first, any other starts."""
+    return menu.to('quiz', g=kind) if kind == 'higher_lower' else menu.to('quiz-go', g=kind)
+
+
+@menu.command('play', "What's waiting on you, trivia, quiz games, challenges, tournaments and polls")
+@app_commands.describe(game='Go right to one')
+@app_commands.autocomplete(game=game_autocomplete)
+async def play(interaction: discord.Interaction, game: str = None, show: menu.SHOW = None):
+    if not game:
+        await menu.open(interaction, 'play', show)
+        return
+    try:
+        on = await games_on()
+    except Exception:                                            # the menu says what's wrong
+        on = []
+    kind = await _which(game, on)
+    if kind is None:
+        await tell(interaction, "That game isn't on in this club. " + (f"There's {both([label for _, label in on])}." if on
+                                                                        else 'A club admin turns them on in Club settings on the site.'))
+    elif kind in ('trivia', 'bingo'):
+        await menu.open(interaction, kind, show)
+    else:
+        await menu.open(interaction, 'quiz' if kind == 'higher_lower' else 'quiz-go', show, g=kind)
+
+
+# ─── Trivia ───────────────────────────────────────────────────────────────────
+
+def _question(q, title, yesterday=None):
+    """A question to answer, a button for each answer."""
+    return menu.Card(embeds.trivia_embed(q, yesterday, title=title), [
+        [menu.button(embeds.LETTERS[i], menu.to('trivia-say', q=q['id'], c=i or '0')) for i in range(len(q['options']))]],
+        site=('Trivia on the site', f'{SITE_URL}/play/trivia'))
+
+
+def _more():
+    return [menu.button('Any level', menu.to('trivia-more'), 'main'),
+            *(menu.button(level.title(), menu.to('trivia-more', c=level)) for level in LEVELS)]
+
+
+@menu.screen('trivia', parent='play')
+async def trivia(m):
+    """Today's question, then the one you asked for, then more whenever you like."""
+    t = await api.get('/api/internal/trivia/today', **m.who)
+    if not t.get('enabled'):
+        raise menu.Sorry(games.TRIVIA_OFF_MSG)
+    if t['question'] and not t['question'].get('mine'):
+        return _question(t['question'], 'Question of the day', t.get('yesterday'))
+    if t.get('waiting'):
+        return _question(t['waiting'], 'Trivia')
+    daily = t['question']
+    return menu.Card(play_embeds.trivia_more_embed(t), films.rows_of(
+        _more() if t['anytime'] else [], [daily and menu.button("Today's question", menu.to('asked', q=daily['id']))]),
+        site=('Trivia on the site', f'{SITE_URL}/play/trivia'))
+
+
+@menu.screen('asked', parent='trivia')
+async def asked(m, q=''):
+    """One question: how it went, or the question itself while it can still be answered."""
+    try:
+        got = await api.get(f'/api/internal/trivia/{int(q)}', **m.who)
+    except ApiError as e:
+        if e.status == 404 and not no_account(e):
+            return menu.to('trivia')
+        raise
+    if got.get('mine'):
+        return menu.Card(play_embeds.trivia_result_embed(got), [_more()] if got['anytime_on'] else [])
+    return _question(got, 'Trivia' if got['anytime'] else 'Question of the day') if got['open'] else menu.to('trivia')
+
+
+@menu.action('trivia-say')
+async def trivia_say(m, q='', c=''):
+    """One try. A second press shows how the first one went."""
+    try:
+        await api.post('/api/internal/trivia/answer', {**m.who, 'question_id': int(q), 'choice': int(c)})
+    except ApiError as e:
+        if e.status != 400:
+            raise
+        m.say(server_words(e) or "That one can't be answered now.")
+    return menu.to('asked', q=q)
+
+
+@menu.action('trivia-more')
+async def trivia_more(m, c=''):
+    """Another, at a level or any (the one they already asked for, if it's still to answer)."""
+    q = await api.post('/api/internal/trivia/another', {**m.who, **({'difficulty': c} if c else {})})
+    return menu.to('asked', q=q['id'])
+
+
+# ─── Quiz games ───────────────────────────────────────────────────────────────
+# The backend runs them (quizzes.py), each its own switch in Club settings.
+
+@menu.screen('games', parent='play')
+async def quiz_games(m):
+    on = (await api.get('/api/internal/quizzes', **m.who))['games']
+    buttons = [menu.button(g['label'], way_in(g['kind']), 'main' if g['round'] else None) for g in on]
+    return menu.Card(play_embeds.games_embed(on), [buttons[n:n + 5] for n in range(0, len(buttons[:20]), 5)],
+                     site=('Games on the site', f'{SITE_URL}/play/games'))
+
+
+def answers(r):
+    """The buttons a round's question takes. Each carries the turn it's for, so a double press can't answer the next one."""
+    say = lambda label, c, style=None: menu.button(label, menu.to('quiz-say', r=r['id'], t=r.get('turn'), c=c), style)
+    if r.get('options'):
+        rows = [say(embeds.LETTERS[i], str(i)) for i in range(len(r['options']))]
+        more = r.get('by_step') and r['step'] < r['steps']
+        return [rows, *([[say('Zoom out' if r.get('image') else 'Another review', 'more')]] if more else [])]
+    year = r['current']['year']
+    return [[say(f'Before {year}', 'before'), say(f'After {year}', 'after')]]
+
+
+@menu.screen('quiz', parent='games')
+async def quiz(m, g='', d=''):
+    """A game: the round you're in the middle of, or how it's played."""
+    game = next((x for x in (await api.get('/api/internal/quizzes', **m.who))['games'] if x['kind'] == g), None)
+    if game is None:
+        raise menu.Sorry("That game isn't on in this club.")
+    if game['round']:
+        return menu.Card(embeds.quiz_round_embed(game['round']), answers(game['round']))
+    decades = await games.fetch_decades() if g == 'higher_lower' else []
+    return menu.Card(play_embeds.game_embed(game), films.rows_of(
+        decades and menu.pick('Which films', [('Any year', ''), *((f"The {x['label']}", x['value']) for x in decades[:24])], m.same(d=menu.PICK), chosen=d),
+        [menu.button('Play', menu.to('quiz-go', g=g, d=d), 'main')]), site=('Games on the site', f'{SITE_URL}/play/games'))
+
+
+@menu.screen('quiz-go', parent='games')
+async def quiz_go(m, g='', d=''):
+    """Starts a round, or goes on with the one that's open, and shows it."""
+    r = await api.post('/api/internal/quizzes', {**m.who, 'action': 'start', 'kind': g, **({'decade': int(d)} if d.isdigit() else {})})
+    if d and r.get('decade_from') != int(d):
+        m.say(f"Not in the {d}s: you were in the middle of a run, or the club doesn't have enough films from then yet.")
+    return menu.to('quiz', g=r['kind'])
+
+
+@menu.action('quiz-say')
+async def quiz_say(m, r='', t='', c=''):
+    try:
+        got = await api.post('/api/internal/quizzes', {**m.who, 'action': 'answer', 'round_id': int(r), 'choice': int(c) if c.isdigit() else c,
+                                                       **({'turn': t} if t else {})})
+    except ApiError as e:
+        if e.status not in (400, 409):
+            raise
+        return menu.to('over', r=r)                              # a double press, or an old message: where that round is now
+    return menu.to('over', r=r) if got['done'] else menu.to('quiz', g=got['kind'])
+
+
+@menu.screen('over', parent='games', kind='games')
+async def over(m, r=''):
+    """How a round went. (Still going: the question it's on.)"""
+    try:
+        got = await api.get(f'/api/internal/quizzes/{int(r)}', **m.who)
+    except ApiError as e:
+        if e.status == 404 and not no_account(e):
+            raise menu.Sorry("I can't find that round. Start another from Quiz games.")
+        raise
+    if not got['done']:
+        return menu.to('quiz', g=got['kind'])
+    again = menu.to('quiz-go', g=got['kind'], d=got.get('decade_from'))
+    return menu.Card(play_embeds.over_embed(got), [[menu.button('Play again', again, 'main'), menu.button('Another game', menu.to('games'))]])
+
+
+@over.public
+async def over_card(p, r=''):
+    s = await api.get(f'/api/internal/quizzes/{int(r)}/card', group_id=club())
+    return menu.Card(play_embeds.score_card(s), [[menu.button('Play it', way_in(s['kind']))]])
+
+
+# ─── Bingo ────────────────────────────────────────────────────────────────────
+
+@menu.screen('bingo', parent='play', kind='games')
+async def bingo(m, u=''):
+    """Your card for the month."""
+    if u != m.uid:                                               # a card in the channel is somebody's: its address says whose
+        return menu.to('bingo', u=m.uid)
+    b = await api.get('/api/internal/bingo', **m.who)
+    if not b.get('enabled'):
+        raise menu.Sorry(BINGO_OFF)
+    return menu.Card(play_embeds.bingo_embed(b), site=('Bingo on the site', f'{SITE_URL}/play/bingo'))
+
+
+@bingo.public
+async def bingo_card(p, u=''):
+    return menu.Card(play_embeds.bingo_card(await api.get('/api/internal/bingo/card', group_id=club(), member=u)),
+                     [[menu.button('My card', menu.to('bingo'))]])

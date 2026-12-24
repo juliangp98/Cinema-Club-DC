@@ -19,8 +19,8 @@ _said = {}                       # milestones sent, but not marked yet: post id 
 # ─── /cinemabot ───────────────────────────────────────────────────────────────
 
 DESK = {'watchlist': 'My watchlist', 'stubs': 'My stubs', 'letterboxd': 'My Letterboxd', 'board': 'Leaderboard', 'map': 'Our theatres',
-        'play': 'Games', 'polls': 'Polls'}                                          # the ones that aren't screens yet: what each button says
-SCREENS = {'tonight': 'on?w=tonight', 'foryou': 'foryou'}                         # the ones that are (menu addresses): menus from before have a button for them too
+        'polls': 'Polls'}                                                           # the ones that aren't screens yet: what each button says
+SCREENS = {'tonight': 'on?w=tonight', 'foryou': 'foryou', 'play': 'play'}         # the ones that are (menu addresses): menus from before have a button for them too
 
 
 class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P<what>{'|'.join([*DESK, *SCREENS])})"):
@@ -45,7 +45,7 @@ class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P
             await games.send_leaderboard(interaction, private=True)
             return
         await {'watchlist': profile.send_watchlist, 'stubs': profile.send_history,
-               'letterboxd': profile.send_letterboxd, 'map': send_map, 'play': games.send_play}[self.what](interaction)
+               'letterboxd': profile.send_letterboxd, 'map': send_map}[self.what](interaction)
 
 
 def _file(picture, name, words):
@@ -78,7 +78,7 @@ async def home(m):
     return menu.Card(embeds.desk_embed(channel_for(club()) if counts_posts() else None), [
         [tonight, menu.button('For you', SCREENS['foryou']), films, menu.button('My plans', menu.to('plans'))],
         [DeskButton('watchlist'), DeskButton('stubs'), DeskButton('letterboxd')],
-        [DeskButton('board'), DeskButton('map'), DeskButton('play'), DeskButton('polls')],
+        [DeskButton('board'), DeskButton('map'), menu.button('Games', menu.to('play')), DeskButton('polls')],
         [help_] + ([] if m.dm else [menu.button('Where answers start', menu.to('starts'))])], site=('Open the site', SITE_URL))
 
 

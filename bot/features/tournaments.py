@@ -1,4 +1,4 @@
-"""Tournaments in Discord: /play tournament start (make one) and list, the
+"""Tournaments in Discord: /tournament start (make one) and list, the
 buttons on a tournament (accept, take a seat, back a player, start it), the
 channel post (the bracket so far), and invite DMs. Each match is a
 challenge: ▶ Play is the challenge's own button. The rules live in the
@@ -10,7 +10,7 @@ from discord import app_commands
 
 import embeds
 from api import ApiError
-from .challenges import AMOUNTS, ChallengeButton, _error, sent_note
+from . import challenges      # used at call time, so the order they load in doesn't matter
 from .shared import SITE_URL, api, api_failure, discord_identity, register, reply_failure, tell
 
 TOURNAMENT_FORMATS = [app_commands.Choice(name='Double elimination (3–16 players)', value='double'),
@@ -32,7 +32,7 @@ def tournament_view(t):
     if you['can_join']:
         view.add_item(TournamentButton('join', tid, label='🪑 Take a seat', style=discord.ButtonStyle.success))
     if you.get('match'):
-        view.add_item(ChallengeButton('play', you['match'], label='▶ Play your match', style=discord.ButtonStyle.primary))
+        view.add_item(challenges.ChallengeButton('play', you['match'], label='▶ Play your match', style=discord.ButtonStyle.primary))
     if you['can_back']:
         view.add_item(TournamentButton('back', tid, label='🍿 Back a player'))
     if you['can_start']:
@@ -75,7 +75,7 @@ async def tournament_act(interaction, tid, action, note, **body):
         t = await api.post('/api/internal/tournaments', {**discord_identity(interaction), 'action': action,
                                                          'tournament_id': tid, **body})
     except ApiError as e:
-        await tell(interaction, _error(e, api_failure(e, "Couldn't do that ({status}).")))
+        await tell(interaction, challenges._error(e, api_failure(e, "Couldn't do that ({status}).")))
         return
     except Exception as e:
         await reply_failure(interaction, e, 'tournament')
@@ -128,7 +128,7 @@ class TournamentBackSelect(discord.ui.DynamicItem[discord.ui.Select], template=r
         await interaction.response.defer()
         uid = int(((interaction.data or {}).get('values') or ['0'])[0])
         view = discord.ui.View(timeout=None)
-        for n in AMOUNTS:
+        for n in challenges.AMOUNTS:
             view.add_item(TournamentBet(self.tid, uid, n))
         await interaction.edit_original_response(content='How much? (It comes back with more if they win it all.)', view=view)
 
@@ -180,12 +180,12 @@ async def tournament_flow(interaction, fmt, kind, people, stake=None, seats=None
     try:
         t = await api.post('/api/internal/tournaments', body)
     except ApiError as e:
-        await interaction.followup.send(_error(e, api_failure(e, "Couldn't start that ({status}).")), ephemeral=True)
+        await interaction.followup.send(challenges._error(e, api_failure(e, "Couldn't start that ({status}).")), ephemeral=True)
         return
     except Exception as e:
-        await reply_failure(interaction, e, '/play tournament start')
+        await reply_failure(interaction, e, '/tournament start')
         return
-    note = sent_note('🏆 Tournament set up', t) + \
+    note = challenges.sent_note('🏆 Tournament set up', t) + \
         ' It starts once everyone has answered and the seats are taken, or when you tap 🏁 Start.'
     await interaction.followup.send(embed=embeds.tournament_embed(t, note), view=tournament_view(t), ephemeral=True)
 

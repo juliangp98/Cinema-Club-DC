@@ -5,7 +5,7 @@ tags, rare screenings, new showtimes), announces schedule drops for theatres
 turned on with /announcements, DMs the owner about scraper errors and chatbot
 model changes, and serves slash commands — /cinemabot (the menu everything is
 reached from), /films (what's on, any film, theatres, who's going and your plans),
-/notifications, games (/play today|solo|challenge|tournament, /leaderboard,
+/notifications, games (/play, /challenge, /tournament, /leaderboard,
 /poll vote|make|answers), people (/profile, /letterboxd, /club, /link), /quote,
 /help, and the server admins'
 (/setup, /digest, /announcements, /llm) — and DMs members "did you go?" after
@@ -20,7 +20,7 @@ never touches the database directly.
 
 The bot is split by feature in features/ (shared, chat, alerts, schedule,
 threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk,
-commands, posting, menu, films); each registers its own
+commands, posting, menu, films, play); each registers its own
 buttons and loops. This file starts it, and gathers their names in one place
 (for the tests).
 """
@@ -30,7 +30,7 @@ import os
 import net_retry
 net_retry.install()          # a name lookup that fails for a moment (it happens on the NAS) is tried again
 from features import shared                       # first: it loads the env the others read
-from features import chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk, commands, posting, menu, films  # noqa: F401 — they register themselves
+from features import chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk, commands, posting, menu, films, play  # noqa: F401 — they register themselves
 from features.shared import *                  # noqa: F401,F403
 from features.chat import *                    # noqa: F401,F403
 from features.alerts import *                  # noqa: F401,F403

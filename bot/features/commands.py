@@ -22,6 +22,11 @@ MOVED = {
     'watch': ('/films', 'pick the film, then + Watchlist'),
     'surprise': ('/films', 'press Find, then Surprise me'),
     'foryou': ('/films', 'press Find, then For you'),
+    'play today': ('/play', 'the same screen, without the today'),
+    'play solo': ('/play', 'fill in `game`, or press Trivia, Bingo card or Quiz games'),
+    'play challenge scout': ('/play', 'press Who to challenge'),
+    'play challenge': ('/challenge start', 'and `/challenge list`'),
+    'play tournament': ('/tournament start', 'and `/tournament list`'),
     'play kernels': ('/leaderboard', 'My kernels is the button under it'),
     'poll list': ('/poll vote', 'leave `poll` empty to see them all'),
 }

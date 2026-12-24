@@ -1,5 +1,5 @@
-"""Challenges, for the bot (/play challenge start and list, the buttons on a
-challenge, invite DMs). The rules are challenges.py's — the same as the site's."""
+"""Challenges, for the bot (/play's screens, the buttons on a challenge, invite
+DMs). The rules are challenges.py's, the same as the site's."""
 import challenges
 import stakes
 from app import Challenge, Group, _active_membership, _as_int, answer_error, app, close_due_polls, db, jsonify, request
@@ -121,7 +121,7 @@ def internal_challenge_action():
 @app.route('/api/internal/challenges/scout')
 @require_internal
 def internal_scout():
-    """/play challenge scout: the stats and who to challenge (scout.py)."""
+    """Who to challenge, on /play: the stats, and everyone with why (scout.py)."""
     import scout
     user, group, err = _who(request.args)
     if err:
@@ -147,3 +147,19 @@ def internal_roast(user_id):
     if not got:
         return jsonify({'error': f"{other.name} has roasts turned off."}), 400
     return jsonify(got)
+
+
+@app.route('/api/internal/roasts/<rid>')
+@require_internal
+def internal_roast_card(rid):
+    """A roast again, by its id: for whoever got it, or (without a person) as everyone sees it, if it can be posted."""
+    import scout
+    got = scout.roast_card(rid, db.session.get(Group, _as_int(request.args.get('group_id')) or 0))
+    if got and request.args.get('discord_user_id'):
+        user, err = resolve_discord_user(request.args)
+        if err:
+            return err
+        got = got if user.id == got['viewer_id'] else None
+    elif got and not got['public']:
+        got = None
+    return jsonify(got) if got else (jsonify({'error': 'not_found'}), 404)

@@ -1,6 +1,5 @@
-"""Challenges in Discord: /play challenge start (make one), list (yours, or
-the club's open ones) and scout (who you should challenge, with a roast), and
-the buttons on a challenge: accept, join an open seat, play (a private ballot,
+"""Challenges in Discord: /challenge start (make one), list (yours, or
+the club's open ones), /play's Who to challenge with its roasts, and the buttons on a challenge: accept, join an open seat, play (a private ballot,
 30 seconds a question), back a player, rematch. The rules live in the backend
 (challenges.py, scout.py), the same as the site's. Tournaments:
 features/tournaments.py (each match is a challenge, played here).
@@ -10,8 +9,10 @@ import discord
 from discord import app_commands
 
 import embeds
+import play_embeds
 from api import ApiError
-from .shared import AI_WAIT, SITE_URL, api, api_failure, discord_identity, register, reply_failure, server_words, tell
+from .shared import (AI_WAIT, SITE_URL, api, api_failure, club, discord_identity, no_account, register, reply_failure, server_words,
+                     tell)
 
 GAMES = (('higher_lower', '↕️ Higher or lower'), ('who_said', '🗣️ Who said it'), ('still', '🖼️ Guess the still'),
          ('reviews', '📝 Guess from the reviews'), ('emoji', '🎭 Emoji plot'), ('trivia', '🧠 Trivia'))
@@ -23,6 +24,8 @@ REVEALS = [app_commands.Choice(name='Sealed until everyone has played', value='s
            app_commands.Choice(name='Live: as each player finishes', value='live')]
 LISTS = [app_commands.Choice(name='Mine', value='mine'), app_commands.Choice(name="The club's open ones", value='open')]
 AMOUNTS = (1, 2, 3, 5, 10)
+
+from . import films, menu      # noqa: E402 — after the lists: features that load while these do read them
 
 
 def _error(err, fallback):
@@ -100,7 +103,7 @@ def sent_note(head, c):
     if not names:
         return f'{head}.'
     who = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
-    return f"{head}. It isn't posted in the channel, so tell {who} yourself: it's waiting in their `/play today`."
+    return f"{head}. It isn't posted in the channel, so tell {who} yourself: it's waiting in their `/play`."
 
 
 async def _send(interaction, embed, view, edit=False):
@@ -300,7 +303,7 @@ async def back_flow(interaction, cid):
                                     view=view, ephemeral=True)
 
 
-# ─── /play challenge start and list, /play tournament list ────────────────────
+# ─── /challenge start and list, /tournament list ────────────────────
 
 async def versus_flow(interaction, kind, opponents, stake=None, seats=None, questions=None, deadline=None,
                       reveal=None, club_visible=None, post=None, games=None):
@@ -320,7 +323,7 @@ async def versus_flow(interaction, kind, opponents, stake=None, seats=None, ques
         await interaction.followup.send(_error(e, api_failure(e, "Couldn't start that ({status}).")), ephemeral=True)
         return
     except Exception as e:
-        await reply_failure(interaction, e, '/play challenge start')
+        await reply_failure(interaction, e, '/challenge start')
         return
     note = f"{sent_note('⚔️ Challenge sent', c)} Tap ▶ Play when you're ready."
     await interaction.followup.send(embed=embeds.challenge_embed(c, note), view=challenge_view(c), ephemeral=True)
@@ -328,12 +331,12 @@ async def versus_flow(interaction, kind, opponents, stake=None, seats=None, ques
 
 async def list_flow(interaction, which, tournaments_only=False):
     """Your challenges and tournaments, or the club's open ones (only
-    tournaments, for /play tournament list)."""
+    tournaments, for /tournament list)."""
     from . import tournaments
     try:
         got = await api.get('/api/internal/challenges', **discord_identity(interaction))
     except Exception as e:
-        await reply_failure(interaction, e, '/play tournament list' if tournaments_only else '/play challenge list')
+        await reply_failure(interaction, e, '/tournament list' if tournaments_only else '/challenge list')
         return
     if not got['enabled']:
         await interaction.followup.send('Challenges are off in this club. An organizer can turn them on in Club settings → Games.',
@@ -343,7 +346,7 @@ async def list_flow(interaction, which, tournaments_only=False):
                                         if (c['you']['status'] if which == 'mine' else c['status'] == 'open')]
     cups = [t for t in got.get('tournaments') or [] if (t['you']['status'] if which == 'mine' else t['status'] in ('open', 'running'))]
     if not rows and not cups:
-        start = '`/play tournament start`' if tournaments_only else '`/play challenge start` or `/play tournament start`'
+        start = '`/tournament start`' if tournaments_only else '`/challenge start` or `/tournament start`'
         what = 'tournaments' if tournaments_only else 'challenges'
         await interaction.followup.send(f"Nothing here right now. Start one with {start}." if which == 'mine'
                                         else f"No open {what} in the club right now.", ephemeral=True)
@@ -367,26 +370,46 @@ async def list_flow(interaction, which, tournaments_only=False):
 
 # ─── Who should I challenge? (scout.py) ───────────────────────────────────────
 
-async def scout_flow(interaction):
-    """The club's challenge stats, yours, and the three best people to challenge
-    — each with 🔥 Roast and ⚔️ Challenge (their suggested game and stake)."""
-    try:
-        got = await api.get('/api/internal/challenges/scout', **discord_identity(interaction))
-    except ApiError as e:
-        await tell(interaction, _error(e, api_failure(e, "Couldn't scout the club ({status}).")))
-        return
-    except Exception as e:
-        await reply_failure(interaction, e, '/play challenge scout')
-        return
-    view = discord.ui.View(timeout=None)
-    for n, p in enumerate(got['picks'][:3]):
+@menu.screen('scout', parent='play')
+async def scout(m):
+    """The club's challenge stats, yours, and the three best people to challenge, each with why."""
+    got = await api.get('/api/internal/challenges/scout', **m.who)
+    rows = []
+    for p in got['picks'][:3]:
         name = p['user']['name']
-        if p['suggest']['kind']:
-            view.add_item(ScoutButton('challenge', p['user']['id'], p['suggest']['kind'], p['suggest']['stake'],
-                                      label=f"⚔️ {name}: {p['suggest']['label']}", row=n))
-        if p['roastable']:
-            view.add_item(ScoutButton('roast', p['user']['id'], label=f'🔥 Roast {name}', row=n))
-    await interaction.followup.send(embed=embeds.scout_embed(got), view=view, ephemeral=True)
+        rows.append([p['suggest']['kind'] and ScoutButton('challenge', p['user']['id'], p['suggest']['kind'], p['suggest']['stake'],
+                                                         label=f"Challenge {name}: {p['suggest']['label']}"),
+                     p['roastable'] and menu.button(f'Roast {name}'[:80], menu.to('roast-me', u=p['user']['id']))])
+    return menu.Card(play_embeds.scout_embed(got), films.rows_of(*rows), site=('Challenges on the site', f'{SITE_URL}/play/challenges'))
+
+
+@menu.action('roast-me', slow=True)
+async def roast_me(m, u='', a=''):
+    """A roast of somebody's movie habits: today's, or (`a`) another. The AI takes a moment."""
+    r = await api.post(f'/api/internal/challenges/scout/{int(u)}/roast', {**m.who, 'again': bool(a)}, timeout=AI_WAIT)
+    return menu.to('roast', k=r['id'])
+
+
+@menu.screen('roast', parent='scout', kind='games')
+async def roast(m, k=''):
+    """One roast (`k`: its id). It can be posted when whoever it's about lets challenges name them here."""
+    r = await _roast(k, **m.who)
+    return menu.Card(play_embeds.roast_embed(r), films.rows_of(
+        [r['more'] and menu.button('Another one', menu.to('roast-me', u=r['uid'], a=True))]), post=r['public'])
+
+
+@roast.public
+async def roast_card(p, k=''):
+    return menu.Card(play_embeds.roast_card(await _roast(k, group_id=club())), [[menu.button('Who to challenge', menu.to('scout'))]])
+
+
+async def _roast(k, **who):
+    try:
+        return await api.get(f'/api/internal/roasts/{k}', **who)
+    except ApiError as e:
+        if e.status == 404 and not no_account(e):
+            raise menu.Sorry('That roast is gone. Ask for another one.')
+        raise
 
 
 class ScoutButton(discord.ui.DynamicItem[discord.ui.Button],
@@ -403,34 +426,22 @@ class ScoutButton(discord.ui.DynamicItem[discord.ui.Button],
         return cls(match['act'], match['uid'], match['kind'], match['stake'] or 0, label=getattr(item, 'label', None) or match['act'])
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        if self.act == 'challenge':
-            body = {**discord_identity(interaction), 'action': 'create', 'kind': self.kind, 'opponents': [{'user_id': self.uid}],
-                    'stake': self.stake, 'questions': 5, 'deadline': 'tonight', 'reveal': 'sealed', 'visibility': 'club'}
-            try:
-                c = await api.post('/api/internal/challenges', body)
-            except ApiError as e:
-                await tell(interaction, _error(e, api_failure(e, "Couldn't start that ({status}).")))
-                return
-            except Exception as e:
-                await reply_failure(interaction, e, 'challenge')
-                return
-            await interaction.followup.send(embed=embeds.challenge_embed(c, f"{sent_note('⚔️ Challenge sent', c)} Tap ▶ Play when you're ready."),
-                                            view=challenge_view(c), ephemeral=True)
+        if self.act != 'challenge':
+            await menu.press(interaction, menu.to('roast-me', u=self.uid, a=self.act == 'again'))
             return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        body = {**discord_identity(interaction), 'action': 'create', 'kind': self.kind, 'opponents': [{'user_id': self.uid}],
+                'stake': self.stake, 'questions': 5, 'deadline': 'tonight', 'reveal': 'sealed', 'visibility': 'club'}
         try:
-            r = await api.post(f'/api/internal/challenges/scout/{self.uid}/roast',
-                               {**discord_identity(interaction), 'again': self.act == 'again'}, timeout=AI_WAIT)
+            c = await api.post('/api/internal/challenges', body)
         except ApiError as e:
-            await tell(interaction, _error(e, api_failure(e, "Couldn't roast them ({status}).")))
+            await tell(interaction, _error(e, api_failure(e, "Couldn't start that ({status}).")))
             return
         except Exception as e:
-            await reply_failure(interaction, e, 'roast')
+            await reply_failure(interaction, e, 'challenge')
             return
-        view = discord.ui.View(timeout=None)
-        if r.get('more'):
-            view.add_item(ScoutButton('again', self.uid, label='🔥 Another one'))
-        await interaction.followup.send(f"🔥 {r['roast']}", view=view, ephemeral=True)
+        await interaction.followup.send(embed=embeds.challenge_embed(c, f"{sent_note('⚔️ Challenge sent', c)} Tap ▶ Play when you're ready."),
+                                        view=challenge_view(c), ephemeral=True)
 
 
 async def send_match(user, discord_user_id, cid):

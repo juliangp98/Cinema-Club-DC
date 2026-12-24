@@ -20,7 +20,7 @@ KINDS = {
     'lists': ('Lists', "What's on, what a search finds, a theatre, Surprise me.", ME, None),
     'rsvp': ('Going and Maybe', "Can't go is never posted.", CHANNEL, 'rsvp'),
     'board': ('Leaderboard, the month, keys', 'Who has seen the most, the month so far, and who holds which theatre.', CHANNEL, None),
-    'games': ('Game scores', 'Solo games and the bingo card. Never an answer.', ME, None),
+    'games': ('Game scores', 'How a solo game went, your bingo card and roasts. Never an answer.', ME, None),
     'challenges': ('Challenges and tournaments', 'Being challenged, and how it ended.', CHANNEL, 'challenge'),
     'polls': ('Polls', 'Opening one, and its results. Never anyone\'s ballot.', CHANNEL, 'poll'),
     'quotes': ('Quotes', 'A line from a film.', CHANNEL, None),

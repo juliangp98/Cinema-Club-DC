@@ -1,6 +1,5 @@
-"""Games: trivia, bingo, quiz games, the /play tree (its challenge and tournament
-groups call features/challenges.py and tournaments.py), /leaderboard, and game posts in
-the channel.
+"""Games: /leaderboard, the games' posts in the channel, and the buttons on them. (Playing is
+in play.py: a button here opens the menu on the right screen.)
 """
 
 import discord
@@ -8,9 +7,9 @@ from discord import app_commands
 from discord.ext import tasks
 import embeds
 import wording
-from .shared import (SITE_URL, api, channel_for, client, club, club_now, connected_clubs, discord_identity, marked, register,
-                     reply_failure, send_once, use_club)
-from . import challenges, front_desk, polls, threads, tournaments      # used at call time, so the order they load in doesn't matter
+from .shared import (api, channel_for, client, club, club_now, connected_clubs, discord_identity, marked, register, reply_failure,
+                     send_once, use_club)
+from . import challenges, front_desk, menu, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
 
 LEADERBOARD_PERIODS = [app_commands.Choice(name=n, value=v) for v, n in (
@@ -49,38 +48,10 @@ async def send_leaderboard(interaction, by='films', period='month', private=Fals
 TRIVIA_OFF_MSG = "Trivia is off for this club. A club admin can turn it on in Club settings on the site."
 
 
-# An anytime question's level (as on the site): any, or easy / medium / hard
-# (the closest the backend finds, if none at that level).
-LEVELS = ('easy', 'medium', 'hard')
-TRIVIA_LEVELS = [app_commands.Choice(name=lv.title(), value=lv) for lv in LEVELS]
-
-
-def trivia_more_view():
-    view = discord.ui.View(timeout=None)
-    view.add_item(TriviaMoreButton())
-    for level in LEVELS:
-        view.add_item(TriviaMoreButton(level))
-    return view
-
-
-async def send_another(interaction, level=None):
-    """An anytime question, privately (after a defer), at `level` if asked."""
-    try:
-        q = await api.post('/api/internal/trivia/another', {**discord_identity(interaction),
-                                                            **({'difficulty': level} if level else {})})
-    except Exception as e:
-        await reply_failure(interaction, e, 'trivia another')
-        return
-    await interaction.followup.send(embed=embeds.trivia_embed(q, title='🎲 Anytime trivia'), view=trivia_view(q),
-                                    ephemeral=True)
-
-
 class TriviaMoreButton(discord.ui.DynamicItem[discord.ui.Button], template=r'trivia:more(?::(?P<level>easy|medium|hard))?'):
-    """🎲 Another one, an anytime question (when the club has them on): any
-    level, or Easy / Medium / Hard beside it."""
+    """Another question, on messages from before the menus."""
     def __init__(self, level=None):
-        super().__init__(discord.ui.Button(label=level.title() if level else '🎲 Another one',
-                                           style=discord.ButtonStyle.secondary if level else discord.ButtonStyle.primary,
+        super().__init__(discord.ui.Button(label=level.title() if level else 'Another one', style=discord.ButtonStyle.secondary,
                                            custom_id=f'trivia:more:{level}' if level else 'trivia:more'))
         self.level = level
 
@@ -89,8 +60,7 @@ class TriviaMoreButton(discord.ui.DynamicItem[discord.ui.Button], template=r'tri
         return cls(match['level'])
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        await send_another(interaction, self.level)
+        await menu.press(interaction, menu.to('trivia-more', c=self.level))
 
 
 def trivia_view(q):
@@ -101,7 +71,7 @@ def trivia_view(q):
 
 
 class TriviaButton(discord.ui.DynamicItem[discord.ui.Button], template=r'trivia:(?P<qid>[0-9]+):(?P<i>[0-3])'):
-    """A / B / C / D under a trivia question: answers privately (one try)."""
+    """A / B / C / D under the question of the day in the channel: answers privately (one try)."""
     def __init__(self, question_id, choice):
         super().__init__(discord.ui.Button(label=embeds.LETTERS[choice], style=discord.ButtonStyle.secondary,
                                            custom_id=f'trivia:{question_id}:{choice}'))
@@ -112,157 +82,39 @@ class TriviaButton(discord.ui.DynamicItem[discord.ui.Button], template=r'trivia:
         return cls(int(match['qid']), int(match['i']))
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        try:
-            q = await api.post('/api/internal/trivia/answer', {**discord_identity(interaction),
-                                                                'question_id': self.question_id, 'choice': self.choice})
-        except Exception as e:
-            await reply_failure(interaction, e, 'trivia answer')
-            return
-        if q.get('anytime_on'):
-            await interaction.followup.send(embeds.trivia_result(q), view=trivia_more_view(), ephemeral=True)
-        else:
-            await interaction.followup.send(embeds.trivia_result(q), ephemeral=True)
-
-
-async def trivia_flow(interaction, level=None):
-    """🧠 Play trivia on /play, after a defer: today's question, then your
-    waiting anytime one, then a new one (at `level`, if asked)."""
-    try:
-        t = await api.get('/api/internal/trivia/today', **discord_identity(interaction))
-    except Exception as e:
-        await reply_failure(interaction, e, 'play trivia', 'Trivia lookup failed ({status}).')
-        return
-    daily = t.get('question')
-    if not t.get('enabled'):
-        await interaction.followup.send(TRIVIA_OFF_MSG, ephemeral=True)
-    elif daily and not daily.get('mine'):                       # today's first
-        await interaction.followup.send(embed=embeds.trivia_embed(daily, t.get('yesterday'), title='🧠 Question of the day'),
-                                        view=trivia_view(daily), ephemeral=True)
-    elif t.get('waiting'):                                      # then the one you asked for
-        await interaction.followup.send(embed=embeds.trivia_embed(t['waiting'], title='🎲 Anytime trivia'),
-                                        view=trivia_view(t['waiting']), ephemeral=True)
-    elif t.get('anytime'):                                      # then a new one
-        await send_another(interaction, level)
-    elif daily:
-        await interaction.followup.send(embeds.trivia_result(daily) + '\n-# Anytime questions are off for this club.',
-                                        ephemeral=True)
-    else:
-        await interaction.followup.send('No trivia question today. Check back tomorrow.', ephemeral=True)
-
-
-
-# ─── Repertory bingo (R10e) ───────────────────────────────────────────────────
-
-async def bingo_flow(interaction):
-    """🎱 My bingo card on /play, after a defer."""
-    try:
-        b = await api.get('/api/internal/bingo', **discord_identity(interaction))
-    except Exception as e:
-        await reply_failure(interaction, e, 'play bingo')
-        return
-    if not b.get('enabled'):
-        await interaction.followup.send(
-            "Bingo is off for this club. A club admin can turn it on in Club settings on the site.", ephemeral=True)
-        return
-    await interaction.followup.send(embed=embeds.bingo_embed(b), ephemeral=True)
+        await menu.press(interaction, menu.to('trivia-say', q=self.question_id, c=str(self.choice)))
 
 
 # ─── Quiz games (R15) ─────────────────────────────────────────────────────────
-# The backend runs the games (quizzes.py): each its own switch in Club
-# settings. /play has a button for each one that's on; a round plays out
-# privately with buttons — a start, an answer (and for higher or lower, the
-# next call).
 
 class QuizButton(discord.ui.DynamicItem[discord.ui.Button],
                  template=r'quiz:(?P<act>start|ans):(?P<ref>[a-z_]+|[0-9]+)(?::t(?P<turn>[0-9-]+))?(?::(?P<choice>[a-z0-9]+))?'):
-    """A game's button on /play (quiz:start:<game>), and the answers under a round
-    (quiz:ans:<round>:t<turn>:<choice>) — Before / After, or A–D. The turn is the
-    question they're looking at, so a double tap can't answer the next one too."""
-    def __init__(self, act, ref, choice=None, label=None, style=discord.ButtonStyle.secondary, row=None, turn=None):
+    """A game, or an answer to a round, on messages from before the menus: quiz:start:<game>[:<decade>]
+    and quiz:ans:<round>[:t<turn>]:<choice>."""
+    def __init__(self, act, ref, choice=None, label=None, turn=None):
         cid = f'quiz:{act}:{ref}' + (f':t{turn}' if turn is not None else '') + (f':{choice}' if choice is not None else '')
-        super().__init__(discord.ui.Button(label=label or '▶ Play', style=style, custom_id=cid, row=row))
+        super().__init__(discord.ui.Button(label=label or 'Play', custom_id=cid))
         self.act, self.ref, self.choice, self.turn = act, ref, choice, turn
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        return cls(match['act'], match['ref'], match['choice'], label=item.label, style=item.style, turn=match['turn'])
+        return cls(match['act'], match['ref'], match['choice'], label=item.label, turn=match['turn'])
 
     async def callback(self, interaction: discord.Interaction):
-        if self.act == 'start':                        # quiz:start:<game>[:<decade>] (Higher or lower's Play again)
-            await interaction.response.defer(ephemeral=True, thinking=True)
-            await quiz_start_flow(interaction, self.ref, int(self.choice) if str(self.choice).isdigit() else None)
-            return
-        await interaction.response.defer()
-        choice = int(self.choice) if str(self.choice).isdigit() else self.choice
-        this = (self.ref, self.turn)
-        again = self.turn is not None and _last_turn.get(interaction.user.id) == this
-        _last_turn[interaction.user.id] = this
-        try:
-            r = await api.post('/api/internal/quizzes', {**discord_identity(interaction), 'action': 'answer', 'round_id': int(self.ref),
-                                                         'choice': choice, **({'turn': self.turn} if self.turn is not None else {})})
-        except Exception as e:
-            refused = getattr(e, 'status', None)
-            if refused == 409:                         # a double tap, or an old message: show where they are
-                await show_open_round(interaction, int(self.ref))
-            elif not (refused == 400 and again):       # twice on the last question: the first tap shows how it went
-                _last_turn.pop(interaction.user.id, None)
-                await reply_failure(interaction, e, 'quiz game')
-            return
-        await interaction.edit_original_response(embed=embeds.quiz_round_embed(r), view=quiz_round_view(r))
+        await menu.press(interaction, menu.to('quiz-go', g=self.ref, d=self.choice) if self.act == 'start'
+                         else menu.to('quiz-say', r=self.ref, t=self.turn, c=self.choice))
 
 
-_last_turn = {}                    # Discord user id → (round, turn) they last answered
+async def fetch_decades():
+    """The decades Higher or lower can play in this club (cached: the menu's list, and the warm loop)."""
+    return (await api.get('/api/internal/quizzes/decades', group_id=club())).get('decades') or []
 
 
-async def show_open_round(interaction, round_id):
-    """The round's question as it stands now, in place of the one they tapped."""
-    try:
-        got = await api.get('/api/internal/quizzes', **discord_identity(interaction))
-    except Exception as e:
-        print(f'quiz round {round_id}: {e}')
-        return
-    r = next((g['round'] for g in got['games'] if (g.get('round') or {}).get('id') == round_id), None)
-    if r:
-        await interaction.edit_original_response(embed=embeds.quiz_round_embed(r), view=quiz_round_view(r))
-
-
-async def quiz_start_flow(interaction, kind, decade=None):
-    """A new round of a quiz game, after a defer (its button, or /play solo);
-    Higher or lower in `decade` (1980 for the 1980s), if asked."""
-    try:
-        r = await api.post('/api/internal/quizzes', {**discord_identity(interaction), 'action': 'start', 'kind': kind,
-                                                     **({'decade': decade} if decade else {})})
-    except Exception as e:
-        await reply_failure(interaction, e, 'quiz game')
-        return
-    note = (f"-# Not in the {decade}s: you were in the middle of a run, or the club doesn't have enough films from then yet."
-            if decade and r.get('decade_from') != decade else None)
-    await interaction.followup.send(note, embed=embeds.quiz_round_embed(r), view=quiz_round_view(r), ephemeral=True)
-
-
-def quiz_round_view(r):
-    """A round's buttons: its answers while it's on; Play again once it's over."""
-    view = discord.ui.View(timeout=None)
-    if r['done']:                                       # in the same decade, for Higher or lower
-        view.add_item(QuizButton('start', r['kind'], str(r['decade_from']) if r.get('decade_from') else None,
-                                 label='🔁 Play again', style=discord.ButtonStyle.primary))
-    elif r['kind'] == 'higher_lower':
-        y = r['current']['year']
-        view.add_item(QuizButton('ans', r['id'], 'before', label=f'⬅️ Before {y}', turn=r.get('turn')))
-        view.add_item(QuizButton('ans', r['id'], 'after', label=f'After {y} ➡️', turn=r.get('turn')))
-    else:
-        for i in range(len(r['options'])):
-            view.add_item(QuizButton('ans', r['id'], str(i), label=embeds.LETTERS[i], turn=r.get('turn')))
-        if r.get('by_step') and r['step'] < r['steps']:
-            view.add_item(QuizButton('ans', r['id'], 'more', label='🔍 Zoom out' if r['kind'] == 'still' else '📝 Another review',
-                                     style=discord.ButtonStyle.primary, turn=r.get('turn')))
-    return view
-
+# ─── Kernels ──────────────────────────────────────────────────────────────────
 
 async def kernels_flow(interaction):
-    """🍿 My kernels (under /leaderboard and /play today), after a defer: your total,
-    where it came from, this week's allowance, and how to earn more."""
+    """My kernels (under /leaderboard and in /play), after a defer: your total, where it came from,
+    this week's allowance, and how to earn more."""
     try:
         k = await api.get('/api/internal/kernels', **discord_identity(interaction))
     except Exception as e:
@@ -271,20 +123,16 @@ async def kernels_flow(interaction):
     await interaction.followup.send(embed=embeds.kernels_embed(k), ephemeral=True)
 
 
-# ─── Play (R10): the one games hub ────────────────────────────────────────────
-# Trivia, the bingo card, each quiz game the club has on, polls waiting for
-# your vote, and your kernels (with how to earn) — each a button.
-
-PLAY_BUTTONS = {'trivia': ('🧠 Play trivia', discord.ButtonStyle.primary),
-                'bingo': ('🎱 My bingo card', discord.ButtonStyle.secondary),
-                'kernels': ('🍿 My kernels', discord.ButtonStyle.secondary)}
+def kernels_button():
+    """My kernels: its screen, or a message of its own while there isn't one."""
+    return menu.button('My kernels', menu.to('kernels')) if menu.known('kernels') else PlayButton('kernels')
 
 
 class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=r'play:(?P<what>trivia|bingo|kernels)'):
-    """🧠 Play trivia / 🎱 My bingo card / 🍿 My kernels under /play today; the last under /leaderboard too."""
-    def __init__(self, what, row=None):
-        label, style = PLAY_BUTTONS[what]
-        super().__init__(discord.ui.Button(label=label, style=style, row=row, custom_id=f'play:{what}'))
+    """My kernels under /leaderboard; trivia and the bingo card on messages from before the menus."""
+    def __init__(self, what):
+        super().__init__(discord.ui.Button(label={'trivia': 'Trivia', 'bingo': 'Bingo card', 'kernels': 'My kernels'}[what],
+                                           style=discord.ButtonStyle.secondary, custom_id=f'play:{what}'))
         self.what = what
 
     @classmethod
@@ -292,93 +140,19 @@ class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=r'play:(?P<
         return cls(match['what'])
 
     async def callback(self, interaction: discord.Interaction):
+        if menu.known(self.what):
+            await menu.press(interaction, menu.to(self.what))
+            return
         await interaction.response.defer(ephemeral=True, thinking=True)
-        await {'trivia': trivia_flow, 'bingo': bingo_flow, 'kernels': kernels_flow}[self.what](interaction)
+        await kernels_flow(interaction)
 
 
-def play_view(p):
-    view = discord.ui.View(timeout=None)
-    if p.get('trivia'):
-        view.add_item(PlayButton('trivia', row=0))
-    if p.get('bingo'):
-        view.add_item(PlayButton('bingo', row=0))
-    view.add_item(PlayButton('kernels', row=0))
-    for g in (p.get('games') or [])[:5]:
-        view.add_item(QuizButton('start', g['kind'], label=f"{g['emoji']} {g['label']}", style=discord.ButtonStyle.primary, row=1))
-    for poll in [x for x in p.get('polls', []) if not x['you_voted']][:3]:
-        view.add_item(polls.VoteButton('open', poll['id'], label=f"🗳️ Vote: {poll['title']}", row=2))
-    ch = p.get('challenges') or {}
-    for t in (ch.get('tournaments') or [])[:2]:
-        view.add_item(tournaments.TournamentButton('view', t['id'], label=f"🏆 {t['title']}", row=3))
-    for c in (ch.get('invites', []) + ch.get('your_turn', []))[:4 - min(2, len(ch.get('tournaments') or []))]:
-        view.add_item(challenges.ChallengeButton('view', c['id'], label=f"⚔️ {c['game']}", row=3))
-    view.add_item(discord.ui.Button(label='Play on the site', url=f'{SITE_URL}/play', row=2))
-    return view
+V, T = challenges, tournaments
 
-
-# /play is a tree: today (the hub), solo, then challenge and
-# tournament, each a group. Every subcommand carries only its own options.
-# The quiz games are the backend's quizzes.GAMES (a test keeps the two lists
-# the same).
-QUIZ_GAMES = (('higher_lower', '↕️ Higher or lower'), ('who_said', '🗣️ Who said it'), ('still', '🖼️ Guess the still'),
-              ('reviews', '📝 Guess from the reviews'), ('emoji', '🎭 Emoji plot'))
-SOLO_GAMES = [app_commands.Choice(name=n, value=v) for v, n in (
-    ('trivia', "🧠 Trivia: today's question"), ('bingo', '🎱 My bingo card'), *QUIZ_GAMES)]
-V = challenges                     # /play challenge (features/challenges.py)
-T = tournaments                    # /play tournament (features/tournaments.py)
-
-play_group = app_commands.Group(name='play', description='Games: what is waiting on you, solo games, challenges, tournaments')
 challenge_group = app_commands.Group(name='challenge', description='Challenge members: start one, yours and the club\'s, '
-                                     'who to challenge', parent=play_group)
+                                     'who to challenge')
 tournament_group = app_commands.Group(name='tournament', description='Tournaments for 3 or more: start one, yours and '
-                                      'the club\'s', parent=play_group)
-
-
-@play_group.command(name='today', description="What's waiting on you, and every game a tap away")
-async def play_today(interaction: discord.Interaction):
-    await interaction.response.defer(ephemeral=True)
-    await send_play(interaction)
-
-
-async def send_play(interaction):
-    """The games hub, privately (after a defer)."""
-    try:
-        p = await api.get('/api/internal/play', **discord_identity(interaction))
-    except Exception as e:
-        await reply_failure(interaction, e, '/play today')
-        return
-    await interaction.followup.send(embed=embeds.play_embed(p), view=play_view(p), ephemeral=True)
-
-
-async def fetch_decades():
-    """The decades Higher or lower can play in this club (cached: autocompletes and the warm loop)."""
-    return (await api.get('/api/internal/quizzes/decades', group_id=club())).get('decades') or []
-
-
-async def decade_autocomplete(interaction: discord.Interaction, current: str):
-    try:
-        decades = await fetch_decades()
-    except Exception:
-        return []
-    return [app_commands.Choice(name=f"The {d['label']}", value=str(d['value']))
-            for d in decades if current.lower().strip('s ') in d['label'].lower()][:25]
-
-
-@play_group.command(name='solo', description='Play on your own: trivia, your bingo card or a quiz game')
-@app_commands.describe(game='Which one', level="Trivia: your anytime question's level (today's is everyone's)",
-                       decade="Higher or lower: one decade's films (default: any year)")
-@app_commands.choices(game=SOLO_GAMES, level=TRIVIA_LEVELS)
-@app_commands.autocomplete(decade=decade_autocomplete)
-async def play_solo(interaction: discord.Interaction, game: app_commands.Choice[str],
-                    level: app_commands.Choice[str] = None, decade: str = None):
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    if game.value == 'trivia':
-        await trivia_flow(interaction, level.value if level else None)
-    elif game.value == 'bingo':
-        await bingo_flow(interaction)
-    else:
-        await quiz_start_flow(interaction, game.value,
-                              int(decade) if game.value == 'higher_lower' and decade and decade.isdigit() else None)
+                                      'the club\'s')
 
 
 @challenge_group.command(name='start', description='Challenge members: one game, a random one, or a gauntlet')
@@ -412,12 +186,6 @@ async def challenge_start(interaction: discord.Interaction, game: app_commands.C
 async def challenge_list(interaction: discord.Interaction, which: app_commands.Choice[str] = None):
     await interaction.response.defer(ephemeral=True, thinking=True)
     await V.list_flow(interaction, which.value if which else 'mine')
-
-
-@challenge_group.command(name='scout', description='Who should you challenge? Their numbers next to yours, and a roast')
-async def challenge_scout(interaction: discord.Interaction):
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    await V.scout_flow(interaction)
 
 
 @tournament_group.command(name='start', description='A tournament for 3 or more: double elimination, or round robin + a final')
@@ -463,7 +231,8 @@ async def tournament_list(interaction: discord.Interaction, which: app_commands.
     await V.list_flow(interaction, which.value if which else 'mine', tournaments_only=True)
 
 
-client.tree.add_command(play_group)
+client.tree.add_command(challenge_group)
+client.tree.add_command(tournament_group)
 
 
 # ─── Game posts in #movies (R14) ───────────────────────────────────────────────

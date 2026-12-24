@@ -16,6 +16,7 @@ from settings import DISCORD, GROUP as G, GUILD, TMDB, U
 
 from app import _utcnow_naive, app, db  # noqa: E402
 from helpers import FakeInteraction, client, items_of, patch_bot, patch_bot_api, press  # noqa: E402
+from discord_phone import Phone  # noqa: E402
 from test_bot_shares import Channel  # noqa: E402
 
 NAMES = {v: k.title() for k, v in U.items()}
@@ -37,6 +38,11 @@ def site(who):
 
 def discord(who):
     return FakeInteraction(DISCORD[who], who)
+
+
+def phone(who):
+    """One of them in Discord, with the menus."""
+    return Phone(who, uid=DISCORD[who], guild_id=GUILD)
 
 
 def run(coro):
@@ -206,7 +212,7 @@ def scene_cross(bot, chan):
 
 
 def scene_discord_start(bot, chan):
-    say('\n▶ B. Started in Discord (/play challenge start), Dee plays on the site; a question times out in Discord')
+    say('\n▶ B. Started in Discord (/challenge start), Dee plays on the site; a question times out in Discord')
     from discord import app_commands
     it = discord('ben')
     run(bot.challenge_start.callback(it, game=app_commands.Choice(name='Higher or lower', value='higher_lower'),
@@ -416,20 +422,15 @@ def scene_scout(bot, chan):
     say("\n▶ I. Scouting: Cam turns roasts off; Ana scouts in Discord")
     r = site('cam').put('/api/auth/profile', json={'roastable': False})
     check('Cam switches off "Fair game for challenge scouting" on the site', r.status_code == 200, r.json.get('error') if r.status_code != 200 else '')
-    it = discord('ana')
-    run(bot.challenge_scout.callback(it))
-    view = it.last[2]['view']
-    roasts = [i for i in ids(view) if (i or '').startswith('scout:roast:')]
-    check('no 🔥 Roast for Cam', f'scout:roast:{U["cam"]}' not in roasts, str(roasts))
+    ana = phone('ana').open('scout')
+    check('no Roast for Cam', 'Roast Cam' not in ana.labels, str(ana.labels))
     r = site('ana').post(f'/api/challenges/scout/{U["cam"]}/roast', json={'group_id': G})
     check("and the site won't roast Cam either", r.status_code >= 400 or not (r.json or {}).get('roast'), str(r.json)[:80])
 
 
 def scene_solo(bot, chan):
     say('\n▶ J. Solo games in Discord show on the site\'s game pages')
-    from discord import app_commands
-    it = discord('ana')
-    run(bot.play_solo.callback(it, game=app_commands.Choice(name='Higher or lower', value='higher_lower')))
+    phone('ana').open('quiz', g='higher_lower').press('Play')
     rid = None
     from app import QuizRound
     with app.app_context():
@@ -458,35 +459,29 @@ def scene_records(bot, chan):
 
 def scene_modes(bot, chan):
     say('\n▶ L. Every solo game in Discord on the full data: a trivia level, a decade, and the rest')
-    from discord import app_commands
     from app import QuizRound, TriviaQuestion
-    solo = lambda game, **kw: run(bot.play_solo.callback(it := discord('ben'), game=app_commands.Choice(name=game, value=game), **kw)) or it
-    it = solo('trivia')                                        # today's question first, if Ben hasn't had it
-    view = it.last[2].get('view') if len(it.last) > 2 else None
-    first = [i for i in ids(view) if (i or '').startswith('trivia:') and not i.startswith('trivia:more')]
-    if first:
-        press(bot.TriviaButton, first[0], discord('ben'))
-    it = press(bot.TriviaMoreButton, 'trivia:more:hard', discord('ben'))
+    ben = phone('ben').open('trivia')                          # today's question first, if Ben hasn't had it
+    if 'A' in ben.labels:
+        ben.press('A').press('Back')
+    ben.press('Hard')
     with app.app_context():
         q = TriviaQuestion.query.filter(TriviaQuestion.asked_by == U['ben']).order_by(TriviaQuestion.id.desc()).first()
-    check('🎲 Another one, Hard: a hard anytime question (or the closest)', q and q.difficulty in ('hard', 'medium'),
+    check('Trivia, Hard: a hard anytime question (or the closest)', q and q.difficulty in ('hard', 'medium'),
           f"{q and q.difficulty}: {q and q.prompt[:60]}")
-    decades = run(bot.decade_autocomplete(discord('ben'), ''))
-    check('decade: suggests the club\'s decades', decades, ', '.join(c.name for c in decades))
-    pick = next((c for c in decades if c.value == '1970'), decades[0])
-    it = solo('higher_lower', decade=pick.value)
+    ben = phone('ben').open('quiz', g='higher_lower')
+    decades = ben.options('Which films')[1:]
+    check('Higher or lower offers the club\'s decades', decades, ', '.join(label for label, _ in decades))
+    label, decade = next((d for d in decades if d[1] == '1970'), decades[0])
+    ben.pick('Which films', decade).press('Play')
     with app.app_context():
         r = QuizRound.query.filter_by(user_id=U['ben'], kind='higher_lower', status='open').first()
         chain = json.loads(r.state_json)['chain'] if r else []
-    d = int(pick.value)
-    check(f'Higher or lower in {pick.name}: every film from it', chain and all(d <= f['year'] < d + 10 for f in chain),
+    d = int(decade)
+    check(f'Higher or lower in {label}: every film from it', chain and all(d <= f['year'] < d + 10 for f in chain),
           ', '.join(f"{f['title']} ({f['year']})" for f in chain))
     for game in ('who_said', *(('still', 'reviews') if TMDB else ())):
-        it = solo(game)
-        kw = it.last[2] if len(it.last) > 2 else {}
-        e = kw.get('embed')
-        check(f'{game}: a round to play', e and kw.get('view') and len(ids(kw['view'])) >= 4,
-              (e.description or '')[:70].replace('\n', ' ') if e else (it.last[1] or '')[:70])
+        ben = phone('ben').open('quiz-go', g=game)
+        check(f'{game}: a round to play', ben.labels[:4] == ['A', 'B', 'C', 'D'], ben.text[:70].replace('\n', ' '))
     r = site('ana').post('/api/challenges', json={'group_id': G, 'visibility': 'club', 'kind': 'gauntlet', 'games': 5,
                                                   'rounds': [{'kind': k, 'questions': 2} for k in ('who_said', 'higher_lower', 'still', 'reviews', 'emoji')],
                                                   'opponents': [U['ben']], 'stake': 0, 'deadline': 'tonight'})

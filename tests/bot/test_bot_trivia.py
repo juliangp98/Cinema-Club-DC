@@ -1,148 +1,167 @@
-"""Daily trivia in Discord (R10d): 🧠 Play trivia on /play (privately), A–D buttons that
-answer privately (one try). The daily #movies post is test_bot_game_posts.py."""
+"""Trivia in Discord: today's question and more whenever you like, privately, one try each.
+(The question in #movies is test_bot_game_posts.py.)"""
 import asyncio
-import re
-import types
-from datetime import datetime
+import itertools
 
 import pytest
 
-from helpers import press as tap, FakeInteraction, all_linked_present, client, items_of, patch_bot_api, setup_db
+from discord_phone import Phone
+from helpers import FakeInteraction, all_linked_present, client, press
+
+ANA = 9601
 
 
 @pytest.fixture
-def bot():
-    """Ana (9601) is a member of the Discord club (group 1); Adm is its admin."""
-    from app import app, db, GroupMembership, User
-    setup_db()
+def bot(bot):
+    """Ana is in the home club; Adm is its admin."""
+    from app import app, db, Group, GroupMembership, User
+    from features import posting
+    asyncio.run(posting.load_kinds())
     with app.app_context():
-        ana = User(name='Ana', discord_user_id='9601', is_active=True)
-        adm = User(name='Adm', email='adm@t.test', is_active=True)
+        ana, adm = User(name='Ana', discord_user_id=str(ANA), is_active=True), User(name='Adm', email='adm@t.test', is_active=True)
         db.session.add_all([ana, adm])
         db.session.flush()
-        db.session.add(GroupMembership(user_id=ana.id, group_id=1, status='active'))
-        db.session.add(GroupMembership(user_id=adm.id, group_id=1, status='active', role='admin'))
+        db.session.add_all([GroupMembership(user_id=ana.id, group_id=1, status='active'),
+                            GroupMembership(user_id=adm.id, group_id=1, status='active', role='admin')])
         db.session.commit()
-        b = patch_bot_api()
-        b.test_admin = adm.id
+        admin, slug = adm.id, db.session.get(Group, 1).slug
     all_linked_present()
-    return b
+
+    def switch(**on):
+        assert client(admin).put(f'/api/groups/{slug}', json=on).status_code == 200
+    bot.switch = switch
+    return bot
 
 
-def switch(bot, **on):
-    from app import app, db, Group
-    with app.app_context():
-        slug = db.session.get(Group, 1).slug
-    assert client(bot.test_admin).put(f'/api/groups/{slug}', json=on).status_code == 200
+def trivia(who=None):
+    from features import play
+    return (who or Phone('ana', uid=ANA)).type(play.play, game='trivia')
 
 
-def run(coro):
-    return asyncio.run(coro)
-
-
-def test_trivia_is_off_until_the_club_turns_it_on(bot):
-    it = FakeInteraction(uid=9601, name='ana')
-    tap(bot.PlayButton, 'play:trivia', it)
-    assert it.last[1] == bot.TRIVIA_OFF_MSG
-
-
-def test_answering_privately_once(bot):
-    switch(bot, trivia_enabled=True)
-    it = FakeInteraction(uid=9601, name='ana')
-    tap(bot.PlayButton, 'play:trivia', it)
-    _, _, kw = it.last
-    assert kw['ephemeral'] is True and kw['embed'].title == '🧠 Question of the day'
-    buttons = items_of(kw['view'])
-    assert [b.label for b in buttons] == ['A', 'B', 'C', 'D']
-    assert all(re.fullmatch(r'trivia:\d+:[0-3]', b.custom_id) for b in buttons)
-
-    async def press(custom_id):
-        m = re.fullmatch(bot.TriviaButton.__discord_ui_compiled_template__, custom_id)
-        btn = await bot.TriviaButton.from_custom_id(None, None, m)
-        it = FakeInteraction(uid=9601, name='ana')
-        await btn.callback(it)
-        return it
-    first = run(press(buttons[0].custom_id))
-    assert first.last[2]['ephemeral'] is True and first.last[1].startswith(('✅ Right', '❌ Not quite'))
-    again = run(press(buttons[1].custom_id))
-    assert 'already answered' in again.last[1]
-    it = FakeInteraction(uid=9601, name='ana')
-    tap(bot.PlayButton, 'play:trivia', it)
-    assert it.last[1].startswith(('✅', '❌'))                                     # Play trivia now shows your result
-
-
-def test_kernels_explains_trivia_when_its_on(bot):
-    switch(bot, trivia_enabled=True)
-    it = FakeInteraction(uid=9601, name='ana')
-    tap(bot.PlayButton, 'play:kernels', it)
-    how = {f.name: f.value for f in it.last[2]['embed'].fields}['How to earn']
-    assert 'Trivia question of the day: **+1** easy · **+2** medium · **+3** hard' in how and 'Anytime' not in how
-    switch(bot, trivia_anytime=True)
-    it = FakeInteraction(uid=9601, name='ana')
-    tap(bot.PlayButton, 'play:kernels', it)
-    assert 'Anytime trivia: **+1** easy · **+1** medium · **+2** hard each, up to 5 a day' in {f.name: f.value for f in it.last[2]['embed'].fields}['How to earn']
-
-
-def press(bot, custom_id, template):
-    async def go():
-        m = re.fullmatch(template.__discord_ui_compiled_template__, custom_id)
-        btn = await template.from_custom_id(None, None, m)
-        it = FakeInteraction(uid=9601, name='ana')
-        await btn.callback(it)
-        return it
-    return run(go())
-
-
-def test_anytime_questions_in_discord(bot):
-    switch(bot, trivia_enabled=True, trivia_anytime=True)
-    it = FakeInteraction(uid=9601, name='ana')
-    tap(bot.PlayButton, 'play:trivia', it)
-    daily = items_of(it.last[2]['view'])
-    answered = press(bot, daily[0].custom_id, bot.TriviaButton)                 # today's first…
-    more = items_of(answered.last[2]['view'])
-    assert [b.custom_id for b in more] == ['trivia:more', 'trivia:more:easy', 'trivia:more:medium', 'trivia:more:hard']   # …then "🎲 Another one", or a level
-    got = press(bot, 'trivia:more', bot.TriviaMoreButton)
-    _, _, kw = got.last
-    assert kw['ephemeral'] is True and kw['embed'].title == '🎲 Anytime trivia' and len(items_of(kw['view'])) == 4
-    it = FakeInteraction(uid=9601, name='ana')
-    tap(bot.PlayButton, 'play:trivia', it)
-    assert it.last[2]['embed'].title == '🎲 Anytime trivia'                     # Play trivia hands back the one you're on
-    assert items_of(it.last[2]['view'])[0].custom_id == items_of(kw['view'])[0].custom_id
-
-
-def test_without_anytime_trivia_waits_for_tomorrow(bot):
-    switch(bot, trivia_enabled=True)
-    it = FakeInteraction(uid=9601, name='ana')
-    tap(bot.PlayButton, 'play:trivia', it)
-    answered = press(bot, items_of(it.last[2]['view'])[0].custom_id, bot.TriviaButton)
-    assert 'view' not in answered.last[2]                                       # no "Another one"
-    it = FakeInteraction(uid=9601, name='ana')
-    tap(bot.PlayButton, 'play:trivia', it)
-    assert 'Anytime questions are off' in it.last[1]
-
-
-def test_an_anytime_question_at_a_level_in_discord(bot, monkeypatch):
-    """Easy, Medium or Hard beside 🎲 Another one, and /play solo level: (the closest, if none at that level)."""
-    import itertools
-    import trivia
+def right(slot='daily'):
+    """The letter of the right answer to the newest question."""
     from app import app, TriviaQuestion
-    from discord import app_commands
-    switch(bot, trivia_enabled=True, trivia_anytime=True)
-    real = trivia.make_question
-    made = itertools.chain(['easy', 'medium', 'hard'], itertools.repeat('easy'))
-    monkeypatch.setattr(trivia, 'make_question', lambda *a, **k: (lambda q: q and {**q, 'difficulty': next(made)})(real(*a, **k)))
-    it = FakeInteraction(uid=9601, name='ana')
-    tap(bot.PlayButton, 'play:trivia', it)
-    press(bot, items_of(it.last[2]['view'])[0].custom_id, bot.TriviaButton)     # today's question first
-    got = press(bot, 'trivia:more:hard', bot.TriviaMoreButton)
-    assert got.last[2]['embed'].title == '🎲 Anytime trivia'
+    with app.app_context():
+        q = TriviaQuestion.query.order_by(TriviaQuestion.id.desc()).first()
+        return 'ABCD'[__import__('json').loads(q.options_json).index(q.answer) if isinstance(q.answer, str) else q.answer]
+
+
+def wrong():
+    return next(x for x in 'ABCD' if x != right())
+
+
+def test_off_until_the_club_turns_it_on(bot):
+    ana = Phone('ana', uid=ANA).open('trivia')
+    assert ana.text.endswith(bot.TRIVIA_OFF_MSG)
+    assert trivia().also[0].text.startswith("That game isn't on in this club.")
+
+
+def test_todays_question_privately_once(bot):
+    bot.switch(trivia_enabled=True)
+    ana = trivia()
+    assert ana.embed.title == 'Question of the day' and ana.labels[:4] == ['A', 'B', 'C', 'D'] and '🧠' not in ana.text
+    question = ana.menu.said['view']
+    ana.press(wrong())
+    assert 'Not quite. It was **' in ana.text and '(yours)' in ana.text and "You're the first to answer." in ana.text
+    assert not any(x in ana.labels for x in ('A', 'Any level')) and not any('Post' in x for x in ana.labels)     # no answer in the channel, ever
+    ana.menu.said['view'] = question
+    ana.press(right())
+    assert 'already answered' in ana.words and 'Not quite.' in ana.embed.description                              # one try
+    ana = trivia()
+    assert "You missed today's question. There's a new one tomorrow." in ana.text
+    assert ana.press("Today's question").embed.title == 'Question of the day' and '(yours)' in ana.text
+
+
+def test_a_right_answer_says_what_it_earned(bot):
+    from app import app, TriviaQuestion
+    bot.switch(trivia_enabled=True)
+    ana = trivia()
+    ana.press(right())
+    with app.app_context():
+        q = TriviaQuestion.query.one()
+        worth = __import__('trivia').worth(q.slot, q.difficulty)
+    assert "Right, it's **" in ana.text and f'+{worth} 🍿' in ana.text and "There's a new one tomorrow." in ana.text
+
+
+def test_another_whenever_you_like_at_any_level(bot, monkeypatch):
+    """Any level, Easy, Medium or Hard. One that's still to answer comes back rather than a new one."""
+    import trivia as rules
+    from app import app, TriviaQuestion
+    bot.switch(trivia_enabled=True, trivia_anytime=True)
+    made, real = itertools.chain(['easy', 'medium', 'hard'], itertools.repeat('easy')), rules.make_question
+    monkeypatch.setattr(rules, 'make_question', lambda *a, **k: (lambda q: q and {**q, 'difficulty': next(made)})(real(*a, **k)))
+    ana = trivia()
+    ana.press('A')                                                                       # today's first
+    assert ana.labels[:4] == ['Any level', 'Easy', 'Medium', 'Hard']
+    ana.press('Hard')
+    asked = ana.embed.description
+    assert ana.embed.title == 'Trivia' and ana.labels[:4] == ['A', 'B', 'C', 'D']
     with app.app_context():
         assert TriviaQuestion.query.filter(TriviaQuestion.slot != 'daily').one().difficulty == 'hard'
-    q = items_of(got.last[2]['view'])[0].custom_id
-    press(bot, q, bot.TriviaButton)
-    it = FakeInteraction(uid=9601, name='ana')
-    run(bot.play_solo.callback(it, game=app_commands.Choice(name='Trivia', value='trivia'),
-                               level=app_commands.Choice(name='Medium', value='medium')))
+    assert trivia().embed.description == asked                                           # still waiting
+    ana.press(right())
+    assert '+2 🍿' in ana.text and 'tomorrow' not in ana.text
+    ana.press('Any level')
+    assert ana.embed.description != asked and ana.labels[:4] == ['A', 'B', 'C', 'D']
+
+
+def test_what_an_anytime_question_earned_stops_at_the_days_cap(bot, monkeypatch):
+    import trivia as rules
+    bot.switch(trivia_enabled=False, trivia_anytime=True)
+    real = rules.make_question
+    monkeypatch.setattr(rules, 'make_question', lambda *a, **k: (lambda q: q and {**q, 'difficulty': 'hard'})(real(*a, **k)))
+    ana, said = trivia(), []
+    for _ in range(4):
+        ana.press('Any level').press(right())
+        said.append(next((n for n in (2, 1) if f'+{n} 🍿' in ana.text), 0))
+    assert said == [2, 2, 1, 0]                                                          # five a day
+
+
+def test_yesterdays_question_cant_be_answered_today(bot):
+    """The buttons under an old question in the channel: today's instead, and why."""
+    from datetime import timedelta
+    from app import app, db, TriviaQuestion
+    bot.switch(trivia_enabled=True)
+    trivia()
     with app.app_context():
-        newest = TriviaQuestion.query.filter(TriviaQuestion.slot != 'daily').order_by(TriviaQuestion.id.desc()).first()
-    assert it.last[2]['embed'].title == '🎲 Anytime trivia' and newest.difficulty == 'easy'   # none at medium: the closest
+        q = TriviaQuestion.query.one()
+        q.day, qid = q.day - timedelta(days=1), q.id
+        db.session.commit()
+    it = FakeInteraction(uid=ANA, name='ana')
+    press(bot.TriviaButton, f'trivia:{qid}:0', it)
+    assert "That was an earlier day's question" in it.last[1] and it.last[2]['embed'].title == 'Question of the day'
+
+
+def test_buttons_already_in_the_channel_and_in_old_messages(bot):
+    bot.switch(trivia_enabled=True, trivia_anytime=True)
+    from app import app, TriviaQuestion
+    trivia()
+    with app.app_context():
+        qid = TriviaQuestion.query.one().id
+    it = FakeInteraction(uid=ANA, name='ana')
+    press(bot.TriviaButton, f'trivia:{qid}:0', it)
+    assert it.last[2]['embed'].title == 'Question of the day' and '(yours)' in it.last[2]['embed'].description
+    for cid in ('trivia:more', 'trivia:more:hard'):
+        it = FakeInteraction(uid=ANA, name='ana')
+        press(bot.TriviaMoreButton, cid, it)
+        assert it.last[2]['embed'].title == 'Trivia', cid
+
+
+def test_my_kernels_explains_trivia_when_its_on(bot):
+    def how():
+        it = FakeInteraction(uid=ANA, name='ana')
+        press(bot.PlayButton, 'play:kernels', it)
+        return {f.name: f.value for f in it.last[2]['embed'].fields}['How to earn']
+    bot.switch(trivia_enabled=True)
+    assert 'Trivia question of the day: **+1** easy · **+2** medium · **+3** hard' in how() and 'Anytime' not in how()
+    bot.switch(trivia_anytime=True)
+    assert 'Anytime trivia: **+1** easy · **+1** medium · **+2** hard each, up to 5 a day' in how()
+
+
+def test_a_question_someone_asked_for_is_only_theirs(bot):
+    bot.switch(trivia_enabled=True, trivia_anytime=True)
+    ana = trivia()
+    ana.press('A').press('Any level')
+    asked, at = ana.embed.description, ana.at
+    bo = Phone('bo', uid=9602).open('asked', q=at.partition('=')[2])
+    assert bo.at == 'trivia' and bo.embed.description != asked

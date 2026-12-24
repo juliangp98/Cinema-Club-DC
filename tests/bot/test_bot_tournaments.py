@@ -1,12 +1,13 @@
-"""Tournaments and scouting in Discord: /play tournament start and list, the
-buttons (I'm in, start it, ▶ Play your match), the channel post, and /play
-challenge scout with its roasts and one-tap challenges."""
+"""Tournaments and scouting in Discord: /tournament start and list, the
+buttons (I'm in, start it, ▶ Play your match), the channel post, and a roast
+and a one-tap challenge from Who to challenge."""
 import asyncio
 import types
 
 from discord import app_commands
 
-from helpers import FakeInteraction, items_of, press
+from discord_phone import Phone
+from helpers import FakeInteraction, press
 from test_bot_challenges import BEA, ids, pick, play
 
 CAL = types.SimpleNamespace(id=503, display_name='Cal', name='cal', bot=False)
@@ -58,20 +59,18 @@ def test_the_channel_post():
 def test_who_should_i_challenge(bot, monkeypatch):
     import ai
     monkeypatch.setattr(ai, 'chat', lambda *a, **k: (_ for _ in ()).throw(ai.Unavailable('no AI here')))
-    play(bot.play_today, FakeInteraction(502, 'bea'))                                       # Bea's account exists
-    _, _, kw = play(bot.challenge_scout, FakeInteraction(501, 'ana'))
-    assert kw['embed'].title == '🔍 Who should you challenge?' and 'Bea' in kw['embed'].description
-    roast = next(i for i in items_of(kw['view']) if (i.custom_id or '').startswith('scout:roast:'))
-    fight = next(i for i in items_of(kw['view']) if (i.custom_id or '').startswith('scout:challenge:'))
+    Phone('bea', uid=502).open('play')                                                      # Bea's account exists
+    ana = Phone('ana', uid=501).open('scout')
+    fight = next(i for i in ana.menu.items if (i.custom_id or '').startswith('scout:challenge:'))
     waits, real = [], bot.api.post
 
     async def post(path, payload=None, timeout=20):
         waits.append(timeout)
         return await real(path, payload)
     monkeypatch.setattr(bot.api, 'post', post)
-    it = press(bot.ScoutButton, roast.custom_id, FakeInteraction(501, 'ana'))
+    ana.press('Roast Bea')
     assert waits[-1] >= 80                                                                  # as long as the AI can take
-    assert it.last[1].startswith('🔥 ') and 'Bea' in it.last[1]
+    assert 'Bea' in ana.embed.description
     it = press(bot.ScoutButton, fight.custom_id, FakeInteraction(501, 'ana'))
     assert 'Challenge sent' in it.last[2]['embed'].description and 'Bea · invited' in it.last[2]['embed'].description
 
@@ -79,4 +78,4 @@ def test_who_should_i_challenge(bot, monkeypatch):
 def test_help_says_so():
     import embeds
     rows = {name: desc for _, rows in embeds.HELP_SECTIONS for name, desc in rows}
-    assert 'bracket for 3 or more' in rows['/play tournament start'] and '/play tournament list' in rows
+    assert 'bracket for 3 or more' in rows['/tournament start'] and '/tournament list' in rows

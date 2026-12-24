@@ -119,7 +119,7 @@ def test_its_buttons_answer_only_whoever_presses(w):
         text, kw = it.last[1], it.last[2]
         answers[what] = str(text or '') + str(kw['embed'].to_dict() if kw.get('embed') else kw.get('content') or '')
     assert 'home 0' in answers['stubs'] and 'Bo' in answers['board'] and 'GILDA' in answers['watchlist'].upper()
-    assert 'Letterboxd' in answers['letterboxd'] and 'Play' in answers['play'] and 'No open polls' in answers['polls']
+    assert 'Letterboxd' in answers['letterboxd'] and 'No open polls' in answers['polls']
     assert 'Nobody holds a key yet. 3 visits' in answers['map']
 
 

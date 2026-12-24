@@ -58,7 +58,7 @@ def test_every_pointer_is_from_a_command_thats_gone_to_one_that_exists(bot):
         assert not commands.exists(old) and old not in there, old
         assert commands.exists(place.lstrip('/')), (old, place)
         assert len(commands.moved(old)) < 200 and not how.endswith('.'), old
-    assert all(commands.exists(n) for n in there) and commands.exists('Fix this film') and not commands.exists('play')
+    assert all(commands.exists(n) for n in there) and commands.exists('Fix this film') and not commands.exists('poll')
 
 
 @pytest.mark.parametrize('guild', [900, 4040, None])

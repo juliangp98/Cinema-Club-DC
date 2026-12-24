@@ -115,6 +115,11 @@ def _name(at):
     return at.partition('?')[0]
 
 
+def known(name):
+    """Whether there's a screen, an action or a form called this."""
+    return name in _places
+
+
 def _step(trail, here, there):
     """The way back from `there`, coming from `here`: a filter isn't a step, and going
     somewhere you've been cuts the way back to it."""

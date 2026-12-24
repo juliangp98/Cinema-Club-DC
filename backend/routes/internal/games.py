@@ -294,10 +294,22 @@ def internal_trivia_answer():
     return jsonify(result)
 
 
+@app.route('/api/internal/trivia/<int:question_id>')
+@require_internal
+def internal_trivia_question(question_id):
+    """One question of theirs: to answer, or how it went (trivia.asked)."""
+    import trivia
+    user, err = resolve_discord_user(request.args)
+    if err:
+        return err
+    q = trivia.asked(db.session.get(Group, request.args.get('group_id', type=int) or 0), user, question_id)
+    return jsonify(q) if q else (jsonify({'error': 'not_found'}), 404)
+
+
 @app.route('/api/internal/trivia/another', methods=['POST'])
 @require_internal
 def internal_trivia_another():
-    """Play trivia on /play or "🎲 Another one" in Discord: an anytime question for this member
+    """Another question in Discord: an anytime one for this member
     ({difficulty}: easy, medium or hard, or the closest found)."""
     import trivia
     data = request.json or {}
@@ -328,10 +340,39 @@ def internal_play():
     return jsonify({'club': group.name, **play.summary(group, user), 'games': games})
 
 
+@app.route('/api/internal/play/games')
+@require_internal
+def internal_games_on():
+    """What /play's `game:` lists: {solo, versus}, each [{value, label}], only what the club has on."""
+    import challenges
+    import quizzes
+    group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
+    if not group:
+        return jsonify({'solo': [], 'versus': []})
+    solo = ([{'value': 'trivia', 'label': 'Trivia'}] if group.trivia_enabled or group.trivia_anytime else [])
+    solo += [{'value': 'bingo', 'label': 'Bingo card'}] if group.bingo_enabled else []
+    solo += [{'value': kind, 'label': g[1]} for kind, g in quizzes.GAMES.items() if quizzes.on(group, kind)]
+    games = [{'value': g['kind'], 'label': g['label']} for g in challenges.games(group)] if group.challenges_enabled else []
+    if games:
+        games += [{'value': 'random', 'label': 'Random'}, {'value': 'gauntlet', 'label': challenges.GAUNTLET[1]}]
+    return jsonify({'solo': solo, 'versus': games})
+
+
+@app.route('/api/internal/bingo/card')
+@require_internal
+def internal_bingo_card():
+    """A member's card as everyone sees it, when they post it (bingo.score_card)."""
+    import bingo
+    group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
+    user = User.query.filter_by(discord_user_id=request.args.get('member') or '').first()
+    card = bingo.score_card(group, user) if user and group and _active_membership(user, group.id) else None
+    return jsonify(card) if card else (jsonify({'error': 'not_found'}), 404)
+
+
 @app.route('/api/internal/bingo')
 @require_internal
 def internal_bingo():
-    """/bingo: this member's card for the month."""
+    """This member's card for the month."""
     import bingo
     user, err = resolve_discord_user(request.args)
     if err:

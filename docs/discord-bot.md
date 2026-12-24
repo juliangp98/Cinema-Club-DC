@@ -50,7 +50,7 @@ joins it to a site account later.
 | **Start here** | `/cinemabot` a menu only you see: what's on tonight, For you, films, your plans, your watchlist, your stubs, the leaderboard, your Letterboxd, theatres, games and polls, and where the club's answers start |
 | **Find something to see, make plans** | `/films`, a menu: What's on (the days, a theatre or part of the city, tickets, only where someone's going, coming soon) · Find: For you (picks from Your taste), My watchlist, Surprise me (one random pick), any film by name, or a kind of film (Alert me saves the search) · Theatres: where each is, what's on, members' notes · My plans. A film has its showings and + Watchlist; a showing has Going / Maybe / Can't go, who's going, Discuss (its thread) and Ask who's in. `film:`, `theatre:` and `when:` go straight to the right one, and `show:` picks who sees it |
 | **Alerts** | `/notifications` your alerts and where they go, and whether milestones can name you |
-| **Play, polls & kernels** | `/play today` the games hub (what's waiting on you, a button for each game) · `/play solo game:` straight into trivia (`level:` easy, medium or hard for an anytime question), your bingo card or a quiz game (Higher or lower: `decade:`, the club's decades with enough films) · `/play challenge start game:` one game, 🎲 a random one or a 🧩 gauntlet (`games:`), with `opponent`…`opponent3`, `questions` (1–10), `stake`, `seats`, `closes`, `scores`, `club`, `post` · `/play challenge list which:` yours or the club's open ones · `/play challenge scout` who you should challenge, with 🔥 Roast and ⚔️ Challenge buttons · `/play tournament start format:` double elimination or round robin + final, with `game`, `player`…`player5`, `entry`, `seats`, `prizes`, `closes`, `match_time`, the rest as a challenge · `/play tournament list` ([challenges.md](challenges.md)) · `/poll vote poll:` your private ballot (`post:True` puts the open polls in the channel) · `/poll make request:` describe it and the AI drafts it, or pick one of the season's ready-made awards ballots (organizers; `scoring`, `wrong_picks` lose points or cost nothing, `answers` all at once or live, `in_discord` for a live poll: its post updates, a reply per answer, or both) · `/poll answers poll:` mark the answers, close, reopen and finalize (whoever runs it: organizers, admins, its maker) · `/leaderboard` films watched this month, with `period:` this year or all time and `by:` kernels; 🍿 My kernels under it is yours alone |
+| **Play, polls & kernels** | `/play`, a menu: what's waiting on you, Trivia (today's question, then any level, Easy, Medium or Hard), Bingo card, Quiz games (Higher or lower asks which years first), Who to challenge (why, a game to try, and Roast), My kernels. `game:` goes straight to one. How a round went, the bingo card and a roast start with only you, and can be posted; a question or an answer never can · `/challenge start game:` one game, 🎲 a random one or a 🧩 gauntlet (`games:`), with `opponent`…`opponent3`, `questions` (1–10), `stake`, `seats`, `closes`, `scores`, `club`, `post` · `/challenge list which:` yours or the club's open ones · `/tournament start format:` double elimination or round robin + final, with `game`, `player`…`player5`, `entry`, `seats`, `prizes`, `closes`, `match_time`, the rest as a challenge · `/tournament list` ([challenges.md](challenges.md)) · `/poll vote poll:` your private ballot (`post:True` puts the open polls in the channel) · `/poll make request:` describe it and the AI drafts it, or pick one of the season's ready-made awards ballots (organizers; `scoring`, `wrong_picks` lose points or cost nothing, `answers` all at once or live, `in_discord` for a live poll: its post updates, a reply per answer, or both) · `/poll answers poll:` mark the answers, close, reopen and finalize (whoever runs it: organizers, admins, its maker) · `/leaderboard` films watched this month, with `period:` this year or all time and `by:` kernels; 🍿 My kernels under it is yours alone |
 | **You and the club** | `/profile` yours or @someone's (stubs, watchlist, compare, give kernels; take films off your own watchlist there) · `/letterboxd username:` connect your diary, or see, change and disconnect it · `/club` the club at a glance · `/link` connect an existing site account |
 | **Extras** | `/quote` a random line, or `action:` add, fix, remove and find quotes |
 | **Organizers** | `/announcements` which theatres' new showtimes post in the channel (server admins can change it too; anyone can look) |
@@ -223,18 +223,20 @@ bot/
 │   ├── members.py   # /letterboxd, a club admin's Edit member, and telling someone what an admin changed for them
 │   ├── stubs.py     # films people watched: Filmlinkd's posts, what members type and photograph, the emojis, Fix this film
 │   ├── polls.py     # /poll vote|make|answers: ballots, drafts, and running a poll (answers, close, finalize)
-│   ├── games.py     # trivia, bingo, quiz games, the /play tree, /leaderboard, game posts
+│   ├── play.py      # /play: what's waiting on you, trivia, bingo and the quiz games (challenges, tournaments and polls have their own files)
+│   ├── games.py     # /leaderboard, the games' posts in the channel and their buttons
 │   ├── commands.py  # where a command that's gone went (MOVED), and how often each is used
 │   ├── menu.py      # the menus' frame: a message that redraws in place, Back, Home, Post it here, forms
 │   ├── posting.py   # where each kind of answer starts, and the one way to post a card in the channel
 │   ├── front_desk.py # /cinemabot (the menus' Home), what's on tonight, milestones
-│   ├── challenges.py # /play challenge start|list|scout's flows, a challenge's buttons and channel post, invite and match DMs
-│   ├── tournaments.py # /play tournament start's flow, a tournament's buttons and channel post, invite DMs
+│   ├── challenges.py # /challenge start|list's flows, Who to challenge and roasts, a challenge's buttons and channel post, invite and match DMs
+│   ├── tournaments.py # /tournament start's flow, a tournament's buttons and channel post, invite DMs
 │   ├── club.py      # /club, /help, choosing where answers start, who's in the server
 │   └── admin.py     # /llm
 ├── api.py           # the backend's internal API client (autocompletes answer from its cache; one retry; slow calls logged)
 ├── embeds.py        # the messages and embeds the bot builds (and HELP_SECTIONS for /help)
 ├── film_embeds.py   # the ones only /films' screens use
+├── play_embeds.py   # the ones only /play's screens use
 ├── wording.py       # the sentences in the posts it makes by itself, when there's something to say, and the rules for them
 ├── llm.py           # the chatbot's model choice (lives in the backend; shared with the site)
 └── quotes.py        # the original quote list (seeds an empty database)
@@ -258,10 +260,8 @@ checks every screen against Discord's limits.
 **Adding a command:** put it in the feature it belongs to. One command per thing, with its choices
 as options (`action:`, `period:`, like `/leaderboard`). One with several things to show is a menu (above), with options
 that go straight to a screen (`/films film:`). A command that does many different things, each
-with options of its own, is a tree instead: `/play` (today, solo, then the `challenge` and
-`tournament` groups) and `/poll` (vote, make, answers), each subcommand carrying only its own
-options. Discord allows two levels below the command, and a command with subcommands can't run bare
-(so the hub is `/play today`). A test holds the trees' shape, and another Discord's 100-character limits
+with options of its own, is a tree instead, like `/poll` (vote, make, answers), each subcommand carrying only its own
+options. Discord allows two levels below the command, and a command with subcommands can't run bare. A test holds the trees' shape, and another Discord's 100-character limits
 (one description too long and the whole sync fails). Buttons that must keep working after a restart
 are `DynamicItem`s; list them (and any `tasks.loop`) in that module's `register(...)` call — a test fails
 if one is missed. Add the command to `embeds.HELP_SECTIONS` (its test checks every command is listed) and,

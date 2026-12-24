@@ -1,5 +1,5 @@
-"""Quiz games in Discord (R15): /play has a button for each one the club has
-on; a round plays out privately with its buttons."""
+"""The quiz games in Discord: a button for each one the club has on, a round played out in one private
+message, and how it went, posted if you like."""
 import asyncio
 import json
 import re
@@ -7,177 +7,178 @@ import re
 import discord
 import pytest
 
-from helpers import FakeInteraction, all_linked_present, client, items_of, patch_bot_api, setup_db
+from discord_phone import Phone
+from helpers import FakeInteraction, all_linked_present, client, press
+
+ANA, BO = 9611, 9612
 
 
 @pytest.fixture
-def bot():
-    """Ana (9611) in the Discord club (group 1, our films only); Adm its admin."""
+def bot(bot):
+    """Ana and Bo in the home club, Adm its admin; Higher or lower and Who said it are on."""
     from app import app, db, Group, GroupMembership, User
-    setup_db()
+    from features import posting
+    asyncio.run(posting.load_kinds())
     with app.app_context():
-        db.session.get(Group, 1).trivia_source = 'local'
-        ana = User(name='Ana', discord_user_id='9611', is_active=True)
-        adm = User(name='Adm', email='adm@qz.test', is_active=True)
-        db.session.add_all([ana, adm])
+        people = [User(name=n, email=f'{n}@qz.test', discord_user_id=u, is_active=True)
+                  for n, u in (('Ana', str(ANA)), ('Bo', str(BO)), ('Adm', None))]
+        db.session.add_all(people)
         db.session.flush()
-        db.session.add(GroupMembership(user_id=ana.id, group_id=1, status='active'))
-        db.session.add(GroupMembership(user_id=adm.id, group_id=1, status='active', role='admin'))
+        db.session.add_all([GroupMembership(user_id=u.id, group_id=1, status='active', role='admin' if u.name == 'Adm' else 'member') for u in people])
         db.session.commit()
-        b = patch_bot_api()
-        b.test_admin = adm.id
+        adm, slug = people[2].id, db.session.get(Group, 1).slug
     all_linked_present()
-    return b
+    bot.switch = lambda **on: client(adm).put(f'/api/groups/{slug}', json=on)
+    return bot
 
 
-def run(coro):
-    return asyncio.run(coro)
+def games(who=None, **options):
+    from features import play
+    return (who or Phone('ana', uid=ANA)).type(play.play, **options)
 
 
-def test_off_until_the_club_turns_one_on(bot):
-    it = FakeInteraction(uid=9611, name='ana')
-    run(bot.play_today.callback(it))
-    assert not [b for b in items_of(it.last[2]['view']) if (b.custom_id or '').startswith('quiz:')]
-    assert 'Quiz games' not in it.last[2]['embed'].description
-
-
-def test_a_higher_or_lower_round_with_buttons(bot):
-    from app import app, db, Group, QuizRound
+def answer(good=True):
+    """The button for the right year (or the wrong one) of the round that's open."""
+    from app import app, QuizRound
     with app.app_context():
-        slug = db.session.get(Group, 1).slug
-    assert client(bot.test_admin).put(f'/api/groups/{slug}', json={'quizzes': {'higher_lower': True}}).status_code == 200
-    it = FakeInteraction(uid=9611, name='ana')
-    run(bot.play_today.callback(it))
-    kind, _, kw = it.last
-    assert kind == 'followup' and kw['ephemeral'] and '🎮 Quiz games: ↕️ Higher or lower — 5 🍿 left to earn today' in kw['embed'].description
-    [play] = [b for b in items_of(kw['view']) if (b.custom_id or '').startswith('quiz:')]
-    assert play.custom_id == 'quiz:start:higher_lower' and play.label == '↕️ Higher or lower'
+        chain = json.loads(QuizRound.query.filter_by(status='open').one().state_json)['chain']
+    now, nxt = chain[-2]['year'], chain[-1]['year']
+    return f"{'Before' if (nxt < now) == good else 'After'} {now}"
 
-    start = run(bot.QuizButton.from_custom_id(None, play, re.fullmatch(bot.QuizButton.__discord_ui_compiled_template__.pattern,
-                                                                         play.custom_id)))
-    it2 = FakeInteraction(uid=9611, name='ana')
-    run(start.callback(it2))
-    assert it2.sent[0][0] == 'defer'                                          # answered first
-    _, _, kw = it2.last
-    labels = [b.label for b in items_of(kw['view'])]
-    assert labels[0].startswith('⬅️ Before ') and labels[1].startswith('After ')
-    assert 'come out before or after' in kw['embed'].description
 
+def test_a_button_for_each_one_thats_on(bot):
+    ana = games().press('Quiz games')
+    assert ana.labels[:2] == ['Higher or lower', 'Who said it'] and 'left to earn today' in ana.text
+    bot.switch(quizzes={'who_said': False})
+    assert 'Who said it' not in games().press('Quiz games').labels
+    bot.switch(quizzes={'higher_lower': False})
+    assert 'Quiz games' not in games().labels
+
+
+def test_a_run_of_higher_or_lower_then_posting_it(bot):
+    """Its first screen says how it works; the run ends on a miss, with how it went and nothing else to press but that."""
+    ana = games().press('Quiz games').press('Higher or lower')
+    assert ana.at == 'quiz?g=higher_lower' and 'a right call' in ana.text and 'Play' in ana.labels
+    ana.press('Play')
+    assert ana.at == 'quiz?g=higher_lower' and 'come out before or after' in ana.text and not any('Post' in x for x in ana.labels)
+    ana.press(answer())
+    assert ana.text.splitlines()[1].startswith('Right. +1 🍿') and '1 in a row' in ana.text
+    ana.press(answer(good=False))
+    assert ana.at.startswith('over?') and 'Not quite.' in ana.text and 'Your run ends at **1**' in ana.text
+    assert ana.labels[:2] == ['Play again', 'Another game'] and not ana.channel.up          # a score starts with only you
+    film = re.search(r'\*\*(.+?)\*\*', ana.embed.description).group(1)
+    ana.press('Post it here')
+    [post] = ana.channel.up
+    assert post.said['embed'].description == '**Ana** got one in a row.' and film not in post.text
+    bo = Phone('bo', uid=BO, channel=ana.channel)
+    bo.press('Play it', on=post)
+    assert bo.menu.private and bo.at == 'quiz?g=higher_lower' and 'Play' in bo.labels        # Bo's own, from the start
+    ana.press('Play again')
+    assert ana.at == 'quiz?g=higher_lower' and 'come out before or after' in ana.text
+    ana.press(answer()).press(answer()).press(answer(good=False))
+    assert 'Your run ends at **2**, your best yet.' in ana.text
+    ana.press('Post it here')
+    assert ana.channel.up[-1].said['embed'].description == '**Ana** got two in a row, a new best.'
+
+
+def test_show_me_and_a_typed_game(bot):
+    """/play game: goes to it; `show` can't put a question in the channel."""
+    ana = games(game='who_said')
+    assert ana.at == 'quiz?g=who_said' and ana.labels[:4] == ['A', 'B', 'C', 'D']
+    ana = games(game='who_said', show='channel')
+    assert not ana.channel.up and ana.labels[:4] == ['A', 'B', 'C', 'D']                     # the same round, still private
+
+
+def test_one_guess_then_its_over(bot):
+    from app import app, QuizRound
+    ana = games(game='who_said')
     with app.app_context():
-        r = QuizRound.query.filter_by(kind='higher_lower').first()
-        chain = json.loads(r.state_json)['chain']
-    right = 'before' if chain[-1]['year'] < chain[-2]['year'] else 'after'
-    button = next(b for b in items_of(kw['view']) if b.custom_id.endswith(f':{right}'))
-    answer = run(bot.QuizButton.from_custom_id(None, button, re.fullmatch(bot.QuizButton.__discord_ui_compiled_template__.pattern,
-                                                                            button.custom_id)))
-    it3 = FakeInteraction(uid=9611, name='ana')
-    run(answer.callback(it3))
-    kind, _, kw = it3.last
-    assert kind == 'edit' and kw['embed'].description.startswith('✅ Right! +1 🍿')
+        right = json.loads(QuizRound.query.one().state_json)['answer']
+    ana.press('ABCD'[(right + 1) % 4])
+    assert '(yours)' in ana.text and ana.at.startswith('over?') and 'Play again' in ana.labels
+    ana.press('Post it here')
+    assert ana.channel.up[0].said['embed'].description == '**Ana** missed one.'
+    assert 'Casablanca' not in ana.channel.up[0].text and 'Rick' not in ana.channel.up[0].text
 
 
-def test_a_still_in_discord():
-    """The still is the embed's picture (the site's cropped copy); Zoom out is a button until the last step."""
+def test_a_double_press_answers_once(bot):
+    """The second press of the same button, or one from an old message, shows where the round is now."""
+    from app import app, QuizRound
+    ana = games(game='higher_lower').press('Play')
+    before = ana.menu.said['view']
+    right = answer()
+    ana.press(right)
+    now = ana.text
+    ana.menu.said['view'] = before                                                          # both presses were on the first screen
+    ana.press(right)
+    assert ana.text.replace('Right. +1 🍿\n', '') == now.replace('Right. +1 🍿\n', '')
+    with app.app_context():
+        assert QuizRound.query.one().score == 1
+    miss = ana.menu.said['view']
+    ana.press(answer(good=False))
+    over = ana.text
+    ana.menu.said['view'] = miss
+    ana.press(next(x for x in ana.labels if x.startswith(('Before', 'After'))))
+    assert ana.text == over
+
+
+def test_someone_elses_round_isnt_yours(bot):
+    ana = games(game='who_said').press('A')
+    bo = Phone('bo', uid=BO).open('over', r=ana.at.partition('=')[2])
+    assert "I can't find that round" in bo.text
+
+
+def test_a_round_still_going_isnt_posted(bot):
+    """`over` of a round that isn't done shows the question, which can't be posted; nor does its card exist."""
+    from app import app, QuizRound
+    ana = games(game='who_said')
+    with app.app_context():
+        rid = QuizRound.query.one().id
+    ana.open('over', show='channel', r=str(rid))
+    assert ana.at == 'quiz?g=who_said' and not ana.channel.up
+    assert client().get(f'/api/internal/quizzes/{rid}/card?group_id=1', headers=__import__('helpers').H).status_code == 404
+
+
+def test_a_decade_of_higher_or_lower(bot, monkeypatch):
+    """The years on its first screen; the run stays in them and Play again keeps them. Ones it can't play say so."""
+    import quizzes
+    from app import app, QuizRound
+    monkeypatch.setattr(quizzes, 'DECADE_FILMS', 2)
+    ana = games(game='higher_lower')
+    options = ana.options('Which films')
+    assert options[0][0] == 'Any year' and all(re.fullmatch(r'The \d{4}s', label) for label, _ in options[1:]) and options[1:]
+    decade = int(options[1][1])
+    ana.pick('Which films', decade).press('Play')
+    assert f'in the {decade}s' in ana.text
+    with app.app_context():
+        chain = json.loads(QuizRound.query.filter_by(status='open').one().state_json)['chain']
+    assert all(decade <= f['year'] < decade + 10 for f in chain)
+    ana.press(answer(good=False)).press('Play again')
+    assert f'in the {decade}s' in ana.text
+    ana.press(answer(good=False)).open('quiz-go', g='higher_lower', d='1890')
+    assert 'Not in the 1890s' in ana.words and 'in the 1890s' not in ana.embed.description
+
+
+def test_a_game_the_club_turned_off(bot):
+    ana = games().press('Quiz games')
+    bot.switch(quizzes={'who_said': False})
+    ana.press('Who said it')
+    assert 'off' in ana.text and 'Who said it' not in ana.labels                             # the server says so
+
+
+def test_any_kind_of_question_fits(bot):
+    """A picture, four answers, and one more clue: the screen has no rules of its own about the game."""
     import embeds
-    import bot as b
-    r = {'id': 7, 'kind': 'still', 'label': 'Guess the still', 'emoji': '🖼️', 'done': False, 'score': 0, 'earned': 0, 'each': 3,
+    from features import menu, play
+    r = {'id': 7, 'turn': '1', 'kind': 'still', 'label': 'Guess the still', 'emoji': '🖼️', 'done': False, 'score': 0, 'earned': 0, 'each': 3,
          'by_step': True, 'left_today': 5, 'last': None, 'image': '/api/quizzes/still/7/abc-1.jpg', 'step': 1, 'steps': 3,
          'worth': 3, 'options': ['Vertigo (1958)', 'Psycho (1960)', 'The Birds (1963)', 'Rear Window (1954)']}
     e = embeds.quiz_round_embed(r)
-    assert e.image.url.endswith('/api/quizzes/still/7/abc-1.jpg') and e.footer.text.startswith('worth 3 🍿 now')
-    async def labels(x):                                                      # views need a running loop
-        return [i.label for i in items_of(b.quiz_round_view(x))]
-    assert run(labels(r)) == ['A', 'B', 'C', 'D', '🔍 Zoom out']
-    assert '🔍 Zoom out' not in run(labels({**r, 'step': 3}))
-
-
-def test_play_game_goes_straight_into_one(bot):
-    """/play solo game: a round of that game at once (no hub, no button); a
-    game the club has off says so."""
-    from discord import app_commands
-    from app import app, db, Group
-    pick = lambda v: app_commands.Choice(name=v, value=v)
-    it = FakeInteraction(uid=9611, name='ana')
-    run(bot.play_solo.callback(it, game=pick('higher_lower')))
-    assert it.sent[0][0] == 'defer' and 'embed' not in it.last[2]                     # off in this club: no round
-    with app.app_context():
-        slug = db.session.get(Group, 1).slug
-    client(bot.test_admin).put(f'/api/groups/{slug}', json={'quizzes': {'higher_lower': True}})
-    it = FakeInteraction(uid=9611, name='ana')
-    run(bot.play_solo.callback(it, game=pick('higher_lower')))
-    kind, _, kw = it.last
-    assert kind == 'followup' and kw['ephemeral'] and 'come out before or after' in kw['embed'].description
-
-
-def test_higher_or_lower_in_a_decade_in_discord(bot, monkeypatch):
-    """/play solo decade: suggests the club's decades; the run stays in it, and Play again keeps it.
-    A decade it can't play says so and runs classic."""
-    import quizzes
-    from discord import app_commands
-    from app import app, db, Group, QuizRound
-    monkeypatch.setattr(quizzes, 'DECADE_FILMS', 2)
-    with app.app_context():
-        slug = db.session.get(Group, 1).slug
-    client(bot.test_admin).put(f'/api/groups/{slug}', json={'quizzes': {'higher_lower': True}})
-    choices = run(bot.decade_autocomplete(FakeInteraction(uid=9611, name='ana'), ''))
-    assert choices and all(c.name.startswith('The ') and c.name.endswith('0s') for c in choices)
-    decade = int(choices[0].value)
-    hl = app_commands.Choice(name='Higher or lower', value='higher_lower')
-    it = FakeInteraction(uid=9611, name='ana')
-    run(bot.play_solo.callback(it, game=hl, decade=str(decade)))
-    _, note, kw = it.last
-    assert note is None and f'in the {decade}s' in kw['embed'].description
-    with app.app_context():
-        r = QuizRound.query.filter_by(kind='higher_lower', status='open').one()
-        chain = json.loads(r.state_json)['chain']
-    assert all(decade <= f['year'] < decade + 10 for f in chain)
-    miss = 'after' if chain[-1]['year'] < chain[-2]['year'] else 'before'
-    button = next(b for b in items_of(kw['view']) if b.custom_id.endswith(f':{miss}'))
-    it = FakeInteraction(uid=9611, name='ana')
-    run(run(bot.QuizButton.from_custom_id(None, button, re.fullmatch(bot.QuizButton.__discord_ui_compiled_template__.pattern,
-                                                                       button.custom_id))).callback(it))
-    again = next(b for b in items_of(it.last[2]['view']) if b.label == '🔁 Play again')
-    assert again.custom_id == f'quiz:start:higher_lower:{decade}'
-    it = FakeInteraction(uid=9611, name='ana')
-    run(bot.play_solo.callback(it, game=hl, decade='1890'))
-    assert 'Not in the 1890s' in it.last[1] and 'in the 1890s' not in it.last[2]['embed'].description
-
-
-def test_a_double_tap_answers_once_and_says_nothing(bot):
-    from helpers import press
-    from app import app, db, Group, QuizRound
-    with app.app_context():
-        slug = db.session.get(Group, 1).slug
-    client(bot.test_admin).put(f'/api/groups/{slug}', json={'quizzes': {'higher_lower': True}})
-    ana = lambda: FakeInteraction(uid=9611, name='ana')
-    ids = lambda it: [b.custom_id for b in items_of(it.last[2]['view'])]
-
-    def answer(good):
-        with app.app_context():
-            chain = json.loads(QuizRound.query.one().state_json)['chain']
-        return ('before' if chain[-1]['year'] < chain[-2]['year'] else 'after') if good else \
-            ('after' if chain[-1]['year'] < chain[-2]['year'] else 'before')
-
-    def tap(buttons, good):
-        return next(i for i in buttons if i.endswith(f':{answer(good)}'))
-
-    def press_(cid):
-        return press(bot.QuizButton, cid, ana(), item=discord.ui.Button(label='x'))
-    it = ana()
-    run(bot.QuizButton('start', 'higher_lower').callback(it))
-    shown = ids(it)
-    assert all(re.fullmatch(r'quiz:ans:[0-9]+:t[0-9]+:(before|after)', i) for i in shown)
-    first = tap(shown, True)
-    after = ids(press_(first))
-    it = press_(first)                                    # the second tap
-    assert [k for k, *_ in it.sent] == ['defer', 'edit'] and ids(it) == after
-    with app.app_context():
-        assert QuizRound.query.one().score == 1                                 # not two answers
-    miss = tap(after, False)                                                    # which ends the round
-    assert press_(miss).last[0] == 'edit'
-    assert [k for k, *_ in press_(miss).sent] == ['defer']
-    old = press_(re.sub(':t[0-9]+', '', miss))            # a button from before turns: say why
-    assert old.last[0] == 'followup' and 'over' in old.last[1]
+    assert e.image.url.endswith('/api/quizzes/still/7/abc-1.jpg') and e.footer.text.startswith('Worth 3 🍿 now')
+    labels = lambda x: [b.item.label for row in play.answers(x) for b in row]
+    assert labels(r) == ['A', 'B', 'C', 'D', 'Zoom out'] and labels({**r, 'step': 3}) == ['A', 'B', 'C', 'D']
+    assert labels({**r, 'image': None})[-1] == 'Another review'
+    assert menu.known('quiz-say')
 
 
 def test_a_finished_round_marks_your_pick_and_the_answer(bot):
@@ -185,11 +186,24 @@ def test_a_finished_round_marks_your_pick_and_the_answer(bot):
     r = {'kind': 'who_said', 'emoji': '🗣️', 'label': 'Who said it', 'each': 1, 'left_today': 4, 'done': False, 'last': None,
          'quote': 'Here’s looking at you, kid.', 'film': {'title': 'Casablanca', 'year': 1942}, 'options': ['Ilsa', 'Rick', 'Sam', 'Ugarte']}
     asked = embeds.quiz_round_embed({**r, 'picked': None}).description
-    assert '✅' not in asked and '❌' not in asked                                     # nothing's given away before
+    assert '**Rick**' not in asked and 'yours' not in asked                              # nothing's given away before
     body = embeds.quiz_round_embed({**r, 'done': True, 'answer': 1, 'picked': 3, 'last': {'right': False}}).description
-    assert '**B.** Rick ✅' in body and '**D.** Ugarte ❌' in body and body.count('❌') == 2       # (one is "Not quite")
+    assert '**B.** **Rick**' in body and '**D.** Ugarte (yours)' in body and body.startswith('Not quite.')
     right = embeds.quiz_round_embed({**r, 'done': True, 'answer': 1, 'picked': 1, 'last': {'right': True, 'paid': 1}}).description
-    assert '**B.** Rick ✅' in right and '❌' not in right
+    assert '**B.** **Rick** (yours)' in right and right.startswith('Right. +1 🍿')
+
+
+def test_buttons_from_before_the_menus(bot):
+    """quiz:start and quiz:ans on a message already up open the menu on that round."""
+    from app import app, QuizRound
+    ana = lambda: FakeInteraction(uid=ANA, name='ana')
+    old = lambda cid: press(bot.QuizButton, cid, ana(), item=discord.ui.Button(label='x')).last[2]['embed']
+    assert old('quiz:start:who_said').title == 'Who said it'
+    with app.app_context():
+        r = QuizRound.query.one()
+        rid, turn = r.id, __import__('quizzes').as_dict(r)['turn']
+    assert '(yours)' in old(f'quiz:ans:{rid}:t{turn}:0').description
+    assert '(yours)' in old(f'quiz:ans:{rid}:1').description                                 # over, and from before turns: how it went
 
 
 def test_a_bingo_post_says_what_it_paid(bot):

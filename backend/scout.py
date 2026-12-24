@@ -21,6 +21,7 @@
 """
 import random
 import re
+import secrets
 from collections import Counter
 from datetime import datetime, timedelta
 
@@ -30,7 +31,8 @@ import places
 
 ROASTS_A_DAY = 3
 STAKES = (0, 1, 2, 3, 5, 10, 15, 20, 25, 50)      # the stakes the site's sheet offers
-_roasts = {}                      # (viewer, target, day) → [roast, …]
+_roasts = {}                      # (viewer, target, day) → [(text, by, its id), …]
+_by_id = {}                       # a roast's id → (viewer, target, club, text): to show it again, or to everyone
 
 TAGS = {
     'grudge': ('😤', 'Grudge match'), 'fresh': ('🆕', 'Fresh meat'), 'streak': ('🔥', 'Streak breaker'),
@@ -402,15 +404,15 @@ def _fallback(h, n):
 
 
 def roast(viewer, other, group, again=False):
-    """{'roast', 'by': 'ai' | 'facts'} — or None if they'd rather not be roasted."""
+    """{'roast', 'by': 'ai' | 'facts', 'more', 'id'} — or None if they'd rather not be roasted."""
     import ai
     if other.roastable is False or other.id == viewer.id:
         return None
     key = (viewer.id, other.id, _now().date())
     have = _roasts.setdefault(key, [])
     if have and (not again or len(have) >= ROASTS_A_DAY):        # today's (out of new ones: one of them again)
-        text, by = random.choice(have) if again else have[-1]
-        return {'roast': _named(text, other.name), 'by': by, 'more': len(have) < ROASTS_A_DAY}
+        text, by, rid = random.choice(have) if again else have[-1]
+        return {'roast': _named(text, other.name), 'by': by, 'more': len(have) < ROASTS_A_DAY, 'id': rid}
     theirs, mine = habits(other, group), habits(viewer, group)
     facts = [f'{i} {t}' for i, t in _facts(theirs, 'THEM')] + [f'{i} {t}' for i, t in _facts(mine, 'YOU')]
     text, by = None, 'facts'
@@ -427,11 +429,28 @@ def roast(viewer, other, group, again=False):
         print(f'scout: the AI roast failed: {e}')
     if not text:
         text = _fallback(theirs, len(have))
-    have.append((text, by))
+    rid = secrets.token_hex(4)
+    have.append((text, by, rid))
+    _by_id[rid] = (viewer.id, other.id, group.id, text)
     if len(_roasts) > 500:                                   # yesterday's go
         for k in [k for k in _roasts if k[2] != key[2]]:
-            _roasts.pop(k, None)
-    return {'roast': _named(text, other.name), 'by': by, 'more': len(have) < ROASTS_A_DAY}
+            for *_, old in _roasts.pop(k, ()):
+                _by_id.pop(old, None)
+    return {'roast': _named(text, other.name), 'by': by, 'more': len(have) < ROASTS_A_DAY, 'id': rid}
+
+
+def roast_card(rid, group):
+    """A roast somebody got, by its id: {roast, about, uid, to, viewer_id, more, public}. `public`: everyone may see
+    it too (whoever it's about is in the club's Discord, lets challenges name them, and still takes roasts).
+    None: it's gone (they're kept until the site restarts), or they've turned roasts off since."""
+    from app import User, db
+    viewer_id, other_id, group_id, text = _by_id.get(rid) or (None, None, None, None)
+    viewer, other = (db.session.get(User, i or 0) for i in (viewer_id, other_id))
+    if not viewer or not other or not group or group.id != group_id or other.roastable is False:
+        return None
+    return {'roast': _named(text, other.name), 'about': other.name, 'uid': other.id, 'to': viewer.name, 'viewer_id': viewer.id,
+            'more': len(_roasts.get((viewer.id, other.id, _now().date()), ())) < ROASTS_A_DAY,
+            'public': bool(stakes.named(other, group_id))}
 
 
 def _named(text, name):
