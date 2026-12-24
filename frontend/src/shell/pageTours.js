@@ -127,7 +127,7 @@ export const PAGE_TOURS = {
   me: { title: "the Me page", help: "lists", steps: [
     { target: ".me-card", title: "You", body: "Your picture, name and a line about you, as your clubs see them." },
     { target: "#me-lists", title: "Your lists", body: "Your watchlist (films from your Letterboxd one say so) and what you're going to." },
-    { target: '[data-tab="stubs"]', title: "Your stubs", body: "Every film you've seen, wherever that was, and what they add up to. Add one that's missing, or say where you saw one." },
+    { target: '[data-tab="stubs"]', title: "Your stubs", body: "Every film you've seen, wherever that was, what they add up to, and your month on a card. Add one that's missing, or say where you saw one." },
     { target: '[data-tab="settings"]', title: "Settings", body: "A page each for your profile, taste, Letterboxd (your diary, and everything you ever logged, from one file), alerts, privacy, and account." },
     { target: ".me-links", title: "Your club, and more", body: "The Club page, theatres, other clubs, the tour and Help." },
   ] },

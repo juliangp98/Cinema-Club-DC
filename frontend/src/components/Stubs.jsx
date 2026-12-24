@@ -153,7 +153,7 @@ export default function Stubs({ userId, apiBase, own = false, groupId, onOpen, o
       {c && <BigCount value={c.films} label={`film${c.films === 1 ? "" : "s"} in ${c.year}`}
                       side={[c.month > 0 && `${c.month} in ${monthName(now)}`, c.top && `${c.top.visits} at ${c.top.name}`, c.home > 0 && `${c.home} at home`]}
                       action={own && <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>Add a stub</button>} />}
-      {own && <StatStubs userId={userId} me={userId} apiBase={apiBase} groupId={groupId} refreshKey={`${refreshKey}-${changes}`} />}
+      {own && <StatStubs userId={userId} me={userId} apiBase={apiBase} groupId={groupId} title="What your films add up to" month="Your month" refreshKey={`${refreshKey}-${changes}`} />}
       {asking && <Unplaced list={unplaced} busy={busy} onAway={() => { keep(AWAY, newest); setAway(newest); }} onPlace={setFilm} onFix={f => setFixing({ ...f, place: "theatre", elsewhere: true })} onRest={restAtHome} />}
       {out && home && <Segmented label="Show" options={KINDS} value={kind} onChange={v => { if (v) { setKind(v); setShown(PAGE); } }} />}
       <ActionError>{error}</ActionError>

@@ -1,11 +1,18 @@
-"""What someone's films add up to, a line each (tidbits.py)."""
+"""What someone's films add up to: a line each (tidbits.py), and their month or year on a card (person_recaps.py)."""
+from flask import send_file
+
 import person_cards
+import person_recaps
+import recaps
 import tidbits
-from app import _active_membership, _profile_target, app, db, Group, jsonify, post_dict, request, require_auth, stat_posts
+from app import _active_membership, _profile_target, app, can_share, db, Group, jsonify, only_looks_on, post_dict, request, require_auth, stat_posts
+from sharing import recap_posts
 
 
 def shareable(stats, group, me):
     """These, each with what the club's channel would be told (`share`: person_cards.with_share), and its post there if it's up (`post`)."""
+    if only_looks_on(me, group.id):                          # (read-only: from here it would only be refused)
+        return [{**t, 'share': None, 'post': None} for t in stats]
     stats = person_cards.with_share(group, stats, me)
     up = stat_posts(group.id, [t['name'] for t in stats if t['share']]) if any(t['share'] for t in stats) else {}
     return [{**t, 'post': post_dict(up[t['name']]) if t['name'] in up else None} for t in stats]
@@ -25,3 +32,50 @@ def user_tidbits(user_id):
         return jsonify([])
     group = db.session.get(Group, group_id)
     return jsonify(shareable(tidbits.of_person(group, target, me, every=True), group, me))
+
+
+def _whose_recap(user_id):
+    """(the club, whose, whether it's their own, which month or year) a request for a card is about, and the error. Nobody else's says why there isn't one."""
+    me, target, _, err = _profile_target(user_id)
+    group = None if err else db.session.get(Group, request.args.get('group_id', type=int) or 0)
+    if not err and not (group and person_recaps.may_look(group, target, me)):
+        err = jsonify({'error': "There's nothing here."}), 404
+    if err:
+        return None, None, False, None, err
+    return group, target, target.id == me.id, recaps.asked(group, request.args.get('period')), None
+
+
+@app.route('/api/users/<int:user_id>/recap')
+@require_auth
+def user_recap(user_id):
+    """Somebody's month (?period=2026-12) or year (?period=2026) in a club (?group_id=), in words; none given: this month so far. Your own has everything,
+    with `only_you` (what nobody else sees of it) and `share`: what would go in the club's channel, with `post`, the last one of it that's there, and
+    `again`, whether there's something else on it since. Somebody else's is what the club can see, if they show what their films add up to."""
+    group, user, own, period, err = _whose_recap(user_id)
+    if err:
+        return err
+    if not own:
+        card = person_recaps.of(group, user, period)
+        return jsonify({**person_recaps.words(card), 'years': card['years'], 'own': False})
+    card, clubs, only_you = person_recaps.as_they_see(group, user, period)
+    share = None
+    if clubs['films'] and can_share(user, group.id) and not only_looks_on(user, group.id):
+        up = recap_posts(user.id, group.id, period)
+        share = {**person_recaps.words(clubs), 'post': post_dict(up[-1]) if up else None, 'again': bool(up) and up[-1].note != person_recaps.as_it_stands(clubs)}
+    return jsonify({**person_recaps.words(card), 'years': card['years'], 'own': True, 'only_you': only_you, 'share': share})
+
+
+@app.route('/api/users/<int:user_id>/recap.png')
+@require_auth
+def user_recap_card(user_id):
+    """The same as a picture, made for whoever's asking: the address is the same for everybody, so nothing keeps it without asking again. `goes=1`: your own
+    as it would go in the channel."""
+    group, user, own, period, err = _whose_recap(user_id)
+    if err:
+        return err
+    path = person_recaps.picture(person_recaps.of(group, user, period, mine=own and not request.args.get('goes')))
+    if not path:
+        return jsonify({'error': "There's nothing on it."}), 404
+    resp = send_file(path, mimetype='image/png', download_name=f'{period}.png')
+    resp.headers['Cache-Control'] = 'private, no-cache'
+    return resp

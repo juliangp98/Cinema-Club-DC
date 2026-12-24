@@ -401,10 +401,14 @@ def group_recap(group_id):
     """A club's month (?period=2026-12) or year (?period=2026) in numbers (recaps.of); none given: this month so far. A year has
     `everyone`, too: a line for each of them (recaps.everyone)."""
     import recaps
-    recap, err = _recap_asked(group_id)
-    if not err and len(recap['period']) == 4:
-        recap['everyone'] = recaps.everyone(db.session.get(Group, group_id), recap['period'])
-    return err or jsonify(recap)
+    err = require_group_member(group_id)
+    if err:
+        return err
+    group = db.session.get(Group, group_id)
+    recap = recaps.of(group, recaps.asked(group, request.args.get('period')))
+    if len(recap['period']) == 4:
+        recap['everyone'] = recaps.everyone(group, recap['period'])
+    return jsonify(recap)
 
 
 @app.route('/api/groups/<int:group_id>/recap.png')
@@ -412,30 +416,15 @@ def group_recap(group_id):
 def group_recap_card(group_id):
     """The same, as a card to save or send on."""
     import map_pictures
-    recap, err = _recap_asked(group_id)
-    if err:
-        return err
-    resp = send_file(map_pictures.kept(map_pictures.card, recap), mimetype='image/png',
-                     download_name=f"{db.session.get(Group, group_id).slug}-{recap['period']}.png")
-    resp.headers['Cache-Control'] = 'private, max-age=60'
-    return resp
-
-
-def _recap_asked(group_id):
-    """(the recap a request is for, an error to answer with)."""
     import recaps
     err = require_group_member(group_id)
     if err:
-        return None, err
+        return err
     group = db.session.get(Group, group_id)
-    period = request.args.get('period') or places.club_now(group).strftime('%Y-%m')
-    try:
-        start, _ = recaps.bounds(period)
-    except ValueError:
-        return None, (jsonify({'error': 'period must be a month (2026-12) or a year (2026)'}), 400)
-    if start > places.club_now(group):
-        return None, (jsonify({'error': "That hasn't happened yet"}), 400)
-    return recaps.of(group, period), None
+    period = recaps.asked(group, request.args.get('period'))
+    resp = send_file(map_pictures.kept(map_pictures.card, recaps.of(group, period)), mimetype='image/png', download_name=f'{group.slug}-{period}.png')
+    resp.headers['Cache-Control'] = 'private, max-age=60'
+    return resp
 
 
 # ─── Daily trivia (R10d) ──────────────────────────────────────────────────────

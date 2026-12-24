@@ -2,8 +2,6 @@
 
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
-import re
-
 from flask import send_from_directory
 
 import member_edits
@@ -95,6 +93,7 @@ def get_user_profile(user_id):
         return jsonify({'error': 'You do not share a group with this user'}), 403
     # Their email only for an admin of a club you share; their taste if they show it (R13).
     out = target.public_dict(with_email=any(role_at_least(mine[g], 'admin') for g in shared), clubs=shared)
+    out['recaps_in'] = sorted(shared) if target.stats_shown is not False else []        # the clubs whose people can open their month (person_recaps.py)
     if target.taste_public:
         import taste
         out['taste'] = taste.summary(target)

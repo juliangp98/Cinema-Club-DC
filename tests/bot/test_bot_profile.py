@@ -77,7 +77,7 @@ def film(uid, title='Paddington', post=None, **kw):
 def test_yours_has_a_way_to_everything(pair):
     bo = profile(phone())
     assert bo.menu.private and bo.channel.up == [] and bo.embed.title == 'Bo'
-    assert bo.labels == ['Stubs', 'Watchlist', 'Taste', 'Letterboxd', 'Alerts', 'Stats', 'Site account', 'Someone else', 'Back', 'Home', 'Post it here', 'Your page']
+    assert bo.labels == ['Stubs', 'Watchlist', 'Taste', 'Letterboxd', 'Alerts', 'Stats', 'My month', 'Site account', 'Someone else', 'Back', 'Home', 'Post it here', 'Your page']
     assert {f.name: f.value for f in bo.embed.fields}['Watchlist'] == '2 films'
     assert profile(phone(), member=person(BO)).labels == bo.labels                      # yourself, typed out
     dm = profile(phone(guild_id=None, channel=Room(guild_id=None)))
@@ -106,7 +106,7 @@ def test_posting_yours(pair):
     shares(BO, milestones='never', watchlist='never')                                   # (posting it yourself is a yes to this one)
     bo = profile(phone())
     [card] = bo.press('Post it here').channel.up
-    assert card.said['embed'].title == 'Bo' and 'Watchlist\n2 films' in card.text and card.labels == ['Stubs', 'Watchlist', 'Stats', 'Compare']
+    assert card.said['embed'].title == 'Bo' and 'Watchlist\n2 films' in card.text and card.labels == ['Stubs', 'Watchlist', 'Stats', 'Their month', 'Compare']
     kernels = lambda post: next(f.value for f in post.said['embed'].fields if f.name == 'Kernels')
     assert 'polls' in kernels(bo.menu) and 'polls' not in kernels(card)                  # what they were for isn't said in the channel
     ana = phone(ANA, channel=bo.channel).press('Compare', on=card)
@@ -366,9 +366,9 @@ def test_joining_a_site_account_with_its_code(pair):
 def test_anyone_elses_profile(pair):
     bo = profile(phone(), member=person(ANA))
     assert bo.menu.private and bo.embed.title == 'Ana'
-    assert bo.labels == ['Stubs', 'Watchlist', 'Stats', 'Compare', 'Give kernels', 'Back', 'Home', 'Post it here', 'On the site']      # nothing of theirs to change
+    assert bo.labels == ['Stubs', 'Watchlist', 'Stats', 'Their month', 'Compare', 'Give kernels', 'Back', 'Home', 'Post it here', 'On the site']      # nothing of theirs to change
     [card] = bo.press('Post it here').channel.up
-    assert card.said['embed'].title == 'Ana' and card.labels == ['Stubs', 'Watchlist', 'Stats', 'Compare']
+    assert card.said['embed'].title == 'Ana' and card.labels == ['Stubs', 'Watchlist', 'Stats', 'Their month', 'Compare']
     who = profile(phone()).press('Someone else').pick('Who?', ANA)
     assert who.embed.title == 'Ana' and who.press('Watchlist').embed.title == "Ana's watchlist"
 

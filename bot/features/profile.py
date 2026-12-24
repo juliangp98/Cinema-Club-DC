@@ -4,7 +4,7 @@ the club. Screens on the menus' frame (menu.py). Letterboxd's are in members.py,
 In an address: `u` who it's about, by their Discord id, `a` who's asking (compare), `i` one of your stubs
 (`s12` a showing, `f34` a film from anywhere else), `s` a showing.
 
-Your profile, stubs, watchlist, and the same of someone else's, can be posted. The card in the channel is asked
+Your profile, stubs, watchlist, and the same of someone else's, can be posted, and your own month. The card in the channel is asked
 for on its own (person_cards.py on the backend decides what's on it). Your own screens have your id in them, and
 send anybody else to the ones about you: only you can post what you'd show yourself.
 """
@@ -18,8 +18,8 @@ import embeds
 import film_embeds
 import people_embeds
 from wording import plain
-from .shared import PUBLIC, SITE_NAME, SITE_URL, api, channel_for, club, counts_posts, discord_identity, no_account
-from . import films, members, menu, stubs      # used at call time, so the order they load in doesn't matter
+from .shared import PUBLIC, SITE_NAME, SITE_URL, api, channel_for, club, counts_posts, discord_identity, no_account, recap_periods
+from . import films, front_desk, members, menu, stubs      # used at call time, so the order they load in doesn't matter
 
 MOST = 25                          # what a Discord list holds
 GONE = "They aren't in this club's server anymore."
@@ -56,19 +56,20 @@ async def mine(m, u=''):
     return menu.Card(people_embeds.profile_embed(p, own=True), [
         [menu.button('Stubs', menu.to('stubs', u=u)), menu.button('Watchlist', menu.to('watchlist', u=u)), menu.button('Taste', menu.to('taste')),
          menu.button('Letterboxd', menu.to('letterboxd')), menu.button('Alerts', menu.to('alerts'))],
-        [menu.button('Stats', menu.to('stats', u=u)), menu.button('Site account', menu.to('account'))] + ([] if m.dm else [menu.button('Someone else', menu.to('someone'))])],
+        [menu.button('Stats', menu.to('stats', u=u)), menu.button('My month', menu.to('my-month', u=u)), menu.button('Site account', menu.to('account'))] + ([] if m.dm else [menu.button('Someone else', menu.to('someone'))])],
         site=('Your page', f'{SITE_URL}/me'))
 
 
-def _under(u):
-    """Under a profile in the channel, for whoever presses."""
-    return [menu.button('Stubs', menu.to('their-stubs', u=u)), menu.button('Watchlist', menu.to('their-list', u=u)),
-            menu.button('Stats', menu.to('their-stats', u=u)), menu.button('Compare', menu.to('compare', u=u))]
+def _under(p, u):
+    """Under a profile in the channel, for whoever presses. (No month, where they keep what their films add up to for themselves.)"""
+    return [menu.button('Stubs', menu.to('their-stubs', u=u)), menu.button('Watchlist', menu.to('their-list', u=u)), menu.button('Stats', menu.to('their-stats', u=u)),
+            *([menu.button('Their month', menu.to('their-month', u=u))] if p['recap'] else []), menu.button('Compare', menu.to('compare', u=u))]
 
 
 @mine.public
 async def my_card(_, u=''):
-    return menu.Card(people_embeds.profile_embed(await _card_of('profile', u, by=u)), [_under(u)])
+    p = await _card_of('profile', u, by=u)
+    return menu.Card(people_embeds.profile_embed(p), [_under(p, u)])
 
 
 # ─── Your stubs ───────────────────────────────────────────────────────────────
@@ -159,6 +160,77 @@ async def my_stat(m, n='', u=''):
 @my_stat.public
 async def my_stat_card(_, n='', u=''):
     return menu.Card(await stat_of(n, PUBLIC, by=u), [[menu.button('Their stats', menu.to('their-stats', u=u))]], posted=said_here(n))
+
+
+# ─── A month, or the year, on a card ─────────────────────────────────────────
+# What's on one is person_recaps.py's, on the backend. Yours has everything you've seen; what goes in the channel is only what your
+# club can see, so when that's less there's a look at it first, and the Post button's there.
+
+RECAP = '/api/internal/person-recap'
+
+
+async def recap_card(asker, p, **of):
+    """Somebody's month or year, as whoever's asking may have it: (what it says, its picture or None)."""
+    asked = {'group_id': club(), **asker, 'period': p, **of}
+    d = await api.get(RECAP, **asked)
+    return d, front_desk._file(await api.picture(f'{RECAP}/picture', **asked), p, embeds.recap_text(d)) if d['films'] else None
+
+
+def _which_month(m, p):
+    return menu.pick('Which month, or the year', recap_periods(), m.same(p=menu.PICK), chosen=p)
+
+
+@menu.screen('my-month', parent='profile', kind=OWN, slow=True)
+async def my_month(m, p='', u=''):
+    """Your month (or year) on a card, with everything on it."""
+    if u != m.uid:
+        return menu.to('their-month', p=p, u=u) if u else menu.to('my-month', p=p, u=m.uid)
+    if not p:
+        return menu.to('my-month', p=recap_periods()[0][1], u=u)
+    d, file = await recap_card(m.who, p)
+    return menu.Card(people_embeds.recap_embed(d, file and file.filename), films.rows_of(
+        _which_month(m, p), d['goes'] == 'with less' and not m.dm and [menu.button("What I'd post", menu.to('month-to-post', p=p, u=u))]),
+        site=('Any month, on the site', f'{SITE_URL}/me?tab=stubs'), file=file, post=d['goes'] == 'as it is')
+
+
+@menu.screen('month-to-post', parent='my-month?p&u', kind=OWN, slow=True)
+async def month_to_post(m, p='', u=''):
+    """Yours as your club sees it, which is what goes in the channel."""
+    if u != m.uid:
+        return menu.to('my-month')
+    d, file = await recap_card(m.who, p, goes='1')
+    return menu.Card(people_embeds.recap_embed(d, file and file.filename), file=file)
+
+
+@my_month.public
+@month_to_post.public
+async def my_month_card(_, p='', u=''):
+    d, file = await recap_card(PUBLIC, p, by=u)
+    return menu.Card(people_embeds.recap_embed(d, file and file.filename), [under_a_month(u)], file=file, posted=month_said(p))
+
+
+def month_said(p):
+    """For once theirs has gone up: whoever else is named on it can still say Never (sharing.recap_said)."""
+    async def say_so(press, up):
+        await api.post(RECAP, {**discord_identity(press), 'period': p, 'message_id': str(up.message_id), 'channel_id': str(press.channel_id)})
+    return say_so
+
+
+def under_a_month(u):
+    """Under somebody's month in the channel."""
+    return [menu.button('Their profile', menu.to('person', u=u)), menu.button('My month', menu.to('my-month'))]
+
+
+@menu.screen('their-month', parent='someone', slow=True)
+async def their_month(m, p='', u=''):
+    """Somebody's, as the club sees it: to look at, and only theirs to post."""
+    if u == m.uid:
+        return menu.to('my-month', u=u)
+    if not p:
+        return menu.to('their-month', p=recap_periods()[0][1], u=u)
+    d, file = await _about(recap_card(m.who, p, member_discord_id=u), 'Nothing to say yet.')
+    return menu.Card(people_embeds.recap_embed(d, file and file.filename), films.rows_of(_which_month(m, p), _about_them(u)),
+                     site=('On the site', f"{SITE_URL}/people/{d['user_id']}"), file=file)
 
 
 async def _form(m, i):
@@ -357,13 +429,14 @@ async def person(m, u=''):
         return menu.Card(people_embeds.not_here(_name(m, u)), [edit] if json.loads(e.body).get('may_edit') else [], post=False)
     embed = people_embeds.profile_embed(p)
     return menu.Card(embed if p['may_post'] or m.dm else people_embeds.private(embed, p['user']['name']), films.rows_of(
-        [*_under(u), menu.button('Give kernels', menu.to('give', u=u))], edit if p['may_edit'] else []),
+        _under(p, u), [menu.button('Give kernels', menu.to('give', u=u))] + (edit if p['may_edit'] else [])),
         site=('On the site', f"{SITE_URL}/people/{p['user']['id']}"), post=p['may_post'])
 
 
 @person.public
 async def person_card(_, u=''):
-    return menu.Card(people_embeds.profile_embed(await _card_of('profile', u)), [_under(u)])
+    p = await _card_of('profile', u)
+    return menu.Card(people_embeds.profile_embed(p), [_under(p, u)])
 
 
 def _about_them(u):

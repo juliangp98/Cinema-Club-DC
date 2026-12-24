@@ -11,6 +11,7 @@ import discord
 from api import ApiError
 import club_embeds
 import embeds
+import good_bot
 import llm
 import quotes
 from .shared import (NO_CLUB_MSG, PUBLIC, SITE_NAME, SITE_URL, UNREACHABLE_MSG, Unreached, api, api_failure, client, club, club_for_guild,
@@ -500,6 +501,63 @@ async def chime_in(message, counted=False):
         _trigger_cooldown[message.channel.id] = last
 
 
+# Good bot, bad bot: what people say back to it (good_bot.py has the words, and what it does).
+SAID_BACK_SEC = 10 * 60        # how long after it speaks a "good bot" that isn't a reply is still about it
+SAID_BACK_WORDS = 12           # ...and how long a message that can be
+SAID_BACK_A_MINUTE = 4         # a person's, that get anything. The rest are let go
+LINE_COOLDOWN_SEC = 120        # a line at most this often in a channel. It's an emoji otherwise
+_last_bot = {}                 # channel id -> (whether we're the bot that spoke there last, when): "good bot" under Filmlinkd's post isn't ours
+_said_back = {}                # uid -> deque[when we answered one of these]
+_last_line = {}                # channel id -> when it last answered one with a line
+
+
+def _ours(who):
+    return bool(client.user and who and who.id == client.user.id)
+
+
+def _about_us(message):
+    """Whether what's said here is about this bot: 'to it' (a DM, a tag, a reply to it), 'near it' (its name, or said soon
+    after it spoke, with no other bot since), or None."""
+    ref = getattr(message, 'reference', None)
+    if meant_for_it(message) or (ref is not None and _ours(getattr(ref.resolved, 'author', None))):
+        return 'to it'
+    if ref is not None or message.mentions or len(message.content.split()) > SAID_BACK_WORDS:       # somebody else is the clanker
+        return None
+    ours, when = _last_bot.get(message.channel.id, (False, 0))
+    return 'near it' if bot_named(message) or (ours and time.monotonic() - when < SAID_BACK_SEC) else None
+
+
+async def said_back(message):
+    """Answer "good bot", "clanker", "thanks" and the like, with an emoji or now and then a line. No AI in it.
+    True: that's all there was to the message. Otherwise the chatbot answers the rest, if it's for it."""
+    how = _about_us(message) if message.content else None
+    mood, whole = good_bot.heard(message.content, how == 'to it') if how else (None, False)
+    if not mood:
+        return False
+    uid, now, where = str(message.author.id), time.monotonic(), message.channel.id
+    times = _said_back.setdefault(uid, deque())
+    while times and now - times[0] > 60:
+        times.popleft()
+    if len(times) >= SAID_BACK_A_MINUTE or now < _chat_muted_until.get(uid, 0):
+        return whole
+    if message.guild and not message.channel.permissions_for(message.guild.me).add_reactions:
+        return False                                             # the chatbot can still answer
+    times.append(now)
+    emoji, line = good_bot.answer(mood, how == 'to it' and whole and now - _last_line.get(where, -1e9) >= LINE_COOLDOWN_SEC)
+    try:
+        if line:
+            _last_line[where] = now
+            await message.reply(line, mention_author=False, allowed_mentions=threads.NO_PINGS)
+        else:
+            await message.add_reaction(emoji)
+    except discord.NotFound:                                     # they took it back
+        return True
+    except discord.HTTPException as err:
+        print(f'answer to {message.id}: {err!r}')
+        return False
+    return whole
+
+
 def bot_named(message):
     """Loose match — a real @mention ping OR the name typed as text (@CinemaBot /
     CinemaBot / cinema-bot, any casing). Used ONLY by the 'what is thy wisdom'
@@ -571,6 +629,8 @@ async def _dm_from(message):
 async def on_message(message: discord.Message):
     # Ignore self, other bots and webhooks — including the bot's own posts of
     # site comments into screening threads (no feedback loops).
+    if message.author.bot and (not message.webhook_id or _ours(message.author)):      # (its answers to commands have one)
+        _last_bot[message.channel.id] = (_ours(message.author), time.monotonic())
     if message.author.id == stubs.FILMLINKD:             # someone logged a film on Letterboxd
         await stubs.filmlinkd(message)
         return
@@ -600,12 +660,16 @@ async def on_message(message: discord.Message):
         await message.reply(await random_quote(), mention_author=False)
         return
 
-    # 2) Talk that does NOT @-call the bot has a chance to summon a quote. (A DM is always to the bot.)
+    # 2) "Good bot", "clanker", "thanks": an emoji, or a line, and nothing for the AI to do.
+    if not counted and await said_back(message):
+        return
+
+    # 3) Talk that does NOT @-call the bot has a chance to summon a quote. (A DM is always to the bot.)
     if not meant_for_it(message):
         await chime_in(message, counted)
         return
 
-    # 3) CinemaBot @-called (real ping OR typed @CinemaBot), or any DM -> LLM chat.
+    # 4) CinemaBot @-called (real ping OR typed @CinemaBot), or any DM -> LLM chat.
     prompt = strip_bot_name(message.content)
 
     # Rate-limit gate runs BEFORE the empty-prompt menu, so bare @CinemaBot spam

@@ -814,6 +814,12 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 .stats-more { display: block; margin: -0.5rem auto 1.25rem; }
 .share-sheet .stat-stub { width: 100%; }
 .share-picture { display: block; width: 100%; height: auto; border-radius: var(--radius); }
+.stats-none { margin-bottom: 1.25rem; }
+/* A month on a card, or a year (components/CardSheet) */
+.card-sheet img { display: block; width: 100%; height: auto; border-radius: var(--radius); background: var(--bg3); }
+.card-sheet .ui-select { align-self: flex-start; }
+.card-sheet .btn { justify-content: center; }
+.card-sheet .ui-section-title:not(.ui-sheet-title) { margin-top: 1rem; }
 .club-month-body + .stat-stubs { margin: 1.25rem 0 0; }
 
 /* Who's going, as overlapping faces (Avatar inside). */

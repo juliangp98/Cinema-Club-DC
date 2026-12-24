@@ -17,8 +17,11 @@ Posting your own is a yes to that one card. A film they said not to share isn't 
 A stat goes up by itself, too (stat: one of tidbits.py's), by the rules of their stubs: your own as your club
 sees it, someone else's from what the channel has heard, and never when they've turned theirs off. The ones the bot puts
 up by itself (stat_news.py) are somebody else's to everyone.
+
+Their month or year (recap: person_recaps.py's) is only theirs to post, as their club sees it.
 """
 import club_news
+import person_recaps
 import stubs
 import tidbits
 import your_stubs
@@ -89,6 +92,15 @@ def stat(group, name, by):
     if not told:
         raise Refused("It doesn't stand anymore, or it counts films the channel hasn't heard about.", 404)
     return told
+
+
+def recap(group, user, period):
+    """Somebody's month or year (person_recaps.of) as it goes in the channel, and only they put it there: whoever asks has made sure it's them."""
+    _allowed(user, group, 'stubs', own=True)
+    card = person_recaps.of(group, user, period)
+    if not card['films']:
+        raise Refused("There's nothing on it to post yet.")
+    return card
 
 
 def heard_of(user, group, facts=None):

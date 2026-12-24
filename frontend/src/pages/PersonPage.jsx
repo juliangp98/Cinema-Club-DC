@@ -83,7 +83,7 @@ export default function PersonPage({ user, apiBase, groupId }) {
       </div>
       {/* Wide screens (7f): their lists beside who they are. */}
       <aside className="ui-split-side person-side" aria-label="Their lists">
-        <StatStubs userId={id} me={user?.id} apiBase={apiBase} groupId={groupId} title="At the movies" />
+        <StatStubs userId={id} me={user?.id} apiBase={apiBase} groupId={groupId} title="At the movies" name={person.name} month={person.recaps_in?.includes(groupId) ? "Their month" : null} />
         <SectionTitle>Lists</SectionTitle>
         <ProfileLists userId={id} apiBase={apiBase} own={false} onOpen={openShowtime} />
       </aside>

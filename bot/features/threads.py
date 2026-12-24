@@ -14,9 +14,9 @@ from api import ApiError
 import embeds
 import people_embeds
 import play_embeds
-from .shared import (DEFAULT_GROUP_ID, GONE_MSG, READ_ONLY_MSG, SITE_URL, InItsClub, api, api_failure, channel_for, client, club, club_of, club_zone,
+from .shared import (DEFAULT_GROUP_ID, GONE_MSG, PUBLIC, READ_ONLY_MSG, SITE_URL, InItsClub, api, api_failure, channel_for, client, club, club_of, club_zone,
                      connected_clubs, discord_identity, dm_owner, known_as, marked, no_club_words, register, reply_failure, send_once, use_club)
-from . import alerts, challenges, games, menu, polls, posting, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
+from . import alerts, challenges, games, menu, polls, posting, profile, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
 
 
 # ─── Screening discussion threads ─────────────────────────────────────────────
@@ -481,6 +481,8 @@ def share_content(kind, data):
         return embeds.invite_message(data), embeds.invite_embed(data), view
     if kind == 'stat':
         return None, posting.signed({'embed': people_embeds.stat_embed(data)}, data['by'])['embed'], None
+    if kind == 'recap':                       # (its picture's put with it as it goes: send_recap)
+        return None, posting.signed({'embed': people_embeds.recap_embed(data)}, data['by'])['embed'], menu.view_of([profile.under_a_month(data['whose'])], public=True)
     if kind == 'bingo':
         return None, posting.signed({'embed': play_embeds.bingo_card(data)}, data['by'])['embed'], games.my_card()
     if kind == 'poll':
@@ -498,6 +500,39 @@ def share_content(kind, data):
         embed, view = tournaments.tournament_post_content(data)
         return None, embed, view
     raise ValueError(f'unknown share kind {kind}')
+
+
+async def _with_its_picture(data):
+    _, file = await profile.recap_card(PUBLIC, data['period'], by=data['whose'])
+    return posting.signed({'embed': people_embeds.recap_embed(data, file and file.filename)}, data['by'])['embed'], file
+
+
+async def _edit_share(message, kind, data, **said):
+    """What's up, put right. A month is drawn again: its old picture still says what it did."""
+    if kind == 'recap':
+        embed, file = await _with_its_picture(data)
+        if file:
+            try:
+                return await message.edit(**{**said, 'embed': embed}, attachments=[file], allowed_mentions=NO_PINGS)
+            except discord.HTTPException as e:
+                if e.status >= 500 or e.status in (404, 429):
+                    raise
+        said['attachments'] = []
+    await message.edit(**said, allowed_mentions=NO_PINGS)
+
+
+async def send_recap(channel, data, view, nonce):
+    """Somebody's month, with its picture: the message, or None where that can't be had, or Discord won't take it (then it goes up in words)."""
+    embed, file = await _with_its_picture(data)
+    if not file:
+        return None
+    try:
+        return await channel.send(embed=embed, file=file, view=view, allowed_mentions=NO_PINGS, nonce=nonce)
+    except discord.HTTPException as e:
+        if e.status >= 500 or e.status == 429:                        # Discord's own trouble: it may have gone up
+            raise
+        print(f"a month's picture wasn't taken (club {club()}): {e!r}")
+        return None
 
 
 async def handle_share(channel, item):
@@ -520,15 +555,17 @@ async def handle_share(channel, item):
         reply = data.get('reply_to') if isinstance(data, dict) else None      # a live poll's answer: under its poll
         ref = (discord.MessageReference(message_id=int(reply), channel_id=channel.id, fail_if_not_exists=False)
                if reply else None)
-        msg = await send_once(('share', pid), lambda: channel.send(
-            content=content, embed=embed, view=view or discord.utils.MISSING,
-            allowed_mentions=NO_PINGS, reference=ref or discord.utils.MISSING, nonce=known_as('share', pid)))
+        async def send():
+            if kind == 'recap' and (up := await send_recap(channel, data, view, known_as('share', pid))):
+                return up
+            return await channel.send(content=content, embed=embed, view=view or discord.utils.MISSING,
+                                      allowed_mentions=NO_PINGS, reference=ref or discord.utils.MISSING, nonce=known_as('share', pid))
+        msg = await send_once(('share', pid), send)
         await done(action='posted', message_id=str(msg.id), jump_url=msg.jump_url)
         marked(('share', pid), keep=300)
         return
     try:
-        await channel.get_partial_message(int(item['message_id'])).edit(
-            content=content, embed=embed, view=view, allowed_mentions=NO_PINGS)
+        await _edit_share(channel.get_partial_message(int(item['message_id'])), kind, data, content=content, embed=embed, view=view)
     except discord.NotFound:                  # deleted in Discord: stop tracking it
         await done(action='deleted')
         return

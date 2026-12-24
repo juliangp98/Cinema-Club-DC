@@ -325,15 +325,18 @@ class Stage:
             self.ids.connects = discord_servers.new_code(db.session.get(Group, self.ids.other), db.session.get(User, self.ids.u['Quillon']))
 
     def _outside(self):
-        """Who the site asks things: an AI that drafts one poll and says one thing, and a Letterboxd with one diary."""
+        """Who the site asks things: an AI that drafts one poll and says one thing, a Letterboxd with one diary, and a web where every poster is brown."""
         import ai
         import letterboxd
         import llm
+        import poll_sheets
+        from PIL import Image
         from fake_groq import Fake
         from letterboxd_club import DIARY, feed
 
         last_night = {'guid': 5, 'title': 'BRAVO', 'year': 1962, 'tmdb': 960001, 'day': datetime.now().date() - timedelta(days=1)}       # (it was on at AFI: club_posts.py)
         self.monkeypatch.setattr(letterboxd, 'fetch', lambda username: (None, 'not_found') if username == 'nobody' else (letterboxd.parse(feed(*DIARY, last_night)), None))
+        self.monkeypatch.setattr(poll_sheets, '_fetch', lambda url, size=poll_sheets.CELL: Image.new('RGB', size, '#4a2c17'))
         self.monkeypatch.setattr(llm, '_api', self.ids.bot.api)
         ai._client = Fake(['qwen/qwen3-32b'])
         ai._client.reply = lambda model, messages, kw: json.dumps(DRAFT) if 'JSON' in str(messages) else 'Popcorn first.'
