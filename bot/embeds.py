@@ -832,7 +832,7 @@ HELP_SECTIONS = [
         ('/films', "what's on, Find, theatres and your plans, a button each"),
         ('Quicker', 'fill in `film:`, `theatre:` or `when:` (tonight, this weekend, Friday, 12/25) and it opens right there'),
         ('Find', 'in `/films`: For you, My watchlist, Surprise me, or a kind: rare, a mood, a genre… Alert me saves the search'),
-        ('@CinemaBot', 'ask for a rec, or just talk movies'),
+        ('@CinemaBot', "ask for a rec, what you or the club have seen (in a DM, all of yours), or just talk movies"),
     ]),
     ('Go with people', [
         ('Going', "in `/films`, pick a film, then a showing: Going, Maybe or Can't go. Only you see it, with a button to post it"),

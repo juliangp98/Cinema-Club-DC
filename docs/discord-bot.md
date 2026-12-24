@@ -49,7 +49,10 @@ joins it to a site account later.
   the question to answer, an invite, your bingo card and a button to post it); several about films are one message with their posters.
 - **Chat** — `@CinemaBot what should I see this weekend?`: recommendations grounded in the club's data
   (club members, needs `GROQ_API_KEY`); typing `what is thy wisdom CinemaBot` gets a movie quote, and
-  talk in the club's channel sometimes does too ([how](#quotes-in-the-talk)).
+  talk in the club's channel sometimes does too ([how](#quotes-in-the-talk)). Asked what somebody or the club has
+  seen ("how many have I seen on 35mm", "what did I think of Heat", "who's seen the most"), it gets a few true lines to answer from: 150 words
+  at most, and none with any other message (`backend/chat_stats.py` decides, by rules). In a channel they hold only what's been said there, about
+  the person asking too; in a DM, all of theirs. Names go to Groq, and never a Discord id or an email.
 - **Owner DMs** — scraper failures (once a day per theatre), AI model changes, and a chain's API key
   (AMC's) when it's refused and again when it starts working go to the application's owner, not the channel.
 
