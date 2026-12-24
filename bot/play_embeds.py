@@ -21,8 +21,8 @@ def card(title, words, url=None):
 
 # ─── The start ────────────────────────────────────────────────────────────────
 
-def hub_embed(p):
-    """What's waiting on you, and your kernels."""
+def hub_embed(p, note=None):
+    """What's waiting on you, and your kernels. `note`: why there's nothing to play."""
     lines, t, ch = [], p.get('trivia') or {}, p.get('challenges') or {}
     if t.get('to_answer'):
         lines.append("Today's trivia question. One try.")
@@ -34,7 +34,7 @@ def hub_embed(p):
     lines += [f"Your ballot for **{plain(x['title'])}**." for x in p.get('polls', []) if not x['you_voted']][:3]
     k = p['kernels']
     mine = f"You have {k['kernels']} 🍿, with {k['allowance']['give_left']} to give and {k['allowance']['take_left']} to take this week."
-    return card('Waiting on you' if lines else 'Play', '\n'.join([*(lines or ["Nothing's waiting on you."]), '', mine]), f'{SITE_URL}/play')
+    return card('Waiting on you' if lines else 'Play', '\n'.join([*(lines or [note or "Nothing's waiting on you."]), '', mine]), f'{SITE_URL}/play')
 
 
 # ─── Trivia ───────────────────────────────────────────────────────────────────
@@ -239,17 +239,17 @@ def _payload(c):
     """A challenge as one member sees it, in the shape its titles are made from (wording.challenge_opens, challenge_result)."""
     by = c['created_by']
     return {'game': c['games_line'], 'games': len(c['rounds']), 'kind': c['kind'], 'status': c['status'], 'by': by['name'], 'stake': c['stake'], 'pot': c['pot'],
-            'backing': c['backing'], 'players': [{**p, 'name': p['user']['name'], 'invited': p['user']['id'] != by['id'] and not p.get('seat')}
+            'backing': c['backing'], 'tournament': c.get('tournament'), 'players': [{**p, 'name': p['user']['name'], 'invited': p['user']['id'] != by['id'] and not p.get('seat')}
                         for p in c['players'] if p['status'] not in ('declined', 'expired')]}
 
 
 def challenge_title(c):
-    p, t = _payload(c), c.get('tournament')
+    p = _payload(c)
     if c['status'] == 'done':
         return wording.challenge_result(p)[0]
     if c['status'] == 'cancelled':
         return f"Called off: {c['label']}"
-    return f"{t['match']}: {c['label']}" if t else wording.challenge_opens(p)
+    return wording.challenge_opens(p)
 
 
 def net(n, stake):
@@ -283,7 +283,7 @@ def challenge_embed(c, note=None):
     t, on = c.get('tournament'), c['status'] == 'open'
     lines = [note, ''] if note else []
     if t:
-        lines.append(f"{t['title']}. One winner goes on.")
+        lines.append(f"{t['title']}. A tie goes to the faster player.")
     if c.get('gauntlet'):
         what = f"{start(plural(len(c['rounds']), 'game', 'games'))}: {', '.join(r['label'] for r in c['rounds'])}. Most games won takes it."
     else:
@@ -313,7 +313,7 @@ def asked_embed(c, title, posted=False):
         for i, q in enumerate(game['questions'], 1):
             got = q['right'] if posted else [names.get(int(uid)) for uid, a in q['answers'].items() if a['right']]
             what = plain(q['what'] or '') or embeds._short(plain(q['prompt'] or ''), 90)
-            lines.append(f"{i}. {f'{what}: ' if what else ''}**{embeds._short(plain(q['answer'] or '?'), 120)}**. {_got(got, 'Nobody')}")
+            lines.append(f"{i}. {what + ('' if what.endswith('?') else ':') + ' ' if what else ''}**{embeds._short(plain(q['answer'] or '?'), 120)}**. {_got(got, 'Nobody')}")
     embed = card(title, embeds.fit_lines(lines[1:] if several else lines, 3900), f"{SITE_URL}/challenges/{c.get('id') or c['challenge_id']}")
     pictures = [q['picture']['poster_url'] for game in c['results'] for q in game['questions'] if embeds._image_url(q['picture'].get('poster_url'))]
     if pictures:

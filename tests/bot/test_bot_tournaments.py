@@ -218,7 +218,14 @@ def test_a_match_leads_back_to_its_bracket(club):
         p.open('cup', c=c).press('Accept')
     who = next(p for p in (club.ana, club.bea, club.cal) if 'Play your match' in p.open('cup', c=c).labels)
     who.press('Play your match').press('A')
-    assert who.at.startswith('challenge?') and who.press('The bracket').at == f'cup?c={c}'
+    assert who.at.startswith('challenge?')
+    title = who.embed.title
+    who.press('Post it here')                              # in the channel it's that match, not somebody challenging somebody
+    card = club.room.up[-1].said['embed']
+    assert title == card.title and title.startswith("Winners' round 1: ") and 'challenged' not in title
+    assert 'A tie goes to the faster player.' in who.embed.description and 'goes on' not in who.embed.description     # (nobody goes on from a final)
+    assert card.description.split('\n')[0] in ('Double elimination. 1 question.', 'Double elimination. One run.')      # (which game is drawn)
+    assert 'bragging' not in card.description and who.press('The bracket').at == f'cup?c={c}'
 
 
 def test_a_level_match_says_the_faster_one_won_it():

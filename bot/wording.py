@@ -323,8 +323,10 @@ def poll_winner(p):
 
 
 def challenge_opens(p):
-    """A challenge's title while it's open: who's asked whom."""
-    game = p['game']
+    """A challenge's title while it's open: who's asked whom, or which match of a tournament it is."""
+    game, t = p['game'], p.get('tournament')
+    if t and t['match']:
+        return f"{t['match']}: {game.partition(':')[0]}"
     what = 'a gauntlet' if p.get('games', 1) > 1 else game.lower() if p.get('kind') == 'trivia' else game
     asked = [x['name'] and plain(x['name']) for x in p['players'] if x.get('invited')]
     named = [n for n in asked if n][:3]

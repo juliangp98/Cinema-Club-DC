@@ -145,8 +145,8 @@ def compare_embed(d, by=None):
 
 
 def not_here(name):
-    """Somebody the bot doesn't know."""
-    return _card(plain(name), f"{plain(name)} hasn't used Cinema Club yet.")
+    """Somebody who isn't in the club: they've never used it, they left, or they were taken out of it."""
+    return _card(plain(name), f"{plain(name)} isn't in this club.")
 
 
 def private(embed, name):

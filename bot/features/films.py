@@ -332,7 +332,8 @@ async def foryou(m, w='2weeks', p=''):
     at = await place(p)
     result = await api.get('/api/internal/foryou', **{**m.who, 'when': w, 'where': at.where, 'limit': 6})
     return menu.Card(embeds.foryou_embed(result), rows_of(
-        pick_film(found_films(result['films']), p), pick_when(m.same, w), await pick_where(m.same, p, at, areas=True)),
+        pick_film(found_films(result['films']), p), pick_when(m.same, w), await pick_where(m.same, p, at, areas=True),
+        [not result['films'] and not result.get('taste_set') and menu.button('Taste', menu.to('taste'), 'main')]),
         site=('See them all', f"{SITE_URL}{result['browse_path']}"))
 
 

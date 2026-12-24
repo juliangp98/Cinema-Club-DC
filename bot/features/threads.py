@@ -90,12 +90,15 @@ async def refresh_thread_ids(force=False):
         _thread_ids, _thread_ids_loaded = ids, time.monotonic()
 
 
-def plans_view(plans):
-    """Going buttons for the digest's "make plans" picks."""
-    if not plans:
-        return discord.utils.MISSING
+def plans_row(plans):
+    """Going buttons for the digest's "make plans" picks, in a menu."""
     label = lambda p: f"Going · {p['title']} {datetime.fromisoformat(p['start_time']).strftime('%a %-I:%M %p').replace(':00 ', ' ')}"
-    return menu.view_of([[im_in(p['showtime_id'], label(p)) for p in plans[:5]]], public=True)
+    return [im_in(p['showtime_id'], label(p)) for p in plans[:5]]
+
+
+def plans_view(plans):
+    """The same on a digest that's been sent: it stays, and the showing opens beside it."""
+    return menu.view_of([plans_row(plans)], public=True) if plans else discord.utils.MISSING
 
 
 def im_in(showtime_id, label):

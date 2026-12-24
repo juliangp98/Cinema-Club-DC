@@ -90,8 +90,11 @@ def test_nothing_waiting(club):
         db.session.commit()
     club.switch(challenges_enabled=False, quizzes={'who_said': False, 'higher_lower': False})
     ana = typed(phone())
-    assert ana.embed.title == 'Play' and ana.embed.description.startswith("Nothing's waiting on you.")
+    assert ana.embed.title == 'Play' and "There's no game on in this club to play. An organizer can turn some on: `/club`" in ana.text
     assert ana.labels == ['Polls', 'My kernels', 'Back', 'Home', 'Play on the site']               # nothing the club has off
+    club.switch(quizzes={'who_said': True})
+    ana = typed(phone())
+    assert ana.embed.description.startswith("Nothing's waiting on you.") and 'Quiz games' in ana.labels
 
 
 def test_home_opens_it(club):

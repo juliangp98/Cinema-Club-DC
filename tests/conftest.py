@@ -34,9 +34,8 @@ offline.install()
 def _reset_state(instance_dir):
     import app as A
     A.app.config['PROPAGATE_EXCEPTIONS'] = True      # a server error fails the test with its traceback
-    import discover
     import ai
-    import quote_replies
+    from helpers import forget_answers
     with A.app.app_context():
         A.db.session.remove()
         A.db.engine.dispose()
@@ -47,8 +46,7 @@ def _reset_state(instance_dir):
             pass
     shutil.copy(BASE_DB, DB_PATH)
     A.app.instance_path = instance_dir
-    for cache in (A._public_cache, A._uploads, A._ai_searches, A._tries, A._tmdb_cache, discover._suggest_index, quote_replies._films, quote_replies._clubs):
-        cache.clear()
+    forget_answers()
     ai._client = None
     ai._extras.clear()
     ai._state.update(primary=None, fallback=None, how={}, available=[], checked_at=0.0, loaded_at=0.0)

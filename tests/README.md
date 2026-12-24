@@ -33,6 +33,8 @@ first time.
 | `discord_phone.py` | somebody's Discord: types a command, presses a button or fills in a form by its id, and checks what comes back is something Discord takes |
 | `all_buttons.py` | an id for every button, list, menu place and command the bot has, in that club; a new one goes in here |
 | `full_club.py` | a made-up club with something on every screen, and the words nobody outside it may read (`told(text)`) |
+| `club_posts.py` | puts everything the bot posts by itself up in that club's channel, and in people's DMs |
+| `crawler.py` | presses every button, picks from every list and fills in every form in the bot, as one person in one place, and says what broke. `bot/test_bot_crawl.py` sends it round (below) |
 | `demo/` | a whole made-up club to click around in, and a script that acts out every game (below) |
 | `../frontend/tests/` | component tests (Vitest + React Testing Library): a component renders, gets clicked like a person would, and what's on screen is checked. `support.jsx` has `mockApi(routes)` (a fake server; returns the calls made), `reply(status, json)` and `renderPage(ui, {route, shell})` |
 
@@ -51,6 +53,20 @@ tests/.venv/bin/python tests/demo/play.py           # members play on the site a
 
 `DEMO_TMDB=1` in front of any of them allows TMDB lookups, with the token in `backend/.env.development`.
 `backend/test_demo.py` builds it and plays part of it, so it keeps working.
+
+## Going everywhere in the bot
+
+`bot/test_bot_crawl.py` goes through every menu in the bot the way people do, about a minute of the suite. It fails on
+an error, no answer, something Discord wouldn't take, a dead end, a Back or Home that goes somewhere else, a private
+answer in the channel, the club's own things shown to somebody outside it, a button that's offered and then refused,
+and a screen nothing leads to. New screens and buttons are walked without being listed; when it needs something for one
+(what to type in a new box, something in the club to show), it says what and where.
+
+```bash
+CRAWL=all tests/run.sh bot/test_bot_crawl.py                 # everybody, everywhere, every choice, and with the club's games off: after a change to the menus
+CRAWL='a member, a DM' tests/run.sh bot/test_bot_crawl.py    # one of those rounds
+CRAWL_PAGES=/tmp/pages tests/run.sh bot/test_bot_crawl.py    # and write down every screen, to read them
+```
 
 ## Writing a test
 

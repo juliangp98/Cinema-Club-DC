@@ -25,6 +25,15 @@ def client(uid=None):
     return sign_in(c, uid) if uid else c
 
 
+def forget_answers():
+    """What the site keeps in memory between requests is about the database that was."""
+    import app as A
+    import discover
+    import quote_replies
+    for cache in (A._public_cache, A._uploads, A._ai_searches, A._tries, A._tmdb_cache, discover._suggest_index, quote_replies._films, quote_replies._clubs):
+        cache.clear()
+
+
 def setup_db():
     """Create tables and run migrations on the fresh copy (what the server does on start)."""
     from app import app, db, migrate

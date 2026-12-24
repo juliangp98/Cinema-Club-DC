@@ -920,6 +920,7 @@ def post_payload(ch, theirs=True, asked=False):
     return {**basics, 'game': games_line(ch), 'kind': ch.kind, 'pot': ch.stake * len(in_game(ch)), 'reveal': ch.reveal,
             'questions': rs[0]['questions'] if len(rs) == 1 else None, 'games': len(rs),
             **({'results': challenge_results.for_channel(ch, names)} if asked and ch.status == 'done' else {}),
+            'tournament': _tournament_of(ch),
             'players': [{'name': names[p.user_id], 'status': p.status,
                          'invited': p.user_id != ch.created_by and not p.seat,
                          'score': p.score if (ch.status == 'done' or (ch.reveal == 'live' and p.status == 'finished')) else None,

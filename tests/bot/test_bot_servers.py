@@ -301,7 +301,7 @@ def test_a_members_profile_is_looked_up_in_that_servers_club(two):
     from features import profile
     fay = types.SimpleNamespace(id=803, display_name='Fay')                                   # Fay's only in Film Friends
     look = lambda guild: Phone('di', uid=802, guild_id=guild, channel=Room(guild_id=guild)).type(profile.profile, member=fay)
-    assert look(OTHER).embed.title == 'Fay' and "hasn't used Cinema Club yet" in look(HOME).text
+    assert look(OTHER).embed.title == 'Fay' and "isn't in this club." in look(HOME).text
 
 
 def test_every_menu_and_form_runs_in_its_servers_club(two):
