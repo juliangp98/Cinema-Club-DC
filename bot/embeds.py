@@ -653,13 +653,14 @@ def _reasons(card):
     return [str(r) for r in card.get('reasons') or [] if str(r) != year]
 
 
-def _club_bits(club):
-    bits = []
+def _club_bits(card):
+    """Who in the club is going and who wants it, minus what the reasons say already."""
+    club, why, bits = card.get('club') or {}, _reasons(card), []
     if club.get('you_going'):
         bits.append("you're going")
-    if club.get('going'):
+    if club.get('going') and f"{club['going']} going" not in why:
         bits.append(f"{club['going']} going")
-    if club.get('wanted'):
+    if club.get('wanted') and not any(r.startswith(f"{club['wanted']} ") and 'want' in r for r in why):
         bits.append(f"{club['wanted']} want{'s' if club['wanted'] == 1 else ''} it")
     return bits
 
@@ -676,7 +677,7 @@ def find_embed(result):
     for c in films:
         m = c['movie']
         extra = [f"*{' · '.join(_reasons(c))}*"] if _reasons(c) else []
-        extra += _club_bits(c.get('club') or {})
+        extra += _club_bits(c)
         lines.append(f"**[{film_title(m)}]({SITE_URL}/films/{m['id']})**\n{_next_line(c)}"
                      + (f"\n{' · '.join(extra)}" if extra else ''))
     embed.description = '\n\n'.join(lines)[:4000]
@@ -730,7 +731,7 @@ def surprise_embed(pick, asked_when=None):
     if meta:
         lines.append(' · '.join(meta))
     lines.append(f"**Next:** {_next_line(pick)}")
-    why = _reasons(pick) + _club_bits(pick.get('club') or {})
+    why = _reasons(pick) + _club_bits(pick)
     if why:
         lines.append(f"**Why:** {' · '.join(why)}")
     embed = discord.Embed(title=film_title(m)[:256], description='\n'.join(lines)[:4000],

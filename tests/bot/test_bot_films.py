@@ -753,3 +753,18 @@ def test_every_films_screen_can_be_reached_from_home(town):
                 next_.press(inner.label)
             pages.append(next_)
     assert ours <= seen, ours - seen
+
+
+def test_how_many_want_it_is_said_once():
+    """A kind of film that goes by the club has the count as its reason, and the club's counts come after the reasons."""
+    import embeds
+
+    def card(why):
+        return {'movie': {'id': 1, 'title': 'ALPHA', 'year': 1950}, 'next': {'start_time': '2026-12-26T21:00:00', 'theatre': 'AFI'},
+                'reasons': why, 'club': {'wanted': 2, 'going': 3}, 'when': 'week'}
+
+    def found(why):
+        return embeds.find_embed({'films': [card(why)], 'total': 1, 'label': 'A kind', 'browse_path': '/browse'}).description.split('\n')[-1]
+    assert found(['2 want to see it']) == '*2 want to see it* · 3 going'
+    assert found(['3 going']) == '*3 going* · 2 want it' and found(['35mm']) == '*35mm* · 3 going · 2 want it'
+    assert embeds.surprise_embed(card(['35mm', '2 in the club want it'])).description.endswith('**Why:** 35mm · 2 in the club want it · 3 going')
