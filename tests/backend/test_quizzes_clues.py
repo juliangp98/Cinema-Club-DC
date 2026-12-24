@@ -274,18 +274,26 @@ def test_a_still_that_wont_load_makes_way_for_another(club, monkeypatch):
         assert client().get(r['image']).status_code == 404
 
     from app import app, db, QuizRound
-    odd = lambda path: int(path[1:].split('-')[0]) % 2
-    asked = at_tmdb(monkeypatch, lambda path: not odd(path))                    # one film in two has none that load
-    made = []
-    for _ in range(12):
+
+    def again(works):
+        """A new round, where only the `works`-th film it tries has stills that load: (its answer, the films it tried)."""
+        tried = []
+
+        def loads(path):
+            film = path.split('-')[0]
+            tried.extend([film] if film not in tried else [])
+            return tried.index(film) + 1 == works
+        at_tmdb(monkeypatch, loads)
         with app.app_context():
             QuizRound.query.delete()
             db.session.commit()
-        r = play(club, 'still')
-        assert r.status_code in (200, 400)                                      # (four films tried, all of them without: rare)
-        made += [client().get(r.json['image']).status_code] if r.status_code == 200 else []
-    assert set(made) == {200} and len(made) > 5
-    assert any(odd('/' + url.rsplit('/', 1)[1]) for url in asked)               # some were tried, and passed over
+        return play(club, 'still'), tried
+    r, tried = again(works=3)
+    assert len(tried) == 3 and client().get(r.json['image']).status_code == 200      # two were passed over
+    with app.app_context():
+        assert json.loads(db.session.get(QuizRound, r.json['id']).state_json)['tmdb_id'] == int(tried[2][1:])
+    r, tried = again(works=None)
+    assert r.status_code == 400 and 'Try again later' in r.json['error'] and len(tried) == 4          # none do, and it doesn't go on for ever
 
 
 def test_a_still_that_stops_loading_partway_is_another_of_the_same_film(club, monkeypatch):
