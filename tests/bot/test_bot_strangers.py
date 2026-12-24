@@ -94,6 +94,12 @@ def test_no_other_button_tells_them(club, who):
     assert not changed(before, besides=its_own(club, who))
 
 
+@pytest.mark.parametrize('who, words', [('somebody removed, in the server', "you're not in this club"), ('somebody who left, in the server', "you're not in this club")])
+def test_the_start_is_only_what_works_for_them(club, who, words):
+    phone = OUTSIDERS[who]().open('home')
+    assert words in phone.text and phone.labels == ["What's on tonight", 'Films', 'Help', 'Open the site']
+
+
 @pytest.mark.parametrize('who', OUTSIDERS)
 def test_no_command_tells_them(club, who):
     wrong, before = [], kept()

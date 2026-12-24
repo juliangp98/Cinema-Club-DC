@@ -76,7 +76,9 @@ How the scrapers pace themselves: [scrapers.md](scrapers.md).
 - **Films for the games** — nothing to do. Once TMDB's best-known films are in (after the first scrape), the backend looks
   up who's in each one, with photos and stills, so no game waits on TMDB: about 4,000 films, a few at a time over an hour or
   so, adding some 15 to 20 MB to the database. A restart picks up where it stopped, and films that arrive later are found
-  within ten minutes. `sudo docker logs cinemaclub-backend | grep "Film facts"` says how it's going.
+  within ten minutes. `sudo docker logs cinemaclub-backend | grep "Film facts"` says how it's going. The rest is read
+  more slowly, so those games get better over the first days: the reviews for Guess from the reviews take about a day and a
+  half (120 films an hour), and OMDb's plots, for trivia and the emoji plots, come 80 a day at most, so they don't use up the scraper's calls.
 - **TMDB's six months** — nothing to do. TMDB's terms don't allow keeping what it says about a film any longer, so the
   backend asks again after five months, under 600 films a day, and that renews the film pages, games, polls, stubs and
   diaries. If TMDB can't be reached until the six months are up, its texts and pictures go. Films get them back when it

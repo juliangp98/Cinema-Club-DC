@@ -26,7 +26,8 @@ import "../pages/Challenges.css";
 
 export const STATUS_WORDS = { invited: "invited", accepted: "in", finished: "played", forfeit: "didn't play",
                               declined: "declined", expired: "never answered" };
-export const CHALLENGE_STATUS = { open: "Open", done: "Decided", cancelled: "Called off" };
+const CHALLENGE_STATUS = { open: "Open", done: "Decided", cancelled: "Called off" };
+export const challengeStatus = c => (c.declined ? "Declined" : CHALLENGE_STATUS[c.status]);
 export const signed = n => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
 export const stakesLine = c => (c.stake ? `${c.stake} 🍿 each, pot ${c.pot} 🍿` : "For bragging rights");
 export const lengthLine = c => (c.gauntlet ? `${c.rounds.length} game${c.rounds.length === 1 ? "" : "s"}` : c.questions ? `${c.questions} question${c.questions === 1 ? "" : "s"}` : "one run");
@@ -49,7 +50,7 @@ export function ChallengeCard({ c, onOpen }) {
   return (
     <article className={`ch-card status-${c.status}`}>
       <button type="button" className="ch-card-main" onClick={onOpen}>
-        <span className={`ui-badge ${{ open: "go", done: "gold" }[c.status] || ""}`}>{CHALLENGE_STATUS[c.status]}</span>
+        <span className={`ui-badge ${{ open: "go", done: "gold" }[c.status] || ""}`}>{challengeStatus(c)}</span>
         <span className="ch-card-title">
           {c.tournament && `${c.tournament.match}: `}{c.gauntlet ? c.games_line : c.label}
         </span>

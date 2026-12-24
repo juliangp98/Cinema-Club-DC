@@ -121,7 +121,10 @@ def heard_items(user, group, items):
 def watchlist(user, group, rows, own=False):
     """What of their watchlist (`rows`) goes on the card."""
     _allowed(user, group, 'watchlist', own)
-    return [w for w in rows if w.share_discord is not False]
+    shown = [w for w in rows if w.share_discord is not False]
+    if not shown:
+        raise Refused("There's nothing on it to post yet." if own else "There's nothing on it that can be posted.")
+    return shown
 
 
 def compare(me, other, group):

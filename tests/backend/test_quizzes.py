@@ -526,3 +526,23 @@ def test_higher_or_lower_leaves_out_a_title_two_films_share(club):
         db.session.commit()
         titles = [f.title.lower() for f in quizzes._hl_films(db.session.get(Group, club['G']))]
     assert 'alpha' not in titles and {'kilo', 'bravo'} <= set(titles)
+
+
+def test_two_presses_at_once_are_one_round(club, monkeypatch):
+    """The other press gets there while this one's question is being picked."""
+    turn_on(club, higher_lower=True)
+    import quizzes
+    from app import app, db, Group, QuizRound, User
+    real, inside = quizzes.RULES['higher_lower'], []
+    with app.app_context():
+        g, ana = db.session.get(Group, club['G']), db.session.get(User, club['ana'])
+
+        def pick(*a, **how):
+            state = real[0](*a, **how)
+            if not inside:
+                inside.append(1)
+                inside.append(quizzes.start(g, ana, 'higher_lower')[0].id)
+            return state
+        monkeypatch.setitem(quizzes.RULES, 'higher_lower', (pick, *real[1:]))
+        r, err = quizzes.start(g, ana, 'higher_lower')
+        assert err is None and r.id == inside[1] and QuizRound.query.filter_by(status='open').count() == 1

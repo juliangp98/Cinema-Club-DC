@@ -531,6 +531,8 @@ def _describe_challenge(kind, p):
                 'link': link}
     net = f"{p.get('net', 0):+d} 🍿".replace('-', '−')
     if p.get('status') == 'cancelled':
+        if p.get('declined'):
+            return {'headline': f"Declined: {p.get('game', '')}", 'detail': 'Nothing changed hands.', 'link': link}
         return {'headline': f"Called off: {p.get('game', '')}", 'detail': "Not enough of you played, so nothing changed hands.", 'link': link}
     won = ', '.join(p.get('winners') or []) or 'Nobody'
     if p.get('backed') is not None:

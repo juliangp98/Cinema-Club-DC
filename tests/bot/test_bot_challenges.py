@@ -572,3 +572,19 @@ def test_what_was_asked_with_names_left_out_and_several_games():
     assert embed.description.split('\n') == ['**Game 1, Who said it**: Ana and one more', '1. Line 1: **Film 1**. Ana and two more',
                                              '2. Line 2: **Film 2**. Nobody', '', '**Game 2, Trivia**: 1 member', '1. Put in order: **Film 3**. 1 member']
     assert embed.thumbnail.url.endswith('/x.jpg')
+
+
+def test_one_that_was_turned_down_says_so(club):
+    c = sent(club.ana, club.bea)
+    club.bea.open('challenge', c=c).press('Decline')
+    ana = club.ana.open('challenge', c=c)
+    assert ana.embed.title == 'Declined: Who said it' and 'Nothing changed hands.' in ana.text
+
+
+@pytest.mark.parametrize('why, said', [(['You are dead even at 0–0.', "They've got 20 🍿 more than you: a bigger pot is on the table."], 0),
+                                       (['You are dead even at 0–0.'], 1)])
+def test_scouting_says_who_has_more_once(bot, why, said):
+    import play_embeds
+    text = play_embeds.scout_embed({'stats': {'club': []}, 'picks': [
+        {'user': {'name': 'Bea'}, 'tag': {'label': 'Even'}, 'why': why, 'kernels': {'them': 30, 'you': 10}}]}).description
+    assert text.count('30 🍿 to your 10.') == said

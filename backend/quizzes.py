@@ -32,6 +32,7 @@ import poll_sheets
 import quote_endings
 import quote_facts
 import review_clues
+import sent_once
 import stills
 from once import once
 
@@ -619,6 +620,11 @@ def start(group, user, kind, source='site', rng=None, mode=''):
              or (avoid and RULES[kind][0](group, rng, **how)))          # a repeat beats nothing
     if not state:
         return None, nothing_yet(group, kind, user) or "There's nothing to play with yet. Try again later."
+    sent_once.one_at_a_time()
+    r = QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind, status='open').first()
+    if r:                                                      # pressed twice, and the other one was first
+        db.session.commit()
+        return r, None
     r = QuizRound(group_id=group.id, user_id=user.id, kind=kind, day=today(group), state_json=json.dumps(state), source=source)
     db.session.add(r)
     db.session.commit()

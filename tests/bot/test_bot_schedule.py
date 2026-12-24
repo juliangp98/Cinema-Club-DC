@@ -192,8 +192,8 @@ def test_the_button_on_cards_already_in_the_channel(dune):
     again = press(bot.WatchlistButton, f'film:add:{mid}', FakeInteraction(uid=501, name='ana'))
     assert again.last[1] == '**DUNE** is already on your watchlist.'                # a second tap never takes it off
     off = buttons(again.last[2])
-    assert off == {'Take it off': f'film:remove:{mid}'}
-    assert press(bot.WatchlistButton, off['Take it off'], FakeInteraction(uid=501, name='ana')).last[1] == '**DUNE** is off your watchlist.'
+    assert off == {'Take it off my watchlist': f'film:remove:{mid}'}
+    assert press(bot.WatchlistButton, off['Take it off my watchlist'], FakeInteraction(uid=501, name='ana')).last[1] == '**DUNE** is off your watchlist.'
     assert press(bot.WatchlistButton, 'film:add:999999', FakeInteraction(uid=501, name='ana')).last[1] == "That film isn't listed anymore."
 
 

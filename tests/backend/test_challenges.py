@@ -827,3 +827,27 @@ def test_leaving_with_an_invite_or_everyone_gone(club):
     with app.app_context():
         assert {p.user.name: p.net for p in db.session.get(Challenge, played).players} == {'Ana': 2, 'Bo': -2}
         assert {p.net for p in db.session.get(Challenge, invited).players} == {None}     # nothing changed hands
+
+
+def test_declined_is_not_called_off(club):
+    """Everybody who was asked said no. Called off is for one that was dropped, or that nobody played."""
+    no = make(club, opponents=[club['Bo']], stake=0).json['id']
+    act(club, 'Bo', no, 'respond', accept=False)
+    one = lambda cid: client(club['Ana']).get(f"/api/challenges/{cid}").json
+    assert (one(no)['status'], one(no)['declined']) == ('cancelled', True)
+    dropped = make(club, opponents=[club['Bo']], stake=0).json['id']
+    act(club, 'Ana', dropped, 'cancel')
+    assert (one(dropped)['status'], one(dropped)['declined']) == ('cancelled', False)
+
+
+def test_somebody_read_only_is_the_audience(club):
+    """They can back a player and ask for a roast, and not play."""
+    from app import app, db, GroupMembership
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=club['Di']).update({'role': 'viewer'})
+        db.session.commit()
+    cid = make(club, opponents=[club['Bo']], stake=0).json['id']
+    act(club, 'Bo', cid, 'respond', accept=True)
+    assert act(club, 'Di', cid, 'back', user_id=club['Bo'], amount=2).status_code == 200
+    assert client(club['Di']).post(f"/api/challenges/scout/{club['Bo']}/roast", json={'group_id': club['G']}).status_code == 200
+    assert make(club, who='Di', opponents=[club['Bo']]).status_code in (400, 403)

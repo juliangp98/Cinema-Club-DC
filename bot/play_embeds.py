@@ -182,9 +182,10 @@ def scout_embed(got):
     if not got['picks']:
         lines += ['', 'Nobody else in the club can play yet.']
     for p in got['picks'][:3]:
-        k, v = p['kernels'], p['versus']
-        lines += ['', f"**{plain(p['user']['name'])}**: {p['tag']['label'].lower()}", *p['why'][:2],
-                  f"{k['them']} 🍿 to your {k['you']}." + (f" You're {v['won']} and {v['lost']} against each other." if v['played'] else '')]
+        k, why = p['kernels'], p['why'][:2]
+        gap = f"{abs(k['them'] - k['you'])} 🍿 more"                     # (when one of the reasons is that, it's been said)
+        lines += ['', f"**{plain(p['user']['name'])}**: {p['tag']['label'].lower()}", *why,
+                  *([] if any(gap in w for w in why) else [f"{k['them']} 🍿 to your {k['you']}."])]       # (unless a reason says so)
     return card('Who to challenge', '\n'.join(lines).strip(), f'{SITE_URL}/play/challenges')
 
 
@@ -248,7 +249,7 @@ def challenge_title(c):
     if c['status'] == 'done':
         return wording.challenge_result(p)[0]
     if c['status'] == 'cancelled':
-        return f"Called off: {c['label']}"
+        return f"{'Declined' if c.get('declined') else 'Called off'}: {c['label']}"
     return wording.challenge_opens(p)
 
 
@@ -336,7 +337,7 @@ def _standing(c):
     if c['status'] == 'open':
         return {'invited': 'waiting for your answer', 'accepted': 'your turn', 'finished': "you've played"}.get(mine, 'open')
     if c['status'] == 'cancelled':
-        return 'called off'
+        return 'declined' if c.get('declined') else 'called off'
     won = [plain(p['user']['name']) for p in c['players'] if p.get('winner')]
     return f'{both(won)} won' if won else 'nobody played'
 

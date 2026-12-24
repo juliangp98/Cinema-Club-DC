@@ -8,6 +8,7 @@ Nothing reaches Discord, email or push (settings.py). Guess the still's pictures
 DEMO_TMDB=1."""
 import asyncio
 import json
+import re
 import sys
 import traceback
 from datetime import timedelta
@@ -420,7 +421,7 @@ def scene_scout(bot, chan):
 
 def scene_solo(bot, chan):
     say('\n▶ J. Solo games in Discord show on the site\'s game pages')
-    phone('ana').open('quiz', g='higher_lower').press('Play')
+    phone('ana').open('quiz', g='higher_lower').press('Years')
     rid = None
     from app import QuizRound
     with app.app_context():
@@ -459,14 +460,14 @@ def scene_modes(bot, chan):
     check('Trivia, Hard: a hard anytime question (or the closest)', q and q.difficulty in ('hard', 'medium'),
           f"{q and q.difficulty}: {q and q.prompt[:60]}")
     ben = phone('ben').open('quiz', g='higher_lower')
-    decades = [o for o in ben.options('How to play') if o[1].isdigit()]
-    check('Higher or lower offers the club\'s decades', decades, ', '.join(label for label, _ in decades))
-    label, decade = next((d for d in decades if d[1] == '1970'), decades[0])
-    ben.pick('How to play', decade).press('Play')
+    decades = [label for label in ben.labels if re.fullmatch(r'The \d{4}s', label)]
+    check("Higher or lower offers the club's decades", decades, ', '.join(decades))
+    label = 'The 1970s' if 'The 1970s' in decades else decades[0]
+    ben.press(label)
     with app.app_context():
         r = QuizRound.query.filter_by(user_id=U['ben'], kind='higher_lower', status='open').first()
         chain = json.loads(r.state_json)['chain'] if r else []
-    d = int(decade)
+    d = int(label[4:8])
     check(f'Higher or lower in {label}: every film from it', chain and all(d <= f['year'] < d + 10 for f in chain),
           ', '.join(f"{f['title']} ({f['year']})" for f in chain))
     for game in ('who_said', 'reviews', 'emoji', *(('still',) if TMDB else ())):

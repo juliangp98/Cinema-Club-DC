@@ -20,6 +20,8 @@ COPY backend/ .
 COPY frontend/src/help.json help.json
 # The theatre map's outlines, for the bot's pictures of it (map_shapes.py).
 COPY frontend/src/maps.json maps.json
+# What a screening can be reacted to with (site_files.py).
+COPY frontend/src/reactions.json reactions.json
 
 # Ensure instance directory exists for SQLite
 RUN mkdir -p /app/instance

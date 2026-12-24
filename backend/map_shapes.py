@@ -16,6 +16,8 @@ import math
 import sys
 from pathlib import Path
 
+import site_files
+
 SERVICE = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb'
 WIDTH = 1760
 SPECK = 90                       # an outline smaller than this (in square units of it) is left out
@@ -30,11 +32,7 @@ CITIES = {
 
 @functools.lru_cache(maxsize=1)
 def all_shapes():
-    here = Path(__file__).resolve().parent
-    for p in (here / 'maps.json', here.parent / 'frontend' / 'src' / 'maps.json'):
-        if p.exists():
-            return json.loads(p.read_text())
-    raise FileNotFoundError('maps.json not found')
+    return site_files.read('maps.json')
 
 
 def of(city):

@@ -19,6 +19,6 @@ def test_the_demo_builds_and_plays(tmp_path):
     assert 'members: 5' in run('build.py', db=db)
     link = run('signin.py', 'ana', db=db)
     assert '/auth/verify?token=' in link
-    played = run('play.py', 'A', 'H', 'K', db=db)              # a challenge across the site and Discord, a poll, the records
+    played = run('play.py', 'A', 'H', 'J', 'K', 'L', db=db)    # a challenge across the site and Discord, a poll, the solo games, the records
     assert '✗' not in played and 'checks passed' in played, played
     assert (tmp_path / 'demo.db').exists() and not os.path.exists(os.path.join(DEMO, 'demo.db'))

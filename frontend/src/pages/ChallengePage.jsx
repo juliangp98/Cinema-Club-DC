@@ -13,7 +13,7 @@ import { dayDateAt } from "../dates";
 import ChallengeResults from "../components/ChallengeResults";
 import { ROUNDS } from "../components/QuizGames";
 import { untilText } from "../components/PollList";
-import { Backing, CHALLENGE_STATUS, STATUS_WORDS, lengthLine, netClass, signed, stakesLine } from "../components/Challenges";
+import { Backing, STATUS_WORDS, challengeStatus, lengthLine, netClass, signed, stakesLine } from "../components/Challenges";
 import { askFirst } from "../ui/ask";
 import "./Challenges.css";
 
@@ -129,7 +129,7 @@ export default function ChallengePage({ apiBase }) {
     <div className="page challenge-page">
       <PageHeader title={tour ? `${tour.match}: ${title}` : title}
                   back={tour ? { to: `/tournaments/${tour.id}`, label: "The bracket" } : { to: "/play/challenges", label: "Challenges" }}
-                  meta={[{ label: CHALLENGE_STATUS[c.status], gold: c.status === "open" }, { label: lengthLine(c) },
+                  meta={[{ label: challengeStatus(c), gold: c.status === "open" }, { label: lengthLine(c) },
                          { label: tour ? tour.title : stakesLine(c) }, { label: c.reveal === "live" ? "Scores live" : "Scores sealed" },
                          { label: c.visibility === "club" ? "The club sees it" : "Just the players" }]} />
       {tour && <p className="pv-desc">A match in the <Link to={`/tournaments/${tour.id}`}>{tour.title}</Link> tournament. A tie goes to the faster player, then the higher seed.</p>}
@@ -195,7 +195,7 @@ export default function ChallengePage({ apiBase }) {
       )}
 
       {c.status === "done" && c.results && <ChallengeResults challenge={c} />}
-      {c.status === "cancelled" && <p className="pv-empty">Called off. Nothing changed hands.</p>}
+      {c.status === "cancelled" && <p className="pv-empty">{challengeStatus(c)}. Nothing changed hands.</p>}
     </div>
   );
 }

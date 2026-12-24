@@ -498,21 +498,34 @@ READ_ONLY_MSG = "You're read-only in this club, so you can follow along but not 
 
 
 TAKES_PART_KEEP = 60             # seconds a role is remembered: it's asked about on most screens, and rarely changes
-_takes_part = {}                 # (Discord user id, club) → (when, whether they may join in there)
+_takes_part = {}                 # (Discord user id, club) → (when, what they are there: _role)
 
 
 async def takes_part(interaction):
     """Whether they may join in here (RSVP, vote, play, comment): False for somebody who's read-only in the club. Yes, when it can't
     be asked: the backend refuses whoever may not."""
+    return await _role(interaction) != 'reads'
+
+
+async def is_out(interaction):
+    """Whether they're not one of this club's people: in its server, and an admin took them out of it."""
+    return await _role(interaction) == 'out'
+
+
+async def _role(interaction):
+    """'member', 'reads' or 'out' (of the club this is about), or None when it can't be asked."""
     key = str(interaction.user.id), club_of(interaction)
     if key[1] is None:
-        return True
+        return None
     hit = _takes_part.get(key)
     if not hit or time.monotonic() - hit[0] > TAKES_PART_KEEP:
         try:
-            hit = time.monotonic(), (await api.get('/api/internal/clubs/mine', **discord_identity(interaction)))['writes']
-        except Exception:
-            return True
+            mine = await api.get('/api/internal/clubs/mine', **discord_identity(interaction))
+            hit = time.monotonic(), 'member' if mine['writes'] else 'reads'
+        except Exception as e:
+            if not not_member(e):
+                return None
+            hit = time.monotonic(), 'out'
         _takes_part[key] = hit
     return hit[1]
 

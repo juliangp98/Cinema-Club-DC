@@ -161,7 +161,7 @@ def test_putting_a_film_right(pair, monkeypatch):
     assert fmt in bo.pick('Format', fmt).text and bo.chosen('Format') == [fmt]
     bo.press('Another film').fill(title='Vertigo')
     assert 'vertigo' in bo.embed.title.lower() and 'Saved.' in bo.words
-    bo.press('Take it off')
+    bo.press('Take it off my stubs')
     assert 'Put it back' in bo.labels and 'Another film' not in bo.labels
     bo.press('Put it back').pick('Where was it?', 'home')
     assert bo.chosen('Where was it?') == ['At home']

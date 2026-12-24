@@ -184,7 +184,7 @@ async def stub(m, i=''):
         [menu.button('Another theatre or day', menu.to('fix-day', i=i)),
          f['can_rename'] and not f['off'] and menu.button('Another film', menu.to('fix-film', i=i)),
          menu.button('Put it back', menu.to('fix-where', i=i, w='back'), 'yes') if f['off'] else
-         menu.button('Take it off', menu.to('fix-where', i=i, w='off')),
+         menu.button('Take it off my stubs', menu.to('fix-where', i=i, w='off')),
          f.get('movie_id') and menu.button('About the film', menu.to('film', f=f['movie_id']))]))
 
 

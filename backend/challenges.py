@@ -833,7 +833,7 @@ def as_dict(ch, viewer_id, asked=True):
            'questions': rs[0]['questions'] if len(rs) == 1 else None, 'stake': ch.stake,
            'double': min(ch.stake * 2, group.challenge_max_stake or 10),           # what double or nothing would be
            'pot': ch.stake * len(in_game(ch)), 'seats': ch.seats, 'seats_left': seats_left(ch),
-           'visibility': ch.visibility, 'reveal': ch.reveal, 'status': ch.status,
+           'visibility': ch.visibility, 'reveal': ch.reveal, 'status': ch.status, 'declined': declined(ch),
            'closes_at': ch.closes_at.isoformat() + 'Z', 'created_at': ch.created_at.isoformat() + 'Z',
            'decided_at': ch.decided_at.isoformat() + 'Z' if ch.decided_at else None,
            'created_by': {'id': ch.created_by, 'name': ch.creator.name if ch.creator else None},
@@ -878,6 +878,12 @@ def visible(group_id, viewer_id, now=None):
 
 # ─── Telling people ───────────────────────────────────────────────────────────
 
+def declined(ch):
+    """It's over because everybody who was asked said no."""
+    asked = [p for p in ch.players if p.user_id != ch.created_by]
+    return ch.status == 'cancelled' and bool(asked) and all(p.status == 'declined' for p in asked)
+
+
 def _about(ch):
     n = len(rounds(ch))
     game = label(ch.kind) + (f' ({n} games)' if n > 1 else '')
@@ -897,11 +903,11 @@ def notify_results(ch):
             continue
         place = 1 + sum(1 for r in rank.values() if r > rank[p.user_id])
         stakes.tell(p.user, 'challenge_result', 'challenge_result',
-                {**_about(ch), 'status': ch.status, 'net': p.net or 0, 'score': p.score, 'place': place, 'of': len(players),
+                {**_about(ch), 'status': ch.status, 'declined': declined(ch), 'net': p.net or 0, 'score': p.score, 'place': place, 'of': len(players),
                  'winners': [w.name for w in winners if w]}, channels=())
     for b in ch.bets:
         stakes.tell(b.user, 'challenge_result', 'challenge_result',
-                {**_about(ch), 'status': ch.status, 'net': b.net or 0, 'backed': b.backing.name if b.backing else None,
+                {**_about(ch), 'status': ch.status, 'declined': declined(ch), 'net': b.net or 0, 'backed': b.backing.name if b.backing else None,
                  'amount': b.amount, 'winners': [w.name for w in winners if w]}, channels=())
     db.session.commit()
 
@@ -917,7 +923,7 @@ def post_payload(ch, theirs=True, asked=False):
     basics = stakes.post_basics(ch, betting_open(ch), theirs)
     rs = rounds(ch)
     names = {p.user_id: basics['by'] if p.user_id == ch.created_by else stakes.named(p.user, ch.group_id) for p in ch.players}
-    return {**basics, 'game': games_line(ch), 'kind': ch.kind, 'pot': ch.stake * len(in_game(ch)), 'reveal': ch.reveal,
+    return {**basics, 'declined': declined(ch), 'game': games_line(ch), 'kind': ch.kind, 'pot': ch.stake * len(in_game(ch)), 'reveal': ch.reveal,
             'questions': rs[0]['questions'] if len(rs) == 1 else None, 'games': len(rs),
             **({'results': challenge_results.for_channel(ch, names)} if asked and ch.status == 'done' else {}),
             'tournament': _tournament_of(ch),

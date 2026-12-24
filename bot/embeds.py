@@ -1159,7 +1159,7 @@ def challenge_post_embed(p):
     stake, cup = (f"{p['stake']} 🍿 each" + ('' if done else f", pot {p['pot']} 🍿")) if p['stake'] else 'for bragging rights', p.get('tournament')
     title, said_it_all = wording.challenge_result(p) if done else (wording.challenge_opens(p), False)
     if p['status'] == 'cancelled':
-        title = f'Called off: {game}'
+        title = f"{'Declined' if p.get('declined') else 'Called off'}: {game}"
     rows = [f"{cup['title']}. {wording.start(length)}." if cup else f'{length}, {stake}']      # (what a match is for is on the tournament's post)
     if p['status'] == 'open':
         rows.append(closes_line(p['closes_at']).replace('Voting closes', 'Closes'))

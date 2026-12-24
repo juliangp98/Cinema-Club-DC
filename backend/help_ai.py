@@ -18,6 +18,8 @@ import re
 import time
 from pathlib import Path
 
+import site_files
+
 TOP_N = 8
 CACHE_SECONDS = 24 * 3600
 MAX_ANSWER = 700
@@ -27,11 +29,8 @@ _guide = None
 
 
 def _path():
-    here = Path(__file__).resolve().parent
-    for p in (os.environ.get('HELP_JSON'), here / 'help.json', here.parent / 'frontend' / 'src' / 'help.json'):
-        if p and Path(p).exists():
-            return Path(p)
-    raise FileNotFoundError('help.json not found')
+    mine = os.environ.get('HELP_JSON')
+    return Path(mine) if mine and Path(mine).exists() else site_files.path('help.json')
 
 
 def guide():

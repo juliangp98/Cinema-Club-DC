@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 import sys as _sys
 import club_names
 import net_retry
+import site_files
 from once import once
 from refused import Refused
 net_retry.install()          # a name lookup that fails for a moment (it happens on the NAS) is tried again
@@ -57,15 +58,7 @@ db = SQLAlchemy(app)
 
 AVATAR_COLORS = ['#e8a838', '#c45c3a', '#4a7c6f', '#7b5ea7', '#3a6bb5', '#b5503a']
 
-CINEMA_EMOJIS = [
-    '\U0001F37F', '\U0001F3AC', '\U0001F44F', '\U0001F602', '\U0001F622',
-    '\U0001F631', '\U0001F525', '\U0001F480', '\u2764\uFE0F', '\U0001F44E',
-    '\U0001F44D', '\U0001F60D', '\U0001F914', '\U0001F634',
-    '\U0001F1FA\U0001F1F8', '\U0001F1F2\U0001F1FD', '\U0001F1EF\U0001F1F5',
-    '\U0001F1F0\U0001F1F7', '\U0001F1EB\U0001F1F7', '\U0001F1EE\U0001F1F9',
-    '\U0001F1EC\U0001F1E7',
-    '\U0001FAC3', '\U0001FAC4', '\U0001F930',
-]
+CINEMA_EMOJIS = site_files.read('reactions.json')      # what a screening can be reacted to with
 
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:5173')
 # The site's name, everywhere it's said (pages, emails, calendars, the bot).

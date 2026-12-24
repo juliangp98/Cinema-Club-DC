@@ -354,7 +354,7 @@
     {
      "id": "roles",
      "q": "What can each club role do?",
-     "a": "Read-only members see the club, on the site and in Discord, without the buttons for joining in. Members RSVP, vote, comment and play. Organizers also run polls, the club's theatres and games (which are on, what they post in Discord, and okaying those posts) and answer join requests. Admins can do all that, plus the club's name and picture, invites, roles, removing members and connecting its Discord server."
+     "a": "Read-only members are the audience: they see the club, on the site and in Discord, and can toss kernels, back a player and ask for a roast, but not RSVP, vote, comment or play. Members RSVP, vote, comment and play. Organizers also run polls, the club's theatres and games (which are on, what they post in Discord, and okaying those posts) and answer join requests. Admins can do all that, plus the club's name and picture, invites, roles, removing members and connecting its Discord server."
     }
    ]
   },

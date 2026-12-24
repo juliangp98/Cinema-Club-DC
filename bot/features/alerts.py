@@ -205,9 +205,9 @@ def attendance_embed(screenings, tz=None, posters=None):
 def attendance_view(screenings):
     view = discord.ui.View(timeout=None)
     for row, s in enumerate(screenings[:5]):   # one row per screening; Discord allows 5
-        suffix = f" ({_when_short(s['start_time'])})"
-        view.add_item(AttendanceButton('went', s['showtime_id'],
-                                       label=f"Went · {s['title']}"[:80 - len(suffix)] + suffix, row=row))
+        suffix = f" ({_when_short(s['start_time'])})"                 # (one by itself: the card above says which)
+        label = 'Went' if len(screenings) == 1 else f"Went · {s['title']}"[:80 - len(suffix)] + suffix
+        view.add_item(AttendanceButton('went', s['showtime_id'], label=label, row=row))
         view.add_item(AttendanceButton('missed', s['showtime_id'], row=row))
     return view
 

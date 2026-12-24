@@ -11,11 +11,11 @@ from . import alerts, films, menu      # used at call time, so the order they lo
 
 # ─── Watchlist: a button on every film's card ────────────────────────────────
 
-WATCHLIST_BUTTONS = {'add': '+ Watchlist', 'remove': 'Take it off'}
+WATCHLIST_BUTTONS = {'add': '+ Watchlist', 'remove': 'Take it off my watchlist'}
 
 
 class WatchlistButton(discord.ui.DynamicItem[discord.ui.Button], template=r'film:(?P<do>add|remove):(?P<id>[0-9]+)'):
-    """+ Watchlist on a film's card, and Take it off under the answer. Only you see the answer."""
+    """+ Watchlist on a film's card, and Take it off my watchlist under the answer. Only you see the answer."""
     def __init__(self, movie_id, do='add'):
         super().__init__(discord.ui.Button(label=WATCHLIST_BUTTONS[do], style=discord.ButtonStyle.secondary,
                                            custom_id=f'film:{do}:{movie_id}'))

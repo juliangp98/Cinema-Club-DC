@@ -10,7 +10,8 @@ import discord
 
 import embeds
 import wording
-from .shared import PUBLIC, SITE_URL, api, channel_for, client, club, counts_posts, marked, no_club_words, register, send_once
+from .shared import (NOT_MEMBER_MSG, PUBLIC, SITE_URL, api, channel_for, client, club, counts_posts, is_out, marked, no_club_words, register,
+                     send_once)
 from . import menu, threads      # used at call time, so the order they load in doesn't matter
 
 _said = {}                       # milestones sent, but not marked yet: post id → message id
@@ -45,8 +46,9 @@ def _file(picture, name, words):
 async def home(m):
     """The start: a button each for the main things."""
     tonight, films, help_ = menu.button("What's on tonight", SCREENS['tonight'], 'main'), menu.button('Films', menu.to('films')), menu.button('Help', menu.to('help'))
-    if club() is None:                                       # a server with no club, or a DM from somebody in none: what works, and what to do
-        return menu.Card(discord.Embed(title='CinemaBot', colour=embeds.AMBER, description=no_club_words(m.interaction)),
+    out = await is_out(m.interaction)
+    if club() is None or out:                                # a server with no club, a DM from somebody in none, or not in this one: what works, and what to do
+        return menu.Card(discord.Embed(title='CinemaBot', colour=embeds.AMBER, description=NOT_MEMBER_MSG if out else no_club_words(m.interaction)),
                          [[tonight, films, help_]], site=('Open the site', SITE_URL))
     return menu.Card(embeds.desk_embed(channel_for(club()) if counts_posts() else None), [
         [tonight, menu.button('For you', SCREENS['foryou']), films, menu.button('My plans', menu.to('plans'))],

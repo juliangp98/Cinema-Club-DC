@@ -187,3 +187,12 @@ def test_one_of_your_own_put_right_by_its_id(pair):
     r = fix(ANA, title='Vertigo')                                                        # logged on the site: that's the film they picked
     assert r.status_code == 400 and 'typed about or photographed' in r.json['error']
     assert fix(ANA, where='off').json['facts'] is None and fix(ANA, where='back').json['form']['off'] is False
+
+
+def test_an_empty_watchlist_isnt_posted(pair):
+    from app import app, db, Watchlist
+    with app.app_context():
+        Watchlist.query.filter_by(user_id=pair['ana']).delete()
+        db.session.commit()
+    for by, says in ((ANA, "There's nothing on it to post yet."), (BO, "There's nothing on it that can be posted.")):
+        assert card('watchlist', by=by, says=400)['error'] == says

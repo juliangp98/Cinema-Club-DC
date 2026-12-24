@@ -45,3 +45,10 @@ def test_names_go_through_the_caching_resolver_then_the_router():
     for line in ('serve-expired: yes', 'forward-addr: @UPSTREAM@', 'module-config: "iterator"'):
         assert line in conf
     assert 'COPY dns/unbound.conf.in' in (ROOT / 'Dockerfile.dns').read_text()
+
+
+def test_the_backend_has_a_copy_of_every_file_it_shares_with_the_site():
+    import site_files
+    src = (ROOT / 'Dockerfile.backend').read_text()
+    for name in site_files.NAMES:
+        assert f'COPY frontend/src/{name} {name}' in src and (ROOT / 'frontend' / 'src' / name).exists()

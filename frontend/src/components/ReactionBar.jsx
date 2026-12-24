@@ -1,16 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../api";
 import ActionError, { useAction } from "../ui/ActionError";
-
-const CINEMA_EMOJIS = [
-  "\u{1F37F}", "\u{1F3AC}", "\u{1F44F}", "\u{1F602}", "\u{1F622}",
-  "\u{1F631}", "\u{1F525}", "\u{1F480}", "\u2764\uFE0F", "\u{1F44E}",
-  "\u{1F44D}", "\u{1F60D}", "\u{1F914}", "\u{1F634}",
-  "\u{1F1FA}\u{1F1F8}", "\u{1F1F2}\u{1F1FD}", "\u{1F1EF}\u{1F1F5}",
-  "\u{1F1F0}\u{1F1F7}", "\u{1F1EB}\u{1F1F7}", "\u{1F1EE}\u{1F1F9}",
-  "\u{1F1EC}\u{1F1E7}",
-  "\u{1FAC3}", "\u{1FAC4}", "\u{1F930}",
-];
+import CINEMA_EMOJIS from "../reactions.json";
 
 // Club mode: who reacted. Public mode (groupId null): anonymous totals (shown
 // from 3 up) plus your own; `beforeReact` makes a guest profile if needed.

@@ -1,5 +1,6 @@
 {
  "stays": {
+  "frontend/src/reactions.json": "what a screening can be reacted to with",
   "frontend/src/ui/PicturePicker.jsx": "pictures people pick for themselves or a club",
   "backend/notes.py": "the tags people pick for a note on a screening",
   "bot/stub_emoji.py": "the bot's reactions to a posted ticket",
@@ -8,7 +9,6 @@
   "bot/icon_set.py": "plain signs, for while Discord doesn't have the bot's own"
  },
  "limits": {
-  "backend/app.py": 31,
   "backend/filmlinkd.py": 1,
   "backend/routes/internal/stubs.py": 1,
   "bot/embeds.py": 1,
