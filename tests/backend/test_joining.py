@@ -490,6 +490,14 @@ def test_two_asks_at_the_same_moment(club, mail):
     assert sorted(r.status_code for r in at_once(lambda: pia.post(f'/api/join/{link}'), lambda: sam.post(f'/api/join/{link}'))) == [200, 429]
 
 
+def test_two_asks_at_once_from_the_clubs_server(club, monkeypatch):
+    import app as A
+    monkeypatch.setattr(A, 'on_discord', lambda user, group_id: True)
+    link, lou = token(club), [client(club['Lou']) for _ in range(2)]
+    assert {r.status_code for r in at_once(*(lambda c=c: c.post(f'/api/join/{link}') for c in lou))} == {200}
+    assert row(club)['status'] == 'active' and len(client(club['Dee']).get('/api/notifications').json['items']) == 1
+
+
 # ─── From before, and what goes with an account ──────────────────────────────
 
 def test_a_request_from_before_is_still_there(club, mail):

@@ -855,8 +855,8 @@ HELP_SECTIONS = [
     ('You and the club', [
         ('/profile', "yours: stubs (check in, fix one), stats, your month on a card, watchlist, taste, Letterboxd, your site account, and alerts: what I send you, and what of yours I post by myself"),
         ('Someone else', "`/profile member:` their stubs, stats, month and watchlist, compare, give kernels"),
-        ('/club', "the club at a glance: the leaderboard, the month's card and the year's, stats, theatres and keys, members"),
-        ('Invite someone', "in `/club`, Members: a link of your own for a friend who isn't in this server. Organizers answer whoever asks there too"),
+        ('/club', "the club at a glance: the leaderboard, the month's card and the year's, theatres and keys, and Members"),
+        ('Invite someone', "in `/club`, Members: your own link, for a friend. Organizers answer whoever asks"),
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
         ('By myself', "what's on tonight, milestones, someone's new stats and the month's card, if your club has them on. To keep your name out: `/profile`, Alerts"),
         ('In a DM', "most of this works there too, for a club you're in. In none? `/films` works for anybody"),

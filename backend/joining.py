@@ -144,31 +144,24 @@ def ask(user, group, by=None):
         return m
     if m and again_on(m):
         raise Refused('Not this time. You can ask again in a while.', 409, 'refused')
-    if m and m.status == 'invited' or by and on_discord(user, group.id):
-        m = m or _row(user, group)
-        m.invited_by, m.asked_at = by.user_id if by else None, now
-        let_in(m)
-        return m
-    m = m or _row(user, group)
+    straight_in = bool(m and m.status == 'invited') or bool(by) and on_discord(user, group.id)
+    m = m or GroupMembership(user_id=user.id, group_id=group.id)
     m.role, m.status, m.asked_at, m.refused_at = 'member', 'pending', now, None      # (ignored before: still is)
     m.invited_by = by.user_id if by else None
+    db.session.add(m)
     try:
         db.session.flush()
     except IntegrityError:                                    # asked twice at once
         db.session.rollback()
         return GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
+    if straight_in:
+        let_in(m)
+        return m
     if by and _waiting_from(by, now) > FROM_ONE_LINK:         # (counted with this one in, so two at once can't both be the tenth)
         db.session.rollback()
         raise Refused(FULL, 429, 'full')
     db.session.commit()
     _email(m, now)
-    return m
-
-
-def _row(user, group):
-    from app import GroupMembership, db
-    m = GroupMembership(user_id=user.id, group_id=group.id, role='member', status='pending')
-    db.session.add(m)
     return m
 
 
