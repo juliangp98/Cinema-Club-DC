@@ -35,7 +35,7 @@ import places
 import stubs
 from refused import Refused
 
-MAX_CSV_BYTES = 15_000_000               # one of its CSVs, unpacked
+MAX_CSV_BYTES = 6_000_000                # one of its CSVs, unpacked (ten years of diary is under 1 MB; long reviews are most of it)
 MAX_FILES = 2_000                        # files in the zip (every list is one)
 MAX_ROWS = 20_000                        # of each CSV
 BATCH = 250                              # rows saved at a time: nobody waits longer than that for the database
@@ -82,9 +82,8 @@ class Export(NamedTuple):
 
 def read(data, name=''):
     """The Export in a file's bytes: the zip, or one of its CSVs by itself (`name`: the file's). Raises Refused, saying why."""
-    texts = _unzipped(data) if data[:4] == b'PK\x03\x04' else _alone(data, name)
     parts, cut = {}, None
-    for part, text in texts.items():
+    for part, text in _unzipped(data) if data[:4] == b'PK\x03\x04' else _alone(data, name).items():      # (one at a time: only one's in memory)
         rows, wrong = _rows(text)
         if rows is not None:
             parts[part], cut = rows, cut or wrong
@@ -98,10 +97,10 @@ def read(data, name=''):
 
 
 def _unzipped(data):
-    """{part: its text}: only the files we know, wherever the zip has its top folder."""
+    """(part, its text), one after the other: only the files we know, wherever the zip has its top folder."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
-            infos, found = z.infolist(), {}
+            infos, found = z.infolist(), set()
             if len(infos) > MAX_FILES:
                 raise Refused(NOT_IT)
             for info in sorted(infos, key=lambda i: i.filename.count('/')):       # (the one nearest the top)
@@ -113,8 +112,8 @@ def _unzipped(data):
                     raw = f.read(MAX_CSV_BYTES + 1)                               # (not what the zip says it is)
                 if len(raw) > MAX_CSV_BYTES:
                     raise Refused(f"{path[-1]} in that zip is too big to read.")
-                found[part] = _text(raw)
-            return found
+                found.add(part)
+                yield part, _text(raw)
     except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError, NotImplementedError, ValueError):      # broken, or with a password
         raise Refused(NOT_IT)
 
@@ -124,9 +123,9 @@ def _alone(data, name):
     if len(data) > MAX_CSV_BYTES or b'\0' in data[:4096]:
         raise Refused(NOT_IT)
     text = _text(data)
-    named = re.match(r'(watchlist|diary|reviews|ratings|watched)\b', (name or '').lower())
+    named = re.match(r'(watchlist|diary|reviews|ratings|watched|films)\b', (name or '').lower())        # (films.csv is what they liked)
     head = _header(text)
-    part = named[1] if named else 'reviews' if 'review' in head else 'diary' if 'watched date' in head else 'ratings' if 'rating' in head else 'watchlist'
+    part = {'films': 'likes'}.get(named[1], named[1]) if named else 'reviews' if 'review' in head else 'diary' if 'watched date' in head else 'ratings' if 'rating' in head else 'watchlist'
     return {part: text}
 
 
@@ -242,14 +241,20 @@ def _both(a, b):
 
 def bring_in(user, data, name=''):
     """Read somebody's file and keep what it says. Returns {watchlist: letterboxd.import_watchlist's counts or None, `status`'s
-    history, said: what to tell them, a line each}. Raises Refused. Commits, a bit at a time."""
-    from app import too_many
+    history, said: what to tell them, a line each}. Somebody in no club only has a watchlist to bring in: the rest is for what a
+    club counts. Raises Refused. Commits, a bit at a time."""
+    from app import GroupMembership, too_many
     if user.is_guest:
         raise Refused('Make an account to bring in your Letterboxd history.', 403)
     if too_many('letterboxd export', user.id, AN_HOUR):
         raise Refused("That's a lot of files in an hour. Try again in a while.", 429)
-    export = read(data, name)
-    with _one_at_a_time(user), club_news.quietly(user):
+    member = GroupMembership.query.filter_by(user_id=user.id, status='active').first() is not None
+    with _one_at_a_time(), club_news.quietly(user):
+        export = read(data, name)
+        if not member:
+            if not export.watchlist:
+                raise Refused("Your history can come in once you're in a club. Your watchlist can come in now, if it's in the file.", 403)
+            export = export._replace(found=('watchlist',), films=[], cut=None)
         watchlist = letterboxd.import_watchlist(user, export.watchlist) if export.watchlist else None
         if set(export.found) - {'watchlist'}:
             _keep(user, export)
@@ -257,15 +262,16 @@ def bring_in(user, data, name=''):
 
 
 @contextmanager
-def _one_at_a_time(user):
-    """Two files of one person's at once would each add what the other has. Commits, before and after."""
+def _one_at_a_time():
+    """Two files of one person's at once would each add what the other has, and several people's at once is a lot of memory for a small
+    computer: one waits. Commits, before and after."""
     from app import db
-    key, now = f'letterboxd_export:{user.id}', datetime.utcnow()
+    key, now = 'letterboxd_export', datetime.utcnow()
     won = db.session.execute(db.text('INSERT INTO bot_setting (key, value) VALUES (:k, :now) ON CONFLICT (key) DO UPDATE SET value = :now WHERE value < :old'),
                              {'k': key, 'now': now.isoformat(), 'old': (now - TAKES).isoformat()}).rowcount
     db.session.commit()
     if not won:
-        raise Refused("We're still going through the last file. Give it a minute.", 409)
+        raise Refused("There's another file being read right now. Give it a minute, then try again.", 409)
     try:
         yield
     except BaseException:
@@ -417,7 +423,7 @@ def take_out(user):
     """"Remove what I brought in": what only the file said goes. A film they said something about here themselves stays, and so
     does everything the club's channel, their feed or a check-in has. Commits, a bit at a time."""
     from app import db, LetterboxdPast
-    with _one_at_a_time(user), club_news.quietly(user):
+    with _one_at_a_time(), club_news.quietly(user):
         ids, user_id = [i for i, in db.session.query(LetterboxdPast.id).filter_by(user_id=user.id)], user.id
         _in_batches(ids, lambda some: _drop(user_id, some))
         bingo.forget_diary(user_id, past=True)

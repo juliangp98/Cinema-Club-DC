@@ -711,6 +711,57 @@ def test_a_guest_makes_an_account_first(club):
     assert r.status_code == 403 and 'account' in r.json['error']
 
 
+def test_somebody_in_no_club_only_brings_a_watchlist(club):
+    from app import app, db, LetterboxdPast, Stub, User, LetterboxdWatch
+    with app.app_context():
+        u = User(name='Stranger', email='s@x.test', is_active=True)
+        db.session.add(u)
+        db.session.commit()
+        club['Stranger'] = u.id
+    r = send(club, whole(line(day=ago(1))), who='Stranger')
+    assert r.status_code == 403 and "once you're in a club" in r.json['error']
+    r = send(club, whole(line(day=ago(1)), watchlist=[line('Stalker', 1979)]), who='Stranger')
+    assert r.status_code == 200 and not r.json['history']['on']
+    with app.app_context():
+        mine = lambda model: model.query.filter_by(user_id=club['Stranger']).count()
+        assert (mine(LetterboxdWatch), mine(LetterboxdPast), mine(Stub)) == (1, 0, 0)
+
+
+def test_one_file_is_read_at_a_time(club):
+    from app import app, db, BotSetting
+    import letterboxd_export
+    with app.app_context():
+        with letterboxd_export._one_at_a_time():                                    # (somebody else's)
+            r = send(club, whole(line(day=ago(1))))
+            assert r.status_code == 409 and 'another file' in r.json['error']
+        assert BotSetting.query.filter_by(key='letterboxd_export').count() == 0
+    bring(club, whole(line(day=ago(1))))
+
+
+def test_what_they_liked_by_itself_isnt_a_watchlist(club):
+    from app import app, LetterboxdWatch
+    bring(club, whole(watchlist=[line('Stalker', 1979)]))
+    assert send(club, table('likes', [line('Heat', 1995)]), name='films.csv').status_code == 400
+    with app.app_context():
+        assert [w.title for w in LetterboxdWatch.query.filter_by(user_id=club['Ana'])] == ['Stalker']
+
+
+def test_a_wrong_diary_leaves_nothing_on_their_own_file(channel):
+    """An admin connected somebody else's, with two of the same films in it, and one of them on another day."""
+    from app import app, Stub
+    def now():
+        with app.app_context():
+            return sorted((s.title, s.seen_on, s.logged_on, s.source, s.rating, s.place, s.club_id) for s in Stub.query.filter_by(user_id=channel['Bo'])), earned(channel, 'Bo')
+    bring(channel, whole(line('Home Alone', 1990, ago(1), '2'), line('Vertigo', 1958, ago(3), '1'), line('Ran', 1985, ago(3))), who='Bo')
+    before = now()
+    assert client(channel['Adm']).post(f"/api/groups/{channel['slug']}/members/{channel['Bo']}/edit", json={'do': 'letterboxd', 'username': 'bo'}).status_code == 200
+    assert now() != before
+    assert client(channel['Bo']).post('/api/me/letterboxd/owner', json={'mine': False}).status_code == 200
+    assert now() == before
+    take_out(channel, 'Bo')
+    assert now() == ([], (0, 0))
+
+
 # ─── From Discord ─────────────────────────────────────────────────────────────
 
 def dm(did, method='post', **data):

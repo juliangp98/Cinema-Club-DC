@@ -692,8 +692,26 @@ def forget(user):
             if s.id in theirs:
                 s.source, s.club_id = theirs[s.id], None
         drop([s for s in rows if s.id not in theirs], all_of_them=True)
+        _as_brought_in(user, q.filter_by(club_id=None, source='letterboxd').all())
     else:
         drop(q.filter_by(source='letterboxd').all())
+
+
+def _as_brought_in(user, rows):
+    """A diary an admin connected wasn't theirs, and it had these films too, from an export of their own: they're the export's
+    again, on its day and wherever that was. Not committed."""
+    from app import LetterboxdPast, Stub
+    past = {r.stub_id: r for r in LetterboxdPast.query.filter(LetterboxdPast.stub_id.in_([s.id for s in rows]), LetterboxdPast.watched_on.isnot(None))} if rows else {}
+    rows = [s for s in rows if s.id in past]
+    for s in rows:
+        s.source, day = 'export', past[s.id].watched_on
+        if s.logged_on != day:
+            _onto(s, day, [x for x in Stub.query.filter_by(user_id=user.id, title_key=s.title_key) if x is not s])
+    since = counts_from_for([user.id])[user.id]
+    for s, shows in zip(rows, letterboxd.playing(user, [past[s.id].film for s in rows])):
+        if not s.told and s.place != 'theatre':
+            s.place = 'home' if past[s.id].watched_on >= since and not shows else None
+    tell(rows)
 
 
 def still_said(rows):
