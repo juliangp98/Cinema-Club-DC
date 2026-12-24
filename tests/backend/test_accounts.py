@@ -12,7 +12,8 @@ from helpers import H, client, setup_db
 
 _n = itertools.count(1)
 # Integer columns that look like they could hold a user, but don't (tests below).
-NOT_USERS = {'tmdb_id', 'ref_id', 'rematch_of', 'tournament_id', 'challenge_id', 'correct_option_id', 'home_group_id', 'poll_id'}
+NOT_USERS = {'tmdb_id', 'ref_id', 'rematch_of', 'tournament_id', 'challenge_id', 'correct_option_id', 'home_group_id', 'poll_id', 'poster_of',
+             'series_id'}
 
 
 def fill(col):

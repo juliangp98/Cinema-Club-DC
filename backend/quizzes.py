@@ -11,8 +11,8 @@ and it's done — or, for a streak game, it goes on until a miss.
                 3 / 2 / 1 kernels by how much you needed to see
   reviews       a line from three reviews (club members' diaries first —
                 never named — then TMDB's), revealed one at a time: 3 / 2 / 1
-  emoji         a film's plot told in emojis (the AI's, made once per film
-                and kept): which film? +1
+  emoji         a film's plot told in emojis (the AI's, from OMDb's plot, made
+                once per film and kept: emoji_plots.py): which film? +1
 
 Rounds are private to the member playing (site or Discord). Films come from
 the club's trivia source (film_pool: ours, TMDB's best known, or both).
@@ -23,7 +23,9 @@ import re
 import time
 from datetime import datetime
 
+import emoji_plots
 import film_pool
+import quote_facts
 from once import once
 
 # key: (emoji, label, what it is, kernels per right answer)
@@ -232,21 +234,18 @@ def _speaker(characters, said_by):
 
 
 def _ws_start(group, rng, avoid=frozenset()):
-    import discover
     from app import Quote
-    quotes = [q for q in Quote.seen_by(group.id) if q.movie and q.character]
+    quotes = [q for q in Quote.seen_by(group.id) if q.movie and q.character and quote_facts.for_games(q)]
     quotes = [q for q in quotes if not {q.text, f'quote:{q.id}'} & avoid] or quotes      # had them all: a repeat
     if not quotes:
         return None
     _, everyone = _films(group)
-    by_title = {}
-    for f in everyone:
-        by_title.setdefault(discover.normalize(f.title), []).append(f)
+    titles = quote_facts.by_title(everyone)
     for q in rng.sample(quotes, len(quotes)):
-        films = by_title.get(discover.normalize(q.movie))
-        if not films:
+        film = quote_facts.film_of(q, titles)
+        if not film:
             continue
-        f = film_pool.ensure_details(max(films, key=lambda x: x.votes))
+        f = film_pool.ensure_details(film)
         right = _speaker(f.characters, q.character)
         named = right and [' '.join(_name(n)) for n in (right, q.character)]
         if not right or film_pool.giveaway('', names=named)(q.text):                       # "My name is Inigo Montoya"
@@ -578,39 +577,47 @@ def clean_emojis(text):
 
 
 def emoji_for(f):
-    """A film's emoji plot: the saved one, or the AI's (saved). None when
-    there's no plot to tell or the AI can't answer."""
+    """A film's emoji plot: the saved one, or the AI's (saved). None when there's no plot to tell or the AI's answer
+    won't do. Raises emoji_plots.Unanswered when there's no asking now."""
     import ai
-    from app import db, EmojiPlot
-    row = EmojiPlot.query.filter_by(key=f.key).first()
-    if row:
-        return row.emojis
-    if not f.overview:
+    saved = emoji_plots.kept_for(f, emoji_plots.kept())
+    if saved is not None:
+        return saved or None
+    plot = emoji_plots.plot(f)
+    if not plot:
         return None
     try:
         raw = ai.chat([{'role': 'system', 'content': EMOJI_SYSTEM},
-                       {'role': 'user', 'content': f'Film: {f.title} ({f.year})\nPlot: {f.overview[:700]}'}], max_tokens=60)
+                       {'role': 'user', 'content': f'Film: {f.title} ({f.year})\nPlot: {plot}'}], max_tokens=60)
     except Exception as e:
         print(f'  emoji plot: the AI failed for {f.key}: {e}')
-        return None
+        raise emoji_plots.rest() from e
     emojis = clean_emojis(raw)
     if emojis:
-        db.session.add(EmojiPlot(key=f.key, emojis=emojis))
-        db.session.commit()
+        emoji_plots.keep(f, emojis)
     return emojis
 
 
 def _emoji_start(group, rng, avoid=frozenset(), tries=4):
     subjects, everyone = _films(group)
-    films = _fresh([f for f in subjects if f.overview or (f.pool and not f.movie_id and not f.pool.details_at)], avoid)
+    puzzles = emoji_plots.kept()
+    have = {f.key: emoji_plots.kept_for(f, puzzles) for f in subjects}
+
+    def puzzle(f, emojis):
+        options = emojis and _options(rng, f, everyone)
+        return options and {'emojis': emojis, 'film': _brief(f), 'options': options, 'answer': options.index(f.label)}
+    films = _fresh([f for f in subjects if have[f.key] != ''], avoid)          # '': no story to tell
     famous = [f for f in films if f.votes >= film_pool.KNOWN] or films         # a story people may know
     for f in rng.sample(famous, min(tries, len(famous))):
         film_pool.ensure_details(f)
-        emojis = emoji_for(f)
-        options = emojis and _options(rng, f, everyone)
-        if options:
-            return {'emojis': emojis, 'film': _brief(f), 'options': options, 'answer': options.index(f.label)}
-    return None
+        try:
+            made = puzzle(f, emoji_for(f))
+        except emoji_plots.Unanswered:
+            break
+        if made:
+            return made
+    old = _fresh([f for f in subjects if have[f.key]], avoid)                  # no new one to be had: one from before
+    return next(filter(None, (puzzle(f, have[f.key]) for f in rng.sample(old, len(old)))), None)
 
 
 def _emoji_view(state, done):

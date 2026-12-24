@@ -27,6 +27,7 @@ def commands():
 def test_help_is_a_private_guide(ana):
     assert ana.menu.private and ana.channel.up == [] and ana.embed.title.startswith('🍿 CinemaBot')
     assert ana.embed.url.endswith('/help') and 'Full guide' in ana.embed.description   # the site's guide
+    assert 'TMDB' in ana.embed.footer.text and '/help#credits' in ana.embed.footer.text
     assert ana.press('Home').at == 'home'                                              # and a way into the rest
 
 

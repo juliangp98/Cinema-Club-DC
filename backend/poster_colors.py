@@ -85,18 +85,35 @@ def _read(url):
         return ''
 
 
-def _wanted():
-    """Every poster address without a color yet: films with showings ahead
-    first, then poll answers, then the rest, newest first."""
-    from app import Movie, PollOption, PosterColor, Showtime, db
+def _in_use():
+    """Every poster address: films with showings ahead first, then poll
+    answers, then the rest, newest first."""
+    from app import Movie, PollOption, Showtime, db
     import places
     ahead = {i for i, in db.session.query(Showtime.movie_id).filter(Showtime.start_time >= places.server_now()).distinct()}
     films = db.session.query(Movie.id, Movie.poster_url).filter(Movie.poster_url.isnot(None)).order_by(Movie.id.desc()).all()
     answers = [o.to_dict()['extra'].get('poster_url') for o in
                PollOption.query.filter(PollOption.extra_data.like('%poster_url%')).order_by(PollOption.id.desc())]
-    known = {u for u, in db.session.query(PosterColor.url)}
     order = [u for i, u in films if i in ahead] + answers + [u for i, u in films if i not in ahead]
-    return [a for a in dict.fromkeys(address(u) for u in order) if a and a not in known]
+    return [a for a in dict.fromkeys(address(u) for u in order) if a]
+
+
+def _wanted():
+    """Those without a color yet, or with one from five months ago (tmdb_terms.py)."""
+    from app import PosterColor, db, _utcnow_naive
+    import tmdb_terms
+    known = {u for u, in db.session.query(PosterColor.url).filter(PosterColor.read_at >= _utcnow_naive() - tmdb_terms.OLD)}
+    return [a for a in _in_use() if a not in known]
+
+
+def let_go():
+    """TMDB's posters nothing shows anymore, and any that couldn't be read again in time. Caller commits."""
+    from app import PosterColor, db, _utcnow_naive
+    import tmdb_terms
+    now, shown = _utcnow_naive(), set(_in_use())
+    for p in PosterColor.query.filter(PosterColor.url.startswith(tmdb_terms.PICTURES), PosterColor.read_at < now - tmdb_terms.COPIES):
+        if p.url not in shown or p.read_at < now - tmdb_terms.GONE:
+            db.session.delete(p)
 
 
 def fill(limit=PER_RUN):
@@ -107,8 +124,8 @@ def fill(limit=PER_RUN):
     with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
         read = dict(zip(todo, pool.map(_read, todo)))
     now = datetime.now(timezone.utc)
-    known = {u for u, in db.session.query(PosterColor.url)}   # another run may have read some meanwhile
-    new = [PosterColor(url=u, color=c, read_at=now) for u, c in read.items() if c is not None and u not in known]
-    db.session.add_all(new)
+    new = {u: c for u, c in read.items() if c is not None}
+    for u, c in new.items():                                  # (another run may have read some meanwhile)
+        db.session.merge(PosterColor(url=u, color=c, read_at=now))
     db.session.commit()
     return len(new)

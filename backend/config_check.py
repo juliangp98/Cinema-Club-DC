@@ -15,7 +15,7 @@ SETTINGS = (
     ('SMTP_PASSWORD', 'sign-in links can only be printed to this console, not emailed', True),
     ('INTERNAL_API_TOKEN', 'the Discord bot can\'t reach the backend', True),
     ('TMDB_API_TOKEN', 'films get no posters, cast or details from TMDB', False),
-    ('OMDB_API_KEY', 'no IMDb / Rotten Tomatoes / Metacritic ratings or awards', False),
+    ('OMDB_API_KEY', 'no IMDb / Rotten Tomatoes / Metacritic ratings, awards or new Emoji plot puzzles', False),
     ('GROQ_API_KEY', 'no ✨ Ask in Help, ✨ search or the bot\'s chat', False),
     ('VAPID_PUBLIC_KEY', 'no phone / browser push alerts', False),
     ('VAPID_PRIVATE_KEY', 'no phone / browser push alerts', False),

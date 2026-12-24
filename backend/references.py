@@ -77,10 +77,14 @@ FILLS = ('director', 'release_year', 'runtime_minutes', 'starring', 'description
 
 
 def fill_gaps(keep, dup):
-    """`keep` takes any details it's missing from `dup`."""
+    """`keep` takes any details it's missing from `dup`, TMDB's as TMDB's."""
+    import tmdb_terms
+    theirs, more = tmdb_terms.whose(keep), tmdb_terms.whose(dup)
+    theirs |= {col for col in more if getattr(keep, col) in (None, '')}
     for col in FILLS:
         if getattr(keep, col) in (None, '') and getattr(dup, col) not in (None, ''):
             setattr(keep, col, getattr(dup, col))
+    tmdb_terms.note(keep, theirs)
 
 
 # ─── Clubs ────────────────────────────────────────────────────────────────────

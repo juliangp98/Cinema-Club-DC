@@ -191,6 +191,8 @@ def consolidate_catalog():
 
 def _apply_movie_fields(movie, m, enriched):
     """Enriched API data takes priority; scraped data is fallback; existing DB value last."""
+    import tmdb_terms
+    before = tmdb_terms.before(movie)
     picture = lambda url: url if str(url or '').startswith(('http://', 'https://')) else ''     # some venues send a picture's number instead
     m, movie.poster_url = {**m, 'poster_url': picture(m.get('poster_url'))}, picture(movie.poster_url)
     told = m.get('runtime_minutes') if m.get('runtime_minutes') != 120 else None        # (the scrapers say 120 when a venue doesn't say)
@@ -217,6 +219,7 @@ def _apply_movie_fields(movie, m, enriched):
         movie.original_language = enriched.get('original_language') or movie.original_language
         if enriched.get('omdb_ok'):                     # TMDB and OMDb both answered
             movie.details_refreshed_at = datetime.datetime.utcnow()
+        tmdb_terms.looked_up(movie, enriched, before)
     else:
         # Once TMDB has identified the film, scraped data only fills gaps —
         # otherwise every scrape would replace TMDB's details with the venue's

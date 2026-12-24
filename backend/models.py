@@ -362,6 +362,7 @@ class Movie(db.Model):
     ratings_json = db.Column(db.Text)    # JSON: [{source, value}]
     trailer_key = db.Column(db.String(50))  # YouTube video key
     original_language = db.Column(db.String(8))   # TMDB's ISO 639-1 code (R13: foreign-language films)
+    tmdb_fields = db.Column(db.Text)     # which details are TMDB's, of those a theatre can give too (tmdb_terms.py); None: from before that
     details_refreshed_at = db.Column(db.DateTime)  # last time TMDB *and* OMDb both answered (backfill --refresh)
     # Last TMDB lookup that found nothing; retried weekly, not every scrape.
     enrich_attempted_at = db.Column(db.DateTime)
@@ -564,6 +565,7 @@ class Quote(db.Model):
     text = db.Column(db.Text, nullable=False)
     movie = db.Column(db.String(200))
     character = db.Column(db.String(200))
+    year = db.Column(db.Integer)                                   # that film's, for the original list (quote_facts.py)
     added_by = db.Column(db.Integer, db.ForeignKey('user.id'))     # None for the original list
     # The club whose server it was added in (it shows only there); None = a classic, in every server
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), index=True)
@@ -822,6 +824,7 @@ class Stub(db.Model):
     link = db.Column(db.String(300))
     tap_club_id = db.Column(db.Integer, db.ForeignKey('group.id'))             # where they tapped "I was there too", or added it from (it's listed in that club)
     poster_url = db.Column(db.Text)                                            # from TMDB, when it isn't one of our films
+    poster_of = db.Column(db.Integer)                                          # TMDB's id of the film it's of, when that was found by title
     undone_at = db.Column(db.DateTime)                                         # they took it off their history
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     theatre = db.relationship('Theatre', lazy=True)
@@ -1112,7 +1115,7 @@ class TournamentBet(db.Model):
 class PoolFilm(db.Model):
     """A well-known film from TMDB (R15, film_pool.py): trivia's wider pool
     and its look-alike wrong answers. Refreshed weekly; who directed it, its
-    tagline and cast are looked up only when a question needs them."""
+    tagline and cast are looked up ahead of time (film_facts.py), or when a question needs them."""
     id = db.Column(db.Integer, primary_key=True)
     tmdb_id = db.Column(db.Integer, unique=True, nullable=False)
     title = db.Column(db.String(200), nullable=False)
@@ -1125,13 +1128,31 @@ class PoolFilm(db.Model):
     director = db.Column(db.String(200))
     tagline = db.Column(db.String(500))
     cast_json = db.Column(db.Text)                            # JSON: [{name, character}, …] (top billed)
-    overview = db.Column(db.Text)                             # TMDB's plot summary (emoji plot, R15)
     details_at = db.Column(db.DateTime)
+
+
+class FilmFacts(db.Model):
+    """What TMDB has on a film for the games, ours or the pool's, looked up ahead of time (film_facts.py). Photos and
+    stills are TMDB's file names. cast_names '': it has nothing on this one. `asked_at` is the clock for everything we
+    keep of TMDB's about the film (tmdb_terms.py); tries 0: it hasn't answered yet."""
+    tmdb_id = db.Column(db.Integer, primary_key=True, autoincrement=False)
+    directors_json = db.Column(db.Text)                       # JSON: [[person's id, name, photo], …]
+    cast_json = db.Column(db.Text)                            # JSON: [[id, name, photo, character], …], top billed first
+    cast_names = db.Column(db.Text, nullable=False, default='')      # everyone in it, a line each
+    stills_json = db.Column(db.Text)                          # JSON: [still, …], without words on them, best first
+    runtime = db.Column(db.Integer)
+    language = db.Column(db.String(8))
+    series_id = db.Column(db.Integer)                         # TMDB's collection
+    genres = db.Column(db.Text)                               # TMDB's alone (a film of ours has OMDb's too)
+    imdb_id = db.Column(db.String(20))                        # what OMDb has its plot under (emoji_plots.py)
+    asked_at = db.Column(db.DateTime, nullable=False)
+    tries = db.Column(db.Integer, nullable=False, default=1)
 
 
 class EmojiPlot(db.Model):
     """A film's plot as emojis (R15, the Emoji plot game): asked of the AI once
-    per film and kept. key: film_pool's ('film:<id>' / 'tmdb:<id>')."""
+    per film and kept (emoji_plots.py). key: film_pool's ('film:<id>' / 'tmdb:<id>').
+    emojis '': OMDb has no plot of it worth telling, so it isn't asked about again."""
     id = db.Column(db.Integer, primary_key=True)
     key = db.Column(db.String(40), unique=True, nullable=False)
     emojis = db.Column(db.String(80), nullable=False)

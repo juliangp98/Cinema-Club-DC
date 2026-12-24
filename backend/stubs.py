@@ -189,22 +189,26 @@ def ours(stubs):
 
 def fill_posters(limit=150):
     """TMDB's posters for films we don't list, newest first (Filmlinkd's posts give a title
-    and a year, no id). '' is one TMDB hasn't got. Returns how many were found. Commits."""
+    and a year, no id). '' is one TMDB hasn't got. Which film it's of is kept, so it's renewed
+    with the rest (tmdb_terms.py). Returns how many were found. Commits."""
     import enrich
     from app import Stub, db
-    todo = Stub.query.filter(Stub.poster_url.is_(None), Stub.undone_at.is_(None)).order_by(Stub.id.desc()).all()
+    wanted = db.or_(Stub.poster_url.is_(None), db.and_(Stub.poster_url != '', Stub.poster_of.is_(None), Stub.tmdb_id.is_(None)))
+    todo = Stub.query.filter(wanted, Stub.undone_at.is_(None)).order_by(Stub.id.desc()).all()
     known, films = ours(todo), {}
     for s in todo:
         if s.id not in known:
             films.setdefault((s.title, s.year), []).append(s.id)
     films = dict(list(films.items())[:limit])
     db.session.commit()                                       # nothing open while TMDB is asked
-    found = {film: (enrich.tmdb_title(film[0], [film[1]] if film[1] else None) or {}).get('poster_url') for film in films}
-    if any(found.values()):                                   # none at all: TMDB may be down, so ask again next time
+    found = {film: enrich.tmdb_title(film[0], [film[1]] if film[1] else None) or {} for film in films}
+    if any(f.get('poster_url') for f in found.values()):                                   # none at all: TMDB may be down, so ask again next time
         for film, ids in films.items():
-            Stub.query.filter(Stub.id.in_(ids), Stub.poster_url.is_(None)).update({'poster_url': found[film] or ''}, synchronize_session=False)
+            url, of = found[film].get('poster_url'), found[film].get('tmdb_id')
+            Stub.query.filter(Stub.id.in_(ids), wanted if url else Stub.poster_url.is_(None)).update(
+                {'poster_url': url or '', 'poster_of': of}, synchronize_session=False)
         db.session.commit()
-    return sum(1 for url in found.values() if url)
+    return sum(1 for f in found.values() if f.get('poster_url'))
 
 
 def fill_posters_soon():

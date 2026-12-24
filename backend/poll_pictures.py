@@ -5,14 +5,17 @@ An answer is its text plus, optionally, `extra` (kept as JSON):
   poster_url  a film's or show's poster      photo_url  a person's photo
   detail      the line under the name (a nominee's film, a film's nominees)
   year, movie_id (ours: links to the film's page), tmdb_id
+  asked       the day TMDB was last asked for a show's or a person's picture (renew)
 A poll never needs any of it: an answer with no `extra` is just its text.
 
 find() fills them in for a draft: our own films first, then TMDB, then OMDb
 for a poster TMDB doesn't have. suggest() is the poll editor's type-ahead.
 """
+import json
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
+from datetime import datetime
 from urllib.parse import urlparse
 
 KINDS = ('film', 'tv', 'person')
@@ -167,3 +170,121 @@ def suggest(query, limit=8):
         out.append({'text': x['title'], 'sub': sub, 'extra': {k: v for k, v in extra.items() if v}})
     import awards
     return sorted(out, key=lambda r: awards.plain(r['text']) != awards.plain(query))         # the very name first
+
+
+# ─── TMDB's pictures, renewed in time (tmdb_terms.py) ─────────────────────────
+
+def _theirs(url):
+    import tmdb_terms
+    return (url or '').startswith(tmdb_terms.PICTURES)
+
+
+def _film(x):
+    """TMDB's id for the film whose poster an answer has: that film's clock is the poster's too."""
+    return x.get('tmdb_id') if x.get('kind') != 'tv' and _theirs(x.get('poster_url')) else None
+
+
+def _shown(*more):
+    """[(answer, its details, when the poll was made)] for the answers with a picture of TMDB's. A new poll's may have been
+    kept a while already, in a year's nominees and a draft (tmdb_terms.COPIES each)."""
+    import tmdb_terms
+    from app import db, Poll, PollCategory, PollOption
+    rows = db.session.query(PollOption, Poll.created_at).join(PollCategory, PollOption.category_id == PollCategory.id).join(
+        Poll, PollCategory.poll_id == Poll.id).filter(PollOption.extra_data.contains(tmdb_terms.PICTURES), *more)
+    return [(o, json.loads(o.extra_data), made - 2 * tmdb_terms.COPIES) for o, made in rows]
+
+
+def _keep(o, x):
+    o.extra_data = json.dumps({k: v for k, v in x.items() if v})
+
+
+def films():
+    """[(TMDB's id, since when)] for the films whose posters are in polls."""
+    return [(_film(x), since) for _, x, since in _shown() if _film(x)]
+
+
+def of_film(tid, poster):
+    """A film's poster in every poll, as TMDB has it now (None: it has to go)."""
+    from app import PollOption
+    for o, x, _ in _shown(PollOption.extra_data.contains(f'"tmdb_id": {tid}')):
+        if _film(x) == tid:
+            size = re.search(r'/t/p/(\w+)/', x['poster_url'])
+            _keep(o, {**x, 'poster_url': poster and size and re.sub(r'/t/p/\w+/', f'/t/p/{size[1]}/', poster)})
+
+
+def _own():
+    """{what to ask about: (since when, [(answer's id, its details)])}: shows, and people. A person's film, if we know it,
+    says which of two people with one name they are."""
+    out = {}
+    for o, x, since in _shown():
+        if _theirs(x.get('photo_url')):
+            what = 'person', _film(x), None if _film(x) else x.get('tmdb_id'), re.sub(r'\s*\([^()]*\)$', '', o.text)
+        elif _theirs(x.get('poster_url')) and not _film(x):
+            what = 'tv' if x.get('kind') == 'tv' else 'film', None, x.get('tmdb_id'), o.text
+        else:
+            continue
+        since = datetime.fromisoformat(x['asked']) if x.get('asked') else since
+        was = out.get(what, (since, []))
+        out[what] = min(since, was[0]), [*was[1], (o.id, x)]
+    return out
+
+
+def _now_has(ask, what, before):
+    """The picture TMDB has for one of those today, or None. `before`: the one we show, which is right if it's still
+    among the film's people."""
+    import enrich
+    kind, film, tid, name = what
+    if kind != 'person':
+        found = ask(f'/tv/{tid}') if tid and kind == 'tv' else None
+        return found and found.get('poster_path') and f"{enrich.TMDB_IMG_POSTER}{found['poster_path']}"
+    if tid:
+        return enrich._tmdb_photo(ask(f'/person/{tid}') or {})
+    for path, asked in ((film and f'/movie/{film}/credits', {}), ('/search/person', {'query': name, 'include_adult': 'false'})):
+        d = path and ask(path, **asked) or {}
+        people = [x for x in (*(d.get('cast') or []), *(d.get('crew') or []), *(d.get('results') or [])) if enrich._tmdb_photo(x)]
+        same = [enrich._tmdb_photo(x) for x in people if enrich._tmdb_photo(x) == before] or [
+            enrich._tmdb_photo(x) for x in people if enrich._norm(x.get('name')) == enrich._norm(name)]
+        if same:
+            return same[0]
+    return None
+
+
+def renew(ask, give_up=3):
+    """Ask TMDB again for the shows and people in polls whose turn it is (`ask`: film_facts._ask). Commits after each.
+    Returns how many it answered about."""
+    import tmdb_terms
+    from app import db, PollOption
+    due, done, failed = _own(), 0, []
+    todo = tmdb_terms.turn({what: since for what, (since, _) in due.items()})
+    for what in todo:
+        key = 'poster_url' if what[0] != 'person' else 'photo_url'
+        before = due[what][1][0][1][key]
+        db.session.commit()                                  # nothing open while TMDB is asked
+        try:
+            url = _now_has(ask, what, before)
+        except OSError as e:
+            failed.append(what)
+            if len(failed) == give_up and not done:
+                raise
+            print(f'Poll pictures: {e}', flush=True)
+            continue
+        for oid, was in due[what][1]:
+            o = db.session.get(PollOption, oid)
+            x = json.loads(o.extra_data) if o and o.extra_data else {}
+            if x.get(key) == was[key]:                       # nobody changed it meanwhile
+                _keep(o, {**x, key: url, 'asked': tmdb_terms._now().date().isoformat()})
+        done += 1
+    db.session.commit()
+    if done:
+        tmdb_terms.put_off(failed)
+    return done
+
+
+def let_go(gone):
+    """Those TMDB hasn't answered about in time go: the answer's text stays. Caller commits."""
+    from app import db, PollOption
+    for since, answers in _own().values():
+        if since < gone:
+            for oid, x in answers:
+                key = 'photo_url' if _theirs(x.get('photo_url')) else 'poster_url'
+                _keep(db.session.get(PollOption, oid), {k: v for k, v in x.items() if k not in (key, 'asked')})

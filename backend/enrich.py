@@ -261,19 +261,25 @@ def tmdb_anything(query, limit=8):
 def omdb_poster(title, year=None):
     """OMDb's poster for a film TMDB has none for, or None. Spends one of its
     1,000 daily calls."""
-    if not _omdb_key() or omdb_limited():
+    d = _omdb(title, year, timeout=8)
+    if d is None or d is OMDB_FAILED:
         return None
-    try:
-        r = _http.get('http://www.omdbapi.com/', params={'apikey': _omdb_key(), 't': title, **({'y': year} if year else {})}, timeout=8)
-        if r.status_code == 401:
-            _omdb_refused_at[0] = time.monotonic()
+    url = d.get('Poster') or ''
+    return url if _title_ok(title, d.get('Title')) and url.startswith('https://') else None
+
+
+def omdb_plot(title, year=None, imdb_id=None):
+    """OMDb's plot of a film, None (it has none, or only one of some other film), or OMDB_FAILED. Spends one of its
+    1,000 daily calls. Without the film's IMDb id, what comes back must have its title, and its year give or take one."""
+    d = _omdb(title, year, imdb_id, timeout=6, plot='full')
+    if d is None or d is OMDB_FAILED:
+        return d
+    if not imdb_id:
+        theirs = re.match(r'\d{4}', d.get('Year') or '')
+        if not (_title_ok(title, d.get('Title')) and year and theirs and abs(int(theirs.group()) - int(year)) <= 1):
             return None
-        d = r.json()
-        url = d.get('Poster') or ''
-        return url if _title_ok(title, d.get('Title')) and url.startswith('https://') else None
-    except Exception as e:
-        print(f"  [enrich] OMDb poster error for '{title}': {e}")
-        return None
+    plot = (d.get('Plot') or '').strip()
+    return plot if plot != 'N/A' and plot else None
 
 
 def tmdb_details(tmdb_id):
@@ -286,77 +292,77 @@ def tmdb_details(tmdb_id):
             timeout=10,
         )
         r2.raise_for_status()
-        detail = r2.json()
-
-        # Extract cast (top 6)
-        cast = []
-        for c in detail.get('credits', {}).get('cast', [])[:6]:
-            cast.append({
-                'name': c.get('name', ''),
-                'character': c.get('character', ''),
-                'profile_path': f"{TMDB_IMG_PROFILE}{c['profile_path']}" if c.get('profile_path') else None,
-            })
-
-        # Extract key crew (director + top writers)
-        crew = []
-        for c in detail.get('credits', {}).get('crew', []):
-            if c.get('job') in ('Director', 'Writer', 'Screenplay'):
-                crew.append({'name': c.get('name', ''), 'job': c.get('job', '')})
-
-        # Find trailer (prefer Official Trailer, else first YouTube video)
-        trailer_key = None
-        videos = detail.get('videos', {}).get('results', [])
-        for v in videos:
-            if v.get('site') == 'YouTube' and v.get('type') == 'Trailer' and 'Official' in v.get('name', ''):
-                trailer_key = v['key']
-                break
-        if not trailer_key:
-            for v in videos:
-                if v.get('site') == 'YouTube' and v.get('type') == 'Trailer':
-                    trailer_key = v['key']
-                    break
-        if not trailer_key:
-            for v in videos:
-                if v.get('site') == 'YouTube':
-                    trailer_key = v['key']
-                    break
-
-        # Genres, in taste.py's terms (TMDB's names, lowercased)
-        import taste
-        genres = taste.merge_genres([g['name'] for g in detail.get('genres', [])])
-
-        # Starring string from top cast
-        starring = ', '.join(c['name'] for c in cast[:4])
-
-        # Director from crew
-        director = next((c['name'] for c in crew if c['job'] == 'Director'), None)
-
-        result = {
-            'tmdb_id': tmdb_id,
-            'tmdb_title': detail.get('title'),
-            'imdb_id': detail.get('imdb_id'),
-            'description': detail.get('overview'),
-            'runtime_minutes': detail.get('runtime'),
-            'release_year': (detail.get('release_date') or '')[:4] or None,
-            'poster_url': f"{TMDB_IMG_POSTER}{detail['poster_path']}" if detail.get('poster_path') else None,
-            'backdrop_url': f"{TMDB_IMG_BACKDROP}{detail['backdrop_path']}" if detail.get('backdrop_path') else None,
-            'tagline': detail.get('tagline') or None,
-            'vote_average': detail.get('vote_average'),
-            'genres': genres,
-            'original_language': detail.get('original_language') or None,
-            'cast_json': json.dumps(cast),
-            'crew_json': json.dumps(crew),
-            'trailer_key': trailer_key,
-            'trailer_link': f"https://www.youtube.com/watch?v={trailer_key}" if trailer_key else None,
-            'starring': starring,
-            'director': director,
-        }
-
-        return result
-
+        return read_details(tmdb_id, r2.json())
     except Exception as e:
         print(f"  [enrich] TMDB details error for id={tmdb_id}: {e}")
         return None
+
+
+def read_details(tmdb_id, detail):
+    """What we keep of TMDB's answer about a film (its credits and videos with it), as a Movie's fields."""
+    # Extract cast (top 6)
+    cast = []
+    for c in detail.get('credits', {}).get('cast', [])[:6]:
+        cast.append({
+            'name': c.get('name', ''),
+            'character': c.get('character', ''),
+            'profile_path': f"{TMDB_IMG_PROFILE}{c['profile_path']}" if c.get('profile_path') else None,
+        })
+
+    # Extract key crew (director + top writers)
+    crew = []
+    for c in detail.get('credits', {}).get('crew', []):
+        if c.get('job') in ('Director', 'Writer', 'Screenplay'):
+            crew.append({'name': c.get('name', ''), 'job': c.get('job', '')})
+
+    # Find trailer (prefer Official Trailer, else first YouTube video)
+    trailer_key = None
+    videos = detail.get('videos', {}).get('results', [])
+    for v in videos:
+        if v.get('site') == 'YouTube' and v.get('type') == 'Trailer' and 'Official' in v.get('name', ''):
+            trailer_key = v['key']
+            break
+    if not trailer_key:
+        for v in videos:
+            if v.get('site') == 'YouTube' and v.get('type') == 'Trailer':
+                trailer_key = v['key']
+                break
+    if not trailer_key:
+        for v in videos:
+            if v.get('site') == 'YouTube':
+                trailer_key = v['key']
+                break
+
+    # Genres, in taste.py's terms (TMDB's names, lowercased)
+    import taste
+    genres = taste.merge_genres([g['name'] for g in detail.get('genres', [])])
+
+    # Starring string from top cast
+    starring = ', '.join(c['name'] for c in cast[:4])
+
+    # Director from crew
+    director = next((c['name'] for c in crew if c['job'] == 'Director'), None)
+
+    return {
+        'tmdb_id': tmdb_id,
+        'tmdb_title': detail.get('title'),
+        'imdb_id': detail.get('imdb_id'),
+        'description': detail.get('overview'),
+        'runtime_minutes': detail.get('runtime'),
+        'release_year': (detail.get('release_date') or '')[:4] or None,
+        'poster_url': f"{TMDB_IMG_POSTER}{detail['poster_path']}" if detail.get('poster_path') else None,
+        'backdrop_url': f"{TMDB_IMG_BACKDROP}{detail['backdrop_path']}" if detail.get('backdrop_path') else None,
+        'tagline': detail.get('tagline') or None,
+        'vote_average': detail.get('vote_average'),
+        'genres': genres,
+        'original_language': detail.get('original_language') or None,
+        'cast_json': json.dumps(cast),
+        'crew_json': json.dumps(crew),
+        'trailer_key': trailer_key,
+        'trailer_link': f"https://www.youtube.com/watch?v={trailer_key}" if trailer_key else None,
+        'starring': starring,
+        'director': director,
+    }
 
 
 # OMDb's free tier allows 1,000 calls a day; past that it answers 401
@@ -372,6 +378,32 @@ def omdb_limited():
     return _omdb_refused_at[0] is not None and time.monotonic() - _omdb_refused_at[0] < OMDB_REST
 
 
+def omdb_ready():
+    """Is there any use asking OMDb now?"""
+    return bool(_omdb_key()) and not omdb_limited()
+
+
+def _omdb(title, year=None, imdb_id=None, timeout=10, **more):
+    """OMDb's answer about a film, by its IMDb id if there is one: a dict, None (it has no such film), or OMDB_FAILED (it
+    didn't answer: its daily limit, the network, no key). Errors are named, not quoted: theirs have our key in them."""
+    if not omdb_ready():
+        return OMDB_FAILED
+    which = {'i': imdb_id} if imdb_id else {'t': title, **({'y': year} if year else {})}
+    try:
+        r = _http.get('https://www.omdbapi.com/', params={'apikey': _omdb_key(), **which, **more}, timeout=timeout)
+        if r.status_code == 401:                       # the daily limit (or a bad key)
+            _omdb_refused_at[0] = time.monotonic()
+            print(f"  [enrich] OMDb refused ({(r.json() if r.content else {}).get('Error', 'HTTP 401')}) — "
+                  f"leaving it alone for an hour")
+            return OMDB_FAILED
+        r.raise_for_status()
+        data = r.json()
+        return None if data.get('Response') == 'False' else data
+    except Exception as e:
+        print(f"  [enrich] OMDb error for '{title}': {type(e).__name__}")
+        return OMDB_FAILED
+
+
 def enrich_from_omdb(title, year=None, imdb_id=None):
     """Fetch awards and ratings from OMDb: a dict, None (OMDb has no such
     film), or OMDB_FAILED (it didn't answer — its daily limit, the network)."""
@@ -383,24 +415,10 @@ def enrich_from_omdb(title, year=None, imdb_id=None):
         return None
 
     try:
-        params = {'apikey': _omdb_key()}
-        if imdb_id:
-            params['i'] = imdb_id
-        else:
-            params['t'] = title
-            if year:
-                params['y'] = year
-
-        r = _http.get('http://www.omdbapi.com/', params=params, timeout=10)
-        if r.status_code == 401:                       # the daily limit (or a bad key)
-            _omdb_refused_at[0] = time.monotonic()
-            print(f"  [enrich] OMDb refused ({(r.json() if r.content else {}).get('Error', 'HTTP 401')}) — "
-                  f"leaving it alone for an hour")
+        data = _omdb(title, year, imdb_id)
+        if data is OMDB_FAILED:
             return OMDB_FAILED
-        r.raise_for_status()
-        data = r.json()
-
-        if data.get('Response') == 'False':
+        if data is None:
             print(f"  [enrich] OMDb: no match for '{title}' ({year})")
             return None
 

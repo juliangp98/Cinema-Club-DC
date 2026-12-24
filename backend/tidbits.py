@@ -588,7 +588,7 @@ TOGETHER = 4                     # people, before it's a crowd
 def _running_into(look):
     """An actor (of the first six) or a director in more of the club's films than anyone else. Two who are only in
     the same ones are one answer; more than that is a cast."""
-    from film_pool import _cast, _directors
+    from film_pool import _cast, _directors, _rows
     films, who = {}, {}
     for v in look.views:
         if v.film.movie:
@@ -597,7 +597,7 @@ def _running_into(look):
     seen, made = {}, {}
     for key, v in films.items():
         directors = _directors(v.film.movie.director, v.film.movie.crew_json)
-        for name in {*directors, *_cast(v.film.movie.cast_json)}:
+        for name in {*directors, *_cast(_rows(v.film.movie.cast_json))}:
             seen.setdefault(name, set()).add(key)
         for name in directors:
             made.setdefault(name, set()).add(key)

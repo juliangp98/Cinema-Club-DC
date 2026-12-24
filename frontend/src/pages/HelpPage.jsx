@@ -37,6 +37,24 @@ function Answer({ a }) {
   );
 }
 
+// What TMDB asks of everyone who uses it (themoviedb.org/api-terms-of-use): its sentence word for word, and its logo as
+// it comes, smaller than our own name. And what OMDb's license asks: its name, and the license. Not in help.json, which
+// is what the AI answers from.
+function Credits() {
+  const to = href => ({ href, target: "_blank", rel: "noopener noreferrer" });
+  const tmdb = to("https://www.themoviedb.org");
+  return (
+    <section id="credits" className="help-section help-foot">
+      <h2 className="help-title">Credits</h2>
+      <a {...tmdb} className="credit-logo"><img src="/tmdb.svg" alt="TMDB" width="92" height="12" /></a>
+      <p className="ui-hint">This website uses <a {...tmdb} className="rich-link">TMDB</a> and the TMDB APIs but is not
+        endorsed, certified, or otherwise approved by TMDB.</p>
+      <p className="ui-hint">Awards, ratings and plots from OMDb (<a {...to("https://www.omdbapi.com")} className="rich-link">omdbapi.com</a>),
+        licensed <a {...to("https://creativecommons.org/licenses/by-nc/4.0/")} className="rich-link">CC BY-NC 4.0</a>.</p>
+    </section>
+  );
+}
+
 export default function HelpPage({ apiBase = "" }) {
   const shell = useShell() || {};
   const [q, setQ] = useState("");
@@ -85,7 +103,7 @@ export default function HelpPage({ apiBase = "" }) {
       <div className="ui-split side-first" style={{ "--split-side": "220px" }}>
       <aside className="ui-split-side sticky">
       {!q && (
-        <div className="help-toc"><SectionMenu label="Help topics" items={SECTIONS.map(s => ({ id: s.id, label: s.title }))} /></div>
+        <div className="help-toc"><SectionMenu label="Help topics" items={[...SECTIONS.map(s => ({ id: s.id, label: s.title })), { id: "credits", label: "Credits" }]} /></div>
       )}
       </aside>
       <div className="help-main">
@@ -114,6 +132,7 @@ export default function HelpPage({ apiBase = "" }) {
         </section>
       ))}
       {!q && <p className="ui-hint help-foot"><RichText text={`Start a club in your city: ${SITE_NAME} is open source: [run your own](repo).`} /></p>}
+      <Credits />
       </div>
       </div>
     </div>

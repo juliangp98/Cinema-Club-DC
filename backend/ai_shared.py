@@ -58,8 +58,12 @@ def _ai_claim_check():
 
 def _ai_spend_search(feature, limit):
     """Count one of a feature's web searches for today (UTC), or False when they're used up."""
+    return spend_today(f'ai_searches_{feature}', limit)
+
+
+def spend_today(key, limit):
+    """Count one of something there's `limit` of a day (UTC) for all the server processes, or False when they're used up."""
     today = _utcnow_naive().date().isoformat()
-    key = f'ai_searches_{feature}'
     with db.engine.begin() as conn:
         conn.execute(db.text("INSERT OR IGNORE INTO bot_setting (key, value) VALUES (:k, '')"), {'k': key})
         day, _, used = (conn.execute(db.text("SELECT value FROM bot_setting WHERE key = :k"), {'k': key}).scalar() or '').partition(' ')

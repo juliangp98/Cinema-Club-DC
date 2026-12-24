@@ -11,6 +11,7 @@ from app import (Group, HOME_GROUP_ID, Poll, PollCategory, PollDraft, PollVote, 
 import places
 import poll_rules
 import poll_sheets
+import quote_facts
 import sent_once
 from routes.internal.common import require_internal, resolve_discord_user
 from routes.internal.plans import _to_do
@@ -698,6 +699,8 @@ def internal_quote_edit(quote_id):
     dupe = _duplicate_quote(fields['text'], group_id, exclude_id=quote.id)
     if dupe:
         return jsonify({'error': 'duplicate', 'id': dupe.id}), 409
+    if fields['movie'] != quote.movie:
+        quote.year = None                                   # the other film's
     for key, value in fields.items():
         setattr(quote, key, value)
     quote.updated_by, quote.updated_at = user.id, _utcnow_naive()
@@ -747,6 +750,6 @@ def internal_quotes_seed():
             skipped.append((item.get('text') or '')[:60])
             continue
         seen.add(fields['text'].lower())
-        db.session.add(Quote(**fields))
+        db.session.add(Quote(**fields, year=quote_facts.YEARS.get(fields['movie'])))
     db.session.commit()
     return jsonify({'seeded': len(seen), 'skipped': skipped})

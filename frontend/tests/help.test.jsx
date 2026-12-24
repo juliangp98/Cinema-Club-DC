@@ -18,6 +18,21 @@ test("searching narrows to matching answers, opened", async () => {
   expect(screen.queryByText("How do I RSVP?")).toBeNull();
 });
 
+test("the credits: TMDB's words and its logo, ours to serve and smaller than our name, and OMDb's license", async () => {
+  renderPage(<HelpPage />);
+  const credits = document.getElementById("credits");
+  expect(credits).toHaveTextContent("This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.");
+  const logo = screen.getByRole("img", { name: "TMDB" });
+  expect(logo).toHaveAttribute("src", "/tmdb.svg");
+  expect(Number(logo.getAttribute("height"))).toBeLessThan(20);                    // our own name's, on a phone
+  expect(credits).toHaveTextContent("Awards, ratings and plots from OMDb (omdbapi.com), licensed CC BY-NC 4.0.");
+  expect([...credits.querySelectorAll("a")].map(a => a.getAttribute("href"))).toEqual(["https://www.themoviedb.org",
+    "https://www.themoviedb.org", "https://www.omdbapi.com", "https://creativecommons.org/licenses/by-nc/4.0/"]);
+  expect(screen.getByRole("link", { name: "Credits" })).toHaveAttribute("href", "/#credits");
+  await userEvent.type(screen.getByRole("searchbox", { name: "Search help" }), "tmdb");
+  expect(credits).toBeInTheDocument();                                             // whatever's searched for
+});
+
 test("nothing found says so", async () => {
   renderPage(<HelpPage />);
   await userEvent.type(screen.getByRole("searchbox", { name: "Search help" }), "zzzqqq");
