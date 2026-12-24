@@ -607,7 +607,6 @@ def _utcnow_naive():
 
 RARE_MIN_SCORE = 4                       # a screening needs this rarity score to be called rare
 PLAN_MIN_WATCHERS = 2                    # "make plans": members wanting a film nobody's going to yet
-DIGEST_CAPS = {'plans': 2, 'rare': 5, 'last_chance': 3, 'opening': 4}   # keep it short enough to read
 
 
 # ─── WAL mode for better concurrency ─────────────────────────────────────────

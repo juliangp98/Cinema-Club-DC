@@ -667,7 +667,7 @@
     {
      "id": "monday-digest",
      "q": "What's the Monday digest?",
-     "a": "The week ahead in one card: films members want and nobody's going to yet, rare screenings, what's opening, last chances, open polls and, at the top, the films on your own watchlist that are playing. A club organizer or admin turns it on in [Club settings → Theatres](club-settings-digest); then it's published every Monday at 10 AM in [the feed](feed-filters), with a note in [the bell](bell), and posted in the club's Discord server if one is connected. The bell note is on unless you turn it off; to get it by email, push or Discord DM as well, turn that on in [Settings → Notifications](notify-which)."
+     "a": "The week ahead in one card: films members want and nobody's going to yet, what's rare, new in theatres and about to go, open polls and, at the top, the films on your own watchlist that are playing. Two more sections take turns, from what the club has watched (films you've loved, ones you only know from home, more by a director you've been watching) or what's on, like late shows. It only counts who's seen what, never says who. A week that's mostly one-night showings is set out by day. A club organizer or admin turns it on in [Club settings → Theatres](club-settings-digest); then it's published every Monday at 10 AM in [the feed](feed-filters), with a note in [the bell](bell), and posted in the club's Discord server if one is connected. The bell note is on unless you turn it off; to get it by email, push or Discord DM as well, turn that on in [Settings → Notifications](notify-which)."
     },
     {
      "id": "clear-alerts",

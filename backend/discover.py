@@ -449,33 +449,27 @@ def announced(group=None, theatres=None, movie_id=None, now=None):
     return out
 
 
-def weekly(group, now=None, days=7, caps=None, plan_min=2):
-    """The weekly digest's film picks, from the same shelves as Discover (so a
-    film is "rare", "last chance" or "opening" by the same rules everywhere).
-    Each film is in at most one section, in this order:
-      plans       — 'most-wanted' films (plan_min+ members want them) nobody's going to yet
+PLANS = 3                                  # "make plans", at most
+
+
+def weekly(group, now=None, days=7, plan_min=2):
+    """What the weekly digest picks from (digest_sections.arrange), off the same shelves as Discover (so a
+    film is "rare", "last chance" or "opening" by the same rules everywhere). One can be on more than one of them:
+      plans       — 'most-wanted' films (plan_min+ members want them) nobody's going to yet: these aren't on the rest
       rare        — the 'rare' shelf, each at its rarest showing (with reasons)
       last_chance — the 'last-chance' shelf, at the final showing
       opening     — the 'opening' shelf, at the first showing (+ how many theatres)
-    Returns (films, {section: [(Film, Showtime, extra)]}); `films` is the
+    Returns (films, {section: [(Film, Showtime, extra)]}, context); `films` is the
     window's catalog ({movie_id: Film}), for the digest's people sections."""
     now = now or places.club_now(group)
-    caps = caps or {}
     films = catalog(group, now, now + timedelta(days=days), tickets=SUGGEST)
     ctx = context(group, None, films, now)
-    used, picks = set(), {}
-
-    def take(section, rows):
-        out = [r for r in rows if r[0].movie.id not in used][:caps.get(section, 5)]
-        used.update(f.movie.id for f, _, _ in out)
-        picks[section] = out
-
-    take('plans', [(f, f.next, None) for f, _ in shelf('most-wanted', films, ctx)
-                   if f.wanted >= plan_min and not f.going])
-    take('rare', [(f, f.rare_show, f.rare_reasons) for f, _ in shelf('rare', films, ctx)])
-    take('last_chance', [(f, f.shows[-1], None) for f, _ in shelf('last-chance', films, ctx)])
-    take('opening', [(f, f.next, len(f.venues)) for f, _ in shelf('opening', films, ctx)])
-    return films, picks
+    plans = [(f, f.next, None) for f, _ in shelf('most-wanted', films, ctx) if f.wanted >= plan_min and not f.going][:PLANS]
+    planned = {f.movie.id for f, _, _ in plans}
+    on = lambda key: [f for f, _ in shelf(key, films, ctx) if f.movie.id not in planned]
+    return films, {'plans': plans, 'rare': [(f, f.rare_show, f.rare_reasons) for f in on('rare')],
+                   'last_chance': [(f, f.shows[-1], None) for f in on('last-chance')],
+                   'opening': [(f, f.next, len(f.venues)) for f in on('opening')]}, ctx
 
 
 def for_you_by_theatre(group, viewer, now=None):

@@ -17,7 +17,7 @@ def digest():
     showing at the edge of the published schedule), OPENER, RETURNING; last
     week's check-ins, comments, a scored poll and a schedule drop. Everyone
     lets the digest mention their watchlist."""
-    from app import (app, db, User, Group, GroupMembership, RSVP, Showtime, Movie, Theatre, Watchlist,
+    from app import (app, ClubDigest, db, User, Group, GroupMembership, RSVP, Showtime, Movie, Theatre, Watchlist,
                      Attendance, Message, Poll, PollCategory, PollOption, PollVote, ScrapeEvent)
     setup_db()
     with app.app_context():
@@ -76,6 +76,8 @@ def digest():
         c = PollCategory(poll_id=p.id, title='Best'); db.session.add(c); db.session.flush()
         o = PollOption(category_id=c.id, text='X'); db.session.add(o); db.session.flush(); c.correct_option_id = o.id
         db.session.add(PollVote(category_id=c.id, user_id=B.id, option_id=o.id))
+        # Last week's was set out by day, so this one is by kind (test_digest_sections.py has the days)
+        db.session.add(ClubDigest(group_id=g.id, week_of=(now - timedelta(days=now.weekday() + 7)).date(), published_at=datetime.utcnow(), payload_json='{"layout": "days"}'))
         db.session.add(ScrapeEvent(theatre_id=afi.id, event_type='new_drop', payload_json=json.dumps({'new_showtime_count': 23})))
         db.session.commit()
         G, IDS = g.id, {'conv': conv_s.id, 'want': want_s.id, 'leave': leave_s.id, 'edge': edge_s.id}
@@ -89,17 +91,21 @@ def digest():
     return {'d': d, 'ids': IDS, 'now': now}
 
 
+def rows(d, section):
+    return d[section] if section in d else next((s['rows'] for s in d['sections'] if s['key'] == section), [])
+
+
 def titles(d, section):
-    return [x['title'] for x in d[section]]
+    return [x['title'] for x in rows(d, section)]
 
 
 def test_rare_screenings_lead_with_their_reasons(digest):
     d = digest['d']
-    top = d['rare'][0]
-    assert top['title'] == 'THE CONVERSATION' and top['reasons'] == ['one night only', '35mm', '1974'] and top['score'] == 10
+    top = rows(d, 'rare')[0]
+    assert top['title'] == 'THE CONVERSATION' and top['note'] == 'one night only · 35mm · 1974'
     assert 'FELLOWSHIP' not in titles(d, 'rare')                               # a wide re-release isn't rare
-    assert len(d['rare']) == 5                                                  # capped
-    assert any(r['title'] == 'NEW ON FILM' and r['score'] == 7 for r in d['rare']) or 'NEW ON FILM' in titles(d, 'rare')
+    assert len(rows(d, 'rare')) == 5                                            # capped, with a way to the others
+    assert next(s['more'] for s in d['sections'] if s['key'] == 'rare') > 0
 
 
 def test_a_q_and_a_adds_points_and_a_reason(digest):
@@ -121,11 +127,12 @@ def test_make_plans(digest):
 
 def test_last_chance_and_opening(digest):
     d = digest['d']
-    assert titles(d, 'last_chance') == ['LEAVING']                    # final showing, its theatre's schedule runs on
-    assert 'EDGE' not in titles(d, 'last_chance')                     # its last showing is just the schedule's edge
-    assert any(o['title'] == 'OPENER' and o['theatres'] == 2 for o in d['opening'])
+    assert [x['title'] for x in d['last_chance']] == ['LEAVING']      # final showing, its theatre's schedule runs on
+    said = {r['title']: r['note'] for r in next(s['rows'] for s in d['sections'] if s['key'] == 'last_chance')}
+    assert said['LEAVING'] is None and 'EDGE' not in said             # EDGE's last showing is just the schedule's edge
+    assert any(o['title'] == 'OPENER' and o['note'] == 'and at one more theatre' for o in rows(d, 'opening'))
     assert 'RETURNING' not in titles(d, 'opening') and 'THE CONVERSATION' not in titles(d, 'opening')
-    every = [t for s in ('plans', 'rare', 'last_chance', 'opening') for t in titles(d, s)]
+    every = [t for s in ('plans', *(s['key'] for s in d['sections'])) for t in titles(d, s)]
     assert len(every) == len(set(every))                              # each film in one section
 
 
@@ -145,10 +152,12 @@ def post(digest):
 
 def test_the_discord_post(post):
     content, embed, tagged, plans = post
-    assert [f.name for f in embed.fields] == ["Who's going", "Make plans (nobody's going yet)", 'Rare this week',
-                                              'Opening this week', 'Last chance', 'On your watchlists', 'Last week']
+    names = [f.name for f in embed.fields]
+    assert names[:2] == ["Who's going", "Make plans (nobody's going yet)"] and names[-2:] == ['On your watchlists', 'Last week']
+    assert {'Rare this week', 'Opening this week', 'Last chance'} <= set(names[2:-2]) and len(names[2:-2]) <= 5
+    field = {f.name: f.value for f in embed.fields}
     assert embed.footer.text.startswith('New on the calendar: AFI +23\n')
-    assert 'one night only · 35mm · 1974' in embed.fields[2].value
-    assert 'SINNERS' not in embed.fields[5].value and 'SINNERS' in content     # under plans only — but still pinged
-    assert sum(f.value.count('\n') + 1 for f in embed.fields) <= 22          # short
+    assert 'one night only · 35mm · 1974' in field['Rare this week']
+    assert 'SINNERS' not in field['On your watchlists'] and 'SINNERS' in content     # under plans only — but still pinged
+    assert sum(f.value.count('\n') + 1 for f in embed.fields) <= 27          # short
     assert [p['title'] for p in plans] == ['SINNERS']                          # for the Going buttons

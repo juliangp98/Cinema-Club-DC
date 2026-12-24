@@ -83,6 +83,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 │   ├── discover.py            # Shelves, Browse, Calendar, digest picks
 │   ├── notify.py              # Personal alerts: bell, Discord DM, email, push
 │   ├── digest.py              # The Monday digest on the site: published weekly, the Feed card
+│   ├── digest_sections.py     # What it lists: rare, new, about to go, two sections that take turns, by category or by day
 │   ├── discord_servers.py     # Each club's Discord server: setup codes, connecting, the home server
 │   ├── club_news.py           # What the bot posts there by itself: what's on tonight, milestones
 │   ├── quote_replies.py       # Who and what a message in the club's channel names, and the quote that answers it

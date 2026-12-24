@@ -322,8 +322,11 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
     bracket = [match(), match(status='done', winner='b')] * n
     drop = {'theatre_name': 'AFI Silver', 'theatre_slug': 'afi', 'new_showtime_count': 23, 'date_min': '2031-06-20T10:00:00', 'date_max': '2031-07-02T10:00:00', 'on_film': 4,
             'movie_ids': list(range(30)), 'movie_summaries': [{'title': film, 'first_showtime': '2031-06-20T10:00:00', 'showtime_count': i + 1} for i in range(n)]}
-    week = {'group_name': film, 'whos_going': [show_] * n, 'plans': [{**show_, 'wanters': [ana, 'Bo'], 'wanters_more': 1, 'once': True}] * n, 'rare': [{**show_, 'reasons': ['one night only', '35mm']}] * n,
-            'last_chance': [show_] * n, 'opening': [{**show_, 'theatres': 3}] * n, 'open_polls': [{'id': 1, 'title': film}] * n, 'new_on_calendar': [{'theatre': 'AFI', 'showtimes': 23}],
+    week = {'group_name': film, 'whos_going': [show_] * n, 'plans': [{**show_, 'wanters': [ana, 'Bo'], 'wanters_more': 1, 'once': True}] * n, 'layout': 'kinds', 'kinds': ['rare', 'opening', 'last_chance', 'loved'],
+            'sections': [{'key': k, 'title': t, 'rows': [{**show_, 'note': note}] * n, 'more': n, 'path': path} for k, t, note, path in (
+                ('rare', 'Rare this week', 'one night only · 35mm', '/browse?when=week&shelf=rare'), ('opening', 'Opening this week', 'and at two more theatres', '/browse?when=week&shelf=opening'),
+                ('last_chance', 'Last chance', None, None), ('loved', "Films you've loved", 'three of you gave it four stars or more', None))],
+            'last_chance': [show_] * n, 'open_polls': [{'id': 1, 'title': film}] * n, 'new_on_calendar': [{'theatre': 'AFI', 'showtimes': 23}],
             'watchlist': [{**show_, 'watchers': [{'watchlist_id': 1, 'name': ana, 'discord_user_id': None, 'fresh': True}], 'more': 1, 'quiet_ids': [], 'planned': False}] * n,
             'recap': {'films': 14, 'top_film': {'title': film, 'count': 3}, 'discussed': {'title': film, 'comments': 5, 'url': None}, 'poll': {'title': film, 'winner': ana, 'kernels': 12}}}
     card = {'title': 'June', 'films': 26, 'together': 9, 'lines': [['Most films', f'{ana} and Bo, 8'], ['Oldest', f'{film}, 1927'], ['Keys taken', f'AFI Silver by {ana}']]}
@@ -347,6 +350,7 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
         'bingo win': embeds.bingo_win_embed({'name': ana, 'which': 'line', 'month_label': 'June', 'kernels': 5, 'first': True, 'square': 'On film'}),
         'bingo win, full': embeds.bingo_win_embed({'name': ana, 'which': 'full', 'month_label': 'June', 'kernels': 10, 'days_left': 9}),
         'digest': embeds.digest_message(week, line=wording.digest(week)[1])[1],
+        'digest, by day': embeds.digest_message({**week, 'layout': 'days', 'sections': [{'key': d, 'title': d, 'rows': [{**show_, 'note': 'last chance'}] * n, 'more': 0, 'path': None} for d in ('Friday 6/20', 'Saturday 6/21')]})[1],
         'new showtimes': embeds.drop_embed({'payload': drop}), 'new showtimes, first': embeds.drop_embed({'payload': {**drop, 'first_scrape': True}}),
         'rsvp': share(), 'rsvp, not alone': share(makes=4), 'rsvp, maybe': share(status='maybe'),
         'rsvps': embeds.rsvp_share_embed({'user': ana, 'items': [{**when, 'title': film, 'status': s} for s in ('going', 'maybe')] * (n // 2)}),
@@ -401,7 +405,7 @@ def test_posts_are_plain(w):
         assert not re.search(r'—|!|\b(?:exciting|don\'t miss|amazing|dive in|unlock|journey|celebrate|congrat)', text, re.I), (name, text)
         assert not re.search(r'(?<!\d )🍿|[\U0001F000-\U0001F37E\U0001F380-\U0001FAFF\u2600-\u2712\u2714-\u27BF]', text), (name, text)
         assert not re.search(r'\bNone\b|\bno of\b|  |\.\.| ,|(?<!as )(?<!everyone gets )\b(?:they|their|he|she|his|her)\b', text), (name, text)
-        assert len(text) < (1600 if name == 'digest' else 700 if name == 'compared' else 500), (name, len(text))
+        assert len(text) < (2000 if name.startswith('digest') else 700 if name == 'compared' else 500), (name, len(text))
 
 
 WHICH = {'question of the day': 'trivia', 'the first question': 'trivia', 'poll': 'poll', 'results': 'poll', 'challenge': 'challenge', 'tournament': 'tournament',

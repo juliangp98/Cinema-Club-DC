@@ -99,8 +99,9 @@ def test_a_quiet_week(n, where, says):
     import wording
     d = {'repertory': {'count': n, 'theatres': where}}
     assert wording.digest(d)[1] == says
-    for what in ('opening', 'rare', 'whos_going', 'watchlist'):                        # not with something else to see
-        assert wording.digest({**d, what: [on('Nope')]})[1] is None
+    for what in ({'kinds': ['opening']}, {'kinds': ['late-night', 'rare']}, {'whos_going': [on('Nope')]}, {'watchlist': [on('Nope')]}):      # not with something else to see
+        assert wording.digest({**d, **what})[1] is None
+    assert wording.digest({**d, 'kinds': ['unseen']})[1] == says
 
 
 def test_last_week():

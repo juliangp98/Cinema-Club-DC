@@ -8,7 +8,7 @@ import listings
 import person_cards
 import places
 import taste
-from app import (DIGEST_CAPS, FRONTEND_URL, Group, Message, Movie, PLAN_MIN_WATCHERS, Poll, Showtime, ShowtimeThread,
+from app import (FRONTEND_URL, Group, Message, Movie, Poll, Showtime, ShowtimeThread,
     Theatre, User, Watchlist, _as_int, _group_showtime_query, _utcnow_naive, app,
     attended_showtime_ids, datetime, db, jsonify, on_discord, poll_scores,
     present_user_ids, public_showtimes, request, share_prefs, split_present, timedelta,
@@ -343,13 +343,12 @@ def digest_recap(group, members, now):
 @club_or_channel
 def internal_digest():
     """The weekly digest's sections, computed here so the bot gets a small,
-    already-trimmed payload. Each film appears in at most one of plans / rare /
-    last_chance / opening (in that priority):
+    already-trimmed payload. Each film appears in plans or in at most one of the sections:
       whos_going      — screenings in the window with group RSVPs
       plans           — films PLAN_MIN_WATCHERS+ members want, nobody's going to yet (`once`: it only plays once)
-      rare            — top screenings by rarity() score (>= RARE_MIN_SCORE), with reasons
-      last_chance     — a film's final showing, when its theatre's schedule clearly runs on
-      opening         — recent releases appearing on the club's theatres for the first time
+      sections        — [{key, title, rows, more, path}] (digest_sections.py: what's rare, opening or on its last showing, and
+                        ones that take turns), in `layout` 'kinds' or 'days'; `kinds`: which ones they are
+      last_chance     — every film's final showing, when its theatre's schedule clearly runs on
       watchlist       — watchlisted films playing, with their watchers (`fresh`: taggable)
       open_polls, recap (last week), new_on_calendar (schedule-drop counts per theatre)
       repertory       — how many screenings of older films there are, and where (None: a film's year isn't known)
@@ -364,7 +363,7 @@ def internal_digest():
     _showtime_brief = digest.showtime_brief
 
     # The films come from the Discover engine (R9a): the same rules as its shelves.
-    films, picks = discover.weekly(group, now, days, DIGEST_CAPS, PLAN_MIN_WATCHERS)
+    films, picks, said = digest.week(group, now, days)
     by_movie = {mid: f.shows for mid, f in films.items()}
     showtimes = sorted((s for f in films.values() for s in f.shows), key=lambda s: s.start_time)
     members = ({m.user_id for m in group.memberships if m.status == 'active'} if group else None)
@@ -413,9 +412,6 @@ def internal_digest():
         shown, more, _ = watchers_out(watchers_by_movie.get(f.movie.id, []))
         plans.append({**_showtime_brief(s), 'wanters': [w['name'] for w in shown], 'wanters_more': more,
                       'once': sum(1 for x in listed if x.movie_id == s.movie_id) == 1})
-    rare = [{**_showtime_brief(s), 'score': f.rare_score, 'reasons': why} for f, s, why in picks['rare']]
-    last_chance = [_showtime_brief(s) for _, s, _ in picks['last_chance']]
-    opening = [{**_showtime_brief(s), 'theatres': n} for _, s, n in picks['opening']]
 
     planned = {p['showtime_id'] for p in plans}
     watchlist = []
@@ -434,16 +430,15 @@ def internal_digest():
         'days': days,
         'whos_going': whos_going,
         'plans': plans,
-        'rare': rare,
-        'last_chance': last_chance,
-        'opening': opening,
+        **said,
+        'last_chance': [_showtime_brief(s) for _, s, _ in picks['last_chance']],
         'watchlist': watchlist,
         'open_polls': open_polls,
         'recap': digest_recap(group, members, now) if group else None,
         'new_on_calendar': digest.new_on_calendar(days, group),
         'repertory': repertory,
         'said': digest.last_line(group) if group else None,
-        'posters': poll_sheets.of_films([x['movie_id'] for x in (*plans, *rare, *opening, *last_chance, *whos_going)]),
+        'posters': poll_sheets.of_films([x['movie_id'] for x in (*plans, *(row for s in said['sections'] for row in s['rows']), *whos_going)]),
     })
 
 

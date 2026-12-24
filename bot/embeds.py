@@ -423,12 +423,20 @@ def _names(names, limit=3, more=0):
     return more_on_site(names[:limit], more, max(0, len(names) - limit))
 
 
+def _digest_row(x, by_day=False):
+    """A film in one of the digest's sections. `note`: why it's there; the print's said once, there or by itself. `by_day`: its heading's the day."""
+    at = datetime.fromisoformat(x['start_time'])
+    when = at.strftime('%-I:%M %p').replace(':00 ', ' ') if by_day else _short_when(x['start_time'])
+    fmt = x.get('format_label') if x.get('format_label') and x['format_label'] not in (x.get('note') or '') else None
+    return f"**{plain(x['title'])}**, {when}, {x['theatre']}" + ''.join(f' · {plain(w)}' for w in (fmt, x.get('note')) if w)
+
+
 def digest_message(digest, tag_watchers=False, line=None):
     """The weekly digest as (content, embed, tagged_watchlist_ids, plan_picks).
 
     `line`: what it opens with, if anything (wording.digest).
-    Short by design: each section is capped (the backend already trims and
-    de-duplicates films across sections), empty ones are skipped, and schedule
+    Short by design: the backend picks the sections, trims them and says each film once
+    (digest_sections.py), empty ones are skipped, and schedule
     drops are one footer line. @mentions inside an embed don't notify anyone,
     so when tag_watchers is set (the scheduled Monday post) the people to ping
     go in `content` — only for films they haven't been tagged about in two
@@ -450,13 +458,10 @@ def digest_message(digest, tag_watchers=False, line=None):
 
     _add_field(embed, "Make plans (nobody's going yet)",
                [row(p, f"\nWant to see it: {_names([plain(n) for n in p['wanters']], 2, p.get('wanters_more', 0))}") for p in plans])
-    _add_field(embed, 'Rare this week',         # the reasons already name the print format
-               [row({**r, 'format_label': ' · '.join(r.get('reasons') or [])}) for r in digest.get('rare', [])])
-    _add_field(embed, 'Opening this week',
-               [f"**{plain(o['title'])}**, from {_short_when(o['start_time'])}, {o['theatre']}"
-                + (f" (+{plural(o['theatres'] - 1, 'more theatre', 'more theatres')})" if o.get('theatres', 1) > 1 else '')
-                for o in digest.get('opening', [])])
-    _add_field(embed, 'Last chance', [row(x) for x in digest.get('last_chance', [])])
+    by_day = digest.get('layout') == 'days'
+    for s in digest.get('sections', []):
+        more = s.get('more') and s.get('path') and [f"[+{s['more']} more]({SITE_URL}{s['path']})"]
+        _add_field(embed, s['title'], [_digest_row(x, by_day) for x in s['rows']] + (more or []))
 
     tagged, pings, rows = [], {}, []
     for item in digest.get('watchlist', []):

@@ -5,7 +5,8 @@ Discord server. Each club's digest is published once a week and kept
 (ClubDigest), so the Feed card says the same thing all week; the only part
 made per person is "your watchlist", from the viewer's own list.
 
-The picks come from discover.weekly (the Discover page's rules); the bot's
+The picks come from discover.weekly (the Discover page's rules), and what's said of them, in what
+order, from digest_sections; the bot's
 version (/api/internal/digest) adds who's going and names watchers, which
 depend on who's in the club's server.
 """
@@ -50,23 +51,36 @@ def week_of(now):
     return (now - timedelta(days=now.weekday())).date()
 
 
+def week(group, now, days=7):
+    """(the films on, discover.weekly's picks, digest_sections.arrange's sections): the same ones all week, on the site and in Discord."""
+    import digest_sections
+    import discover
+    from app import PLAN_MIN_WATCHERS
+    films, picks, ctx = discover.weekly(group, now, days, PLAN_MIN_WATCHERS)
+    return films, picks, digest_sections.arrange(group, now, picks, films, ctx, _before(group, now))
+
+
+def _before(group, now):
+    """What the digest before this week's was like, so this one isn't."""
+    from app import ClubDigest
+    d = ClubDigest.query.filter(ClubDigest.group_id == group.id, ClubDigest.week_of < week_of(now)).order_by(ClubDigest.week_of.desc()).first()
+    return json.loads(d.payload_json or '{}') if d else None
+
+
 def snapshot(group, now):
     """What a club's digest says this week (no names: those are the Feed's own cards)."""
-    import discover
-    from app import DIGEST_CAPS, PLAN_MIN_WATCHERS, Poll
-    _, picks = discover.weekly(group, now, 7, DIGEST_CAPS, PLAN_MIN_WATCHERS)
+    from app import Poll
+    _, picks, said = week(group, now)
     return {
         'plans': [{**showtime_brief(s), 'wanted': f.wanted} for f, s, _ in picks['plans']],
-        'rare': [{**showtime_brief(s), 'reasons': why} for _, s, why in picks['rare']],
-        'last_chance': [showtime_brief(s) for _, s, _ in picks['last_chance']],
-        'opening': [{**showtime_brief(s), 'theatres': n} for _, s, n in picks['opening']],
+        **said,
         'new_on_calendar': new_on_calendar(7, group),
         'polls': [{'id': p.id, 'title': p.title} for p in Poll.query.filter_by(group_id=group.id, status='open')],
     }
 
 
 def picks_count(payload):
-    return sum(len(payload.get(k) or []) for k in ('plans', 'rare', 'last_chance', 'opening'))
+    return len(payload['plans']) + sum(len(s['rows']) for s in payload['sections'])
 
 
 def publish(group, now):
@@ -131,12 +145,20 @@ def keep_line(group_id, line):
         db.session.commit()
 
 
+def _as_now(payload):
+    """A digest as it was published, in the shape they have now: before 2027 there were always the same three sections."""
+    if 'sections' not in payload:
+        payload['sections'] = [{'key': k, 'title': title, 'rows': [{**x, 'note': note(x)} for x in payload.get(k) or []], 'more': 0, 'path': None} for k, title, note in (
+            ('rare', 'Rare this week', lambda x: ' · '.join(x.get('reasons') or []) or None), ('last_chance', 'Last chance', lambda x: None),
+            ('opening', 'Opening this week', lambda x: f"at {x['theatres']} theatres" if x.get('theatres', 1) > 1 else None)) if payload.get(k)]
+    return {k: payload.get(k) or [] for k in ('plans', 'sections', 'polls', 'new_on_calendar')}
+
+
 def card(group, viewer, digest):
     """A published digest as a Feed card, with the viewer's watchlist films
     still to play that week."""
     from app import Showtime, Watchlist, _group_showtime_query
-    payload = json.loads(digest.payload_json or '{}')
-    payload.pop('said', None)
+    payload = _as_now(json.loads(digest.payload_json or '{}'))
     start = datetime.combine(digest.week_of, datetime.min.time())
     wanted = [w.movie_id for w in Watchlist.query.filter_by(user_id=viewer.id)]
     yours = {}

@@ -164,7 +164,7 @@ def test_thread_cards_invites_and_poll_results():
     assert res.description == 'A member on the site wins with 3 🍿.\n**Ana**: 1 🍿, 1 right\n\nTwo of you voted.'
 
 
-DIGEST = {'group_name': 'C', 'plans': [], 'rare': [], 'opening': [], 'last_chance': [], 'open_polls': [],
+DIGEST = {'group_name': 'C', 'plans': [], 'sections': [], 'last_chance': [], 'open_polls': [],
           'whos_going': [{'title': 'X', 'start_time': '2026-10-10T20:00:00', 'theatre': 'AFI', 'going': ['Ana'], 'going_more': 2}],
           'recap': {'poll': {'title': 'P', 'winner': None, 'kernels': 4}},
           'watchlist': [{'title': 'Y', 'start_time': '2026-10-10T20:00:00', 'theatre': 'AFI', 'planned': False, 'more': 2,

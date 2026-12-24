@@ -1,6 +1,6 @@
 """The weekly digest picks its films with the Discover engine (R9a): a film is
 "rare", "last chance" or "opening" by the same rules on the site and in the
-digest, and each film is in at most one digest section."""
+digest, and each film is in at most one digest section. (Which sections, and how they're laid out: test_digest_sections.py.)"""
 from datetime import datetime, timedelta
 
 import pytest
@@ -44,16 +44,14 @@ def week():
 
 def test_the_digest_uses_the_discover_shelves(week):
     import discover
-    from app import app, db, Group, DIGEST_CAPS, PLAN_MIN_WATCHERS
+    from app import app, db, Group
     d = client().get('/api/internal/digest', query_string={'public': 1, 'group_id': week, 'days': 7}, headers=H).json
-    sections = {k: [x['title'] for x in d[k]] for k in ('plans', 'rare', 'last_chance', 'opening')}
-    assert sections['plans'] == ['WANTED'] and sections['rare'][0] == 'RARE PRINT'
+    sections = {'plans': [x['title'] for x in d['plans']], **{s['key']: [x['title'] for x in s['rows']] for s in d['sections']}}
+    assert sections['plans'] == ['WANTED'] and sections['rare'] == ['RARE PRINT'] and sections['opening'] == ['NEW ONE']
     titles = [t for ts in sections.values() for t in ts]
     assert len(titles) == len(set(titles))                       # each film in one section
     with app.app_context():
         group = db.session.get(Group, week)
-        _, picks = discover.weekly(group, days=7, caps=DIGEST_CAPS, plan_min=PLAN_MIN_WATCHERS)
-        assert sections == {k: [f.movie.title for f, _, _ in v] for k, v in picks.items()}   # the engine's picks
         now = datetime.now()
         films = discover.catalog(group, now, now + timedelta(days=7))
         rare_shelf = [f.movie.title for f, _ in discover.shelf('rare', films, discover.context(group, None, films, now))]

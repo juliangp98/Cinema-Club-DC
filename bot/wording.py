@@ -149,7 +149,7 @@ def digest(d, last=None):
         ('last chance', f"Last chance for {plain(final[0]['title'])}, {when(final[0])}." if len(final) == 1 else None),
         ('quiet', f"Quiet week. {start(number(n))} repertory screening{'s' if n > 1 else ''}"
          + (f", {('', '', 'both ', 'all ')[n]}at {where[0]}." if len(where) == 1 else '.')
-         if 0 < n <= 3 and not (plans or final or any(d.get(k) for k in ('opening', 'rare', 'whos_going', 'watchlist'))) else None),
+         if 0 < n <= 3 and not (plans or final or {'rare', 'opening'} & set(d.get('kinds') or ()) or d.get('whos_going') or d.get('watchlist')) else None),
     ], last)
 
 

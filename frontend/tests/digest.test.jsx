@@ -15,15 +15,19 @@ test("the card: your watchlist, then the week's picks; titles open the showtime"
   const onOpen = vi.fn();
   const card = { key: "d2026-10-19", at: "2026-10-19T14:00:00Z", type: "digest", digest: {
     week_of: "2026-10-19", yours: [show(1, "WANTED", { count: 2 })], yours_more: 1,
-    plans: [show(2, "SINNERS", { wanted: 3 })], rare: [show(3, "RARE PRINT", { format_label: "35mm", reasons: ["35mm print"] })],
-    opening: [], last_chance: [], polls: [{ id: 9, title: "Fest picks" }], new_on_calendar: [{ theatre: "AFI", showtimes: 23 }] } };
+    plans: [show(2, "SINNERS", { wanted: 3 })], sections: [
+      { key: "rare", title: "Rare this week", rows: [show(3, "RARE PRINT", { format_label: "35mm", note: "one night only · 35mm" })], more: 4, path: "/browse?when=week&shelf=rare" },
+      { key: "loved", title: "Films you've loved", rows: [show(4, "STALKER", { note: "three of you gave it four stars or more" })], more: 0, path: null }], polls: [{ id: 9, title: "Fest picks" }], new_on_calendar: [{ theatre: "AFI", showtimes: 23 }] } };
   renderPage(<DigestCard card={card} onOpenShowtime={onOpen} />);
   expect(screen.getByText(/This week at the movies · Oct 19 – Oct 25/)).toBeInTheDocument();
   const yours = screen.getByText("On your watchlist").closest("section");
   expect(within(yours).getByText(/2 showings/)).toBeInTheDocument();
   expect(within(yours).getByRole("link", { name: "+1 more on your watchlist" })).toBeInTheDocument();
   expect(screen.getByText(/3 members want to see it/)).toBeInTheDocument();
-  expect(screen.queryByText(/Opening this week/)).toBeNull();                  // empty sections stay out
+  const rare = screen.getByText("Rare this week").closest("section");
+  expect(rare.textContent.match(/35mm/g)).toHaveLength(1);                     // said once
+  expect(within(rare).getByRole("link", { name: "+4 more" })).toHaveAttribute("href", "/browse?when=week&shelf=rare");
+  expect(within(screen.getByText("Films you've loved").closest("section")).getByText(/three of you gave it four stars/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Fest picks" })).toHaveAttribute("href", "/polls/9");
   expect(screen.getByText(/AFI \+23/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "RARE PRINT" }));
@@ -32,7 +36,7 @@ test("the card: your watchlist, then the week's picks; titles open the showtime"
 
 test("a quiet week says so", () => {
   const card = { key: "d", at: "2026-10-19T14:00:00Z", type: "digest", digest: {
-    week_of: "2026-10-19", yours: [], yours_more: 0, plans: [], rare: [], opening: [], last_chance: [], polls: [], new_on_calendar: [] } };
+    week_of: "2026-10-19", yours: [], yours_more: 0, plans: [], sections: [], polls: [], new_on_calendar: [] } };
   renderPage(<DigestCard card={card} onOpenShowtime={() => {}} />);
   expect(screen.getByText(/A quiet week/)).toBeInTheDocument();
 });

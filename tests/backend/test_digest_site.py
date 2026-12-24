@@ -127,7 +127,7 @@ def test_the_feed_card(club):
     assert [c['type'] for c in cards] == ['digest']
     d = cards[0]['digest']
     assert d['week_of'] == club['monday'].date().isoformat()
-    assert 'RARE PRINT' in [x['title'] for x in d['rare']]
+    assert 'RARE PRINT' in [x['title'] for s in d['sections'] if s['key'] == 'rare' for x in s['rows']]
     assert [(y['title'], y['count']) for y in d['yours']] == [('WANTED', 2)]       # Mo's own watchlist
     pat = client(club['Pat']).get('/api/feed', query_string={'group_id': club['G'], 'type': 'digests'}).json
     assert pat['cards'][0]['digest']['yours'] == []                                  # Pat wants nothing
@@ -138,7 +138,7 @@ def test_the_bot_is_told_whether_it_may_post(club):
     assert d['enabled'] is True
     client(club['Mo']).put('/api/groups/digest-club', json={'digest_enabled': False})
     d = client().get('/api/internal/digest', query_string={'public': 1, 'group_id': club['G']}, headers=H).json
-    assert d['enabled'] is False and 'rare' in d                                     # still there to preview
+    assert d['enabled'] is False and d['sections']                                     # still there to preview
 
 
 def test_each_weeks_first_line_is_kept_for_the_next(club):
