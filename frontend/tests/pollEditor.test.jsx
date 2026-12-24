@@ -83,9 +83,9 @@ test("every scoring setting can be changed: Confidence basic or advanced, points
   expect(screen.queryByRole("group", { name: "How sure" })).toBeNull();                   // one pick: nothing to be sure of
   await userEvent.click(screen.getByRole("button", { name: "Confidence" }));
   await userEvent.click(within(screen.getByRole("group", { name: "How sure" })).getByRole("button", { name: /Advanced/ }));
-  expect(screen.getByRole("switch", { name: /Wrong picks lose points/ })).toBeChecked();  // 1 to 10 keeps its rule
+  expect(screen.getByRole("switch", { name: /Wrong picks lose kernels/ })).toBeChecked();  // 1 to 10 keeps its rule
   await userEvent.click(screen.getByRole("button", { name: /Basic/ }));
-  const wrong = screen.getByRole("switch", { name: /Wrong picks lose points/ });
+  const wrong = screen.getByRole("switch", { name: /Wrong picks lose kernels/ });
   expect(wrong).not.toBeChecked();
   await userEvent.click(wrong);
   await userEvent.click(screen.getByRole("button", { name: "No limit" }));

@@ -7,7 +7,7 @@ import check_ins
 import places
 import taste
 from app import _as_int, db, Message, Reaction, RSVP, Showtime, ShowtimeThread, Theatre, User, Watchlist
-from sharing import discord_states, split_present
+from sharing import discord_states, quiet_ids, split_present
 
 
 def club_showings(user, showtimes, group_id=None, film=True):
@@ -210,9 +210,10 @@ def schedule_horizons(group, now):
     return horizons
 
 
-def screening_card(showtime, group_id):
+def screening_card(showtime, group_id, private=False):
     """A screening as that club's Discord shows it: going / maybe name only
-    members in its server; going_more / maybe_more count everyone else."""
+    members in its server who haven't said Never to "My RSVPs"; going_more / maybe_more count everyone else.
+    `private`: one member is looking, who can see the same on the site, so those are named too."""
     rsvps = (RSVP.query.filter(RSVP.showtime_id == showtime.id, RSVP.group_id == group_id,
                                RSVP.status.in_(('going', 'maybe'))).order_by(RSVP.created_at).all())
     card = {'showtime_id': showtime.id, 'title': showtime.movie.title,
@@ -223,6 +224,8 @@ def screening_card(showtime, group_id):
             'site_path': f'/calendar?showtime={showtime.id}'}
     for status in ('going', 'maybe'):
         shown, more = split_present([r.user for r in rsvps if r.status == status], group_id)
+        quiet = set() if private else quiet_ids([u.id for u in shown])
+        shown, more = [u for u in shown if u.id not in quiet], more + len(quiet)
         card[status] = [{'name': u.name, 'discord_user_id': u.discord_user_id} for u in shown]
         card[f'{status}_more'] = more
     return card

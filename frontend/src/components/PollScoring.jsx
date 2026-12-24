@@ -6,7 +6,7 @@ import { MAX_LOCKS, MAX_POINTS, TIERS } from "./pollRules";
 const LABELS = { single: ["Right pick"], ranked: ["1st choice", "2nd", "3rd"], tiers: TIERS };
 
 // A scoring mode's settings in the poll editor: what a right pick is worth,
-// how many Locks each member gets, and whether wrong picks lose points.
+// how many Locks each member gets, and whether wrong picks lose kernels.
 export default function PollScoring({ mode, rules, onChange }) {
   const set = changes => onChange({ ...rules, ...changes });
   return (
@@ -34,7 +34,7 @@ export default function PollScoring({ mode, rules, onChange }) {
           </div>
         </SettingRow>
       )}
-      <SwitchRow label="Wrong picks lose points" checked={rules.wrong} onChange={v => set({ wrong: v })}
+      <SwitchRow label="Wrong picks lose kernels" checked={rules.wrong} onChange={v => set({ wrong: v })}
                  hint={mode === "ranked" ? "Missing with all three costs what the 1st choice was worth" : "A miss costs what the pick was worth"} />
     </div>
   );

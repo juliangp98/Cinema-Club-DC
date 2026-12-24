@@ -6,7 +6,7 @@ site's. A ballot is only ever its owner's: nothing here can post one.
 
 In an address: `p` which poll, `n` which question (from 1), `g` which page of its nominees,
 `o` a nominee, `k` how sure you are, `r` which choice (1st, 2nd, 3rd), `a` what to do, `d` which
-draft, `w` wrong picks lose points, `t` telling the channel. In the New poll form: `q` what it's
+draft, `w` wrong picks lose kernels, `t` telling the channel. In the New poll form: `q` what it's
 about, `b` which films, `s` the scoring, `a` when answers show.
 """
 import json
@@ -313,7 +313,7 @@ async def draft(m, d='', t=''):
     tell_ = challenges.telling(m, 'polls', x, t)
     return menu.Card(play_embeds.draft_embed(x), films.rows_of(
         [menu.button('Create now', menu.to('draft-make', d=d, t='1' if tell_ else '0'), 'yes'),
-         (x.get('scoring_mode') or 'none') != 'none' and menu.button(f"Wrong picks: {'cost points' if x['wrong'] else 'cost nothing'}",
+         (x.get('scoring_mode') or 'none') != 'none' and menu.button(f"Wrong picks: {'cost kernels' if x['wrong'] else 'cost nothing'}",
                                                                       menu.to('draft-wrong', d=d, w='0' if x['wrong'] else '1')),
          challenges.switch(m, tell_)]), site=('Open in editor', f'{SITE_URL}/polls/new?draft={int(d)}'))
 

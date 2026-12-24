@@ -225,7 +225,7 @@ def another(group, user, level=None):
     from sqlalchemy.exc import IntegrityError
     from app import db, TriviaQuestion, only_looks_on
     if not group or not group.trivia_anytime:
-        return None, "Anytime trivia is off for this club."
+        return None, "Anytime trivia is off in this club."
     if no := only_looks_on(user, group.id):
         return None, no
     waiting = waiting_anytime(group, user)
@@ -334,7 +334,7 @@ def answer(group, user, question_id, choice, source='site'):
     from app import db, TriviaAnswer, TriviaQuestion, only_looks_on
     q = db.session.get(TriviaQuestion, question_id) if isinstance(question_id, int) else None
     if not group or not (group.trivia_anytime if q and q.slot != 'daily' else group.trivia_enabled):
-        return None, "Trivia is off for this club."
+        return None, "Trivia is off in this club."
     if no := only_looks_on(user, group.id):
         return None, no
     if not q or q.group_id != group.id or (q.asked_by and q.asked_by != user.id):

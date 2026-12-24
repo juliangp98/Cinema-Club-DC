@@ -172,6 +172,8 @@ def _clash(mine, theirs, keep):
         if ROLE_RANK.get(theirs.role, 1) > ROLE_RANK.get(mine.role, 1) and theirs.role in ('organizer', 'admin'):
             mine.role = theirs.role
         mine.club_name = mine.club_name or theirs.club_name
+    elif kind == 'EmojiSuggestion' and theirs.ok and not mine.ok:        # both wrote one for the same film: the one that's in the game stays in it
+        mine.emojis, mine.ok, mine.decided_by, mine.decided_at = theirs.emojis, theirs.ok, theirs.decided_by, theirs.decided_at
     elif kind == 'Attendance' and theirs.status and (mine.status is None or mine.source == 'lb_admin'):      # their word over a guess
         mine.status, mine.source, mine.answered_at = theirs.status, theirs.source, theirs.answered_at
     elif kind == 'Stub':                                    # both logged the same film

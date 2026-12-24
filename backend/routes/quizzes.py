@@ -151,7 +151,7 @@ def _may_suggest(user, group):
     import quizzes
     from app import require_role
     _, err = require_role(user, group.id if group else None, 'member')
-    return err or (None if quizzes.on(group, 'emoji') else (jsonify({'error': 'Emoji plot is off for this club.'}), 400))
+    return err or (None if quizzes.on(group, 'emoji') else (jsonify({'error': 'Emoji plot is off in this club.'}), 400))
 
 
 @app.route('/api/quizzes/suggested', methods=['GET', 'POST'])

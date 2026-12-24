@@ -183,7 +183,10 @@ def _showtime_line(s, include_counts=True):
     return line
 
 
-def showtimes_embed(showtimes, title, empty_text='Nothing on the calendar for that window.'):
+NOTHING_ON = 'Nothing on the calendar for that window.'
+
+
+def showtimes_embed(showtimes, title, empty_text=NOTHING_ON):
     embed = discord.Embed(title=title, colour=AMBER, url=SITE_URL)
     if not showtimes:
         embed.description = empty_text
@@ -241,7 +244,7 @@ def _film_line(row, one_theatre=False):
     return line
 
 
-def schedule_embed(week, title, theatre=None):
+def schedule_embed(week, title, theatre=None, empty_text=NOTHING_ON):
     """What's on: every day in the window (listings.by_day). A day shows the films
     that fit, in time order, and says how many it left out."""
     days = week['days']
@@ -249,7 +252,7 @@ def schedule_embed(week, title, theatre=None):
     embed = discord.Embed(title=title[:256], colour=at_theatre(week.get('theatre_color')),
                           url=f"{SITE_URL}/calendar{'?' + query[1:] if query else ''}")
     if not days:
-        embed.description = 'Nothing on the calendar for that window.'
+        embed.description = empty_text
         return embed
     shown, cut = days[:MAX_DAYS], False
     linked = len(shown) <= 10                                 # a link per day costs too much room beyond that
@@ -331,7 +334,7 @@ def movie_embed(showtimes, movie):
 
 # ─── Edit member (features/members.py) ────────────────────────────────────────
 
-ROLES = (('viewer', 'Read-only', "Sees the club; can't RSVP, vote or comment"), ('member', 'Member', 'RSVP, vote, comment, react, share'),
+ROLES = (('viewer', 'Read-only', "Sees the club; can't RSVP, vote, comment or play"), ('member', 'Member', 'RSVP, vote, comment, react, share'),
          ('organizer', 'Organizer', "Member + runs polls, the club's theatres and games, and join requests"),
          ('admin', 'Admin', "Organizer + the club's details, invites, roles and members"))       # as the site says it (roles.js)
 def when_short(iso):

@@ -108,5 +108,5 @@ def describe(mode, rules):
              'tiers': lambda: f'Call each pick a Hunch ({p[0]} 🍿), Likely ({p[1]}) or a Lock ({p[2]}).' + (
                  '' if rules['locks'] is None else ' No Locks in this one.' if not rules['locks']
                  else f" {rules['locks']} Lock{'' if rules['locks'] == 1 else 's'} each.")}[mode]()
-    lost = {'single': 'the same', 'ranked': "your 1st choice's points", 'confidence': 'what you staked', 'tiers': 'what you called it for'}[mode]
+    lost = {'single': 'the same', 'ranked': 'what your 1st choice earns', 'confidence': 'what you staked', 'tiers': 'what you called it for'}[mode]
     return f"{right} A wrong pick costs {lost if rules.get('wrong') else 'nothing'}."

@@ -5,6 +5,7 @@ opens those too.)
 The first four can go in the channel. What's on one there is the backend's to decide
 (person_cards.py): these draw whatever they're given, and leave out what they aren't.
 """
+import re
 from datetime import datetime
 
 import embeds
@@ -86,7 +87,7 @@ def stats_embed(d):
 def stat_embed(t, alone=False):
     """One of them by itself: its number, the sentence, and the film's poster if it's about one, or its icon. `alone`: only they know
     about a film it counts."""
-    says = plain(t['text'])
+    says = re.sub(r'(\d+h) (\d+m)', '\\1\u00a0\\2', plain(t['text']))           # (2h 55m stays on one line)
     embed = _picture(_card(f"{t['number']} {t['unit']}", says if t.get('film') else lead(t['picture'].get('icon'), says)), t['picture'].get('poster'))
     if alone:
         embed.set_footer(text="Only for you. It counts a film the club doesn't know you saw.")

@@ -52,7 +52,7 @@ class Channel:
     def __init__(self):
         self.msgs, self.log = {}, []
 
-    async def send(self, content=None, embed=None, view=None, allowed_mentions=None, reference=None):
+    async def send(self, content=None, embed=None, view=None, allowed_mentions=None, reference=None, nonce=None):
         m = Msg(self, content, embed, view if view is not discord.utils.MISSING else None,
                 reference if reference is not discord.utils.MISSING else None)
         self.msgs[m.id] = m
@@ -244,7 +244,7 @@ def test_a_stat_from_the_site(world):
     assert client(world.ana).post('/api/discord/shares', json=body).status_code == 201
     world.tick(), world.tick()
     [msg] = world.ch.msgs.values()
-    assert msg.embed.title == '200 minutes' and msg.embed.description.endswith('PSYCHO, 3h 20m.') and msg.embed.footer.text == 'From Ana'
+    assert msg.embed.title == '200 minutes' and msg.embed.description.endswith('PSYCHO, 3h\u00a020m.') and msg.embed.footer.text == 'From Ana'
     assert msg.embed.thumbnail.url == 'https://img.test/p.jpg' and not ids_of(msg.view) and page()['post']['jump_url'] == msg.jump_url
     client(world.ana).delete(f"/api/discord/shares/{page()['post']['id']}")
     world.tick()

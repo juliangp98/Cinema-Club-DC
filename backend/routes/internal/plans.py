@@ -33,7 +33,7 @@ def internal_plans_showing():
     r = user and RSVP.query.filter_by(user_id=user.id, showtime_id=s.id, group_id=group_id).first()
     invite = _live_post('invite', s.id, group_id)
     thread = ShowtimeThread.query.filter_by(showtime_id=s.id, group_id=group_id).first()
-    return jsonify({**screening_card(s, group_id), 'movie_id': s.movie_id, 'started': places.has_started(s),
+    return jsonify({**screening_card(s, group_id, private=True), 'movie_id': s.movie_id, 'started': places.has_started(s),
                     'cancelled': bool(s.is_cancelled), 'sold_out': bool(s.is_sold_out), 'off_sale': bool(s.off_sale_at),
                     'invite': _up([invite] if invite else []), 'thread_url': thread.url if thread else None,
                     'me': {'status': r.status if r else None, 'share': share_prefs(user)['rsvp'] if user else 'ask',

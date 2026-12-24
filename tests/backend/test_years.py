@@ -157,6 +157,16 @@ def test_a_pair_in_the_channel_is_only_what_it_has_heard(c, clock):
     assert line(c, 'pair', as_the_bot=True) is None
 
 
+def test_the_pair_of_the_year_is_by_films(c, clock):
+    """The same one twice is one film, and a plan nobody took back isn't having been there."""
+    for i in range(8):
+        out(c, f'f{i}', 'Ana', 'Cy', day=-3 - i)
+    out(c, 'f0', 'Ana', 'Cy', day=-2)
+    sid = show('Planned', day=-20)
+    says(c, 'Ana', sid), says(c, 'Cy', sid)
+    assert line(c, 'pair').short == 'Ana and Cy, 8 films together'
+
+
 def test_hours_in_the_dark(c, clock):
     for i in range(33):
         out(c, f'f{i}', 'Ana', day=-1 - i, runtime_minutes=180)
@@ -165,6 +175,9 @@ def test_hours_in_the_dark(c, clock):
     assert line(c, 'hours')[:3] == ('About 100 hours in the dark between you this year.', 'In the dark', 'About 100 hours between you')
     saw(c, 'Bo', 40)                                                   # at home doesn't count, one way or the other
     assert line(c, 'hours')
+    for i in range(3):
+        out(c, f'some{i}', 'Cy', day=-1 - i, runtime_minutes=None)
+    assert line(c, 'hours').short == 'At least 100 hours between you'  # some of them, nobody knows the length of
     for i in range(9):
         out(c, f'unknown{i}', 'Cy', day=-1 - i, runtime_minutes=None)
     assert line(c, 'hours') is None                                    # too many nobody knows the length of

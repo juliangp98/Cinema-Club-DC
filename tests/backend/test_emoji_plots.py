@@ -634,7 +634,7 @@ def test_who_may_suggest(game, ana):
     with app.app_context():
         Group.query.filter_by(slug='emoji-club').update({'quizzes_json': '{}'})
         db.session.commit()
-    assert write(ana).json['error'] == 'Emoji plot is off for this club.'
+    assert write(ana).json['error'] == 'Emoji plot is off in this club.'
 
 
 @pytest.mark.parametrize('gone,back', [({'status': 'removed'}, {'status': 'active'}), ({'role': 'viewer'}, {'role': 'member'}),
@@ -739,6 +739,21 @@ def test_they_go_with_the_account_and_follow_it(game, ana, org):
         accounts.delete_account(db.session.get(User, keep))
         db.session.commit()
         assert not EmojiSuggestion.query.count()
+
+
+def test_two_accounts_with_one_each_for_a_film(game, ana, org):
+    """The one that was said yes to stays in the game, whichever account goes."""
+    import accounts
+    from app import app, db, EmojiSuggestion, User
+    write(ana)
+    decide(org, waiting(org)[0]['id'])
+    keep = member('admin')
+    write(keep, emojis='🌀😱🔔')
+    with app.app_context():
+        accounts.merge(db.session.get(User, keep), db.session.get(User, ana))
+        db.session.commit()
+        one = EmojiSuggestion.query.one()
+        assert (one.user_id, one.emojis, one.ok) == (keep, '🎩🐇🪄', True)
 
 
 def test_finding_the_film(game, ana):

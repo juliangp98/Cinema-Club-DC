@@ -254,6 +254,17 @@ def test_another_day_that_filmlinkd_posted_first(listed, diary):
     assert heat(listed) == [1] and stub(listed)['rating'] == 4
 
 
+def test_another_day_before_we_ever_read_their_diary(listed, diary):
+    """Filmlinkd posted it, they put the day right, and only then did anybody connect their Letterboxd."""
+    post(5)
+    assert heat(listed) == [5]
+    diary(entry('a', 3))
+    assert heat(listed) == [3]
+    post(9, n='another')                                                       # a week before: that's its own
+    diary(entry('a', 3), entry('b', 9))
+    assert sorted(heat(listed)) == [3, 9]
+
+
 def test_a_day_they_gave_it_here_stays(listed, diary):
     post(1, 4), diary(entry(1, 1))
     bot().post('/api/internal/stubs/fix', json={**who('Ana'), 'message_id': mid('post Heat 1 4'), 'where': 'theatre', 'theatre': 'The Senator', 'seen_on': ago(4).isoformat()})

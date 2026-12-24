@@ -61,7 +61,7 @@ def toggle(group, user, showtime_id, tag):
     import check_ins
     from app import db, ScreeningNote, only_looks_on
     if not group or not group.notes_enabled:
-        return None, 'Screening notes are off for this club.'
+        return None, 'Screening notes are off in this club.'
     if no := only_looks_on(user, group.id):
         return None, no
     if tag not in TAGS:

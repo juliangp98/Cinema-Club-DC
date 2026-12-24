@@ -15,7 +15,7 @@ import embeds
 import people_embeds
 import play_embeds
 from .shared import (DEFAULT_GROUP_ID, GONE_MSG, READ_ONLY_MSG, SITE_URL, InItsClub, api, api_failure, channel_for, client, club, club_of, club_zone,
-                     connected_clubs, discord_identity, dm_owner, marked, no_club_words, register, reply_failure, send_once, use_club)
+                     connected_clubs, discord_identity, dm_owner, known_as, marked, no_club_words, register, reply_failure, send_once, use_club)
 from . import alerts, challenges, games, menu, polls, posting, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
 
 
@@ -269,12 +269,18 @@ def _identity_for(member, guild_id):
     return discord_identity(types.SimpleNamespace(user=member, guild_id=guild_id))
 
 
+def _as_comment(message):
+    """A thread's message as the site has it. Discord's address for a picture stops working after a day, so it says there is one."""
+    said, n = message.clean_content.strip(), len(message.attachments)
+    more = f"({'a file' if n == 1 else f'{n} files'}, in the Discord thread)" if n else ''
+    return '\n'.join(p for p in (said, more) if p)[:2000]
+
+
 async def mirror_to_site(message):
     """A message typed in a screening thread becomes that member's comment."""
     if message.type not in (discord.MessageType.default, discord.MessageType.reply):
         return
-    parts = [message.clean_content.strip()] + [a.url for a in message.attachments]
-    body = '\n'.join(p for p in parts if p)[:2000]
+    body = _as_comment(message)
     if not body:
         return
     try:
@@ -292,7 +298,7 @@ async def on_raw_message_edit(payload):
     msg = getattr(payload, 'message', None)
     if msg is None or msg.author.bot or msg.webhook_id:
         return
-    body = '\n'.join(p for p in [msg.clean_content.strip()] + [a.url for a in msg.attachments] if p)[:2000]
+    body = _as_comment(msg)
     if body:
         try:
             await api.post('/api/internal/discussion/messages/edit',
@@ -516,7 +522,7 @@ async def handle_share(channel, item):
                if reply else None)
         msg = await send_once(('share', pid), lambda: channel.send(
             content=content, embed=embed, view=view or discord.utils.MISSING,
-            allowed_mentions=NO_PINGS, reference=ref or discord.utils.MISSING))
+            allowed_mentions=NO_PINGS, reference=ref or discord.utils.MISSING, nonce=known_as('share', pid)))
         await done(action='posted', message_id=str(msg.id), jump_url=msg.jump_url)
         marked(('share', pid), keep=300)
         return

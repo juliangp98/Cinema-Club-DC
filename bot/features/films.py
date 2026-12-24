@@ -23,7 +23,9 @@ WHEN = {'tonight': ('Tonight', 'tonight'), 'tomorrow': ('Tomorrow', 'tomorrow'),
         'week': ('Next 7 days', 'in the next 7 days'), '2weeks': ('Next 2 weeks', 'in the next 2 weeks'),
         'month': ('Next 30 days', 'in the next 30 days')}             # as Find knows them: what a list says, and a sentence
 DAYS = {'week': 7, '2weeks': 14, 'month': 30}
-TICKETS = {'': ('all', ''), 'available': ('available', 'tickets available'), 'soldout': ('sold out', 'sold out')}      # what the button says, and the title
+# What the button says, the title, and when there's nothing.
+TICKETS = {'': ('all', '', embeds.NOTHING_ON), 'available': ('available', 'tickets available', 'Nothing with tickets available for that window.'),
+           'soldout': ('sold out', 'sold out', 'Nothing is sold out for that window.')}
 MOST = 25                          # what a Discord list holds
 LONGEST_SLUG = 24                  # a theatre's, with room for a longer one than we have
 UNKNOWN_THEATRE = "I don't know that theatre. Pick one from the list."
@@ -192,7 +194,7 @@ async def _on(w, p, k, g, asker):
         week = await api.get('/api/internal/showtimes/by-day', **asked)
         films = [{'id': r['movie_id'], 'title': r['title'], 'about': f"{film_embeds.day_and_time(min(x['at'] for y in r['places'] for x in y['times']))}, {r['places'][0]['name']}"}
                  for d in week['days'] for r in d['rows']]
-        embed = embeds.schedule_embed(week, f"What's on {when}{where}", theatre=at.theatre)
+        embed = embeds.schedule_embed(week, f"What's on {when}{where}", theatre=at.theatre, empty_text=tickets[2])
     return embed, films, f"{SITE_URL}/calendar{f'?theatres={at.theatre}' if at.theatre else ''}"
 
 

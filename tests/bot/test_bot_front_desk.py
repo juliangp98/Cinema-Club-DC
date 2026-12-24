@@ -34,17 +34,19 @@ class Channel:
     def __init__(self, cid=77):
         self.id, self.name, self.mention, self.up, self.sent = cid, 'movies', f'<#{cid}>', {}, 0
         self.guild = SimpleNamespace(id=900, name='Club', me=object(), member_count=4)
-        self.refuses = None                            # what Discord says to a message with a picture
+        self.known, self.refuses = {}, None            # what's up, by its nonce; and what Discord says to a message with a picture
 
     def get_partial_message(self, mid):
         return Message(self, mid)
 
-    async def send(self, content=None, *, allowed_mentions, **said):
-        assert allowed_mentions.everyone is False and allowed_mentions.users is False
+    async def send(self, content=None, *, allowed_mentions, nonce, **said):
+        assert allowed_mentions.everyone is False and allowed_mentions.users is False and len(nonce) <= 25
         if self.refuses and (said.get('files') or said.get('file')):
             raise self.refuses
+        if nonce in self.known:                        # as Discord does, for a few minutes
+            return self.known[nonce]
         self.sent += 1
-        m = Message(self, next(self.ids), content=content, **said)
+        m = self.known[nonce] = Message(self, next(self.ids), content=content, **said)
         self.up[m.id] = m
         return m
 
@@ -236,7 +238,7 @@ def test_a_new_stat_goes_up_as_a_shared_one_looks(w):
     w.passes(3)
     [m] = w.ch.up.values()
     e = m.said['embed']
-    assert (e.title, e.description) == ('200 minutes', "Bo's longest sit this year: Long, 3h 20m.") and e.thumbnail.url.endswith('/Long.jpg')
+    assert (e.title, e.description) == ('200 minutes', "Bo's longest sit this year: Long, 3h\u00a020m.") and e.thumbnail.url.endswith('/Long.jpg')
     assert not e.footer.text and 'embeds' not in m.said and 'file' not in m.said
     for week in (2, 3):
         sees(w, f'week {week}', 'Cy', day=-1 - 7 * week, theatre='suns')
@@ -259,7 +261,7 @@ def test_a_milestone_and_a_stat_share_a_message(w):
     marks, stat = m.said['embeds']
     assert marks.description == 'Bo just saw film number 10 this year.\nFirst key of the year: Cy, AFI Silver, three visits.'
     assert png(m.said['file']) and m.said['file'].description == marks.description and marks.image.url == 'attachment://map.png' and not stat.image.url
-    assert stat.description == "Ana's longest sit this year: Long, 3h 20m." and w.ch.sent == 1
+    assert stat.description == "Ana's longest sit this year: Long, 3h\u00a020m." and w.ch.sent == 1
 
 
 def test_overnight_they_wait_for_each_other(w):
@@ -273,7 +275,7 @@ def test_overnight_they_wait_for_each_other(w):
     w.clock(day=1, hour=9, minute=0)
     asyncio.run(w.bot.games_loop.coro())                               # (the first ask after nine, with no check due)
     [m] = w.ch.up.values()
-    assert [e.description for e in m.said['embeds']] == ['Bo just saw film number 10 this year.', "Ana's longest sit this year: Long, 3h 20m."]
+    assert [e.description for e in m.said['embeds']] == ['Bo just saw film number 10 this year.', "Ana's longest sit this year: Long, 3h\u00a020m."]
 
 
 def test_a_stat_without_the_picture_beside_it(w):
@@ -307,6 +309,30 @@ def test_the_months_card(w):
     [file] = m.said['files']
     assert m.said['content'] == 'June: 3 films. Bo saw the most, 3.' and png(file) and file.filename == '2031-06.png'
     assert file.description == '**June**: 3 films\nMost films: Bo, 3\nKeys taken: AFI Silver by Bo' and w.ch.sent == 1
+
+
+@pytest.mark.parametrize('what', ['milestone', 'tonight', 'card'])
+def test_a_restart_before_its_marked_doesnt_post_it_again(w, monkeypatch, what):
+    """It went up, the site never heard, and the bot that knew is gone. Discord knows it by its nonce."""
+    from features import shared
+    saw(w.c, 'Bo', 9, theatre='afi')
+    if what == 'card':
+        w.clock(day=13)
+    else:
+        w.passes()
+        saw(w.c, 'Bo') if what == 'milestone' else says(w.c, 'Bo', show('THE RED SHOES'))
+    post, down = w.bot.api._send, [True]
+
+    async def send(method, path, payload=None, **kw):
+        if path == '/api/internal/games/posted' and down:
+            raise RuntimeError('no answer')
+        return await post(method, path, payload, **kw)
+    monkeypatch.setattr(w.bot.api, '_send', send)
+    w.passes()
+    assert w.ch.sent == 1
+    w.desk._said.clear(), shared._unmarked.clear(), down.clear()
+    w.passes(2)
+    assert w.ch.sent == 1 and len(w.ch.up) == 1
 
 
 def test_the_months_card_in_words(w, monkeypatch):

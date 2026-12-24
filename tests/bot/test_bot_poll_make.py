@@ -109,7 +109,7 @@ def test_the_form_wins_over_the_ai(orga):
     assert 'Hunch (1 🍿), Likely (2) or a Lock (4)' in orga.text and 'Answers show as you set them, and each is posted under it.' in orga.text
     assert 'A wrong pick costs nothing.' in orga.text
     orga.press('Wrong picks: cost nothing')
-    assert 'A wrong pick costs what you called it for' in orga.text and 'Wrong picks: cost points' in orga.labels
+    assert 'A wrong pick costs what you called it for' in orga.text and 'Wrong picks: cost kernels' in orga.labels
     orga.press('Create now')
     assert made()[0][1:] == ('open', 'tiers', 'prediction', 'live', 'feed', {'points': [1, 2, 4], 'locks': 5, 'wrong': True})
 

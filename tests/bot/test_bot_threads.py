@@ -264,7 +264,7 @@ def test_a_message_typed_in_the_thread_becomes_a_site_comment(started):
     from app import app, User
     m = dmsg(started, "Count me in — I'll save seats", atts=[types.SimpleNamespace(url='https://cdn.discordapp.com/att/pic.png', filename='pic.png')])
     asyncio.run(started.bot.on_message(m))
-    assert site_comments(started.s1)[-1] == ("Count me in — I'll save seats\nhttps://cdn.discordapp.com/att/pic.png", 'discord', str(m.id))
+    assert site_comments(started.s1)[-1] == ("Count me in — I'll save seats\n(a file, in the Discord thread)", 'discord', str(m.id))
     with app.app_context():
         u = User.query.filter_by(discord_user_id='1103').first()
         assert u is not None and u.email is None                                             # an account made on the spot

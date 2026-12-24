@@ -201,7 +201,7 @@ def test_the_month_a_line_at_a_time(bot):
     a.pick('Show one', 'Longest')
     assert a.embed.title == '260 minutes'
     [card] = a.press('Post it here').channel.up
-    assert card.text == '260 minutes\nThe longest film this month: CY 1, 4h 20m.\nFrom Ana' and card.labels == ['The month']
+    assert card.text == '260 minutes\nThe longest film this month: CY 1, 4h\u00a020m.\nFrom Ana' and card.labels == ['The month']
 
 
 def test_the_month_without_its_picture(bot, monkeypatch):
@@ -376,7 +376,7 @@ def test_the_digest_seen_first_then_posted(bot, monkeypatch):
         db.session.get(Group, 1).digest_enabled = False
         db.session.commit()
     oz.press('Post it here')                                                                                     # turned off meanwhile
-    assert 'is off for this club' in oz.words and oz.channel.up == []
+    assert 'is off in this club' in oz.words and oz.channel.up == []
     assert oz.labels[-3:] == ['What the bot posts', 'Back', 'Home'] and oz.embed.title.startswith('This week')     # it still shows
 
 

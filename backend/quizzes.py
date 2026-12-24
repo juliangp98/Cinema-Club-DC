@@ -592,7 +592,7 @@ def _check(group, user, kind):
     if kind not in GAMES:
         return "There's no such game."
     if not on(group, kind):
-        return f'{GAMES[kind][0]} is off for this club.'
+        return f'{GAMES[kind][0]} is off in this club.'
     return only_looks_on(user, group.id)
 
 

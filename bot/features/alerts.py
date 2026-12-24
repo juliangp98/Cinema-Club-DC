@@ -13,7 +13,7 @@ import people_embeds
 import wording
 from api import ApiError
 from .shared import (DIGEST_OFF_MSG, GONE_MSG, PUBLIC, SITE_URL, InItsClub, _unmarked, api, channel_for, client, club, club_now,
-                     connected_clubs, discord_identity, dm_owner, marked, register, reply_failure, send_once, tell, use_club, zone_now)
+                     connected_clubs, discord_identity, dm_owner, known_as, marked, register, reply_failure, send_once, tell, use_club, zone_now)
 from . import challenges, club as club_screens, games, menu, play, posting, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
 
@@ -43,7 +43,7 @@ async def announce_loop():
             enabled[gid] = set()
 
     for event in events:
-        key = ('event', event.get('id'))
+        key, again = ('event', event.get('id')), False
         try:
             if event['event_type'] in ('new_drop', 'new_showtimes'):
                 slug = (event.get('payload') or {}).get('theatre_slug')
@@ -52,11 +52,14 @@ async def announce_loop():
                     if channel is None or slug not in enabled[gid]:
                         continue
                     try:
-                        await send_once((*key, gid), lambda: channel.send(embed=embeds.drop_embed(event)))
+                        await send_once((*key, gid), lambda: channel.send(embed=embeds.drop_embed(event), nonce=known_as(*key, gid)))
                     except Exception as e:    # one club's channel can't stop the others', or have theirs posted again
                         print(f"announce_loop: event {event.get('id')} for club {gid} failed: {e}")
+                        again = again or not isinstance(e, (discord.Forbidden, discord.NotFound))      # (those won't be better in a minute)
             elif event['event_type'] == 'scrape_error':
                 await send_once(key, lambda: dm_owner(embeds.error_embed(event)))   # not channel news
+            if again:                         # Discord's own trouble: that club's next time (the rest have theirs)
+                continue
             await api.post(f"/api/internal/scrape-events/{event['id']}/announced")
             marked(key, *((*key, gid) for gid in clubs))
         except Exception as e:
@@ -91,22 +94,25 @@ async def before_announce():
 # bell) at the same time. Club settings shows it either way. The loop wakes at
 # the top of every hour; a club's digest goes out the hour its city reaches
 # Monday 10:00 (US cities are whole hours apart). One that couldn't be posted
-# then is tried again each hour for the rest of that Monday.
+# then, or that nobody was up to post, goes out at the next hour that Monday it can.
 DIGEST_OFF = 'off'
 DIGEST_DAY, DIGEST_HOUR = 0, 10
 _digest_owed = {}                 # club → the Monday its digest couldn't be posted
+_digest_done = {}                 # …and the last one it was, by this process
 
 
 @tasks.loop(time=[dtime(hour=h, minute=0, tzinfo=timezone.utc) for h in range(24)])
 async def digest_loop():
     for gid, _ in connected_clubs():      # each club's own digest, in its own server, on its own clock
         now = club_now(gid)
-        due = now.weekday() == DIGEST_DAY and now.hour == DIGEST_HOUR
-        if not due and _digest_owed.get(gid) != now.date():
+        if now.weekday() != DIGEST_DAY or now.hour < DIGEST_HOUR or _digest_done.get(gid) == now.date():
             continue
         use_club(gid)
-        _digest_owed.pop(gid, None)
-        if not await post_digest(channel_for(gid), tag_watchers=True):
+        owed = _digest_owed.pop(gid, None) == now.date()
+        known = {} if owed or now.hour == DIGEST_HOUR else {'unless_up': True}      # (started since: only the site knows if it went out)
+        if await post_digest(channel_for(gid), tag_watchers=True, **known):
+            _digest_done[gid] = now.date()
+        else:
             _digest_owed[gid] = now.date()
 
 
@@ -115,20 +121,22 @@ async def before_digest():
     await client.wait_until_ready()
 
 
-async def post_digest(channel, tag_watchers=False):
+async def post_digest(channel, tag_watchers=False, unless_up=False):
     """Post the current club's weekly digest to `channel`; returns True on
     success, DIGEST_OFF when the club has it off (Club settings).
     Only the scheduled Monday post tags watchlist owners, and the tags are
     recorded so nobody is re-tagged about the same film for two weeks (as is
-    its first line, so the next one says something else)."""
+    its first line, so the next one says something else). `unless_up`: nothing, if this week's is there already."""
     if channel is None:
         return False
     try:
         digest, said, line = await _digest(PUBLIC)
         if not digest.get('enabled'):
             return DIGEST_OFF
+        if unless_up and digest.get('posted'):
+            return True
         content, embed, tagged, plans = embeds.digest_message(digest, tag_watchers=tag_watchers, line=line)
-        await channel.send(content, embed=embed, view=threads.plans_view(plans),
+        await channel.send(content, embed=embed, view=threads.plans_view(plans), nonce=known_as('digest', club(), content) if tag_watchers else None,
                            allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
     except Exception as e:
         print(f'digest failed: {e}')

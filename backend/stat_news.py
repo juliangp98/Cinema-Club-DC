@@ -108,7 +108,7 @@ def look(group, was, films, at, now, catch_up=False):
         user, had, mine = facts.people[uid], old.get(str(uid)), new.get(uid, {})
         stands = _standing(facts, group, user, year)
         steps = _steps(stands)
-        if had is None:                                      # nobody's kept count of theirs: this is where it starts
+        if had is None or str(uid) not in was.get('films', {}):      # nobody's kept count of theirs, or not while they were out of the club: this is where it starts
             kept['stats'][str(uid)] = _most(steps, _last_years_weeks(facts, group, user, at))
             continue
         if mine:

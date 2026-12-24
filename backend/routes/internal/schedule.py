@@ -427,6 +427,7 @@ def internal_digest():
     return jsonify({
         'group_name': group.name if group else None,
         'enabled': bool(group and group.digest_enabled),   # off: the bot only previews it
+        'posted': digest.went_up(group, now),              # this week's is in the channel already
         'days': days,
         'whos_going': whos_going,
         'plans': plans,

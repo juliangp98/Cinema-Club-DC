@@ -11,7 +11,7 @@ def nothing_sent_yet():
     """What the bot remembers sending or answering is per process: each test starts without it."""
     import icon_set
     from features import alerts, shared
-    for memory in (shared._unmarked, shared._sending, shared._forget_at, alerts._digest_owed, icon_set._have):
+    for memory in (shared._unmarked, shared._sending, shared._forget_at, alerts._digest_owed, alerts._digest_done, icon_set._have):
         memory.clear()
 
 

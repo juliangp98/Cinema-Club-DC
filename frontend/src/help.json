@@ -555,7 +555,7 @@
     {
      "id": "poll-scoring",
      "q": "How are polls scored?",
-     "a": "Whoever makes the poll picks one of three ways, and the poll's page says which. One pick: 1 🍿 for a right one. Ranked: 3, 2 or 1 🍿 if your 1st, 2nd or 3rd choice wins. Confidence: say how sure you are. Basic has Hunch (1 🍿), Likely (2) and Lock (4), with five Locks each; Advanced has you stake 1 to 10 🍿 on each pick, and a wrong one loses them. Whoever makes it can change what a pick is worth, how many Locks you get and whether wrong picks lose points."
+     "a": "Whoever makes the poll picks one of three ways, and the poll's page says which. One pick: 1 🍿 for a right one. Ranked: 3, 2 or 1 🍿 if your 1st, 2nd or 3rd choice wins. Confidence: say how sure you are. Basic has Hunch (1 🍿), Likely (2) and Lock (4), with five Locks each; Advanced has you stake 1 to 10 🍿 on each pick, and a wrong one loses them. Whoever makes it can change what a pick is worth, how many Locks you get and whether wrong picks lose kernels."
     },
     {
      "id": "make-a-poll",

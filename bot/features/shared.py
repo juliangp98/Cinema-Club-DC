@@ -5,6 +5,7 @@ shared autocompletes — and the registry each feature adds its buttons and loop
 
 import asyncio
 import contextvars
+import hashlib
 import json
 import os
 import re
@@ -542,7 +543,7 @@ def not_member(err):
 
 UNREACHABLE_MSG = "Couldn't reach the server. Try again in a bit."
 GONE_MSG = "That screening isn't on the calendar anymore."
-DIGEST_OFF_MSG = "The Monday digest is off for this club. To post it, turn it on first, in What the bot posts."
+DIGEST_OFF_MSG = "The Monday digest is off in this club. To post it, turn it on first, in What the bot posts."
 
 
 def server_words(e):
@@ -621,6 +622,12 @@ async def send_once(key, send):
                 _sending.pop(key, None)
         _sending[key] = asyncio.ensure_future(going())
     return await asyncio.shield(_sending[key])
+
+
+def known_as(*key):
+    """What Discord itself knows a post by. Sent again under the same one within a few minutes (the bot restarted before it was marked, or
+    Discord's answer never came), nothing new goes up: it gives back the one that's there."""
+    return hashlib.blake2s(repr(key).encode(), digest_size=12).hexdigest()       # (25 characters, at most)
 
 
 def marked(*keys, keep=0):

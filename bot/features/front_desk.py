@@ -11,7 +11,7 @@ import discord
 import embeds
 import people_embeds
 import wording
-from .shared import (NOT_MEMBER_MSG, PUBLIC, SITE_URL, api, channel_for, client, club, counts_posts, is_out, marked, no_club_words, register,
+from .shared import (NOT_MEMBER_MSG, PUBLIC, SITE_URL, api, channel_for, client, club, counts_posts, is_out, known_as, marked, no_club_words, register,
                      send_once)
 from . import menu, threads      # used at call time, so the order they load in doesn't matter
 
@@ -87,31 +87,31 @@ async def show(channel, posts):
             print(f'front_desk: {put_up.__name__} (club {club()}) failed: {e!r}')
 
 
-async def send_pictures(channel, files, words, over):
+async def send_pictures(channel, files, words, over, nonce=None):
     """Send pictures, with a line `over` them. Without any, or where Discord won't take
     them (the bot may not attach files there), just the words."""
     if files:
         try:
-            return await channel.send(over, files=files, allowed_mentions=threads.NO_PINGS)
+            return await channel.send(over, files=files, allowed_mentions=threads.NO_PINGS, nonce=nonce)
         except discord.HTTPException as e:
             if e.status >= 500:                                       # Discord's own trouble: it may have gone up
                 raise
             print(f"front_desk: Discord wouldn't take a picture (club {club()}): {e!r}")
-    return await channel.send(words, allowed_mentions=threads.NO_PINGS)
+    return await channel.send(words, allowed_mentions=threads.NO_PINGS, nonce=nonce)
 
 
-async def _send_card(channel, cards, file=None):
+async def _send_card(channel, cards, file=None, nonce=None):
     """Send a card or two in one message, the first with a picture of ours in it. Where Discord won't take that (the bot may not attach
     files there), without."""
     said = lambda *all_: {'embed': all_[0]} if len(all_) == 1 else {'embeds': list(all_)}
     if file:
         try:
-            return await channel.send(**said(cards[0].copy().set_image(url=f'attachment://{file.filename}'), *cards[1:]), file=file, allowed_mentions=threads.NO_PINGS)
+            return await channel.send(**said(cards[0].copy().set_image(url=f'attachment://{file.filename}'), *cards[1:]), file=file, allowed_mentions=threads.NO_PINGS, nonce=nonce)
         except discord.HTTPException as e:
             if e.status >= 500:                                       # Discord's own trouble: it may have gone up
                 raise
             print(f"front_desk: Discord wouldn't take a picture (club {club()}): {e!r}")
-    return await channel.send(**said(*cards), allowed_mentions=threads.NO_PINGS)
+    return await channel.send(**said(*cards), allowed_mentions=threads.NO_PINGS, nonce=nonce)
 
 
 async def show_news(channel, news):
@@ -121,7 +121,7 @@ async def show_news(channel, news):
         stats, marks = [p for p in fresh if p['what'] == 'stat'], [p for p in fresh if p['what'] != 'stat']
         cards, key = [embeds.milestones_embed(marks)] if marks else [], next((p['slug'] for p in marks if p['what'] == 'key'), None)
         file = key and _file(await api.picture('/api/internal/pictures/map', **PUBLIC, group_id=club(), key=key), 'map', '\n'.join(map(wording.milestone, marks)))
-        msg = await _send_card(channel, cards + [people_embeds.stat_embed(p) for p in stats], file)
+        msg = await _send_card(channel, cards + [people_embeds.stat_embed(p) for p in stats], file, known_as('news', *(p['id'] for p in fresh)))
         _said.update({p['id']: msg.id for p in fresh})
     for p in news:
         await api.post('/api/internal/games/posted', {'post_id': p['id'], 'message_id': str(_said[p['id']])})
@@ -147,7 +147,7 @@ async def show_recap(channel, post):
             if len(files) == len(cards):
                 over += '\n\n' + embeds.everyone_text(title, rows, 1998 - len(over))
             words += '\n\n' + embeds.everyone_text(title, rows, 1998 - len(words))
-        return await send_pictures(channel, files, words[:2000], over[:2000])
+        return await send_pictures(channel, files, words[:2000], over[:2000], known_as(*key))
     key = ('game', post['id'])
     msg = await send_once(key, send)
     await api.post('/api/internal/games/posted', {'post_id': post['id'], 'message_id': str(msg.id)})
@@ -167,7 +167,7 @@ async def show_tonight(channel, post):
             up, shown = None, now_up                         # someone deleted it: leave it at that
     else:
         async def send():
-            return (await channel.send(embed=embed, view=view, allowed_mentions=threads.NO_PINGS)).id, now_up
+            return (await channel.send(embed=embed, view=view, allowed_mentions=threads.NO_PINGS, nonce=known_as(*key))).id, now_up
         up, shown = await send_once(key, send)
     await api.post('/api/internal/games/posted', {'post_id': post['id'], 'message_id': up and str(up), 'shown': shown, 'channel_id': str(channel.id)})
     marked(key)

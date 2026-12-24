@@ -137,6 +137,13 @@ def last_line(group):
     return None
 
 
+def went_up(group, now):
+    """Whether the bot has put this week's in the channel (keep_line, once it has)."""
+    from app import ClubDigest
+    d = group and ClubDigest.query.filter_by(group_id=group.id, week_of=week_of(now)).first()
+    return bool(d) and 'said' in json.loads(d.payload_json or '{}')
+
+
 def keep_line(group_id, line):
     from app import ClubDigest, db
     d = ClubDigest.query.filter_by(group_id=group_id).order_by(ClubDigest.week_of.desc()).first()

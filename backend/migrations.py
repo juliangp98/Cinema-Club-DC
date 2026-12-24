@@ -439,7 +439,8 @@ def _two_quotes_put_right():
     """Once (Dec 2026): a missing comma in the bot's list had run two of its quotes together, and the Godfather's
     offer is Vito's line, not Michael's. Only rows still exactly as the list had them change (one that's
     been edited or removed is somebody's choice), and no line is added that's there already, removed ones
-    included. The database is copied first. No copy, no change: the next start tries again."""
+    included. The database is copied first, where
+    copies are kept (BACKUP_DIR); if that fails nothing changes, and the next start tries again."""
     if db.session.get(BotSetting, 'two_quotes_put_right_done'):
         return
     import backup

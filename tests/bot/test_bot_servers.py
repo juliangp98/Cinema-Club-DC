@@ -327,3 +327,51 @@ def test_every_menu_and_form_runs_in_its_servers_club(two):
     run(submit(OTHER))
     run(submit(HOME))
     assert asked == [two.G2, 1]
+
+
+def test_discords_own_trouble_isnt_the_end_of_it(two):
+    """One club's post failed for a moment. It has it a minute later, and the other hasn't got it twice."""
+    drop(two, (1, two.G2))
+    send, down = two.other_ch.send, [True]
+
+    async def trouble(*a, **k):
+        if down:
+            raise discord.DiscordServerError(types.SimpleNamespace(status=503, reason='Unavailable'), 'later')
+        return await send(*a, **k)
+    two.other_ch.send = trouble
+    run(two.bot.announce_loop.coro())
+    assert (len(two.home_ch.sent), len(two.other_ch.sent)) == (1, 0)
+    down.clear()
+    for _ in range(2):
+        run(two.bot.announce_loop.coro())
+    assert (len(two.home_ch.sent), len(two.other_ch.sent)) == (1, 1)
+
+
+def test_mondays_digest_when_the_bot_wasnt_there_at_ten(two, monkeypatch):
+    """It was started at noon: the week's goes out at one, unless the bot before it had put it up."""
+    import places
+    from features import alerts, shared
+    monkeypatch.setattr(shared, '_servers', {k: v for k, v in shared._servers.items() if v['group_id'] == 1})
+    monday = datetime(2031, 6, 16, 13, 0)
+    monkeypatch.setattr(places, 'now_in', lambda city=None: monday)
+    monkeypatch.setattr(places, 'club_now', lambda group: monday)
+    monkeypatch.setattr(alerts, 'club_now', lambda gid: monday)
+    for _ in range(3):
+        run(alerts.digest_loop.coro())
+    assert len(two.home_ch.sent) == 1
+    alerts._digest_done.clear()                                                      # started again
+    run(alerts.digest_loop.coro())
+    assert len(two.home_ch.sent) == 1 and alerts._digest_done
+
+
+def test_a_post_this_bot_doesnt_know_waits(two, monkeypatch, capsys):
+    from features import games
+    real = two.bot.api.get
+
+    async def get(path, **k):
+        if path == '/api/internal/games/posts':
+            return {'posts': [{'id': 1, 'kind': 'something_new'}]}
+        return await real(path, **k)
+    monkeypatch.setattr(two.bot.api, 'get', get)
+    run(games.games_loop.coro())
+    assert two.home_ch.sent == [] and "something_new" in capsys.readouterr().out

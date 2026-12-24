@@ -297,6 +297,25 @@ def test_somebody_joining(begun):
     assert goes_up() == [sit('Di', 210)]
 
 
+def test_somebody_who_was_out_of_the_club_for_a_while(begun):
+    """What the channel heard of theirs meanwhile isn't news when they're back."""
+    from app import app, db, GroupMembership
+    c = begun
+
+    def is_(status):
+        with app.app_context():
+            GroupMembership.query.filter_by(user_id=c['Bo'], group_id=1).update({'status': status})
+            db.session.commit()
+    is_('removed')
+    assert waiting() == []
+    long(c, 'Bo', 160)
+    assert waiting() == []
+    is_('active')
+    assert waiting() == [] and waiting() == []
+    long(c, 'Bo', 170)
+    assert goes_up() == [sit('Bo', 170)]
+
+
 def test_a_new_year(c, clock):
     """Weeks in a row go on over it. What was said in December isn't said again in January, and eight is news whenever that is."""
     for week in range(1, 4):

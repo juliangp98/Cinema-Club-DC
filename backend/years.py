@@ -39,10 +39,11 @@ def _pair(look):
     ever, told, last = {}, {}, {}
     for who in there.values():
         for two in combinations(sorted(who), 2):
-            for tally in (ever, told) if all(tell(uid, who[uid]) for uid in two) else (ever,):
-                small, n = tally.get(two, (0, 0))
-                tally[two] = small + (len(who) < CROWD), n + 1
+            for tally in (ever, told) if all(who[uid].sure and tell(uid, who[uid]) for uid in two) else (ever,):
+                small, films = tally.get(two, (0, frozenset()))
+                tally[two] = small + (len(who) < CROWD), films | {who[two[0]].film.key}
                 last[two] = who[two[0]]
+    ever, told = ({two: (small, len(films)) for two, (small, films) in tally.items()} for tally in (ever, told))
     first = max(told, key=told.get, default=None)
     if not first or told[first][0] < SMALL_NIGHTS or any(n >= told[first] for two, n in ever.items() if two != first):
         return None
@@ -108,12 +109,12 @@ KNOWN_LENGTH = .8                # of what they saw, before the hours can be add
 def _hours(look):
     out = [v for v in look.facts.between(look.start, look.end) if v.out]
     long = [v.film.minutes for v in out if v.film.minutes]
-    return Found(sum(long) // 60, out[-1], subject='hours') if out and len(long) >= KNOWN_LENGTH * len(out) else None
+    return Found(sum(long) // 60, out[-1], len(long) == len(out), subject='hours') if out and len(long) >= KNOWN_LENGTH * len(out) else None
 
 
 def _say_hours(look, f):
-    n = 5 * round(f.value / 5)
-    return Words(f'About {n} hours in the dark between you {look.when}.', 'In the dark', f'About {n} hours between you', str(n), 'hours')
+    some = f'About {5 * round(f.value / 5)}' if f.more else f'At least {5 * (f.value // 5)}'          # (nobody knows how long some of them are)
+    return Words(f'{some} hours in the dark between you {look.when}.', 'In the dark', f'{some} hours between you', some.split()[-1], 'hours')
 
 
 def _decades(look):

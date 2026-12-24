@@ -158,8 +158,8 @@ def corrected(text, movie, character):
 
 def put_right():
     """Once (Dec 2026): the corrections above, for the quotes saved before them. Only the original list's, and only
-    those nobody has edited or removed since: the rest are somebody's choice. The database is copied first. No copy, no
-    change: the next start tries again."""
+    those nobody has edited or removed since: the rest are somebody's choice. The database is copied first, where
+    copies are kept (BACKUP_DIR); if that fails nothing changes, and the next start tries again."""
     from datetime import timedelta
     import backup
     import places

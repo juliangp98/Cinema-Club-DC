@@ -36,6 +36,12 @@ def email_failure(e):
     return 'network'
 
 
+def _whose(address):
+    """Enough of it for the log to say which: a…@gmail.com."""
+    name, _, at = address.partition('@')
+    return f'{name[:1]}…@{at}'
+
+
 def send_email(to, subject, html_body):
     """Send an email via Gmail SMTP (HTML, with a plain-text copy). Without
     SMTP settings it's printed to the console instead. Returns False if the
@@ -67,11 +73,11 @@ def send_email(to, subject, html_body):
             with smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=20) as server:
                 server.login(core.SMTP_EMAIL, core.SMTP_PASSWORD)
                 server.sendmail(core.SMTP_EMAIL, to, msg.as_string())
-            print(f"Email sent to {to}: {subject}" + (f" (try {attempt})" if attempt > 1 else ''), flush=True)
+            print(f"Email sent to {_whose(to)}: {subject}" + (f" (try {attempt})" if attempt > 1 else ''), flush=True)
             return True
         except Exception as e:
             kind = email_failure(e)
-            print(f"Email failed to {to} ({kind}): {e}", flush=True)
+            print(f"Email failed to {_whose(to)} ({kind}): {str(e).replace(to, _whose(to))}", flush=True)
             if kind == 'password' or wait is None:
                 return False
             time.sleep(wait)                         # a name lookup or the network hiccuped: try again

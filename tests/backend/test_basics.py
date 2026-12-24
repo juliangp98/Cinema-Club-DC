@@ -506,3 +506,47 @@ def test_asking_over_and_over_sends_one_email_a_day(world, monkeypatch):
         assert c.post(f"/api/groups/{world['slug']}/join").status_code == 202
         c.delete(f"/api/groups/{world['slug']}/members/{world['outsider']}")
     assert sent == ['admin@basics.test']
+
+
+def test_an_error_while_saving_has_nobodys_words_in_it(world):
+    """What was being saved (a review, an address) would be in the server's log."""
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+    from app import app, db
+    with app.app_context(), pytest.raises(IntegrityError) as e:
+        db.session.execute(db.text('INSERT INTO "group" (id, name, slug) VALUES (1, :name, :name)'), {'name': 'somebody@private.test'})
+    assert 'private' not in str(e.value)
+
+
+def test_a_note_to_the_owner_waits_for_the_bot(world):
+    """The bot was off for a day: what the AI did then is old news, but what the owner has to know isn't."""
+    from datetime import timedelta
+    from app import app, db, ActivityEvent, _utcnow_naive
+    with app.app_context():
+        for kind, days in (('owner_note', 1), ('llm_switch', 1), ('owner_note', 8)):
+            db.session.add(ActivityEvent(kind=kind, payload_json='{}', created_at=_utcnow_naive() - timedelta(days=days)))
+        db.session.commit()
+    from helpers import H
+    got = client().get('/api/internal/activity-events?unannounced=1', headers=H).json
+    assert [e['kind'] for e in got] == ['owner_note']
+
+
+def test_the_log_doesnt_have_whole_addresses(monkeypatch, capsys):
+    import smtplib
+    import app as A
+    import emails
+
+    class Server:
+        def __init__(self, *a, **k):
+            pass
+        __enter__, __exit__ = lambda self: self, lambda self, *a: False
+        login = lambda self, *a: None
+
+        def sendmail(self, sender, to, msg):
+            if to.startswith('no'):
+                raise smtplib.SMTPRecipientsRefused({to: (550, b'no such user')})
+    monkeypatch.setattr(smtplib, 'SMTP_SSL', Server)
+    monkeypatch.setattr(A, 'SMTP_EMAIL', 'club@x.test'), monkeypatch.setattr(A, 'SMTP_PASSWORD', 'x'), monkeypatch.setattr(emails.time, 'sleep', lambda s: None)
+    assert emails.send_email('yes.me@private.test', 'Hello', '<p>Hi</p>') and not emails.send_email('no.one@private.test', 'Hello', '<p>Hi</p>')
+    out = capsys.readouterr().out
+    assert 'Email sent to y…@private.test: Hello' in out and 'Email failed to n…@private.test' in out and 'yes.me' not in out and 'no.one' not in out

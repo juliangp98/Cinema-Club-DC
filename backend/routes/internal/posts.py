@@ -184,9 +184,10 @@ def internal_activity_events():
     q = ActivityEvent.query
     if request.args.get('unannounced'):
         q = q.filter(ActivityEvent.announced_at.is_(None))
-    # Don't announce stale actions if the bot was offline a while.
-    since_hours = request.args.get('since_hours', 6, type=int)
-    q = q.filter(ActivityEvent.created_at > _utcnow_naive() - timedelta(hours=since_hours))
+    # Don't announce stale actions if the bot was offline a while. (A note to the owner is said once, and still matters days later.)
+    since = _utcnow_naive() - timedelta(hours=request.args.get('since_hours', 6, type=int))
+    q = q.filter(db.or_(ActivityEvent.created_at > since,
+                        db.and_(ActivityEvent.kind == 'owner_note', ActivityEvent.created_at > _utcnow_naive() - timedelta(days=7))))
     events = q.order_by(ActivityEvent.created_at).limit(20).all()
     return jsonify([e.to_dict() for e in events])
 

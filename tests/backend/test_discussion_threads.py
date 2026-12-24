@@ -223,3 +223,26 @@ def test_a_long_discussion_shows_the_newest_comments(club):
         db.session.commit()
     said = [m['body'] for m in client(club['ana']).get(f"/api/messages?showtime_id={club['s2']}&group_id={club['group']}").json]
     assert said == [f'm{i}' for i in range(20, 120)]
+
+
+def test_never_is_never_on_a_screenings_card(club):
+    """Settings says the bot won't name you in any list in the channel: the thread's card and "Who's in?" are two. Looking for yourself,
+    you still see who's going, as on the site."""
+    from app import app, db, DiscordPost, ShowtimeThread, User, _utcnow_naive, set_share_pref
+    from sharing import _render_post
+    with app.app_context():
+        set_share_pref(db.session.get(User, club['ana']), 'rsvp', 'never')
+        db.session.commit()
+    card = thread_info(club)['card']
+    assert card['going'] == [] and card['going_more'] == 1
+    with app.app_context():
+        db.session.add(ShowtimeThread(showtime_id=club['s1'], group_id=club['group'], guild_id='900', channel_id='901', thread_id='5001', card_dirty=True))
+        invite = DiscordPost(group_id=club['group'], kind='invite', user_id=club['bo'], ref_id=club['s1'], post_at=_utcnow_naive())
+        db.session.add(invite)
+        db.session.commit()
+        said = _render_post(invite)['card']
+        assert (said['going'], said['going_more']) == ([], 1)
+    [kept] = outbox(club)['cards']
+    assert (kept['card']['going'], kept['card']['going_more']) == ([], 1)
+    r = client().get('/api/internal/plans/showing', query_string={'discord_user_id': '1002', 'group_id': club['group'], 'showtime_id': club['s1']}, headers=H)
+    assert [p['name'] for p in r.json['going']] == ['Ana']

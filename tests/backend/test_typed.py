@@ -349,3 +349,13 @@ def test_naming_one_only_where_its_on(channel):
         db.session.commit()
     assert bot().post('/api/internal/stubs/name', json={**who('Ana'), 'message_id': mid('1'), 'title': 'Vertigo'}).status_code == 403
     assert tap('Ana', 'film') == {}
+
+
+def test_the_same_film_twice_in_a_week(channel):
+    """Typed as it lets out, both times: tonight's is tonight's, whatever they saw last week. Said again an hour later, it's the same one."""
+    last, tonight = showing('HEAT', 1995, days=6, hour=10), showing('HEAT', 1995, days=1, hour=10)
+    at_noon = lambda days, n=1: bot().post('/api/internal/stubs/message', json={**who('Bo'), 'message_id': message_id(n, days=days), 'text': 'saw Heat at AFI'})
+    assert at_noon(6).status_code == at_noon(1).status_code == 200
+    assert [attendance(channel['Bo'], sid)[0] for sid in (last, tonight)] == ['went', 'went'] and earned(channel, 'Bo') == (10, 0)
+    at_noon(1, n=2)
+    assert earned(channel, 'Bo') == (10, 0)

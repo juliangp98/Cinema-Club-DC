@@ -164,7 +164,8 @@ For a club on this site (a club admin and a server admin — often the same pers
    in, run `/setup code:…`. The page updates when it's connected.
 3. **Choose what it posts** in Club settings: the Monday digest and which theatres' new showtimes
    (Theatres), what's on tonight, milestones and new stats (Discord), and each game's posts (Games). Members choose what they share themselves.
-   Everything starts off (in the site's own club, what's on tonight, milestones and new stats start on).
+   Everything starts off, except in the site's own club, where what's on tonight, milestones, new stats, the month's card, the question of
+   the day, and the bingo card and wins start on.
 
 Move the bot to another channel: run `/setup` there and press Move me (no code needed; it asks before it moves). Disconnect: Club settings → Discord
 (the bot stays in the server, unconnected; your choices are kept). Removing the bot from the server also

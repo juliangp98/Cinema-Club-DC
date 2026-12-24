@@ -768,3 +768,11 @@ def test_how_many_want_it_is_said_once():
     assert found(['2 want to see it']) == '*2 want to see it* · 3 going'
     assert found(['3 going']) == '*3 going* · 2 want it' and found(['35mm']) == '*35mm* · 3 going · 2 want it'
     assert embeds.surprise_embed(card(['35mm', '2 in the club want it'])).description.endswith('**Why:** 35mm · 2 in the club want it · 3 going')
+
+
+def test_nothing_sold_out_says_so():
+    """There are films on: none of them is sold out."""
+    import embeds
+    from features import films
+    assert embeds.schedule_embed({'days': []}, "What's on", empty_text=films.TICKETS['soldout'][2]).description == 'Nothing is sold out for that window.'
+    assert embeds.schedule_embed({'days': []}, "What's on").description == 'Nothing on the calendar for that window.' == films.TICKETS[''][2]

@@ -481,13 +481,13 @@ def put(user, film, day, source, theirs=None, logged=None, **how):
 def _redated(user, theirs, film, day, source, logged):
     """The one of these that's this viewing on the day it had before they changed it, or None. The feed says so itself when it
     changes there (`moved`); this is for two sources that heard of it on either side of that. It's the same entry, by its own link; or
-    their feed and their export each have the film once in the same week, on different days, and it isn't a rewatch."""
+    their feed has the film once, and their export or Filmlinkd's post has it on another day that week that the feed hasn't, and it isn't a rewatch."""
     in_feed = lambda x: _in_diary(user.id, x.title_key, x.logged_on)
     link = film.get('entry')
     s = next((x for x in theirs if link and ENTRY.match(link) and x.link == link), None)
     if s is None and source != 'post' and not film.get('rewatch'):
         near = [x for x in theirs if x.logged_on and abs(x.logged_on - day) <= STILL_THAT_ONE and not x.rewatch]
-        s = next((x for x in near if x.source == 'export' and not in_feed(x)), None) if source == 'letterboxd' else \
+        s = next((x for x in near if x.source in ('export', 'post') and not in_feed(x)), None) if source == 'letterboxd' else \
             next((x for x in near if x.source != 'export' and in_feed(x) and not logged(x.logged_on)), None)
     if s and s.logged_on and not in_feed(s):                # (the feed's day stays)
         _onto(s, day, [x for x in theirs if x is not s])
@@ -819,7 +819,9 @@ def from_message(group, user, message_id, read, source='message', kept=None, old
         return None
     film = {k: read[k] for k in ('title', 'year', 'tmdb_id')}
     day, shows = _which_day(user, film, read)
-    guess = not (read['day_said'] or read.get('again') or read.get('on') or _going(user, shows))      # the day is only when they posted it
+    now = places.from_utc(sent, places.club_city(group))
+    just_out = read['slugs'] and any(now - JUST_BEEN <= s.start_time <= now for s in shows)      # "saw Heat at AFI", as it lets out: tonight's, whatever they saw last week
+    guess = not (read['day_said'] or read.get('again') or read.get('on') or just_out or _going(user, shows))      # the day is only when they posted it
     then = _lately(user, film, day, read, older) if guess else None
     if then:                                                # they've this viewing already: it's that one
         if then.undone_at:

@@ -5,7 +5,7 @@ opens the menu on the right screen.)
 import discord
 from discord.ext import tasks
 import embeds
-from .shared import HOW_ON, api, channel_for, client, club, connected_clubs, discord_identity, marked, register, reply_failure, send_once, use_club
+from .shared import HOW_ON, api, channel_for, client, club, connected_clubs, discord_identity, known_as, marked, register, reply_failure, send_once, use_club
 from . import front_desk, menu, threads      # used at call time, so the order they load in doesn't matter
 
 
@@ -104,6 +104,9 @@ class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=r'play:(?P<
 # month's card, wins — each Never / Ask first / Always in Club settings); this
 # posts what's approved, and gives admins Post / Skip / change buttons in a DM.
 
+GAME_POSTS = ('trivia', 'bingo_card', 'bingo_win')
+
+
 def game_post_message(post):
     """(embed, view) for a game post in #movies."""
     if post['kind'] == 'trivia':
@@ -137,10 +140,13 @@ async def games_loop():
         except Exception as e:
             print(f'games_loop: own posts (club {group_id}): {e!r}')
         for post in [p for p in posts if p not in own]:
+            if post['kind'] not in GAME_POSTS:                      # the site is newer than this bot: it waits for the bot's own update
+                print(f"games_loop: don't know how to post a {post['kind']!r}")
+                continue
             try:
                 embed, view = game_post_message(post)
                 msg = await send_once(('game', post['id']), lambda: channel.send(
-                    embed=embed, view=view, allowed_mentions=threads.NO_PINGS))
+                    embed=embed, view=view, allowed_mentions=threads.NO_PINGS, nonce=known_as('game', post['id'])))
                 await api.post('/api/internal/games/posted', {'post_id': post['id'], 'message_id': str(msg.id)})
                 marked(('game', post['id']))
             except Exception as e:

@@ -41,7 +41,7 @@ if app.config['SQLALCHEMY_DATABASE_URI'].startswith('sqlite'):
     # A write waits up to 15 s for another's lock (a scrape's, the other
     # worker's) instead of failing with "database is locked" — on every
     # connection, and short of the bot's 20 s for a call.
-    app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'connect_args': {'timeout': 15}}
+    app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'connect_args': {'timeout': 15}, 'hide_parameters': True}      # (a failed save's error has nobody's words in it)
 # Sign-ins last 30 days (sessions are marked permanent at sign-in).
 # The cookie lasts 90 days (guest profiles live in it); members' sessions
 # still end after MEMBER_IDLE_LIMIT without a visit (see _session_upkeep).

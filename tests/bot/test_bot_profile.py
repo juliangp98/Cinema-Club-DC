@@ -210,7 +210,7 @@ def test_one_of_your_stats_in_the_channel(pair):
     ana.pick('Show one', longest(ana))
     assert ana.embed.title == '200 minutes' and ana.text.startswith("200 minutes\nAna's longest sit") and ana.channel.up == []         # as it would go up
     [card] = ana.press('Post it here').channel.up
-    assert card.said['embed'].title == '200 minutes' and card.text.endswith('SIRÂT, 3h 20m.\nFrom Ana') and card.labels == ['Their stats']
+    assert card.said['embed'].title == '200 minutes' and card.text.endswith('SIRÂT, 3h\u00a020m.\nFrom Ana') and card.labels == ['Their stats']
     bo = phone(channel=ana.channel).press('Their stats', on=card)
     assert bo.menu.private and bo.embed.title == "Ana's stats" and len(ana.channel.up) == 1
 
