@@ -497,3 +497,37 @@ def test_time_ran_out_is_said_on_the_next_question():
     assert embeds.said_last({'right': False, 'timeout': True}) == 'Time ran out on that one.'
     assert embeds.said_last({'right': True, 'points': 3, 'paid': 3}) == 'Right. +3'
     assert embeds.said_last({'right': True, 'paid': 1}) == 'Right. +1 🍿' and embeds.said_last(None) == ''
+
+
+# ─── What was asked ───────────────────────────────────────────────────────────
+
+def test_a_decided_one_question_by_question(club, kernels):
+    """The right answer and who got it, for its players; and the card anyone in the club can post, with nobody's wrong answers."""
+    c = sent(club.ana, club.bea, more={'q': '1'})
+    assert 'Question by question' not in club.ana.labels                                    # not while it's on
+    club.bea.open('challenge', c=c).press('Accept')
+    played(c, club.ana, club.bea)
+    ana = club.ana.open('challenge', c=c).press('Question by question')
+    assert ana.menu.private and ana.embed.title == 'Ana beat Bea 1 to 0'
+    first, = ana.embed.description.split('\n')
+    assert first.startswith('1. “') and first.endswith('. Ana') and '**' in first
+    assert [x for x in ana.labels if x.startswith(('Rematch', 'Back', 'Home'))] == ['Rematch', 'Back', 'Home']
+    up = len(club.room.up)
+    ana.press('Post it here')
+    card = club.room.up[-1]
+    assert len(club.room.up) == up + 1 and card.said['embed'].description == first and '<@' not in card.text
+    assert club.cal.open('chal-asked', c=c).embed.title == 'Ana beat Bea 1 to 0'             # the club can see it
+    assert cid(club.ana.open('chal-asked', c=sent(club.ana, club.cal, more={'q': '1'})))    # not decided: how it stands
+
+
+def test_what_was_asked_with_names_left_out_and_several_games():
+    import play_embeds
+    q = lambda n, right, what=None: {'what': what, 'prompt': f'Line {n}', 'answer': f'Film {n}', 'right': right,
+                                     'picture': {'title': f'Film {n}', 'poster_url': 'https://image.tmdb.org/t/p/w500/x.jpg' if n == 2 else None}}
+    p = {'challenge_id': 7, 'players': [], 'results': [
+        {'kind': 'who_said', 'label': 'Who said it', 'winners': ['Ana', None], 'questions': [q(1, ['Ana', None, None]), q(2, [])]},
+        {'kind': 'trivia', 'label': 'Trivia', 'winners': [None], 'questions': [q(3, [None], 'Put in order')]}]}
+    embed = play_embeds.asked_embed(p, 'Ana wins', posted=True)
+    assert embed.description.split('\n') == ['**Game 1, Who said it**: Ana and one more', '1. Line 1: **Film 1**. Ana and two more',
+                                             '2. Line 2: **Film 2**. Nobody', '', '**Game 2, Trivia**: 1 member', '1. Put in order: **Film 3**. 1 member']
+    assert embed.thumbnail.url.endswith('/x.jpg')

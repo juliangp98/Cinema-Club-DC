@@ -80,7 +80,10 @@ def _off(q, level):
 def _pick(rng, c, kinds, lately, level, pictures):
     """The first kind in turn that has a question, at `level` if one of them does (else the nearest); with `pictures`,
     one that has some, if any does."""
-    fresh, again = _turns(rng, kinds, lately)
+    for k in [k for k in kinds if kinds[k].first]:
+        if q := kinds[k].make(rng, c):
+            return q
+    fresh, again = _turns(rng, {k: kind for k, kind in kinds.items() if not kind.first}, lately)
     best = None
     miss = lambda q: (pictures and not questions.pictured(q), _off(q, level))
     for k in sorted(fresh, key=lambda k: pictures and not kinds[k].pictures):

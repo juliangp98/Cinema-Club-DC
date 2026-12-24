@@ -21,6 +21,7 @@ from datetime import timedelta
 from itertools import permutations
 from typing import Callable
 
+import award_questions
 import emoji_plots
 import film_facts
 import film_pool
@@ -621,6 +622,7 @@ class Kind:
     pictures: bool = False                    # it's asked with some, when we have them
     alt: str | None = None                    # what its picture is said to be, where that mustn't say who or what it's of
     where: tuple = (DAILY, ANYTIME, CHALLENGE)
+    first: bool = False                       # asked as soon as it can be, whoever's turn it is
 
 
 KINDS = {
@@ -641,6 +643,7 @@ KINDS = {
     'twin': Kind('One title, two films', _twin),
     'absent': Kind('Who’s not in it', _absent, pictures=True),
     'town': Kind('This week in town', _town, pictures=True, where=(DAILY,)),         # an anytime question can wait past the week
+    'awards': Kind('Awards night', award_questions.make, pictures=True, where=(DAILY,), first=True),
     **{game: Kind(quizzes.GAMES[game][1], make, pictures=game != 'emoji', where=(DAILY,))         # anytime, they're games of their own
        for game, make in (('still', _still), ('emoji', _emoji), ('who_said', _who_said), ('higher_lower', _higher_lower))},
 }

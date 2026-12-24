@@ -809,22 +809,8 @@ def games_line(ch):
     return f"{' '.join(GAUNTLET)}: " + ', '.join(label(rd['kind'])[1] for rd in rs)
 
 
-def _summary(ch, r, q, i):
-    """One question in a line, for the results ("Casablanca (1942)")."""
-    import questions
-    kind = rounds(ch)[r]['kind']
-    if kind == 'higher_lower':
-        f = _state(ch)['chains'][str(r)][i + 1]
-        return f"{f['title']} ({f['year']})"
-    if kind == 'trivia':
-        return f"{q['prompt']} — {questions.in_words(q, q['answer'])}"
-    f = q.get('film') or {}
-    year = f" ({f['year']})" if f.get('year') else ''
-    return f"{f.get('title', '?')}{year}"
-
-
-def as_dict(ch, viewer_id):
-    """A challenge as `viewer_id` sees it."""
+def as_dict(ch, viewer_id, asked=True):
+    """A challenge as `viewer_id` sees it. `asked`: with what was asked, once it's decided (its own page; lists don't show it)."""
     from app import db, Challenge, Group
     group = db.session.get(Group, ch.group_id)
     emoji, name = label(ch.kind)
@@ -864,20 +850,9 @@ def as_dict(ch, viewer_id):
         Challenge.query.filter(Challenge.group_id == ch.group_id, Challenge.rematch_of.isnot(None))
         .order_by(Challenge.id).with_entities(Challenge.rematch_of, Challenge.id).all())).get(ch.id)        # the latest one
     out['game_choices'] = games(group) if out['you']['can_set_games'] else None
-    if ch.status == 'done':
-        answers = {p.user_id: {(a.get('r', 0), a['q']): a for a in _progress(p).get('answers', [])} for p in in_game(ch)}
-        won = games_won(ch, state)
-        out['results'] = []
-        for r, rd in enumerate(rs):
-            qs = _made(state, r)
-            asked = sorted({q for by in answers.values() for (rr, q) in by if rr == r})
-            out['results'].append({
-                'round': r, 'kind': rd['kind'], 'emoji': label(rd['kind'])[0], 'label': label(rd['kind'])[1],
-                'winners': won[r] if r < len(won) else [],
-                'questions': [{'q': i, 'summary': _summary(ch, r, qs[i] if i < len(qs) else {}, i),
-                               'answers': {str(uid): {k: a[k] for k in ('right', 'points', 'ms', 'timeout')}
-                                           for uid, by in answers.items() if (a := by.get((r, i)))}}
-                              for i in asked if rd['kind'] == 'higher_lower' or i < len(qs)]})
+    if asked and ch.status == 'done':
+        import challenge_results
+        out['results'] = challenge_results.of(ch)
     return out
 
 
@@ -933,16 +908,19 @@ def notify_results(ch):
 
 # ─── Discord ──────────────────────────────────────────────────────────────────
 
-def post_payload(ch, theirs=True):
+def post_payload(ch, theirs=True, asked=False):
     """What the challenge's post in the club's Discord shows right now (names only, never pings).
-    `theirs`: whoever started it is the one posting (stakes.post_basics)."""
+    `theirs`: whoever started it is the one posting (stakes.post_basics). `asked`: with what was asked, once it's decided."""
+    import challenge_results
     state = _state(ch)
     winners = set(state.get('winners', []))
     basics = stakes.post_basics(ch, betting_open(ch), theirs)
     rs = rounds(ch)
+    names = {p.user_id: basics['by'] if p.user_id == ch.created_by else stakes.named(p.user, ch.group_id) for p in ch.players}
     return {**basics, 'game': games_line(ch), 'kind': ch.kind, 'pot': ch.stake * len(in_game(ch)), 'reveal': ch.reveal,
             'questions': rs[0]['questions'] if len(rs) == 1 else None, 'games': len(rs),
-            'players': [{'name': basics['by'] if p.user_id == ch.created_by else stakes.named(p.user, ch.group_id), 'status': p.status,
+            **({'results': challenge_results.for_channel(ch, names)} if asked and ch.status == 'done' else {}),
+            'players': [{'name': names[p.user_id], 'status': p.status,
                          'invited': p.user_id != ch.created_by and not p.seat,
                          'score': p.score if (ch.status == 'done' or (ch.reveal == 'live' and p.status == 'finished')) else None,
                          'winner': p.user_id in winners, 'net': p.net if ch.status == 'done' else None,

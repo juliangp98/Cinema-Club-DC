@@ -96,16 +96,25 @@ test("decided: game by game, side by side, and a rematch", async () => {
     players: [player(ana, "finished", { score: 3, rounds_won: 2, winner: true, net: 3 }), player(bo, "finished", { score: 0, rounds_won: 0, net: -3 })],
     you: you({ status: "finished", can_rematch: true }),
     results: [{ round: 0, kind: "who_said", emoji: "🗣️", label: "Who said it", winners: [1],
-                questions: [{ q: 0, summary: "Casablanca (1942)", answers: { 1: { right: true, points: 1 }, 2: { right: false, points: 0 } } }] },
+                questions: [{ q: 0, what: null, prompt: "“Play it.”", answer: "Ilsa", picture: { title: "Casablanca", poster_url: "/casablanca.jpg" },
+                              answers: { 1: { right: true, points: 1 }, 2: { right: false, points: 0, said: "Rick" } } }] },
               { round: 1, kind: "trivia", emoji: "🧠", label: "Trivia", winners: [1],
-                questions: [{ q: 0, summary: "Who directed Vertigo? — Hitchcock", answers: { 1: { right: true, points: 2 }, 2: { timeout: true, points: 0 } } }] }],
+                questions: [{ q: 0, what: "Who directed it", prompt: "Who directed Vertigo?", answer: "Hitchcock", picture: { title: "Vertigo", poster_url: null },
+                              answers: { 1: { right: true, points: 2 }, 2: { timeout: true, points: 0 } } },
+                            { q: 1, what: "Put in order", prompt: "Oldest first.", answer: "Vertigo, Alien", picture: { title: "Vertigo", poster_url: null },
+                              answers: { 1: { right: true, points: 3 } } }] }],
   });
   const calls = mockApi({ "GET /api/challenges/5": done, "POST /api/challenges/5/rematch": challenge({ id: 8, stake: 6 }), "GET /api/challenges/8": challenge({ id: 8 }) });
   renderPage(<Routes><Route path="/challenges/:challengeId" element={<ChallengePage apiBase="" />} /></Routes>, { route: "/challenges/5" });
   expect(await screen.findByText("Game 1: 🗣️ Who said it")).toBeInTheDocument();
   expect(screen.getByText("🏆 2 games, 3 🍿 scored")).toBeInTheDocument();
   const trivia = screen.getByText("Game 2: 🧠 Trivia").closest(".ui-panel");
-  expect(within(trivia).getAllByRole("cell").map(c => c.textContent)).toEqual(["✓ +2", "⏱️"]);
+  const said = panel => within(panel).getAllByRole("list", { name: "Who got it" }).map(l => within(l).getAllByRole("listitem").map(x => x.lastChild.textContent));
+  expect(said(trivia)).toEqual([["Ana +2 🍿", "Bo ran out of time"], ["Ana +3 🍿", "Bo didn't get to it"]]);
+  expect(within(trivia).getByText("Hitchcock")).toBeInTheDocument();
+  const lines = screen.getByText("Game 1: 🗣️ Who said it").closest(".ui-panel");
+  expect(said(lines)).toEqual([["Ana +1 🍿", "Bo said Rick"]]);                                   // what they said instead
+  expect(lines.querySelector("img.ch-asked-poster")).toHaveAttribute("src", expect.stringContaining("/casablanca.jpg"));
   await userEvent.click(screen.getByRole("button", { name: "🔁 Double or nothing" }));
   expect(calls.find(c => c.path === "/api/challenges/5/rematch").body).toEqual({ double: true });
 });

@@ -276,6 +276,35 @@ def challenge_embed(c, note=None):
     return card(challenge_title(c), '\n'.join(x for x in lines if x is not None), f"{SITE_URL}/challenges/{c['id']}")
 
 
+def asked_embed(c, title, posted=False):
+    """A decided challenge, question by question: what was asked, the right answer and who got it. `posted`: in the channel,
+    where some of them may have no name."""
+    names = {p['user']['id']: p['user']['name'] for p in c['players'] if p.get('user')}
+    lines, several = [], len(c['results']) > 1
+    for n, game in enumerate(c['results'], 1):
+        won = [w if posted else names.get(w) for w in game['winners']]
+        if several:
+            lines += ['', f"**Game {n}, {game['label']}**: {_got(won, 'nobody')}"]
+        for i, q in enumerate(game['questions'], 1):
+            got = q['right'] if posted else [names.get(int(uid)) for uid, a in q['answers'].items() if a['right']]
+            what = plain(q['what'] or '') or embeds._short(plain(q['prompt'] or ''), 90)
+            lines.append(f"{i}. {f'{what}: ' if what else ''}**{embeds._short(plain(q['answer'] or '?'), 120)}**. {_got(got, 'Nobody')}")
+    embed = card(title, embeds.fit_lines(lines[1:] if several else lines, 3900), f"{SITE_URL}/challenges/{c.get('id') or c['challenge_id']}")
+    pictures = [q['picture']['poster_url'] for game in c['results'] for q in game['questions'] if embeds._image_url(q['picture'].get('poster_url'))]
+    if pictures:
+        embed.set_thumbnail(url=pictures[0])
+    return embed
+
+
+def _got(who, nobody):
+    """Who got one: those with a name, then how many more."""
+    named = [plain(n) for n in who if n]
+    more = len(who) - len(named)
+    if more:
+        named.append(f'{number(more)} more' if named else plural(more, 'member', 'members'))
+    return both(named) if named else nobody
+
+
 def _standing(c):
     """Where one is, for whoever's looking at the list."""
     mine = c['you']['status']

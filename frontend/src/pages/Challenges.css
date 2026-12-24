@@ -47,9 +47,26 @@
 .ch-table th, .ch-table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); text-align: left; }
 .ch-table thead th { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
 .ch-table tbody th { font-weight: 400; color: var(--cream); }
-.ch-table td.right { color: var(--green); }
-.ch-table td.wrong { color: var(--soft-red); }
+.ch-asked { list-style: none; margin: 0; padding: 0; }
+.ch-asked > li {
+  display: grid; grid-template-columns: 44px minmax(0, 3fr) minmax(0, 2fr); gap: 0.25rem 0.9rem; align-items: center;
+  padding: 0.65rem 0; border-top: 1px solid var(--border); animation: arrives var(--move) var(--ease) backwards;
+  animation-delay: calc(min(var(--n), 9) * 70ms);
+}
+.ch-asked > li:first-child { border-top: none; padding-top: 0.15rem; }
+.ch-asked-poster { width: 44px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px; }
+.ch-asked-what { display: grid; gap: 0.15rem; font-size: var(--fs-sm); }
+.ch-asked-what p { margin: 0; color: var(--muted); }
+.ch-asked-kind { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.ch-asked-answer { color: var(--cream); font-size: var(--fs-md); }
+.ch-said { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; font-size: var(--fs-sm); color: var(--muted); }
+.ch-said li { display: flex; align-items: center; gap: 0.45rem; }
+.ch-said strong { font-weight: 500; color: inherit; }
+.ch-said .right { color: var(--green); }
 @media (max-width: 767px) {
+  .ch-asked > li { grid-template-columns: 44px minmax(0, 1fr); align-items: start; }
+  .ch-asked-poster { grid-row: span 2; }
+  .ch-said { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; }
   .ch-card { flex-direction: column; align-items: stretch; }
   .ch-player-score { margin-left: 0; }
   .ch-head .btn { flex: 1; padding-inline: 0.5rem; white-space: nowrap; }

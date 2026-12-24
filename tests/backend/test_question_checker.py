@@ -108,6 +108,12 @@ BY_LABEL = {f'{t} ({y})': row for row in FILMS for t, y in [row[:2]]}
 AT = {row[:2]: i for i, row in enumerate(FILMS)}
 TWICE = {t for t in [r[0] for r in FILMS] if [r[0] for r in FILMS].count(t) > 1}
 person = lambda n: re.sub(r'\W+', ' ', n).lower()
+# The club's awards ballot, just finished: category, who was up for it, who won (None: never marked), whether it can be asked
+BALLOT = [('Best Picture', ['Heat', 'Vertigo', 'Alien', 'Fargo', 'Psycho', 'Up'], 'Alien', True),
+          ('Best Song?', ['Slow Boat', 'Night Bus', 'Long Walk Home', 'Heat Wave'], 'Night Bus', True),
+          ('Best Score', ['Heat', 'Vertigo', 'Alien'], 'Heat', False),
+          ('Best Actress', ['Ada Reel', 'Bo Foley', 'Ada Reel', 'Cy Klieg', 'Di Grip'], 'Ada Reel', False),       # up for it twice
+          ('Best Short', ['Elf', 'Okja', 'Rope', 'Bound'], None, False)]
 # film, which of five theatres, days from now
 PLAYING = [(('Vertigo', 1958), 0, 1), (('Vertigo', 1958), 0, 3), (('Psycho', 1960), 1, 2), (('Heat', 1995), 2, 2), (('Heat', 1995), 3, 3),
            (('Fargo', 1996), 3, 4), (('Fargo', 1996), 4, -2), (('Elf', 2003), 3, 5), (('Superman', 1978), 0, 2), (('Up', 2009), 4, 20)]
@@ -128,6 +134,18 @@ def billed(i):
 
 def everyone_in(i):
     return [r[1] for r in billed(i)] + [name for name, films in EXTRAS if FILMS[i][0] in films]
+
+
+def a_ballot(group, now):
+    from app import db, Poll, PollCategory, PollOption, User
+    poll = Poll(group_id=group.id, created_by=User.query.first().id, title='Golden Globes 2027', poll_type='prediction', scoring_mode='single', status='scored', scored_at=now)
+    db.session.add(poll)
+    for title, names, won, _ in BALLOT:
+        cat = PollCategory(poll=poll, title=title, options=[
+            PollOption(text=n, extra_data=None if title == 'Best Song?' else json.dumps({'poster_url': f'https://image.tmdb.org/t/p/w342/{hashed(title + n)}.jpg'})) for n in names])
+        db.session.add(cat)
+        db.session.flush()
+        cat.correct_option_id = next((o.id for o in cat.options if o.text == won), None)
 
 
 @pytest.fixture
@@ -169,6 +187,8 @@ def films(monkeypatch):
         db.session.add_all([EmojiPlot(key=f.key, emojis='🚀👽😱🐈') for f in everyone])
         group = Group(name='Checkers', slug='checkers', trivia_source='local', theatres=','.join(t.slug for t in five))
         db.session.add(group)
+        db.session.flush()
+        a_ballot(group, now)
         db.session.commit()
         keep_stills(monkeypatch)
         c = {'subjects': everyone, 'everyone': everyone, 'on_calendar': set(), 'recent': set(), 'source': 'local',
@@ -303,6 +323,12 @@ def plot(q, options, right):
             'a giveaway' if tells(said, row) or any(n in person(said) for n in people(row)) else 'its own series' if same_series(options, right) else None)
 
 
+def awards(q, options, right):
+    asked = next(row for row in BALLOT if f"Golden Globes 2027, {row[0].rstrip('?')}: which of these won?" == q['prompt'])
+    return ('one that can’t be asked' if not asked[3] else 'the wrong winner' if right != asked[2] else 'somebody who wasn’t up for it' if set(options) - set(asked[1]) else
+            'pictures for some' if bool(q['show']) != (asked[0] == 'Best Picture') else None)
+
+
 def daily_still(q, options, right):
     # what's said if it can't be shown has to do on its own
     who = q['show']['instead'].removesuffix(' directed it')
@@ -329,13 +355,16 @@ def daily_higher_lower(q, options, right):
 
 
 NEW = {'poster': poster, 'order': order, 'lie': lie, 'face': face, 'role': role, 'plot': plot, 'odd': odd, 'link': link, 'names': names, 'twin': twin,
-       'absent': absent, 'town': town, 'daily still': daily_still, 'daily emoji': daily_emoji, 'daily who_said': daily_who_said,
+       'absent': absent, 'town': town, 'awards': awards, 'daily still': daily_still, 'daily emoji': daily_emoji, 'daily who_said': daily_who_said,
        'daily higher_lower': daily_higher_lower}
 
 
 def pictured_in(ref):
     """The film or person a picture is of."""
+    from app import db, PollOption
     what, n, *film_ = ref.split(':')
+    if what == 'option':
+        return db.session.get(PollOption, int(n)).text
     return ids(FILMS[int(film_[0]) - 5000])[int(n)][1] if what == 'person' else FILMS[int(n) - 5000][0]
 
 
@@ -547,7 +576,7 @@ def a_year_of_films():
         remake = i % 15 == 1                                                         # the film before's title, years later
         title, year = f'{words[i - remake].title()} {("Lane", "Hill", "Lake")[(i - remake) % 3]}', 1935 + i * 7 % 60 + 28 * remake
         who, (did, boss) = rng.sample(stars, 9), directors[i % 110]
-        cast = [[pid, name, f'/{pid}.jpg', f'{words[(i * 9 + n) % 343].title()} Role'] for n, (pid, name) in enumerate(who)]
+        cast = [[pid, name, f'/{pid}.jpg', f'{words[(i * 9 + n) % 343].title()} {words[(i * 5 + n * 11) % 343].title()}'] for n, (pid, name) in enumerate(who)]
         db.session.add(PoolFilm(tmdb_id=i + 1, title=title, year=year, genres=('drama', 'comedy', 'horror')[i % 3], vote_count=(9000, 2000, 1600)[i % 3 if not remake else 0],
                                 poster_url=f'https://image.tmdb.org/t/p/w342/{i}.jpg', director=boss, tagline=f'It all ends on day {i} of the long rain.', details_at=_utcnow_naive(),
                                 cast_json=json.dumps([{'name': name, 'character': c} for _, name, _, c in cast])))
@@ -583,13 +612,13 @@ def year():
 
 
 def test_a_year_of_kinds_in_turn(year):
-    """All but This week in town: nothing's playing."""
+    """All but Awards night, with no ballot, and maybe This week in town: little is playing."""
     import questions
     kinds = [q['kind'] for q in year]
     for i in range(6, len(year)):
         assert len(set(kinds[i - 6:i + 1])) == 7, (i, kinds[i - 6:i + 1])
     often = Counter(kinds)
-    assert len(often) == len(questions.KINDS) - 1 and max(often.values()) <= len(year) / 7 + 1, often
+    assert {*often} | {'town'} == {*questions.KINDS} - {'awards'} and max(often.values()) <= len(year) / 7 + 1, often
 
 
 def test_a_year_with_pictures_twice_a_week(year):

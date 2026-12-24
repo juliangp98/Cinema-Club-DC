@@ -4,9 +4,12 @@ A question keeps what each one is of, never its address: TMDB's pictures are the
 address is looked up each time the question's shown.
   film:<movie id>, tmdb:<TMDB's id>           a film's poster (film_pool's keys)
   person:<TMDB's id>:<a film's TMDB id>       someone's photo, from that film's cast or directors
+  option:<a poll answer's id>                 the poster or photo on an awards ballot
 
 All of a question's pictures or none: with one missing the others would stand out, so it's asked in words."""
 import json
+
+import poll_pictures
 
 PROFILE = 'https://image.tmdb.org/t/p/'
 
@@ -19,6 +22,12 @@ def of_person(person_id, f):
     return f'person:{person_id}:{f.tmdb_id}'
 
 
+def of_answers(options):
+    """Of a ballot's answers, or None unless each has a picture."""
+    refs = [f'option:{o.id}' for o in options]
+    return refs if show(refs) else None
+
+
 def people_in(facts):
     """{TMDB's id for them: (name, their photo's path or None)}: a film's directors and top cast (FilmFacts)."""
     rows = [r for text in (facts.directors_json, facts.cast_json) for r in json.loads(text or '[]')] if facts else []
@@ -27,8 +36,11 @@ def people_in(facts):
 
 def _of(ref, big):
     """(address, what it's of) for one, or (None, None)."""
-    from app import db, FilmFacts, Movie, PoolFilm
+    from app import db, FilmFacts, Movie, PollOption, PoolFilm
     what, _, rest = ref.partition(':')
+    if what == 'option':
+        o = db.session.get(PollOption, int(rest))
+        return (poll_pictures.picture(o.to_dict()['extra'], big), o.text) if o else (None, None)
     if what == 'person':
         pid, _, film = rest.partition(':')
         name, path = people_in(db.session.get(FilmFacts, int(film))).get(int(pid), (None, None))
