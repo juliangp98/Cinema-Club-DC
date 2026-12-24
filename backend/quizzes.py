@@ -6,7 +6,7 @@ and it's done — or, for a streak game, it goes on until a miss.
   higher_lower  a film and its year; the next film: before or after?
                 +1 for each right call, a miss ends the run
   who_said      a line from a film, and four of its characters: who says it?
-                +1 for a right answer
+                Or finish the line (quote_endings.py). +1 for a right answer
   still         a still from a film (stills.py), close up, then wider, then
                 whole: 3 / 2 / 1 kernels by how much you needed to see
   reviews       a line from three reviews (club members' diaries first —
@@ -24,7 +24,10 @@ import time
 from datetime import datetime
 
 import emoji_plots
+import enrich
 import film_pool
+import poll_sheets
+import quote_endings
 import quote_facts
 import stills
 from once import once
@@ -33,7 +36,8 @@ from once import once
 GAMES = {
     'higher_lower': ('↕️', 'Higher or lower', 'A film and its year: did the next one come out before or after? '
                      'Keep the streak going.', 1),
-    'who_said': ('🗣️', 'Who said it', 'A line from a film and four of its characters: who says it?', 1),
+    'who_said': ('🗣️', 'Who said it', 'A line from a film and four of its characters: who says it? '
+                 'Or finish the line: the end is missing.', 1),
     'still': ('🖼️', 'Guess the still', 'A still from a film, close up. Zoom out if you need to. '
               'The less you see, the more it pays.', 3),
     'reviews': ('📝', 'Guess from the reviews', 'A line from a review, and another if you need it. '
@@ -74,6 +78,33 @@ def set_switches(group, data):
 
 def on(group, kind):
     return bool(group) and switches(group).get(kind, False)
+
+
+# ─── Ways to play a game ──────────────────────────────────────────────────────
+
+WAYS = {'line': 'Finish the line'}  # a round's mode, by its name; any other is a decade ('1980')
+USUAL = {'higher_lower': 'Years', 'who_said': 'Who said it'}
+
+
+def mode_of(state):
+    """How a round is played: one of modes(), '' for the usual way. (A run from before Dec 2026 kept its decade.)"""
+    return state.get('mode') or str(state.get('decade') or '')
+
+
+def mode_label(kind, mode):
+    return WAYS.get(mode) or f'The {mode}s' if mode else USUAL[kind]
+
+
+def said_mode(kind, state):
+    """A round's mode inside a sentence, "the 1980s"; None for the usual way."""
+    label = mode_of(state) and mode_label(kind, mode_of(state))
+    return label[0].lower() + label[1:] if label else None
+
+
+def modes(group, kind):
+    """[{value, label}]: the ways a club can play a game, the usual one first ('' is its value); none when there's only that."""
+    others = _decades(group) if kind == 'higher_lower' else ['line'] if kind == 'who_said' and _lines(group) else []
+    return [{'value': m, 'label': mode_label(kind, m)} for m in ('', *others)] if others else []
 
 
 def earned_today(user_id, group_id, kind):
@@ -147,23 +178,21 @@ def _brief(f, year=True):
 DECADE_FILMS = 12                   # a decade is a mode once the pool has this many films from it
 
 
-def _hl_films(group, decade=None):
-    """The films a run draws from: any with a year, or (Phase 3) one decade's. None whose title another
+def _hl_films(group, mode=''):
+    """The films a run draws from: any with a year, or one decade's ('1980'). None whose title another
     film shares: the next one is shown without its year, so nobody could tell which it is."""
     subjects, everyone = _films(group)
     twice = film_pool.shared_titles(everyone)
-    return [f for f in subjects if f.year and (not decade or f.year // 10 * 10 == decade)
+    return [f for f in subjects if f.year and (not mode or f.year // 10 * 10 == int(mode))
             and film_pool.same_title(f.title) not in twice]
 
 
-def decades(group):
-    """[{value, label}]: Higher or lower's modes, classic first, then each
-    decade with enough films to make a run."""
+def _decades(group):
+    """Each decade with enough films to make a run."""
     counts = {}
     for f in _hl_films(group):
         counts[f.year // 10 * 10] = counts.get(f.year // 10 * 10, 0) + 1
-    return [{'value': None, 'label': 'Classic'}] + [{'value': d, 'label': f'{d}s'}
-                                                    for d in sorted(counts) if counts[d] >= DECADE_FILMS]
+    return [str(d) for d in sorted(counts) if counts[d] >= DECADE_FILMS]
 
 
 def _next_film(rng, films, current, seen):
@@ -172,13 +201,13 @@ def _next_film(rng, films, current, seen):
     return rng.choice(near) if near else None
 
 
-def _hl_start(group, rng, avoid=frozenset(), decade=None):
-    films = _hl_films(group, decade)
+def _hl_start(group, rng, avoid=frozenset(), mode=''):
+    films = _hl_films(group, mode)
     if len(films) < 2:
         return None
     first = rng.choice(_fresh(films, avoid))
     nxt = _next_film(rng, films, {'year': first.year}, {first.key})
-    return nxt and {'chain': [_brief(first), _brief(nxt)], **({'decade': decade} if decade else {})}
+    return nxt and {'chain': [_brief(first), _brief(nxt)], **({'mode': mode} if mode else {})}
 
 
 def _hl_answer(group, state, choice, rng):
@@ -187,7 +216,7 @@ def _hl_answer(group, state, choice, rng):
     right = (choice == 'before') == (nxt['year'] < cur['year'])
     if not right:
         return False, True
-    films = _hl_films(group, state.get('decade'))
+    films = _hl_films(group, mode_of(state))
     new = _next_film(rng, films, nxt, {c['key'] for c in state['chain']})
     if not new:
         return True, True                                  # out of films: a perfect run
@@ -198,8 +227,7 @@ def _hl_answer(group, state, choice, rng):
 def _hl_view(state, done):
     chain = state['chain']
     shown = [*chain[:-1], {**chain[-1], 'year': chain[-1]['year'] if done else None}]
-    return {'current': shown[-2], 'next': shown[-1], 'history': shown[:-2],
-            'decade': f"{state['decade']}s" if state.get('decade') else None, 'decade_from': state.get('decade')}
+    return {'current': shown[-2], 'next': shown[-1], 'history': shown[:-2]}
 
 
 # ─── Who said it ──────────────────────────────────────────────────────────────
@@ -239,19 +267,33 @@ def _speaker(characters, said_by):
     return best[0] if len(best) == 1 else None
 
 
-def _ws_start(group, rng, avoid=frozenset()):
+def _quotes(group):
     from app import Quote
-    quotes = [q for q in Quote.seen_by(group.id) if q.movie and q.character and quote_facts.for_games(q)]
+    return [q for q in Quote.seen_by(group.id) if q.movie and q.character and quote_facts.for_games(q)]
+
+
+def _lines(group):
+    """The quotes whose end can be left out (quote_endings.py)."""
+    return [q for q in _quotes(group) if quote_endings.of(q)]
+
+
+def _ws_start(group, rng, avoid=frozenset(), mode=''):
+    quotes = _lines(group) if mode == 'line' else _quotes(group)
     quotes = [q for q in quotes if not {q.text, f'quote:{q.id}'} & avoid] or quotes      # had them all: a repeat
     if not quotes:
         return None
     _, everyone = _films(group)
     titles = quote_facts.by_title(everyone)
+    if mode == 'line':
+        q = rng.choice(quotes)
+        before, end, wrong = quote_endings.of(q)
+        f, options = quote_facts.film_of(q, titles), rng.sample([end, *wrong], 4)
+        return {'mode': mode, 'quote': q.text, 'ref': f'quote:{q.id}', 'line': before, 'by': q.character, 'options': options,
+                'film': _brief(f) if f else {'title': q.movie, 'year': None, 'poster_url': None}, 'answer': options.index(end)}
     for q in rng.sample(quotes, len(quotes)):
-        film = quote_facts.film_of(q, titles)
-        if not film:
+        f = quote_facts.film_of(q, titles)
+        if not f:
             continue
-        f = film_pool.ensure_details(film)
         right = _speaker(f.characters, q.character)
         named = right and [' '.join(_name(n)) for n in (right, q.character)]
         if not right or film_pool.giveaway('', names=named)(q.text):                       # "My name is Inigo Montoya"
@@ -264,7 +306,7 @@ def _ws_start(group, rng, avoid=frozenset()):
             continue
         options = [right, *rng.sample(others[:8], 3)]
         rng.shuffle(options)
-        return {'quote': q.text, 'ref': f'quote:{q.id}', 'film': _brief(f), 'options': options,
+        return {'quote': q.text, 'ref': f'quote:{q.id}', 'film': _brief(f), 'tmdb_id': f.tmdb_id, 'options': options,
                 'answer': options.index(right)}
     return None
 
@@ -273,10 +315,26 @@ def _ws_answer(group, state, choice, rng):
     return choice == state['answer'], True
 
 
+def _players(state):
+    """Who plays each of a round's characters, [{name, photo}], as film_facts.py has them now. All or none: None when
+    there's one it doesn't know, and no photos when one of them has none."""
+    from app import db, FilmFacts
+    facts = db.session.get(FilmFacts, state['tmdb_id']) if state.get('tmdb_id') else None
+    played = {}
+    for _, name, photo, character in json.loads(facts.cast_json or '[]') if facts else []:
+        played.setdefault((character or '').split(' / ')[0].strip(), (name, photo))
+    found = [played.get(o) for o in state['options']]
+    if not all(found):
+        return None
+    photos = all(photo for _, photo in found)
+    return [{'name': name, 'photo': f'{enrich.TMDB_IMG_PROFILE}{photo}' if photos else None} for name, photo in found]
+
+
 def _ws_view(state, done):
-    out = {'quote': state['quote'], 'film': state['film'], 'options': state['options']}
+    line = mode_of(state) == 'line'
+    out = {'film': state['film'], 'options': state['options'], **({'line': state['line']} if line else {'quote': state['quote']})}
     if done:
-        out['answer'] = state['answer']
+        out.update(answer=state['answer'], **({'quote': state['quote'], 'by': state['by']} if line else {'players': _players(state)}))
     return out
 
 
@@ -579,9 +637,11 @@ def as_dict(r):
     emoji, label, _, each = GAMES[r.kind]
     state = json.loads(r.state_json)
     done = r.status == 'done'
+    view = _view(r.kind, state, done, r.id)
     return {'id': r.id, 'turn': turn(state), 'kind': r.kind, 'label': label, 'emoji': emoji, 'done': done, 'score': r.score,
             'earned': r.earned, 'each': each, 'by_step': r.kind in BY_STEP, 'left_today': left_today(r),
-            'last': state.get('last'), 'picked': state.get('picked') if done else None, **_view(r.kind, state, done, r.id),
+            'last': state.get('last'), 'picked': state.get('picked') if done else None,
+            'mode': mode_of(state), 'mode_label': said_mode(r.kind, state), **view, 'sheet': poll_sheets.of_round(r, view),
             **({'not_this': _not_this(r, state)} if r.kind == 'still' and done else {})}
 
 
@@ -612,7 +672,7 @@ def score_card(r):
     state = json.loads(r.state_json)
     return {'kind': r.kind, 'label': label, 'name': db.session.get(User, r.user_id).name, 'score': r.score,
             'new_best': result(r)['new_best'], 'run': r.kind == 'higher_lower',
-            'decade': f"{state['decade']}s" if state.get('decade') else None,
+            'mode_label': said_mode(r.kind, state),
             'clues': state['step'] if r.kind in BY_STEP else None}
 
 
@@ -636,10 +696,9 @@ def nothing_yet(group, kind):
     return emoji_plots.nothing_yet(group) if kind == 'emoji' else None
 
 
-def start(group, user, kind, source='site', rng=None, decade=None):
+def start(group, user, kind, source='site', rng=None, mode=''):
     """Your round of `kind`: the one you're in the middle of, or a new one
-    (Higher or lower: in `decade`, one of decades(), or any year). Returns
-    (round, error)."""
+    (`mode`: one of its modes(), the usual way if it isn't). Returns (round, error)."""
     from app import db, QuizRound
     err = _check(group, user, kind)
     if err:
@@ -649,7 +708,7 @@ def start(group, user, kind, source='site', rng=None, decade=None):
         return r, None
     rng = rng or random.Random()
     avoid = recent(user.id, group.id, kind)
-    mode = {'decade': decade} if kind == 'higher_lower' and decade in {d['value'] for d in decades(group)} else {}
+    mode = {'mode': mode} if mode and mode in {m['value'] for m in modes(group, kind)} else {}
     state = (RULES[kind][0](group, rng, avoid=avoid, **mode)
              or (avoid and RULES[kind][0](group, rng, **mode)))         # a repeat beats nothing
     if not state:
@@ -711,7 +770,8 @@ def summary(group, user):
         r = QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind, status='open').first()
         best = max((x.score for x in QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind)), default=0)
         out.append({'kind': kind, 'emoji': emoji, 'label': label, 'blurb': blurb, 'each': each, 'cap': DAILY_CAP,
-                    'by_step': kind in BY_STEP, 'nothing': None if r else nothing_yet(group, kind),
+                    'by_step': kind in BY_STEP, 'modes': modes(group, kind) if kind == 'who_said' else [],
+                    'nothing': None if r else nothing_yet(group, kind),
                     'earned_today': earned_today(user.id, group.id, kind), 'best': best,
                     'round': as_dict(r) if r else None})
     return out

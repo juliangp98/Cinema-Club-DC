@@ -2,6 +2,7 @@
 and /poll had, and where somebody finds it now (by pressing their way there from /play)."""
 import asyncio
 import json
+import re
 
 import pytest
 
@@ -97,7 +98,7 @@ def test_everything_the_old_commands_took_is_still_there(orla):
         orla.press('A')
     at('play solo', level=has(orla, 'Any level', 'Easy', 'Medium', 'Hard'))
     go(orla, 'Quiz games').press('Higher or lower')
-    at('play solo', decade=has(orla, 'Which films'))
+    at('play solo', decade=any(re.fullmatch(r'The \d{4}s', x) for x in orla.labels))
 
     # Challenges
     go(orla, 'Challenge someone')

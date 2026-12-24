@@ -2,7 +2,7 @@
 menus' frame (menu.py). Challenges, tournaments and polls are under it too: challenges.py,
 tournaments.py and polls.py have their screens.
 
-In an address: `g` which game, `d` a decade (1980), `r` a round, `t` the turn it's on, `c` the
+In an address: `g` which game, `d` how it's played (line, 1980), `r` a round, `t` the turn it's on, `c` the
 answer (or a level), `q` a trivia question, `u` whose card.
 
 A question of any kind is drawn by embeds.quiz_round_embed (its words, its picture) over the
@@ -64,9 +64,13 @@ async def _which(typed, on):
     return next((v for v, label in on if said in (v, label.lower())), None) or next((v for v, label in on if said and said in label.lower()), None)
 
 
+def _first(kind):
+    """A game's first screen: one with more than one way to play asks which, any other starts."""
+    return 'quiz' if kind in ('higher_lower', 'who_said') else 'quiz-go'
+
+
 def way_in(kind):
-    """Where a game's button goes: Higher or lower asks which years first, any other starts."""
-    return menu.to('quiz', g=kind) if kind == 'higher_lower' else menu.to('quiz-go', g=kind)
+    return menu.to(_first(kind), g=kind)
 
 
 @menu.command('play', "What's waiting on you, trivia, quiz games, challenges, tournaments and polls")
@@ -90,7 +94,7 @@ async def play(interaction: discord.Interaction, game: str = None, against: disc
     elif kind in ('trivia', 'bingo'):
         await menu.open(interaction, kind, show)
     else:
-        await menu.open(interaction, 'quiz' if kind == 'higher_lower' else 'quiz-go', show, g=kind)
+        await menu.open(interaction, _first(kind), show, g=kind)
 
 
 async def _challenge(interaction, game, against, show):
@@ -206,18 +210,21 @@ async def quiz(m, g='', d=''):
     if game['round']:
         r = game['round']
         return menu.Card(embeds.quiz_round_embed(r), answers(r, lambda c: menu.to('quiz-say', r=r['id'], t=r.get('turn'), c=c)))
-    decades = await games.fetch_decades() if g == 'higher_lower' else []
+    ways = [] if game['nothing'] else await games.fetch_years() if g == 'higher_lower' else game['modes']
+    play_it = lambda label, way, style='main': menu.button(label, menu.to('quiz-go', g=g, d=way), style)
+    few = len(ways) <= 4                                         # a button each, or a list and Play
     return menu.Card(play_embeds.game_embed(game), films.rows_of(
-        decades and menu.pick('Which films', [('Any year', ''), *((f"The {x['label']}", x['value']) for x in decades[:24])], m.same(d=menu.PICK), chosen=d),
-        [] if game['nothing'] else [menu.button('Play', menu.to('quiz-go', g=g, d=d), 'main')]), site=('Games on the site', f'{SITE_URL}/play/games'))
+        not few and menu.pick('How to play', [(x['label'], x['value']) for x in ways[:25]], m.same(d=menu.PICK), chosen=d),
+        [] if game['nothing'] else [play_it(x['label'], x['value'], None if x['value'] else 'main') for x in ways] if ways and few else [play_it('Play', d)]),
+        site=('Games on the site', f'{SITE_URL}/play/games'))
 
 
 @menu.screen('quiz-go', parent='games')
 async def quiz_go(m, g='', d=''):
     """Starts a round, or goes on with the one that's open, and shows it."""
-    r = await api.post('/api/internal/quizzes', {**m.who, 'action': 'start', 'kind': g, **({'decade': int(d)} if d.isdigit() else {})})
-    if d and r.get('decade_from') != int(d):
-        m.say(f"Not in the {d}s: you were in the middle of a run, or the club doesn't have enough films from then yet.")
+    r = await api.post('/api/internal/quizzes', {**m.who, 'action': 'start', 'kind': g, 'mode': d})
+    if d and r['mode'] != d:
+        m.say("That isn't the one you picked: you were in the middle of this, or there isn't enough to play that with yet.")
     return menu.to('quiz', g=r['kind'])
 
 
@@ -244,7 +251,7 @@ async def over(m, r=''):
         raise
     if not got['done']:
         return menu.to('quiz', g=got['kind'])
-    again = menu.to('quiz-go', g=got['kind'], d=got.get('decade_from'))
+    again = menu.to('quiz-go', g=got['kind'], d=got['mode'])
     rows = [[menu.button('Play again', again, 'main'), menu.button('Another game', menu.to('games'))]]
     if said := got.get('not_this'):                              # an organizer or admin, after a still
         rows.append([menu.button('Let it back in' if said['out'] else 'Not this one', menu.to('quiz-not', r=r, out='' if said['out'] else '1'))])

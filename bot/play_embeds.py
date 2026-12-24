@@ -112,16 +112,14 @@ def over_embed(r):
 
 def score_card(s):
     """How a round went, for everyone (quizzes.score_card): never the question or the answer."""
-    who, game = f"**{plain(s['name'])}**", s['label']
+    who = f"**{plain(s['name'])}**"
     if s['run']:
-        where = f"{game}{', the ' + s['decade'] if s['decade'] else ''}"
         words = (f"{who} got {number(s['score'])} in a row{', a new best' if s['new_best'] else ''}." if s['score']
                  else f'{who} went out on the first one.')
     else:
-        where = game
         words = (f'{who} missed one.' if not s['score'] else
                  f"{who} got it with {plural(s['clues'], 'clue', 'clues')}." if s['clues'] else f'{who} got one right.')
-    return card(where, words, f'{SITE_URL}/play/games')
+    return card(embeds.game_title(s), words, f'{SITE_URL}/play/games')
 
 
 # ─── Bingo ────────────────────────────────────────────────────────────────────

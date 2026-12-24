@@ -58,8 +58,8 @@ def test_a_button_for_each_one_thats_on(bot):
 def test_a_run_of_higher_or_lower_then_posting_it(bot):
     """Its first screen says how it works; the run ends on a miss, with how it went and nothing else to press but that."""
     ana = games().press('Quiz games').press('Higher or lower')
-    assert ana.at == 'quiz?g=higher_lower' and 'a right call' in ana.text and 'Play' in ana.labels
-    ana.press('Play')
+    assert ana.at == 'quiz?g=higher_lower' and 'a right call' in ana.text and 'Years' in ana.labels
+    ana.press('Years')
     assert ana.at == 'quiz?g=higher_lower' and 'come out before or after' in ana.text and not any('Post' in x for x in ana.labels)
     ana.press(answer())
     assert ana.text.splitlines()[1].startswith('Right. +1 🍿') and '1 in a row' in ana.text
@@ -72,7 +72,7 @@ def test_a_run_of_higher_or_lower_then_posting_it(bot):
     assert post.said['embed'].description == '**Ana** got one in a row.' and film not in post.text
     bo = Phone('bo', uid=BO, channel=ana.channel)
     bo.press('Play it', on=post)
-    assert bo.menu.private and bo.at == 'quiz?g=higher_lower' and 'Play' in bo.labels        # Bo's own, from the start
+    assert bo.menu.private and bo.at == 'quiz?g=higher_lower' and 'Years' in bo.labels        # Bo's own, from the start
     ana.press('Play again')
     assert ana.at == 'quiz?g=higher_lower' and 'come out before or after' in ana.text
     ana.press(answer()).press(answer()).press(answer(good=False))
@@ -83,7 +83,7 @@ def test_a_run_of_higher_or_lower_then_posting_it(bot):
 
 def test_show_me_and_a_typed_game(bot):
     """/play game: goes to it; `show` can't put a question in the channel."""
-    ana = games(game='who_said')
+    ana = games(game='who_said').press('Play')
     assert ana.at == 'quiz?g=who_said' and ana.labels[:4] == ['A', 'B', 'C', 'D']
     ana = games(game='who_said', show='channel')
     assert not ana.channel.up and ana.labels[:4] == ['A', 'B', 'C', 'D']                     # the same round, still private
@@ -91,7 +91,7 @@ def test_show_me_and_a_typed_game(bot):
 
 def test_one_guess_then_its_over(bot):
     from app import app, QuizRound
-    ana = games(game='who_said')
+    ana = games(game='who_said').press('Play')
     with app.app_context():
         right = json.loads(QuizRound.query.one().state_json)['answer']
     ana.press('ABCD'[(right + 1) % 4])
@@ -104,7 +104,7 @@ def test_one_guess_then_its_over(bot):
 def test_a_double_press_answers_once(bot):
     """The second press of the same button, or one from an old message, shows where the round is now."""
     from app import app, QuizRound
-    ana = games(game='higher_lower').press('Play')
+    ana = games(game='higher_lower').press('Years')
     before = ana.menu.said['view']
     right = answer()
     ana.press(right)
@@ -123,7 +123,7 @@ def test_a_double_press_answers_once(bot):
 
 
 def test_someone_elses_round_isnt_yours(bot):
-    ana = games(game='who_said').press('A')
+    ana = games(game='who_said').press('Play').press('A')
     bo = Phone('bo', uid=BO).open('over', r=ana.at.partition('=')[2])
     assert "I can't find that round" in bo.text
 
@@ -131,7 +131,7 @@ def test_someone_elses_round_isnt_yours(bot):
 def test_a_round_still_going_isnt_posted(bot):
     """`over` of a round that isn't done shows the question, which can't be posted; nor does its card exist."""
     from app import app, QuizRound
-    ana = games(game='who_said')
+    ana = games(game='who_said').press('Play')
     with app.app_context():
         rid = QuizRound.query.one().id
     ana.open('over', show='channel', r=str(rid))
@@ -145,25 +145,62 @@ def test_a_decade_of_higher_or_lower(bot, monkeypatch):
     from app import app, QuizRound
     monkeypatch.setattr(quizzes, 'DECADE_FILMS', 2)
     ana = games(game='higher_lower')
-    options = ana.options('Which films')
-    assert options[0][0] == 'Any year' and all(re.fullmatch(r'The \d{4}s', label) for label, _ in options[1:]) and options[1:]
+    options = ana.options('How to play')
+    assert options[0][0] == 'Years' and all(re.fullmatch(r'The \d{4}s', label) for label, _ in options[1:]) and options[1:]
     decade = int(options[1][1])
-    ana.pick('Which films', decade).press('Play')
-    assert f'in the {decade}s' in ana.text
+    ana.pick('How to play', decade).press('Play')
+    assert ana.embed.title == f'Higher or lower, the {decade}s'
     with app.app_context():
         chain = json.loads(QuizRound.query.filter_by(status='open').one().state_json)['chain']
     assert all(decade <= f['year'] < decade + 10 for f in chain)
     ana.press(answer(good=False)).press('Play again')
-    assert f'in the {decade}s' in ana.text
+    assert ana.embed.title == f'Higher or lower, the {decade}s'
     ana.press(answer(good=False)).open('quiz-go', g='higher_lower', d='1890')
-    assert 'Not in the 1890s' in ana.words and 'in the 1890s' not in ana.embed.description
+    assert "That isn't the one you picked" in ana.words and ana.embed.title == 'Higher or lower'
+
+
+def test_finish_the_line(bot, monkeypatch):
+    """Who said it's other way to play, a button of its own once the club has a line with an end to guess."""
+    import quizzes
+    from app import app, db, Quote, QuizRound
+    monkeypatch.setattr(quizzes, '_quotes', lambda group: [])
+    assert games(game='who_said').labels[0] == 'Play'
+    with app.app_context():
+        q = Quote(text="We'll always have Paris.", movie='Casablanca', character='Rick Blaine')
+        db.session.add(q)
+        db.session.commit()
+        paris = q.id
+    monkeypatch.setattr(quizzes, '_quotes', lambda group: [db.session.get(Quote, paris)])
+    ana = games(game='who_said')
+    assert ana.labels[:2] == ['Who said it', 'Finish the line']
+    ana.press('Finish the line')
+    assert ana.embed.title == 'Who said it, finish the line' and "“We'll always have …”" in ana.text and 'How does it end, in **CASABLANCA** (1942)?' in ana.text
+    assert 'Rick' not in ana.text and ana.labels[:4] == ['A', 'B', 'C', 'D']
+    with app.app_context():
+        right = json.loads(QuizRound.query.one().state_json)['answer']
+    ana.press('ABCD'[right])
+    assert "“We'll always have Paris.”\nRick Blaine, in **CASABLANCA** (1942)" in ana.text and '**Paris** (yours)' in ana.text
+    assert ana.press('Play again').embed.title == 'Who said it, finish the line' and "We'll always have …" in ana.text
+
+
+def test_who_plays_them_once_its_over(bot):
+    """Their names in the answers, and their photos on one picture, lettered like them."""
+    import embeds
+    r = {'kind': 'who_said', 'emoji': '🗣️', 'label': 'Who said it', 'each': 1, 'left_today': 4, 'done': True, 'last': {'right': True, 'paid': 1},
+         'quote': 'Here’s looking at you, kid.', 'film': {'title': 'Casablanca', 'year': 1942}, 'options': ['Ilsa', 'Rick', 'Sam', 'Ugarte'],
+         'answer': 1, 'picked': 1, 'players': [{'name': n, 'photo': 'x'} for n in ('Bea', 'Ann', 'Cy', 'Di')], 'sheet': '/api/poll-sheets/r5-a-b.jpg'}
+    over = embeds.quiz_round_embed(r)
+    assert '**B.** **Rick**, played by Ann (yours)' in over.description and '**A.** Ilsa, played by Bea' in over.description
+    assert over.image.url.endswith('/api/poll-sheets/r5-a-b.jpg')
+    plain = embeds.quiz_round_embed({**r, 'players': None, 'sheet': None})
+    assert 'played by' not in plain.description and not plain.image.url
 
 
 def test_a_game_the_club_turned_off(bot):
     ana = games().press('Quiz games')
     bot.switch(quizzes={'who_said': False})
     ana.press('Who said it')
-    assert 'off' in ana.text and 'Who said it' not in ana.labels                             # the server says so
+    assert "isn't on" in ana.text and 'Who said it' not in ana.labels                             # the server says so
 
 
 def test_any_kind_of_question_fits(bot):

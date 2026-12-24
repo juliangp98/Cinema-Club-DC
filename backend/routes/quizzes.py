@@ -30,11 +30,11 @@ def quiz_games():
 @app.route('/api/quizzes/start', methods=['POST'])
 @require_auth
 def quiz_start():
-    """{group_id, kind, decade?}: your round of a game (the open one, or a new
-    one; Higher or lower in a decade, one of quizzes.decades)."""
+    """{group_id, kind, mode?}: your round of a game (the open one, or a new
+    one, played the way `mode` says: quizzes.modes)."""
     import quizzes
     data = request.json or {}
-    return _round(*quizzes.start(_group(data), current_user(), data.get('kind'), decade=_as_int(data.get('decade'))))
+    return _round(*quizzes.start(_group(data), current_user(), data.get('kind'), mode=str(data.get('mode') or '')))
 
 
 # ─── Play's game pages (Phase 3, game_pages.py) ───────────────────────────────
@@ -92,7 +92,7 @@ def quiz_still(round_id, token_step):
 @require_internal
 def internal_quizzes():
     """The quiz games in Discord: GET the club's games (with your rounds); POST
-    {action: start, kind, decade?}, {action: answer, round_id, choice, turn} or {action: not-this, round_id, out?}."""
+    {action: start, kind, mode?}, {action: answer, round_id, choice, turn} or {action: not-this, round_id, out?}."""
     import quizzes
     data = (request.json or {}) if request.method == 'POST' else request.args
     user, err = resolve_discord_user(data)
@@ -104,7 +104,7 @@ def internal_quizzes():
     if request.method == 'GET':
         return jsonify({'games': quizzes.summary(group, user)})
     if data.get('action') == 'start':
-        return _round(*quizzes.start(group, user, data.get('kind'), source='discord', decade=_as_int(data.get('decade'))))
+        return _round(*quizzes.start(group, user, data.get('kind'), source='discord', mode=str(data.get('mode') or '')))
     if data.get('action') == 'not-this':
         return _round(*quizzes.not_this(group, user, _as_int(data.get('round_id')) or 0, data.get('out') is not False))
     return _round(*quizzes.answer(group, user, _as_int(data.get('round_id')), data.get('choice'), on_turn=data.get('turn')))
@@ -153,13 +153,13 @@ def internal_emoji_plots():
     return jsonify(emoji_plots.answer(group, user, data) if request.method == 'POST' else emoji_plots.to_check(group))
 
 
-@app.route('/api/internal/quizzes/decades')
+@app.route('/api/internal/quizzes/modes')
 @require_internal
-def internal_quiz_decades():
-    """?group_id=: the decades Higher or lower can play in this club."""
+def internal_quiz_modes():
+    """?group_id=&kind=: the ways a club can play a game (quizzes.modes)."""
     import quizzes
     group = _group(request.args)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
-    return jsonify({'decades': [d for d in quizzes.decades(group) if d['value']]})
+    return jsonify({'modes': quizzes.modes(group, request.args.get('kind'))})
 

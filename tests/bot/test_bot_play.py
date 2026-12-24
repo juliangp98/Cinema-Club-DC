@@ -219,10 +219,10 @@ def test_challenging_from_there_fills_it_in_and_waits(club):
 
 def test_a_finished_round_for_everyone():
     import play_embeds
-    base = {'name': 'Ana', 'label': 'Higher or lower', 'kind': 'higher_lower', 'score': 9, 'new_best': True, 'run': True, 'decade': None, 'clues': None}
+    base = {'name': 'Ana', 'label': 'Higher or lower', 'kind': 'higher_lower', 'score': 9, 'new_best': True, 'run': True, 'mode_label': None, 'clues': None}
     said = lambda **kw: play_embeds.score_card({**base, **kw}).description
     assert said() == '**Ana** got nine in a row, a new best.'
-    assert play_embeds.score_card({**base, 'decade': '1980s'}).title == 'Higher or lower, the 1980s'
+    assert play_embeds.score_card({**base, 'mode_label': 'the 1980s'}).title == 'Higher or lower, the 1980s'
     assert said(score=0, new_best=False) == '**Ana** went out on the first one.'
     assert said(run=False, score=3, clues=1, label='Guess the still') == '**Ana** got it with 1 clue.'
     assert said(run=False, score=1) == '**Ana** got one right.' and said(run=False, score=0) == '**Ana** missed one.'

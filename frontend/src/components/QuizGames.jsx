@@ -3,6 +3,9 @@ import { Link } from "react-router-dom";
 import ActionError from "../ui/ActionError";
 import Panel from "../ui/Panel";
 import Poster from "../ui/Poster";
+import Select from "../ui/Select";
+import { AnswerPic } from "../ui/AnswerCard";
+import { Segmented } from "../ui/TicketRow";
 import Loading, { LoadError } from "../ui/Loading";
 import { changed, getJson, send, useJson } from "../api";
 
@@ -14,7 +17,7 @@ export const QUIZ_GAMES = [
   { key: "higher_lower", label: "↕️ Higher or lower",
     hint: "Did the next film come out before or after this one? +1 kernel for each right call, up to 5 a day. A miss ends the run." },
   { key: "who_said", label: "🗣️ Who said it",
-    hint: "A line from a film: which of its characters says it? +1 kernel, up to 5 a day." },
+    hint: "A line from a film: which of its characters says it? Or finish the line: the end is missing. +1 kernel, up to 5 a day." },
   { key: "still", label: "🖼️ Guess the still",
     hint: "Name the film from a close-up. Zoom out if you need to: it pays 3 kernels, then 2, then 1, up to 5 a day." },
   { key: "reviews", label: "📝 Guess from the reviews",
@@ -64,24 +67,20 @@ function HigherLower({ r, busy, onAnswer }) {
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("after")}>After {r.current.year} ➡️</button>
         </div>
       )}
-      {!r.done && <p className="ui-hint">Streak: {r.challenge ? r.round_score : r.score}{r.decade ? `, in the ${r.decade}` : ""}</p>}
+      {!r.done && <p className="ui-hint">Streak: {r.challenge ? r.round_score : r.score}</p>}
     </>
   );
 }
 
+// Who says a line, or how it ends (`line`: it, without its end). Once it's over: who plays each of the characters,
+// with their photos if there's one for all of them; or the whole line, and whose it is.
 function WhoSaid({ r, busy, onAnswer }) {
+  const film = <><strong>{r.film.title}</strong>{r.film.year ? ` (${r.film.year})` : ""}</>;
   return (
     <>
-      <blockquote className="quiz-quote">“{r.quote}”</blockquote>
-      <p className="ui-hint">Who says it in <strong>{r.film.title}</strong>{r.film.year ? ` (${r.film.year})` : ""}?</p>
-      <div className="trivia-options" role="group" aria-label="Characters">
-        {r.options.map((o, i) => (
-          <button key={o} type="button" disabled={r.done || busy} onClick={() => onAnswer(i)}
-                  className={`trivia-option${mark(r, i)}`}>
-            <span className="trivia-letter">{LETTERS[i]}</span> {o}
-          </button>
-        ))}
-      </div>
+      <blockquote className="quiz-quote">“{r.quote || `${r.line} …`}”</blockquote>
+      <p className="ui-hint">{!r.line ? <>Who says it in {film}?</> : r.done ? <>{r.by}, in {film}</> : <>How does it end, in {film}?</>}</p>
+      <Choices r={r} busy={busy} onAnswer={onAnswer} label={r.line ? "How it ends" : "Characters"} />
       <Result r={r} />
     </>
   );
@@ -100,15 +99,19 @@ function Reveal({ r }) {
   );
 }
 
-function Choices({ r, busy, onAnswer }) {
+function Choices({ r, busy, onAnswer, label = "Which film?" }) {
   return (
-    <div className="trivia-options" role="group" aria-label="Which film?">
-      {r.options.map((o, i) => (
-        <button key={o} type="button" disabled={r.done || busy} onClick={() => onAnswer(i)}
-                className={`trivia-option${mark(r, i)}`}>
-          <span className="trivia-letter">{LETTERS[i]}</span> {o}
-        </button>
-      ))}
+    <div className="trivia-options" role="group" aria-label={label}>
+      {r.options.map((o, i) => {
+        const player = r.players?.[i];
+        return (
+          <button key={o} type="button" disabled={r.done || busy} onClick={() => onAnswer(i)}
+                  className={`trivia-option${mark(r, i)}${player ? " played" : ""}`}>
+            {player?.photo && <AnswerPic option={{ text: player.name, extra: { photo_url: player.photo } }} />}
+            <span><span className="trivia-letter">{LETTERS[i]}</span> {o}{player && <span className="trivia-player">{player.name}</span>}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -187,10 +190,18 @@ function Trivia({ r, busy, onAnswer }) {
 export const ROUNDS = { higher_lower: HigherLower, who_said: WhoSaid, still: Still, reviews: Reviews, emoji: EmojiPlot,
                         trivia: Trivia };
 
-// One game, played in place. `decade` (Higher or lower's page): new runs in
-// that decade; `more`: a link under it (to the game's own page).
-export function Game({ g, apiBase, groupId, decade = null, more = null }) {
+// The ways to play a game, between rounds: a few side by side, more in a list.
+function Ways({ modes, value, onChange }) {
+  if (modes.length > 4) return <Select label="How to play" options={modes} value={value} onChange={onChange} />;
+  return <Segmented label="How to play" options={modes.map(m => ({ status: m.value || "usual", label: m.label }))}
+                    value={value || "usual"} onChange={v => v && onChange(v === "usual" ? "" : v)} />;
+}
+
+// One game, played in place. `modes`: the ways to play it, where the game itself doesn't say (Higher or lower's
+// page); `more`: a link under it (to the game's own page).
+export function Game({ g, apiBase, groupId, modes = g.modes || [], more = null }) {
   const [r, setR] = useState(g.round);
+  const [mode, setMode] = useState(g.round?.mode || "");
   const [busy, setBusy] = useState(false);           // "start" (a new round coming) or "answer"
   const [error, setError] = useState(null);
   const played = useRef(false);                      // you've done something here: the list you came with is old news
@@ -220,12 +231,13 @@ export function Game({ g, apiBase, groupId, decade = null, more = null }) {
     if (now) setR(now.games.find(x => x.kind === g.kind)?.round || null);
   }
   const Round = ROUNDS[g.kind];
+  const between = (!r || r.done) && !(g.nothing && !r);
   return (
-    <Panel tone="gold" className="quiz-game" title={`${g.emoji} ${g.label}`}
+    <Panel tone="gold" className="quiz-game" title={`${g.emoji} ${g.label}${r?.mode_label ? `, ${r.mode_label}` : ""}`}
            hint={`${g.by_step ? "3, 2 or 1 🍿" : `+${g.each} 🍿 a right call`}, ${r ? r.left_today : g.cap - g.earned_today} left today${g.best && !g.by_step ? `, best ${g.best}` : ""}`}
-           actions={(!r || r.done) && !(g.nothing && !r) && (
+           actions={between && (
              <button type="button" className="btn btn-sm btn-primary" disabled={!!busy}
-                     onClick={() => call("start", { kind: g.kind, ...(decade ? { decade } : {}) })}>
+                     onClick={() => call("start", { kind: g.kind, ...(mode ? { mode } : {}) })}>
                {r ? "🔁 Play again" : "▶ Play"}
              </button>
            )}>
@@ -234,6 +246,7 @@ export function Game({ g, apiBase, groupId, decade = null, more = null }) {
           {!r && <p className="ui-hint">{g.blurb}{g.nothing && ` ${g.nothing}`}</p>}
           {r && <Round r={r} busy={!!busy} apiBase={apiBase} onAnswer={choice => call("answer", { round_id: r.id, choice, turn: r.turn })}
                        onNotThis={out => call("not-this", { round_id: r.id, out })} />}
+          {between && modes.length > 1 && <Ways modes={modes} value={mode} onChange={setMode} />}
         </>}
       <ActionError>{error}</ActionError>
       {more && <p className="ui-hint quiz-more">{more}</p>}
@@ -253,7 +266,7 @@ export default function QuizGames({ apiBase, groupId, canRun }) {
     <div className="quiz-games">
       {data.games.map(g => (
         <Game key={g.kind} g={g} apiBase={apiBase} groupId={groupId}
-              more={g.kind === "higher_lower" && <Link to="/play/games/higher-lower">Decades, your runs and the club's best →</Link>} />
+              more={g.kind === "higher_lower" && <Link to="/play/games/higher-lower">One decade at a time, your runs and the club's best →</Link>} />
       ))}
     </div>
   );

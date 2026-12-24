@@ -1002,6 +1002,11 @@ def said_last(last):
     return f'Right.{got}' if last.get('right') else 'Not quite.'
 
 
+def game_title(r):
+    """A round's game, and how it's played: "Higher or lower, the 1980s"."""
+    return f"{r['label']}, {r['mode_label']}" if r.get('mode_label') else r['label']
+
+
 def quiz_round_embed(r):
     """A quiz round (R15): what to answer — or, once it's over, how it went."""
     said = said_last(r.get('last'))
@@ -1013,11 +1018,15 @@ def quiz_round_embed(r):
                     f"Your run ends at **{r['score']}**")
         else:
             body = (f"{said + chr(10) if said else ''}{_year_film(cur)}\n\nDid **{nxt['title']}** come out before or after "
-                    f"{cur['year']}?\n-# {r['score']} in a row{', in the ' + r['decade'] if r.get('decade') else ''}")
+                    f"{cur['year']}?\n-# {r['score']} in a row")
     else:
         right, yours = (r.get('answer'), r.get('picked')) if r['done'] else (None, None)
-        opts = '\n'.join(f"**{LETTERS[i]}.** {f'**{o}**' if i == right else o}{' (yours)' if i == yours else ''}" for i, o in enumerate(r['options']))
-        if r['kind'] == 'who_said':
+        played = [f", played by {p['name']}" for p in r.get('players') or []] or [''] * 4
+        opts = '\n'.join(f"**{LETTERS[i]}.** {f'**{o}**' if i == right else o}{played[i]}{' (yours)' if i == yours else ''}" for i, o in enumerate(r['options']))
+        if r.get('line'):
+            whole = f"“{r['quote']}”\n{r['by']}, in {_year_film(r['film'])}" if r['done'] else f"“{r['line']} …”\n\nHow does it end, in {_year_film(r['film'])}?"
+            body = f"{said + chr(10) if said else ''}{whole}\n\n{opts}"
+        elif r['kind'] == 'who_said':
             body = f"{said + chr(10) if said else ''}“{r['quote']}”\n\nWho says it in {_year_film(r['film'])}?\n\n{opts}"
         elif r['kind'] == 'emoji':
             body = f"{said + chr(10) if said else ''}# {r['emojis']}\n\nWhich film is this?\n\n{opts}"
@@ -1029,9 +1038,10 @@ def quiz_round_embed(r):
             body = f"{said + chr(10) if said else ''}{clues}\n\nWhich film?\n\n{opts}"
         else:
             body = f"{said + chr(10) if said else ''}Which film is this still from?\n\n{opts}"
-        if r['done'] and r.get('film'):
+        if r['done'] and r.get('film') and r['kind'] != 'who_said':
             body += f"\n\nIt's {_year_film(r['film'])}."
-    embed = discord.Embed(title=r['label'], colour=AMBER, url=f'{SITE_URL}/play/games', description=body)
+    embed = discord.Embed(title=game_title(r), colour=AMBER, url=f'{SITE_URL}/play/games', description=body)
+    _sheet(embed, r.get('sheet'))
     if r.get('image'):
         embed.set_image(url=f"{SITE_URL}{r['image']}")
     poster = r['done'] and _image_url((r.get('film') or {}).get('poster_url'))

@@ -44,8 +44,8 @@ def turn_on(c, **games):
     return r.json['quizzes']
 
 
-def start(c, kind, who='bo'):
-    return client(c[who]).post('/api/quizzes/start', json={'group_id': c['G'], 'kind': kind})
+def start(c, kind, who='bo', **how):
+    return client(c[who]).post('/api/quizzes/start', json={'group_id': c['G'], 'kind': kind, **how})
 
 
 def answer(c, rid, choice, who='bo'):
@@ -110,6 +110,123 @@ def test_who_said_it(club):
     assert r['done'] and r['last'] == {'right': True, 'paid': 1} and r['options'][r['answer']] == 'Rick Blaine'
 
 
+def cast_facts(*people, tmdb_id=979999):
+    """What film_facts.py keeps of Casablanca's cast: (name, photo, character) each."""
+    from app import _utcnow_naive, app, db, FilmFacts
+    with app.app_context():
+        db.session.merge(FilmFacts(tmdb_id=tmdb_id, cast_names='x', asked_at=_utcnow_naive(), tries=1,
+                                   cast_json=json.dumps([[i, *p] for i, p in enumerate(people)])))
+        db.session.commit()
+
+
+def test_who_said_it_shows_the_actors_once_its_over(club, monkeypatch):
+    """Each of the four characters' actors, with photos when there's one for all of them; none of it before. In Discord,
+    where a message shows one picture, they're on a sheet."""
+    import io
+    import poll_sheets
+    from PIL import Image
+    turn_on(club, who_said=True)
+    cast = [('Ann Rick', '/r.jpg', 'Rick Blaine / Himself'), ('Bea Ilsa', '/i.jpg', 'Ilsa Lund'), ('Cy Laszlo', '/l.jpg', 'Victor Laszlo'),
+            ('Di Renault', '/c.jpg', 'Captain Renault'), ('Ed Strasser', '/s.jpg', 'Major Strasser')]
+    who = {character.split(' / ')[0]: (name, f'https://image.tmdb.org/t/p/w185{photo}') for name, photo, character in cast}
+
+    def play():
+        r = start(club, 'who_said').json
+        assert 'players' not in r and not r['sheet']
+        return answer(club, r['id'], 0).json
+    cast_facts(*cast)
+    r = play()
+    assert [(p['name'], p['photo']) for p in r['players']] == [who[o] for o in r['options']]
+    assert r['sheet'].startswith(f"/api/poll-sheets/r{r['id']}-")
+    colors = {photo: (40 + 40 * i, 90, 60) for i, (_, photo, _) in enumerate(cast)}
+    monkeypatch.setattr(poll_sheets, '_fetch', lambda url: Image.new('RGB', poll_sheets.CELL, colors['/' + url.rsplit('/', 1)[1]]))
+    w, h = poll_sheets.CELL
+    drawn = Image.open(io.BytesIO(client().get(r['sheet']).data)).convert('RGB')     # signed: Discord fetches it without signing in
+    assert drawn.size == (4 * (w + 8) - 8, h)                                        # one row, in the order of the answers
+    got = [drawn.getpixel((i * (w + 8) + w // 2, h // 2))[0] for i in range(4)]
+    assert all(abs(g - colors['/' + who[o][1].rsplit('/', 1)[1]][0]) < 8 for g, o in zip(got, r['options']))
+    cast_facts(*[(n, None, c) for n, _, c in cast])                                  # not one photo: names
+    r = play()
+    assert [(p['name'], p['photo']) for p in r['players']] == [(who[o][0], None) for o in r['options']] and not r['sheet']
+    cast_facts(*cast[1:])                                                            # one we don't know: nobody (Rick's always asked)
+    r = play()
+    assert r['players'] is None and not r['sheet']
+
+
+def test_a_photo_that_wont_load_is_a_name(monkeypatch):
+    """On the sheet, where it would have been: never an empty frame."""
+    import poll_sheets
+    monkeypatch.setattr(poll_sheets, '_fetch', lambda url: None)
+    whole, sheet = poll_sheets._draw(['a'], 'A', ['Ann Rick'])
+    w, h = poll_sheets.CELL
+    middle = sheet.crop((20, h // 3, w - 20, 2 * h // 3))
+    assert not whole and poll_sheets.GOLD in {c for _, c in middle.getcolors(maxcolors=9999)}
+
+
+def test_who_said_it_never_looks_a_film_up(club, monkeypatch):
+    """A film whose cast isn't known yet waits for film_facts.py; nobody waits on TMDB while they play."""
+    import enrich
+    from app import app, db, Group, PoolFilm, Quote
+    monkeypatch.setattr(enrich, 'tmdb_details', lambda *a: pytest.fail('asked TMDB'))
+    turn_on(club, who_said=True)
+    with app.app_context():
+        db.session.add_all([PoolFilm(tmdb_id=5, title='Unknown Cast', year=1990, vote_count=9000),
+                            Quote(text='Nobody knows who said this.', movie='Unknown Cast', character='Someone')])
+        db.session.get(Group, club['G']).trivia_source = 'both'
+        db.session.commit()
+    for _ in range(4):
+        r = start(club, 'who_said').json
+        assert r['film']['title'] == 'Casablanca'
+        answer(club, r['id'], 0)
+
+
+def test_finish_the_line(club):
+    """Its other mode: the line without its end, and four endings; the whole line and whose it is once it's over.
+    Offered only to a club with such a line."""
+    from app import app, db, Quote, QuizRound
+    turn_on(club, who_said=True)
+    modes = lambda: client(club['bo']).get('/api/quizzes', query_string={'group_id': club['G']}).json['games'][0]['modes']
+    assert modes() == [] and start(club, 'who_said', mode='line').json['mode'] == ''        # Rick's line has no end to guess
+    with app.app_context():
+        db.session.add(Quote(text="We'll always have Paris.", movie='Casablanca', character='Rick Blaine'))
+        QuizRound.query.delete()
+        db.session.commit()
+    assert modes() == [{'value': '', 'label': 'Who said it'}, {'value': 'line', 'label': 'Finish the line'}]
+    r = start(club, 'who_said', mode='line').json
+    assert (r['line'], r['film']['title'], r['mode_label']) == ("We'll always have", 'Casablanca', 'finish the line')
+    assert 'Paris' in r['options'] and len(set(r['options'])) == 4 and not {'quote', 'by', 'answer'} & set(r)
+    r = answer(club, r['id'], r['options'].index('Paris')).json
+    assert r['done'] and r['earned'] == 1 and (r['quote'], r['by']) == ("We'll always have Paris.", 'Rick Blaine')
+
+
+def test_every_ending_is_fair():
+    """Each is how one of the original list's lines ends. Nothing gives it away: its length, a word that was just said, or
+    one that's in the film's title."""
+    import film_pool
+    import quote_endings
+    import quote_facts
+    import quotes                                                                            # (the bot's)
+    from types import SimpleNamespace
+    said = [SimpleNamespace(**{'character': None, 'year': None, **q}) for q in quotes.seed_entries()]
+    asked = {(q.movie, end): (q, before) for q in said if (found := quote_endings.of(q)) for before, end, _ in [found]}
+    assert set(asked) == set(quote_endings.ENDINGS) and len(asked) > 150
+    longest = 0
+    for (film, end), wrong in quote_endings.ENDINGS.items():
+        q, before = asked[(film, end)]
+        assert quote_facts.for_games(q) and q.character and len(film_pool.words(before)) >= 1, film
+        assert len({e.lower().rstrip('.!?') for e in (end, *wrong)}) == 4, (film, end)
+        sizes = sorted(len(e) for e in wrong)
+        assert len(end) <= sizes[-1] + 13 and len(end) >= sizes[0] - 9, (film, end)
+        longest += len(end) > sizes[-1]
+        had = set(film_pool.words(before)) - {'the', 'a', 'you', 'i', 'to', 'and', 'it', 'of', 'is'}
+        echo = set(film_pool.words(end)) & had
+        assert not echo or any(echo & set(film_pool.words(w)) for w in wrong), (film, end, echo)
+        title = ''.join(c for c in film.lower() if c.isalnum())
+        named = [w for w in film_pool.words(end) if len(w) > 2 and w not in ('the', 'you', 'for') and w in title]
+        assert all(any(w in x.lower() for x in wrong) for w in named), (film, end, named)
+    assert 0.15 < longest / len(asked) < 0.35                                                # picking the longest is no help
+
+
 def test_in_the_leaderboard_and_the_kernel_rules(club):
     turn_on(club, higher_lower=True)
     rid = start(club, 'higher_lower').json['id']
@@ -159,30 +276,40 @@ def chain_years(rid):
 
 
 def test_higher_or_lower_in_a_decade_and_its_page(club, monkeypatch):
-    """Classic, or a decade with enough films (every film in the run from it); the page: your runs,
+    """Any year, or a decade with enough films (every film in the run from it); the page: your runs,
     best and average, best by mode, your latest runs and the club's best streaks."""
     import quizzes
     monkeypatch.setattr(quizzes, 'DECADE_FILMS', 2)
     turn_on(club, higher_lower=True)
     page = lambda: client(club['bo']).get('/api/play/higher-lower', query_string={'group_id': club['G']}).json
     modes = page()['modes']
-    assert modes[0] == {'value': None, 'label': 'Classic'} and {'value': 1970, 'label': '1970s'} in modes
-    r = client(club['bo']).post('/api/quizzes/start', json={'group_id': club['G'], 'kind': 'higher_lower', 'decade': 1970}).json
-    assert r['decade'] == '1970s'
+    assert modes[0] == {'value': '', 'label': 'Years'} and {'value': '1970', 'label': 'The 1970s'} in modes
+    r = start(club, 'higher_lower', mode='1970').json
+    assert (r['mode'], r['mode_label']) == ('1970', 'the 1970s')
     r = answer(club, r['id'], truth(r['id'])).json
     if not r['done']:
         r = answer(club, r['id'], 'after' if truth(r['id']) == 'before' else 'before').json
     assert r['done'] and r['score'] == 1 and all(1970 <= y < 1980 for y in chain_years(r['id']))
-    r = start(club, 'higher_lower').json                                            # classic
-    assert r['decade'] is None
+    before_modes(r['id'])
+    r = start(club, 'higher_lower').json                                            # any year
+    assert (r['mode'], r['mode_label']) == ('', None)
     r = answer(club, r['id'], 'after' if truth(r['id']) == 'before' else 'before').json
     p = page()
     assert (p['you']['runs'], p['you']['best'], p['you']['average']) == (2, 1, 0.5)
-    assert p['you']['by_mode'] == [{'label': 'Classic', 'best': 0}, {'label': '1970s', 'best': 1}]
-    assert [h['mode'] for h in p['history']] == ['Classic', '1970s'] and p['left_today'] == 4
+    assert p['you']['by_mode'] == [{'label': 'Years', 'best': 0}, {'label': 'The 1970s', 'best': 1}]
+    assert [h['mode'] for h in p['history']] == ['Years', 'The 1970s'] and p['left_today'] == 4
     assert [(b['user']['name'], b['best'], b['runs']) for b in p['board']] == [('Bo', 1, 2)]
-    odd = client(club['bo']).post('/api/quizzes/start', json={'group_id': club['G'], 'kind': 'higher_lower', 'decade': 1890}).json
-    assert odd['decade'] is None                                                    # not a mode: classic
+    assert start(club, 'higher_lower', mode='1890').json['mode'] == ''               # not one of its modes: any year
+
+
+def before_modes(rid):
+    """A run as it was kept until Dec 2026, with its decade a number."""
+    from app import app, db, QuizRound
+    with app.app_context():
+        r = db.session.get(QuizRound, rid)
+        state = json.loads(r.state_json)
+        r.state_json = json.dumps({**state, 'decade': int(state.pop('mode'))})
+        db.session.commit()
 
 
 def test_a_double_tap_never_answers_the_next_film(club):

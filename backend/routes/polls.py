@@ -107,7 +107,7 @@ def poll_sheet(name):
     """A question's pictures as one, for Discord (poll_sheets.py). Public, by signed link."""
     import re
     import poll_sheets
-    m = re.fullmatch(r'([qpw]\d{1,9}|d\d{1,9}\.\d{1,3})-([0-9a-f]{16})-([0-9a-f]{20})', name)
+    m = re.fullmatch(r'([qpwr]\d{1,9}|[dr]\d{1,9}\.\d{1,3})-([0-9a-f]{16})-([0-9a-f]{20})', name)
     path = poll_sheets.render(*m.groups()) if m else None
     if not path:
         return jsonify({'error': 'Not found'}), 404

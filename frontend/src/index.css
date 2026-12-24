@@ -1127,7 +1127,6 @@ button.feed-title:hover { color: var(--amber); }
 .game-history-answer { color: var(--muted); font-size: var(--fs-sm); }
 .game-history-answer strong { color: var(--cream); }
 .game-board td:first-child, .game-board th:first-child { width: 2.5rem; color: var(--muted); }
-.game-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
 .game-back { margin: 0; font-size: var(--fs-sm); }
 .trivia-another { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .quiz-more { margin: 0.5rem 0 0; }
@@ -1204,6 +1203,9 @@ a.profile-tab { text-decoration: none; }
 .trivia-option:disabled { cursor: default; }
 .trivia-option.right { border-color: var(--green); background: rgba(80, 160, 100, 0.15); }
 .trivia-option.wrong { border-color: var(--red); opacity: 0.85; }
+.trivia-option.played { display: flex; align-items: center; gap: 0.6rem; }
+.trivia-option .answer-pic { flex: none; width: 38px; height: 57px; }
+.trivia-player { display: block; color: var(--muted); }
 .trivia-letter { font-weight: 700; color: var(--amber); margin-right: 0.25rem; }
 .trivia-result { margin: 0; font-size: var(--fs-sm); animation: answer-pop var(--move) var(--spring); }
 .trivia-card > .btn { align-self: flex-start; }
