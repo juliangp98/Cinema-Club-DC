@@ -9,12 +9,14 @@
 .ch-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.3rem; text-align: left;
   background: none; border: none; padding: 0; color: var(--cream); cursor: pointer; font: inherit; }
 .ch-card-title { font-weight: 600; font-size: var(--fs-md); }
+.ch-card-title .ui-icon { color: var(--amber); }
 .ch-card-main:hover .ch-card-title { color: var(--amber); }
 .ch-people { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .ch-person { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--fs-xs); color: var(--cream);
   background: var(--bg3); border: 1px solid var(--border); border-radius: 999px; padding: 0.1rem 0.5rem 0.1rem 0.15rem; }
 .ch-person.winner { border-color: var(--amber); }
-.ch-person strong { color: var(--amber); }
+.ch-person strong, .ch-person.winner .ui-icon { color: var(--amber); }
+.ch-person small { color: var(--muted); font-size: inherit; }
 
 /* The new-challenge sheet */
 .ch-who { display: flex; flex-wrap: wrap; gap: 0.35rem; }
@@ -78,10 +80,8 @@
 .ch-arena { display: flex; flex-direction: column; gap: 1.5rem; margin-bottom: 1rem; }
 .ch-arena .ui-hint { margin: 0; }
 .ch-trophies { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.9rem 1.25rem; }
-.ch-trophy { display: grid; grid-template-columns: auto 1fr; column-gap: 0.6rem; align-items: center; padding-top: 0.55rem;
+.ch-trophy { display: flex; flex-direction: column; padding-top: 0.55rem; overflow-wrap: anywhere;
   border-top: 1px solid var(--border-strong); font-size: var(--fs-sm); }
-.ch-trophy > :not(.ch-trophy-icon) { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
-.ch-trophy-icon { grid-row: span 3; font-size: 1.5rem; line-height: 1; }
 .ch-trophy-label { font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
 .ch-trophy strong { color: var(--cream); }
 .ch-trophy-value { font-size: var(--fs-xs); color: var(--amber); }

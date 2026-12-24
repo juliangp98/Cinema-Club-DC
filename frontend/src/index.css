@@ -1057,6 +1057,7 @@ button.feed-title:hover { color: var(--amber); }
 }
 .games-rail-inner { display: flex; flex-direction: column; gap: 0.75rem; }
 .rail-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; font-size: var(--fs-sm); }
+.rail-list .ui-icon { color: var(--amber); }
 .rail-big { font-size: var(--fs-lg); font-weight: 700; color: var(--cream); }
 .ui-panel.rail-bingo { flex-direction: row; align-items: center; justify-content: space-between; }
 .rail-bingo-text { display: flex; flex-direction: column; gap: 0.2rem; }
@@ -1099,7 +1100,7 @@ button.feed-title:hover { color: var(--amber); }
 .play-turn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .play-turn-list li { display: flex; align-items: center; gap: 0.65rem; padding: 0.55rem 0.7rem;
   background: var(--card-bg); border: 1px solid var(--card-border); border-left: 3px solid var(--amber); border-radius: var(--radius); }
-.play-turn-icon { font-size: 1.25rem; line-height: 1; }
+.play-turn-list .ui-icon { color: var(--amber); }
 .play-turn-text { flex: 1; min-width: 0; color: var(--cream); font-size: var(--fs-sm); }
 .play-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.75rem; }
 .play-tiles li { display: flex; }
@@ -1108,7 +1109,8 @@ button.feed-title:hover { color: var(--amber); }
   background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--card-radius); transition: border-color var(--quick); }
 .play-tile:hover, .play-tile:focus-visible { border-color: var(--amber); }
 .play-tile.hot { border-color: var(--amber); box-shadow: inset 3px 0 0 var(--amber); }
-.play-tile-icon { grid-row: span 2; font-size: 2rem; line-height: 1; }
+.play-tile-icon { grid-row: span 2; color: var(--amber); font-weight: 700; line-height: 1; }
+.play-tile-icon .ui-icon { display: block; }
 .play-tile-name { font-family: var(--font-serif); font-size: var(--fs-lg); color: var(--amber); }
 .play-tile-line { font-size: var(--fs-sm); color: var(--muted); }
 .play-tile.hot .play-tile-line { color: var(--cream); }
@@ -1124,6 +1126,8 @@ button.feed-title:hover { color: var(--amber); }
 .game-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .game-history li { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.6rem 0; border-top: 1px solid var(--border); }
 .game-history-what { color: var(--cream); font-size: var(--fs-sm); }
+.game-history .ui-icon { color: var(--green); }
+.game-history .missed .ui-icon { color: var(--red); }
 .game-history-answer { color: var(--muted); font-size: var(--fs-sm); }
 .game-history-answer strong { color: var(--cream); }
 .game-board td:first-child, .game-board th:first-child { width: 2.5rem; color: var(--muted); }
@@ -1133,7 +1137,7 @@ button.feed-title:hover { color: var(--amber); }
 @media (max-width: 599px) {                    /* phones: two tiles a row, the icon on top */
   .play-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
   .play-tile { grid-template-columns: 1fr; padding: 0.8rem; min-height: 0; }
-  .play-tile-icon { grid-row: auto; font-size: 1.6rem; }
+  .play-tile-icon { grid-row: auto; min-height: 24px; display: flex; align-items: center; }
   .play-tile-name { font-size: var(--fs-md); }
 }
 a.profile-tab { text-decoration: none; }
@@ -1148,6 +1152,8 @@ a.profile-tab { text-decoration: none; }
 .quiz-vs { line-height: 126px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.08em; }
 .quiz-answers { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
 .quiz-quote { margin: 0; font-family: var(--font-serif); font-size: var(--fs-md); font-style: italic; }
+.quiz-result.check .ui-icon { color: var(--green); }
+.quiz-result.cross .ui-icon { color: var(--red); }
 .quiz-result { margin: 0; font-weight: 600; animation: answer-pop var(--move) var(--spring); }
 .quiz-still { width: 100%; max-width: 560px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg2); }
 .quiz-still.poster-ph { aspect-ratio: 16 / 9; }      /* one that won't load keeps the still's shape */

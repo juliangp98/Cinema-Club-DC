@@ -2,9 +2,10 @@ import { useState } from "react";
 import Avatar from "../ui/Avatar";
 import { CardState } from "../ui/Loading";
 import PersonLink, { PeopleLinks } from "../ui/PersonLink";
+import Place from "../ui/Place";
 import { Segmented } from "../ui/TicketRow";
 import { useJson } from "../api";
-import { KERNEL_PARTS, medal } from "../kernels";
+import { KERNEL_PARTS } from "../kernels";
 
 // The club's leaderboard (R15): this month, this year or all time — kernels
 // earned in the period as a bar by where they came from, the period's
@@ -64,7 +65,6 @@ export default function ClubBoard({ group, apiBase, viewerId }) {
         <ul className="club-superlatives" aria-label="Superlatives">
           {data.superlatives.map(s => (
             <li key={s.key} className="club-superlative" title={`Most ${s.what}`}>
-              <span className="club-superlative-emoji" aria-hidden="true">{s.emoji}</span>
               <span><strong>{s.title}</strong> <PeopleLinks users={s.users} />
                 <span className="ui-hint"> {s.key === "sharpshooter" ? `${s.value}% right` : `${s.value} ${s.what}`}</span></span>
             </li>
@@ -73,20 +73,20 @@ export default function ClubBoard({ group, apiBase, viewerId }) {
       )}
       {data && quiet && (
         <p className="pv-empty">Nothing yet {period === "all" ? "" : `this ${period}`} — vote in a scored poll, play a game or
-          check in after a screening. 🍿</p>
+          check in after a screening.</p>
       )}
       {data && !quiet && (
         <ol className="club-board-rows">
           {rows.map((r, i) => (
             <li key={r.user.id} className={`club-board-row${r.user.id === viewerId ? " me" : ""}`}>
               <div className="club-board-main">
-                <span className="club-rank">{medal(r.place, r.kernels)}</span>
+                <Place n={r.place} top={r.place <= 3 && r.kernels > 0} className="club-rank" />
                 <Avatar user={r.user} size={34} link />
                 <span className="club-board-who">
                   <PersonLink user={r.user} className="club-row-name" />
                   <KernelBar breakdown={r.breakdown} total={r.kernels} most={most} />
                 </span>
-                <span className="club-score"><strong>🍿 {r.kernels}</strong>
+                <span className="club-score"><strong>{r.kernels} 🍿</strong>
                   <small>{r.correct} correct, {r.attendance} screening{r.attendance === 1 ? "" : "s"}</small></span>
               </div>
               <details className="club-board-more">

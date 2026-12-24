@@ -14,7 +14,7 @@ const SUMMARY = {
   trivia: { to_answer: true, waiting: false, anytime: false, answered: false, correct: false },
   bingo: { month_label: "November", filled: 5, line: true, full: false, cells: [] },
   polls: [{ id: 4, title: "Election night", you_voted: false }, { id: 5, title: "Oscars", you_voted: true }],
-  challenges: { invites: [{ id: 9, by: "Ana", game: "🧠 Trivia" }], your_turn: [{ id: 8, game: "🏆 Winners' round 1", against: "Bo" }],
+  challenges: { invites: [{ id: 9, by: "Ana", game: "Trivia" }], your_turn: [{ id: 8, game: "Winners' round 1", against: "Bo" }],
                 tournaments: [] },
   kernels: { kernels: 14, allowance: { give_left: 10, take_left: 3 }, today: { total: 6 } },
 };
@@ -35,15 +35,15 @@ test("Today: what's waiting on you first, then a tile for each part", async () =
   play("/play");
   const turn = within(await screen.findByRole("region", { name: "Your turn" }));
   expect(turn.getAllByRole("listitem").map(li => li.textContent)).toEqual([
-    "⚔️Ana challenged you: 🧠 TriviaAnswer", "⚔️Your turn vs Bo: 🏆 Winners' round 1Play", "🧠Today's trivia questionAnswer",
-    "🗳️Election nightVote"]);
+    "Ana challenged you: TriviaAnswer", "Your turn vs Bo: Winners' round 1Play", "Today's trivia questionAnswer",
+    "Election nightVote"]);
   expect(turn.getByRole("link", { name: "Vote" })).toHaveAttribute("href", "/polls/4");
   const tiles = within(screen.getByRole("list", { name: "Play" }));
   const line = name => tiles.getByRole("link", { name: new RegExp(`^${name}`) });
   expect(line("Challenges")).toHaveTextContent("2 things waiting for you");
   expect(line("Challenges")).toHaveClass("hot");
   expect(line("Trivia")).toHaveTextContent("Today's question is waiting");
-  expect(line("Bingo")).toHaveTextContent("5 of 8, a line! 🎉");
+  expect(line("Bingo")).toHaveTextContent("5 of 8, and a line!");
   expect(line("Polls")).toHaveTextContent("1 to vote in");
   expect(line("Games")).toHaveAttribute("href", "/play/games");
   expect(line("Games")).toHaveTextContent("6 🍿 left to earn today");
@@ -122,9 +122,9 @@ test("another club's games start fresh: nothing carries over from the last one",
   await getJson("/api/quizzes?group_id=1");
   await getJson("/api/quizzes?group_id=2");
   const { rerender } = render(at(1));
-  await userEvent.click(await screen.findByRole("button", { name: "▶ Play" }));
-  await screen.findByRole("button", { name: "After 1958 ➡️" });
+  await userEvent.click(await screen.findByRole("button", { name: "Play" }));
+  await screen.findByRole("button", { name: "After 1958" });
   rerender(at(2));
-  expect(screen.queryByRole("button", { name: "After 1958 ➡️" })).toBeNull();
-  expect(await screen.findByRole("button", { name: "▶ Play" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "After 1958" })).toBeNull();
+  expect(await screen.findByRole("button", { name: "Play" })).toBeInTheDocument();
 });

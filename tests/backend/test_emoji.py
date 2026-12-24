@@ -19,7 +19,7 @@ SKIP = {'venv', 'instance', '__pycache__'}
 EMOJI = re.compile('[\U0001F000-\U0001FAFF]|[\u2190-\u2BFF\u3030\u303D]\uFE0F|[\u231A\u231B\u23E9-\u23EC\u23F0\u23F3\u25FD\u25FE\u2614\u2615'
                    '\u2648-\u2653\u267F\u2693\u26A1\u26AA\u26AB\u26BD\u26BE\u26C4\u26C5\u26CE\u26D4\u26EA\u26F2\u26F3\u26F5\u26FA\u26FD\u2705'
                    '\u270A\u270B\u2728\u274C\u274E\u2753-\u2755\u2757\u2795-\u2797\u27B0\u27BF\u2B1B\u2B1C\u2B50\u2B55](?!\uFE0F)')
-AMOUNT = re.compile(r'(?<=[\d}])( ?)🍿')                          # "5 🍿", "{n} 🍿"
+AMOUNT = re.compile(r'(?:(?<=[\d}])|(?<=</RollUp>))( ?)🍿')        # "5 🍿", "{n} 🍿", "<RollUp>{n}</RollUp> 🍿"
 
 
 def count(text):
@@ -70,7 +70,7 @@ def test_no_file_gains_an_emoji():
 
 
 def test_what_counts():
-    assert [count(t) for t in ('5 🍿 each', '}🍿', 'pot 10 🍿', '🍿 This week', '✅ Saved', '✓ → ▶ ×', '⚔️ and 🎟️', '⬜⬜')] == [0, 0, 0, 1, 1, 0, 2, 2]
+    assert [count(t) for t in ('5 🍿 each', '}🍿', 'pot 10 🍿', '{n}</RollUp> 🍿', '🍿 This week', '✅ Saved', '✓ → ▶ ×', '⚔️ and 🎟️', '⬜⬜')] == [0, 0, 0, 0, 1, 1, 0, 2, 2]
 
 
 def test_discords_icons_are_the_ones_named_for_it():

@@ -29,7 +29,7 @@ test("a live poll part way through: your score, a locked answer, the split", asy
   const score = await screen.findByRole("group", { name: "Your score" });
   expect(score).toHaveTextContent("+1 🍿");
   expect(within(score).getByLabelText("How you did")).toHaveTextContent("Right1 of 1Place1st of 4Answered so far1 of 2");
-  expect(screen.getByText("🔒 answered")).toBeInTheDocument();                     // Senate: PA is decided
+  expect(screen.getByText("answered")).toBeInTheDocument();                     // Senate: PA is decided
   expect(screen.getAllByText("3 (75%)")).toHaveLength(1);                          // the split, count and share
   expect(screen.getAllByText("2 (50%)")).toHaveLength(2);
   expect(screen.queryByText(/ · /)).toBeNull();                                   // no dot-joined lines
@@ -44,6 +44,14 @@ const openPoll = () => renderPage(
   <><Routes><Route path="/polls/:pollId" element={<PollDetailPage user={{ id: 1 }} apiBase="" />} /><Route path="*" element={null} /></Routes><Where /></>,
   { route: "/polls/3" });
 const later = () => { let go; const p = new Promise(r => { go = r; }); return [p, go]; };
+
+test("a category that's answered shows a lock among the numbers", async () => {
+  mockApi({ ...GROUPS, "GET /api/polls/3": { ...OPEN, reveal: "live", decided: 1, categories: [cat(10, 100, 101, { locked: true, correct_option_id: 100 }), cat(11, 102, 103)] } });
+  openPoll();
+  await userEvent.click(await screen.findByRole("button", { name: "One at a time" }));
+  expect(within(screen.getByRole("tablist", { name: "Categories" })).getAllByRole("tab").map(t => t.textContent || t.querySelector("svg").getAttribute("aria-label")))
+    .toEqual(["1, answered", "2"]);
+});
 
 test("a poll that couldn't be loaded says so where you are, with another go", async () => {
   let up = false;
@@ -91,7 +99,7 @@ test("ranked picks save one after another, so the last ones you tapped are the o
   expect(saved()).toEqual([[100]]);                                                       // the rest wait their turn
   await act(async () => go());
   await waitFor(() => expect(saved()).toEqual([[100], [101]]));
-  expect(await screen.findByText("Saved ✓")).toBeInTheDocument();
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
 });
 
 test("a confidence just set is saved even if you leave straight away", async () => {
@@ -111,7 +119,7 @@ test("a pick that couldn't be saved: try it again from there", async () => {
   await userEvent.click(await screen.findByRole("button", { name: /Film 100/ }));
   up = true;
   await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
-  expect(await screen.findByText("Saved ✓")).toBeInTheDocument();
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
 });
 
 test("the list's button opens what it says: Change picks, the ballot", async () => {
@@ -122,7 +130,7 @@ test("the list's button opens what it says: Change picks, the ballot", async () 
     <Route path="/polls/:pollId" element={<PollDetailPage user={{ id: 1 }} apiBase="" />} />
   </Routes>, { route: "/play/polls" });
   await userEvent.click(await screen.findByRole("button", { name: "Change picks" }));
-  expect(await screen.findByText(/All picked ✓/)).toBeInTheDocument();
+  expect(await screen.findByText(/All picked\. Change anything/)).toBeInTheDocument();
 });
 
 test("a list of polls that couldn't be loaded has another go", async () => {

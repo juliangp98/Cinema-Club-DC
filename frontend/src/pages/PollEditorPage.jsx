@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AI_WAIT, getJson, send, useJson } from "../api";
 import ActionError from "../ui/ActionError";
+import Icon from "../ui/Icon";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import { Segmented } from "../ui/TicketRow";
 import { ShareWhen } from "../ui/DiscordShare";
@@ -223,7 +224,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
           <div className="pv-ask-row">
             <input id="pv-ask" className="share-input" value={ask} maxLength={300} onChange={e => setAsk(e.target.value)}
                    placeholder="e.g. spookiest Halloween movies playing this month" />
-            <button className="btn btn-primary" disabled={drafting || ask.trim().length < 3}>{drafting ? "Drafting…" : "✨ Draft it"}</button>
+            <button className="btn btn-primary" disabled={drafting || ask.trim().length < 3}>{drafting ? "Drafting…" : "Draft it"}</button>
           </div>
           <div className="pv-scope">
             <span className="pv-label">Based on</span>
@@ -238,7 +239,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
               <span className="pv-label">Ready-made ballots</span>
               {readyMade.map(b => (
                 <div key={b.key} className="pv-ready-row">
-                  <button type="button" className="btn btn-sm" disabled={drafting || b.state === "waiting"} onClick={() => draftReady(b)}>{`🏆 ${b.label}`}</button>
+                  <button type="button" className="btn btn-sm" disabled={drafting || b.state === "waiting"} onClick={() => draftReady(b)}>{b.label}</button>
                   <span className="ui-hint">{b.note}</span>
                   {b.tv && b.state !== "waiting" && <ToggleChip on={withTv} onClick={() => setWithTv(v => !v)}>TV categories too</ToggleChip>}
                 </div>
@@ -248,7 +249,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
           {drafting && <p className="ui-hint">Drafting it{scope === "playing" ? " from what's playing" : ""}. A few seconds, or up to a minute when it has to look up nominees.</p>}
           <ActionError>{draftError}</ActionError>
           {draftId && !drafting && <p className="ui-hint">Drafted. Edit anything below, then create it.</p>}
-          {notes && <p className="pv-note">⚠️ {notes}</p>}
+          {notes && <p className="pv-note"><Icon name="warning" size={16} /> {notes}</p>}
         </form>
       )}
 
@@ -290,7 +291,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
               )}
             </div>
             <p className="ui-hint">
-              {form.poll_type === "prediction" ? "Has right answers you'll mark later; correct picks earn 🍿." : "Opinions: no right answers."}
+              {form.poll_type === "prediction" ? "Has right answers you'll mark later; correct picks earn kernels." : "Opinions: no right answers."}
               {" "}{rulesText(form.scoring_mode, form.rules)}{scored ? ` ${REVEAL_HINTS[form.reveal]}` : ""}
             </p>
             {scored && <PollScoring mode={form.scoring_mode} rules={form.rules} onChange={rules => set({ rules })} />}

@@ -15,7 +15,7 @@ const k = { kernels: 42, polls: 2, going_out: 30, trivia: 4, bingo: 5, members: 
 
 test("your kernels: all time by source, this month's place, what's left to give", () => {
   renderPage(<YourKernels k={k} month={month} viewerId={7} />);
-  expect(document.querySelector(".rail-big")).toHaveTextContent("🍿 42");
+  expect(document.querySelector(".rail-big")).toHaveTextContent("42 🍿");
   expect(screen.getByRole("img")).toHaveAttribute("aria-label", "polls 2, going out 30, trivia 4, bingo 5, from members 1");
   expect(screen.getByLabelText("Where they came from")).toHaveTextContent("Polls2Going out30Trivia4Bingo5From members1");
   expect(screen.getByLabelText("This month and this week")).toHaveTextContent("This month3 🍿, #7To give8To take3");
@@ -24,7 +24,7 @@ test("your kernels: all time by source, this month's place, what's left to give"
 test("this month: the top five, then you if you're further down", () => {
   const { container } = renderPage(<MonthBoard month={month} viewerId={7} />);
   const items = screen.getAllByRole("listitem");
-  expect(items.map(li => li.textContent)).toEqual(["1M1M1🍿 50", "2M2M2🍿 40", "3M3M3🍿 30", "4M4M4🍿 20", "5M5M5🍿 10", "7M7M7🍿 3"]);
+  expect(items.map(li => li.textContent)).toEqual(["1M1M150 🍿", "2M2M240 🍿", "3M3M330 🍿", "4M4M420 🍿", "5M5M510 🍿", "7M7M73 🍿"]);
   expect(container.querySelector(".play-board-gap")).toHaveTextContent("⋯");        // a gap before you
   expect(items.at(-1)).toHaveClass("me");
   expect(screen.getByRole("link", { name: "Full leaderboard →" })).toHaveAttribute("href", "/club?tab=leaderboard");
@@ -32,7 +32,7 @@ test("this month: the top five, then you if you're further down", () => {
 
 test("this month: ties share a place", () => {
   renderPage(<MonthBoard month={[row(1, 9, 1), row(2, 9, 1), row(3, 4, 3)]} viewerId={3} />);
-  expect(screen.getAllByRole("listitem").map(li => li.textContent)).toEqual(["1M1M1🍿 9", "1M2M2🍿 9", "3M3M3🍿 4"]);
+  expect(screen.getAllByRole("listitem").map(li => li.textContent)).toEqual(["1M1M19 🍿", "1M2M29 🍿", "3M3M34 🍿"]);
 });
 
 test("this week's movers: the three who earned most since Monday", () => {
@@ -46,7 +46,7 @@ test("this week's movers: the three who earned most since Monday", () => {
 test("phones: your numbers in one strip", () => {
   renderPage(<KernelStrip k={k} month={month} viewerId={2} />);
   const strip = screen.getByRole("navigation", { name: "Your kernels" });
-  expect(within(strip).getByRole("link", { name: "🍿 42" })).toBeInTheDocument();
+  expect(within(strip).getByRole("link", { name: "42 🍿" })).toBeInTheDocument();
   expect(within(strip).getByRole("link", { name: "#2 this month" })).toHaveAttribute("href", "/club?tab=leaderboard");
 });
 
@@ -58,7 +58,7 @@ test("running the games: what's waiting, and a skipped post posted after all", a
     "POST /api/groups/club/game-posts/9": { ...skipped, status: "approved", until: undefined },
   });
   renderPage(<GamesRunPanel apiBase="" slug="club" />);
-  expect(await screen.findByRole("link", { name: "👀 1 waiting for your OK →" })).toHaveAttribute("href", "/club?tab=settings#game-posts");
+  expect(await screen.findByRole("link", { name: "1 waiting for your OK →" })).toHaveAttribute("href", "/club?tab=settings#game-posts");
   expect(screen.getByText(/skipped, but it can still go up until 10 PM/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Post it after all" }));
   expect(calls.find(c => c.method === "POST").body).toEqual({ action: "post" });

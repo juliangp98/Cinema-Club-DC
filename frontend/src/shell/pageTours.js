@@ -80,7 +80,7 @@ export const PAGE_TOURS = {
   "play-challenges": { title: "Challenges", help: "challenges", steps: [
     { target: ".ch-head", title: "Start one", body: "Challenge members to a game or a gauntlet for a pot of kernels, or start a tournament for three or more." },
     { target: ".ch-arena", title: "Your record", body: "Your wins and losses, your nemesis and your best game, and the club's best." },
-    { target: ".ch-scout", title: "Who to challenge", body: "Picked by your record, theirs and the kernels, with a game to try. Compare habits, or ask for a roast 🔥." },
+    { target: ".ch-scout", title: "Who to challenge", body: "Picked by your record, theirs and the kernels, with a game to try. Compare habits, or ask for a roast." },
   ] },
   "play-trivia": { title: "Trivia", help: "trivia", steps: [
     { target: ".trivia-card", title: "Today's question", body: "The club's question of the day: posters to pick, films to put in order, a face to name, and more. One try; the harder it is, the more it pays." },
@@ -120,7 +120,7 @@ export const PAGE_TOURS = {
   ] },
   tournament: { title: "a tournament", help: "tournaments", steps: [
     { target: ".ch-actions", title: "Your move", body: "Join, take a seat or, once it's under way, play your match: a 1-v-1 challenge, 30 seconds a question." },
-    { target: ".ch-players", title: "Who's in", body: "Seeds, who's still alive and, at the end, the medals and the prizes." },
+    { target: ".ch-players", title: "Who's in", body: "Seeds, who's still alive and, at the end, the places and the prizes." },
     { target: ".ch-backing", title: "Back a winner", body: "Not playing? Put kernels on who'll win it all, until the first match is decided." },
     { target: ".tour-bracket", title: "The bracket", body: "Every match: winners' and losers' brackets and the grand final, or the round robin's standings and its final. Tap a match to watch or play it." },
   ] },

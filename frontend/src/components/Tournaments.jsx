@@ -3,7 +3,9 @@ import { Link } from "react-router-dom";
 import { changed, send } from "../api";
 import ActionError from "../ui/ActionError";
 import Avatar from "../ui/Avatar";
+import Icon from "../ui/Icon";
 import NumberInput from "../ui/NumberInput";
+import Place from "../ui/Place";
 import Sheet, { SheetTitle } from "../ui/Sheet";
 import { Segmented } from "../ui/TicketRow";
 import { untilText } from "./PollList";
@@ -17,7 +19,7 @@ import { AnnounceChoice, GameSet, PeoplePick, REVEALS, SEEN, STAKES, useAnnounce
 // and each match is played on its challenge page.
 
 export const TOURNAMENT_STATUS = { open: "Taking entries", running: "Under way", done: "Decided", cancelled: "Called off" };
-export const MEDALS = { 1: "🥇", 2: "🥈", 3: "🥉" };
+export const PLACES = ["1st", "2nd", "3rd"];
 const FORMATS = [{ status: "double", label: "Double elimination" }, { status: "round_robin", label: "Round robin + final" }];
 const PAYOUTS = [{ status: "all", label: "Winner takes all" }, { status: "top3", label: "60 / 30 / 10" }];
 const SEEDINGS = [{ status: "random", label: "Random" }, { status: "record", label: "By challenge record" }];
@@ -32,33 +34,33 @@ export function prizes(pot, payout) {
 function nextStep(t) {
   const y = t.you;
   if (y.can_accept) return { label: "Join or decline", gold: true };
-  if (y.match) return { label: "▶ Play your match", gold: true, to: `/challenges/${y.match}` };
-  if (y.can_join) return { label: "🪑 Take a seat" };
-  if (y.can_back) return { label: "🍿 Back a player" };
+  if (y.match) return { label: "Play your match", gold: true, to: `/challenges/${y.match}` };
+  if (y.can_join) return { label: "Take a seat" };
+  if (y.can_back) return { label: "Back a player" };
   return { label: t.status === "done" ? "See how it ended" : "See the bracket" };
 }
 
-// A tournament in a list (Play) or the Feed.
-export function TournamentCard({ t, onOpen }) {
+// A tournament in a list or the Feed. `marked`: with its cup, where it's among challenges (Play).
+export function TournamentCard({ t, onOpen, marked }) {
   const step = nextStep(t);
   const people = t.players.filter(p => !["declined", "expired"].includes(p.status));
   return (
     <article className={`ch-card tournament-card status-${t.status === "running" ? "open" : t.status}`}>
       <button type="button" className="ch-card-main" onClick={onOpen}>
         <span className={`ui-badge ${{ open: "go", running: "go", done: "gold" }[t.status] || ""}`}>{TOURNAMENT_STATUS[t.status]}</span>
-        <span className="ch-card-title">🏆 {t.format_label}: {t.games_line}</span>
+        <span className="ch-card-title">{marked && <Icon name="tournament" size={16} label="Tournament:" />} {t.format_label}: {t.games_line}</span>
         <MetaRow label="About it" items={[
-          { icon: "👤", text: t.created_by.name },
-          { icon: "👥", text: `${entrants(t).length} in` },
-          { icon: "🍿", text: t.stake ? `${t.stake} each, pot ${t.pot}, ${t.payout_label.toLowerCase()}` : "For bragging rights" },
-          t.status === "open" && { icon: "⏰", text: `entries close ${untilText(t.closes_at)}`, strong: true },
-          t.backing.count > 0 && { icon: "🤝", text: `${t.backing.total} 🍿 backing` },
+          { text: `from ${t.created_by.name}` },
+          { text: `${entrants(t).length} in` },
+          { text: t.stake ? `${t.stake} 🍿 each, pot ${t.pot} 🍿, ${t.payout_label.toLowerCase()}` : "For bragging rights" },
+          t.status === "open" && { text: `entries close ${untilText(t.closes_at)}`, strong: true },
+          t.backing.count > 0 && { text: `${t.backing.total} 🍿 backing` },
         ]} />
         <span className="ch-people">
           {people.map(p => (
             <span key={p.user.id} className={`ch-person${p.place === 1 ? " winner" : ""}${t.status === "running" && !p.alive ? " out" : ""}`}>
               <Avatar user={p.user} size={22} />
-              <span>{MEDALS[p.place] || (p.seed ? `#${p.seed} ` : "")}{p.user.name}</span>
+              <span>{p.place ? <Place n={p.place} /> : p.seed && t.status !== "done" ? `#${p.seed}` : ""} {p.user.name}</span>
             </span>
           ))}
         </span>
@@ -69,7 +71,7 @@ export function TournamentCard({ t, onOpen }) {
   );
 }
 
-// "🏆 Start a tournament": the format, the games every match plays, who's
+// "Start a tournament": the format, the games every match plays, who's
 // invited and open seats, the entry and the prizes, seeds, when entries close
 // and how long each match stays open, scores, who sees it, Discord.
 export function NewTournament({ apiBase, groupId, settings, options, viewerId, onClose, onMade }) {
@@ -109,7 +111,7 @@ export function NewTournament({ apiBase, groupId, settings, options, viewerId, o
   return (
     <Sheet label="New tournament" onClose={onClose} className="share-sheet ch-sheet">
       <div className="share-sheet-body">
-        <SheetTitle>🏆 New tournament</SheetTitle>
+        <SheetTitle>New tournament</SheetTitle>
         <span className="share-label">Format</span>
         <Segmented label="Format" options={FORMATS} value={format} onChange={v => v && setFormat(v)} />
         <p className="ui-hint">{format === "double"
@@ -134,7 +136,7 @@ export function NewTournament({ apiBase, groupId, settings, options, viewerId, o
           {stake > settings.available ? `You have ${settings.available} 🍿 to put in.`
             : !stake ? "Just for bragging rights."
             : payout === "all" ? `Pot: ${pot} 🍿 with ${total} in, all to the winner.`
-            : `Pot: ${pot} 🍿 with ${total} in: ${prizes(pot, payout).map((n, i) => `${MEDALS[i + 1]} ${n}`).join(", ")}.`}
+            : `Pot: ${pot} 🍿 with ${total} in: ${prizes(pot, payout).map((n, i) => `${PLACES[i]} ${n} 🍿`).join(", ")}.`}
         </p>
         <span className="share-label">Seeds</span>
         <Segmented label="Seeds" options={SEEDINGS} value={seeding} onChange={v => v && setSeeding(v)} />
@@ -155,7 +157,7 @@ export function NewTournament({ apiBase, groupId, settings, options, viewerId, o
         <div className="share-sheet-foot">
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={busy || total < lo || stake > settings.available} onClick={create}>
-            {busy ? "Setting up…" : "🏆 Send the invites"}
+            {busy ? "Setting up…" : "Send the invites"}
           </button>
         </div>
       </div>
@@ -175,7 +177,7 @@ function Match({ m, viewerId }) {
         <span className="tour-seed">{s.seed}</span>
         <span className="tour-name">{s.user.name}</span>
         {m.scores[id] != null && <strong className="tour-score">{m.scores[id]}</strong>}
-        {m.status === "open" && m.played[id] === "finished" && m.scores[id] == null && <span title="Played" aria-label="played">✅</span>}
+        {m.status === "open" && m.played[id] === "finished" && m.scores[id] == null && <Icon name="check" size={14} label="played" />}
       </span>
     );
   };
@@ -184,7 +186,7 @@ function Match({ m, viewerId }) {
     <div className={`tour-match status-${m.status}${mine ? " mine" : ""}`}>
       <span className="tour-match-head">
         <span>{m.label}</span>
-        {m.challenge_id ? <Link to={`/challenges/${m.challenge_id}`}>{mine ? "▶ Play" : m.status === "open" ? "Watch" : "Results"}</Link>
+        {m.challenge_id ? <Link to={`/challenges/${m.challenge_id}`}>{mine ? "Play" : m.status === "open" ? "Watch" : "Results"}</Link>
           : <span className="ui-hint">{m.status === "bye" ? "through" : "waiting"}</span>}
       </span>
       {side(m.a)}
@@ -225,7 +227,7 @@ export function Bracket({ t, viewerId }) {
           <section className="tour-section" aria-label="Standings">
             <h3 className="pv-past-title">Standings</h3>
             <table className="ch-table">
-              <thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">🍿 scored</th></tr></thead>
+              <thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Kernels scored</th></tr></thead>
               <tbody>
                 {t.standings.map((r, i) => (
                   <tr key={r.user_id} className={i < 2 ? "right" : ""}>
