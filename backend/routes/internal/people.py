@@ -9,7 +9,7 @@ import your_stubs
 import taste
 from app import (attended_showtime_ids, ATTENDANCE_LOOKBACK, Attendance, Group, IntegrityError, RSVP, Showtime, User,
     Watchlist, _active_membership, _as_int, _screening_item, _update_profile_fields, _utcnow_naive, app, build_leaderboard,
-    compare_members, db, history_items, jsonify, on_discord, pending_attendance, present_user_ids, request, role_at_least,
+    compare_members, db, history_items, jsonify, member_ids, on_discord, pending_attendance, present_user_ids, request, role_at_least,
     set_attendance, timedelta)
 from routes.internal.common import _discord_member, request_group, require_internal, resolve_discord_user, runs_club
 
@@ -163,6 +163,8 @@ def internal_stats():
     if err:
         return err
     group = db.session.get(Group, request_group())
+    if not group or me.id not in member_ids(group.id):           # (in its server, but an admin took them out of the club)
+        return jsonify({'error': 'unknown_member'}), 404
     if request.args.get('of') == 'club':
         stats = person_cards.with_share(group, tidbits.of_club(group, places.club_now(group).strftime('%Y-%m'), every=True), me)
         return jsonify({'name': group.name, 'items': [t for t in stats if t['share']]})        # (the rest name somebody the bot can't)

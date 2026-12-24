@@ -865,7 +865,7 @@ def one(group, name, viewer=None, named=None, heard=None, said=None, own=False):
     key, whose, period = (name.split(':') + ['', ''])[:3]
     f = facts(group)
     user = db.session.get(User, int(whose)) if whose.isdigit() else None
-    if key not in (THEIRS if user else CARD) or (whose != 'club' and (not user or user.id not in f.members)):
+    if key not in (THEIRS if user else CARD) or (whose != 'club' and (not user or not user.is_active or user.id not in f.members)):
         return None
     mine = bool(user and viewer) and user.id == viewer.id
     if user and not mine and not own and user.stats_shown is False:

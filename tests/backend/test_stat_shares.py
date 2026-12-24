@@ -131,6 +131,41 @@ def test_a_name_that_isnt_one(c, clock, name):
 
 # ─── From the site ────────────────────────────────────────────────────────────
 
+def test_the_same_one_spelled_differently_is_still_the_same_one(c, clock):
+    out(c, 'Long', 'Ana', runtime_minutes=200)
+    name = f"longest_sit:{c['Ana']}:{THIS_YEAR}"
+    codes = [client(c['Ana']).post('/api/discord/shares', json={'kind': 'stat', 'group_id': 1, 'stat': n}).status_code
+             for n in (name, name + ':x', f"longest_sit:0{c['Ana']}:{THIS_YEAR}")]
+    assert codes == [201, 200, 200] and len(due()) == 1
+
+
+@pytest.mark.parametrize('how', ['removed', 'account off'])
+def test_somebody_who_is_gone_before_it_goes_out(c, clock, how):
+    from app import app, db, GroupMembership, User
+    heard(c, 'Ana', out(c, 'Long', 'Ana', runtime_minutes=200))
+    assert post(c, 'Bo', 'longest_sit').status_code == 201
+    with app.app_context():
+        if how == 'removed':
+            GroupMembership.query.filter_by(user_id=c['Ana'], group_id=1).update({'status': 'removed'})
+        else:
+            db.session.get(User, c['Ana']).is_active = False
+        db.session.commit()
+    assert due() == [] and post(c, 'Bo', 'longest_sit').status_code in (403, 404)
+
+
+def test_somebody_an_admin_took_out_of_the_club_cant_look(c, clock):
+    """They can still be in its server."""
+    from app import app, db, GroupMembership
+    out(c, 'Long', 'Ana', runtime_minutes=200)
+    look = lambda **more: client().get('/api/internal/stats', query_string={'discord_user_id': '73', 'group_id': 1, **more}, headers=H).status_code
+    hers, clubs = {'member_discord_id': '71'}, {'of': 'club'}
+    assert (look(**hers), look(**clubs)) == (200, 200)
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=c['Cy'], group_id=1).update({'status': 'removed'})
+        db.session.commit()
+    assert (look(**hers), look(**clubs)) == (404, 404)
+
+
 def test_it_goes_up_once_a_day_and_can_come_down(c, clock):
     out(c, 'Long', 'Ana', runtime_minutes=200)
     first = post(c, 'Ana', 'longest_sit')

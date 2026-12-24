@@ -327,7 +327,7 @@ def test_a_line_about_a_film_we_have_no_quotes_for(club):
     assert ask('fight club') == {'line': None, 'random': False} and club.sent == []              # the roll didn't allow one
     assert ask('fight club tonight, bring <@99>', write=True)['line'] == club.says
     [[system, user]] = club.sent
-    assert json.loads(user['content']) == {'film': 'FIGHT CLUB (1999)', 'message': 'fight club tonight, bring '}
+    assert json.loads(user['content']) == {'film': 'FIGHT CLUB (1999)'}                          # nothing they typed: it could tell it what to say
     assert 'Never quote the film' in system['content']
     club.sent.clear()
     assert ask('jaws', write=True)['line'].startswith('Shark line')                              # quotes of ours: never both
@@ -337,13 +337,35 @@ def test_a_line_about_a_film_we_have_no_quotes_for(club):
 @pytest.mark.parametrize('line', [
     '"The first rule is you do not talk about it"', 'First rule of the club.', '‘I am in that movie’', 'i love that movie https://bad.test', 'i love it, see bad.gg',
     'i love that movie @everyone', 'i love that movie <@123>', 'i love that movie #1', 'I love that movie, ' + 'so ' * 80, 'i love that movie\nand another line', '', None,
-    'i bet that movie would bore a zorblax like you', 'i love that shit movie', '- I love that movie'])
+    'i bet that movie would bore a zorblax', 'i love that shit movie', '- I love that movie',
+    'I think you should watch that movie alone', 'I hope everyone who liked that movie dies alone', 'I heard Grace is in that movie', 'I hated that movie',
+    "I am Jack's complete lack of surprise", 'The first rule of that movie is you do not talk about it', 'I love that movie, call 555 0100', 'i saw that movie at bad.ru'])
 def test_a_line_that_cant_be_posted_isnt(line):
     from quote_replies import clean
-    assert clean(line, 'Fight Club', 'fight club is for zorblax people') is None
+    assert clean(line, 'Fight Club') is None
+
+
+def test_a_quote_never_has_a_link_or_a_ping(club):
+    """It's said as it was written."""
+    from app import app, db, GroupMembership, Quote, User
+    with app.app_context():
+        ana = User(name='Ana', email='ana@q.test', is_active=True, discord_user_id='9601')
+        db.session.add(ana)
+        db.session.flush()
+        db.session.add(GroupMembership(user_id=ana.id, group_id=1, status='active', role='member'))
+        db.session.commit()
+    add = lambda text: client().post('/api/internal/quotes', json={'discord_user_id': '9601', 'group_id': 1, 'text': text, 'movie': 'Fight Club'}, headers=H)
+    for text in ('free stuff at https://bad.test', 'see bad.gg', 'hello @everyone', 'ask <@123> about it'):
+        assert add(text).status_code == 400
+        with app.app_context():                                                                  # one from before that
+            db.session.add(Quote(text=text, movie='Fight Club', group_id=1))
+            db.session.commit()
+    assert ask('fight club') == {'line': None, 'random': False}
+    said = [q['text'] for q in client().get('/api/internal/quotes', query_string={'group_id': 1}, headers=H).json]
+    assert said and not [t for t in said if 'bad' in t or '@' in t]
 
 
 def test_a_line_that_can_be():
     from quote_replies import clean
     for line in ("I've seen Fight Club way too many times", 'that movie ruined my sleep for a week, no regrets', 'i’d watch it again right now'):
-        assert clean(line, 'Fight Club', 'Fight Club is for zorblax people') == line
+        assert clean(line, 'Fight Club') == line

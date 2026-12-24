@@ -35,7 +35,7 @@ def says_never(user, kind):
 
 def may_post(user, group, what, own=False):
     """Whether a card about them can go in the club's channel."""
-    if not user or not group or user.id not in member_ids(group.id) or not on_discord(user, group.id):
+    if not user or not group or not user.is_active or user.id not in member_ids(group.id) or not on_discord(user, group.id):
         return False
     return own or not all(says_never(user, kind) for kind in ASKS[what])
 
