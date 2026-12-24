@@ -237,7 +237,7 @@ def test_any_kind_of_question_fits(bot):
     assert e.image.url.endswith('/api/quizzes/still/7/abc-1.jpg') and e.footer.text.startswith('Worth 3 🍿 now')
     labels = lambda x: [b.item.label for row in play.answers(x, lambda c: menu.to('quiz-say', c=c)) for b in row]
     assert labels(r) == ['A', 'B', 'C', 'D', 'Zoom out'] and labels({**r, 'step': 3}) == ['A', 'B', 'C', 'D']
-    assert labels({**r, 'image': None})[-1] == 'Another review'
+    assert labels({**r, 'image': None})[-1] == 'Another line'
     assert menu.known('quiz-say')
 
 

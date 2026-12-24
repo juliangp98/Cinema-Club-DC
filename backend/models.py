@@ -1177,6 +1177,15 @@ class EmojiPlot(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
 
 
+class ReviewClues(db.Model):
+    """The best lines of TMDB's reviews of a film, none of which name it (Guess from the reviews: review_clues.py), read
+    ahead of time. `asked_at` is when, and its six months run from there. count 0: there was nothing to use."""
+    tmdb_id = db.Column(db.Integer, primary_key=True, autoincrement=False)
+    lines_json = db.Column(db.Text, nullable=False)           # JSON: [line, …]
+    count = db.Column(db.Integer, nullable=False)
+    asked_at = db.Column(db.DateTime, nullable=False)
+
+
 class EmojiPlotChoice(db.Model):
     """What a club said of a puzzle: it may come up there, or not (emoji_plots.for_club). The puzzle
     (key: EmojiPlot's) is everyone's; the choice is that club's alone."""

@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from helpers import keep_stills, setup_db
+from helpers import keep_reviews, keep_stills, setup_db
 
 EACH = 300
 NOBODY = None
@@ -87,9 +87,7 @@ def films(monkeypatch):
                       cast_json=json.dumps([{'name': f'Actor {i}-{n}', 'character': c} for n, c in enumerate(characters)]))
             everyone.append(film_pool.from_movie(m))
         monkeypatch.setattr(film_pool, 'films', lambda source='both': (everyone, everyone))
-        monkeypatch.setattr(quizzes, '_tmdb_reviews', lambda tid: [r.format(title=FILMS[tid - 5000][0], year=FILMS[tid - 5000][1],
-                                                                        who=FILMS[tid - 5000][3][0]) for r in REVIEWS])
-        monkeypatch.setattr(quizzes, '_too_few', set())
+        keep_reviews(lambda f: [r.format(title=f.title, year=f.year, who=f.directors[0]) for r in REVIEWS])
         Quote.query.delete()
         db.session.add_all([Quote(text=t, movie=m, character=who) for t, m, who, _, _ in QUOTES])
         db.session.add_all([EmojiPlot(key=f.key, emojis='🚀👽😱🐈') for f in everyone])

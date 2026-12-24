@@ -4,8 +4,8 @@ what's posted). Challenges, tournaments, polls, every solo game, records. It say
 
     tests/.venv/bin/python tests/demo/play.py [scene ...]    # A to L; none named: all of them
 
-Nothing reaches Discord, email or push (settings.py). Guess the still and Guess from the reviews ask
-TMDB, so they need DEMO_TMDB=1; Emoji plot needs the AI, so it's left out."""
+Nothing reaches Discord, email or push (settings.py). Guess the still's pictures come from TMDB, so it needs
+DEMO_TMDB=1."""
 import asyncio
 import json
 import sys
@@ -458,7 +458,7 @@ def scene_modes(bot, chan):
     d = int(decade)
     check(f'Higher or lower in {label}: every film from it', chain and all(d <= f['year'] < d + 10 for f in chain),
           ', '.join(f"{f['title']} ({f['year']})" for f in chain))
-    for game in ('who_said', *(('still', 'reviews') if TMDB else ())):
+    for game in ('who_said', 'reviews', 'emoji', *(('still',) if TMDB else ())):
         ben = phone('ben').open('quiz-go', g=game)
         check(f'{game}: a round to play', ben.labels[:4] == ['A', 'B', 'C', 'D'], ben.text[:70].replace('\n', ' '))
     r = site('ana').post('/api/challenges', json={'group_id': G, 'visibility': 'club', 'kind': 'gauntlet', 'games': 5,

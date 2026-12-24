@@ -47,6 +47,17 @@ def keep_stills(monkeypatch, loads=lambda path: b'jpeg', each=1):
         db.session.commit()
 
 
+def keep_reviews(reviews):
+    """TMDB's reviews of every film were read (review_clues.py): `reviews(film)` is what they say."""
+    import film_pool
+    import review_clues
+    from app import app
+    with app.app_context():
+        for f in film_pool.films('both')[1]:
+            if f.tmdb_id:
+                review_clues.keep(f, reviews(f))
+
+
 def patch_bot_api():
     """Route the bot's calls to the backend through the Flask test client:
     the real bot code against the real backend, no network, no Discord."""

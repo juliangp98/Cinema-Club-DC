@@ -99,7 +99,7 @@ from models import (  # noqa: E402 — the tables (models.py), re-exported
     DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, EmojiPlotChoice, FilmFacts, GamePost, Group, GroupMembership,
     KernelGift, LetterboxdEntry, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
     PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PosterColor, PushSubscription, QuizRound, Quote, RSVP,
-    Reaction, Roast, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SentOnce, SharedRsvp, Showtime,
+    Reaction, ReviewClues, Roast, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SentOnce, SharedRsvp, Showtime,
     ShowtimeThread, StillOut, Stub, StubPost, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
     TriviaQuestion, User, Watchlist)
 import bingo  # noqa: E402,F401 — it listens for a film's details changing, whoever changes them

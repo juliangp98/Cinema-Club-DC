@@ -178,25 +178,15 @@ def make(f):
 
 
 def wanted(rng=random):
-    """The films to make puzzles of next: those the clubs that would use them play with (each source in its turn), the
-    ones people may know first. Not until TMDB has said what their IMDb id is."""
-    import film_pool
+    """The films to make puzzles of next: those of the clubs that would use them. Not until TMDB has said what a film's
+    IMDb id is."""
+    import made_ahead
     import quizzes
-    from app import db, FilmFacts, Group
+    from app import Group
     clubs = [g for g in Group.query if quizzes.on(g, 'emoji') or g.trivia_enabled]
-    if not clubs:
-        return []
-    puzzles, tried, looked_up = kept(), _tried(), {tid for (tid,) in db.session.query(FilmFacts.tmdb_id).filter(FilmFacts.tries > 0)}
-    turns = []
-    for source in sorted({g.trivia_source or 'both' for g in clubs}):
-        films = [f for f in film_pool.films(source)[0] if kept_for(f, puzzles) is None and f.key not in tried
-                 and (f.imdb_id or f.tmdb_id in looked_up)]
-        rng.shuffle(films)
-        turns.append(sorted(films, key=lambda f: f.votes < film_pool.KNOWN))
-    out = {}
-    for n in range(max(map(len, turns))):
-        out.update((films[n].key, films[n]) for films in turns if n < len(films))
-    return list(out.values())
+    puzzles, tried, known = kept(), _tried(), made_ahead.looked_up()
+    return made_ahead.films_for(clubs, lambda f: kept_for(f, puzzles) is None and f.key not in tried
+                                and (f.imdb_id or f.tmdb_id in known), rng)
 
 
 def stock():

@@ -21,7 +21,7 @@ export const QUIZ_GAMES = [
   { key: "still", label: "🖼️ Guess the still",
     hint: "Name the film from a close-up. Zoom out if you need to: it pays 3 kernels, then 2, then 1, up to 5 a day." },
   { key: "reviews", label: "📝 Guess from the reviews",
-    hint: "Name the film from a line of its review. Ask for another if you need it: it pays 3 kernels, then 2, then 1, up to 5 a day." },
+    hint: "Name the film from a line of a review, one of your club's when there is one. Ask for another if you need it: it pays 3 kernels, then 2, then 1, up to 5 a day." },
   { key: "emoji", label: "🎭 Emoji plot",
     hint: "A film's story in emojis: which film is it? +1 kernel, up to 5 a day." },
 ];
@@ -169,7 +169,7 @@ function Reviews({ r, busy, onAnswer }) {
       </ol>
       {!r.done && <p className="ui-hint">Worth {r.worth} 🍿 now</p>}
       <Choices r={r} busy={busy} onAnswer={onAnswer} />
-      <More r={r} busy={busy} onAnswer={onAnswer} label="📝 Another review" />
+      <More r={r} busy={busy} onAnswer={onAnswer} label="Another line" />
       <Result r={r} />
       <Reveal r={r} />
     </>

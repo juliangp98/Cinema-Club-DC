@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from helpers import client, keep_stills, setup_db
+from helpers import client, keep_reviews, keep_stills, setup_db
 
 REVIEWS = [
     "A gorgeous, haunting fever dream. The score alone will follow you home. Stewart has never been better.",
@@ -65,28 +65,29 @@ def test_a_diary_review_in_plain_words():
 
 def test_clues_never_name_the_film_or_its_people(club):
     import film_pool
-    import quizzes
+    import review_clues
     from app import app, Movie
     with app.app_context():
         f = film_pool.from_movie(Movie.query.filter_by(tmdb_id=426).first())
-        tells = quizzes._telling(f)
+        tells = review_clues.telling(f)
         assert all(tells(f'I came for {w}, mostly') for w in ('Vertigo', 'Stewart', 'Scottie', 'Madeleine', 'Hitchcock', '1958'))
-        assert quizzes.clue(REVIEWS[0], tells) == 'The score alone will follow you home.'   # not the "Stewart" one
-        assert quizzes.clue(REVIEWS[3], tells) is None                                   # all plot and names: skipped
-        assert quizzes.clue('Nobody does haunted obsession better than Novak.', tells) is None   # a name before a full stop
+        lines = lambda text: review_clues.lines(text, tells)
+        assert lines(REVIEWS[0]) == ['The score alone will follow you home.', 'A gorgeous, haunting fever dream.']   # not the "Stewart" one
+        assert lines(REVIEWS[3]) == []                                                   # all plot and names: skipped
+        assert lines('Nobody does haunted obsession better than Novak.') == []           # a name before a full stop
+        assert lines('Spoilers ahead. She was never the woman he thought he was following.') == []
     # "The Dude", "Mrs. Bates": a name's filler words aren't giveaways — or no sentence with "the" could be a clue.
     import types
     dude = types.SimpleNamespace(title='The Big Lebowski', directors=['Joel Coen'], cast=['Jeff Bridges'], year=1998,
                                  characters=['The Dude', 'Mrs. Bates'])
-    tells = quizzes._telling(dude)
+    tells = review_clues.telling(dude)
     assert all(tells(f'all about {w} here') for w in ('Lebowski', 'the dude', 'Bates', 'Bridges', '1998')) and not tells('the end, Mrs')
-    assert quizzes.clue('The ending lands like a punch to the chest.', tells) == 'The ending lands like a punch to the chest.'
+    assert review_clues.lines('The ending lands like a punch to the chest.', tells) == ['The ending lands like a punch to the chest.']
 
 
-def test_reviews_pay_by_how_many_it_took(club, monkeypatch):
-    import quizzes
-    monkeypatch.setattr(quizzes, '_tmdb_reviews', lambda tid: ['Hitchcock at the peak of his powers, I think, and the best of them.',
-                                                               'Dreamy, sad and perfectly made from the first shot to the last one.'])
+def test_reviews_pay_by_how_many_it_took(club):
+    keep_reviews(lambda f: ['Hitchcock at the peak of his powers, I think, and the best of them.',
+                            'Dreamy, sad and perfectly made from the first shot to the last one.'] if f.title == 'Vertigo' else [])
     r = play(club, 'reviews').json
     assert r['step'] == 1 and len(r['clues']) == 1 and r['worth'] == 3 and 'answer' not in r and 'film' not in r
     r = answer(club, r['id'], 'more').json
@@ -229,30 +230,6 @@ def test_an_emoji_round(club):
     assert r['done'] and r['last'] == {'right': True, 'paid': 1} and r['film']['title']
 
 
-def test_reviews_from_tmdb_alone_two_lines_a_review(club, monkeypatch):
-    """No club reviews needed: two good lines from each of two TMDB reviews
-    make a round; a film whose reviews give too little is passed over (and
-    remembered, so it isn't looked up again); critic-reviewed films come first."""
-    import quizzes
-    from app import app, db, LetterboxdEntry, Movie
-    with app.app_context():
-        LetterboxdEntry.query.delete()
-        Movie.query.filter_by(tmdb_id=426).one().ratings_json = json.dumps([{'source': 'Metacritic', 'value': '100/100'}])
-        db.session.commit()
-    good = ['A slow burn that rewards patience every single minute of the way. The ending lands like a punch to the chest.',
-            'Gorgeous photography from start to finish, honestly a feast. I could not look away for a second of it.']
-    asked = []
-
-    def reviews(tid):
-        asked.append(tid)
-        return [] if len(asked) == 1 else good                                      # the first film has none
-    monkeypatch.setattr(quizzes, '_tmdb_reviews', reviews)
-    monkeypatch.setattr(quizzes, '_too_few', set())
-    r = play(club, 'reviews').json
-    assert r.get('step') == 1 and len(asked) == 2, r
-    assert quizzes._too_few == {asked[0]}                                                # the dead end, remembered
-
-
 def test_the_static_rule_never_swallows_the_api():
     """nginx: a regex location beats the /api/ prefix, so the static-files rule
     must not match /api/ — or the backend's images (Guess the still) 404."""
@@ -265,14 +242,15 @@ def test_the_static_rule_never_swallows_the_api():
     assert not static.search('/api/quizzes/still/12/abcdef0123456789-1.jpg')
 
 
-def test_play_again_brings_a_different_film(club, monkeypatch):
+GOOD = ['A slow burn that rewards patience every single minute of the way. The ending lands like a punch to the chest.',
+        'Gorgeous photography from start to finish, honestly a feast. I could not look away for a second of it.']
+
+
+def test_play_again_brings_a_different_film(club):
     """The club's reviewed film (VERTIGO) comes first — once. Play again and
     it's another film each time; only when every film's been had lately does one repeat."""
     import quizzes
-    good = ['A slow burn that rewards patience every single minute of the way. The ending lands like a punch to the chest.',
-            'Gorgeous photography from start to finish, honestly a feast. I could not look away for a second of it.']
-    monkeypatch.setattr(quizzes, '_tmdb_reviews', lambda tid: good)
-    monkeypatch.setattr(quizzes, '_too_few', set())
+    keep_reviews(lambda f: GOOD)
     seen = []
     for _ in range(6):
         r = play(club, 'reviews').json
@@ -319,10 +297,10 @@ def test_a_still_that_stops_loading_partway_is_another_of_the_same_film(club, mo
 
 
 def test_a_clue_has_no_markdown_left(club):
-    import quizzes
-    plain = quizzes._plain
+    import review_clues
+    plain = review_clues.plain
     assert plain('# Verdict\n**A _quiet_ marvel**, [as they say](https://x.test/a)') == 'Verdict\nA quiet marvel, as they say'
     assert plain('> It is ***so*** good &amp; <em>long</em>') == 'It is so good & long'
     assert plain('5 * 3 stars, snake_case_word and a lone * star') == '5 * 3 stars, snake_case_word and a lone * star'
     text = '**Nothing prepares you** for how *gentle* the last half hour is.'
-    assert quizzes.clue(text, lambda s: False) == 'Nothing prepares you for how gentle the last half hour is.'
+    assert review_clues.lines(text, lambda s: False) == ['Nothing prepares you for how gentle the last half hour is.']

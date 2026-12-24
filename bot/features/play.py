@@ -196,7 +196,7 @@ def answers(r, at):
     if r.get('options'):
         rows = [say(embeds.LETTERS[i], str(i)) for i in range(len(r['options']))]
         more = r.get('by_step') and r['step'] < r['steps']
-        return [rows, *([[say('Zoom out' if r.get('image') else 'Another review', 'more')]] if more else [])]
+        return [rows, *([[say('Zoom out' if r.get('image') else 'Another line', 'more')]] if more else [])]
     year = r['current']['year']
     less, more = embeds.GOES_BY[r['by']][2] if r.get('by') in embeds.GOES_BY else (f'Before {year}', f'After {year}')
     return [[say(less, 'before'), say(more, 'after')]]

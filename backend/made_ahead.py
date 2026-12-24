@@ -12,7 +12,29 @@ EVERY = 3600
 def jobs():
     """[(what it's called in the log, what it does)]"""
     import emoji_plots
-    return [('emoji puzzles', emoji_plots.stock)]
+    import review_clues
+    return [("films' reviews", review_clues.stock), ('emoji puzzles', emoji_plots.stock)]
+
+
+def looked_up():
+    """The films (TMDB's ids) TMDB has told us about."""
+    from app import db, FilmFacts
+    return {tid for (tid,) in db.session.query(FilmFacts.tmdb_id).filter(FilmFacts.tries > 0)}
+
+
+def films_for(clubs, wants, rng):
+    """The films these clubs play with that a game `wants`, in the order to make things of them: each club's source in its
+    turn, the films people may know first."""
+    import film_pool
+    turns = []
+    for source in sorted({g.trivia_source or 'both' for g in clubs}):
+        films = [f for f in film_pool.films(source)[0] if wants(f)]
+        rng.shuffle(films)
+        turns.append(sorted(films, key=lambda f: f.votes < film_pool.KNOWN))
+    out = {}
+    for n in range(max(map(len, turns), default=0)):
+        out.update((films[n].key, films[n]) for films in turns if n < len(films))
+    return list(out.values())
 
 
 def turn():

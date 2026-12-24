@@ -67,7 +67,7 @@ test("guess from the reviews: another review costs a kernel, the source is said 
   expect(await screen.findByText("3, 2 or 1 🍿, 5 left today")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "▶ Play" }));
   expect(await screen.findByText(/from a club member's diary/)).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "📝 Another review (then worth 2)" }));
+  await userEvent.click(screen.getByRole("button", { name: "Another line (then worth 2)" }));
   expect(await screen.findByText(/from a review on TMDB/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: /Vertigo \(1958\)/ }));
   expect(calls.at(-1).body).toEqual({ group_id: 1, round_id: 9, choice: 0 });

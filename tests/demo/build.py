@@ -68,13 +68,19 @@ PUZZLES = {238: '👴🌹🐴🛏️🔫', 539: '💵🚗🌧️🏨🚿🔪', 1
            2322: '👓🔌📦🕵️📞', 11393: '⚾🌳⚡🏏🎆'}
 
 
+# And what TMDB's reviews would have given, for the same films.
+LINES = ["I sat through all the credits because I wasn't ready to go outside yet.", 'It takes its time, and every minute of that time is well spent.',
+         "Nobody I've shown it to has ever talked during the last scene.", 'I remember the rooms in it better than some I have lived in.']
+
+
 def switch_everything_on():
     g = db.session.get(Group, G)
     g.trivia_enabled = g.trivia_anytime = g.bingo_enabled = g.bingo_home = g.challenges_enabled = True
     g.trivia_source = 'both'
     g.quizzes_json = json.dumps({k: True for k in ('higher_lower', 'who_said', 'still', 'reviews', 'emoji')})
-    from app import EmojiPlot
+    from app import EmojiPlot, ReviewClues, _utcnow_naive
     db.session.add_all([EmojiPlot(key=f'tmdb:{tid}', emojis=e) for tid, e in PUZZLES.items()])
+    db.session.add_all([ReviewClues(tmdb_id=tid, lines_json=json.dumps(LINES), count=len(LINES), asked_at=_utcnow_naive()) for tid in PUZZLES])
     db.session.commit()
     print('games: all on; trivia from our films and the TMDB pool')
 

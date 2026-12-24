@@ -10,8 +10,8 @@ and it's done — or, for a streak game, it goes on until a miss.
                 Or finish the line (quote_endings.py). +1 for a right answer
   still         a still from a film (stills.py), close up, then wider, then
                 whole: 3 / 2 / 1 kernels by how much you needed to see
-  reviews       a line from three reviews (club members' diaries first —
-                never named — then TMDB's), revealed one at a time: 3 / 2 / 1
+  reviews       three lines from its reviews (club members' diaries first,
+                never named, then TMDB's: review_clues.py), one at a time: 3 / 2 / 1
   emoji         a film's plot told in emojis (the AI's, from OMDb's plot, a few
                 made ahead each day and kept: emoji_plots.py): which film? +1
 
@@ -31,6 +31,7 @@ import film_pool
 import poll_sheets
 import quote_endings
 import quote_facts
+import review_clues
 import stills
 from once import once
 
@@ -462,154 +463,19 @@ def not_this(group, user, round_id, out=True):
 
 # ─── Guess from the reviews ───────────────────────────────────────────────────
 
-def _telling(f):
-    """The check a clue has to pass: nothing from the title, not the year, nobody's name."""
-    return film_pool.giveaway(f.title, f.year, [*f.directors, *f.cast[:6], *f.characters[:6]])
-
-
-def _plain(text):
-    """A review without its markdown: TMDB's have **bold**, _italics_, [links](…), # headings and > quotes."""
-    import html
-    text = re.sub(r'</?[a-zA-Z][^<>]{0,200}>', '', html.unescape(text or ''))
-    text = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', text)
-    text = re.sub(r'(?m)^\s*(?:#{1,6}\s+|>+\s*|[-*+]\s+|(?:[-*_]\s*){3,}$)', '', text)
-    for _ in range(2):                                          # ***both*** and **one inside *another***
-        text = re.sub(r'(?<![\w\\])(\*{1,3}|_{1,3}|~~|`{1,3})(?=\S)(.+?)(?<=[^\s\\])\1(?!\w)', r'\2', text)
-    text = re.sub(r'(?<!\w)(?:\*{2,}|_{2,}|`+)|(?:\*{2,}|_{2,}|`+)(?!\w)', '', text)       # one that never closed
-    return re.sub(r'\\([\\`*_{}\[\]()#+.!>~-])', r'\1', text)
-
-
-def _sentences(text):
-    return [x.strip() for x in re.split(r'(?<=[.!?])\s+|\n+', text or '') if x.strip()]
-
-
-def clues(text, tells, most=2):
-    """Up to `most` sentences of a review that hint without giving the film
-    away (`tells`: _telling), 25–220 characters, longest first — none when the
-    review is mostly names and plot."""
-    sentences = _sentences(_plain(text))
-    if not sentences:
-        return []
-    ok = [x for x in sentences if not tells(x)]
-    if len(ok) < len(sentences) * 0.4:                          # mostly giveaways: skip the review
-        return []
-    return sorted((x for x in ok if 25 <= len(x) <= 220 and 'http' not in x and 'www.' not in x),
-                  key=len, reverse=True)[:most]
-
-
-def clue(text, tells):
-    """The best single clue in a review (clues()), or None."""
-    found = clues(text, tells, most=1)
-    return found[0] if found else None
-
-
-def _tmdb_reviews(tmdb_id):
-    """TMDB's reviews of a film (the first two pages), remembered for the
-    process — a round needs several films' worth."""
-    import enrich
-    if tmdb_id in _review_cache:
-        return _review_cache[tmdb_id]
-    out = []
-    try:
-        for page in (1, 2):
-            r = enrich._http.get(f'{enrich.TMDB_BASE}/movie/{tmdb_id}/reviews', headers=enrich._tmdb_headers(),
-                                 params={'page': page}, timeout=10)
-            r.raise_for_status()
-            data = r.json()
-            out += [x.get('content') or '' for x in data.get('results', [])]
-            if page >= (data.get('total_pages') or 1):
-                break
-    except Exception as e:
-        print(f'  reviews: TMDB reviews for {tmdb_id} failed: {e}')
-        return out                                              # not remembered: try again next time
-    _review_cache[tmdb_id] = out
-    while len(_review_cache) > 300:
-        _review_cache.pop(next(iter(_review_cache)))
-    return out
-
-
-_review_cache = {}
-_too_few = set()               # films whose reviews gave fewer than a round's clues (skipped next time)
-
-
-def _club_reviews(group):
-    """{tmdb id: [review]} from the diaries of members who allow it."""
-    import letterboxd
-    from app import LetterboxdEntry, User, member_ids
-    ids = member_ids(group.id)
-    out = {}
-    for e in (LetterboxdEntry.query.join(User, User.id == LetterboxdEntry.user_id)
-              .filter(LetterboxdEntry.user_id.in_(list(ids)), LetterboxdEntry.review.isnot(None),
-                      LetterboxdEntry.tmdb_id.isnot(None), User.letterboxd_clues.isnot(False), letterboxd.counts_in(group.id))):
-        out.setdefault(e.tmdb_id, []).append(e.review)
-    return out
-
-
-REVIEW_TRIES = 12              # films looked up on TMDB for one round, at most
-
-
-def _critic_reviewed():
-    """({movie ids Metacritic rated}, {movie ids Rotten Tomatoes rated}) — from
-    OMDb's ratings on our films, in one query."""
-    from app import db, Movie
-    meta, rt = set(), set()
-    for mid, raw in db.session.query(Movie.id, Movie.ratings_json).filter(Movie.ratings_json.isnot(None)):
-        try:
-            sources = {r.get('source') for r in json.loads(raw) if isinstance(r, dict)}
-        except (ValueError, TypeError):
-            continue
-        if 'Metacritic' in sources:
-            meta.add(mid)
-        if 'Rotten Tomatoes' in sources:
-            rt.add(mid)
-    return meta, rt
-
-
-def _review_odds(f, critics):
-    """How likely TMDB has reviews of a film, roughly: well known (TMDB
-    votes), else reviewed by critics (Metacritic, then Rotten Tomatoes, for
-    our films), else unknown."""
-    meta, rt = critics
-    return 3 if f.votes >= film_pool.KNOWN else 2 if f.movie_id in meta else 1 if f.movie_id in rt else 0
-
-
-def _reviews_start(group, rng, avoid=frozenset(), tries=REVIEW_TRIES):
-    """Three clues from one film's reviews: members' diaries first (the films
-    they reviewed and you haven't had lately), then TMDB's reviews — well-known
-    films first (the most reviewed), then any film we can look up."""
+def _reviews_start(group, rng, avoid=frozenset(), player=None):
+    """Three lines from one film's reviews (review_clues.py). The films this club's members wrote about come first, each
+    once in a while; a player's own words aren't a clue to them."""
     subjects, everyone = _films(group)
-    by_tmdb = {f.tmdb_id: f for f in everyone if f.tmdb_id}
-    club = _club_reviews(group)
-    reviewed = [by_tmdb[t] for t in club if t in by_tmdb and by_tmdb[t].key not in avoid]
-    known = rng.sample(reviewed, len(reviewed))
-    rest = [f for f in subjects if f.tmdb_id and f.tmdb_id not in club and f.tmdb_id not in _too_few]
-    rest = _fresh(rest, avoid)
-    tiers, critics = {}, _critic_reviewed()
-    for f in rest:
-        tiers.setdefault(_review_odds(f, critics), []).append(f)
-    picks = known + [f for tier in sorted(tiers, reverse=True) for f in rng.sample(tiers[tier], len(tiers[tier]))]
-    looked = 0
-    for f in picks:
-        if looked >= tries and f.tmdb_id not in club:
-            break
-        film_pool.ensure_details(f)
-        tells = _telling(f)
-        found = [(c, 'club') for t in club.get(f.tmdb_id, []) for c in clues(t, tells)]
-        if len(found) < 3:
-            looked += 1
-            found += [(c, 'tmdb') for t in _tmdb_reviews(f.tmdb_id) for c in clues(t, tells)]
-        seen, unique = set(), []
-        for c, src in found:
-            if c.lower() not in seen:
-                seen.add(c.lower())
-                unique.append({'text': c, 'from': src})
-        if len(unique) < 3:
-            _too_few.add(f.tmdb_id)
-            continue
-        options = _options(rng, f, everyone)
+    ours, kept = review_clues.diaries(group, but=player), review_clues.counts()
+    enough = lambda f: kept.get(f.tmdb_id, 0) + review_clues.EACH * len(ours.get(f.tmdb_id, ())) >= review_clues.NEEDED
+    first = [f for f in everyone if f.tmdb_id in ours and f.key not in avoid and enough(f)]
+    rest = _fresh([f for f in subjects if f.tmdb_id not in ours and enough(f)], avoid)
+    for f in [*rng.sample(first, len(first)), *rng.sample(rest, len(rest))]:
+        found = review_clues.three(f, ours.get(f.tmdb_id, ()), rng)
+        options = found and _options(rng, f, everyone)
         if options:
-            return {'clues': rng.sample(unique, 3), 'step': 1, 'film': _brief(f), 'options': options,
-                    'answer': options.index(f.label)}
+            return {'clues': found, 'step': 1, 'film': _brief(f), 'options': options, 'answer': options.index(f.label)}
     return None
 
 
@@ -732,7 +598,8 @@ def _check(group, user, kind):
 
 def nothing_yet(group, kind):
     """Why a game that's on has nothing to play with, for its card to say; None if it has."""
-    return emoji_plots.nothing_yet(group) if kind == 'emoji' else None
+    made = {'emoji': emoji_plots, 'reviews': review_clues}.get(kind)
+    return made.nothing_yet(group) if made else None
 
 
 def start(group, user, kind, source='site', rng=None, mode=''):
@@ -747,9 +614,9 @@ def start(group, user, kind, source='site', rng=None, mode=''):
         return r, None
     rng = rng or random.Random()
     avoid = recent(user.id, group.id, kind)
-    mode = {'mode': mode} if mode and mode in {m['value'] for m in modes(group, kind)} else {}
-    state = (RULES[kind][0](group, rng, avoid=avoid, **mode)
-             or (avoid and RULES[kind][0](group, rng, **mode)))         # a repeat beats nothing
+    how = {'mode': mode} if mode and mode in {m['value'] for m in modes(group, kind)} else {'player': user.id} if kind == 'reviews' else {}
+    state = (RULES[kind][0](group, rng, avoid=avoid, **how)
+             or (avoid and RULES[kind][0](group, rng, **how)))          # a repeat beats nothing
     if not state:
         return None, nothing_yet(group, kind) or "There's nothing to play with yet. Try again later."
     r = QuizRound(group_id=group.id, user_id=user.id, kind=kind, day=today(group), state_json=json.dumps(state), source=source)
