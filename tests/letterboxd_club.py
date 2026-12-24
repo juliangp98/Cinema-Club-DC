@@ -1,6 +1,6 @@
 """A club whose members have a Letterboxd diary, for the tests about it (site and bot):
 `club`, the fixture, with the diary Letterboxd answers with (DIARY)."""
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -118,8 +118,9 @@ STAR, HALF, AGAIN, LIKED = '<:s:851134022251970610>', '<:h:851199023854649374>',
 
 
 def message_id(n=1, days=0):
-    """A Discord message's id: when it was sent (`days` ago), and which of that moment's."""
-    sent = datetime.now(timezone.utc) - timedelta(days=days)
+    """A Discord message's id: when it was sent (now, or at noon `days` ago), and which of that moment's."""
+    sent = datetime.now().astimezone() - timedelta(days=days)
+    sent = sent.replace(hour=12) if days else sent           # (before 5 AM "saw Heat" is the evening before: not for a test to run into)
     return str((int(sent.timestamp() * 1000) - 1420070400000 << 22) + int(n))
 
 
