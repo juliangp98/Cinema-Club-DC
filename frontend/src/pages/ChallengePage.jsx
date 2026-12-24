@@ -6,13 +6,14 @@ import ActionError from "../ui/ActionError";
 import PageHeader from "../ui/PageHeader";
 import Panel from "../ui/Panel";
 import Avatar from "../ui/Avatar";
+import Icon from "../ui/Icon";
 import PersonLink from "../ui/PersonLink";
 import Loading, { LoadError } from "../ui/Loading";
 import { dayDateAt } from "../dates";
 import ChallengeResults from "../components/ChallengeResults";
 import { ROUNDS } from "../components/QuizGames";
 import { untilText } from "../components/PollList";
-import { Backing, CHALLENGE_STATUS, STATUS_ICONS, STATUS_WORDS, lengthLine, netClass, signed, stakesLine } from "../components/Challenges";
+import { Backing, CHALLENGE_STATUS, STATUS_WORDS, lengthLine, netClass, signed, stakesLine } from "../components/Challenges";
 import { askFirst } from "../ui/ask";
 import "./Challenges.css";
 
@@ -37,7 +38,7 @@ function Clock({ endsAt, onUp }) {
   return (
     <div className={`ch-clock${left <= 5 ? " low" : ""}`} role="timer" aria-label={`${left} seconds left`}>
       <span className="ch-clock-bar"><span style={{ width: `${Math.min(100, (left / 30) * 100)}%` }} /></span>
-      <strong>⏱️ {left}s</strong>
+      <strong><Icon name="clock" size={14} /> {left}s</strong>
     </div>
   );
 }
@@ -46,7 +47,7 @@ function Clock({ endsAt, onUp }) {
 function Ballot({ apiBase, q, busy, onAnswer, onTimeUp }) {
   const Round = ROUNDS[q.kind];
   return (
-    <Panel tone="gold" className="ch-ballot" title={`${q.emoji} ${q.label}`}
+    <Panel tone="gold" className="ch-ballot" title={q.label}
            hint={`${q.rounds > 1 ? `Game ${q.round + 1} of ${q.rounds}, q` : "Q"}uestion ${q.q + 1}${q.kind === "higher_lower" ? "" : ` of ${q.of}`}. ${q.score} 🍿 scored`}>
       {q.ends_at && <Clock endsAt={q.end} onUp={onTimeUp} />}
       <Round r={q} busy={busy} apiBase={apiBase} onAnswer={onAnswer} />
@@ -118,7 +119,7 @@ export default function ChallengePage({ apiBase }) {
   if (loadError && !c) return <div className="page"><LoadError what="this challenge" onRetry={() => { setLoadError(null); load(); }} /></div>;
   if (!c) return <div className="page"><Loading context="games" /></div>;
   const y = c.you;
-  const title = c.gauntlet ? "🧩 Gauntlet" : `${c.emoji} ${c.label}`;
+  const title = c.gauntlet ? "Gauntlet" : c.label;
   const backable = c.players.filter(p => ["accepted", "invited"].includes(p.status));
   const tour = c.tournament;
   const waiting = y.status === "finished" && !last && c.status === "open";
@@ -127,14 +128,14 @@ export default function ChallengePage({ apiBase }) {
   return (
     <div className="page challenge-page">
       <PageHeader title={tour ? `${tour.match}: ${title}` : title}
-                  back={tour ? { to: `/tournaments/${tour.id}`, label: "The bracket" } : { to: "/play/challenges", label: "Play" }}
+                  back={tour ? { to: `/tournaments/${tour.id}`, label: "The bracket" } : { to: "/play/challenges", label: "Challenges" }}
                   meta={[{ label: CHALLENGE_STATUS[c.status], gold: c.status === "open" }, { label: lengthLine(c) },
                          { label: tour ? tour.title : stakesLine(c) }, { label: c.reveal === "live" ? "Scores live" : "Scores sealed" },
                          { label: c.visibility === "club" ? "The club sees it" : "Just the players" }]} />
-      {tour && <p className="pv-desc">A match in the <Link to={`/tournaments/${tour.id}`}>{tour.title.replace("🏆 ", "")}</Link> tournament. One winner goes on; a tie goes to the faster player, then the higher seed.</p>}
-      {c.gauntlet && <p className="pv-desc">{c.rounds.map(r => `${r.emoji} ${r.label}`).join(" → ")}. Most games won takes it.</p>}
+      {tour && <p className="pv-desc">A match in the <Link to={`/tournaments/${tour.id}`}>{tour.title}</Link> tournament. One winner goes on; a tie goes to the faster player, then the higher seed.</p>}
+      {c.gauntlet && <p className="pv-desc">{c.rounds.map(r => r.label).join(" → ")}. Most games won takes it.</p>}
       {c.status === "open" && (
-        <p className="pv-closes">⏰ Closes {dayDateAt(c.closes_at)} ({untilText(c.closes_at)}). Started by {c.created_by.name}.</p>
+        <p className="pv-closes">Closes {dayDateAt(c.closes_at)} ({untilText(c.closes_at)}). Started by {c.created_by.name}.</p>
       )}
       <p className="ui-hint ch-kernels-note">The kernels you score decide the winner{tour ? "." : `; the pot${c.backing.allowed ? " and backing" : ""} is what changes hands.`}</p>
 
@@ -145,15 +146,15 @@ export default function ChallengePage({ apiBase }) {
           <div className="pv-manage-row">
             {y.can_accept && <>
               <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => act("respond", { accept: true })}>
-                ✓ Accept{c.stake ? ` (${c.stake} 🍿)` : ""}
+                Accept{c.stake ? ` (${c.stake} 🍿)` : ""}
               </button>
               <button className="btn btn-sm" disabled={busy} onClick={() => act("respond", { accept: false })}>Decline</button>
             </>}
-            {y.can_join && <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => act("join")}>🪑 Take a seat{c.stake ? ` (${c.stake} 🍿)` : ""}</button>}
-            {y.can_play && <button className="btn btn-sm btn-primary" disabled={busy} onClick={play}>▶ Play now</button>}
+            {y.can_join && <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => act("join")}>Take a seat{c.stake ? ` (${c.stake} 🍿)` : ""}</button>}
+            {y.can_play && <button className="btn btn-sm btn-primary" disabled={busy} onClick={play}>Play now</button>}
             {y.can_rematch && !c.rematch && <>
-              <button className="btn btn-sm" disabled={busy} onClick={() => act("rematch", { double: false })}>🔁 Rematch</button>
-              <button className="btn btn-sm" disabled={busy} onClick={() => act("rematch", { double: true })}>🔁 Double or nothing</button>
+              <button className="btn btn-sm" disabled={busy} onClick={() => act("rematch", { double: false })}>Rematch</button>
+              <button className="btn btn-sm" disabled={busy} onClick={() => act("rematch", { double: true })}>Double or nothing</button>
             </>}
             {c.rematch && <Link className="btn btn-sm" to={`/challenges/${c.rematch}`}>See the rematch →</Link>}
             {y.can_end && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => act("end")}>End it now</button>}
@@ -161,7 +162,7 @@ export default function ChallengePage({ apiBase }) {
                                      onClick={async () => { if (await askFirst("Call it off?", { yes: "Call it off", no: "Keep it", danger: true, detail: "Nobody's stake changes hands." })) act("cancel"); }}>Call it off</button>}
           </div>
           {y.can_play && <p className="ui-hint">30 seconds a question. Once you start, the clock runs.</p>}
-          {last && <p className="quiz-result" role="status">✅ You've played{c.status === "open" ? ". The results come once everyone has." : "!"}</p>}
+          {last && <p className="quiz-result" role="status">You've played{c.status === "open" ? ". The results come once everyone has." : "!"}</p>}
           {waiting && <p className="ui-hint">You've played. Waiting on the others.</p>}
         </section>
       )}
@@ -173,20 +174,20 @@ export default function ChallengePage({ apiBase }) {
             <li key={p.user.id} className={p.winner ? "winner" : ""}>
               <Avatar user={p.user} size={28} link />
               <PersonLink user={p.user} className="ch-player-name" />
-              <span className="ch-player-status">{STATUS_ICONS[p.status]} {STATUS_WORDS[p.status]}{p.seat ? ", took a seat" : ""}</span>
+              <span className="ch-player-status">{STATUS_WORDS[p.status]}{p.seat ? ", took a seat" : ""}</span>
               {p.score != null && <strong className="ch-player-score">
-                {p.winner && "🏆 "}{c.gauntlet && p.rounds_won != null ? `${p.rounds_won} game${p.rounds_won === 1 ? "" : "s"}, ` : ""}{p.score} 🍿 scored
+                {p.winner && <Icon name="tournament" size={16} label="Won:" />} {c.gauntlet && p.rounds_won != null ? `${p.rounds_won} game${p.rounds_won === 1 ? "" : "s"}, ` : ""}{p.score} 🍿 scored
               </strong>}
               {p.net != null && c.stake > 0 && <span className={netClass(p.net)}>{signed(p.net)} 🍿</span>}
               {p.backers > 0 && <span className="ui-hint">{p.backers} backing</span>}
             </li>
           ))}
         </ul>
-        {c.seats_left > 0 && c.status === "open" && <p className="ui-hint">🪑 {c.seats_left} open seat{c.seats_left === 1 ? "" : "s"}. Anyone in the club can take one.</p>}
+        {c.seats_left > 0 && c.status === "open" && <p className="ui-hint">{c.seats_left} open seat{c.seats_left === 1 ? "" : "s"}. Anyone in the club can take one.</p>}
       </Panel>
 
       {c.backing.allowed && !tour && (c.backing.open || c.backing.count > 0) && (
-        <Panel as="div" tone={y.can_back ? undefined : "plain"} className="ch-backing" title="🍿 Backing" kicker
+        <Panel as="div" tone={y.can_back ? undefined : "plain"} className="ch-backing" title="Backing" kicker
                hint={`${c.backing.total} 🍿 from ${c.backing.count} member${c.backing.count === 1 ? "" : "s"}${c.backing.open ? ", open until the first player finishes" : ", closed"}`}>
           <Backing backing={c.backing} players={backable} available={c.available} busy={busy}
                    onBack={y.can_back ? (who, amount) => act("back", { user_id: who, amount }) : null} />

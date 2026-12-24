@@ -221,7 +221,7 @@ def test_results_reach_each_voters_bell_only(fest):
     assert (cy_note['kernels'], cy_note['place'], cy_note['of']) == (6, 1, 2) and channels == ''      # the bell only
     item = client(fest['cy']).get('/api/notifications').json['items'][0]
     assert item['headline'] == 'Results are in: Fest picks' and item['detail'] == '+6 🍿 · 1 of 1 right · 1st of 2'
-    assert item['link'] == f"/polls/{fest['poll']}" and item['icon'] == '🏆'
+    assert item['link'] == f"/polls/{fest['poll']}" and item['icon_name'] == 'poll'
     assert fest['ana'] not in got                                                                     # didn't vote
 
     set_answer(fest, 'bp', 'hamnet')                                                                  # a correction

@@ -68,8 +68,8 @@ export default function TriviaCard({ apiBase, groupId, role, offNote = false }) 
   if (!data) return <CardState what="trivia" error={lost} onRetry={reload} />;
   if (!data.enabled) {
     return runsClub(role) ? (
-      <p className="ui-note">🧠 Movie trivia is off for the club. <Link to="/club?tab=settings#settings-games">Turn it on in Club settings</Link></p>
-    ) : offNote ? <p className="ui-note">🧠 Movie trivia isn't on in this club yet. A club organizer or admin can turn it on.</p> : null;
+      <p className="ui-note">Movie trivia is off for the club. <Link to="/club?tab=settings#settings-games">Turn it on in Club settings</Link></p>
+    ) : offNote ? <p className="ui-note">Movie trivia isn't on in this club yet. A club organizer or admin can turn it on.</p> : null;
   }
   const daily = data.question;
   const q = shown || (daily && !daily.mine ? daily : data.waiting || daily);
@@ -102,7 +102,7 @@ export default function TriviaCard({ apiBase, groupId, role, offNote = false }) 
 
   if (!q) {                         // anytime only, nothing asked yet
     return (
-      <Panel tone="gold" className="trivia-card" aria-label="Movie trivia" title="🎲 Movie trivia"
+      <Panel tone="gold" className="trivia-card" aria-label="Movie trivia" title="Movie trivia"
              hint="A question whenever you like, +1 🍿 for a right one (up to 5 a day)">
         {busy === "another" ? <Loading context="games" label="Finding a question" compact /> : another}
         <ActionError>{error}</ActionError>

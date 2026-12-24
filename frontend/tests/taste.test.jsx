@@ -10,7 +10,7 @@ import { mockApi, renderPage, reply } from "./support";
 const VIEW = {
   options: {
     genres: [{ key: "horror", label: "Horror" }, { key: "romance", label: "Romance" }, { key: "science fiction", label: "Sci-fi" }],
-    ways: [{ key: "film", label: "On film prints", emoji: "🎞️" }],
+    ways: [{ key: "film", label: "On film prints" }],
     theatres: [{ slug: "afi", name: "AFI Silver", short_name: "AFI", color: "#c33" }],
   },
   genres: ["horror"], avoid: [], ways: [], theatres: [], movies: [], people: [], hidden: [], public: false, set: true,
@@ -90,17 +90,17 @@ test("the server's reason when something can't be saved", async () => {
 });
 
 test("someone's taste at a glance", () => {
-  const { container } = renderPage(<TasteChips taste={{ genres: ["Horror"], ways: ["🎞️ On film prints"], theatres: ["AFI Silver"],
+  const { container } = renderPage(<TasteChips taste={{ genres: ["Horror"], ways: ["On film prints"], theatres: ["AFI Silver"],
     movies: [{ key: "5", label: "VERTIGO" }], people: [{ kind: "director", label: "Agnès Varda" }] }} />);
   expect([...container.querySelectorAll(".chip")].map(c => c.textContent)).toEqual(
-    ["Horror", "🎞️ On film prints", "📍 AFI Silver", "🎬 VERTIGO", "Agnès Varda · director"]);
+    ["Horror", "On film prints", "AFI Silver", "VERTIGO", "Agnès Varda · director"]);
   const { container: none } = renderPage(<TasteChips taste={{ genres: [] }} empty={<p>Nothing yet</p>} />);
   expect(none).toHaveTextContent("Nothing yet");
 });
 
 test("taste match: a score and what you share, only when there is one", () => {
   const { container } = renderPage(<TasteMatch match={{ score: 40, shared: ["Agnès Varda", "Drama"] }} />);
-  expect(screen.getByText("🎨 Taste match 40%")).toHaveClass("chip", "gold");
+  expect(screen.getByText("Taste match 40%")).toHaveClass("chip", "gold");
   expect(screen.getByText("You both love Agnès Varda, Drama")).toHaveClass("ui-hint");
   const { container: hidden } = renderPage(<TasteMatch match={{ score: null, shared: [] }} />);
   expect(hidden).toBeEmptyDOMElement();

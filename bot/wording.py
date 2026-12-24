@@ -66,11 +66,6 @@ def is_(who):
     return f'{who} is' if not who[-1:].isalpha() or who[-1:].lower() in 'sxz' else f"{who}'s"
 
 
-def no_icon(label):
-    """'Trivia', from a label of the site's that starts with its icon."""
-    return re.sub(r'^\W+', '', label or '')
-
-
 def _at(show):
     return datetime.fromisoformat(show['start_time'])
 
@@ -324,7 +319,7 @@ def poll_winner(p):
 
 def challenge_opens(p):
     """A challenge's title while it's open: who's asked whom."""
-    game = no_icon(p['game'])
+    game = p['game']
     what = 'a gauntlet' if p.get('games', 1) > 1 else game.lower() if p.get('kind') == 'trivia' else game
     asked = [x['name'] and plain(x['name']) for x in p['players'] if x.get('invited')]
     named = [n for n in asked if n][:3]

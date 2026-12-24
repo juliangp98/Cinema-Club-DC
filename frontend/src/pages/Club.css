@@ -20,7 +20,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .club-row-actions { display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; }
 .club-you { color: var(--muted); font-weight: 400; }
-.club-rank { width: 1.8rem; text-align: center; font-weight: 700; color: var(--muted); flex-shrink: 0; }
+.club-rank { width: 1.8rem; text-align: center; flex-shrink: 0; }
 .club-score { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
 .club-score small { color: var(--muted); font-size: var(--fs-xs); }
 .club-settings .ui-section-title { margin-top: 1.5rem; }
@@ -110,9 +110,8 @@ button.club-tonight-title:hover { color: var(--amber); }
 .kbar-fill > span { min-width: 2px; }
 .club-superlatives { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.5rem;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-.club-superlative { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.75rem; font-size: var(--fs-sm);
+.club-superlative { padding: 0.55rem 0.75rem; font-size: var(--fs-sm);
   background: var(--card-bg); border: 1px solid var(--card-border); border-left: 3px solid var(--amber); border-radius: var(--radius); }
-.club-superlative-emoji { font-size: 1.4rem; line-height: 1; }
 .club-board-rows { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .club-board-row { padding: 0.55rem 0.75rem; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius); }
 .club-board-row.me { border-color: var(--gold-line); }

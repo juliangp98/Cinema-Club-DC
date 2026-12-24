@@ -118,7 +118,7 @@ function TheatreCard({ t, forYou }) {
       <p className="theatre-card-meta">
         {p.film_count ? `${p.film_count} film${p.film_count === 1 ? "" : "s"} in the next two weeks` : "Nothing scheduled right now"}
         {p.rare > 0 && <> · <span className="theatre-card-rare">{p.rare} rare</span></>}
-        {forYou > 0 && <Link to={`/theatres/${t.slug}#shelf-for-you`} className="chip gold">✨ {forYou} for you</Link>}
+        {forYou > 0 && <Link to={`/theatres/${t.slug}#shelf-for-you`} className="chip gold">{forYou} for you</Link>}
         {p.formats.map(f => <span key={f} className="chip theatre-card-format">{f}</span>)}
       </p>
       {p.posters.length > 0 && (
@@ -189,18 +189,18 @@ export function TheatrePage({ apiBase, groupId }) {
   return (
     <div className="page theatre-page" style={{ "--tcolor": t.color }}>
       <PageHeader title={t.name} back={{ to: "/theatres", label: "Theatres" }}
-                  meta={[t.area_label && { icon: "📍", label: shell.multiCity ? `${t.area_label} · ${cityOf(shell.cities, t.city)?.name || t.city}` : t.area_label },
-                         { icon: "🎬", label: t.films ? `${t.films} film${t.films === 1 ? "" : "s"} in the next month` : "Nothing scheduled right now" },
+                  meta={[t.area_label && { label: shell.multiCity ? `${t.area_label} · ${cityOf(shell.cities, t.city)?.name || t.city}` : t.area_label },
+                         { label: t.films ? `${t.films} film${t.films === 1 ? "" : "s"} in the next month` : "Nothing scheduled right now" },
                          t.films > 0 && { label: "Browse them →", to: `/browse?theatres=${t.slug}&when=month`, more: true }]} />
 
       <div className="theatre-info">
         <div className="theatre-where">
           {t.address && <p className="theatre-address">{t.address}</p>}
           <div className="theatre-links">
-            <a className="btn btn-sm" href={`https://www.google.com/maps/search/?api=1&query=${query}`} target="_blank" rel="noreferrer">Google Maps ↗</a>
+            <a className="btn btn-sm" href={`https://www.google.com/maps/search/?api=1&query=${query}`} target="_blank" rel="noreferrer">Google Maps</a>
             <a className="btn btn-sm" href={`https://maps.apple.com/?q=${encodeURIComponent(t.name)}&address=${encodeURIComponent(t.address || "")}${hasMap ? `&ll=${t.lat},${t.lon}` : ""}`}
-               target="_blank" rel="noreferrer">Apple Maps ↗</a>
-            {t.website && <a className="btn btn-sm btn-ghost" href={t.website} target="_blank" rel="noreferrer">Theatre website ↗</a>}
+               target="_blank" rel="noreferrer">Apple Maps</a>
+            {t.website && <a className="btn btn-sm btn-ghost" href={t.website} target="_blank" rel="noreferrer">Theatre website</a>}
             <Link className="btn btn-sm btn-ghost" to={`/calendar?theatres=${slug}`}>On the calendar →</Link>
           </div>
         </div>

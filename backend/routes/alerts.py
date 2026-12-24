@@ -135,7 +135,7 @@ def push_unsubscribe():
 def push_test():
     """Send yourself a test push on every device you turned it on for."""
     import notify
-    sent = notify.push_to(current_user(), {'title': 'Push is on 🎬', 'body': "You'll get your Cinema Club alerts here.",
+    sent = notify.push_to(current_user(), {'title': 'Push is on', 'body': "You'll get your Cinema Club alerts here.",
                                            'url': '/', 'tag': 'test'})
     return jsonify({'sent': sent})
 

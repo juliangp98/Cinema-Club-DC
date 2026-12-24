@@ -32,3 +32,12 @@ test("clear asks first, then leaves only what needs an answer", async () => {
   expect(screen.getByText("A game post is waiting", { selector: ".alert-headline" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();                 // nothing left to clear
 });
+
+test("an alert about a film has its poster, any other its icon", async () => {
+  mockApi({ "GET /api/notifications": { unread: 0, items: [alert(1, "VERTIGO is playing"), { ...alert(2, "Today's trivia question", true), icon_name: "trivia" }] } });
+  renderPage(<ActivityPanel user={{ id: 1 }} apiBase="" groupId={null} activity={activity} />);
+  await screen.findByText("Today's trivia question");
+  const [film, trivia] = screen.getAllByRole("listitem");
+  expect(film.querySelector(".alert-icon")).toBeNull();
+  expect(trivia.querySelector(".alert-icon .ui-icon")).toBeInTheDocument();
+});

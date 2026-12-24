@@ -68,9 +68,9 @@ function KernelsRow({ d, change, busy }) {
   const [amount, setAmount] = useState(5);
   const [note, setNote] = useState("");
   const give = async sign => { if (await change({ do: "kernels", amount: sign * amount, note })) setNote(""); };
-  if (!d.can_give) return <SettingRow label="Kernels" hint={`🍿 ${d.kernels} here. You can't give yourself kernels; another admin can.`} />;
+  if (!d.can_give) return <SettingRow label="Kernels" hint={`${d.kernels} 🍿 here. You can't give yourself kernels; another admin can.`} />;
   return (
-    <SettingRow stack label="Kernels" hint={`🍿 ${d.kernels} here. Give some or take some back; they see how many and what for.`}>
+    <SettingRow stack label="Kernels" hint={`${d.kernels} 🍿 here. Give some or take some back; they see how many and what for.`}>
       <div className="settings-inline edit-kernels">
         <NumberInput label="How many kernels" value={amount} min={1} max={d.kernels_max} onChange={setAmount} />
         <input className="share-input" value={note} maxLength={140} placeholder="What for?" aria-label="What for?"

@@ -151,7 +151,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
   // cards, with Start a club beside them on wide screens.
   return (
     <div className="page clubs-page">
-      <PageHeader title="Clubs" meta={[myGroups.length > 0 && { icon: "🍿", label: `You're in ${plural(myGroups.length, "club")}` }]} />
+      <PageHeader title="Clubs" meta={[myGroups.length > 0 && { label: `You're in ${plural(myGroups.length, "club")}` }]} />
       <div className="ui-split" style={{ "--split-side": "340px" }}>
         <div className="clubs-main">
           <ActionError>{error}</ActionError>

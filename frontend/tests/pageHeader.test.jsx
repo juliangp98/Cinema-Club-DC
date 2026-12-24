@@ -1,5 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import PageHeader, { PageMeta } from "../src/ui/PageHeader";
+import { MetaRow } from "../src/ui/Facts";
 import { Coverage } from "../src/pages/DiscoverPage";
 import { mockApi, renderPage } from "./support";
 
@@ -15,11 +16,16 @@ test("a page's facts show as chips, links where there's somewhere to go", () => 
   const row = screen.getByRole("list", { name: "About this page" });
   const items = within(row).getAllByRole("listitem");
   expect(items).toHaveLength(3);
-  expect(items[0]).toHaveTextContent("13 DC-area theatres");
+  expect(items[0].textContent).toBe("13 DC-area theatres");                   // words: an icon passed in draws nothing
   expect(within(items[1]).getByRole("link")).toHaveAttribute("href", "/calendar");
   expect(within(items[1]).getByRole("link")).toHaveClass("chip", "gold");
   expect(within(items[2]).getByRole("link")).toHaveClass("ui-page-meta-more");
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Theatres");
+});
+
+test("a card's details are words too: an icon passed in draws nothing", () => {
+  renderPage(<MetaRow label="About it" items={[{ icon: "🎮", text: "3 questions" }, null, { icon: "⏰", text: "closes in 3 days", strong: true }]} />);
+  expect([...document.querySelectorAll(".ui-meta-item")].map(e => e.textContent)).toEqual(["3 questions", "closes in 3 days"]);
 });
 
 test("no facts, no row — and no subtitle sentence", () => {

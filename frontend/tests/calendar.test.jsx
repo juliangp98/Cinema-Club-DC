@@ -65,3 +65,14 @@ test("a week with nothing in it says so once", async () => {
   expect(await screen.findAllByText(/Nothing matches/)).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
 });
+
+test("who's going is a ticket stub and a number on the poster, and said with its name", async () => {
+  const at = new Date(Date.now() + 2 * 864e5).toISOString();
+  mockApi({ "GET /api/theatres": [], "GET /api/discover/calendar": { total: 1, facets: null, regions: {}, showtimes: [
+    { id: 1, start_time: at, movie: { id: 5, title: "VERTIGO" }, theatre: { id: 1, slug: "afi", name: "AFI" }, attendees: [{ id: 2, name: "Bo" }, { id: 3, name: "Cy" }] }] } });
+  renderPage(<Calendar user={{ id: 1, name: "Ana" }} apiBase="" groupId={null} />, { route: "/calendar?view=agenda" });
+  const poster = await screen.findByRole("button", { name: "VERTIGO — showtimes, 2 going" });
+  const pill = poster.querySelector(".cal-pill.going");
+  expect(pill.textContent.trim()).toBe("2");
+  expect(pill.querySelector(".ui-icon")).toBeInTheDocument();
+});

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { changed, send, useJson } from "../api";
 import ActionError from "../ui/ActionError";
 import Avatar from "../ui/Avatar";
+import Icon from "../ui/Icon";
 import NumberInput from "../ui/NumberInput";
 import Sheet, { SheetTitle } from "../ui/Sheet";
 import ToggleChip from "../ui/ToggleChip";
@@ -23,7 +24,6 @@ import "../pages/Challenges.css";
 // challenge" sheet live here; each challenge has its own page
 // (pages/ChallengePage.jsx); the Feed shows club-visible ones as cards.
 
-export const STATUS_ICONS = { invited: "✉️", accepted: "🎮", finished: "✅", forfeit: "💤", declined: "✖️", expired: "⌛" };
 export const STATUS_WORDS = { invited: "invited", accepted: "in", finished: "played", forfeit: "didn't play",
                               declined: "declined", expired: "never answered" };
 export const CHALLENGE_STATUS = { open: "Open", done: "Decided", cancelled: "Called off" };
@@ -36,9 +36,9 @@ export const netClass = n => `ch-net ${n > 0 ? "up" : n < 0 ? "down" : ""}`;
 function nextStep(c) {
   const y = c.you;
   if (y.can_accept) return { label: "Accept or decline", gold: true };
-  if (y.can_play) return { label: "▶ Play", gold: true };
-  if (y.can_join) return { label: "🪑 Take a seat" };
-  if (y.can_back) return { label: "🍿 Back a player" };
+  if (y.can_play) return { label: "Play", gold: true };
+  if (y.can_join) return { label: "Take a seat" };
+  if (y.can_back) return { label: "Back a player" };
   return { label: c.status === "done" ? "See results" : "Watch" };
 }
 
@@ -51,21 +51,23 @@ export function ChallengeCard({ c, onOpen }) {
       <button type="button" className="ch-card-main" onClick={onOpen}>
         <span className={`ui-badge ${{ open: "go", done: "gold" }[c.status] || ""}`}>{CHALLENGE_STATUS[c.status]}</span>
         <span className="ch-card-title">
-          {c.tournament && <>🏆 {c.tournament.match}: </>}{c.gauntlet ? c.games_line : `${c.emoji} ${c.label}`}
+          {c.tournament && `${c.tournament.match}: `}{c.gauntlet ? c.games_line : c.label}
         </span>
         <MetaRow label="About it" items={[
-          { icon: c.tournament ? "🏆" : "👤", text: c.tournament ? c.tournament.title.replace("🏆 ", "") : c.created_by.name },
-          { icon: "🎮", text: lengthLine(c) },
-          !c.tournament && { icon: "🍿", text: stakesLine(c) },
-          c.status === "open" && { icon: "⏰", text: `closes ${untilText(c.closes_at)}`, strong: true },
-          c.backing.count > 0 && { icon: "🤝", text: `${c.backing.total} 🍿 backing` },
+          { text: c.tournament ? `${c.tournament.title} tournament` : `from ${c.created_by.name}` },
+          { text: lengthLine(c) },
+          !c.tournament && { text: stakesLine(c) },
+          c.status === "open" && { text: `closes ${untilText(c.closes_at)}`, strong: true },
+          c.backing.count > 0 && { text: `${c.backing.total} 🍿 backing` },
         ]} />
         <span className="ch-people">
           {shown.map(p => (
             <span key={p.user.id} className={`ch-person${p.winner ? " winner" : ""}`} title={`${p.user.name}: ${STATUS_WORDS[p.status]}`}>
               <Avatar user={p.user} size={22} />
-              <span>{p.winner && "🏆 "}{p.user.name}</span>
-              <span aria-hidden="true">{STATUS_ICONS[p.status]}</span>
+              <span>{p.user.name}</span>
+              {p.winner && <Icon name="tournament" size={16} label="won" />}
+              {p.status === "finished" ? p.score == null && <Icon name="check" size={14} label="played" />
+                : p.status !== "accepted" && <small>{STATUS_WORDS[p.status]}</small>}
               {p.score != null && <strong>{c.gauntlet && p.rounds_won != null ? `${p.rounds_won}g` : p.score}</strong>}
             </span>
           ))}
@@ -79,14 +81,14 @@ export function ChallengeCard({ c, onOpen }) {
 export const STAKES = [0, 1, 2, 3, 5, 10, 15, 20, 25, 50];
 export const REVEALS = [{ status: "sealed", label: "Sealed till the end" }, { status: "live", label: "Live" }];
 export const SEEN = [{ status: "club", label: "The club" }, { status: "players", label: "Just the players" }];
-const MODES = [{ status: "one", label: "One game" }, { status: "gauntlet", label: "🧩 Gauntlet" }];
-const RANDOM = { kind: "random", emoji: "🎲", label: "Random" };
+const MODES = [{ status: "one", label: "One game" }, { status: "gauntlet", label: "Gauntlet" }];
+const RANDOM = { kind: "random", label: "Random" };
 const BETS = [1, 2, 3, 5, 10];
 
 // The game picker: each of the club's games, or Random.
 function GamePick({ games, value, onChange, label }) {
   return <Select label={label} value={value} onChange={onChange}
-                 options={[RANDOM, ...games].map(g => ({ value: g.kind, label: `${g.emoji} ${g.label}` }))} />;
+                 options={[RANDOM, ...games].map(g => ({ value: g.kind, label: g.label }))} />;
 }
 
 // The games: one, or a gauntlet of several (each picked or random), and the
@@ -115,7 +117,7 @@ export function GameSet({ set, settings, note }) {
           <label className="share-label" htmlFor="ch-count">How many games</label>
           <NumberInput id="ch-count" min={2} max={settings.max_rounds} value={kinds.length} onChange={games} />
           {kinds.map((k, i) => <GamePick key={i} games={settings.games} value={k} onChange={v => setKind(i, v)} label={`Game ${i + 1}`} />)}
-          <button type="button" className="share-link" onClick={() => setKinds(ks => ks.map(() => "random"))}>🎲 Make them all random</button>
+          <button type="button" className="share-link" onClick={() => setKinds(ks => ks.map(() => "random"))}>Make them all random</button>
           <p className="ui-hint">Each game's top scorer wins it; most games won takes the gauntlet (then kernels scored, then speed).</p>
         </div>
       )}
@@ -189,7 +191,7 @@ export function Backing({ backing, players, available, busy, onBack, openUntil }
   );
 }
 
-// "⚔️ Challenge someone": the games (one, or a gauntlet — each picked or
+// "Challenge someone": the games (one, or a gauntlet — each picked or
 // random, 1–10 questions each), who, open seats, the stake, the deadline,
 // sealed or live scores, who sees it, and — the creator's call on the spot —
 // whether it's posted in the club's Discord. `preset` ({opponent, kind,
@@ -226,7 +228,7 @@ export function NewChallenge({ apiBase, groupId, settings, viewerId, rematchOf, 
   return (
     <Sheet label="New challenge" onClose={onClose} className="share-sheet ch-sheet">
       <div className="share-sheet-body">
-        <SheetTitle>{rematchOf ? "Rematch" : "⚔️ New challenge"}</SheetTitle>
+        <SheetTitle>{rematchOf ? "Rematch" : "New challenge"}</SheetTitle>
         <GameSet set={set} settings={settings} />
 
         <span className="share-label">Who</span>
@@ -254,7 +256,7 @@ export function NewChallenge({ apiBase, groupId, settings, viewerId, rematchOf, 
         <div className="share-sheet-foot">
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={busy || (!opponents.length && !seats) || stake > settings.available} onClick={create}>
-            {busy ? "Starting…" : "⚔️ Send the challenge"}
+            {busy ? "Starting…" : "Send the challenge"}
           </button>
         </div>
       </div>
@@ -284,16 +286,16 @@ export default function ChallengesSection({ apiBase, groupId, viewerId, canRun }
   if (!data) return error ? <LoadError what="challenges" onRetry={reload} /> : <Loading context="games" compact />;
   if (!data.enabled) {
     return canRun ? (
-      <p className="ui-note">⚔️ Challenges are off. <Link to="/club?tab=settings#settings-games">Turn them on in Club settings</Link></p>
-    ) : <p className="ui-note">⚔️ Challenges aren't on in this club yet.</p>;
+      <p className="ui-note">Challenges are off. <Link to="/club?tab=settings#settings-games">Turn them on in Club settings</Link></p>
+    ) : <p className="ui-note">Challenges aren't on in this club yet.</p>;
   }
   const open = c => navigate(`/challenges/${c.id}`);
   const empty = lists.every(([, l, t]) => !l.length && !t.length);
   return (
     <>
       <div className="ch-head">
-        <button type="button" className="btn btn-primary" onClick={() => setMaking({})} disabled={!data.games.length}>⚔️ Challenge someone</button>
-        <button type="button" className="btn" onClick={() => setCup(true)} disabled={!data.games.length || !cups}>🏆 Start a tournament</button>
+        <button type="button" className="btn btn-primary" onClick={() => setMaking({})} disabled={!data.games.length}>Challenge someone</button>
+        <button type="button" className="btn" onClick={() => setCup(true)} disabled={!data.games.length || !cups}>Start a tournament</button>
         <span className="ui-hint">You have {data.available} 🍿 to put in{data.on_the_line ? `, and ${data.on_the_line} 🍿 on the line` : ""}.</span>
       </div>
       <ChallengeStats apiBase={apiBase} groupId={groupId}>
@@ -305,7 +307,7 @@ export default function ChallengesSection({ apiBase, groupId, viewerId, canRun }
         <div key={title}>
           <h3 className="pv-past-title">{title}</h3>
           <div className="pv-cards">
-            {ts.map(t => <TournamentCard key={`t${t.id}`} t={t} onOpen={() => navigate(`/tournaments/${t.id}`)} />)}
+            {ts.map(t => <TournamentCard key={`t${t.id}`} t={t} marked onOpen={() => navigate(`/tournaments/${t.id}`)} />)}
             {list.map(c => <ChallengeCard key={c.id} c={c} onOpen={() => open(c)} />)}
           </div>
         </div>

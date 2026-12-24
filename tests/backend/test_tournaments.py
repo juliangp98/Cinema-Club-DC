@@ -267,7 +267,7 @@ def test_matches_are_challenges_without_their_own_stakes(club):
     players = [m['a']['user']['id'], m['b']['user']['id']]
     who = next(n for n in ('Ana', 'Bo', 'Cy') if club[n] in players)
     ch = client(club[who]).get(f"/api/challenges/{m['challenge_id']}").json
-    assert ch['tournament'] == {'id': tid, 'title': '🏆 Double elimination', 'match': "Winners' round 1"}
+    assert ch['tournament'] == {'id': tid, 'title': 'Double elimination', 'match': "Winners' round 1"}
     assert ch['stake'] == 0 and not ch['backing']['open'] and not ch['you']['can_cancel']
     listed = lambda n: [c['id'] for c in client(club[n]).get(f"/api/challenges?group_id={club['G']}").json['challenges']]
     assert m['challenge_id'] in listed(who)                                             # yours to play, on Play
@@ -316,7 +316,7 @@ def test_a_new_tournament_checks(club):
 
 def test_random_games_are_drawn_for_each_match(club):
     t = new(club, kind=None, rounds=[{'kind': 'random', 'questions': 2}, {'kind': 'who_said', 'questions': 1}]).json
-    assert [r['kind'] for r in t['rounds']] == ['random', 'who_said'] and t['games_line'] == '🧩 2 games: Random, Who said it'
+    assert [r['kind'] for r in t['rounds']] == ['random', 'who_said'] and t['games_line'] == '2 games: Random, Who said it'
 
 
 def test_the_discord_post(club):
@@ -327,7 +327,7 @@ def test_the_discord_post(club):
         assert DiscordPost.query.filter_by(kind='tournament', ref_id=tid).count() == 0       # Ana isn't on Discord here
         t = db.session.get(Tournament, tid)
         p = tournaments.post_payload(t)
-        assert p['title'] == '🏆 Double elimination' and p['by'] is None
+        assert p['title'] == 'Double elimination' and p['by'] is None
         assert all(x['name'] is None for x in p['players'])                                    # nobody's on Discord: no names
         db.session.add(DiscordPost(group_id=club['G'], kind='tournament', user_id=club['Ana'], ref_id=tid,
                                    post_at=datetime.utcnow()))
@@ -347,7 +347,7 @@ def test_a_random_game_with_nothing_to_ask_is_drawn_again(club, monkeypatch):
     tid = new(club, kind='random').json['id']
     everyone_in(club, tid, ('Bo', 'Cy'))
     m = next(m for m in matches(get(club, 'Ana', tid)) if m['key'] == 'W1-1')
-    assert m['status'] == 'open' and m['games'] == '🗣️ Who said it'
+    assert m['status'] == 'open' and m['games'] == 'Who said it'
 
 
 def _sweep(minutes=0):

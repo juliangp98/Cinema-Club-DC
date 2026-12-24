@@ -195,6 +195,6 @@ def test_invite_only_clubs_refuse_join_requests_and_admins_choose(club):
 
 
 def test_ai_features_are_for_club_members(club):
-    """SEO: ✨ search spends the club's AI allowance — not for strangers who signed up."""
+    """SEO: asking in your own words spends the club's AI allowance — not for strangers who signed up."""
     r = as_(club, 'newbie').post('/api/search/ai', json={'q': 'a scary film tonight'})
     assert r.status_code == 403 and r.json['code'] == 'members'

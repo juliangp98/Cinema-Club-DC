@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { bringIntoView } from "../arrive";
 import { SITE_NAME } from "../site";
+import Icon from "../ui/Icon";
 import { lockScroll } from "../ui/scrollLock";
 
 // The welcome tour (R11): a few slides with the essentials, then a spotlight
@@ -16,23 +17,23 @@ import { lockScroll } from "../ui/scrollLock";
 // a tab on another's (`under`), which shows once the step has opened it.
 
 const SLIDES = [
-  { emoji: "🎬", title: `Welcome to ${SITE_NAME}`,
+  { mark: true, title: `Welcome to ${SITE_NAME}`,
     body: "Everything playing at your city's independent and repertory theatres (film prints, Q&As, one-night-only screenings) in one place, and a club to see them with." },
-  { emoji: "🎟️", title: "Make plans together",
+  { icon: "stub", title: "Make plans together",
     body: "Tap any screening to say you're Going or Maybe. Your club sees who's going and can talk about it; afterwards, check in to say you went." },
-  { emoji: "🍿", title: "Your club", club: true,
+  { icon: "users", title: "Your club", club: true,
     body: "The Club page has what people are going to next, who goes to which theatre and how the month's going, with the feed one tap away. Earn kernels by going out, in polls and in games, and give a few to each other." },
-  { emoji: "🔕", title: "Nothing sent without a yes",
+  { icon: "bell", title: "Nothing sent without a yes",
     body: "No emails, Discord DMs or push notifications unless you turn them on, and nothing posts to Discord unless you choose to. It's all in your profile." },
 ];
 
 // Last of all (R13): an invitation to set up Your taste, or leave it for later.
-const TASTE = { emoji: "✨", title: "Make it yours",
+const TASTE = { icon: "compass", title: "Make it yours",
   body: "Pick the genres, films, people and theatres you like (and don't), and Discover and each theatre's page lead with films for you. Change it any time in Me → Settings." };
 
 const STEPS = [
   { target: "nav:/", page: "/", title: "Discover",
-    body: "What's worth seeing: films picked for you, rare screenings, film prints, spotlights and double features. Search, or describe what you're in the mood for and tap ✨." },
+    body: "What's worth seeing: films picked for you, rare screenings, film prints, spotlights and double features. Search, or describe what you're in the mood for and tap Ask." },
   { target: "nav:/calendar", under: "nav:/", page: "/calendar", title: "Calendar",
     body: "Every showtime at your club's theatres. Filter by theatre, format or time; tap one to RSVP, see who's going, or add it to your own calendar." },
   { target: "nav:/club", page: "/club", title: "Club", club: true,
@@ -46,7 +47,7 @@ const STEPS = [
   { target: ".topbar-groupmenu", title: "Your clubs", club: true,
     body: "In more than one club? Switch here, and the calendar, feed and games follow." },
   { target: ".topbar-bell", title: "The bell",
-    body: "Club activity and your alerts. Alerts are opt-in: watchlist a film, or tap 🔔 Alert me on a Browse search, to hear when a theatre books it." },
+    body: "Club activity and your alerts. Alerts are opt-in: watchlist a film, or tap Alert me on a Browse search, to hear when a theatre books it." },
   { target: "account", page: "/me", title: "You",
     body: "Your lists, and your Settings: profile, taste, notifications, Discord and Letterboxd. Replay this tour, or find Help, here any time." },
   { target: ".topbar-tour", page: "/me", title: "A tour of any page",
@@ -164,7 +165,7 @@ function Slides({ slides, index, onNext, onBack, onSkip, final, skipLabel = "Ski
   return (
     <div className="tour-slide-wrap">
       <div className="tour-card tour-slide" role="dialog" aria-modal="true" aria-labelledby="tour-slide-title">
-        <div className="tour-slide-emoji" aria-hidden="true">{s.emoji}</div>
+        <div className="tour-slide-icon">{s.mark ? <img src="/icon.svg" alt="" width="48" height="48" /> : <Icon name={s.icon} size={40} />}</div>
         <h2 id="tour-slide-title" className="tour-title">{s.title}</h2>
         <p className="tour-body">{s.body}</p>
         <div className="tour-dots" aria-hidden="true">
@@ -255,7 +256,7 @@ export function PageTour({ tour, onFinish }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onFinish]);
   const toHelp = () => { onFinish(); navigate(`/help#${tour.help}`); };
-  const card = { emoji: "📖", title: "There's more in Help",
+  const card = { icon: "help", title: "There's more in Help",
                  body: `Everything about ${tour.title}, with links straight to each thing, is in Help.` };
   return createPortal(
     <div className={`tour-layer tour-${i < steps.length ? "spotlight" : "slides"}`}>

@@ -1,4 +1,4 @@
-"""R6c: search suggestions as you type, and ✨ AI search."""
+"""R6c: search suggestions as you type, and the AI's, for words that describe it."""
 import json
 from datetime import datetime, timedelta
 

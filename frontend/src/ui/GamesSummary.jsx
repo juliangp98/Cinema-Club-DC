@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import Panel from "./Panel";
+import Icon from "./Icon";
 import MiniBingo from "./MiniBingo";
 import { RollUp } from "./motion";
 
@@ -9,21 +10,22 @@ import { RollUp } from "./motion";
 
 // Everything waiting on you, most pressing first: invites and your turn in
 // challenges and tournaments, today's trivia, polls to vote in. Each with
-// where to go and the one thing to do there. Play's Today and the feed's rail.
+// its icon (which game it is), where to go and the one thing to do there.
+// Play's Today and the feed's rail.
 export function waitingItems(summary) {
   if (!summary) return [];
   const { trivia, polls } = summary;
   const ch = summary.challenges;
   return [
-    ...(ch?.invites || []).map(c => ({ key: `ci${c.id}`, icon: "⚔️", text: `${c.by} challenged you: ${c.game}`,
+    ...(ch?.invites || []).map(c => ({ key: `ci${c.id}`, icon: "challenge", text: `${c.by} challenged you: ${c.game}`,
                                        to: `/challenges/${c.id}`, action: "Answer" })),
-    ...(ch?.tournaments || []).map(t => ({ key: `tt${t.id}`, icon: "🏆", text: `${t.by} invited you to a tournament`,
+    ...(ch?.tournaments || []).map(t => ({ key: `tt${t.id}`, icon: "tournament", text: `${t.by} invited you to a tournament`,
                                            to: `/tournaments/${t.id}`, action: "Answer" })),
-    ...(ch?.your_turn || []).map(c => ({ key: `ct${c.id}`, icon: "⚔️", text: `Your turn${c.against ? ` vs ${c.against}` : ""}: ${c.game}`,
+    ...(ch?.your_turn || []).map(c => ({ key: `ct${c.id}`, icon: "challenge", text: `Your turn${c.against ? ` vs ${c.against}` : ""}: ${c.game}`,
                                          to: `/challenges/${c.id}`, action: "Play" })),
-    trivia?.to_answer && { key: "t", icon: "🧠", text: "Today's trivia question", to: "/play/trivia", action: "Answer" },
-    trivia?.waiting && { key: "w", icon: "🎲", text: "Your anytime question", to: "/play/trivia", action: "Answer" },
-    ...polls.filter(p => !p.you_voted).map(p => ({ key: `p${p.id}`, icon: "🗳️", text: p.title, to: `/polls/${p.id}`, action: "Vote" })),
+    trivia?.to_answer && { key: "t", icon: "trivia", text: "Today's trivia question", to: "/play/trivia", action: "Answer" },
+    trivia?.waiting && { key: "w", icon: "trivia", text: "Your anytime question", to: "/play/trivia", action: "Answer" },
+    ...polls.filter(p => !p.you_voted).map(p => ({ key: `p${p.id}`, icon: "poll", text: p.title, to: `/polls/${p.id}`, action: "Vote" })),
   ].filter(Boolean);
 }
 
@@ -35,7 +37,7 @@ export function GamesRail({ summary }) {
     <div className="games-rail-inner">
       <Panel as="div" tone="tile" title="To do" kicker>
         {todo.length ? <ul className="rail-list">{todo.map(t => (
-          <li key={t.key}><Link to={t.to}>{t.icon} {t.action === "Vote" ? `Vote: ${t.text}` : t.text}</Link></li>
+          <li key={t.key}><Link to={t.to}><Icon name={t.icon} size={16} /> {t.action === "Vote" ? `Vote: ${t.text}` : t.text}</Link></li>
         ))}</ul>
           : <p className="ui-hint">You're all caught up{trivia?.anytime ? " — " : "."}
               {trivia?.anytime && <Link to="/play/trivia">play an anytime question</Link>}</p>}
@@ -43,13 +45,13 @@ export function GamesRail({ summary }) {
       {bingo && (
         <Panel as={Link} to="/play/bingo" tone="tile" className="rail-bingo">
           <span className="rail-bingo-text"><span className="ui-panel-title kicker">Bingo · {bingo.month_label}</span>
-            <span className="rail-big">{bingo.filled}/8{bingo.full ? " 🎉🎉" : bingo.line ? " 🎉" : ""}</span></span>
+            <span className="rail-big">{bingo.full ? "Full card!" : `${bingo.filled}/8${bingo.line ? ", bingo!" : ""}`}</span></span>
           <MiniBingo cells={bingo.cells} />
         </Panel>
       )}
       <Panel as={Link} to="/play/kernels" tone="tile" title="Your kernels" kicker>
-        <span className="rail-big">🍿 <RollUp>{kernels.kernels}</RollUp></span>
-        {kernels.today?.total > 0 && <span className="ui-hint rail-today">🎯 {kernels.today.total} still to earn today</span>}
+        <span className="rail-big"><RollUp>{kernels.kernels}</RollUp> 🍿</span>
+        {kernels.today?.total > 0 && <span className="ui-hint rail-today">{kernels.today.total} still to earn today</span>}
         <span className="ui-hint">{kernels.allowance.give_left} to give and {kernels.allowance.take_left} to take this week</span>
       </Panel>
       <Link to="/play" className="btn btn-sm rail-play">Go to Play →</Link>
@@ -67,16 +69,17 @@ export function GamesStrip({ summary, className = "" }) {
     <nav className={`games-strip ${className}`} aria-label="Games">
       {trivia && (
         <Link to="/play/trivia" className={`chip${trivia.to_answer || trivia.waiting ? " gold" : ""}`}>
-          🧠 {trivia.to_answer ? "1 to answer" : trivia.waiting ? "Your question" : trivia.answered ? (trivia.correct ? "✓ Got it" : "Answered") : "Trivia"}
+          <Icon name="trivia" size={16} label="Trivia:" />
+          {trivia.to_answer ? "1 to answer" : trivia.waiting ? "your question" : trivia.answered ? (trivia.correct ? "got it" : "answered") : "anytime"}
         </Link>
       )}
-      {bingo && <Link to="/play/bingo" className="chip">🎱 {bingo.filled}/8{bingo.line ? " 🎉" : ""}</Link>}
+      {bingo && <Link to="/play/bingo" className="chip"><Icon name="bingo" size={16} label="Bingo:" />{bingo.line ? "a line, " : ""}{bingo.filled}/8</Link>}
       {polls.length > 0 && (
-        <Link to="/play/polls" className={`chip${toVote ? " gold" : ""}`}>🗳️ {toVote ? `${toVote} to vote` : "Polls"}</Link>
+        <Link to="/play/polls" className={`chip${toVote ? " gold" : ""}`}>{toVote ? <><Icon name="poll" size={16} label="Polls:" />{toVote} to vote</> : "Polls"}</Link>
       )}
-      {waiting > 0 && <Link to="/play/challenges" className="chip gold">⚔️ {waiting} waiting</Link>}
-      <Link to="/play/kernels" className="chip">🍿 <RollUp>{kernels.kernels}</RollUp></Link>
-      {kernels.today?.total > 0 && <Link to="/play/games" className="chip gold">🎯 {kernels.today.total} left today</Link>}
+      {waiting > 0 && <Link to="/play/challenges" className="chip gold"><Icon name="challenge" size={16} label="Challenges:" />{waiting} waiting</Link>}
+      <Link to="/play/kernels" className="chip"><RollUp>{kernels.kernels}</RollUp> 🍿</Link>
+      {kernels.today?.total > 0 && <Link to="/play/games" className="chip gold">{kernels.today.total} 🍿 left today</Link>}
       <Link to="/play" className="chip">Play →</Link>
     </nav>
   );

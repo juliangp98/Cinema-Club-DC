@@ -127,7 +127,7 @@ export default function NotifySettings({ apiBase, save = fn => fn() }) {
             <SettingRow key={x.id} label={<Link to={x.path}>{x.label}</Link>} hint="A theatre books a film that fits it">
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => removeSearch(x.id)}>Remove</button>
             </SettingRow>
-          )) : <p className="ui-hint">None yet. On Browse, pick some filters and tap 🔔 Alert me.</p>}
+          )) : <p className="ui-hint">None yet. On Browse, pick some filters and tap Alert me.</p>}
         </SettingsGroup>
       </div>
     </div>

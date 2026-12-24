@@ -18,21 +18,18 @@ export default function Facts({ items, label, className = "" }) {
   );
 }
 
-// MetaRow: a card's details in one row, each with its icon, spaced apart
-// (no dots between): who started it, how long it is, what's at stake, when
-// it closes. items: [{icon, text, strong?}] (falsy items skipped); `strong`
-// marks the one that matters most (usually the deadline). Plain spans, so
-// it also fits inside a card that's a button.
+// MetaRow: a card's details in one row, in words, spaced apart (no dots
+// between, and no icons: the words say it): who started it, how long it is,
+// what's at stake, when it closes. items: [{text, strong?}] (falsy items
+// skipped); `strong` marks the one that matters most (usually the deadline).
+// Plain spans, so it also fits inside a card that's a button.
 export function MetaRow({ items, label }) {
   const shown = items.filter(Boolean);
   if (!shown.length) return null;
   return (
     <span className="ui-meta" aria-label={label}>
       {shown.map((m, i) => (
-        <span key={i} className="ui-meta-item">
-          {m.icon && <span aria-hidden="true">{m.icon}</span>}
-          {m.strong ? <strong>{m.text}</strong> : m.text}
-        </span>
+        <span key={i} className="ui-meta-item">{m.strong ? <strong>{m.text}</strong> : m.text}</span>
       ))}
     </span>
   );

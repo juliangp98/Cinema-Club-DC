@@ -48,7 +48,7 @@ export default function PersonPage({ user, apiBase, groupId }) {
   return (
     <div className="page person-page">
       <PageHeader title={person.name} back={BACK}
-                  meta={[kernels && { icon: "🍿", label: `${kernels.kernels} kernel${kernels.kernels === 1 ? "" : "s"}`, gold: true }]} />
+                  meta={[kernels && { label: `${kernels.kernels} kernel${kernels.kernels === 1 ? "" : "s"}`, gold: true }]} />
 
       <div className="ui-split" style={{ "--split-side": "400px" }}>
       <div className="person-main">
@@ -61,7 +61,7 @@ export default function PersonPage({ user, apiBase, groupId }) {
         {person.letterboxd_username && (
           <div className="me-card-actions">
             <a className="btn" href={`https://letterboxd.com/${person.letterboxd_username}`} target="_blank" rel="noreferrer">
-              ▤ @{person.letterboxd_username} on Letterboxd ↗
+              @{person.letterboxd_username} on Letterboxd
             </a>
           </div>
         )}

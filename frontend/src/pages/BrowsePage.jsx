@@ -77,7 +77,7 @@ export function SaveSearch({ apiBase, groupId, query }) {
     <>
       <button type="button" className={`btn btn-sm${mine ? " btn-primary" : ""}`} aria-pressed={!!mine} disabled={busy}
               onClick={toggle} title={mine ? "Stop alerts for this search" : "Get an alert when a new film fits this search"}>
-        {mine ? "🔔 Alerts on" : "🔔 Alert me"}
+        {mine ? "Alerts on" : "Alert me"}
       </button>
       {note && <p className="browse-save-note" role="status">{note}</p>}
       <ActionError className="browse-save-note">{error}</ActionError>

@@ -93,7 +93,7 @@ test("every dropdown is the kit's Select: the chevron inside, the value out", as
   expect(own).toEqual([]);
   const onChange = vi.fn();
   render(<Select label="Game" value="random" onChange={onChange} size="sm"
-                 options={[{ value: "random", label: "🎲 Random" }, { value: "trivia", label: "🧠 Trivia" }]} />);
+                 options={[{ value: "random", label: "Random" }, { value: "trivia", label: "Trivia" }]} />);
   const box = screen.getByRole("combobox", { name: "Game" });
   expect(box.closest(".ui-select")).toHaveClass("sm");
   expect(box.nextSibling.tagName).toBe("svg");
@@ -120,6 +120,11 @@ test("the style guide shows the kit to admins", () => {
   expect(screen.getByRole("img", { name: /Sample comparison/ })).toBeInTheDocument();
   expect(screen.getByRole("list", { name: "Sample small tiles" })).toHaveClass("sm");
   expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this card.");
+});
+
+test("a long page title wraps rather than running off a phone", () => {
+  const rule = css.flatMap(([, text]) => [...text.matchAll(/([^{}]+)\{([^}]*)\}/g)]).filter(([, sel]) => sel.includes(".ui-page-title .deco"));
+  expect(rule.some(([, , body]) => /white-space:\s*normal/.test(body))).toBe(true);
 });
 
 test("less motion is one rule for the whole site", () => {

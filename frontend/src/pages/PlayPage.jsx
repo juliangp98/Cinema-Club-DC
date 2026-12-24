@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Loading, { LoadError } from "../ui/Loading";
 import PageHeader from "../ui/PageHeader";
+import Icon from "../ui/Icon";
 import RouteTabs from "../ui/RouteTabs";
 import PollList from "../components/PollList";
 import QuizGames from "../components/QuizGames";
@@ -46,19 +47,19 @@ function tiles(s, canRun) {
   const toVote = s.polls.filter(p => !p.you_voted).length;
   const t = s.trivia, b = s.bingo, left = s.kernels.today?.total || 0;
   return [
-    (ch || canRun) && { key: "challenges", icon: "⚔️", label: "Challenges", hot: waiting > 0,
+    (ch || canRun) && { key: "challenges", icon: "challenge", label: "Challenges", hot: waiting > 0,
                         line: !ch ? "Off in this club" : waiting ? `${plural(waiting, "thing")} waiting for you` : "Challenge someone, or start a tournament" },
-    (t || canRun) && { key: "trivia", icon: "🧠", label: "Trivia", hot: !!(t?.to_answer || t?.waiting),
+    (t || canRun) && { key: "trivia", icon: "trivia", label: "Trivia", hot: !!(t?.to_answer || t?.waiting),
                        line: !t ? "Off in this club" : t.to_answer ? "Today's question is waiting"
-                         : t.answered ? (t.correct ? "You got today's ✓" : "Answered today") : t.anytime ? "Anytime questions are on" : "A new question tomorrow" },
-    (b || canRun) && { key: "bingo", icon: "🎱", label: "Bingo",
-                       line: !b ? "Off in this club" : b.full ? "Full card! 🎉" : `${b.filled} of 8${b.line ? ", a line! 🎉" : ""}` },
-    { key: "polls", icon: "🗳️", label: "Polls", hot: toVote > 0,
+                         : t.answered ? (t.correct ? "You got today's" : "Answered today") : t.anytime ? "Anytime questions are on" : "A new question tomorrow" },
+    (b || canRun) && { key: "bingo", icon: "bingo", label: "Bingo",
+                       line: !b ? "Off in this club" : b.full ? "Full card!" : `${b.filled} of 8${b.line ? ", and a line!" : ""}` },
+    { key: "polls", icon: "poll", label: "Polls", hot: toVote > 0,
       line: toVote ? `${toVote} to vote in` : s.poll_results ? `The results are in: ${s.poll_results.title}`
         : s.polls.length ? "You've voted in every open poll" : "No open polls right now" },
-    { key: "games", icon: "🎮", label: "Games", hot: left > 0, line: left ? `${left} 🍿 left to earn today` : "Every game kernel earned today" },
-    { key: "records", icon: "📊", label: "Records", line: "Yours, everyone's and the club's" },
-    { key: "kernels", icon: "🍿", label: "Kernels", phone: true, line: `${s.kernels.kernels} 🍿, this month's board and this week's movers` },
+    { key: "games", icon: "games", label: "Games", hot: left > 0, line: left ? `${left} 🍿 left to earn today` : "Every game kernel earned today" },
+    { key: "records", icon: "records", label: "Records", line: "Yours, everyone's and the club's" },
+    { key: "kernels", lead: `${s.kernels.kernels} 🍿`, label: "Kernels", phone: true, line: "This month's board and this week's movers" },
   ].filter(Boolean);
 }
 
@@ -74,7 +75,7 @@ function Today({ summary, error, onRetry, canRun }) {
           <ul className="play-turn-list">
             {items.map(it => (
               <li key={it.key}>
-                <span className="play-turn-icon" aria-hidden="true">{it.icon}</span>
+                <Icon name={it.icon} size={20} />
                 <span className="play-turn-text">{it.text}</span>
                 <Link className="btn btn-sm btn-primary" to={it.to}>{it.action}</Link>
               </li>
@@ -86,7 +87,7 @@ function Today({ summary, error, onRetry, canRun }) {
         {tiles(summary, canRun).map(t => (
           <li key={t.key} className={t.phone ? "phone-only" : ""}>
             <Link to={`/play/${t.key}`} className={`play-tile${t.hot ? " hot" : ""}`}>
-              <span className="play-tile-icon" aria-hidden="true">{t.icon}</span>
+              <span className="play-tile-icon">{t.lead || <Icon name={t.icon} size={24} />}</span>
               <span className="play-tile-name">{t.label}</span>
               <span className="play-tile-line">{t.line}</span>
             </Link>

@@ -263,7 +263,7 @@ def test_a_channel_that_wont_have_it(club):
 def test_the_channel_post_names_and_buttons():
     import embeds
     from features import challenges
-    p = {'challenge_id': 7, 'game': '🗣️ Who said it', 'kind': 'who_said', 'status': 'open', 'stake': 3, 'pot': 6,
+    p = {'challenge_id': 7, 'game': 'Who said it', 'kind': 'who_said', 'status': 'open', 'stake': 3, 'pot': 6,
          'seats_left': 1, 'reveal': 'sealed', 'questions': 5, 'games': 1, 'closes_at': '2027-03-15T00:00:00+00:00', 'by': 'Ana',
          'backing': {'open': True, 'total': 4, 'count': 1},
          'players': [{'name': 'Ana', 'status': 'finished', 'score': None, 'winner': False, 'net': None, 'rounds_won': None},

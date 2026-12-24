@@ -66,7 +66,7 @@ def test_late_is_the_same_as_on_the_leaderboard(club):
         db.session.commit()
         h = scout.habits(db.session.get(User, club['Di']), db.session.get(Group, club['G']))
         assert (h['went'], h['late_pct']) == (4, 50)
-        assert '50% of Di\'s screenings started at 9:30 PM or later; 0% before 5' in [text for _, text in scout._facts(h, 'Di')]
+        assert '50% of Di\'s screenings started at 9:30 PM or later; 0% before 5' in scout._facts(h, 'Di')
     di = {p['user']['name']: p for p in scouting(club, 'Ana')['picks']}['Di']['habits']
     assert ('Screenings from 9:30 PM', '50%') in {(x['label'], x['them']) for x in di}
 
@@ -93,8 +93,8 @@ def test_habits_show_only_what_the_club_sees(club):
         db.session.commit()
         assert scout.habits(di, g)['avg_rating'] == 5.0 and 'genres' not in h              # taste: only if shown
     rows = {p['user']['name']: p for p in scouting(club, 'Ana')['picks']}['Di']['habits']
-    assert {'icon': '📋', 'label': 'On the watchlist', 'you': '0', 'them': '4'} in rows
-    assert {'icon': '⭐', 'label': 'Average rating', 'you': None, 'them': '5.0★'} in rows
+    assert {'label': 'On the watchlist', 'you': '0', 'them': '4'} in rows
+    assert {'label': 'Average rating', 'you': None, 'them': '5.0★'} in rows
     client(club['Di']).put('/api/auth/profile', json={'roastable': False})
     di = {p['user']['name']: p for p in scouting(club, 'Ana')['picks']}['Di']
     assert di['habits'] == [] and di['roastable'] is False                              # only the numbers

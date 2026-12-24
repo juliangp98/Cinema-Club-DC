@@ -68,7 +68,7 @@ export default function TasteEditor({ apiBase, onChange }) {
         <h3 className="ui-settings-group-title" id="taste-ways">How you like to watch</h3>
         <div className="filter-chips">{t.options.ways.map(w => (
           <ToggleChip key={w.key} on={t.ways.includes(w.key)} onClick={() => save("PUT", "", { ways: flip(t.ways, w.key) })}>
-            {w.emoji} {w.label}</ToggleChip>))}</div>
+            {w.label}</ToggleChip>))}</div>
       </section>
       <section aria-labelledby="taste-theatres">
         <h3 className="ui-settings-group-title" id="taste-theatres">Favorite theatres</h3>

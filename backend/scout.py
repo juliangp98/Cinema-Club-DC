@@ -34,9 +34,8 @@ STAKES = (0, 1, 2, 3, 5, 10, 15, 20, 25, 50)      # the stakes the site's sheet 
 ROASTS_KEPT = timedelta(days=2)   # longer than anybody leaves a menu open and posts from it
 
 TAGS = {
-    'grudge': ('😤', 'Grudge match'), 'fresh': ('🆕', 'Fresh meat'), 'streak': ('🔥', 'Streak breaker'),
-    'top': ('👑', 'Top dog'), 'fish': ('🐋', 'Big fish'), 'easy': ('🎯', 'Easy pickings'), 'even': ('⚖️', 'Dead even'),
-    'wild': ('🎲', 'Wild card'),
+    'grudge': 'Grudge match', 'fresh': 'Fresh meat', 'streak': 'Streak breaker', 'top': 'Top dog', 'fish': 'Big fish',
+    'easy': 'Easy pickings', 'even': 'Dead even', 'wild': 'Wild card',
 }
 
 
@@ -90,8 +89,7 @@ def _best(kinds, worst=False, least=2):
     if not rated:
         return None
     rate, n, kind = (min if worst else max)(rated)
-    emoji, name = challenges.label(kind)
-    return {'kind': kind, 'emoji': emoji, 'label': name, 'played': n, 'win_rate': round(100 * rate)}
+    return {'kind': kind, 'label': challenges.label(kind), 'played': n, 'win_rate': round(100 * rate)}
 
 
 def stats(group, viewer_id):
@@ -119,33 +117,33 @@ def stats(group, viewer_id):
     wins = max(ids, key=lambda u: (rec[u]['won'], -rec[u]['lost']), default=None)
     if wins and rec[wins]['won']:
         r = rec[wins]
-        club.append({'key': 'wins', 'icon': '👑', 'label': 'Most wins', 'user': name(wins),
+        club.append({'key': 'wins', 'label': 'Most wins', 'user': name(wins),
                      'value': f"{r['won']}–{r['lost']} ({_pct(r['won'], r['played'])}%)"})
     rich = max(ids, key=lambda u: nets.get(u, 0), default=None)
     if rich and nets.get(rich, 0) > 0:
-        club.append({'key': 'kernels', 'icon': '🍿', 'label': 'Kernels won', 'user': name(rich), 'value': f"+{nets[rich]} 🍿"})
+        club.append({'key': 'kernels', 'label': 'Kernels won', 'user': name(rich), 'value': f"+{nets[rich]} 🍿"})
     hot = max(ids, key=lambda u: rec[u]['streak'], default=None)
     if hot and rec[hot]['streak'] >= 2:
-        club.append({'key': 'streak', 'icon': '🔥', 'label': 'On a streak', 'user': name(hot), 'value': f"{rec[hot]['streak']} wins in a row"})
+        club.append({'key': 'streak', 'label': 'On a streak', 'user': name(hot), 'value': f"{rec[hot]['streak']} wins in a row"})
     champ = max(ids, key=lambda u: rec[u]['titles'], default=None)
     if champ and rec[champ]['titles']:
-        club.append({'key': 'titles', 'icon': '🏆', 'label': 'Tournament titles', 'user': name(champ), 'value': str(rec[champ]['titles'])})
+        club.append({'key': 'titles', 'label': 'Tournament titles', 'user': name(champ), 'value': str(rec[champ]['titles'])})
     if pot:
         size, ch = pot
         won = challenges._state(ch).get('winners', [])
-        club.append({'key': 'pot', 'icon': '💰', 'label': 'Biggest pot', 'user': name(won[0]) if won else None,
+        club.append({'key': 'pot', 'label': 'Biggest pot', 'user': name(won[0]) if won else None,
                      'value': f"{size} 🍿 · {challenges.games_line(ch)}"})
     if pairs:
         (a, b), n = pairs.most_common(1)[0]
         if n >= 2:
             h = challenges.head_to_head(group.id, a, b)
             tied = f"–{h['tied']}" if h['tied'] else ''
-            club.append({'key': 'rivalry', 'icon': '⚔️', 'label': 'Fiercest rivalry', 'user': name(a), 'other': name(b),
+            club.append({'key': 'rivalry', 'label': 'Fiercest rivalry', 'user': name(a), 'other': name(b),
                          'value': f"{n} meetings · {h['won']}–{h['lost']}{tied}"})
     if kinds:
         kind, n = kinds.most_common(1)[0]
-        club.append({'key': 'game', 'icon': challenges.label(kind)[0], 'label': 'Favorite game', 'user': None,
-                     'value': f"{challenges.label(kind)[1]} · {n} played"})
+        club.append({'key': 'game', 'label': 'Favorite game', 'user': None,
+                     'value': f"{challenges.label(kind)} · {n} played"})
     if viewer_id in rec:
         mine, vs = rec[viewer_id], _versus(group.id, viewer_id)
         nemesis = max(vs, key=lambda u: (vs[u]['lost'], -vs[u]['won']), default=None)
@@ -222,17 +220,15 @@ def picks(group, viewer):
         suggest_kind = edge or (worst['kind'] if worst and worst['kind'] in club_games else
                                 rng.choice(club_games) if club_games else None)
         if edge:
-            why.append(f"You win {challenges.label(edge)[1]} more often than they do.")
+            why.append(f"You win {challenges.label(edge)} more often than they do.")
         elif worst and worst['kind'] == suggest_kind:
             why.append(f"{worst['label']} is their weak spot ({worst['win_rate']}% won).")
         free = min(mine_free, stakes.available(uid, group.id), top)
         stake = max(n for n in STAKES if n <= max(0, min(10 if tag == 'fish' else 3, free)))
-        emoji, label = TAGS[tag]
-        out.append({'user': u.public_dict(), 'tag': {'key': tag, 'emoji': emoji, 'label': label}, 'score': score,
+        out.append({'user': u.public_dict(), 'tag': {'key': tag, 'label': TAGS[tag]}, 'score': score,
                     'why': why[:3], 'kernels': {'them': k[uid]['kernels'], 'you': k[viewer.id]['kernels']},
                     'record': {**r, 'win_rate': rate}, 'versus': h, 'best_game': best, 'worst_game': worst,
-                    'suggest': {'kind': suggest_kind, 'emoji': challenges.label(suggest_kind)[0] if suggest_kind else None,
-                                'label': challenges.label(suggest_kind)[1] if suggest_kind else None, 'stake': stake},
+                    'suggest': {'kind': suggest_kind, 'label': challenges.label(suggest_kind) if suggest_kind else None, 'stake': stake},
                     'roastable': u.roastable is not False,
                     'habits': compare(my_habits, habits(u, group)) if u.roastable is not False else []})
     out.sort(key=lambda p: (-p['score'], p['user']['name'].lower()))
@@ -310,53 +306,53 @@ def _facts(h, who):
     """Lines about one person's habits ("you" or a name)."""
     lines = []
     if 'went' in h:
-        lines.append(('🎟️', f"{who} went to {h['went']} club screening{'' if h['went'] == 1 else 's'}"
-                             + (f" ({h['went_90']} in the last 90 days)" if h.get('went_90') is not None else '')))
+        lines.append(f"{who} went to {h['went']} club screening{'' if h['went'] == 1 else 's'}"
+                     + (f" ({h['went_90']} in the last 90 days)" if h.get('went_90') is not None else ''))
     if h.get('watchlist'):
-        lines.append(('📋', f"{who} has {h['watchlist']} films on the watchlist and saw {h.get('watchlist_seen', 0)} of them at a screening"))
+        lines.append(f"{who} has {h['watchlist']} films on the watchlist and saw {h.get('watchlist_seen', 0)} of them at a screening")
     if h.get('missed'):
-        lines.append(('👻', f"{who} said they'd go and then missed it {h['missed']} time{'' if h['missed'] == 1 else 's'}"))
+        lines.append(f"{who} said they'd go and then missed it {h['missed']} time{'' if h['missed'] == 1 else 's'}")
     if h.get('late_pct') is not None and h['went'] >= 3:
-        lines.append(('🌙', f"{h['late_pct']}% of {who}'s screenings started at 9:30 PM or later; {h['matinee_pct']}% before 5"))
+        lines.append(f"{h['late_pct']}% of {who}'s screenings started at 9:30 PM or later; {h['matinee_pct']}% before 5")
     if h.get('usual_theatre'):
-        lines.append(('🏛️', f"{who} is usually at {h['usual_theatre']} ({h['usual_count']} times)"))
+        lines.append(f"{who} is usually at {h['usual_theatre']} ({h['usual_count']} times)")
     if h.get('trivia_pct') is not None:
-        lines.append(('🧠', f"{who} gets {h['trivia_pct']}% of the trivia questions right"))
+        lines.append(f"{who} gets {h['trivia_pct']}% of the trivia questions right")
     if h.get('genres'):
-        lines.append(('🎭', f"{who} says their favorite genres are {', '.join(h['genres'])}"))
+        lines.append(f"{who} says their favorite genres are {', '.join(h['genres'])}")
     if h.get('diary') is not None:
-        lines.append(('📓', f"{who} logged {h['diary']} films on Letterboxd in the last year"
-                             + (f" (about {h['diary_hours']} hours)" if h.get('diary_hours') else '')))
+        lines.append(f"{who} logged {h['diary']} films on Letterboxd in the last year"
+                     + (f" (about {h['diary_hours']} hours)" if h.get('diary_hours') else ''))
         if h.get('diary_genre'):
-            lines.append(('🎬', f"{h['diary_genre_pct']}% of {who}'s diary is {h['diary_genre']}"))
+            lines.append(f"{h['diary_genre_pct']}% of {who}'s diary is {h['diary_genre']}")
         if h.get('diary_median_year'):
-            lines.append(('🕰️', f"the middle film in {who}'s diary came out in {h['diary_median_year']}; the oldest in {h['diary_oldest']}"))
+            lines.append(f"the middle film in {who}'s diary came out in {h['diary_median_year']}; the oldest in {h['diary_oldest']}")
         if h.get('rewatches'):
-            lines.append(('🔁', f"{who} rewatched {h['rewatches']} films"))
+            lines.append(f"{who} rewatched {h['rewatches']} films")
         if h.get('avg_rating') is not None:
-            lines.append(('⭐', f"{who} rates films {h['avg_rating']}★ on average, with {h['five_stars']} five-star{'' if h['five_stars'] == 1 else 's'}"))
+            lines.append(f"{who} rates films {h['avg_rating']}★ on average, with {h['five_stars']} five-star{'' if h['five_stars'] == 1 else 's'}")
     return lines
 
 
-# The side-by-side lines a pick card shows: (icon, label, yours, theirs).
-COMPARE = (('🎟️', 'Club screenings', 'went'), ('📋', 'On the watchlist', 'watchlist'), ('👻', 'Said going, missed it', 'missed'),
-           ('🧠', 'Trivia right', 'trivia_pct'), ('🌙', 'Screenings from 9:30 PM', 'late_pct'),
-           ('📓', 'Diary, last year', 'diary'), ('⭐', 'Average rating', 'avg_rating'), ('🕰️', 'Diary’s middle year', 'diary_median_year'))
+# The side-by-side lines a pick card shows: (label, key).
+COMPARE = (('Club screenings', 'went'), ('On the watchlist', 'watchlist'), ('Said going, missed it', 'missed'),
+           ('Trivia right', 'trivia_pct'), ('Screenings from 9:30 PM', 'late_pct'),
+           ('Diary, last year', 'diary'), ('Average rating', 'avg_rating'), ('Diary’s middle year', 'diary_median_year'))
 
 
 def compare(mine, theirs):
-    """[{icon, label, you, them}] — your habits next to theirs, wherever
+    """[{label, you, them}] — your habits next to theirs, wherever
     theirs show (habits() leaves out what they keep to themselves)."""
     pct = {'trivia_pct', 'late_pct'}
     fmt = lambda k, v: None if v is None else f'{v}%' if k in pct else f'{v}★' if k == 'avg_rating' else str(v)
     out = []
-    for icon, label, key in COMPARE:
+    for label, key in COMPARE:
         if theirs.get(key) is not None:
-            out.append({'icon': icon, 'label': label, 'you': fmt(key, mine.get(key)), 'them': fmt(key, theirs.get(key))})
+            out.append({'label': label, 'you': fmt(key, mine.get(key)), 'them': fmt(key, theirs.get(key))})
     if theirs.get('usual_theatre'):
-        out.append({'icon': '🏛️', 'label': 'Usual theatre', 'you': mine.get('usual_theatre'), 'them': theirs['usual_theatre']})
+        out.append({'label': 'Usual theatre', 'you': mine.get('usual_theatre'), 'them': theirs['usual_theatre']})
     if theirs.get('diary_genre'):
-        out.append({'icon': '🎬', 'label': 'Most-logged genre', 'you': mine.get('diary_genre'), 'them': theirs['diary_genre']})
+        out.append({'label': 'Most-logged genre', 'you': mine.get('diary_genre'), 'them': theirs['diary_genre']})
     return out
 
 
@@ -366,7 +362,7 @@ ROAST_SYSTEM = (
     "You write ONE short, playful roast (one or two sentences, under 40 words) of a film-club member's movie habits, "
     "for a friend about to challenge them to a movie quiz. Call the rival THEM and the challenger YOU, exactly like that "
     "(capitals). Use only the facts given, and compare THEM with YOU where it's funny. Roast habits only, never looks, "
-    "identity, health, money or anything not given. Affectionate trash talk: PG-13, no slurs, no swearing, at most one emoji, no em dashes. "
+    "identity, health, money or anything not given. Affectionate trash talk: PG-13, no slurs, no swearing, no emoji, no em dashes. "
     "Reply with the roast only.")
 
 
@@ -420,7 +416,7 @@ def roast(viewer, other, group, again=False):
         r = random.choice(have) if again else have[-1]
         return {'roast': _named(r.words, other.name), 'by': r.by, 'more': len(have) < ROASTS_A_DAY, 'id': r.id}
     theirs, mine = habits(other, group), habits(viewer, group)
-    facts = [f'{i} {t}' for i, t in _facts(theirs, 'THEM')] + [f'{i} {t}' for i, t in _facts(mine, 'YOU')]
+    facts = _facts(theirs, 'THEM') + _facts(mine, 'YOU')
     text, by = None, 'facts'
     try:
         raw = ai.chat([{'role': 'system', 'content': ROAST_SYSTEM},

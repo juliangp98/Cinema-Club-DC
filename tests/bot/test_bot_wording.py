@@ -278,7 +278,7 @@ def player(name, status='finished', **kw):
 
 
 def duel(*players, **kw):
-    return {'game': '🧠 Trivia', 'kind': 'trivia', 'by': 'Ana', 'games': 1, 'stake': 10, 'pot': 10 * len(players), 'backing': {'count': 0}, 'players': list(players), **kw}
+    return {'game': 'Trivia', 'kind': 'trivia', 'by': 'Ana', 'games': 1, 'stake': 10, 'pot': 10 * len(players), 'backing': {'count': 0}, 'players': list(players), **kw}
 
 
 def test_a_challenge_opens():
@@ -286,7 +286,7 @@ def test_a_challenge_opens():
     ana, asked = player('Ana', 'accepted', invited=False), lambda *names: [player(n, 'invited') for n in names]
     says = lambda *names, **kw: wording.challenge_opens(duel(ana, *asked(*names), **kw))
     assert says('Ben') == 'Ana challenged Ben to trivia'
-    assert says('Ben', 'Cy', game='🗣️ Who said it', kind='who_said') == 'Ana challenged Ben and Cy to Who said it'
+    assert says('Ben', 'Cy', game='Who said it', kind='who_said') == 'Ana challenged Ben and Cy to Who said it'
     assert says('Ben', 'Cy', 'Dee', 'Vi', games=2) == 'Ana challenged Ben, Cy, Dee and one more to a gauntlet'
     assert says(None) == 'Ana challenged someone to trivia' and says(None, None) == 'Ana challenged two members to trivia'
     assert says() == 'Ana started a challenge: Trivia' and says(by=None) == 'A challenge: Trivia' == says('Ben', by=None)

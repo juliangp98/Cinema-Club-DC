@@ -300,7 +300,7 @@ def test_who_hears_about_it(club):
         notes = {(n.user_id, n.kind): n.channels for n in Notification.query.filter(Notification.kind.like('challenge_%'))}
     assert notes == {(club['Bo'], 'challenge_invite'): 'discord', (club['Cy'], 'challenge_open'): ''}
     bell = client(club['Bo']).get('/api/notifications').json['items'][0]
-    assert bell['headline'] == 'Ana challenges you: 🗣️ Who said it' and bell['needs_answer'] and bell['link'] == f'/challenges/{cid}'
+    assert bell['headline'] == 'Ana challenges you: Who said it' and bell['needs_answer'] and bell['link'] == f'/challenges/{cid}'
     act(club, 'Di', cid, 'back', user_id=club['Bo'], amount=2)
     act(club, 'Bo', cid, 'respond', accept=True)
     assert not client(club['Bo']).get('/api/notifications').json['items'][-1]['needs_answer']   # answered
@@ -311,7 +311,7 @@ def test_who_hears_about_it(club):
     assert got == sorted([(club['Bo'], 'challenge_backed'), (club['Ana'], 'challenge_result'),
                           (club['Bo'], 'challenge_result'), (club['Di'], 'challenge_result')])
     di = client(club['Di']).get('/api/notifications').json['items'][0]
-    assert di['headline'] == '🗣️ Who said it: Ana won'
+    assert di['headline'] == 'Who said it: Ana won'
     assert di['detail'] == 'You backed Bo · nobody backed Ana, so your 2 🍿 came back'
 
 
@@ -330,7 +330,7 @@ def test_discord_posts_follow_the_creators_setting_and_never_ping(club):
     with app.app_context():
         post = DiscordPost.query.filter_by(kind='challenge', ref_id=cid).one()
         payload = render_post(post)
-    assert payload['game'] == '🗣️ Who said it' and payload['by'] == 'Ana' and payload['pot'] == 3
+    assert payload['game'] == 'Who said it' and payload['by'] == 'Ana' and payload['pot'] == 3
     assert [p['name'] for p in payload['players']] == ['Ana', 'Bo', None]                         # Cy said Never
     assert [p['invited'] for p in payload['players']] == [False, True, True]
     quiet = make(club, visibility='players', announce='now').json['id']
@@ -394,7 +394,7 @@ def test_a_gauntlet_is_won_on_games_then_points(club):
     assert r.status_code == 201, r.json
     c = r.json
     assert c['gauntlet'] and [x['kind'] for x in c['rounds']] == ['who_said', 'higher_lower']
-    assert c['games_line'] == '🧩 Gauntlet: Who said it, Higher or lower'
+    assert c['games_line'] == 'Gauntlet: Who said it, Higher or lower'
     act(club, 'Bo', c['id'], 'respond', accept=True)
     play(club, 'Ana', c['id'], [True, True, False])                 # Who said it 2, then a higher-or-lower miss
     play(club, 'Bo', c['id'], [False, False, True, False])          # Who said it 0, then a run of 1
@@ -463,7 +463,7 @@ def test_decided_the_moment_the_last_player_runs_out_of_time(club):
 
 
 def test_your_turn_says_who_its_against(club):
-    """Found in the Play demo: two "Your turn: 🧠 Trivia" lines on Today looked the same. Each names the
+    """Found in the Play demo: two "Your turn: Trivia" lines on Today looked the same. Each names the
     other players (not anyone who declined)."""
     cid = make(club).json['id']
     turn = lambda: client(club['Ana']).get('/api/play', query_string={'group_id': club['G']}).json['challenges']['your_turn']

@@ -87,7 +87,7 @@ export function useSaveStatus() {
 export function SaveStatus({ status }) {
   return (
     <p className={`ui-save-status${status ? (status.ok ? " ok" : " err") : ""}`} role="status" aria-live="polite">
-      {status ? (status.ok ? `✓ ${status.text}` : status.text) : ""}
+      {status ? status.text : ""}
     </p>
   );
 }

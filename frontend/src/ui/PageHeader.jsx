@@ -19,7 +19,7 @@ export default function PageHeader({ title, meta, actions, back, children }) {
 }
 
 // What a page covers, as a row of chips instead of a sentence (R12): how
-// many, which theatres, how far ahead. Each item: {label, icon?, to?, gold?,
+// many, which theatres, how far ahead. Each item: {label, to?, gold?,
 // more?, title?, key?} — `to` makes it a link, `more` the row's closing
 // "see all →" link — or {node, key} for a ready-made element (a TheatreLink).
 // Empty items are skipped.
@@ -30,12 +30,11 @@ export function PageMeta({ items, label = "About this page", className = "" }) {
     <ul className={`ui-page-meta ${className}`} aria-label={label}>
       {shown.map((it, i) => {
         if (it.node) return <li key={it.key || i}>{it.node}</li>;
-        const body = <>{it.icon && <span aria-hidden="true">{it.icon} </span>}{it.label}</>;
         const cls = it.more ? "ui-page-meta-more" : `chip${it.gold ? " gold" : ""}`;
         return (
           <li key={it.key || i}>
-            {it.to ? <Link className={cls} to={it.to} title={it.title}>{body}</Link>
-              : <span className={cls} title={it.title}>{body}</span>}
+            {it.to ? <Link className={cls} to={it.to} title={it.title}>{it.label}</Link>
+              : <span className={cls} title={it.title}>{it.label}</span>}
           </li>
         );
       })}

@@ -252,7 +252,7 @@
    "to": "/me?tab=settings#notify-searches"
   },
   "bell": {
-   "label": "the 🔔 bell",
+   "label": "the bell",
    "to": "/?alerts=1"
   },
   "help": {
@@ -315,7 +315,7 @@
     {
      "id": "ask-help",
      "q": "Can I ask Help a question in my own words?",
-     "a": "Yes. Signed in, type it in the search box at the top of Help and tap ✨ Ask. The answer comes only from these topics, with links straight to the right place (which lights up when you land on it), and the topics it came from underneath. Without an account, the search box finds topics by their words."
+     "a": "Yes. Signed in, type it in the search box at the top of Help and tap Ask. The answer comes only from these topics, with links straight to the right place (which lights up when you land on it), and the topics it came from underneath. Without an account, the search box finds topics by their words."
     },
     {
      "id": "where-settings",
@@ -366,7 +366,7 @@
     {
      "id": "search",
      "q": "How do I search or filter?",
-     "a": "Type in [the search box](search) for films, people, theatres or genres, or describe what you want (\"a 70mm epic this weekend\") and tap ✨ (for club members). [Browse has the full filters](browse-filters): theatre, region, on film, time of day, rarity, decade, genre, mood and more. Every Browse view is a link you can share."
+     "a": "Type in [the search box](search) for films, people, theatres or genres, or describe what you want (\"a 70mm epic this weekend\") and tap Ask (for club members). [Browse has the full filters](browse-filters): theatre, region, on film, time of day, rarity, decade, genre, mood and more. Every Browse view is a link you can share."
     },
     {
      "id": "tickets",
@@ -464,7 +464,7 @@
     {
      "id": "favorites-booked",
      "q": "Will I hear when a favorite's film is booked?",
-     "a": "Yes. When a theatre books one of your favorite films, or a film by a director, actor or writer in Your taste, it lands in [the 🔔 bell](bell) (by DM, email or push too only if you've turned those on). Switch it off under [Settings → Notifications → A favorite's film is booked](notify-which)."
+     "a": "Yes. When a theatre books one of your favorite films, or a film by a director, actor or writer in Your taste, it lands in [the bell](bell) (by DM, email or push too only if you've turned those on). Switch it off under [Settings → Notifications → A favorite's film is booked](notify-which)."
     },
     {
      "id": "taste-match",
@@ -541,7 +541,7 @@
     {
      "id": "polls",
      "q": "How do polls work?",
-     "a": "Pick your answers before the poll closes; if it closes by itself, the time is at the top. Every question is optional, and one you skip scores nothing. Some polls are [scored](help:poll-scoring), and some just ask what people think. Answers come out all together when the poll's finalized or, in a live poll, one at a time as they're known, and a category stops taking picks once its answer is in. Your kernels are added when the poll's finalized, and your result lands in [the 🔔 bell](bell). For a month after, the winners are on [Play, under Polls](play-polls)."
+     "a": "Pick your answers before the poll closes; if it closes by itself, the time is at the top. Every question is optional, and one you skip scores nothing. Some polls are [scored](help:poll-scoring), and some just ask what people think. Answers come out all together when the poll's finalized or, in a live poll, one at a time as they're known, and a category stops taking picks once its answer is in. Your kernels are added when the poll's finalized, and your result lands in [the bell](bell). For a month after, the winners are on [Play, under Polls](play-polls)."
     },
     {
      "id": "poll-scoring",
@@ -556,7 +556,7 @@
     {
      "id": "challenges",
      "q": "How do challenges work?",
-     "a": "Challenge members of your club in its games, with kernels on the line. At the top of [Play](play-challenges), ⚔️ Challenge someone (in Discord it's in /play, or fill in against:): pick one game or a 🧩 gauntlet of several (each picked or random, 1 to 10 questions each), who (and any open seats anyone can take), a stake each player puts in the pot, when it closes, and whether scores show as each player finishes or only at the end. It's posted in Discord so the people you picked see it; if you choose not to post it, tell them yourself. Everyone gets the same questions, 30 seconds each. The kernels you score decide it: one game, the top score takes the pot (a tie splits it); a gauntlet, most games won (then kernels scored, then speed). Members who aren't playing can back a player until the first one finishes — whoever backed the winner splits the backing pot. If nobody plays, every stake comes back. Once it's decided, its page goes through it question by question: the film, the right answer and what everyone said (in Discord, Question by question). Then rematch, or double or nothing; your record and rivalries are on member pages. A club organizer turns challenges on in [Club settings → Games](club-settings-games); you choose your challenge alerts in Settings → Notifications and whether yours are posted in Discord in Privacy and sharing."
+     "a": "Challenge members of your club in its games, with kernels on the line. At the top of [Play](play-challenges), Challenge someone (in Discord it's in /play, or fill in against:): pick one game or a gauntlet of several (each picked or random, 1 to 10 questions each), who (and any open seats anyone can take), a stake each player puts in the pot, when it closes, and whether scores show as each player finishes or only at the end. It's posted in Discord so the people you picked see it; if you choose not to post it, tell them yourself. Everyone gets the same questions, 30 seconds each. The kernels you score decide it: one game, the top score takes the pot (a tie splits it); a gauntlet, most games won (then kernels scored, then speed). Members who aren't playing can back a player until the first one finishes — whoever backed the winner splits the backing pot. If nobody plays, every stake comes back. Once it's decided, its page goes through it question by question: the film, the right answer and what everyone said (in Discord, Question by question). Then rematch, or double or nothing; your record and rivalries are on member pages. A club organizer turns challenges on in [Club settings → Games](club-settings-games); you choose your challenge alerts in Settings → Notifications and whether yours are posted in Discord in Privacy and sharing."
     },
     {
      "id": "tournaments",
@@ -566,12 +566,12 @@
     {
      "id": "start-tournament",
      "q": "How do I start a tournament?",
-     "a": "At the top of [Play](play-challenges), 🏆 Start a tournament (in Discord: /play, then Tournaments). Pick the format, the games every match plays (random ones are drawn fresh each time), who's invited and any open seats, what each player puts in the prize pot (all to the winner, or 60 / 30 / 10 to the top three), the seeds, when entries close and how long a match stays open. It's posted in Discord unless you choose not to, and it waits on each player's Play page. It starts once everyone has answered and the seats are filled, when entries close, or when you start it with three or more in."
+     "a": "At the top of [Play](play-challenges), Start a tournament (in Discord: /play, then Tournaments). Pick the format, the games every match plays (random ones are drawn fresh each time), who's invited and any open seats, what each player puts in the prize pot (all to the winner, or 60 / 30 / 10 to the top three), the seeds, when entries close and how long a match stays open. It's posted in Discord unless you choose not to, and it waits on each player's Play page. It starts once everyone has answered and the seats are filled, when entries close, or when you start it with three or more in."
     },
     {
      "id": "who-to-challenge",
      "q": "Who should I challenge?",
-     "a": "At the top of [Play](play-challenges): your record (your nemesis, your favorite victim, your best game) and the club's best (most wins, kernels won, the hottest streak, the biggest pot, the fiercest rivalry), then 🔍 Who should you challenge?, best first: their kernels next to yours, their record and win rate, how you've done against them, a reason or two (a grudge match, a streak to end, a big fish) and a game and stake to try. 📊 Habits puts their movie habits beside yours: only what your clubs already see, and their Letterboxd diary if they connected it (star ratings only if they show them). 🔥 Roast pokes fun at them (the AI writes it without being told anyone's name; a few a day). ⚔️ Challenge starts one with them. In Discord: Who to challenge, in /play, where you can also post a roast, unless its subject says Never to challenges, RSVPs, their watchlist or milestones. Rather not be roasted? Switch off \"Fair game for challenge scouting\" in [Privacy and sharing](settings-privacy)."
+     "a": "At the top of [Play](play-challenges): your record (your nemesis, your favorite victim, your best game) and the club's best (most wins, kernels won, the hottest streak, the biggest pot, the fiercest rivalry), then “Who should you challenge?”, best first: their kernels next to yours, their record and win rate, how you've done against them, a reason or two (a grudge match, a streak to end, a big fish) and a game and stake to try. Habits puts their movie habits beside yours: only what your clubs already see, and their Letterboxd diary if they connected it (star ratings only if they show them). Roast pokes fun at them (the AI writes it without being told anyone's name; a few a day). Challenge starts one with them. In Discord: Who to challenge, in /play, where you can also post a roast, unless its subject says Never to challenges, RSVPs, their watchlist or milestones. Rather not be roasted? Switch off \"Fair game for challenge scouting\" in [Privacy and sharing](settings-privacy)."
     },
     {
      "id": "trivia",
@@ -606,7 +606,7 @@
     {
      "id": "bingo",
      "q": "How does repertory bingo work?",
-     "a": "[One card a month](play-bingo) for the club, filled in by itself from your check-ins: on film, before 1960, a subtitled film, a late show, a theatre you'd never been to… The middle is free, and a filled square shows the poster of the film that filled it. Every card has at least one square about you (like a second film by the same director that month) and, in a club of three or more, one about the club. No square comes up three months in a row. A first line is +5 kernels, the full card +15 more. If the club counts Letterboxd diaries ([Club settings → Games](club-settings-games)), films you log that month fill the film squares too (era, genre, length, language, your watchlist), marked 🏠. A line that needs one is +3, the full card +10. Anything seen in person counts first. Below the club's cards, the bingo page has your numbers (cards played, lines, full cards, kernels, your best month and the square you fill most), your past cards and the club's board."
+     "a": "[One card a month](play-bingo) for the club, filled in by itself from your check-ins: on film, before 1960, a subtitled film, a late show, a theatre you'd never been to… The middle is free, and a filled square shows the poster of the film that filled it. Every card has at least one square about you (like a second film by the same director that month) and, in a club of three or more, one about the club. No square comes up three months in a row. A first line is +5 kernels, the full card +15 more. If the club counts Letterboxd diaries ([Club settings → Games](club-settings-games)), films you log that month fill the film squares too (era, genre, length, language, your watchlist), marked At home. A line that needs one is +3, the full card +10. Anything seen in person counts first. Below the club's cards, the bingo page has your numbers (cards played, lines, full cards, kernels, your best month and the square you fill most), your past cards and the club's board."
     },
     {
      "id": "others-bingo",
@@ -641,12 +641,12 @@
     {
      "id": "earn-kernels",
      "q": "How do I earn kernels?",
-     "a": "[Check in](help:check-in) after a screening (+5, and +2 more if you'd said you were going); a film watched anywhere else, logged on Letterboxd or [posted in your club's Discord channel](help:post-a-film) (+5 at another theatre, +2 at home, up to 3 films a day); be the first to say you're going to a screening others join (+1 each, up to 5); crew nights where 3+ members went (+3 each); right picks in [scored polls](help:polls); [trivia](help:trivia) and [bingo](help:bingo); and [kernels other members give you](help:give-kernels). The daily games reset each day: Play's side panel counts what's still on the table today (🎯), and your total and the standings update as you earn."
+     "a": "[Check in](help:check-in) after a screening (+5, and +2 more if you'd said you were going); a film watched anywhere else, logged on Letterboxd or [posted in your club's Discord channel](help:post-a-film) (+5 at another theatre, +2 at home, up to 3 films a day); be the first to say you're going to a screening others join (+1 each, up to 5); crew nights where 3+ members went (+3 each); right picks in [scored polls](help:polls); [trivia](help:trivia) and [bingo](help:bingo); and [kernels other members give you](help:give-kernels). The daily games reset each day: Play's side panel counts what's still on the table today, and your total and the standings update as you earn."
     },
     {
      "id": "give-kernels",
      "q": "Can I give kernels to people?",
-     "a": "Yes. Tap 🍿 Kernels on a screening in [the feed](feed) (or, in Discord, Give kernels on someone's /profile). Each week you have 10 to give and 3 to take (up to 3 to a person per screening, or take 1). Nobody loses more than 5 a week or goes below zero, and it always shows who gave or took. A club admin can also [give some or take some back](help:edit-member), with a reason you'll see."
+     "a": "Yes. Tap Kernels on a screening in [the feed](feed) (or, in Discord, Give kernels on someone's /profile). Each week you have 10 to give and 3 to take (up to 3 to a person per screening, or take 1). Nobody loses more than 5 a week or goes below zero, and it always shows who gave or took. A club admin can also [give some or take some back](help:edit-member), with a reason you'll see."
     }
    ]
   },
@@ -657,7 +657,7 @@
     {
      "id": "email-messages",
      "q": "Will you email or message me?",
-     "a": "Not unless you say so. Nothing is emailed, sent by Discord DM or pushed until you turn that on in [Settings → Notifications](notify-settings). Alerts always land in [the 🔔 bell](bell) on the site."
+     "a": "Not unless you say so. Nothing is emailed, sent by Discord DM or pushed until you turn that on in [Settings → Notifications](notify-settings). Alerts always land in [the bell](bell) on the site."
     },
     {
      "id": "alert-kinds",
@@ -667,17 +667,17 @@
     {
      "id": "monday-digest",
      "q": "What's the Monday digest?",
-     "a": "The week ahead in one card: films members want and nobody's going to yet, rare screenings, what's opening, last chances, open polls and, at the top, the films on your own watchlist that are playing. A club organizer or admin turns it on in [Club settings → Theatres](club-settings-digest); then it's published every Monday at 10 AM in [the feed](feed-filters), with a note in [the 🔔 bell](bell), and posted in the club's Discord server if one is connected. The bell note is on unless you turn it off; to get it by email, push or Discord DM as well, turn that on in [Settings → Notifications](notify-which)."
+     "a": "The week ahead in one card: films members want and nobody's going to yet, rare screenings, what's opening, last chances, open polls and, at the top, the films on your own watchlist that are playing. A club organizer or admin turns it on in [Club settings → Theatres](club-settings-digest); then it's published every Monday at 10 AM in [the feed](feed-filters), with a note in [the bell](bell), and posted in the club's Discord server if one is connected. The bell note is on unless you turn it off; to get it by email, push or Discord DM as well, turn that on in [Settings → Notifications](notify-which)."
     },
     {
      "id": "clear-alerts",
      "q": "Can I clear my notifications?",
-     "a": "Yes. Open [the 🔔 bell](bell) and tap Clear (it asks first). Anything still waiting on you stays until you've answered it: a game post waiting for your OK, or today's trivia question; those are marked \"Needs your answer\". Clearing only tidies the bell — it doesn't change what you get or where."
+     "a": "Yes. Open [the bell](bell) and tap Clear (it asks first). Anything still waiting on you stays until you've answered it: a game post waiting for your OK, or today's trivia question; those are marked \"Needs your answer\". Clearing only tidies the bell — it doesn't change what you get or where."
     },
     {
      "id": "save-search",
      "q": "How do I save a search?",
-     "a": "On [Browse](browse-filters), pick some filters and tap 🔔 Alert me. You'll hear when a theatre books a new film that fits it. Manage [your saved searches](notify-searches) in Settings → Notifications."
+     "a": "On [Browse](browse-filters), pick some filters and tap Alert me. You'll hear when a theatre books a new film that fits it. Manage [your saved searches](notify-searches) in Settings → Notifications."
     },
     {
      "id": "phone-push",
@@ -744,7 +744,7 @@
     {
      "id": "letterboxd-by-admin",
      "q": "My Letterboxd was connected for me. Is that OK?",
-     "a": "A club admin can connect one for you, and so does CinemaBot when Filmlinkd posts about a Letterboxd with exactly one member's name. It counts in that club only until you answer. Tap It's mine and it's yours in every club you're in; tap Not my account and it's disconnected, along with anything it added to your stubs, and nobody can connect that one for you again. You'll find both in [the 🔔 bell](bell), in [Settings → Connections](profile-letterboxd), and in Discord the next time you use the bot. An admin can't replace one you connected yourself, and if one is ever disconnected by mistake, only you can connect the next."
+     "a": "A club admin can connect one for you, and so does CinemaBot when Filmlinkd posts about a Letterboxd with exactly one member's name. It counts in that club only until you answer. Tap It's mine and it's yours in every club you're in; tap Not my account and it's disconnected, along with anything it added to your stubs, and nobody can connect that one for you again. You'll find both in [the bell](bell), in [Settings → Connections](profile-letterboxd), and in Discord the next time you use the bot. An admin can't replace one you connected yourself, and if one is ever disconnected by mistake, only you can connect the next."
     },
     {
      "id": "diary-theatre",
@@ -754,7 +754,7 @@
     {
      "id": "diary-sync",
      "q": "What does the diary sync do?",
-     "a": "When your diary has a film you said you were going to (that day or the next), you choose what happens: Ask (your [“Did you make it?”](help:check-in) prompt says so), Always (you're checked in automatically) or Never (we don't use your diary at all). A film Filmlinkd posts in the club's channel checks you in straight away unless you chose Never. And if your club counts diaries for [bingo](help:bingo), the films you log that month can fill its film squares (🏠)."
+     "a": "When your diary has a film you said you were going to (that day or the next), you choose what happens: Ask (your [“Did you make it?”](help:check-in) prompt says so), Always (you're checked in automatically) or Never (we don't use your diary at all). A film Filmlinkd posts in the club's channel checks you in straight away unless you chose Never. And if your club counts diaries for [bingo](help:bingo), the films you log that month can fill its film squares."
     },
     {
      "id": "post-a-film",
@@ -769,7 +769,7 @@
     {
      "id": "letterboxd-watchlist",
      "q": "Can I bring in my Letterboxd watchlist?",
-     "a": "Yes. On Letterboxd, go to Settings → Import & Export → Export your data, then upload the zip (or just the watchlist.csv inside it) in [Settings → Connections → Letterboxd → Watchlist](profile-letterboxd-watchlist). Its films join your watchlist here once they're in our listings (now, or whenever a theatre books one later), marked 📓. The first time, you choose whether they alert you like the rest of your watchlist or just shape For you. Import again any time: films you've taken off Letterboxd leave, ones you added here stay, and one you remove here stays off. Imports don't show in the club feed. Turn it off and the films it brought in leave."
+     "a": "Yes. On Letterboxd, go to Settings → Import & Export → Export your data, then upload the zip (or just the watchlist.csv inside it) in [Settings → Connections → Letterboxd → Watchlist](profile-letterboxd-watchlist). Its films join your watchlist here once they're in our listings (now, or whenever a theatre books one later), marked Letterboxd. The first time, you choose whether they alert you like the rest of your watchlist or just shape For you. Import again any time: films you've taken off Letterboxd leave, ones you added here stay, and one you remove here stays off. Imports don't show in the club feed. Turn it off and the films it brought in leave."
     },
     {
      "id": "reviews-in-games",

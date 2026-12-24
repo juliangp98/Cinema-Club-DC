@@ -29,6 +29,7 @@ test("trivia: your numbers by difficulty, your answers, the club; the next quest
   expect(you).toHaveTextContent("Right2of 3 answered");
   expect(screen.getByLabelText("By difficulty")).toHaveTextContent("Easy2 of 2Medium0 of 1");     // hard: none yet
   expect(screen.getByText(/You said Lang; it was/)).toHaveTextContent("You said Lang; it was Hitchcock.");
+  expect(screen.getByRole("img", { name: "Wrong:" }).parentElement).toHaveTextContent("Who directed VERTIGO?");
   const rows = within(screen.getByRole("table", { name: "The club's trivia" })).getAllByRole("row");
   expect(rows[2]).toHaveClass("me");
   expect(rows[2]).toHaveTextContent("2You267%4");
@@ -40,7 +41,7 @@ test("trivia: your numbers by difficulty, your answers, the club; the next quest
   expect(calls.at(-1).path).toBe("/api/play/trivia?group_id=1&period=year");
 });
 
-const game = { kind: "higher_lower", emoji: "↕️", label: "Higher or lower", blurb: "Before or after?", each: 1, cap: 5,
+const game = { kind: "higher_lower", label: "Higher or lower", blurb: "Before or after?", each: 1, cap: 5,
                earned_today: 0, best: 3, round: null };
 const HL = {
   enabled: true, period: "month", left_today: 4,
@@ -61,9 +62,9 @@ test("higher or lower: pick a decade, play it, and your runs by decade", async (
   expect(await screen.findByLabelText("Your best at each")).toHaveTextContent("Years3The 1970s1");
   expect(screen.getByRole("link", { name: "‹ All the games" })).toHaveAttribute("href", "/play/games");
   await userEvent.selectOptions(screen.getByRole("combobox", { name: "How to play" }), "The 1970s");
-  await userEvent.click(await screen.findByRole("button", { name: "▶ Play" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Play" }));
   expect(calls.find(c => c.method === "POST").body).toEqual({ group_id: 1, kind: "higher_lower", mode: "1970" });
-  expect(await screen.findByText("↕️ Higher or lower, the 1970s")).toBeInTheDocument();
+  expect(await screen.findByText("Higher or lower, the 1970s")).toBeInTheDocument();
   expect(screen.queryByRole("combobox", { name: "How to play" })).toBeNull();                     // not in the middle of a run
   expect(screen.getByRole("table", { name: "The club's best streaks" })).toHaveTextContent("1You32");
 });

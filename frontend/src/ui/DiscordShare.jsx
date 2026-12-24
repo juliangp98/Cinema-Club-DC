@@ -149,11 +149,11 @@ export function StatShare({ stat, apiBase, groupId, me }) {
   );
 }
 
-// A post's state, compactly: "Posting shortly", "Scheduled for …", "In Discord ↗".
+// A post's state, compactly: "Posting shortly", "Scheduled for …", "In Discord".
 function PostState({ post, label }) {
   if (post.status === "posted") {
     return post.jump_url
-      ? <a className="share-state" href={post.jump_url} target="_blank" rel="noreferrer">{label} in Discord ↗</a>
+      ? <a className="share-state" href={post.jump_url} target="_blank" rel="noreferrer">{label} in Discord</a>
       : <span className="share-state">{label} in Discord</span>;
   }
   return <span className="share-state">{isScheduled(post) ? `${label} · scheduled for ${at(post.post_at)}` : `${label} · posting shortly`}</span>;

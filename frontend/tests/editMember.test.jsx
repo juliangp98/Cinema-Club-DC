@@ -45,7 +45,7 @@ test("an admin edits a member: each change saves at once", async () => {
   await userEvent.click(sheet.getByRole("button", { name: "Connect" }));
   expect(sent()).toEqual([{ do: "role", role: "organizer" }, { do: "name", name: "Nana" },
                           { do: "kernels", amount: -5, note: "Ran the raffle" }, { do: "letterboxd", username: "ana_films" }]);
-  expect(await sheet.findByText("✓ Connected")).toBeInTheDocument();
+  expect(await sheet.findByText("Connected")).toBeInTheDocument();
 });
 
 test("watches: take one off, put one back, and add one by its film", async () => {
@@ -130,7 +130,7 @@ test("what admins changed for you, with Undo for what's yours to undo", async ()
 });
 
 test("the bell asks whether it's yours", async () => {
-  const alert = { id: 1, kind: "member_edit", headline: "Adm connected your Letterboxd: @ana", detail: "", icon: "🪪", link: "/me", created_at: "2026-12-20T12:00:00Z", read: true, needs_answer: true };
+  const alert = { id: 1, kind: "member_edit", headline: "Adm connected your Letterboxd: @ana", detail: "", icon_name: "user", link: "/me", created_at: "2026-12-20T12:00:00Z", read: true, needs_answer: true };
   const items = [alert, { ...alert, id: 2, headline: "Adm made you an organizer", needs_answer: false }];
   let answered = false;
   const calls = mockApi({ "GET /api/notifications": () => ({ unread: 0, items: answered ? [items[1]] : items }),

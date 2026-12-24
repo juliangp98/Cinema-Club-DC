@@ -1140,7 +1140,7 @@ def _signed(n):
 def challenge_post_embed(p):
     """A challenge's post in the club's channel (challenges.post_payload):
     names only, never pings; members who said Never stay unnamed."""
-    game, done = wording.no_icon(p['game']), p['status'] == 'done'
+    game, done = p['game'], p['status'] == 'done'
     if p.get('games', 1) > 1:
         length = f"{p['games']} games ({game.partition(': ')[2]})"
     else:                                                    # (while it's open, the title says which game)
@@ -1180,7 +1180,7 @@ def tournament_post_embed(p):
     """A tournament's post in the club's channel (tournaments.post_payload):
     names only, never pings; members who said Never stay unnamed."""
     payout = p['payout'].lower() if 'all' in p['payout'] else f"split {p['payout']}"        # winner takes all, or 60 / 30 / 10
-    rows = [f"{wording.no_icon(p['title'])}. {wording.no_icon(p['game'])}. "
+    rows = [f"{p['title']}. {p['game']}. "
             + (f"{p['stake']} 🍿 to enter, pot {p['pot']} 🍿, {payout}." if p['stake'] else 'For bragging rights.')]
     if p['status'] == 'open':
         rows.append(closes_line(p['closes_at']).replace('Voting closes', 'Entries close'))

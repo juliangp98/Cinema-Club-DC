@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import ActionError from "../ui/ActionError";
+import Icon from "../ui/Icon";
 import Panel from "../ui/Panel";
 import Poster from "../ui/Poster";
 import Select from "../ui/Select";
@@ -15,15 +16,15 @@ import SuggestPuzzle from "./SuggestPuzzle";
 // ones that are on, each playing in place (privately — the same rounds as
 // /play in Discord).
 export const QUIZ_GAMES = [
-  { key: "higher_lower", label: "↕️ Higher or lower",
+  { key: "higher_lower", label: "Higher or lower",
     hint: "Did the next film come out before or after this one? Or is it longer, or did critics score it higher? +1 kernel for each right call, up to 5 a day. A miss ends the run." },
-  { key: "who_said", label: "🗣️ Who said it",
+  { key: "who_said", label: "Who said it",
     hint: "A line from a film: which of its characters says it? Or finish the line: the end is missing. +1 kernel, up to 5 a day." },
-  { key: "still", label: "🖼️ Guess the still",
+  { key: "still", label: "Guess the still",
     hint: "Name the film from a close-up. Zoom out if you need to: it pays 3 kernels, then 2, then 1, up to 5 a day." },
-  { key: "reviews", label: "📝 Guess from the reviews",
+  { key: "reviews", label: "Guess from the reviews",
     hint: "Name the film from a line of a review, one of your club's when there is one. Ask for another if you need it: it pays 3 kernels, then 2, then 1, up to 5 a day." },
-  { key: "emoji", label: "🎭 Emoji plot",
+  { key: "emoji", label: "Emoji plot",
     hint: "A film's story in emojis: which film is it? +1 kernel, up to 5 a day." },
 ];
 const FROM = { club: "from a club member's diary", tmdb: "from a review on TMDB" };
@@ -51,9 +52,11 @@ function Film({ f, says }) {
 // winner (the pot is what changes hands), so they're the same 🍿.
 function Result({ r }) {
   if (!r.last) return null;
+  const [icon, says] = r.last.timeout ? ["clock", "Time ran out on that one."] : r.last.right ? ["check", `Right!${r.last.paid ? ` +${r.last.paid} 🍿` : ""}`]
+    : ["cross", "Not quite."];
   return (
-    <p className="quiz-result" role="status">
-      {r.last.timeout ? "⏱️ Time ran out on that one." : r.last.right ? `✅ Right!${r.last.paid ? ` +${r.last.paid} 🍿` : ""}` : "❌ Not quite."}
+    <p className={`quiz-result ${icon}`} role="status">
+      <Icon name={icon} size={16} /> {says}
       {r.done && !r.challenge && r.kind === "higher_lower" && ` Streak: ${r.score}.`}
     </p>
   );
@@ -72,8 +75,8 @@ function HigherLower({ r, busy, onAnswer }) {
       <Result r={r} />
       {!r.done && (
         <div className="quiz-answers" role="group" aria-label={by.ask(r.next.title, it)}>
-          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("before")}>⬅️ {by.less} {it}</button>
-          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("after")}>{by.more} {it} ➡️</button>
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("before")}>{by.less} {it}</button>
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("after")}>{by.more} {it}</button>
         </div>
       )}
       {!r.done && <p className="ui-hint">Streak: {r.challenge ? r.round_score : r.score}</p>}
@@ -138,7 +141,7 @@ function Still({ r, busy, onAnswer, onNotThis, apiBase }) {
               movie={{ poster_url: `${apiBase}${r.image}`, title: r.done ? r.film.title : "This still won't load" }} />
       {!r.done && <p className="ui-hint">Step {r.step} of 3, worth {r.worth} 🍿 now</p>}
       <Choices r={r} busy={busy} onAnswer={onAnswer} />
-      <More r={r} busy={busy} onAnswer={onAnswer} label="🔍 Zoom out" />
+      <More r={r} busy={busy} onAnswer={onAnswer} label="Zoom out" />
       <Result r={r} />
       <Reveal r={r} />
       <NotThis r={r} busy={busy} onNotThis={onNotThis} />
@@ -230,12 +233,12 @@ export function Game({ g, apiBase, groupId, modes = g.modes || [], more = null }
   const Round = ROUNDS[g.kind];
   const between = (!r || r.done) && !(g.nothing && !r);
   return (
-    <Panel tone="gold" className="quiz-game" title={`${g.emoji} ${g.label}${r?.mode_label ? `, ${r.mode_label}` : ""}`}
+    <Panel tone="gold" className="quiz-game" title={`${g.label}${r?.mode_label ? `, ${r.mode_label}` : ""}`}
            hint={`${g.by_step ? "3, 2 or 1 🍿" : `+${g.each} 🍿 a right call`}, ${r ? r.left_today : g.cap - g.earned_today} left today${g.best && !g.by_step ? `, best ${g.best}` : ""}`}
            actions={between && (
              <button type="button" className="btn btn-sm btn-primary" disabled={!!busy}
                      onClick={() => call("start", { kind: g.kind, ...(mode ? { mode } : {}) })}>
-               {r ? "🔁 Play again" : "▶ Play"}
+               {r ? "Play again" : "Play"}
              </button>
            )}>
       {busy === "start" ? <Loading context="games" label="Setting up a round" compact />
@@ -257,8 +260,8 @@ export default function QuizGames({ apiBase, groupId, canRun }) {
   if (!data) return error ? <LoadError what="the games" onRetry={reload} /> : <Loading context="games" compact />;
   if (!data.games.length) {
     return canRun ? (
-      <p className="ui-note">🎮 No quiz games are on yet. <Link to="/club?tab=settings#settings-games">Turn them on in Club settings</Link></p>
-    ) : <p className="ui-note">🎮 No quiz games are on in this club yet.</p>;
+      <p className="ui-note">No quiz games are on yet. <Link to="/club?tab=settings#settings-games">Turn them on in Club settings</Link></p>
+    ) : <p className="ui-note">No quiz games are on in this club yet.</p>;
   }
   return (
     <div className="quiz-games">

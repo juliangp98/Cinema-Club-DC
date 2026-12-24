@@ -171,6 +171,10 @@ a.ui-panel:hover { border-color: var(--amber-dim); }
 
 /* ── Icons (ui/Icon.jsx): beside a word, level with its small letters ──── */
 .ui-icon { flex-shrink: 0; vertical-align: -0.2em; }
+/* Someone's place on a board (ui/Place.jsx): a number, in gold for the first three. */
+.ui-place { font-weight: 700; font-variant-numeric: lining-nums tabular-nums; color: var(--muted); }
+.ui-place.top { color: var(--amber); }
+.pv-board-rank.top, .club-rank.top { font-family: var(--font-serif); font-size: var(--fs-lg); line-height: 1; }
 .styleguide-icons { list-style: none; margin: 0.6rem 0 1rem; padding: 0; display: grid; gap: 0.6rem 1rem;
                     grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
 .styleguide-icons li { display: flex; align-items: center; gap: 0.7rem; color: var(--amber); }
@@ -222,9 +226,10 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
 .ui-section-title h2 { min-width: 0; }
 /* The same narrow letters as .deco, drawn smaller then stretched up, so the box is as wide as the
    words and every title sits the same distance from its line (scaleX left a gap that grew with the title). */
-.ui-section-title h2 .deco {
-  white-space: normal; font-size: 0.88em; line-height: 1.3636; transform: scaleY(1.1364); transform-origin: left center;
+.ui-section-title h2 .deco, .ui-page-title .deco {
+  white-space: normal; overflow-wrap: anywhere; font-size: 0.88em; line-height: 1.3636; transform: scaleY(1.1364); transform-origin: left center;
 }
+.ui-page-title .deco { line-height: 1.25; }   /* 1.1 of the title's own size */
 .ui-section-title > :last-child:not(.ui-section-rule) { flex-shrink: 0; white-space: nowrap; }
 /* The gold "See all →" at a heading's end (SectionTitle link) — a link or a button */
 .ui-section-link {
@@ -414,7 +419,7 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
 .alert.unread .alert-link { border-color: var(--amber-dim); box-shadow: inset 3px 0 0 var(--amber); }
 .alert-link:hover { border-color: var(--amber); }
 .alert-poster { width: 42px; height: 63px; object-fit: cover; border-radius: var(--radius-sm); flex-shrink: 0; }
-.alert-icon { display: grid; place-items: center; font-size: 1.5rem; background: var(--card-bg); border: 1px solid var(--card-border); }
+.alert-icon { display: grid; place-items: center; color: var(--amber); background: var(--card-bg); border: 1px solid var(--card-border); }
 .alert-text { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
 .alert-headline { font-family: var(--font-serif); font-weight: 700; line-height: 1.25; }
 .alert-detail { font-size: var(--fs-sm); color: var(--muted); }
@@ -576,8 +581,8 @@ a.feed-poster { display: block; }
 .ui-search input::-webkit-search-cancel-button { display: none; }
 .ui-search-clear { color: var(--muted); font-size: var(--fs-lg); line-height: 1; padding: 0 0.3rem; }
 .ui-search-action {
-  flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; font-size: var(--fs-md); line-height: 1;
-  background: var(--gold-wash); border: 1px solid var(--gold-line); cursor: pointer;
+  flex-shrink: 0; min-width: 3.5rem; height: 34px; padding: 0 0.85rem; border-radius: 999px; font-size: var(--fs-sm); font-weight: 600; line-height: 1;
+  color: var(--amber); background: var(--gold-wash); border: 1px solid var(--gold-line); cursor: pointer;
 }
 .ui-search-action:hover:not(:disabled) { background: var(--border-strong); }
 .ui-search-action:disabled { opacity: 0.45; cursor: default; }
@@ -908,7 +913,7 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
   padding: 1rem 1.1rem; color: var(--cream); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
 }
 .tour-slide { position: relative; width: min(420px, 100%); text-align: center; padding: 1.5rem 1.4rem 1.1rem; }
-.tour-slide-emoji { font-size: 2.6rem; line-height: 1; margin-bottom: 0.6rem; }
+.tour-slide-icon { display: flex; justify-content: center; margin-bottom: 0.6rem; color: var(--amber); }
 .tour-title { margin: 0 0 0.4rem; font-family: var(--font-serif); font-size: var(--fs-lg); color: var(--amber); }
 .tour-body { margin: 0; font-size: var(--fs-sm); line-height: 1.55; }
 .tour-count { font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.25rem; }
@@ -1075,8 +1080,8 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 /* Page tours (7f): the one-time offer under a page's header (the ? is a .topbar-icon). */
 
 /* Help (R11) */
-.help-tools { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.9rem; }
-.help-search { flex: 1; margin: 0; }
+.help-tools { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.9rem; }
+.help-search { flex: 1 1 300px; margin: 0; }
 .help-toc { margin-bottom: 1.5rem; }
 .help-toc .chip { text-decoration: none; }
 .help-section { margin-bottom: 1.75rem; scroll-margin-top: 5rem; }

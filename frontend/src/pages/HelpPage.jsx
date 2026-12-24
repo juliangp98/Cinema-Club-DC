@@ -15,7 +15,7 @@ import { SITE_NAME } from "../site";
 // each a few questions with short answers — in help.json (7f), with links
 // straight to the place in the site. Deep links: /help#<section> or
 // /help#<topic>, which opens it and lights it up. Typing filters as you go;
-// signed-in accounts can also ✨ Ask in their own words (the AI answers from
+// signed-in accounts can also Ask in their own words (the AI answers from
 // these topics only). Keep it in step with the site — if a feature changes,
 // change its answer.
 
@@ -23,9 +23,9 @@ const norm = s => s.toLowerCase();
 const text = (sec, item) => norm(`${sec.title} ${item.q} ${plain(item.a)}`);
 
 function Answer({ a }) {
-  if (a.loading) return <Panel tone="gold" className="help-answer" title="✨ Thinking…" />;
+  if (a.loading) return <Panel tone="gold" className="help-answer" title="Thinking…" />;
   return (
-    <Panel tone="gold" className="help-answer" title={a.answer ? "✨ AI answer" : "✨ Best matches"}
+    <Panel tone="gold" className="help-answer" title={a.answer ? "AI answer" : "Best matches"}
            hint={a.answer ? "From the topics below. AI can get things wrong" : a.note}>
       {a.answer && <p><RichText text={a.answer} /></p>}
       {a.topics?.length > 0 && (
@@ -59,7 +59,7 @@ export default function HelpPage({ apiBase = "" }) {
   const shell = useShell() || {};
   const [q, setQ] = useState("");
   const [asked, setAsked] = useState(null);           // {q, loading} or the answer
-  const canAsk = !!shell.user && !shell.user.is_guest && !!shell.groupId;   // ✨ is for club members
+  const canAsk = !!shell.user && !shell.user.is_guest && !!shell.groupId;   // Ask is for club members
   // Search engines: Help's questions as an FAQ (plain words, no link markup).
   usePageMeta(() => ({ title: "Help", path: "/help",
     description: `How ${SITE_NAME} works: finding films, making plans with a club, alerts, Discord and more.`,
@@ -89,11 +89,11 @@ export default function HelpPage({ apiBase = "" }) {
       <PageHeader title="Help" />
       <div className="help-tools">
         <SearchField className="help-search" label="Search help" value={q} onSubmit={ask}
-                     placeholder={canAsk ? "Search, or ask a question and tap ✨" : "Search help (kernels, Discord, alerts…)"}
+                     placeholder={canAsk ? "Search, or ask a question" : "Search help (kernels, Discord, alerts…)"}
                      onChange={v => { setQ(v); if (!v) setAsked(null); }}
                      action={canAsk && (
                        <SearchAction onClick={ask} disabled={words(q).length < 2 || asked?.loading} busy={asked?.loading}
-                                     aria-label="Ask in your own words" title="Ask in your own words: the AI answers from these topics">✨</SearchAction>
+                                     aria-label="Ask in your own words" title="Ask in your own words: the AI answers from these topics">Ask</SearchAction>
                      )} />
         {shell.user && !shell.user.is_guest && (
           <button type="button" className="btn btn-sm" onClick={() => shell.startTour?.()}>Take the tour</button>
@@ -110,7 +110,7 @@ export default function HelpPage({ apiBase = "" }) {
       {asked && asked.q === q.trim() && <Answer a={asked} />}
       {shown.length === 0 && !(asked && asked.q === q.trim()) && (
         <div className="pv-empty">
-          <p>Nothing has every word of “{q}”.{canAsk ? " Tap ✨ to ask it in your own words" : ""}
+          <p>Nothing has every word of “{q}”.{canAsk ? " Tap Ask to ask it in your own words" : ""}
             {near.length ? (canAsk ? ", or try the closest topics:" : " The closest topics:") : "."}{" "}
             {!near.length && <Link to="/help" onClick={() => setQ("")}>See every topic</Link>}</p>
           {near.length > 0 && (

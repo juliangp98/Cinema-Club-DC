@@ -207,7 +207,7 @@ def rules(group_id=None):
             if group and group.trivia_anytime else None,
             'bingo': {'line': bingo.LINE_KERNELS, 'full': bingo.FULL_KERNELS} if group and group.bingo_enabled else None,
             'challenges': {'max_stake': group.challenge_max_stake or 10} if group and group.challenges_enabled else None,
-            'games': [{'label': quizzes.GAMES[k][1], 'each': quizzes.GAMES[k][3], 'per_day': quizzes.DAILY_CAP,
+            'games': [{'label': quizzes.GAMES[k][0], 'each': quizzes.GAMES[k][2], 'per_day': quizzes.DAILY_CAP,
                        'by_step': k in quizzes.BY_STEP}
                       for k, v in quizzes.switches(group).items() if v] if group else []}
 
@@ -231,7 +231,7 @@ def left_today(user, group):
                       'left': max(0, trivia.ANYTIME_DAILY_CAP - trivia._anytime_today(user.id, group.id))})
     for kind, on in quizzes.switches(group).items():
         if on:
-            parts.append({'key': kind, 'label': quizzes.GAMES[kind][1], 'to': '/play/games',
+            parts.append({'key': kind, 'label': quizzes.GAMES[kind][0], 'to': '/play/games',
                           'left': max(0, quizzes.DAILY_CAP - quizzes.earned_today(user.id, group.id, kind))})
     parts = [p for p in parts if p['left'] > 0]
     return {'total': sum(p['left'] for p in parts), 'parts': parts}

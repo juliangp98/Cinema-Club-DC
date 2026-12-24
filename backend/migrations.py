@@ -372,7 +372,7 @@ def _migrate_user_email_nullable():
         "SELECT discord_user_id FROM user WHERE discord_user_id IS NOT NULL "
         "GROUP BY discord_user_id HAVING COUNT(*) > 1")).fetchall()
     if dupes:
-        print(f'⚠️  Not adding the unique Discord index: duplicate ids {[d[0] for d in dupes]}')
+        print(f'Not adding the unique Discord index: duplicate ids {[d[0] for d in dupes]}')
     else:
         db.session.execute(db.text(
             "CREATE UNIQUE INDEX IF NOT EXISTS ux_user_discord_user_id ON user (discord_user_id)"))
@@ -579,7 +579,7 @@ def prepare_db():
             merge_same_films()
         except Exception as e:                             # the site starts all the same; the next scrape tries again
             db.session.rollback()
-            print(f'⚠️  Merging repeated films failed: {type(e).__name__}: {e}', flush=True)
+            print(f'Merging repeated films failed: {type(e).__name__}: {e}', flush=True)
         seed_theatres()
         seed_admin()
 

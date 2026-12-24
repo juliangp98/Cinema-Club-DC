@@ -86,3 +86,18 @@ test("suggestions still on their way don't open over the results once you've sea
   await new Promise(r => setTimeout(r, 200));
   expect(calls.length).toBe(1);
 });
+
+test("club members can ask the AI from the search bar", async () => {
+  const calls = mockApi({ "GET /api/search/suggest": { films: [], people: [], filters: [] },
+    "POST /api/search/ai": { ai: true, explain: "70mm films this weekend", params: { format: "70mm" } } });
+  const onApply = vi.fn();
+  renderPage(<SearchBox onApply={onApply} groupId={1} />, { shell: { user: { id: 1, is_guest: false }, groupId: 1 } });
+  const ask = screen.getByRole("button", { name: "Ask the AI" });
+  expect(ask).toHaveTextContent(/^Ask$/);
+  expect(ask).toBeDisabled();
+  await userEvent.type(screen.getByRole("combobox", { name: "Search films" }), "a 70mm epic");
+  await userEvent.click(ask);
+  await waitFor(() => expect(onApply).toHaveBeenCalled());
+  expect(calls.find(c => c.method === "POST").body).toEqual({ q: "a 70mm epic", group_id: 1 });
+  expect(screen.getByRole("status")).toHaveTextContent("Showing: 70mm films this weekend");
+});

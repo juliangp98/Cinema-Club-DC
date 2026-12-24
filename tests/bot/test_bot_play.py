@@ -7,7 +7,6 @@ import pytest
 
 from discord_phone import Phone
 from helpers import FakeInteraction, all_linked_present, client, press
-from wording import no_icon
 
 ANA, BO = 9801, 9802
 
@@ -80,7 +79,7 @@ def test_a_challenge_and_a_tournament_waiting(club):
         assert not err, err
         title = tournaments.as_dict(t, bo)['title']
     ana = typed(phone())
-    assert '**Bo** challenged you to Higher or lower.' in ana.text and f'**Bo** invited you to a tournament: {no_icon(title)}.' in ana.text
+    assert '**Bo** challenged you to Higher or lower.' in ana.text and f'**Bo** invited you to a tournament: {title}.' in ana.text
     assert ana.labels[:3] == ["Bo's challenge", "Bo's tournament", 'Vote: Best of fall']
 
 

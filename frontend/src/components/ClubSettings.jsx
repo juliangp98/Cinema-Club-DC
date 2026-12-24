@@ -240,7 +240,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
                   <li key={m.id} className="club-row">
                     <Avatar user={m.user} size={34} link />
                     <span className="club-row-name"><PersonLink user={m.user} />{m.user.id === viewerId && <span className="club-you"> (you)</span>}
-                      <small className="club-row-sub">{roleLabel(m.role)}{m.user.letterboxd_connected && m.user.letterboxd_username && ` · 📓 @${m.user.letterboxd_username}`}</small>
+                      <small className="club-row-sub">{roleLabel(m.role)}{m.user.letterboxd_connected && m.user.letterboxd_username && ` · @${m.user.letterboxd_username} on Letterboxd`}</small>
                     </span>
                     <span className="club-row-actions">
                       <button type="button" className="btn btn-sm" aria-label={`Edit ${m.user.name}`} onClick={() => setEditing(m.user)}>Edit</button>
@@ -319,7 +319,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
             first: an organizer or admin checks it (here, or by DM) before it goes up.</p>
             : <p className="ui-hint">No Discord server is connected (Discord, above), so the games don't post there.</p>}
           <div className="game-settings">
-            <Panel as="div" className="game-setting" title="🧠 Trivia: question of the day"
+            <Panel as="div" className="game-setting" title="Trivia: question of the day"
                    aside={<Switch label="Trivia: question of the day" checked={!!group.trivia?.enabled} onChange={set("trivia_enabled")} />}>
               <p className="ui-hint">One question a day, the same for everyone, about films and classic quotes. A right answer is worth
                 1, 2 or 3 kernels (easy, medium or hard).</p>
@@ -335,12 +335,12 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
                                                 "trivia_post", group.trivia?.post)}
             </Panel>
 
-            <Panel as="div" className="game-setting" title="🎱 Repertory bingo"
+            <Panel as="div" className="game-setting" title="Repertory bingo"
                    aside={<Switch label="Repertory bingo" checked={!!group.bingo?.enabled} onChange={set("bingo_enabled")} />}>
               <p className="ui-hint">One 3×3 card a month for the whole club (the middle's free) that fills in by itself from check-ins.
                 First line +5 kernels, the full card +15.</p>
               {group.bingo?.enabled && (<>
-                <SwitchRow label="🏠 Count Letterboxd diaries" checked={!!group.bingo?.home} onChange={set("bingo_home")}
+                <SwitchRow label="Count Letterboxd diaries" checked={!!group.bingo?.home} onChange={set("bingo_home")}
                            hint="Films members log that month fill the film squares, for those who've connected Letterboxd. A line that needs one is +3, the card +10." />
                 {postRow("Post each month's card", "On the 1st, with its squares; Ask first can reshuffle it before it goes up.",
                          "bingo_card_post", group.bingo?.card_post)}
@@ -349,7 +349,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
               </>)}
             </Panel>
 
-            <Panel as="div" className="game-setting" title="🎮 Quiz games">
+            <Panel as="div" className="game-setting" title="Quiz games">
               <p className="ui-hint">Each its own switch; up to 5 kernels a day from each.</p>
               {QUIZ_GAMES.map(q => (
                 <SwitchRow key={q.key} label={q.label} hint={q.hint} checked={!!group.quizzes?.[q.key]}
@@ -362,7 +362,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
               </>)}
             </Panel>
 
-            <Panel as="div" className="game-setting" title="⚔️ Challenges"
+            <Panel as="div" className="game-setting" title="Challenges"
                    aside={<Switch label="Challenges" checked={!!group.challenges?.enabled} onChange={set("challenges_enabled")} />}>
               <p className="ui-hint">Members challenge each other in the club's games: one game or a gauntlet, the same questions for
                 everyone, kernels from each player into a pot for the winner. Uses the games that are on.</p>
@@ -376,7 +376,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
               </>)}
             </Panel>
 
-            <Panel as="div" className="game-setting" title="📝 Screening notes"
+            <Panel as="div" className="game-setting" title="Screening notes"
                    aside={<Switch label="Screening notes" checked={!!group.notes?.enabled} onChange={set("notes_enabled")} />}>
               <p className="ui-hint">Members who checked in can tag the night: gorgeous print, sound trouble, packed house, great Q&amp;A…
                 Shown on the screening, in the feed and on theatre pages (to members only). Nobody is sent anything.</p>

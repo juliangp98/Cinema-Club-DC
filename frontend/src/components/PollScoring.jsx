@@ -12,7 +12,7 @@ export default function PollScoring({ mode, rules, onChange }) {
   return (
     <div className="pv-rules">
       {rules.points && (
-        <SettingRow label="🍿 for a right pick" hint={`0 to ${MAX_POINTS} each`}>
+        <SettingRow label="Kernels for a right pick" hint={`0 to ${MAX_POINTS} each`}>
           <div className="pv-rules-numbers">
             {rules.points.map((n, i) => (
               <label key={LABELS[mode][i]}>
