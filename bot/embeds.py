@@ -1007,18 +1007,37 @@ def game_title(r):
     return f"{r['label']}, {r['mode_label']}" if r.get('mode_label') else r['label']
 
 
+# Higher or lower by something besides the year: what a film's own is, what's asked about the next one, and the two answers.
+GOES_BY = {
+    'runtime': ('{} runs **{} min**', 'Is {} shorter or longer?', ('Shorter', 'Longer')),
+    'critics': ('{} has **{}%** from critics', 'Did they score {} lower or higher?', ('Lower', 'Higher')),
+}
+
+
+def _run(r, said):
+    """Where a run of Higher or lower is, or how it ended."""
+    cur, nxt = r['current'], r['next']
+    if r.get('by') in GOES_BY:
+        own, ask, than = GOES_BY[r['by']]
+        note = '\n-# Rotten Tomatoes scores, when we last checked' if r['by'] == 'critics' else ''
+        if r['done']:
+            return (f"{said}\n{own.format(_year_film(nxt), nxt['value'])}, {than[nxt['value'] > cur['value']].lower()} than {_year_film(cur)}."
+                    f"{note}\n\nYour run ends at **{r['score']}**")
+        return (f"{said + chr(10) if said else ''}{own.format(_year_film(cur), cur['value'])}.\n\n{ask.format(_year_film(nxt))}"
+                f"\n-# {r['score']} in a row{note}")
+    if r['done']:
+        return (f"{said}\n{_year_film(nxt)} came out in **{nxt['year']}**, "
+                f"{'before' if nxt['year'] < cur['year'] else 'after'} {_year_film(cur)}.\n\n"
+                f"Your run ends at **{r['score']}**")
+    return (f"{said + chr(10) if said else ''}{_year_film(cur)}\n\nDid **{nxt['title']}** come out before or after "
+            f"{cur['year']}?\n-# {r['score']} in a row")
+
+
 def quiz_round_embed(r):
     """A quiz round (R15): what to answer — or, once it's over, how it went."""
     said = said_last(r.get('last'))
     if r['kind'] == 'higher_lower':
-        cur, nxt = r['current'], r['next']
-        if r['done']:
-            body = (f"{said}\n{_year_film(nxt)} came out in **{nxt['year']}**, "
-                    f"{'before' if nxt['year'] < cur['year'] else 'after'} {_year_film(cur)}.\n\n"
-                    f"Your run ends at **{r['score']}**")
-        else:
-            body = (f"{said + chr(10) if said else ''}{_year_film(cur)}\n\nDid **{nxt['title']}** come out before or after "
-                    f"{cur['year']}?\n-# {r['score']} in a row")
+        body = _run(r, said)
     else:
         right, yours = (r.get('answer'), r.get('picked')) if r['done'] else (None, None)
         played = [f", played by {p['name']}" for p in r.get('players') or []] or [''] * 4

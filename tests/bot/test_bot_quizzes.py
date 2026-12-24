@@ -143,11 +143,12 @@ def test_a_decade_of_higher_or_lower(bot, monkeypatch):
     """The years on its first screen; the run stays in them and Play again keeps them. Ones it can't play say so."""
     import quizzes
     from app import app, QuizRound
-    monkeypatch.setattr(quizzes, 'DECADE_FILMS', 2)
+    monkeypatch.setattr(quizzes, 'MODE_FILMS', 2)
     ana = games(game='higher_lower')
     options = ana.options('How to play')
-    assert options[0][0] == 'Years' and all(re.fullmatch(r'The \d{4}s', label) for label, _ in options[1:]) and options[1:]
-    decade = int(options[1][1])
+    decades = [value for label, value in options if re.fullmatch(r'The \d{4}s', label)]
+    assert options[0][0] == 'Years' and decades and {v for _, v in options[1:]} <= {'runtime', 'critics', *decades}
+    decade = int(decades[0])
     ana.pick('How to play', decade).press('Play')
     assert ana.embed.title == f'Higher or lower, the {decade}s'
     with app.app_context():
@@ -157,6 +158,28 @@ def test_a_decade_of_higher_or_lower(bot, monkeypatch):
     assert ana.embed.title == f'Higher or lower, the {decade}s'
     ana.press(answer(good=False)).open('quiz-go', g='higher_lower', d='1890')
     assert "That isn't the one you picked" in ana.words and ana.embed.title == 'Higher or lower'
+
+
+def test_other_ways_to_play_higher_or_lower():
+    """What's asked, and the buttons, for running times and critics' scores; both posters on one picture."""
+    import embeds
+    from features import play
+    r = {'kind': 'higher_lower', 'label': 'Higher or lower', 'each': 1, 'left_today': 5, 'done': False, 'last': None, 'score': 0, 'by': 'runtime',
+         'mode_label': 'running times', 'sheet': '/api/poll-sheets/r5.2-a-b.jpg',
+         'current': {'title': 'Vertigo', 'year': 1958, 'value': 128}, 'next': {'title': 'Alien', 'year': 1979, 'value': None}}
+    labels = lambda r: [b.item.label for row in play.answers(r, lambda c: f'x?c={c}') for b in row]
+    asked = embeds.quiz_round_embed(r)
+    assert asked.title == 'Higher or lower, running times' and asked.image.url.endswith('/api/poll-sheets/r5.2-a-b.jpg')
+    assert '**Vertigo** (1958) runs **128 min**.\n\nIs **Alien** (1979) shorter or longer?' in asked.description
+    assert labels(r) == ['Shorter', 'Longer']
+    over = {**r, 'done': True, 'last': {'right': False, 'paid': 0}, 'next': {'title': 'Alien', 'year': 1979, 'value': 117}}
+    assert '**Alien** (1979) runs **117 min**, shorter than **Vertigo** (1958).' in embeds.quiz_round_embed(over).description
+    r.update(by='critics', mode_label='critics’ scores', sheet=None, current={'title': 'Vertigo', 'year': 1958, 'value': 92})
+    asked = embeds.quiz_round_embed(r)
+    assert '**Vertigo** (1958) has **92%** from critics.\n\nDid they score **Alien** (1979) lower or higher?' in asked.description
+    assert 'when we last checked' in asked.description and not asked.image.url and labels(r) == ['Lower', 'Higher']
+    over = {**r, 'done': True, 'last': {'right': False, 'paid': 0}, 'next': {'title': 'Alien', 'year': 1979, 'value': 93}}
+    assert '**Alien** (1979) has **93%** from critics, higher than **Vertigo** (1958).' in embeds.quiz_round_embed(over).description
 
 
 def test_finish_the_line(bot, monkeypatch):

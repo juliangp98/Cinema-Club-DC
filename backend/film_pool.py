@@ -49,6 +49,7 @@ class Film:
     imdb_id: str | None = None                                # what OMDb has its plot under (emoji plot, R15)
     poster_url: str | None = None
     pool: object = None                       # its PoolFilm row, if it has one
+    minutes: int | None = None                # how long one of ours runs (the pool's: FilmFacts.runtime)
 
     @property
     def director(self):
@@ -105,7 +106,8 @@ def from_movie(m, pool_row=None):
     return Film(key=f'film:{m.id}', title=pool_row.title if pool_row else m.title,
                 year=_year(m.release_year) or (pool_row and pool_row.year), genres=_genres(m.genres), votes=(pool_row.vote_count or 0) if pool_row else 0,
                 movie_id=m.id, tmdb_id=m.tmdb_id, directors=_directors(m.director, m.crew_json), tagline=m.tagline,
-                cast=_cast(cast), characters=_characters(cast), imdb_id=m.imdb_id, poster_url=m.poster_url, pool=pool_row)
+                cast=_cast(cast), characters=_characters(cast), imdb_id=m.imdb_id, poster_url=m.poster_url, pool=pool_row,
+                minutes=m.minutes)
 
 
 def films(source='both'):

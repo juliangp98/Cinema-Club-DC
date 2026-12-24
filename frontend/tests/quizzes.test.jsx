@@ -125,6 +125,24 @@ const still = (extra = {}) => ({ id: 12, turn: "1", kind: "still", label: "Guess
                                  options: ["Vertigo (1958)", "Psycho (1960)", "The Birds (1963)", "Rear Window (1954)"], ...extra });
 const stillGame = { ...game, kind: "still", label: "Guess the still", emoji: "🖼️", each: 3, by_step: true };
 
+test("higher or lower by running time and by critics' scores", async () => {
+  const by = (kind, now, next, extra = {}) => round({ by: kind, mode: kind, mode_label: kind === "runtime" ? "running times" : "critics’ scores",
+                                                      current: { ...film("a", "Vertigo", 1958), value: now },
+                                                      next: { ...film("b", "Alien", 1979), value: next }, ...extra });
+  const calls = mockApi({
+    "GET /api/quizzes": { games: [{ ...game, round: by("runtime", 128, null) }] },
+    "POST /api/quizzes/answer": by("critics", 92, null, { last: { right: true, paid: 1 } }),
+  });
+  renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
+  expect(await screen.findByRole("group", { name: "Is Alien shorter or longer than 128 min?" })).toBeInTheDocument();
+  expect(screen.getByText("Alien (1979)").nextSibling).toHaveTextContent("?");
+  await userEvent.click(screen.getByRole("button", { name: "⬅️ Shorter than 128 min" }));
+  expect(calls.at(-1).body.choice).toBe("before");
+  expect(await screen.findByRole("group", { name: "Did critics score Alien lower or higher than 92%?" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Higher than 92% ➡️" })).toBeEnabled();
+  expect(screen.getByText("Rotten Tomatoes scores, when we last checked.")).toBeInTheDocument();
+});
+
 const whoGame = { ...game, kind: "who_said", label: "Who said it", emoji: "🗣️" };
 const said = (extra = {}) => ({ id: 14, turn: "1", kind: "who_said", label: "Who said it", emoji: "🗣️", done: false, score: 0, earned: 0, each: 1,
                                 left_today: 5, last: null, picked: null, mode: "", mode_label: null, quote: "Here’s looking at you, kid.",

@@ -3,8 +3,9 @@
 shows something, they answer, it pays kernels (within the game's daily cap)
 and it's done — or, for a streak game, it goes on until a miss.
 
-  higher_lower  a film and its year; the next film: before or after?
-                +1 for each right call, a miss ends the run
+  higher_lower  a film and its year; the next film: before or after? Or how
+                long each runs, or its critics' score. +1 for each right call,
+                a miss ends the run
   who_said      a line from a film, and four of its characters: who says it?
                 Or finish the line (quote_endings.py). +1 for a right answer
   still         a still from a film (stills.py), close up, then wider, then
@@ -21,6 +22,7 @@ import json
 import random
 import re
 import time
+from collections import Counter
 from datetime import datetime
 
 import emoji_plots
@@ -34,8 +36,8 @@ from once import once
 
 # key: (emoji, label, what it is, kernels per right answer)
 GAMES = {
-    'higher_lower': ('↕️', 'Higher or lower', 'A film and its year: did the next one come out before or after? '
-                     'Keep the streak going.', 1),
+    'higher_lower': ('↕️', 'Higher or lower', 'Two films: did the second come out before or after the first? '
+                     'Or is it longer, or did critics score it higher? Keep the streak going.', 1),
     'who_said': ('🗣️', 'Who said it', 'A line from a film and four of its characters: who says it? '
                  'Or finish the line: the end is missing.', 1),
     'still': ('🖼️', 'Guess the still', 'A still from a film, close up. Zoom out if you need to. '
@@ -48,7 +50,6 @@ STEP_PAY = {1: 3, 2: 2, 3: 1}       # still / reviews: kernels for a right answe
 BY_STEP = ('still', 'reviews')      # the games that pay by how much you needed to see
 STILL_SECONDS = 8                   # no more films tried after this long: TMDB's pictures are having a bad day
 DAILY_CAP = 5                       # kernels a day from each game
-SPREAD = 30                         # higher or lower: the next film is within this many years
 RECENT_ROUNDS = 30                  # a new round skips the films (and quotes) of your last this-many of that game
 
 
@@ -82,7 +83,8 @@ def on(group, kind):
 
 # ─── Ways to play a game ──────────────────────────────────────────────────────
 
-WAYS = {'line': 'Finish the line'}  # a round's mode, by its name; any other is a decade ('1980')
+# A round's mode, by its name; any other is a decade ('1980').
+WAYS = {'line': 'Finish the line', 'runtime': 'Running times', 'critics': 'Critics’ scores'}
 USUAL = {'higher_lower': 'Years', 'who_said': 'Who said it'}
 
 
@@ -103,7 +105,7 @@ def said_mode(kind, state):
 
 def modes(group, kind):
     """[{value, label}]: the ways a club can play a game, the usual one first ('' is its value); none when there's only that."""
-    others = _decades(group) if kind == 'higher_lower' else ['line'] if kind == 'who_said' and _lines(group) else []
+    others = _hl_modes(group) if kind == 'higher_lower' else ['line'] if kind == 'who_said' and _lines(group) else []
     return [{'value': m, 'label': mode_label(kind, m)} for m in ('', *others)] if others else []
 
 
@@ -175,59 +177,96 @@ def _brief(f, year=True):
 
 # ─── Higher or lower ──────────────────────────────────────────────────────────
 
-DECADE_FILMS = 12                   # a decade is a mode once the pool has this many films from it
+MODE_FILMS = 12                     # a decade, or another thing to go by, is a mode once there are this many films for it
+# What a run goes by: how far apart two films in a row are, at least and at most. Critics' scores move, so not too close.
+APART = {'year': (1, 30), 'runtime': (15, 60), 'critics': (12, 40)}
 
 
-def _hl_films(group, mode=''):
-    """The films a run draws from: any with a year, or one decade's ('1980'). None whose title another
-    film shares: the next one is shown without its year, so nobody could tell which it is."""
+def _goes_by(mode):
+    return mode if mode in APART else 'year'
+
+
+def _values(by):
+    """f -> its year, the minutes it runs, or its Rotten Tomatoes score as we last had it from OMDb. None if we don't know."""
+    from app import db, FilmFacts, Movie
+    if by == 'runtime':
+        known = once('running_times', lambda: dict(
+            db.session.query(FilmFacts.tmdb_id, FilmFacts.runtime).filter(FilmFacts.runtime > 0).all()))
+        return lambda f: f.minutes or known.get(f.tmdb_id)              # (what its page here says, first)
+    if by == 'critics':
+        import discover
+        known = once('critics_scores', lambda: {
+            m.id: discover._ratings(m).get('RT') for m in db.session.query(Movie.id, Movie.ratings_json).filter(Movie.ratings_json.isnot(None))})
+        return lambda f: known.get(f.movie_id)
+    return lambda f: f.year
+
+
+def _hl_films(group, *modes):
+    """The films a run draws from: any whose year (running time, critics' score) we know, or one decade's ('1980').
+    None whose title another film shares: nobody could tell which it is. For more than one mode, a list for each."""
     subjects, everyone = _films(group)
     twice = film_pool.shared_titles(everyone)
-    return [f for f in subjects if f.year and (not mode or f.year // 10 * 10 == int(mode))
-            and film_pool.same_title(f.title) not in twice]
+    clear = [f for f in subjects if film_pool.same_title(f.title) not in twice]
+    found = []
+    for mode in modes or ('',):
+        value, decade = _values(_goes_by(mode)), mode and _goes_by(mode) == 'year'
+        found.append([f for f in clear if value(f) is not None and (not decade or f.year // 10 * 10 == int(mode))])
+    return found if len(found) > 1 else found[0]
 
 
-def _decades(group):
-    """Each decade with enough films to make a run."""
-    counts = {}
-    for f in _hl_films(group):
-        counts[f.year // 10 * 10] = counts.get(f.year // 10 * 10, 0) + 1
-    return [str(d) for d in sorted(counts) if counts[d] >= DECADE_FILMS]
+def _hl_modes(group):
+    """The other ways to play a run, each with enough films for one: running times, critics' scores, a decade."""
+    dated, timed, scored = _hl_films(group, '', 'runtime', 'critics')
+    decades = Counter(f.year // 10 * 10 for f in dated)
+    return [*(by for by, films in (('runtime', timed), ('critics', scored)) if len(films) >= MODE_FILMS),
+            *(str(d) for d in sorted(decades) if decades[d] >= MODE_FILMS)]
 
 
-def _next_film(rng, films, current, seen):
-    near = [f for f in films if f.year and f.year != current['year'] and f.key not in seen
-            and abs(f.year - current['year']) <= SPREAD]
+def _of(film):
+    """What a run compares of a film in it."""
+    return film.get('value', film['year'])
+
+
+def _next_film(rng, films, current, seen, by='year'):
+    """The one after `current`: never one it ties with, or one that's too close to call. If there's none near it, any."""
+    value, now, (least, most) = _values(by), _of(current), APART[by]
+    left = [(f, abs(value(f) - now)) for f in films if value(f) is not None and f.key not in seen]
+    left = [(f, gap) for f, gap in left if gap >= least]
+    near = [f for f, gap in left if gap <= most] or [f for f, _ in left]
     return rng.choice(near) if near else None
 
 
+def _hl_film(f, by):
+    return _brief(f) if by == 'year' else {**_brief(f), 'value': _values(by)(f)}
+
+
 def _hl_start(group, rng, avoid=frozenset(), mode=''):
-    films = _hl_films(group, mode)
+    films, by = _hl_films(group, mode), _goes_by(mode)
     if len(films) < 2:
         return None
-    first = rng.choice(_fresh(films, avoid))
-    nxt = _next_film(rng, films, {'year': first.year}, {first.key})
-    return nxt and {'chain': [_brief(first), _brief(nxt)], **({'mode': mode} if mode else {})}
+    first = _hl_film(rng.choice(_fresh(films, avoid)), by)
+    nxt = _next_film(rng, films, first, {first['key']}, by)
+    return nxt and {'chain': [first, _hl_film(nxt, by)], **({'mode': mode} if mode else {})}
 
 
 def _hl_answer(group, state, choice, rng):
-    """choice: 'before' | 'after'. Returns (right, done)."""
+    """choice: 'before' (shorter, lower) | 'after' (longer, higher). Returns (right, done)."""
     cur, nxt = state['chain'][-2], state['chain'][-1]
-    right = (choice == 'before') == (nxt['year'] < cur['year'])
+    right = (choice == 'before') == (_of(nxt) < _of(cur))
     if not right:
         return False, True
-    films = _hl_films(group, mode_of(state))
-    new = _next_film(rng, films, nxt, {c['key'] for c in state['chain']})
+    mode = mode_of(state)
+    new = _next_film(rng, _hl_films(group, mode), nxt, {c['key'] for c in state['chain']}, _goes_by(mode))
     if not new:
         return True, True                                  # out of films: a perfect run
-    state['chain'].append(_brief(new))
+    state['chain'].append(_hl_film(new, _goes_by(mode)))
     return True, False
 
 
 def _hl_view(state, done):
-    chain = state['chain']
-    shown = [*chain[:-1], {**chain[-1], 'year': chain[-1]['year'] if done else None}]
-    return {'current': shown[-2], 'next': shown[-1], 'history': shown[:-2]}
+    chain, asked = state['chain'], 'value' if 'value' in state['chain'][-1] else 'year'
+    shown = [*chain[:-1], chain[-1] if done else {**chain[-1], asked: None}]
+    return {'by': _goes_by(mode_of(state)), 'current': shown[-2], 'next': shown[-1], 'history': shown[:-2]}
 
 
 # ─── Who said it ──────────────────────────────────────────────────────────────

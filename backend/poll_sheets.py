@@ -73,14 +73,22 @@ def of_winners(poll):
 
 
 def of_round(r, view):
-    """A quiz round's pictures, from what its player sees of it (quizzes.as_dict)."""
-    return _path(f'r{r.id}', *_round(view)[:2])
+    """A quiz round's pictures, from what its player sees of it (quizzes.as_dict). Higher or lower's two films keep
+    theirs once the run has gone on (r12.3: up to the third)."""
+    films = [view['current'], view['next']] if view.get('next') else []
+    if not films:
+        return _path(f'r{r.id}', *_actors(view)[:2])
+    return _path(f"r{r.id}.{len(view['history']) + 2}", *_pair(films)[:2]) if all(f['poster_url'] for f in films) else None
 
 
-def _round(view):
-    """(pictures, how they're marked, names): the actors, lettered like the answers, or nothing."""
+def _actors(view):
+    """(pictures, how they're marked, names): who plays each of the characters, lettered like them, or nothing."""
     who = view.get('players') or []
     return [p['photo'] for p in who], 'ABCD', [p['name'] for p in who]
+
+
+def _pair(films):
+    return [f['poster_url'] for f in films], False, [f['title'] for f in films]
 
 
 def _asked(what):
@@ -95,7 +103,9 @@ def _asked(what):
         return _question(row, what[0]), what[0] == 'q'
     if what[0] == 'r':
         import quizzes
-        return _round(quizzes.as_dict(row))
+        if index:
+            return _pair((json.loads(row.state_json).get('chain') or [])[:int(index)][-2:])
+        return _actors(quizzes.as_dict(row))
     if what[0] == 'w':
         return _pictures('w', _winners(row)), False
     cats = json.loads(row.data_json).get('categories') or []

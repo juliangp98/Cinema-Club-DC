@@ -89,7 +89,7 @@ export const PAGE_TOURS = {
     { target: "#trivia-club", title: "The club", body: "Who's answered the most right. Your row is in gold." },
   ] },
   "play-higher-lower": { title: "Higher or lower", help: "quiz-games", steps: [
-    { target: ".quiz-game", title: "Your run", body: "Did the next film come out before or after? A miss ends the run. Before you start, pick how to play: any year, or one decade." },
+    { target: ".quiz-game", title: "Your run", body: "Did the next film come out before or after? A miss ends the run. Before you start, pick how to play: by year, by running time, by critics' scores, or one decade." },
     { target: "#hl-you", title: "Your runs", body: "Your best streak, your average and your best at each way to play." },
     { target: "#hl-club", title: "The club's best", body: "Everyone's longest run this month, this year or all time." },
   ] },

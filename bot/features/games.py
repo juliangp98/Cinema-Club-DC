@@ -75,7 +75,8 @@ class QuizButton(discord.ui.DynamicItem[discord.ui.Button],
 
 
 async def fetch_years():
-    """The ways this club can play Higher or lower, its decades among them (cached: the menu's list, and the warm loop)."""
+    """The ways this club can play Higher or lower: years, running times, critics' scores, a decade (cached: the menu's list, and
+    the warm loop)."""
     return (await api.get('/api/internal/quizzes/modes', group_id=club(), kind='higher_lower')).get('modes') or []
 
 

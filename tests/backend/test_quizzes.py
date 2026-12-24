@@ -279,7 +279,7 @@ def test_higher_or_lower_in_a_decade_and_its_page(club, monkeypatch):
     """Any year, or a decade with enough films (every film in the run from it); the page: your runs,
     best and average, best by mode, your latest runs and the club's best streaks."""
     import quizzes
-    monkeypatch.setattr(quizzes, 'DECADE_FILMS', 2)
+    monkeypatch.setattr(quizzes, 'MODE_FILMS', 2)
     turn_on(club, higher_lower=True)
     page = lambda: client(club['bo']).get('/api/play/higher-lower', query_string={'group_id': club['G']}).json
     modes = page()['modes']
@@ -310,6 +310,107 @@ def before_modes(rid):
         state = json.loads(r.state_json)
         r.state_json = json.dumps({**state, 'decade': int(state.pop('mode'))})
         db.session.commit()
+
+
+def timed_and_scored(club, runtimes, scores):
+    """Three films' running times and Rotten Tomatoes scores; what the other films had is taken away."""
+    from app import app, db, Movie
+    with app.app_context():
+        films = Movie.query.filter(Movie.tmdb_id.between(970000, 979998)).order_by(Movie.id).all()
+        for m in Movie.query:
+            m.runtime_minutes = m.ratings_json = None
+        for m, minutes, score in zip(films, runtimes, scores):
+            m.runtime_minutes = minutes
+            m.ratings_json = score and json.dumps([{'source': 'Internet Movie Database', 'value': '9.9/10'}, {'source': 'Rotten Tomatoes', 'value': score}])
+        db.session.commit()
+        return [m.title for m in films[:len(runtimes)]]
+
+
+def test_higher_or_lower_by_running_time_and_critics_scores(club, monkeypatch):
+    """Only films whose own we know, never two too close to call; the next one's stays hidden until the run is over."""
+    import quizzes
+    monkeypatch.setattr(quizzes, 'MODE_FILMS', 3)
+    turn_on(club, higher_lower=True)
+    ways = lambda: [m['value'] for m in client(club['bo']).get('/api/play/higher-lower', query_string={'group_id': club['G']}).json['modes']]
+    names = timed_and_scored(club, [90, 100, 118, None], ['40%', '45%', '90%', None])
+    assert ways()[:3] == ['', 'runtime', 'critics']
+    for mode, label, own in (('runtime', 'running times', [90, 100, 118]), ('critics', 'critics’ scores', [40, 45, 90])):
+        own = dict(zip(names, own))
+        for _ in range(8):
+            r = start(club, 'higher_lower', mode=mode).json
+            cur, nxt = r['current'], r['next']
+            assert (r['mode'], r['mode_label'], r['by']) == (mode, label, mode)
+            assert cur['value'] == own[cur['title']] and nxt['value'] is None and nxt['year']         # its year says which film it is
+            assert abs(own[nxt['title']] - cur['value']) >= quizzes.APART[mode][0]                    # never the two that are close
+            wrong = 'before' if own[nxt['title']] > cur['value'] else 'after'
+            r = answer(club, r['id'], wrong).json
+            assert r['done'] and not r['last']['right'] and r['next']['value'] == own[nxt['title']]
+        r = start(club, 'higher_lower', mode=mode).json
+        r = answer(club, r['id'], 'after' if own[r['next']['title']] > r['current']['value'] else 'before').json
+        assert r['last'] == {'right': True, 'paid': 1}
+        if not r['done']:
+            answer(club, r['id'], 'after')
+    timed_and_scored(club, [90, 100], ['40%', '45%'])                                                 # too few to play that way
+    assert not {'runtime', 'critics'} & set(ways())
+
+
+def test_a_run_keeps_what_it_was_asked_by(club, monkeypatch):
+    """A score that moves in the middle of a call doesn't turn a right one wrong."""
+    import quizzes
+    monkeypatch.setattr(quizzes, 'MODE_FILMS', 2)
+    turn_on(club, higher_lower=True)
+    names = timed_and_scored(club, [None, None], ['40%', '90%'])
+    r = start(club, 'higher_lower', mode='critics').json
+    timed_and_scored(club, [None, None], ['95%', '20%'])
+    assert answer(club, r['id'], 'after' if r['current']['title'] == names[0] else 'before').json['last']['right']
+
+
+def test_what_we_looked_up_for_the_games_says_how_long_a_film_is(club):
+    """The pool's films have no running time of their own."""
+    import quizzes
+    from app import app, db, FilmFacts, Group, PoolFilm
+    from datetime import datetime
+    with app.app_context():
+        db.session.add(PoolFilm(tmdb_id=880001, title='The Long One', year=1990, vote_count=9000))
+        db.session.add(PoolFilm(tmdb_id=880002, title='The Unknown One', year=1990, vote_count=9000))
+        db.session.add(FilmFacts(tmdb_id=880001, runtime=200, asked_at=datetime(2026, 12, 1)))
+        db.session.add(FilmFacts(tmdb_id=880002, runtime=0, asked_at=datetime(2026, 12, 1)))
+        g = db.session.get(Group, club['G'])
+        g.trivia_source = 'both'
+        db.session.commit()
+        films = {f.title: quizzes._values('runtime')(f) for f in quizzes._hl_films(g, 'runtime')}
+        assert films['The Long One'] == 200 and 'The Unknown One' not in films
+
+
+def test_both_posters_are_one_picture_that_stays_as_the_run_goes_on(club, monkeypatch):
+    """For Discord, where a message has one picture. None at all when either film has no poster."""
+    import io
+    import poll_sheets
+    from app import app, db, Movie
+    from PIL import Image
+    turn_on(club, higher_lower=True)
+
+    def posters(url):
+        with app.app_context():
+            for m in Movie.query:
+                m.poster_url = url(m)
+            db.session.commit()
+    posters(lambda m: None)
+    assert start(club, 'higher_lower').json['sheet'] is None
+    posters(lambda m: f'https://image.tmdb.org/t/p/w500/{m.id}.jpg')
+    shade = lambda url: int(url.rsplit('/', 1)[1].split('.')[0]) * 37 % 200 + 20
+    monkeypatch.setattr(poll_sheets, '_fetch', lambda url: Image.new('RGB', poll_sheets.CELL, (shade(url), 90, 60)))
+    rid = start(club, 'higher_lower').json['id']
+    r = answer(club, rid, 'after' if truth(rid) == 'before' else 'before').json
+    r = start(club, 'higher_lower').json
+    first = (r['sheet'], r['current']['poster_url'], r['next']['poster_url'])
+    r = answer(club, r['id'], truth(r['id'])).json
+    if not r['done']:
+        assert r['sheet'] != first[0] and r['current']['poster_url'] == first[2]
+    w, h = poll_sheets.CELL
+    drawn = Image.open(io.BytesIO(client().get(first[0]).data)).convert('RGB')                        # asked for once the run has moved on
+    assert drawn.size == (2 * w + 8, h)
+    assert [abs(drawn.getpixel((x, h // 2))[0] - shade(url)) < 8 for x, url in ((w // 2, first[1]), (w + 8 + w // 2, first[2]))] == [True, True]
 
 
 def test_a_double_tap_never_answers_the_next_film(club):

@@ -15,7 +15,7 @@ import { changed, getJson, send, useJson } from "../api";
 // /play in Discord).
 export const QUIZ_GAMES = [
   { key: "higher_lower", label: "↕️ Higher or lower",
-    hint: "Did the next film come out before or after this one? +1 kernel for each right call, up to 5 a day. A miss ends the run." },
+    hint: "Did the next film come out before or after this one? Or is it longer, or did critics score it higher? +1 kernel for each right call, up to 5 a day. A miss ends the run." },
   { key: "who_said", label: "🗣️ Who said it",
     hint: "A line from a film: which of its characters says it? Or finish the line: the end is missing. +1 kernel, up to 5 a day." },
   { key: "still", label: "🖼️ Guess the still",
@@ -30,12 +30,21 @@ const LETTERS = "ABCD";
 // Once it's over: the right answer, and yours if it was another.
 const mark = (r, i) => !r.done ? "" : i === r.answer ? " right" : i === r.picked ? " wrong" : "";
 
-function Film({ f, hideYear }) {
+// What a run of Higher or lower goes by (quizzes.APART): what's asked, the two answers, and how a film's own is written.
+const GOES_BY = {
+  year: { ask: (title, it) => `Did ${title} come out before or after ${it}?`, less: "Before", more: "After", says: v => v },
+  runtime: { ask: (title, it) => `Is ${title} shorter or longer than ${it}?`, less: "Shorter than", more: "Longer than", says: v => `${v} min` },
+  critics: { ask: (title, it) => `Did critics score ${title} lower or higher than ${it}?`, less: "Lower than", more: "Higher than", says: v => `${v}%`,
+             note: "Rotten Tomatoes scores, when we last checked." },
+};
+
+function Film({ f, says }) {
+  const it = f.value === undefined ? f.year : f.value;
   return (
     <div className="quiz-film">
       <Poster movie={{ title: f.title, poster_url: f.poster_url }} className="quiz-film-poster" wide={84} />
-      <span className="quiz-film-title">{f.title}</span>
-      <span className="quiz-film-year">{hideYear ? "?" : f.year}</span>
+      <span className="quiz-film-title">{f.title}{f.value !== undefined && f.year ? ` (${f.year})` : ""}</span>
+      <span className="quiz-film-year">{it === null ? "?" : says(it)}</span>
     </div>
   );
 }
@@ -53,21 +62,24 @@ function Result({ r }) {
 }
 
 function HigherLower({ r, busy, onAnswer }) {
+  const by = GOES_BY[r.by || "year"];                // (a challenge's run is always by year)
+  const it = by.says(r.by && r.by !== "year" ? r.current.value : r.current.year);
   return (
     <>
       <div className="quiz-pair">
-        <Film f={r.current} />
+        <Film f={r.current} says={by.says} />
         <span className="quiz-vs" aria-hidden="true">vs</span>
-        <Film f={r.next} hideYear={!r.done} />
+        <Film f={r.next} says={by.says} />
       </div>
       <Result r={r} />
       {!r.done && (
-        <div className="quiz-answers" role="group" aria-label={`Did ${r.next.title} come out before or after ${r.current.year}?`}>
-          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("before")}>⬅️ Before {r.current.year}</button>
-          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("after")}>After {r.current.year} ➡️</button>
+        <div className="quiz-answers" role="group" aria-label={by.ask(r.next.title, it)}>
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("before")}>⬅️ {by.less} {it}</button>
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("after")}>{by.more} {it} ➡️</button>
         </div>
       )}
       {!r.done && <p className="ui-hint">Streak: {r.challenge ? r.round_score : r.score}</p>}
+      {by.note && <p className="ui-hint">{by.note}</p>}
     </>
   );
 }
@@ -266,7 +278,7 @@ export default function QuizGames({ apiBase, groupId, canRun }) {
     <div className="quiz-games">
       {data.games.map(g => (
         <Game key={g.kind} g={g} apiBase={apiBase} groupId={groupId}
-              more={g.kind === "higher_lower" && <Link to="/play/games/higher-lower">One decade at a time, your runs and the club's best →</Link>} />
+              more={g.kind === "higher_lower" && <Link to="/play/games/higher-lower">More ways to play, your runs and the club's best →</Link>} />
       ))}
     </div>
   );

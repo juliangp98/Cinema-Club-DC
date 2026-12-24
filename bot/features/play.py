@@ -198,7 +198,8 @@ def answers(r, at):
         more = r.get('by_step') and r['step'] < r['steps']
         return [rows, *([[say('Zoom out' if r.get('image') else 'Another review', 'more')]] if more else [])]
     year = r['current']['year']
-    return [[say(f'Before {year}', 'before'), say(f'After {year}', 'after')]]
+    less, more = embeds.GOES_BY[r['by']][2] if r.get('by') in embeds.GOES_BY else (f'Before {year}', f'After {year}')
+    return [[say(less, 'before'), say(more, 'after')]]
 
 
 @menu.screen('quiz', parent='games')
