@@ -103,6 +103,7 @@ button.club-tonight-title:hover { color: var(--amber); }
 .kbar-trivia { background: var(--series-trivia); }
 .kbar-bingo { background: var(--series-bingo); }
 .kbar-games { background: var(--series-games); }
+.kbar-challenges { background: var(--series-challenges); }
 .kbar-members { background: var(--cream); }
 .kbar-admin { background: var(--muted); }
 .kbar { display: block; height: 7px; margin-top: 0.3rem; border-radius: 4px; background: var(--border); overflow: hidden; }

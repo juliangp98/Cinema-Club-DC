@@ -33,7 +33,7 @@
   --map-land: #270910;  --map-ray: #2f0e17;  --map-home: #4a1723;  --map-water: #28535c;  --map-none: #a08077;
   --kind-repertory: #dcb15c;  --kind-independent: #6fbf98;  --kind-big: #e0694e;  --kind-documentary: #8fb3e8;
   /* Chart series (kernel bars): one hue per game */
-  --series-trivia: #8fb3e8;  --series-bingo: #d98ab8;  --series-games: #b59be0;
+  --series-trivia: #8fb3e8;  --series-bingo: #d98ab8;  --series-games: #b59be0;  --series-challenges: #e0694e;
 
   --font-body:    'DM Sans', system-ui, sans-serif;
   --font-deco:    'Limelight', 'Playfair Display', serif;   /* titles only, set ~12% narrower (.deco) */
