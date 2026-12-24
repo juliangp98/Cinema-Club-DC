@@ -486,3 +486,18 @@ def test_a_card_has_room_for_the_longest_names(c, clock):
     r = recap(c)
     assert len(r['lines']) == 6 and max(len(which) for _, which in r['lines']) > 90
     assert map_pictures.card(r).size == (1080, 1350)
+
+
+@pytest.mark.parametrize('words', ('Ana, 10', 'The Man Who Came Back to the Village, 1924'))
+def test_six_lines_leave_the_map_room(words, monkeypatch):
+    """However many lines a card has, everywhere they went is on its map: not under the title, not cut off."""
+    import map_pictures
+    spots = [(995, 125, 92), (983, 947, 46), (1218, 524, 65), (151, 869, 59)]
+    theatres = [{'slug': str(x), 'label': 'Suns', 'x': x, 'y': y, 'off': None, 'visits': 3, 'key': None, 'r': {'who': r}} for x, y, r in spots]
+    placed = []
+    monkeypatch.setattr(map_pictures, '_bubbles', lambda sheet, m, view, at, k, *_: placed.extend((at(x, y), r * k) for x, y, r in spots))
+    map_pictures.card({'title': 'November', 'club': 'Suns', 'films': 110, 'together': 23, 'since': None, 'lines': [['Oldest', words]] * 6,
+                       'map': {'city': 'dc', 'size': [1760, 1428], 'people': {}, 'theatres': theatres}})
+    long = 6 * len(map_pictures._wrap(map_pictures._Sheet(9, 9), words, 462, 30))
+    foot = 1350 - max(6 * 15 + 36 * long, 260) - 100
+    assert len(placed) == 4 and all(0 <= x - r and x + r <= 1080 and y - r >= 230 and y + r <= foot for (x, y), r in placed), (placed, foot)
