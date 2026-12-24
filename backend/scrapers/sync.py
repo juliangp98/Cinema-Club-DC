@@ -7,6 +7,7 @@ month of programming) it emits a ScrapeEvent that the Discord bot announces.
 
 import datetime
 import json
+import re
 
 import places
 
@@ -198,12 +199,21 @@ def consolidate_catalog():
         return stats
 
 
+def _credit(names):
+    """Who a venue credits, unless it's a stand-in for nobody yet: "TBD" for a secret screening would be one person who made them all."""
+    return '' if re.fullmatch(r'\W*(tb[acd]|to be (announced|determined)|various( directors| artists)?|unknown|n/?a|none)\W*', names or '', re.I) else names or ''
+
+
 def _apply_movie_fields(movie, m, enriched):
     """Enriched API data takes priority; scraped data is fallback; existing DB value last."""
     import tmdb_terms
     before = tmdb_terms.before(movie)
     picture = lambda url: url if str(url or '').startswith(('http://', 'https://')) else ''     # some venues send a picture's number instead
     m, movie.poster_url = {**m, 'poster_url': picture(m.get('poster_url'))}, picture(movie.poster_url)
+    for who in ('director', 'starring'):
+        m[who] = _credit(m.get(who))
+        if getattr(movie, who) and not _credit(getattr(movie, who)):              # (saved before this was checked)
+            setattr(movie, who, '')
     told = m.get('runtime_minutes') if m.get('runtime_minutes') != 120 else None        # (the scrapers say 120 when a venue doesn't say)
     if enriched:
         movie.director = enriched.get('director') or m.get('director') or movie.director

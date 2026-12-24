@@ -377,3 +377,21 @@ def test_a_dropped_films_year_goes_when_its_six_months_are_up(suns, fields, year
         db.session.commit()
         m = db.session.get(Movie, old)
         assert (m.release_year, m.tmdb_fields or '', m.description) == (year, '', 'The theatre wrote this.') and m.year_until
+
+
+@pytest.mark.parametrize('nobody', ['TBD', 'tba', 'N/A', 'Various', 'Various Directors', 'To Be Announced'])
+def test_nobody_yet_isnt_a_director(suns, nobody):
+    """Angelika's secret screenings are all "TBD"'s: two of them would be a director's second film."""
+    from app import app, db, Movie
+    secret = lambda: Movie.query.filter_by(title='Secret Cinema').first()
+    sync([film('SECRET CINEMA', day(1), director=nobody, starring=nobody)])
+    with app.app_context():
+        assert not secret().director and not secret().starring
+        secret().director = nobody                                                  # as it was saved before
+        db.session.commit()
+    sync([film('SECRET CINEMA', day(1), director=nobody)])
+    with app.app_context():
+        assert not secret().director
+    sync([film('SECRET CINEMA', day(1), director='Nadia Tba, Various Smith')])       # somebody's name
+    with app.app_context():
+        assert secret().director == 'Nadia Tba, Various Smith'
