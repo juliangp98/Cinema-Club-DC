@@ -155,6 +155,8 @@ def play_discord(bot, who, cid, pattern):
         choice = t if (pattern[n] if n < len(pattern) else 'R') == 'R' else wrong(t, q)
         for x in letters(choice, q) if 'A' in me.labels else [next(x for x in me.labels if x.startswith(str(choice).title()))]:
             me.press(x)
+        if q.get('shape') == 'order':
+            me.press('Submit')
         n += 1
     return n, me
 
