@@ -1,13 +1,14 @@
 """The bot's servers: which club each connected server belongs to (the bot's
 map), /setup, the bot joining or leaving a server, what it reports about
-each, the clubs a member can pick from in DMs (discord_servers.py), and how
-often each command is used."""
+each, the clubs a member can pick from in DMs (discord_servers.py), where
+answers start (showing.py), and how often each command is used."""
 from datetime import timedelta
 
-from app import BotSetting, CommandUse, User, app, db, discord_clubs, jsonify, request, Group
-from routes.internal.common import require_internal
+from app import BotSetting, CommandUse, User, app, db, discord_clubs, jsonify, request, require_role, Group
+from routes.internal.common import require_internal, resolve_discord_user
 import discord_servers
 import places
+import showing
 
 
 @app.route('/api/internal/servers')
@@ -97,6 +98,31 @@ def internal_clubs():
         return jsonify([])
     return jsonify([{'id': g.id, 'name': g.name} for g in
                     (db.session.get(Group, gid) for gid in discord_clubs(user)) if g])
+
+
+@app.route('/api/internal/showing', methods=['GET', 'POST'])
+@require_internal
+def internal_showing():
+    """Where answers start. GET: the kinds, [{key, label, about, start, own}]. POST
+    {group_id, show: {kind: place}, …who}: a club's choice, by an organizer or an
+    admin; `is_admin`: the bot saw they manage the Discord server. {show}"""
+    if request.method == 'GET':
+        return jsonify(showing.kinds())
+    data = request.json or {}
+    group = db.session.get(Group, data.get('group_id')) if data.get('group_id') else None
+    if not group:
+        return jsonify({'error': 'Group not found'}), 404
+    if data.get('is_admin') is not True:
+        user, err = resolve_discord_user(data)
+        if not err:
+            _, err = require_role(user, group.id, 'organizer')
+        if err:
+            return err
+    problem = showing.choose(group, data.get('show'))
+    if problem:
+        return jsonify({'error': problem}), 400
+    db.session.commit()
+    return jsonify({'show': showing.places_for(group)})
 
 
 @app.route('/api/internal/commands/used', methods=['GET', 'POST'])

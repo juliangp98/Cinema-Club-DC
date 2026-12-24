@@ -17,7 +17,7 @@ from .shared import (DEFAULT_GROUP_ID, NOT_CONNECTED_MSG, UNREACHABLE_MSG, _dm_l
                      club_for_guild, club_of, connected_clubs, fetch_theatres, fetch_titles, movies_channel, refresh_servers,
                      register, tell, use_club)
 
-from . import commands, shared     # used at call time, so the order they load in doesn't matter
+from . import commands, posting, shared     # used at call time, so the order they load in doesn't matter
 
 # Work in a server that isn't connected yet (everything they show is public).
 PUBLIC_COMMANDS = {'showtimes', 'movie', 'find', 'theatre', 'help', 'setup'}
@@ -212,10 +212,17 @@ async def report_club(group_id):
             await _report(guild_id, client.get_guild(guild_id), channel, missing_permissions(channel))
 
 
+@tasks.loop(minutes=2)
+async def map_loop():
+    """Keep the map current: a club's choices on the site (where answers start, films
+    people post) are the bot's within a couple of minutes."""
+    await refresh_servers()
+    await posting.load_kinds()
+
+
 @tasks.loop(minutes=30)
 async def servers_loop():
-    """Keep the map current and tell the backend what the bot sees in each server."""
-    await refresh_servers()
+    """Tell the backend what the bot sees in each server."""
     for guild_id, s in list(shared._servers.items()):
         guild = client.get_guild(guild_id)
         channel = client.get_channel(s['channel_id']) if s['channel_id'] else None
@@ -225,6 +232,12 @@ async def servers_loop():
 
 @servers_loop.before_loop
 async def before_servers():
+    await client.wait_until_ready()
+    await map_loop()                                  # (the map first: there's nothing to report without it)
+
+
+@map_loop.before_loop
+async def before_map():
     await client.wait_until_ready()
 
 
@@ -290,4 +303,4 @@ async def on_guild_remove(guild):
     await refresh_servers()
 
 
-register(loops=(servers_loop, warm_loop))
+register(loops=(map_loop, servers_loop, warm_loop))

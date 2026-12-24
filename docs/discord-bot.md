@@ -71,6 +71,15 @@ another city. An unconnected server gets the site's first city.
 connect it, and the bot doesn't chat or drop quotes there. In a DM, someone in more than one connected club
 gets a menu first ("Which club is this for?"); buttons in the DM then follow that pick for half an hour.
 
+**Where answers start:** some kinds of answer start private, some in the channel they were asked in. Each club
+chooses, for eight kinds, in Club settings → Discord (organizers and admins; Manage Server from Discord). The
+kinds and where they start are one table, `backend/showing.py`; the club's changes are `Group.show_json`, and
+the bot has them within two minutes (they ride on its server map). What wins: this time's pick (`show:`), the
+person's own Always or Never for that kind, the club's choice, the table. Ballots, For you, alerts, Letterboxd,
+the account and settings are never posted, so they have no button. Whatever is posted from a menu goes through
+`bot/features/posting.py`: in the channel or thread it was asked in, signed with who it's from, no pings, the same
+card once per half hour, and whoever posted it can take it down.
+
 **Quotes:** every server gets the classic quotes; ones a club adds show only in its server. Members
 correct and remove their club's quotes (removing someone else's takes Manage Server); the classics are
 looked after from the home server.
@@ -203,6 +212,7 @@ bot/
 │   ├── polls.py     # /poll vote|make|answers: ballots, drafts, and running a poll (answers, close, finalize)
 │   ├── games.py     # trivia, bingo, quiz games, the /play tree, /leaderboard, game posts
 │   ├── commands.py  # where a command that's gone went (MOVED), and how often each is used
+│   ├── posting.py   # where each kind of answer starts, and the one way to post a card in the channel
 │   ├── front_desk.py # /cinemabot (the main things, a button each), what's on tonight, milestones
 │   ├── challenges.py # /play challenge start|list|scout's flows, a challenge's buttons and channel post, invite and match DMs
 │   ├── tournaments.py # /play tournament start's flow, a tournament's buttons and channel post, invite DMs
