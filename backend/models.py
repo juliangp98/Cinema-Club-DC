@@ -247,8 +247,7 @@ class Group(db.Model):
             'quizzes': __import__('quizzes').switches(self),
             'challenges': {'enabled': bool(self.challenges_enabled), 'max_stake': self.challenge_max_stake or 10,
                            'backing': self.challenge_backing is not False},
-            # 7g: theatres whose new showtimes the bot announces in #movies (the same as /announcements)
-            'announce_theatres': [t.strip() for t in (self.announce_enabled_theatres or '').split(',') if t.strip()],
+            'announce_theatres': __import__('bot_posts').announced(self),      # 7g: whose new showtimes the bot posts in #movies
         }
         if include_members:
             d['members'] = [m.to_dict(with_email) for m in self.memberships if m.status == 'active']
@@ -554,7 +553,7 @@ class ActivityEvent(db.Model):
 
 
 class Quote(db.Model):
-    """A line the bot drops for "what is thy wisdom", /quote random and ambient
+    """A line the bot drops for "what is thy wisdom", Quotes in /club and ambient
     triggers. Only `text` is ever shown in the channel; movie and character are
     the silent source, kept for accuracy and visible only when managing quotes.
     Removal is soft (deleted_at) so a mistaken delete can be undone."""

@@ -93,9 +93,3 @@ def test_the_profile_says_where_kernels_came_from(bot):
     from discord_phone import Phone
     fields = {f.name: f.value for f in Phone('ana', uid=9401).open('profile').embed.fields}
     assert fields['Kernels'] == '9 🍿\npolls 0 · going out 7 · from members 2'
-
-
-def test_ties_share_a_place_and_nobody_medals_at_zero():
-    import embeds
-    assert [embeds.medal(p, k) for p, k in ((1, 9), (1, 9), (3, 4), (4, 0))] == ['🥇', '🥇', '🥉', '4.']
-    assert embeds.medal(1, 0) == '1.'                                              # everyone on 0: no 🥈 on top

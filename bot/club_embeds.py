@@ -1,0 +1,154 @@
+"""The cards `/club` shows: the club, its month, who holds which theatre's key, its members, a
+quote, and what the club has the bot do. (The leaderboard's is embeds.leaderboard_embed.)
+
+The first four can go in the channel. Who's named there is the backend's to say: everyone it
+doesn't name is only counted.
+"""
+import discord
+
+import embeds
+import wording
+from embeds import AMBER, SITE_URL, plural
+from film_embeds import _card, day_and_time
+from wording import plain
+
+ORGANIZERS = "The club's organizers and admins change this, and whoever runs the server."
+SETTINGS_URL = f'{SITE_URL}/club?tab=settings'
+
+
+def _names(names, on_site, room, none=''):
+    """'Ana, Bo, Cy and 4 more, and 3 on the site': as many as there's room for."""
+    kept = []
+    for n in map(plain, names):
+        if sum(len(k) + 2 for k in kept) + len(n) > room:
+            break
+        kept.append(n)
+    more = len(names) - len(kept)
+    said = ', '.join(kept) + (f' and {more} more' if more else '')
+    return said + (f"{', and ' if said else ''}{on_site} on the site" if on_site else '') or none
+
+
+# ─── The club ─────────────────────────────────────────────────────────────────
+
+NTH = {1: '1st', 2: '2nd', 3: '3rd'}
+
+
+def club_embed(c):
+    """The club at a glance: its theatres, and the month's numbers."""
+    embed = _card(f"{c['emoji']} {plain(c['name'])}" if c.get('emoji') else plain(c['name']), plain((c.get('description') or '')[:1000]), f'{SITE_URL}/club')
+    month = [plural(c['member_screenings'], 'check-in', 'check-ins')
+             + (f", {plural(c['screenings_together'], 'night', 'nights')} out together" if c['screenings_together'] else '')]
+    if c.get('busiest_theatre'):
+        b = c['busiest_theatre']
+        month.append(f"Busiest: {plain(b['theatre']['short_name'] or b['theatre']['name'])}, {b['screenings']}")
+    if c.get('most_wanted'):
+        w = c['most_wanted']
+        month.append(f"Most wanted: **{plain(w['movie']['title'])}**, on {plural(w['wanters'], 'watchlist', 'watchlists')}, next {day_and_time(w['next'])}")
+    if c.get('top'):                                        # (by their real places: somebody who isn't named can be ahead of them)
+        month.append('Kernels: ' + ', '.join(f"{NTH.get(t['place'], t['place'])} {plain(t['name'])} {t['kernels']}" for t in c['top']))
+    embed.add_field(name=f"{c['month_label']} so far", value='\n'.join(month)[:1024], inline=False)
+    embed.add_field(name=plural(len(c['theatres']), 'theatre', 'theatres'), inline=False,
+                    value=embeds._short(', '.join(plain(t['short_name']) for t in c['theatres']), 1024) or 'All of them')
+    if c.get('announced'):
+        embed.add_field(name='New showtimes go up here for', inline=False, value=embeds._short(', '.join(map(plain, c['announced'])), 1024))
+    embed.add_field(name=plural(c['members'], 'member', 'members'), inline=False, value=_names(c['named'][:20], 0, 900, 'All on the site')
+                    + (f" and {c['members'] - 20} more" if len(c['named']) > 20 else f", and {c['on_site']} on the site" if c['on_site'] and c['named'] else ''))
+    return embed
+
+
+def members_embed(c):
+    """Everyone in the club: by name if they're in its server, the rest counted."""
+    return _card(plural(c['members'], 'member', 'members'), _names(c['named'], c['on_site'], 3700, 'Nobody yet.'), f'{SITE_URL}/club?tab=members')
+
+
+def month_embed(card, now=False, picture=None):
+    """A month (or a year) in a sentence, over its card. Without a picture, what would have been on it."""
+    card = {**card, 'title': f"{card['title']} so far" if now else card['title']}
+    if not card['films']:
+        return _card(card['title'], 'Nothing yet.' if now else 'Nobody saw anything, or nobody said so.', f'{SITE_URL}/club')
+    embed = discord.Embed(colour=AMBER, description=wording.month(card) if picture else embeds.recap_text(card))
+    return embed.set_image(url=f'attachment://{picture}') if picture else embed
+
+
+def keys_embed(keys, picture=None):
+    """Who holds which theatre's key, under the map of where everyone goes."""
+    embed = _card('Our theatres', embeds.keys_text(keys), f'{SITE_URL}/theatres')
+    return embed.set_image(url=f'attachment://{picture}') if picture else embed
+
+
+# ─── Quotes ───────────────────────────────────────────────────────────────────
+
+def source(q):
+    """Where a line's from: 'Alien, Ripley'. Never shown in the channel."""
+    return ', '.join(x for x in (q.get('movie') or 'a film nobody wrote down', q.get('character')) if x)
+
+
+def quote_embed(q):
+    """A quote, for whoever asked: with where it's from."""
+    embed = discord.Embed(description=q['text'][:4096], colour=AMBER)
+    by = q.get('added_by')
+    return embed.set_footer(text=embeds._short(f"{source(q)}. " + (f"{by['name']} added it." if by else "One of the classics."), 2048))
+
+
+def quotes_embed(rows, q, shown, more):
+    """What a search found, or the newest."""
+    title = f'Quotes with “{plain(q)}”' if q else 'The newest quotes'
+    if not rows:
+        return _card(title, 'None. Try fewer words, or the name of the film.')
+    embed = _card(title, embeds.fit_lines([f"{embeds._short(r['text'], 200)}\n-# {plain(source(r))}" for r in rows[:shown]], 3900))
+    if more:
+        embed.set_footer(text='There are more. More words narrow it down.')
+    return embed
+
+
+# ─── Club settings ────────────────────────────────────────────────────────────
+
+def _on(row):
+    return row['value'] != row['modes'][0][0]
+
+
+def _said(rows):
+    """'Milestones, Question of the day (Ask first)': the ones that are on."""
+    named = {r['key']: dict((v, name) for v, name in r['modes'])[r['value']] for r in rows}
+    return ', '.join(r['label'] + (f" ({named[r['key']]})" if len(r['modes']) > 2 and r['value'] == 'ask' else '') for r in rows if _on(r))
+
+
+def settings_embed(s, starts):
+    """What the club has the bot do, at a glance."""
+    embed = _card('Club settings', '' if s['may'] else ORGANIZERS, SETTINGS_URL)
+    channel = [k['label'] for k in starts['kinds'] if starts['show'][k['key']] == 'channel']
+    for name, said in (('Answers that start in the channel', ', '.join(channel)), ('What I post by myself', _said(s['posts'])),
+                       ('New showtimes', ', '.join(plain(t['name']) for t in s['theatres'] if t['on']))):
+        embed.add_field(name=name, value=embeds._short(said, 1024) or 'None', inline=False)
+    return embed
+
+
+def starts_embed(now):
+    """Where answers start: which kinds go in the channel when they're typed, and which are private first."""
+    lines = ['What people type the command for goes where it says here. They can pick each time, and their own Always or Never comes first.', '']
+    for place, words in (('channel', 'In the channel'), ('me', 'Only them')):
+        kinds = [k['label'] for k in now['kinds'] if now['show'][k['key']] == place]
+        lines.append(f"**{words}:** {', '.join(kinds) or 'nothing'}")
+    return _card('Where answers start', '\n'.join([*lines, *([] if now['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}#club-settings-answers')
+
+
+def posts_embed(s, there=None):
+    """What the bot puts up by itself. `there`: the channel."""
+    off = [r['label'] for r in s['posts'] if not _on(r)]
+    lines = [f"These go up in {there or 'your channel'} without anyone asking.", '', f"**On:** {_said(s['posts']) or 'nothing'}",
+             f"**Off:** {', '.join(off) or 'nothing'}"]
+    if any(['ask', 'Ask first'] in r['modes'] for r in s['posts']):
+        lines += ['', 'Ask first: an organizer or admin has a look before it goes up.']
+    return _card('What the bot posts', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}#settings-discord')
+
+
+def announced_embed(s, there=None):
+    """Which theatres' new showtimes go up as they're booked."""
+    on = [plain(t['name']) for t in s['theatres'] if t['on']]
+    digest = next((r['value'] for r in s['posts'] if r['key'] == 'digest_enabled'), False)
+    lines = [f"New showtimes at {wording.both(on)} go up in {there or 'your channel'} as they're booked." if on else
+             f"No theatre's new showtimes go up in {there or 'your channel'}."]
+    if digest:
+        lines.append("The rest are in Monday's digest." if on else "They're in Monday's digest.")
+    lines += ['', 'Alerts for a film or a search of your own are in `/profile`.']
+    return _card('New showtimes', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}#settings-theatres')

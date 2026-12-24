@@ -335,6 +335,12 @@ def may_name(user, group):
     return bool(user) and user.id in member_ids(group.id) and on_discord(user, group.id) and share_prefs(user)['milestones'] == 'always'
 
 
+def nameable(group):
+    """The ids of everyone the bot may name in the club's channel."""
+    from app import User, member_ids
+    return [u.id for u in User.query.filter(User.id.in_(member_ids(group.id))) if may_name(u, group)]
+
+
 def _say(group, ref, payload):
     import game_posts
     game_posts.put(group, 'news', ref, payload, 'approved')

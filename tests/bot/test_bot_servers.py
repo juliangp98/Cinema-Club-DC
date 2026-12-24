@@ -186,7 +186,7 @@ def test_new_showtimes_go_out_from_nine_until_two(two, monkeypatch, hour, minute
 def test_drops_post_only_where_that_theatre_is_on(two):
     from app import app, db, ScrapeEvent, Theatre
     import json
-    client().post('/api/internal/alerts', headers=H, json={'group_id': two.G2, 'theatre_slug': 'afi', 'action': 'enable', 'is_admin': True})
+    client().post('/api/internal/club-settings', headers=H, json={'group_id': two.G2, 'theatres': ['afi'], 'is_admin': True})
     with app.app_context():
         afi = Theatre.query.filter_by(slug='afi').first()
         db.session.add(ScrapeEvent(theatre_id=afi.id, event_type='new_drop', payload_json=json.dumps(
@@ -255,15 +255,6 @@ def test_the_digest_posts_only_for_clubs_that_have_it_on(two):
     shared.use_club(1)                                                               # the home club always had it
     assert run(alerts.post_digest(two.home_ch)) is True and len(two.home_ch.sent) == 1
 
-    shared.use_club(two.G2)                                                          # what interaction_check sets
-    it = interaction(803, OTHER, 'digest')
-    run(two.bot.digest_now.callback(it, False))
-    assert it.log[-1][1] == shared.DIGEST_OFF_MSG and it.channel.sent == []         # posting: off
-    it = interaction(803, OTHER, 'digest')
-    run(two.bot.digest_now.callback(it, True))
-    _, _, embed, ephemeral = it.log[-1]
-    assert ephemeral and embed.title.startswith('This week at the movies')       # a preview still works
-
 
 def test_start_up_waits_for_the_backend(monkeypatch):
     """The containers start together: the bot's first calls wait until the backend answers."""
@@ -295,7 +286,7 @@ def drop(two, clubs):
     from app import app, db, ScrapeEvent, Theatre
     import json
     for gid in clubs:
-        client().post('/api/internal/alerts', headers=H, json={'group_id': gid, 'theatre_slug': 'afi', 'action': 'enable', 'is_admin': True})
+        client().post('/api/internal/club-settings', headers=H, json={'group_id': gid, 'theatres': ['afi'], 'is_admin': True})
     with app.app_context():
         afi = Theatre.query.filter_by(slug='afi').first()
         db.session.add(ScrapeEvent(theatre_id=afi.id, event_type='new_drop', payload_json=json.dumps(
@@ -343,7 +334,7 @@ def test_every_menu_and_form_runs_in_its_servers_club(two):
     def all_of(cls):
         return {c for s in cls.__subclasses__() for c in {s, *all_of(s)} if c.__module__.startswith('features.')}
     found = all_of(discord.ui.View) | all_of(discord.ui.Modal)
-    assert {c.__name__ for c in found} >= {'AskView', 'EditView', 'KernelsForm', 'DiscussModal', 'QuoteModal'}
+    assert {c.__name__ for c in found} >= {'AskView', 'EditView', 'KernelsForm', 'DiscussModal'}
     for cls in found - {servers.ClubPicker}:
         assert cls.interaction_check is not discord.ui.View.interaction_check \
             and cls.interaction_check is not discord.ui.Modal.interaction_check, cls

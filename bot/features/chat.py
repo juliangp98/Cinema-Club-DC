@@ -1,30 +1,29 @@
-"""Talk: quotes, the @-mention chatbot (with its rate limits) and /quote.
+"""Talk: the quotes (Quotes in /club, and the ones it drops by itself), and the @-mention
+chatbot with its rate limits.
 """
 
-import asyncio
 import json
 import random
 import re
 import time
 from collections import deque
 import discord
-from discord import app_commands
 from api import ApiError
+import club_embeds
 import embeds
 import llm
 import quotes
-from .shared import (SITE_NAME, SITE_URL, InItsClub, api, api_failure, client, club, club_for_guild, discord_identity, dm_club,
-                     manages_server, register, reply_failure, server_words, tell, use_club)
-from . import stubs, threads      # used at call time, so the order they load in doesn't matter
+from .shared import SITE_NAME, SITE_URL, api, api_failure, client, club, club_for_guild, dm_club, register, server_words, use_club
+from . import menu, stubs, threads      # used at call time, so the order they load in doesn't matter
 
 
 # ─── Quotes ───────────────────────────────────────────────────────────────────
-# The live list is in the backend (managed with /quote); quotes.py is the
+# The live list is in the backend (managed in /club, Quotes); quotes.py is the
 # original list, used to seed an empty database and as a fallback. Each club's
 # server sees the classics and its own additions, so the cache is per club.
 
 QUOTE_REFRESH_SEC = 600
-_quote_cache = {}                 # club → {'texts': [...], 'fetched': monotonic time}
+_quote_cache = {}                 # club → {'rows': [...], 'fetched': monotonic time}
 
 
 async def seed_quotes():
@@ -44,20 +43,24 @@ def invalidate_quotes():
     _quote_cache.clear()
 
 
-async def random_quote():
-    """A random line from the current club's list (the classics and its own;
-    cached for 10 minutes, refreshed right after any /quote change), or the
-    built-in list if the backend can't be reached. Only the line itself is ever
-    shown."""
-    cache = _quote_cache.setdefault(club(), {'texts': [], 'fetched': -1e9})
+async def all_quotes():
+    """The current club's list (the classics and its own): [{id, text, …}]. Cached for
+    10 minutes, and read again right after a change. The built-in list, as b0, b1, …,
+    if the backend can't be reached."""
+    cache = _quote_cache.setdefault(club(), {'rows': [], 'fetched': -1e9})
     if time.monotonic() - cache['fetched'] > QUOTE_REFRESH_SEC:
         try:
-            cache['texts'] = [q['text'] for q in await api.get('/api/internal/quotes', group_id=club())]
+            cache['rows'] = await api.get('/api/internal/quotes', group_id=club())
             cache['fetched'] = time.monotonic()
         except Exception as e:
             print(f'quotes: refresh failed: {e}')
             cache['fetched'] = time.monotonic() - QUOTE_REFRESH_SEC + 60   # retry in a minute
-    return random.choice(cache['texts'] or quotes.QUOTES)
+    return cache['rows'] or [{'id': f'b{n}', 'text': text} for n, text in enumerate(quotes.QUOTES)]
+
+
+async def random_quote():
+    """A line at random. Only the line itself is ever said in the channel."""
+    return random.choice(await all_quotes())['text']
 
 
 # ─── @-mention chatbot ────────────────────────────────────────────────────────
@@ -601,185 +604,126 @@ async def on_message(message: discord.Message):
                             mention_author=False)
 
 
-# ─── /quote ───────────────────────────────────────────────────────────────────
-# A random line for anyone (posted). Anyone in the server can add or fix quotes; removal is limited to whoever
-# added one, or a server admin. Replies are private so managing the list never
-# clutters the channel, and the movie/character only ever show up here.
-
-
-
-def _api_error_json(err):
-    try:
-        return json.loads(err.body)
-    except Exception:
-        return {}
-
-
-def _quote_summary(q):
-    source = q.get('movie') or 'unknown film'
-    if q.get('character'):
-        source += f" ({q['character']})"
-    text = q['text'] if len(q['text']) <= 300 else q['text'][:297] + '…'
-    return f"**#{q['id']}** {text}\n— *{source}*"
-
-
-class QuoteModal(InItsClub, discord.ui.Modal):
-    """The add/edit form: the line, plus its silent source for accuracy."""
-
-    def __init__(self, ident, existing=None):
-        super().__init__(title='Edit quote' if existing else 'Add a quote')
-        self.ident, self.existing = ident, existing
-        existing = existing or {}
-        self.text = discord.ui.TextInput(label='Quote (the only part anyone sees)', max_length=2000,
-                                         style=discord.TextStyle.paragraph, default=existing.get('text'))
-        self.movie = discord.ui.TextInput(label='Movie', max_length=200, default=existing.get('movie') or None)
-        self.character = discord.ui.TextInput(label='Character (optional)', max_length=200, required=False,
-                                              default=existing.get('character') or None)
-        for item in (self.text, self.movie, self.character):
-            self.add_item(item)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        payload = {**self.ident, 'text': self.text.value, 'movie': self.movie.value,
-                   'character': self.character.value}
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        try:
-            if self.existing:
-                quote = await api.put(f"/api/internal/quotes/{self.existing['id']}", payload)
-            else:
-                quote = await api.post('/api/internal/quotes', payload)
-        except ApiError as e:
-            body = _api_error_json(e)
-            msg = (f"That line is already in the list (#{body.get('id')})." if body.get('error') == 'duplicate'
-                   else CLASSIC_MSG if body.get('error') == 'classic'
-                   else api_failure(e, server_words(e) or "Couldn't save that ({status})."))
-            await tell(interaction, msg)
-            return
-        except Exception as e:
-            await reply_failure(interaction, e, '/quote save')
-            return
-        invalidate_quotes()
-        verb = 'Updated' if self.existing else 'Added'
-        await tell(interaction, f"{verb} ✓\n{_quote_summary(quote)}")
-
+# ─── Quotes in /club ──────────────────────────────────────────────────────────
+# A random line for anyone. Anyone in the club adds quotes and fixes them; whoever added one, or a
+# server admin, takes it off. Where a line's from is only ever shown to whoever's looking: in the
+# channel it's the line, and nothing else.
 
 # The classics are every server's, so they're corrected and removed only from the home server.
 CLASSIC_MSG = f"That's one of the classic quotes every server shares. They're looked after in the {SITE_NAME} server."
+GONE_QUOTE = "That quote isn't in the list anymore."
+FOUND = 25                                             # what a list holds
+SHOWN = 10                                             # of those, written out over it
 
 
-FORM_WAIT = 2          # seconds to look something up before a form opens
-
-
-async def quote_random(interaction: discord.Interaction):
-    """A random line of cinematic wisdom, posted here."""
-    # Works for anyone, linked or not. The list may need fetching first: answer Discord before that.
-    await interaction.response.defer()
-    await interaction.followup.send(await random_quote())
-
-
-async def quote_add(interaction: discord.Interaction):
-    """The form to add a quote (only the line is ever shown)."""
-    await interaction.response.send_modal(QuoteModal(discord_identity(interaction)))
-
-
-async def quote_edit(interaction: discord.Interaction, quote: str):
-    """The form to fix a quote, or its movie or character."""
-    try:                                        # a form has to be the first answer, and Discord waits 3 seconds for it
-        existing = await asyncio.wait_for(api.get(f'/api/internal/quotes/{int(quote)}', group_id=club()), FORM_WAIT)
-    except (ValueError, ApiError):
-        await interaction.response.send_message('Pick a quote from the list.', ephemeral=True)
-        return
-    except Exception as e:                      # slow, or not there
-        await reply_failure(interaction, e, '/quote edit')
-        return
-    await interaction.response.send_modal(QuoteModal(discord_identity(interaction), existing))
-
-
-async def quote_remove(interaction: discord.Interaction, quote: str):
-    """Remove a quote you added (server admins: any quote)."""
-    await interaction.response.defer(ephemeral=True)
+async def _quote(i, m=None):
+    """One quote. With `m`: and whether they may fix it, and take it off."""
+    if i.startswith('b'):                              # from the built-in list, while the site can't be reached
+        return {**quotes.seed_entries()[int(i[1:])], 'id': i}
     try:
-        result = await api.delete(f'/api/internal/quotes/{int(quote)}', {
-            **discord_identity(interaction), 'is_admin': manages_server(interaction)})
-    except ValueError:
-        await interaction.followup.send('Pick a quote from the list.', ephemeral=True)
-        return
+        return await api.get(f'/api/internal/quotes/{int(i)}', **(m.who if m else {'group_id': club()}),
+                             is_admin='1' if m and m.manages else None)
     except ApiError as e:
-        body = _api_error_json(e)
-        msg = (CLASSIC_MSG if body.get('error') == 'classic'
-               else f"Only {body.get('added_by')} or a server admin can remove that one." if e.status == 403
-               else api_failure(e, "Couldn't remove it ({status}).", "That quote isn't in the list anymore."))
-        await interaction.followup.send(msg, ephemeral=True)
-        return
-    except Exception as e:
-        await reply_failure(interaction, e, '/quote remove')
-        return
+        raise menu.Sorry(GONE_QUOTE) if e.status == 404 else e
+
+
+@menu.screen('quotes', parent='club', kind='quotes')
+async def quotes_(m, i=''):
+    """A line at random."""
+    return await a_quote(m, i) if i else menu.to('quotes', i=random.choice(await all_quotes())['id'])
+
+
+async def a_quote(m, i=''):
+    """One line, and where it's from."""
+    q = await _quote(i, m)
+    return menu.Card(club_embeds.quote_embed(q), [
+        [menu.button('Another', menu.to('quotes'), 'main'), menu.button('Find', menu.to('quote-find')), menu.button('Add one', menu.to('quote-add'))],
+        [menu.button('Fix this one', menu.to('quote-fix', i=i))] * bool(q.get('may_fix'))
+        + [menu.button('Take it off the list', menu.to('quote-off', i=i))] * bool(q.get('may_remove'))])
+
+
+one_found = menu.screen('quote', parent='quotes', kind='quotes')(a_quote)      # the same, from a search: Back goes to what it found
+
+
+@quotes_.public
+@one_found.public
+async def a_quote_card(_, i=''):
+    """The line, on its own."""
+    text = (await _quote(i))['text']
+    if len(text) > 1900:                               # a message holds 2,000, and it says who it's from
+        return menu.Card(discord.Embed(description=text, colour=embeds.AMBER))
+    return menu.Card(text=text)
+
+
+@menu.form('quote-find', 'Find a quote', [
+    menu.Field('q', 'Words', 'From the line, the film or the character. Empty: the newest', required=False, max=60)])
+async def find_quotes(m, q):
+    return menu.fit('quotes-found', 'q', q=q)
+
+
+@menu.screen('quotes-found', parent='quotes')
+async def quotes_found(m, q=''):
+    rows = await api.get('/api/internal/quotes', group_id=club(), q=q or None, limit=FOUND + 1, newest=1)
+    found = rows[:FOUND]
+    return menu.Card(club_embeds.quotes_embed(found, q, SHOWN, len(rows) > FOUND), [
+        found and menu.pick('Pick one', [(r['text'], r['id'], club_embeds.source(r)) for r in found], menu.to('quote', i=menu.PICK)),
+        [menu.button('Search again', menu.to('quote-find', q=q)), menu.button('Add one', menu.to('quote-add'))]])
+
+
+def _quote_fields(q):
+    return [menu.Field('text', 'The line', 'The only part anyone sees in the channel', q.get('text'), long=True, max=2000),
+            menu.Field('movie', 'Film', value=q.get('movie'), max=200),
+            menu.Field('character', 'Character', value=q.get('character'), required=False, max=200)]
+
+
+async def _save_quote(send, path, m, done, **what):
+    """Add or change one, then show it."""
+    try:
+        q = await send(path, {**m.who, **what})
+    except ApiError as e:
+        try:
+            said = json.loads(e.body)
+        except (ValueError, TypeError):
+            said = {}
+        raise menu.Sorry({'duplicate': "That line's in the list already.", 'classic': CLASSIC_MSG}.get(said.get('error'))
+                         or api_failure(e, server_words(e) or "Couldn't save that ({status}).", GONE_QUOTE))
     invalidate_quotes()
-    await interaction.followup.send(f"Removed quote #{result['removed']}.", ephemeral=True)
+    m.say(done)
+    return menu.to('quote' if (m.here or '').startswith('quote?') else 'quotes', i=q['id'])
 
 
-async def quote_find(interaction: discord.Interaction, search: str):
-    """Search the quote list (only you see the results)."""
-    await interaction.response.defer(ephemeral=True)
+@menu.form('quote-add', 'Add a quote', _quote_fields({}))
+async def add_quote(m, text, movie, character):
+    return await _save_quote(api.post, '/api/internal/quotes', m, 'Added.', text=text, movie=movie, character=character)
+
+
+async def _this_quote(m, i=''):
+    return _quote_fields(await _quote(i, m))
+
+
+@menu.form('quote-fix', 'Fix a quote', _this_quote)
+async def fix_quote(m, text, movie, character, i=''):
+    return await _save_quote(api.put, f'/api/internal/quotes/{int(i)}', m, 'Saved.', text=text, movie=movie, character=character)
+
+
+@menu.screen('quote-off', parent='quotes')
+async def quote_off(m, i=''):
+    q = await _quote(i, m)
+    return menu.Card(club_embeds.quote_embed(q), [[menu.button('Take it off the list', menu.to('quote-gone', i=i), 'no')]], text='Take this one off the list?')
+
+
+@menu.action('quote-gone')
+async def quote_gone(m, i=''):
     try:
-        rows = await api.get('/api/internal/quotes', q=search, limit=11, group_id=club())
-    except Exception as e:
-        await reply_failure(interaction, e, '/quote find')
-        return
-    if not rows:
-        await interaction.followup.send(f'No quotes match **{search}**.', ephemeral=True)
-        return
-    lines = []
-    for q in rows[:10]:
-        added = f" · added by {q['added_by']['name']}" if q.get('added_by') else ''
-        lines.append(_quote_summary(q) + added)
-    embed = discord.Embed(title=f'Quotes matching "{search[:80]}"', colour=embeds.AMBER,
-                          description='\n\n'.join(lines)[:4096])
-    if len(rows) > 10:
-        embed.set_footer(text='Showing the first 10. Narrow the search to see more.')
-    await interaction.followup.send(embed=embed, ephemeral=True)
-
-
-async def quote_autocomplete(interaction: discord.Interaction, current: str):
-    try:
-        rows = await api.get('/api/internal/quotes', q=current or None, limit=25, newest=1, group_id=club())
-    except Exception:
-        return []
-    choices = []
-    for q in rows:
-        source = f" — {q['movie']}" if q.get('movie') else ''
-        text = q['text'] if len(q['text']) + len(source) <= 100 else q['text'][:97 - len(source)] + '…'
-        choices.append(app_commands.Choice(name=(text + source)[:100], value=str(q['id'])))
-    return choices
-
-
-QUOTE_ACTIONS = [app_commands.Choice(name=n, value=v) for v, n in (
-    ('random', 'A random line (posted here)'), ('add', 'Add a quote'), ('edit', 'Fix a quote'),
-    ('remove', 'Remove a quote'), ('find', 'Find quotes (only you see them)'))]
-
-
-@client.tree.command(name='quote', description="Movie quotes: a random line, or add, fix, remove and find them")
-@app_commands.describe(action='What to do (default: post a random line)',
-                       quote='Fix or Remove: which quote (type words from the line, the movie or the character)',
-                       search='Find: words from the line, the movie or the character')
-@app_commands.choices(action=QUOTE_ACTIONS)
-@app_commands.autocomplete(quote=quote_autocomplete)
-async def quote_cmd(interaction: discord.Interaction, action: app_commands.Choice[str] = None,
-                    quote: str = None, search: str = None):
-    what = action.value if action else 'random'
-    if what in ('edit', 'remove') and not quote:
-        await interaction.response.send_message('Which quote? Fill in **quote** (type to search).', ephemeral=True)
-    elif what == 'find' and not search:
-        await interaction.response.send_message('What should I look for? Fill in **search**.', ephemeral=True)
-    elif what == 'add':
-        await quote_add(interaction)
-    elif what == 'edit':
-        await quote_edit(interaction, quote)
-    elif what == 'remove':
-        await quote_remove(interaction, quote)
-    elif what == 'find':
-        await quote_find(interaction, search)
-    else:
-        await quote_random(interaction)
+        await api.delete(f'/api/internal/quotes/{int(i)}', {**m.who, 'is_admin': m.manages})
+    except ApiError as e:
+        said = json.loads(e.body) if e.status == 403 else {}
+        raise menu.Sorry(CLASSIC_MSG if said.get('error') == 'classic'
+                         else f"Only {embeds.plain(said['added_by'])} or a server admin can take that one off." if said.get('added_by')
+                         else api_failure(e, "Couldn't take it off ({status}).", GONE_QUOTE))
+    invalidate_quotes()
+    m.say("It's off the list. Here's another.")
+    return menu.to('quotes')
 
 
 register(startup=(seed_quotes,))

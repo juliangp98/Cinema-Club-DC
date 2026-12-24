@@ -24,7 +24,6 @@ def at_theatre(color):
     except (TypeError, ValueError, AttributeError):
         return AMBER
 
-MEDALS = ['🥇', '🥈', '🥉']
 
 
 def _fmt_time(iso):
@@ -68,11 +67,6 @@ def _fit(rows, limit, more='and {} more'):
 def plural(n, one, many):
     """'1 category' / '3 categories'."""
     return f"{n} {one if n == 1 else many}"
-
-
-def medal(place, kernels):
-    """🥇🥈🥉 for the top three places (ties share one) — none at 0 kernels."""
-    return MEDALS[place - 1] if kernels > 0 and place <= len(MEDALS) else f'{place}.'
 
 
 def leaderboard_embed(board, by, period, now, line=None):
@@ -960,14 +954,13 @@ HELP_SECTIONS = [
     ('👤 You and the club', [
         ('/profile', "yours: stubs (check in, fix one), watchlist, taste, Letterboxd, alerts, your site account"),
         ('Someone else', "`/profile member:` their stubs and watchlist, compare, give kernels"),
-        ('/club', 'the club at a glance'),
-        ('/quote', 'a line from a film (`action:` add, fix, remove, find)'),
-        ('/announcements', "which theatres' new showtimes post in the channel (organizers change it)"),
+        ('/club', "the club at a glance: the leaderboard, the month's card, theatres and keys, members"),
+        ('Quotes', 'in `/club`: a line from a film, and add, find or fix one'),
+        ('Club settings', "in `/club`, for organizers: what I post, where answers start, new showtimes, the Monday digest"),
     ]),
 ]
 ADMIN_HELP = ('🔧 For server admins (members don\'t see these)', [
     ('/setup', "connect this server to your club, or move the bot's channel"),
-    ('/digest', "this week's digest, here or as a preview"),
     ('/llm', "the chatbot's AI models"),
     ('Edit member', 'press and hold (or right-click) someone, then Apps: their Letterboxd and watches'),
 ])
@@ -1008,28 +1001,6 @@ def theatre_embed(t):
         embed.add_field(name="📝 Members' notes lately", inline=False, value=(
             ' · '.join(f"{x['emoji']} {x['label']} ×{x['count']}" for x in n['tags'][:6])
             + f"\n-# from {plural(n['screenings'], 'screening', 'screenings')}")[:1024])
-    return embed
-
-
-def club_embed(c):
-    """/club: the club at a glance — members, theatres, the month's numbers."""
-    embed = discord.Embed(title=f"{c.get('emoji') or '🍿'} {c['name']}", colour=AMBER, url=f'{SITE_URL}/club',
-                          description=(c.get('description') or '')[:1000] or None)
-    embed.add_field(name=f"👥 {plural(c['members'], 'member', 'members')}", inline=False,
-                    value=more_on_site(c['named'][:20], c.get('on_site', 0), max(0, len(c['named']) - 20))[:1024] or '—')
-    embed.add_field(name='🏛️ Theatres', inline=False,
-                    value=', '.join(t['short_name'] for t in c['theatres'])[:1024] or 'All of them')
-    month = [f"🎟️ {plural(c['member_screenings'], 'screening', 'screenings')} checked in to",
-             f"🤝 {plural(c['screenings_together'], 'night', 'nights')} out together (2+ members)"]
-    if c.get('busiest_theatre'):
-        b = c['busiest_theatre']
-        month.append(f"🏛️ Busiest: {b['theatre']['short_name'] or b['theatre']['name']} ({b['screenings']})")
-    if c.get('most_wanted'):
-        w = c['most_wanted']
-        month.append(f"⭐ Most wanted: **{w['movie']['title']}** ({plural(w['wanters'], 'member', 'members')}) — next {short_day(w['next'])}")
-    if c.get('top'):
-        month.append('🍿 Top: ' + ' · '.join(f"{medal(t['place'], t['kernels'])} {t['name']} {t['kernels']}" for t in c['top']))
-    embed.add_field(name=f"📊 {c['month_label']} so far", value='\n'.join(month)[:1024], inline=False)
     return embed
 
 
@@ -1533,17 +1504,6 @@ def desk_embed(channel=None):
         embed.description = f'Saw something? Post the ticket in {channel.mention}, or just type it.\n' + embed.description
         embed.set_footer(text='Photos are read by an AI service (Groq) and not kept. Cover barcodes and anything private.')
     return embed
-
-
-def starts_embed(now):
-    """Where answers start: which kinds go in the channel when they're typed, and which are private first."""
-    lines = ['What people type the command for goes where it says here. They can pick each time, and their own Always or Never comes first.', '']
-    for place, words in (('channel', 'In the channel'), ('me', 'Only them')):
-        kinds = [k['label'] for k in now['kinds'] if now['show'][k['key']] == place]
-        lines.append(f"**{words}:** {', '.join(kinds) or 'nothing'}")
-    if not now['may']:
-        lines += ['', "The club's organizers and admins change this, and whoever runs the server."]
-    return discord.Embed(title='Where answers start', colour=AMBER, description='\n'.join(lines))
 
 
 def _clocks(shows):

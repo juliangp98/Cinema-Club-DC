@@ -1,22 +1,19 @@
-"""What the bot tells people: schedule drops (/announcements), the Monday digest
-(/digest), "did you go?" after a screening, and members' alerts by DM (theirs to change under
-/profile, Alerts).
+"""What the bot tells people: new showtimes as they're booked, the Monday digest (both the
+club's to choose: /club, Club settings), "did you go?" after a screening, and members' alerts
+by DM (theirs to change under /profile, Alerts).
 """
 
 import re
-import time
 from datetime import datetime, time as dtime, timezone
 import discord
-from discord import app_commands
 from discord.ext import tasks
-from api import ApiError
+import club_embeds
 import embeds
 import people_embeds
 import wording
 from .shared import (DEFAULT_GROUP_ID, DIGEST_OFF_MSG, GONE_MSG, SITE_URL, InItsClub, _unmarked, api, channel_for, client, club, club_now,
-                     connected_clubs, discord_identity, dm_owner, manages_server, marked, register, reply_failure, send_once, tell,
-                     theatre_choices, use_club, zone_now)
-from . import challenges, games, menu, threads, tournaments      # used at call time, so the order they load in doesn't matter
+                     connected_clubs, discord_identity, dm_owner, marked, register, reply_failure, send_once, tell, use_club, zone_now)
+from . import challenges, club as club_screens, games, menu, posting, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
 
 # ─── Announce loop ────────────────────────────────────────────────────────────
@@ -33,7 +30,7 @@ async def announce_loop():
         return
 
     # Theatre drops are announced only in the servers of clubs that turned that
-    # theatre on (/announcements or Club settings — fail closed, they're
+    # theatre on (Club settings, here or on the site: fail closed, they're
     # opt-in). Every theatre's new showtimes, and watchlist tags, reach people
     # through the Monday digest regardless.
     enabled = {}
@@ -94,7 +91,7 @@ async def before_announce():
 
 # ─── Weekly digest (Mondays 10:00, each club's city's time) ───────────────────
 # Only for clubs that turned it on; the site publishes its copy (the Feed, the
-# bell) at the same time. /digest preview works either way. The loop wakes at
+# bell) at the same time. Club settings shows it either way. The loop wakes at
 # the top of every hour; a club's digest goes out the hour its city reaches
 # Monday 10:00 (US cities are whole hours apart). One that couldn't be posted
 # then is tried again each hour for the rest of that Monday.
@@ -123,28 +120,31 @@ async def before_digest():
 
 async def post_digest(channel, tag_watchers=False):
     """Post the current club's weekly digest to `channel`; returns True on
-    success, DIGEST_OFF when the club has it off (Club settings → Theatres).
+    success, DIGEST_OFF when the club has it off (Club settings).
     Only the scheduled Monday post tags watchlist owners, and the tags are
     recorded so nobody is re-tagged about the same film for two weeks (as is
     its first line, so the next one says something else)."""
     if channel is None:
         return False
     try:
-        digest = await api.get('/api/internal/digest', group_id=club(), days=7)
+        digest, said, line = await _digest()
         if not digest.get('enabled'):
             return DIGEST_OFF
-        said, line = wording.digest(digest, digest.get('said'))
         content, embed, tagged, plans = embeds.digest_message(digest, tag_watchers=tag_watchers, line=line)
         await channel.send(content, embed=embed, view=threads.plans_view(plans),
                            allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
     except Exception as e:
         print(f'digest failed: {e}')
         return False
+    await _delivered(said, tagged)
+    return True
+
+
+async def _delivered(said, tagged=()):
     try:
-        await api.post('/api/internal/digest/delivered', {'watchlist_ids': tagged, 'group_id': club(), 'line': said})
+        await api.post('/api/internal/digest/delivered', {'watchlist_ids': list(tagged), 'group_id': club(), 'line': said})
     except Exception as e:
         print(f'digest: recording what it said (and who it tagged) failed: {e}')
-    return True
 
 
 # ─── "Did you go?" (attendance) ───────────────────────────────────────────────
@@ -451,130 +451,65 @@ async def ask_waiting(interaction):
         print(f'attendance fallback prompt failed: {e}')
 
 
-async def fetch_alerts():
-    return await api.get('/api/internal/alerts', group_id=club())
+# ─── Club settings: new showtimes, and the Monday digest ──────────────────────
+
+@menu.screen('new-shows', parent='club-settings')
+async def new_showtimes(m):
+    """Which theatres' new showtimes go up as they're booked."""
+    s = await club_screens.club_choices(m)
+    listed = s['theatres'][:LISTED]
+    return menu.Card(club_embeds.announced_embed(s, club_screens.where_it_posts()), [
+        s['may'] and listed and menu.pick('Post new showtimes at: tick any', [(t['name'], t['slug']) for t in listed], menu.to('new-shows-on'),
+                                          chosen=[t['slug'] for t in listed if t['on']], least=0, most=len(listed))],
+        site=('On the site', f'{club_embeds.SETTINGS_URL}#settings-theatres') if s['may'] else None)
 
 
-@client.tree.command(name='announcements',
-                     description="Which theatres' new showtimes post in the channel (organizers and server admins change it)")
-@app_commands.describe(
-    action="Show what's on (default); Enable posts a theatre's new showtimes here; Disable stops them",
-    theatre='The theatre to turn on or off',
-)
-@app_commands.choices(action=[
-    app_commands.Choice(name='Show', value='show'),
-    app_commands.Choice(name='Enable', value='enable'),
-    app_commands.Choice(name='Disable', value='disable'),
-])
-async def announcements(interaction: discord.Interaction,
-                        action: app_commands.Choice[str] = None, theatre: str = None):
-    act = action.value if action else 'show'
-    if act == 'show':
-        await interaction.response.defer(ephemeral=True)
-        try:
-            enabled = (await fetch_alerts()).get('enabled', [])
-        except Exception as e:
-            await reply_failure(interaction, e, '/announcements show')
-            return
-        there = channel_for(club())
-        where = f'in {there.mention}' if there and there.id != interaction.channel_id else 'here'
-        if enabled:
-            msg = (f"🔔 New showtimes are announced {where} for **{', '.join(t['name'] for t in enabled)}**.\n"
-                   "Every other theatre's new showtimes are in Monday's digest. "
-                   "`/announcements action:Disable` turns one off. (Your own alerts are in `/profile`.)")
-        else:
-            msg = ("🔕 Theatre announcements are all off, so new showtimes show up in Monday's digest.\n"
-                   f"`/announcements action:Enable` posts a theatre's new showtimes {where} as they drop.")
-        await interaction.followup.send(msg, ephemeral=True)
-        return
-
-    if not theatre:
-        await interaction.response.send_message('Pick a theatre to turn on or off.', ephemeral=True)
-        return
-    await interaction.response.defer(ephemeral=True)
-    try:
-        result = await api.post('/api/internal/alerts', {
-            **discord_identity(interaction), 'theatre_slug': theatre, 'action': act, 'is_admin': manages_server(interaction),
-        })
-    except ApiError as e:
-        msg = ("I don't know that theatre. Pick one from the list." if e.status == 404
-               else 'Only club organizers and server admins can change this.' if e.status == 403
-               else f"Couldn't update announcements ({e.status}).")
-        await interaction.followup.send(msg, ephemeral=True)
-        return
-    except Exception as e:
-        await reply_failure(interaction, e, f'/announcements {act}')
-        return
-
-    name = result['theatre_name']
-    if not result['changed']:
-        state = 'on' if result['enabled'] else 'off'
-        await interaction.followup.send(f"**{name}** announcements are already {state}.", ephemeral=True)
-        return
-    # Everyone sees what changed (and who changed it) — the setting is shared.
-    who, there = interaction.user.mention, channel_for(club())
-    where = f'in {there.mention}' if there and there.id != interaction.channel_id else 'here'
-    note = (f"🔔 {who} turned on new-showtime announcements for **{name}**. New showtimes will post {where}."
-            if result['enabled'] else
-            f"🔕 {who} turned off new-showtime announcements for **{name}**. "
-            "Its new showtimes will be in Monday's digest.")
-    try:
-        await interaction.channel.send(note, allowed_mentions=discord.AllowedMentions.none())
-    except Exception as e:
-        print(f'/announcements: channel note failed: {e}')
-    await interaction.followup.send('Done ✓', ephemeral=True)
+LISTED = 25                      # what a list holds: a club that follows more has the rest on the site
 
 
-@announcements.autocomplete('theatre')
-async def announcements_theatre_autocomplete(interaction: discord.Interaction, current: str):
-    # Enable suggests theatres that are off; Disable suggests ones that are on.
-    action = getattr(interaction.namespace, 'action', None)
-    choices = await theatre_choices(current)
-    if action in ('enable', 'disable'):
-        try:
-            enabled = set((await fetch_alerts()).get('slugs', []))
-        except Exception:
-            return choices
-        choices = [c for c in choices if (c.value in enabled) == (action == 'disable')]
-    return choices
+@menu.action('new-shows-on')
+async def new_showtimes_on(m):
+    beyond = [t['slug'] for t in (await club_screens.club_choices(m))['theatres'][LISTED:] if t['on']]
+    await club_screens.choose_for_club(m, theatres=[*m.picked, *beyond])
+    return menu.to('new-shows')
 
 
-DIGEST_COOLDOWN_SEC = 30 * 60
-_digest_posted = {}   # channel id -> monotonic time of the last /digest post there
+async def _digest():
+    """This week's: (what the backend says, which line it opens with, the line)."""
+    digest = await api.get('/api/internal/digest', group_id=club(), days=7)
+    return digest, *wording.digest(digest, digest.get('said'))
 
 
-@client.tree.command(name='digest', description="This week's digest: post it here, or preview it just for you")
-@app_commands.default_permissions(manage_guild=True)
-@app_commands.describe(preview='Show it only to you instead of posting it in the channel')
-async def digest_now(interaction: discord.Interaction, preview: bool = False):
-    if preview:
-        await interaction.response.defer(ephemeral=True)
-        try:
-            digest = await api.get('/api/internal/digest', group_id=club(), days=7)
-        except Exception as e:
-            await reply_failure(interaction, e, '/digest preview')
-            return
-        _, embed, _, plans = embeds.digest_message(digest, line=wording.digest(digest, digest.get('said'))[1])
-        await interaction.followup.send(embed=embed, view=threads.plans_view(plans), ephemeral=True)
-        return
+async def _may_post(m):
+    s = await club_screens.club_choices(m)
+    if not s['may']:
+        raise menu.Sorry(club_embeds.ORGANIZERS)
 
-    # It goes where it's typed, by whoever can see the command: not twice in a row.
-    ago = time.monotonic() - _digest_posted.get(interaction.channel_id, -DIGEST_COOLDOWN_SEC)
-    if ago < DIGEST_COOLDOWN_SEC:
-        mins = max(1, round(ago / 60))
-        await interaction.response.send_message(
-            f"The digest was posted here {mins} min ago. Use `/digest preview:True` to see it just for you.",
-            ephemeral=True)
-        return
-    await interaction.response.defer(ephemeral=True)
-    posted = await post_digest(interaction.channel)   # manual posts never tag anyone
-    if posted == DIGEST_OFF:
-        await interaction.followup.send(DIGEST_OFF_MSG, ephemeral=True)
-    elif posted:
-        _digest_posted[interaction.channel_id] = time.monotonic()
-        await interaction.followup.send('Digest posted.', ephemeral=True)
-    else:
-        await interaction.followup.send("Couldn't post the digest right now. Try again in a bit.", ephemeral=True)
+
+@menu.screen('digest', parent='club-settings', slow=True)
+async def the_digest(m):
+    """This week's, as it would go up. The posted one is its own message, with its Going buttons."""
+    await _may_post(m)
+    digest, _, line = await _digest()
+    _, embed, _, plans = embeds.digest_message(digest, line=line)
+    up, on = posting.is_up(m.interaction, 'digest'), digest.get('enabled')
+    return menu.Card(embed, [
+        plans and list(threads.plans_view(plans).children),
+        [menu.link('See it', up.url), menu.MenuTakeDown(up.channel_id, up.message_id)] if up and up.by == m.interaction.user.id
+        else [menu.button(posting.label(m.interaction), menu.to('digest-post'))] if on else [menu.button('What the bot posts', menu.to('bot-posts'))]],
+        text=None if on else DIGEST_OFF_MSG)
+
+
+@menu.action('digest-post')
+async def digest_post(m):
+    """Up it goes, where they are. It tags nobody (only Monday's own does)."""
+    await _may_post(m)
+    digest, said, line = await _digest()
+    if not digest.get('enabled'):
+        raise menu.Sorry(DIGEST_OFF_MSG)
+    _, embed, _, plans = embeds.digest_message(digest, line=line)
+    m.say(await menu.put_up(m.interaction, 'digest', {'embed': embed, 'view': threads.plans_view(plans) if plans else None},
+                            lambda: _delivered(said)))
 
 
 register(items=(AttendanceButton,), loops=(announce_loop, digest_loop, attendance_loop, notify_loop,))

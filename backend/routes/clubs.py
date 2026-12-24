@@ -286,9 +286,10 @@ def update_group(slug):
         valid_slugs = {t.slug for t in Theatre.query.all()}
         theatres_list = data.get('theatres', [])
         group.theatres = ','.join(s for s in theatres_list if s in valid_slugs)
+    import bot_posts
+    bot_posts.choose(group, data)                             # what the bot posts by itself, all off by default
     if isinstance(data.get('announce_theatres'), list):       # 7g: which theatres' new showtimes post in #movies
-        valid_slugs = {t.slug for t in Theatre.query.all()}
-        group.announce_enabled_theatres = ','.join(dict.fromkeys(s for s in data['announce_theatres'] if s in valid_slugs))
+        bot_posts.announce(group, data['announce_theatres'])
 
     # Picture (R6b): an emoji replaces a photo; "photo": null removes it.
     import media
@@ -324,18 +325,6 @@ def update_group(slug):
         group.notes_enabled = data['notes_enabled']
     if isinstance(data.get('count_posts'), bool):             # films typed about and photographed in its channel: an admin's choice, since photos go to the AI
         group.count_posts = data['count_posts']
-    import club_news
-    if isinstance(data.get('tonight_post'), bool):            # what the bot says in its channel by itself, all off by default
-        group.tonight_post = data['tonight_post']
-    if isinstance(data.get('milestones_post'), bool):
-        group.milestones_post = data['milestones_post']
-        if not group.milestones_post:
-            club_news.forget(group)
-    if isinstance(data.get('recap_post'), bool):
-        if data['recap_post'] and not group.recap_post:
-            import recaps
-            recaps.start(group)
-        group.recap_post = data['recap_post']
     if 'show' in data:                                        # where the bot's answers start: {kind: me | channel}
         import showing
         err = showing.choose(group, data['show'])
@@ -350,12 +339,6 @@ def update_group(slug):
         if stake is None or not 0 <= stake <= 50:
             return jsonify({'error': 'The most a player can stake is 0 to 50 kernels.'}), 400
         group.challenge_max_stake = stake
-    if isinstance(data.get('digest_enabled'), bool):          # the Monday digest
-        group.digest_enabled = data['digest_enabled']
-    import game_posts                                         # what the games post in Discord (R14)
-    for kind, column in game_posts.SETTINGS.items():
-        if data.get(column) in game_posts.MODES[kind]:
-            setattr(group, column, data[column])
 
     db.session.commit()
     return jsonify(group.to_dict())

@@ -44,9 +44,11 @@ def test_commands_use_it_when_the_server_is_down(monkeypatch):
     async def down(*a, **k):
         raise ConnectionError('down')
     monkeypatch.setattr(b.api, 'get', down)
-    for cmd in (b.play_today, b.club_cmd):
-        it = FakeInteraction()
-        run(cmd.callback(it))
-        assert it.last[:2] == ('followup', b.UNREACHABLE_MSG)
+    it = FakeInteraction()
+    run(b.play_today.callback(it))
+    assert it.last[:2] == ('followup', b.UNREACHABLE_MSG)
+    from discord_phone import Phone
+    p = Phone().type(b.club_cmd)
+    assert p.embed.description == b.UNREACHABLE_MSG and p.labels[0] == 'Try again'
     it = press(b.PlayButton, 'play:kernels', FakeInteraction())                  # and the buttons
     assert it.last == ('followup', b.UNREACHABLE_MSG, {'ephemeral': True})

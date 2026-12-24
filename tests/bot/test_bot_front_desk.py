@@ -9,7 +9,7 @@ import discord
 import pytest
 
 from discord_phone import Phone
-from helpers import FakeInteraction, H, client, items_of, patch_bot, patch_bot_api, press
+from helpers import FakeInteraction, items_of, patch_bot, patch_bot_api, press
 from news_club import c, clock, saw, says, show, wants  # noqa: F401 — fixtures
 
 
@@ -88,7 +88,7 @@ def test_cinemabot_is_for_whoever_asks(w):
     bo = Phone('bo', uid=72).type(w.desk.cinemabot)
     assert bo.menu.private and bo.channel.up == [] and bo.also == []
     assert bo.labels == ["What's on tonight", 'For you', 'Films', 'My plans', 'My stubs', 'My watchlist', 'My profile', 'Leaderboard',
-                         'Our theatres', 'Games', 'Polls', 'Help', 'Where answers start', 'Open the site']
+                         'Our theatres', 'The club', 'Games', 'Polls', 'Help', 'Open the site']
     assert bo.embed.description == 'Only you see this menu.' and not bo.embed.footer.text
     shared_servers(w)[900]['counts'] = True
     bo.type(w.desk.cinemabot)
@@ -99,7 +99,7 @@ def test_its_buttons_leave_the_menu_as_it_is(w):
     """The ones that answer in a message of their own."""
     bo = Phone('bo', uid=72).type(w.desk.cinemabot)
     was = bo.menu.text
-    bo.press('Our theatres')
+    bo.press('Games')
     assert len(bo.also) == 1 and bo.menu.text == was and bo.channel.up == []
 
 
@@ -118,8 +118,16 @@ def test_its_buttons_answer_only_whoever_presses(w):
         assert it.sent[0][0] == 'defer' and all(kw.get('ephemeral') for _, _, kw in it.sent), what
         text, kw = it.last[1], it.last[2]
         answers[what] = str(text or '') + str(kw['embed'].to_dict() if kw.get('embed') else kw.get('content') or '')
-    assert 'Bo' in answers['board'] and 'Play' in answers['play'] and 'No open polls' in answers['polls']
-    assert 'Nobody holds a key yet. 3 visits' in answers['map']
+    assert set(answers) == {'play', 'polls'} and 'Play' in answers['play'] and 'No open polls' in answers['polls']
+
+
+def test_the_buttons_on_menus_from_before_still_work(w):
+    """desk:board and the rest: a menu somebody left open, from when these weren't screens."""
+    saw(w.c, 'Bo', 2)
+    patch_bot(club_now=lambda gid=None: __import__('places').now_in())
+    for what, says in (('board', '**Bo** 2'), ('map', 'Nobody holds a key yet. 3 visits'), ('watchlist', ''), ('stubs', ''), ('letterboxd', '')):
+        it = press(w.desk.DeskButton, f'desk:{what}', FakeInteraction(uid=72, name='bo'))
+        assert it.sent[0] == ('defer', None, {'ephemeral': True, 'thinking': True}) and says in in_full(it.last[2]['embed']), what
 
 
 # ─── Tonight ──────────────────────────────────────────────────────────────────
@@ -227,13 +235,13 @@ async def nothing(path, **params):
 
 def test_our_theatres(w, monkeypatch):
     saw(w.c, 'Cy', 3, theatre='afi'), saw(w.c, 'Cy', 3, theatre='suns'), saw(w.c, 'Bo', 3, theatre='avalon')
-    ask = lambda: press(w.desk.DeskButton, 'desk:map', FakeInteraction(uid=72, name='bo')).last[2]
+    ask = lambda: Phone('bo', uid=72).type(w.desk.cinemabot).press('Our theatres')
     said = ask()
-    assert said['embed'].description == '**Cy**: AFI Silver, Suns\n**Bo**: Avalon' and said['embed'].image.url == 'attachment://theatres.png'
-    assert png(said['file']) and said['ephemeral'] is True
+    assert said.embed.description == '**Cy**: AFI Silver, Suns\n**Bo**: Avalon' and said.embed.image.url == 'attachment://theatres.png'
+    assert png(said.menu.said['files'][0]) and said.menu.private and said.channel.up == []
     monkeypatch.setattr(w.bot.api, 'picture', nothing)
     said = ask()
-    assert 'file' not in said and not said['embed'].image.url and 'Suns' in said['embed'].description
+    assert not said.menu.said['files'] and not said.embed.image.url and 'Suns' in said.embed.description
 
 
 # ─── The month's card ─────────────────────────────────────────────────────────
@@ -301,6 +309,7 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
     """Everything the bot posts or sends by itself, and the cards about people that members can post, as embeds or text. `ana`: who's in them, with Bo; `film`: what
     they're about; `n`: how many of whatever there's a list of."""
     import embeds
+    import club_embeds
     import people_embeds
     import wording
     when = {'start_time': '2031-06-20T21:30:00', 'theatre': 'AFI Silver', 'format_label': '35mm'}
@@ -333,6 +342,9 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
     wants_ = [{'movie_id': i, 'title': film, 'year': '1953', 'source': None, 'next_showtime': {'start_time': when['start_time'], 'theatre': {'name': 'AFI Silver'}}} for i in range(n)]
     pair = {'name': 'Bo', 'user_id': 2, 'both_going': [{**when, 'title': film}] * n, 'they_go_you_want': [{**when, 'title': film}] * n, 'you_go_they_want': [{**when, 'title': film}] * n,
             'seen_together': [{**when, 'title': film}] * n, 'both_want': [{'movie': {'title': film}, 'next': {**when}}] * n, 'taste': {'score': 50, 'shared': ['Horror'] * n}}
+    us = {'name': film, 'emoji': None, 'description': film, 'members': n + 5, 'named': [ana] * n, 'on_site': 5, 'theatres': [{'short_name': 'Suns'}] * n,
+          'announced': ['Suns'], 'month_label': 'June', 'screenings_together': 1, 'member_screenings': n, 'busiest_theatre': {'theatre': {'short_name': 'Suns'}, 'screenings': 3},
+          'most_wanted': {'movie': {'title': film}, 'wanters': n, 'next': when['start_time']}, 'top': [{'place': 1, 'name': ana, 'kernels': 30}, {'place': 1, 'name': 'Bo', 'kernels': 30}]}
     places = [{'place': i + 1, 'user': {'name': ana}, 'films': 30 - i, 'theatre': 9} for i in range(min(n, 10))]
     return {
         'tonight': embeds.tonight_embed([show_] * n, wording.tonight([show_, {**show_, 'title': 'Heat'}])[1]),
@@ -362,6 +374,11 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
         'tournament': embeds.tournament_post_embed(cup), 'tournament, under way': embeds.tournament_post_embed({**cup, 'status': 'running', 'matches': bracket}),
         'tournament, done': embeds.tournament_post_embed({**cup, 'status': 'done', 'matches': bracket, 'places': [ana, 'Bo', None], 'came_back': True}),
         'leaderboard': embeds.leaderboard_embed({'rows': places, 'hidden': 0}, 'films', 'month', datetime(2031, 6, 18), wording.board({'rows': places, 'hidden': 0}, 'films', 'month')[0][1]),
+        'the club': club_embeds.club_embed(us), 'the club, quiet': club_embeds.club_embed({**us, 'named': [], 'top': [], 'busiest_theatre': None, 'most_wanted': None, 'announced': [],
+                                                                                          'member_screenings': 0, 'screenings_together': 0}),
+        'the members': club_embeds.members_embed(us), 'the members, on the site': club_embeds.members_embed({'named': [], 'on_site': 3, 'members': 3}),
+        "the month's card": club_embeds.month_embed(card, now=True, picture='x.png'), "the month's card, in words": club_embeds.month_embed(card),
+        "the keys' map": club_embeds.keys_embed({'held': [{'name': ana, 'theatres': ['Suns']}], 'takes': 3}, 'x.png'),
         'keys': embeds.keys_text({'held': [{'name': ana, 'theatres': ['Suns', 'AFI Silver']}] * n, 'takes': 3, 'closest': {'name': 'Bo', 'holder': ana, 'theatre': 'Suns', 'behind': 1}}),
         'keys, none': embeds.keys_text({'held': [], 'takes': 3}),
         'a profile': people_embeds.profile_embed({'user': {'id': 1, 'name': ana, 'letterboxd_username': 'x'}, 'genres': [{'label': 'Horror'}] * n, 'kernels': {'kernels': 9},
@@ -405,8 +422,8 @@ def test_posts_fit_and_show_names_as_theyre_written(w, ana, film, n):
         if isinstance(post, str):
             assert 0 < len(post) <= (4096 if name.startswith('keys') else 2000), (name, len(post))       # (the keys go in an embed)
         else:
-            assert len(post) <= 6000 and len(post.title) <= 256 and len(post.description or '') <= 4096 and len(post.footer.text or '') <= 2048, (name, len(post))
+            assert len(post) <= 6000 and len(post.title or '') <= 256 and len(post.description or '') <= 4096 and len(post.footer.text or '') <= 2048, (name, len(post))
             assert len(post.fields) <= 25 and all(0 < len(f.name) <= 256 and 0 < len(f.value) <= 1024 for f in post.fields), name
-        drawn = post if isinstance(post, str) else '\n'.join([post.title, post.description or '', *(f.value for f in post.fields)])
+        drawn = post if isinstance(post, str) else '\n'.join([post.title or '', post.description or '', *(f.value for f in post.fields)])
         if '[x]' in ana and name not in ('month, in words', 'question of the day', 'the first question', 'an alert', 'did you make it'):
             assert ana not in drawn and film not in drawn, (name, drawn)

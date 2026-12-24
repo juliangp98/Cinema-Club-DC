@@ -159,7 +159,7 @@ def test_bringing_personal_plans_into_the_club(club):
 
 
 def test_organizers_choose_which_theatres_announce_new_showtimes(club):
-    """7g: the site's switch is the same setting as /announcements in Discord (unknown theatres are ignored)."""
+    """7g: the site's switch is the same setting as New showtimes in the bot's Club settings (unknown theatres are ignored)."""
     from helpers import H
     r = as_(club, 'olly').put('/api/groups/role-club', json={'announce_theatres': ['afi', 'nowhere', 'afi']})
     assert r.status_code == 200 and r.json['announce_theatres'] == ['afi']

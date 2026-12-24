@@ -9,31 +9,37 @@ from app import (attended_showtime_ids, ATTENDANCE_LOOKBACK, Attendance, Group, 
     Watchlist, _active_membership, _as_int, _screening_item, _update_profile_fields, _utcnow_naive, app, build_leaderboard,
     compare_members, db, history_items, jsonify, on_discord, pending_attendance, present_user_ids, request, role_at_least,
     set_attendance, timedelta)
-from routes.internal.common import _discord_member, request_group, require_internal, resolve_discord_user
+from routes.internal.common import _discord_member, request_group, require_internal, resolve_discord_user, runs_club
 
 
 @app.route('/api/internal/club')
 @require_internal
 def internal_club():
-    """/club: the club at a glance: who's in it
-    (members in the server by name; the rest counted), its theatres, and the
-    month's numbers."""
+    """The club at a glance: who's in it (members in the server by name; the rest counted), its
+    theatres and which ones' new showtimes go up, and the month's numbers. `public=1`: for the channel,
+    where it only names who the bot may (club_news.nameable). With a discord_user_id, `may`: whether they can change
+    its settings."""
+    import bot_posts
+    import club_news
     import club_stats
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
     members = [m.user for m in group.memberships if m.status == 'active' and m.user and m.user.is_active]
-    shown = present_user_ids(group.id)
+    shown = set(club_news.nameable(group)) if request.args.get('public') else present_user_ids(group.id)
     named = sorted((u.name for u in members if u.id in shown), key=str.lower)
     import places
     slugs = places.club_slugs(group)
     theatres = [t for t in places.theatres_in() if t.slug in slugs]
+    on = bot_posts.announced(group)
     o = club_stats.overview(group)
     o.pop('members', None)
     o['top'] = [{'name': r['user']['name'], 'kernels': r['kernels'], 'place': r['place']} for r in o['top'] if r['user']['id'] in shown]
     return jsonify({'name': group.name, 'emoji': group.emoji, 'description': group.description or '',
                     'members': len(members), 'named': named, 'on_site': len(members) - len(named),
                     'theatres': [{'slug': t.slug, 'name': t.name, 'short_name': t.short_name or t.name} for t in theatres],
+                    'announced': [t.short_name or t.name for t in places.theatres_in() if t.slug in on],
+                    'may': bool(request.args.get('discord_user_id')) and runs_club(request.args, group) is None,
                     **o})
 
 
@@ -42,11 +48,13 @@ def internal_club():
 def internal_leaderboard():
     """/leaderboard: members in the club's server who have any, with their real place;
     `hidden` counts the ones on the site. ?period= month, year or all (the default); ?by=
-    kernels (the default) or films: how many they've watched, and `theatre` of them at one."""
+    kernels (the default) or films: how many they've watched, and `theatre` of them at one. `public=1`: for
+    the channel, where whoever never wants to be named there is only counted, too."""
+    import club_news
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
-    shown_ids = present_user_ids(group.id)
+    shown_ids = set(club_news.nameable(group)) if request.args.get('public') else present_user_ids(group.id)
     board = build_leaderboard(group, request.args.get('period') or 'all')
     by = 'films' if request.args.get('by') == 'films' else 'kernels'
     if by == 'films':
@@ -58,6 +66,23 @@ def internal_leaderboard():
              **{k: r[k] for k in ('place', 'kernels', 'correct', 'attendance', 'breakdown', 'films', 'theatre') if k in r}}
             for r in board if r['user']['id'] in shown_ids]
     return jsonify({'rows': rows, 'hidden': len(board) - len(rows)})
+
+
+@app.route('/api/internal/recap')
+@require_internal
+def internal_recap():
+    """A club's month or year in words (?period= 2026-12 or 2026), as on its picture: recaps.of without the map,
+    naming only who the bot may."""
+    import club_news
+    import recaps
+    group = db.session.get(Group, request_group())
+    try:
+        card = group and recaps.of(group, request.args.get('period') or '', club_news.nameable(group))
+    except ValueError:
+        card = None
+    if not card:
+        return jsonify({'error': 'There is no card for that.'}), 404
+    return jsonify({k: v for k, v in card.items() if k not in ('map', 'people')})
 
 
 def _profile_payload(user, own=True):

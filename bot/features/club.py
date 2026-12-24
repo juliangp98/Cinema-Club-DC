@@ -1,12 +1,21 @@
-"""The club: /club, /help, where the bot's answers start, and who's in the server
-(joins, leaves, the sync with the site).
+"""/club: the club at a glance, the leaderboard, the month, theatres and keys, members, and the
+club's settings for the bot. Screens on the menus' frame (menu.py); Quotes are in chat.py, New
+showtimes and the Monday digest in alerts.py. Also /help, and who's in the server (joins,
+leaves, the sync with the site).
+
+What's posted names only people the bot may name in the channel (`public=1`, or always, for the
+month and the keys: club_news.nameable on the backend). Everyone else is counted.
 """
+from datetime import timedelta
 
 import discord
+from discord import app_commands
 from discord.ext import tasks
+import club_embeds
 import embeds
-from .shared import (DEFAULT_GROUP_ID, SITE_URL, api, backend_ready, client, club, club_for_guild, connected_clubs,
-                     is_home_guild, movies_channel, refresh_servers, register, reply_failure)
+import wording
+from .shared import (DEFAULT_GROUP_ID, SITE_URL, api, backend_ready, channel_for, client, club, club_for_guild, club_now,
+                     connected_clubs, is_home_guild, movies_channel, refresh_servers, register)
 from . import front_desk, menu      # used at call time, so the order they load in doesn't matter
 
 
@@ -20,18 +29,182 @@ async def help_screen(m):
     return menu.Card(embeds.help_embed(admin=m.manages))
 
 
-# ─── Where answers start ──────────────────────────────────────────────────────
+# ─── /club ────────────────────────────────────────────────────────────────────
 
-@menu.screen('starts')
-async def starts(m):
-    """The club's choice for each kind of answer; the same eight as Club settings → Discord."""
+PAGES = [app_commands.Choice(name=name, value=screen) for name, screen in (
+    ('Leaderboard', 'leaderboard'), ('The month', 'month'), ('Theatres and keys', 'keys'), ('Members', 'members'),
+    ('Quotes', 'quotes'), ('Club settings', 'club-settings'))]
+
+
+@menu.command('club', 'The club: its month, the leaderboard, theatres and keys, members, quotes')
+@app_commands.describe(page='Go straight to one of them')
+@app_commands.choices(page=PAGES)
+async def club_cmd(interaction: discord.Interaction, page: app_commands.Choice[str] = None, show: menu.SHOW = None):
+    await menu.open(interaction, page.value if page else 'club', show)
+
+
+@menu.screen('club', kind='own')
+async def the_club(m):
+    """The club at a glance, and a button for each thing that's everyone's."""
+    c = await api.get('/api/internal/club', **m.who, is_admin='1' if m.manages else None)
+    return menu.Card(club_embeds.club_embed(c), [_about_it() + [menu.button('Members', menu.to('members')), menu.button('Quotes', menu.to('quotes'))],
+                                                 [menu.button('Club settings', menu.to('club-settings'))] if c['may'] else []],
+                     site=('Club page', f'{SITE_URL}/club'))
+
+
+def _about_it():
+    return [menu.button('Leaderboard', menu.to('leaderboard')), menu.button('The month', menu.to('month')),
+            menu.button('Theatres and keys', menu.to('keys'))]
+
+
+@the_club.public
+async def the_club_card(_):
+    return menu.Card(club_embeds.club_embed(await api.get('/api/internal/club', group_id=club(), public='1')), [_about_it()],
+                     site=('Club page', f'{SITE_URL}/club'))
+
+
+# ─── Leaderboard ──────────────────────────────────────────────────────────────
+
+BY = [('Films watched', 'films'), ('Kernels', 'kernels')]
+SINCE = [('This month', 'month'), ('This year', 'year'), ('All time', 'all')]
+
+
+async def _board(by, period, public=None):
+    return await api.get('/api/internal/leaderboard', group_id=club(), by=by, period=period, public=public)
+
+
+@menu.screen('leaderboard', parent='club', kind='board')
+async def the_leaderboard(m, by='films', period='month'):
+    """Who's seen the most films, or has the most kernels."""
+    board = await _board(by, period)
+    line = wording.pick(wording.board(board, by, period))[1]
+    return menu.Card(embeds.leaderboard_embed(board, by, period, club_now(), line), [
+        menu.pick('What to count', BY, m.same(by=menu.PICK), chosen=by), menu.pick('Since when', SINCE, m.same(period=menu.PICK), chosen=period),
+        [menu.button('My kernels', menu.to('my-kernels'))]], site=('On the site', f'{SITE_URL}/club?tab=leaderboard'), post=bool(board['rows']))
+
+
+@the_leaderboard.public
+async def the_leaderboard_card(p, by='films', period='month'):
+    board = await _board(by, period, public='1')
+    line = wording.pick_in(p.channel, wording.board(board, by, period))
+    return menu.Card(embeds.leaderboard_embed(board, by, period, club_now(), line), [[menu.button('My kernels', menu.to('my-kernels'))]])
+
+
+@menu.screen('my-kernels', parent='leaderboard')
+async def my_kernels(m):
+    """Yours, where they came from, and how to earn more. Nobody else's to see."""
+    return menu.Card(embeds.kernels_embed(await api.get('/api/internal/kernels', **m.who)), site=('On the site', f'{SITE_URL}/play/kernels'))
+
+
+# ─── The month, and who holds which key ───────────────────────────────────────
+
+def _periods():
+    """This month, the one before, and the year (in January, last year's: it's just finished)."""
+    now = club_now()
+    before = now.replace(day=1) - timedelta(days=1)
+    return [(f'{now:%B} so far', f'{now:%Y-%m}'), (f'{before:%B}', f'{before:%Y-%m}'),
+            (f'{now:%Y} so far', f'{now:%Y}') if now.month > 1 else (f'{before:%Y}', f'{before:%Y}')]
+
+
+async def _month(p, rows=()):
+    card = await api.get('/api/internal/recap', group_id=club(), period=p)
+    file = front_desk._file(await api.picture('/api/internal/pictures/card', group_id=club(), period=p), p, embeds.recap_text(card)) if card['films'] else None
+    now = p in (f'{club_now():%Y-%m}', f'{club_now():%Y}')
+    return menu.Card(club_embeds.month_embed(card, now, file and file.filename), rows, site=('Any month, on the site', f'{SITE_URL}/club'),
+                     file=file, post=bool(card['films']))
+
+
+@menu.screen('month', parent='club', kind='board', slow=True)
+async def the_month(m, p=''):
+    """The club's month (or year) on one card: how many films, who saw the most, whose keys are new."""
+    if not p:
+        return menu.to('month', p=_periods()[0][1])
+    return await _month(p, [menu.pick('Which month, or the year', _periods(), m.same(p=menu.PICK), chosen=p)])
+
+
+@the_month.public
+async def the_month_card(_, p=''):
+    return await _month(p)
+
+
+async def _keys():
+    keys = await api.get('/api/internal/keys', group_id=club())
+    file = front_desk._file(await api.picture('/api/internal/pictures/map', group_id=club()), 'theatres', embeds.keys_text(keys))
+    return menu.Card(club_embeds.keys_embed(keys, file and file.filename), file=file, site=('Theatres on the site', f'{SITE_URL}/theatres'))
+
+
+@menu.screen('keys', parent='club', kind='board', slow=True)
+async def the_keys(m):
+    """The club's theatres on a map, by who goes, and who holds each one's key."""
+    return await _keys()
+
+
+@the_keys.public
+async def the_keys_card(_):
+    return await _keys()
+
+
+# ─── Members ──────────────────────────────────────────────────────────────────
+
+@menu.screen('members', parent='club', kind='own')
+async def the_members(m):
+    c = await api.get('/api/internal/club', group_id=club())
+    return menu.Card(club_embeds.members_embed(c), [] if m.dm else [menu.people("Someone's profile", menu.to('person', u=menu.PICK))],
+                     site=('Members on the site', f'{SITE_URL}/club?tab=members'))
+
+
+@the_members.public
+async def the_members_card(_):
+    return menu.Card(club_embeds.members_embed(await api.get('/api/internal/club', group_id=club(), public='1')))
+
+
+# ─── Club settings ────────────────────────────────────────────────────────────
+# What the club has the bot do, the same as Club settings on the site. Anyone can look; its
+# organizers and admins change it, and whoever runs the server (the backend checks: runs_club).
+# New showtimes and the Monday digest are in alerts.py.
+
+SETTINGS = '/api/internal/club-settings'
+
+
+def _in_a_server(m):
     if m.dm:
         raise menu.Sorry("This is each server's own. Open it in your club's server.")
+
+
+async def club_choices(m):
+    """What the club has chosen, and whether they may change it."""
+    _in_a_server(m)
+    return await api.get(SETTINGS, **m.who, is_admin='1' if m.manages else None)
+
+
+async def choose_for_club(m, **what):
+    await api.post(SETTINGS, {**m.who, 'is_admin': m.manages, **what})
+    m.say('Saved.')
+
+
+def where_it_posts():
+    """The club's channel, to name in a sentence."""
+    return getattr(channel_for(club()), 'mention', None)
+
+
+@menu.screen('club-settings', parent='club')
+async def club_settings(m):
+    s, starts_now = await club_choices(m), await api.get('/api/internal/showing', group_id=club())
+    return menu.Card(club_embeds.settings_embed(s, starts_now), [[
+        menu.button('Where answers start', menu.to('starts')), menu.button('What the bot posts', menu.to('bot-posts')),
+        menu.button('New showtimes', menu.to('new-shows')), menu.button('Monday digest', menu.to('digest'))]] if s['may'] else [],
+        site=('All of them, on the site', club_embeds.SETTINGS_URL) if s['may'] else None)
+
+
+@menu.screen('starts', parent='club-settings')
+async def starts(m):
+    """The club's choice for each kind of answer; the same eight as Club settings → Discord."""
+    _in_a_server(m)
     now = await api.get('/api/internal/showing', **m.who, is_admin='1' if m.manages else None)
     channel = [k['key'] for k in now['kinds'] if now['show'][k['key']] == 'channel']
     rows = [menu.pick('Starts in the channel: tick any', [(k['label'], k['key'], k['about']) for k in now['kinds']],
                       menu.to('start'), chosen=channel, least=0, most=len(now['kinds']))] if now['may'] else []
-    return menu.Card(embeds.starts_embed(now), rows, site=('The same on the site', f'{SITE_URL}/club?tab=settings#club-settings-answers')
+    return menu.Card(club_embeds.starts_embed(now), rows, site=('The same on the site', f'{SITE_URL}/club?tab=settings#club-settings-answers')
                      if now['may'] else None)
 
 
@@ -46,18 +219,29 @@ async def start(m):
     return menu.to('starts')
 
 
-@client.tree.command(name='club', description="The club at a glance: members, theatres, this month's numbers")
-async def club_cmd(interaction: discord.Interaction):
-    await interaction.response.defer()
-    try:
-        c = await api.get('/api/internal/club', group_id=club())
-    except Exception as e:
-        await reply_failure(interaction, e, '/club', ephemeral=False)
-        return
-    view = discord.ui.View(timeout=None)
-    view.add_item(discord.ui.Button(label='Club page', url=f'{SITE_URL}/club'))
-    view.add_item(front_desk.DeskButton('board', row=0))              # the bot's own, for whoever presses it
-    await interaction.followup.send(embed=embeds.club_embed(c), view=view)
+@menu.screen('bot-posts', parent='club-settings')
+async def bot_posts(m):
+    """What goes up without anyone asking: a tick for each, and a list for the ones that can ask first."""
+    s = await club_choices(m)
+    switches, others = [r for r in s['posts'] if len(r['modes']) == 2], [r for r in s['posts'] if len(r['modes']) > 2]
+    rows = [menu.pick('Posts by itself: tick any', [(r['label'], r['key'], r['about']) for r in switches], menu.to('posts-on'),
+                      chosen=[r['key'] for r in switches if r['value'] == r['modes'][1][0]], least=0, most=len(switches)),
+            *(menu.pick(r['label'], [(f"{r['label']}: {name}", v) for v, name in r['modes']], menu.to('post-mode', k=r['key'], v=menu.PICK), chosen=r['value'])
+              for r in others)] if s['may'] else []
+    return menu.Card(club_embeds.posts_embed(s, where_it_posts()), rows, site=('On the site', f'{club_embeds.SETTINGS_URL}#settings-discord') if s['may'] else None)
+
+
+@menu.action('posts-on')
+async def posts_on(m):
+    switches = [r for r in (await club_choices(m))['posts'] if len(r['modes']) == 2]
+    await choose_for_club(m, posts={r['key']: r['modes'][r['key'] in m.picked][0] for r in switches})
+    return menu.to('bot-posts')
+
+
+@menu.action('post-mode')
+async def post_mode(m, k='', v=''):
+    await choose_for_club(m, posts={k: v})
+    return menu.to('bot-posts')
 
 
 # ─── Who's in the server ──────────────────────────────────────────────────────

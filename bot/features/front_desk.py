@@ -10,7 +10,7 @@ import discord
 
 import embeds
 import wording
-from .shared import NOT_CONNECTED_MSG, SITE_URL, api, channel_for, client, club, counts_posts, marked, register, reply_failure, send_once
+from .shared import NOT_CONNECTED_MSG, SITE_URL, api, channel_for, client, club, counts_posts, marked, register, send_once
 from . import games, menu, polls, threads      # used at call time, so the order they load in doesn't matter
 
 _said = {}                       # milestones sent, but not marked yet: post id → message id
@@ -18,9 +18,9 @@ _said = {}                       # milestones sent, but not marked yet: post id 
 
 # ─── /cinemabot ───────────────────────────────────────────────────────────────
 
-DESK = {'board': 'Leaderboard', 'map': 'Our theatres', 'play': 'Games', 'polls': 'Polls'}      # the ones that aren't screens yet: what each button says
-SCREENS = {'tonight': 'on?w=tonight', 'foryou': 'foryou', 'watchlist': 'watchlist', 'stubs': 'stubs',
-           'letterboxd': 'letterboxd'}                                              # the ones that are (menu addresses): menus from before have a button for them too
+DESK = {'play': 'Games', 'polls': 'Polls'}      # the ones that aren't screens yet: what each button says
+SCREENS = {'tonight': 'on?w=tonight', 'foryou': 'foryou', 'watchlist': 'watchlist', 'stubs': 'stubs', 'letterboxd': 'letterboxd',
+           'board': 'leaderboard', 'map': 'keys'}      # the ones that are (menu addresses): menus from before have a button for them too
 
 
 class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P<what>{'|'.join([*DESK, *SCREENS])})"):
@@ -41,30 +41,12 @@ class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P
             await menu.press(interaction, SCREENS[self.what], new=True)
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
-        if self.what == 'board':
-            await games.send_leaderboard(interaction, private=True)
-            return
-        await {'map': send_map, 'play': games.send_play}[self.what](interaction)
+        await games.send_play(interaction)
 
 
 def _file(picture, name, words):
     """A picture to attach; `words`: what's on it, for people who can't see it."""
     return discord.File(io.BytesIO(picture), filename=f'{name}.png', description=words[:1000]) if picture else None
-
-
-async def send_map(interaction):
-    """The club's theatres, by who goes, and who holds each one's key."""
-    try:
-        keys = await api.get('/api/internal/keys', group_id=club())
-    except Exception as e:
-        await reply_failure(interaction, e, 'the map')
-        return
-    words = embeds.keys_text(keys)
-    file = _file(await api.picture('/api/internal/pictures/map', group_id=club()), 'theatres', words)
-    embed = discord.Embed(title='Our theatres', url=f'{SITE_URL}/theatres', colour=embeds.AMBER, description=words)
-    if file:
-        embed.set_image(url=f'attachment://{file.filename}')
-    await interaction.followup.send(embed=embed, ephemeral=True, **({'file': file} if file else {}))
 
 
 @menu.screen(menu.HOME, anywhere=True)
@@ -77,8 +59,9 @@ async def home(m):
     return menu.Card(embeds.desk_embed(channel_for(club()) if counts_posts() else None), [
         [tonight, menu.button('For you', SCREENS['foryou']), films, menu.button('My plans', menu.to('plans'))],
         [menu.button('My stubs', menu.to('stubs')), menu.button('My watchlist', menu.to('watchlist')), menu.button('My profile', menu.to('profile'))],
-        [DeskButton('board'), DeskButton('map'), DeskButton('play'), DeskButton('polls')],
-        [help_] + ([] if m.dm else [menu.button('Where answers start', menu.to('starts'))])], site=('Open the site', SITE_URL))
+        [menu.button('Leaderboard', menu.to('leaderboard')), menu.button('Our theatres', menu.to('keys')), menu.button('The club', menu.to('club')),
+         DeskButton('play'), DeskButton('polls')],
+        [help_]], site=('Open the site', SITE_URL))
 
 
 @menu.command('cinemabot', "Start here: tonight, picks for you, your stubs, the leaderboard, theatres, games and polls")

@@ -1,48 +1,326 @@
-"""/club in Discord (7e): the club at a glance — members in the server by
-name (the rest counted), its theatres, and the month's numbers, with medals
-only for real places."""
+"""/club: the club at a glance, the leaderboard, the month, theatres and keys, members, and the
+club's settings for the bot (Quotes: test_bot_quotes.py). Who's named in the channel is each
+member's say; who changes the settings is the backend's."""
 import asyncio
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 
-from helpers import FakeInteraction, client, items_of, patch_bot_api, setup_db, H
+from discord_phone import Phone
+from helpers import H, client, patch_bot, patch_bot_api, setup_db
+
+NOW = datetime(2026, 12, 23, 20)
+
+
+def seen(title, who, slug='afi', day=20, group=1):
+    """They all saw it there, this month."""
+    from app import db, Attendance, Movie, RSVP, Showtime, Theatre
+    m = Movie(title=title)
+    db.session.add(m)
+    db.session.flush()
+    s = Showtime(movie_id=m.id, theatre_id=Theatre.query.filter_by(slug=slug).first().id, start_time=datetime(2026, 12, day, 19))
+    db.session.add(s)
+    db.session.flush()
+    for uid in who:
+        db.session.add_all([RSVP(user_id=uid, showtime_id=s.id, group_id=group, status='going'),
+                            Attendance(user_id=uid, showtime_id=s.id, status='went', source='site', answered_at=datetime(2026, 12, day, 23))])
 
 
 @pytest.fixture
-def bot():
-    """Ana (in the server) and Bo (site only) both checked in to the same screening this month."""
-    from app import app, db, Attendance, GroupMembership, Movie, RSVP, Showtime, Theatre, User
+def ids(monkeypatch):
+    """Ana, Cy and Oz are in the server, Bo's only on the site (and so is whoever set the site up). Cy never wants to be named by the bot; Oz is an organizer.
+    This month: Cy saw 4, Ana 3, Bo 1."""
+    import places
+    from app import app, db, Group, GroupMembership, Theatre, User, set_share_pref
+    from scrapers import THEATRE_REGISTRY
     setup_db()
+    monkeypatch.setattr(places, 'now_in', lambda city=None: NOW)
     with app.app_context():
-        ana = User(name='Ana', discord_user_id='9201', is_active=True)
-        bo = User(name='Bo', email='bo@club.test', is_active=True)
-        m = Movie(title='CLUB NIGHT')
-        db.session.add_all([ana, bo, m])
+        for cfg in THEATRE_REGISTRY:                       # where each one is, for the map
+            Theatre.query.filter_by(slug=cfg.slug).update({'latitude': cfg.lat, 'longitude': cfg.lon})
+        people = {name: User(name=name, email=f'{name.lower()}@club.test', discord_user_id=uid, is_active=True)
+                  for name, uid in (('Ana', '9201'), ('Bo', None), ('Cy', '9203'), ('Oz', '9204'))}
+        db.session.add_all(people.values())
         db.session.flush()
-        s = Showtime(movie_id=m.id, theatre_id=Theatre.query.filter_by(slug='afi').first().id,
-                     start_time=max(datetime.now() - timedelta(hours=2), datetime.now().replace(day=1, hour=0, minute=1)))
-        db.session.add(s)
-        db.session.flush()
-        for u in (ana, bo):
-            db.session.add(GroupMembership(user_id=u.id, group_id=1, status='active'))
-            db.session.add(RSVP(user_id=u.id, showtime_id=s.id, group_id=1, status='going'))
-            db.session.add(Attendance(user_id=u.id, showtime_id=s.id, status='went', source='site', answered_at=datetime.utcnow()))
+        for name, u in people.items():
+            db.session.add(GroupMembership(user_id=u.id, group_id=1, status='active', role='organizer' if name == 'Oz' else 'member'))
+        set_share_pref(people['Cy'], 'milestones', 'never')
+        g = db.session.get(Group, 1)
+        g.tonight_post = g.milestones_post = g.recap_post = False
+        got = {name: u.id for name, u in people.items()}
+        seen('CLUB NIGHT', [got['Ana'], got['Bo']], day=18)
+        for n, day in enumerate((19, 20)):
+            seen(f'ANA {n}', [got['Ana']], day=day)
+        for n, day in enumerate((15, 16, 17, 21)):
+            seen(f'CY {n}', [got['Cy']], 'suns', day=day)
         db.session.commit()
-    assert client().post('/api/internal/discord/members', json={'full': True, 'ids': ['9201']}, headers=H).status_code == 200
-    return patch_bot_api()
+    assert client().post('/api/internal/servers/hello', headers=H, json={'home': {'guild_id': '900', 'channel_id': '1'}}).status_code == 200
+    assert client().post('/api/internal/discord/members', json={'full': True, 'ids': ['9201', '9203', '9204']}, headers=H).status_code == 200
+    return got
 
+
+@pytest.fixture
+def bot(ids):
+    from features import posting
+    b = patch_bot_api()
+    patch_bot(club_now=lambda gid=None: NOW)
+    asyncio.run(posting.load_kinds())
+    return b
+
+
+def ana():
+    return Phone('ana', uid=9201)
+
+
+def fields(embed):
+    return {f.name: f.value for f in embed.fields}
+
+
+# ─── The club ─────────────────────────────────────────────────────────────────
 
 def test_the_club_at_a_glance(bot):
-    it = FakeInteraction(uid=9201, name='ana')
-    asyncio.run(bot.club_cmd.callback(it))
-    kind, _, kw = it.last
-    e = kw['embed']
-    assert kind == 'followup' and not kw.get('ephemeral') and e.url.endswith('/club')
-    fields = {f.name: f.value for f in e.fields}
-    members = next(v for n, v in fields.items() if n.startswith('👥'))
-    assert 'Ana' in members and 'Bo' not in members and 'on the site' in members      # Bo isn't in the server
-    month = next(v for n, v in fields.items() if n.startswith('📊'))
-    assert '1 night out together' in month and '🥇 Ana' in month and 'Bo' not in month
-    assert [b.label for b in items_of(kw['view'])] == ['Club page', 'Leaderboard']
-    assert items_of(kw['view'])[1].custom_id == 'desk:board'                          # the bot's own leaderboard
+    a = ana().type(bot.club_cmd)
+    said = fields(a.embed)
+    assert said['December so far'].startswith('8 check-ins, 1 night out together\nBusiest: ') and 'Kernels: 1st ' in said['December so far']
+    assert said['5 members'] == 'Ana, Cy, Oz, and 2 on the site' and 'Bo' not in a.text            # Bo isn't in the server: counted
+    assert 'New showtimes go up here for' not in said
+    assert a.menu.private and a.channel.up == []                                                    # hers, until she posts it
+    assert a.labels == ['Leaderboard', 'The month', 'Theatres and keys', 'Members', 'Quotes', 'Back', 'Home', 'Post it here', 'Club page']
+    a.press('Post it here')
+    [post] = a.channel.up
+    assert 'Ana, Oz' in post.text and 'Cy' not in post.text and '5 members' in post.text            # Cy never wants to be named there
+    assert post.labels == ['Leaderboard', 'The month', 'Theatres and keys', 'Club page']
+    a.press('Leaderboard', on=post)
+    assert a.embed.title == 'December' and a.menu.private and len(a.channel.up) == 1
+
+
+def test_which_theatres_new_showtimes_go_up_is_for_anyone_to_see(bot):
+    client().post('/api/internal/club-settings', headers=H, json={'group_id': 1, 'is_admin': True, 'theatres': ['afi']})
+    assert fields(ana().type(bot.club_cmd).embed)['New showtimes go up here for'].startswith('AFI')
+
+
+@pytest.mark.parametrize('page, title', [('leaderboard', 'December'), ('keys', 'Our theatres'), ('members', '5 members'), ('club-settings', 'Club settings')])
+def test_going_straight_to_a_page(bot, page, title):
+    from types import SimpleNamespace as NS
+    from features import club, menu
+    assert ana().type(bot.club_cmd, page=NS(value=page), show=NS(value='me')).embed.title == title
+    assert all(isinstance(menu._places[c.value], menu.Screen) for c in club.PAGES)
+
+
+def test_members(bot):
+    a = ana().open('club').press('Members')
+    assert a.embed.title == '5 members' and a.embed.description == 'Ana, Cy, Oz, and 2 on the site'
+    a.press('Post it here')
+    assert a.channel.up[0].text.startswith('5 members\nAna, Oz, and 3 on the site')
+    a.pick("Someone's profile", 9203)
+    assert a.embed.title == 'Cy' and a.press('Back').embed.title == '5 members'
+
+
+def test_a_club_with_a_hundred_members_fits():
+    import club_embeds
+    e = club_embeds.members_embed({'members': 400, 'on_site': 100, 'named': ['A' * 60] * 300})
+    assert len(e.description) < 4096 and ' more, and 100 on the site' in e.description
+
+
+# ─── The leaderboard ──────────────────────────────────────────────────────────
+
+def test_the_leaderboard_and_who_it_names(bot):
+    a = ana().open('leaderboard', show='me')
+    assert '**Cy** 4' in a.embed.description and '**Ana** 3' in a.embed.description and a.embed.footer.text == '+1 on the site'
+    a.press('Post it here')
+    [post] = a.channel.up
+    assert '**Ana** 3' in post.text and 'Cy' not in post.text and '+2 on the site' in post.text      # with her real place
+    assert '2' in post.said['embed'].description.split('**Ana**')[0]
+    a.pick('What to count', 'kernels').pick('Since when', 'all')
+    assert a.embed.title == 'Kernels · All time' and a.chosen('What to count') == ['Kernels'] and a.chosen('Since when') == ['All time']
+    a.press('My kernels')
+    assert 'Your kernels' in a.embed.title and 'Post it here' not in a.labels
+    b = Phone('oz', uid=9204, channel=a.channel).press('My kernels', on=post)
+    assert 'Your kernels: 0' in b.embed.title and b.menu.private and len(a.channel.up) == 1
+
+
+def test_an_empty_leaderboard_isnt_posted(bot, monkeypatch):
+    patch_bot(club_now=lambda gid=None: datetime(2027, 1, 1))
+    import places
+    monkeypatch.setattr(places, 'now_in', lambda city=None: datetime(2027, 1, 1, 9))
+    a = ana().open('leaderboard')
+    assert 'Post a ticket' in a.embed.description and a.channel.up == [] and 'Post it here' not in a.labels
+
+
+# ─── The month, and the keys ──────────────────────────────────────────────────
+
+def test_the_month(bot):
+    a = ana().open('month', show='me')
+    assert a.options('Which month') == [('December so far', '2026-12'), ('November', '2026-11'), ('2026 so far', '2026')]
+    assert a.at == 'month?p=2026-12' and a.menu.said['files'][0].filename == '2026-12.png' and 'edit' not in a.log
+    assert a.embed.description == 'December so far: 7 films, 1 of them together.'                    # Cy saw the most, and never wants to be named
+    a.press('Post it here')
+    assert a.channel.up[0].said['files'][0].filename == '2026-12.png' and 'Which month' not in str(a.channel.up[0].labels)
+    a.pick('Which month', '2026-11')
+    assert a.embed.title == 'November' and 'Post it here' not in a.labels                            # nothing happened: nothing to post
+    a.pick('Which month', '2026')
+    assert a.menu.said['files'][0].filename == '2026.png'
+
+
+def test_the_month_without_its_picture(bot, monkeypatch):
+    async def nothing(path, **params):
+        return None
+    monkeypatch.setattr(bot.api, 'picture', nothing)
+    a = ana().open('month', show='me')
+    assert not a.menu.said['files'] and 'Keys taken: AFI Silver by Ana' in a.embed.description and 'Cy' not in a.text
+
+
+def test_in_january_its_last_year(bot, monkeypatch):
+    from features import club
+    patch_bot(club_now=lambda gid=None: datetime(2027, 1, 4))
+    assert club._periods() == [('January so far', '2027-01'), ('December', '2026-12'), ('2026', '2026')]
+
+
+def test_a_period_there_is_no_card_for(bot):
+    assert client().get('/api/internal/recap?group_id=1&period=soon', headers=H).status_code == 404
+    assert client().get('/api/internal/recap?group_id=99&period=2026-12', headers=H).status_code == 404
+    assert client().get('/api/internal/recap?group_id=1&period=2026-12').status_code == 403           # the bot's only
+
+
+def test_theatres_and_keys(bot):
+    a = ana().open('keys')                                                                           # starts in the channel
+    [post] = a.channel.up
+    assert a.embed.title == 'Our theatres' and 'Ana' in a.embed.description and 'Cy' not in a.text
+    assert post.said['files'][0].filename == 'theatres.png' and 'Ana' in post.text
+
+
+# ─── Club settings ────────────────────────────────────────────────────────────
+
+def test_club_settings_are_the_organizers_and_whoever_runs_the_server(bot):
+    a = ana().open('club-settings')
+    assert "The club's organizers and admins change this, and whoever runs the server." in a.text and a.labels == ['Back', 'Home']
+    assert 'Club settings' not in ana().open('club').labels
+    for phone in (Phone('oz', uid=9204), Phone('sam', uid=9299, manages=True)):
+        phone.open('club').press('Club settings')
+        assert phone.labels == ['Where answers start', 'What the bot posts', 'New showtimes', 'Monday digest', 'Back', 'Home', 'All of them, on the site']
+        assert fields(phone.embed)['What I post by myself'] == 'Monday digest' and fields(phone.embed)['New showtimes'] == 'None'
+    assert 'each server\'s own' in Phone('oz', uid=9204, guild_id=None).open('club-settings').text
+
+
+def test_what_the_bot_posts(bot):
+    from app import app, db, Group
+    group = lambda: db.session.get(Group, 1)
+    oz = Phone('oz', uid=9204).open('bot-posts')
+    assert oz.chosen('Posts by itself') == ['Monday digest'] and not [l for l in oz.labels if 'Question' in l]      # trivia's off here
+    oz.pick('Posts by itself', 'Milestones', "The month's card")
+    assert oz.words == 'Saved.' and "**On:** Milestones, The month's card\n**Off:** What's on tonight, Monday digest" in oz.text
+    with app.app_context():
+        assert (group().tonight_post, group().milestones_post, group().recap_post, group().digest_enabled) == (False, True, True, False)
+        group().trivia_enabled = group().bingo_enabled = True
+        db.session.commit()
+    oz.open('bot-posts')
+    assert oz.options('Question of the day')[1] == ('Question of the day: Ask first', 'ask')
+    oz.pick('Question of the day', 'ask').pick("The month's bingo card", 'always').pick('Posts by itself', 'Bingo wins')
+    assert "**On:** Question of the day (Ask first), The month's bingo card, Bingo wins" in oz.text
+    with app.app_context():
+        assert (group().trivia_post, group().bingo_card_post, group().bingo_wins_post, group().milestones_post) == ('ask', 'always', 'always', False)
+
+
+def test_the_site_and_the_bot_change_the_same_ones(ids):
+    """One list of what there is to choose (backend/bot_posts.py), whichever end it's changed from."""
+    import bot_posts
+    import game_posts
+    from app import app, db, Group
+    with app.app_context():
+        g = db.session.get(Group, 1)
+        g.trivia_enabled = g.bingo_enabled = True
+        g.recap_post = g.milestones_post = False
+        bot_posts.choose(g, {'recap_post': True, 'milestones_post': 'yes', 'trivia_post': 'sometimes', 'bingo_wins_post': 'ask', 'name': 'Mine now'})
+        now = {r['key']: r['value'] for r in bot_posts.rows(g)}
+        assert set(now) == {*bot_posts.SWITCHES, *game_posts.SETTINGS.values()}
+        assert now['recap_post'] is True and now['milestones_post'] is False and now['trivia_post'] == now['bingo_wins_post'] == 'never'
+        assert g.name != 'Mine now'                                                                   # only what's listed
+
+
+def test_new_showtimes(bot):
+    from app import app, db, Group
+    oz = Phone('oz', uid=9204).open('new-shows')
+    assert "No theatre's new showtimes go up in" in oz.text and oz.chosen('Post new showtimes') == []
+    assert all(len(label) <= 100 for label, _ in oz.options('Post new showtimes'))
+    oz.pick('Post new showtimes', 'afi', 'suns')
+    assert oz.words == 'Saved.' and len(oz.chosen('Post new showtimes')) == 2 and "The rest are in Monday's digest." in oz.text
+    with app.app_context():
+        assert set(db.session.get(Group, 1).announce_enabled_theatres.split(',')) == {'afi', 'suns'}
+    oz.pick('Post new showtimes')
+    assert oz.chosen('Post new showtimes') == []
+    assert '[Post new showtimes at: tick any]' not in ana().open('new-shows').labels
+
+
+def test_theatres_past_what_a_list_holds_stay_on(bot, monkeypatch):
+    from features import alerts
+    monkeypatch.setattr(alerts, 'LISTED', 1)
+    client().post('/api/internal/club-settings', headers=H, json={'group_id': 1, 'is_admin': True, 'theatres': ['afi', 'suns']})
+    oz = Phone('oz', uid=9204).open('new-shows')
+    [(_, first)] = oz.options('Post new showtimes')
+    oz.pick('Post new showtimes', first)
+    assert {'afi', 'suns'} <= set(client().get('/api/internal/alerts?group_id=1', headers=H).json['slugs'])
+
+
+@pytest.mark.parametrize('what', [{'posts': {'recap_post': True}}, {'theatres': ['afi']}])
+def test_the_backend_refuses_whoever_cant(ids, what):
+    ask = lambda **who: client().post('/api/internal/club-settings', headers=H, json={'group_id': 1, **who, **what}).status_code
+    assert ask(discord_user_id='9201') == 403                                                         # a member
+    assert ask() == 400                                                                               # nobody named: no change
+    assert ask(discord_user_id='9204') == 200 and ask(is_admin=True) == 200
+    assert client().post('/api/internal/club-settings', json={'group_id': 1, 'is_admin': True, **what}).status_code == 403      # not the bot
+    assert client().get('/api/internal/club-settings?group_id=99', headers=H).status_code == 404
+
+
+# ─── The Monday digest ────────────────────────────────────────────────────────
+
+def test_the_digest_seen_first_then_posted(bot, monkeypatch):
+    from app import app, db, Group
+    sent = []
+    real = bot.api.post
+
+    async def post(path, body=None, **k):
+        sent.append((path, body))
+        return await real(path, body, **k)
+    monkeypatch.setattr(bot.api, 'post', post)
+    oz = Phone('oz', uid=9204).open('club-settings').press('Monday digest')
+    assert oz.embed.title.startswith('This week at the movies') and oz.menu.private and oz.channel.up == []
+    oz.press('Post it here')
+    [up] = oz.channel.up
+    assert up.said['embed'].title == oz.embed.title and up.said['content'] is None and 'From Oz' in up.text      # nobody tagged
+    assert [b['watchlist_ids'] for p, b in sent if p.endswith('/digest/delivered')] == [[]]
+    assert oz.words == 'Posted.' and 'See it' in oz.labels and 'Post it here' not in oz.labels
+    sam = Phone('sam', uid=9299, manages=True, channel=oz.channel).open('digest').press('Post it here')            # twice in half an hour
+    assert 'Oz posted this a little while ago' in sam.words and len(oz.channel.up) == 1
+    assert len([p for p, _ in sent if p.endswith('/digest/delivered')]) == 1
+    oz.press('Take it down')
+    assert oz.channel.up == [] and 'Post it here' in oz.labels
+    with app.app_context():
+        db.session.get(Group, 1).digest_enabled = False
+        db.session.commit()
+    oz.press('Post it here')                                                                                     # turned off meanwhile
+    assert 'is off for this club' in oz.words and oz.channel.up == []
+    assert oz.labels[-3:] == ['What the bot posts', 'Back', 'Home'] and oz.embed.title.startswith('This week')     # it still shows
+
+
+def test_a_member_cant_post_the_digest(bot):
+    from features import menu
+    a = ana().open('digest')
+    assert 'organizers and admins change this' in a.text and 'Post it here' not in a.labels
+
+    async def a_button():
+        return menu.view_of([[menu.button('Sneak', 'digest-post')]])
+    a.menu.said['view'] = asyncio.run(a_button())
+    assert 'organizers and admins change this' in a.press('Sneak').words and a.channel.up == []
+
+
+# ─── Nothing was lost with /announcements, /digest and /quote ─────────────────
+
+def test_everything_the_old_commands_did_is_still_here(bot):
+    from features import commands
+    oz = Phone('oz', uid=9204)
+    places = {'announcements show, enable, disable': ('new-shows', '[Post new showtimes at: tick any]'), 'digest preview, post': ('digest', 'Post it here'),
+              'quote random': ('quotes', 'Another'), 'quote add': ('quotes', 'Add one'), 'quote find': ('quotes', 'Find')}
+    for old, (screen, label) in places.items():
+        assert label in oz.open(screen, show='me').labels, old
+    for old in ('quote', 'announcements', 'digest'):
+        assert not commands.exists(old) and '`/club`' in commands.moved(old)

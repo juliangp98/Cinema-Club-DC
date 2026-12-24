@@ -1,4 +1,4 @@
-"""Letterboxd from Discord (/letterboxd), a club admin's Edit member, and telling a
+"""Letterboxd from Discord (in /profile), a club admin's Edit member, and telling a
 member privately what an admin changed for them (member_edits.py).
 """
 import letterboxd
@@ -13,7 +13,7 @@ from routes.internal.common import club_admin, in_server, require_internal, reso
 @app.route('/api/internal/letterboxd', methods=['GET', 'POST', 'DELETE'])
 @require_internal
 def internal_letterboxd():
-    """/letterboxd: yours. POST {username} connects it, DELETE disconnects it; no
+    """Letterboxd, in /profile: yours. POST {username} connects it, DELETE disconnects it; no
     site account needed. The checks are the site's (letterboxd.connect)."""
     data = request.args if request.method == 'GET' else request.json or {}
     user, err = resolve_discord_user(data)
