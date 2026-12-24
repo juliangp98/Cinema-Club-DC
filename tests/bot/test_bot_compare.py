@@ -75,7 +75,7 @@ def test_nothing_in_common_gets_a_hint():
     import embeds
     empty = embeds.compare_embed({'name': 'Cal', 'both_want': [], 'both_going': [], 'they_go_you_want': [],
                                   'you_go_they_want': [], 'seen_together': []})
-    assert not empty.fields and '/movie' in empty.description
+    assert not empty.fields and '/films' in empty.description
 
 
 def test_when_the_one_without_an_account_is_you(bot):
@@ -93,3 +93,13 @@ def test_giving_kernels_to_someone_who_left(bot):
     from helpers import FakeInteraction, press
     it = press(bot.GiveSelect, 'give:pick:9999', FakeInteraction(7702, 'bo'), values=['1'])
     assert it.last[1] == "They aren't in this club's server anymore." and it.last[2]['ephemeral']
+
+
+def test_the_taste_match(bot):
+    import taste
+    from app import app, User
+    with app.app_context():
+        for uid, genres in (('7701', ['horror']), ('7702', ['horror', 'comedy'])):
+            taste.update(User.query.filter_by(discord_user_id=uid).first(), {'genres': genres, 'public': True})
+    match = next(f for f in compare(bot, 7702, member(7701, 'Ana')).log[-1][3].fields if f.name.startswith('🎨 Taste match'))
+    assert match.name == '🎨 Taste match: 50%' and match.value == 'You both love Horror'

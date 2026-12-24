@@ -1,4 +1,4 @@
-"""What's playing, for the bot: showtimes, Discover, theatres, films, RSVPs,
+"""What's playing, for the bot: showtimes, Discover, theatres, films,
 watchlists, saved searches, account linking and the weekly digest.
 """
 import app as core
@@ -9,18 +9,19 @@ import listings
 import places
 import taste
 from app import (DIGEST_CAPS, FRONTEND_URL, Message, Movie, PLAN_MIN_WATCHERS, Poll, Showtime, ShowtimeThread,
-    Theatre, User, Watchlist, _as_int, _group_showtime_query, _utcnow_naive, app, apply_rsvp,
+    Theatre, User, Watchlist, _as_int, _group_showtime_query, _utcnow_naive, app,
     attended_showtime_ids, datetime, db, jsonify, on_discord, poll_scores,
-    present_user_ids, public_showtimes, request, require_role, share_prefs, split_present, timedelta,
+    present_user_ids, public_showtimes, request, share_prefs, split_present, timedelta,
     tmdb_matches, too_many, watch_shared)
 from routes.schedule import open_film
 from routes.internal.common import _discord_member, request_group, request_scope, require_internal, resolve_discord_user
+from sharing import quiet_ids
 
 
 @app.route('/api/internal/films/find')
 @require_internal
 def internal_films_find():
-    """/movie's film picker: films we list (playing first), then TMDB's —
+    """The film picker of `/films film:`: films we list (playing first), then TMDB's —
     [{name, value}] with value 'movie:<id>' or 'tmdb:<id>'."""
     import discover
     q = (request.args.get('q') or '').strip()[:80]
@@ -64,10 +65,16 @@ def _film_named(title, who, mine=None):
 @app.route('/api/internal/films/card', methods=['POST'])
 @require_internal
 def internal_film_card():
-    """/movie: the film itself, playing or not ({title}: a picker's code, or typed; {discord_user_id})."""
+    """The film itself, playing or not ({title}: a picker's code, or typed). With {discord_user_id}: `watching`,
+    whether it's on their watchlist. Without: nothing about anyone."""
     data = request.json or {}
-    movie = _film_named(data.get('title'), f"discord {data.get('discord_user_id')}")
-    return jsonify(movie.to_dict()) if movie else (jsonify({'error': 'Movie not found'}), 404)
+    who = str(data.get('discord_user_id') or '')
+    movie = _film_named(data.get('title'), f'discord {who}')
+    if not movie:
+        return jsonify({'error': 'Movie not found'}), 404
+    me = User.query.filter_by(discord_user_id=who, is_active=True).first() if who.isdigit() else None
+    return jsonify({**movie.to_dict(), **({'watching': bool(me and Watchlist.query.filter_by(user_id=me.id, movie_id=movie.id).first())}
+                                          if who else {})})
 
 
 def _listed(group):
@@ -85,16 +92,17 @@ def internal_showtimes():
     group_id = request.args.get('group_id', type=int)
     limit = min(request.args.get('limit', 200, type=int), 500)
     showtimes = _listed(group).order_by(Showtime.start_time).limit(limit).all()
-    return jsonify([for_discord(s.to_dict(group_id=group_id), group_id) for s in showtimes])
+    everyone = request.args.get('everyone') == '1'
+    return jsonify([for_discord(s.to_dict(group_id=group_id), group_id, everyone) for s in showtimes])
 
 
 @app.route('/api/internal/showtimes/by-day')
 @require_internal
 def internal_showtimes_by_day():
-    """/showtimes: every day in the window, counted in full, with the rows worth showing."""
+    """What's on: every day in the window, counted in full, with the rows worth showing."""
     group = request_scope()
     theatre = (request.args.get('theatre') or '').strip()
-    out = listings.by_day(_listed(group), group)
+    out = listings.by_day(_listed(group), group, everyone=request.args.get('everyone') == '1')
     if theatre:
         t = Theatre.query.filter_by(slug=theatre).first()
         found = {(t.name, t.color)} if t else set(_listed(group).with_entities(Theatre.name, Theatre.color).distinct().tuples())
@@ -109,14 +117,17 @@ def internal_showtime_titles():
     return jsonify(listings.titles(_listed(request_scope())))
 
 
-def for_discord(d, group_id):
+def for_discord(d, group_id, everyone=False):
     """A showtime dict as that club's server may show it: attendees / maybes
     name only members in its server (attendees_more / maybes_more count the
     rest), and reactions are counts only. No club (a server that isn't
-    connected, another city's listings): nobody's plans, not even a count."""
+    connected, another city's listings): nobody's plans, not even a count.
+    `everyone`: for a card in a channel, where nobody who never shares their plans is named."""
     if not group_id:
         return {**d, 'attendees': [], 'maybes': [], 'attendees_more': 0, 'maybes_more': 0, 'reactions': {}, 'message_count': 0}
     shown = present_user_ids(group_id)
+    if everyone:
+        shown = shown - quiet_ids([p['id'] for key in ('attendees', 'maybes') for p in d.get(key) or []])
     for key in ('attendees', 'maybes'):
         people = d.get(key) or []
         d[key] = [p for p in people if p['id'] in shown]
@@ -127,7 +138,7 @@ def for_discord(d, group_id):
 
 
 # ─── Discover in Discord (R3b) ───────────────────────────────────────────────
-# /find, its Surprise me too. Anyone can use them; an existing account (never created
+# /films: Find, For you and Surprise me. Anyone can use them; an existing account (never created
 # here) personalizes "For you", "Your list" and the you-are-going marks.
 
 def _internal_discover_args():
@@ -169,7 +180,7 @@ def internal_discover_find():
 @app.route('/api/internal/foryou')
 @require_internal
 def internal_foryou():
-    """/find type:For you — the caller's picks (R13) in the club, with reasons."""
+    """For you: the caller's picks (R13) in the club, with reasons."""
     import discover
     user, err = resolve_discord_user(request.args)
     if err:
@@ -185,6 +196,7 @@ def internal_foryou():
 @app.route('/api/internal/discover/surprise')
 @require_internal
 def internal_discover_surprise():
+    """One film at random (never one of `exclude`); with `movie_id`, that one again, as it was picked."""
     import discover
     viewer, group = _internal_discover_args()
     a = request.args
@@ -193,14 +205,14 @@ def internal_discover_surprise():
         places.area_slugs(params.get('regions', '').split(','))
     exclude = [_as_int(x) for x in (a.get('exclude') or '').split(',') if _as_int(x)]
     when = a.get('when') if a.get('when') in discover.WHEN else 'tonight'
-    pick = discover.surprise(group, viewer, when, exclude, theatres=theatres or None)
+    pick = discover.surprise(group, viewer, when, exclude, theatres=theatres or None, only=a.get('movie_id', type=int))
     return jsonify(pick or {'error': 'nothing_playing'}), (200 if pick else 404)
 
 
 @app.route('/api/internal/theatres')
 @require_internal
 def internal_theatres():
-    """Active theatres for the bot's theatre autocomplete: the club's (or, no
+    """Active theatres for the bot's lists and autocomplete: the club's (or, no
     club, the city's) first, then every other active theatre — each says its
     city, so the bot can label other cities' when there's more than one."""
     group = request_scope()
@@ -210,14 +222,13 @@ def internal_theatres():
     city = places.club_city(group)
     return jsonify({'theatres': [{**t.to_dict(), 'yours': t.slug in mine} for t in ordered],
                     'multi': places.multi_city(), 'city': city,
-                    # the city's areas too, so a `where:` box needs this one lookup (Discord gives it 3 s)
-                    'areas': [{'value': f'region:{k}', 'label': v} for k, v in cities.area_keys(city).items()]})
+                    'areas': [{'key': k, 'label': v, 'city': c.slug} for c in cities.CITIES for k, v in cities.area_keys(c.slug).items()]})
 
 
 @app.route('/api/internal/announced')
 @require_internal
 def internal_announced():
-    """/showtimes tickets:Coming soon — films announced with a date whose
+    """What's on, coming soon: films announced with a date whose
     tickets aren't on sale yet, in a window (start/end, YYYY-MM-DD), at the
     club's theatres or one (`theatre`, a slug)."""
     import discover
@@ -230,7 +241,7 @@ def internal_announced():
 @app.route('/api/internal/theatre')
 @require_internal
 def internal_theatre():
-    """/theatre: a theatre's card — where it is, what's on this week, the
+    """A theatre's card: where it is, what's on this week, the
     caller's For you picks there (if they've set a taste) and what members
     noted about its screenings lately (when the club has notes on)."""
     import discover
@@ -257,7 +268,7 @@ def internal_theatre():
 @require_internal
 def internal_showtime_facets():
     """Distinct dates + theatres available for the current filter selection,
-    powering dependent autocompletes (pick a movie -> only its dates/theatres).
+    for the lists on a film's screen and `/films`'s suggestions (a film's dates and theatres).
     Computed with DISTINCT so it's complete and cheap regardless of volume.
     Optional filters: q (movie title), theatre (slug), start/end (ISO)."""
     group = request_scope()
@@ -271,7 +282,7 @@ def internal_showtime_facets():
                                          else now + timedelta(days=60)))
     title = (request.args.get('q') or '').strip()
     kind, _, ref = title.partition(':')
-    if kind == 'movie' and ref.isdigit():                # picked from /movie's list
+    if kind == 'movie' and ref.isdigit():                # picked from the list
         q = q.filter(Showtime.movie_id == int(ref))
     elif title:
         q = q.filter(Movie.title.ilike(f'%{title}%'))
@@ -488,29 +499,6 @@ def internal_link_verify():
     return jsonify({'user': {'id': user.id, 'name': user.name}})
 
 
-@app.route('/api/internal/rsvp', methods=['POST'])
-@require_internal
-def internal_rsvp():
-    data = request.json or {}
-    user, err = resolve_discord_user(data)
-    if err:
-        return err
-
-    group_id = _as_int(data.get('group_id'))
-    _, err = require_role(user, group_id, 'member')
-    if err:
-        return err
-    showtime, err = apply_rsvp(user, data.get('showtime_id'), data.get('status'), group_id)
-    if err:
-        return err
-    result = for_discord(showtime.to_dict(user_id=user.id, group_id=group_id), group_id)
-    import notify
-    result['attendance_prompt'] = data.get('status') == 'going' and notify.ask_once(user, 'attendance')
-    result['quiet'] = share_prefs(user)['rsvp'] == 'never'          # their plans aren't posted: /rsvp answers only them
-    db.session.commit()
-    return jsonify(result)
-
-
 @app.route('/api/internal/watch', methods=['POST'])
 @require_internal
 def internal_watch():
@@ -612,7 +600,7 @@ def internal_watchlist():
 @app.route('/api/internal/searches', methods=['POST'])
 @require_internal
 def internal_save_search():
-    """🔔 Alert me under /find: save that search (the site's saved searches,
+    """Alert me, under what Find found: save that search (the site's saved searches,
     R10a) — alerts come when a theatre books a film that fits, by the ways
     you've chosen (nothing unless you have)."""
     import notify

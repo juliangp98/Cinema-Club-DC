@@ -3,6 +3,7 @@ within Discord's 3 seconds, a dropped connection is retried once, and DM
 club lookups don't remember a failure."""
 import asyncio
 import time
+from types import SimpleNamespace
 
 import aiohttp
 import pytest
@@ -144,12 +145,12 @@ def test_a_failed_dm_club_lookup_isnt_remembered(monkeypatch):
 
 
 def test_where_answers_from_one_lookup(monkeypatch):
-    """/find's `where:` box: the city's areas come with the
-    theatre list — one backend call, inside Discord's 3 seconds."""
+    """`/films theatre:` answers from the theatre list alone: one backend call,
+    inside Discord's 3 seconds."""
     from helpers import patch_bot_api, setup_db
     setup_db()
     bot = patch_bot_api()
-    from features import schedule
+    from features import films
     asked = []
     real = bot.api.get
 
@@ -157,10 +158,9 @@ def test_where_answers_from_one_lookup(monkeypatch):
         asked.append(path)
         return await real(path, **params)
     monkeypatch.setattr(bot.api, 'get', get)
-    choices = run(schedule.where_ac(None, ''))
-    assert asked == ['/api/internal/theatres']
-    assert choices[0].name.startswith('Anywhere in ') and choices[0].value.startswith('region:')
-    assert any(c.value.startswith('theatre:') for c in choices)
+    it = SimpleNamespace(namespace=SimpleNamespace(film=None, theatre=None, when=None))
+    choices = run(films.films._params['theatre'].autocomplete(it, ''))
+    assert asked == ['/api/internal/theatres'] and any(c.value == 'afi' for c in choices)
 
 
 def test_writes_never_reuse_a_connection():

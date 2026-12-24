@@ -17,6 +17,7 @@ screen. A feature adds screens to it and never touches the message.
     async def keep(m, f):                                      #   a Card, or nothing (this screen again)
         await api.post('/api/internal/watch', {…})
         m.say('It\'s on your watchlist.')                      # a line above whatever is drawn next
+        m.later(lambda: ask(m.interaction))                    # and a question of its own, once that's drawn
 
     @menu.form('search', 'Search', [menu.Field('q', 'What are you looking for?', max=40)])
     async def search(m, q):                                    # a pop-up with text boxes; its button is
@@ -31,7 +32,7 @@ How it holds together:
   screen draws the same thing from the same address, so anything picked at random is an action's to pick.
 - Every button carries the address it goes to, and the message's own Home and Back buttons carry where it is
   and how it got there. Nothing is kept in memory, so menus go on working after a restart. A button's id
-  holds 100 characters: keep names and answers short (to() refuses what won't fit; Field's `max` cuts words).
+  holds 100 characters: keep names and answers short. to() refuses what won't fit; fit() cuts typed words until they do.
 - In a server it's that server's club; in a DM, the one the buttons carry.
 - Discord is answered first, always. What takes over a second (or says slow=True) shows "One second…".
 - menu.Sorry('…') anywhere gives those words. A backend that can't be reached gives Try again.
@@ -47,13 +48,13 @@ import discord
 from discord import app_commands
 
 import embeds
-from . import alerts, posting, servers      # used at call time, so the order they load in doesn't matter
 from .shared import (NOT_CONNECTED_MSG, InItsClub, api_failure, client, club, club_of, discord_identity, manages_server,
                      register, use_club)
 
 PATIENCE = 1.2                   # seconds before a screen says it's coming
 LONGEST = 88                     # an address, so that any button's id (100) can hold it
 PICK = object()                  # in a list's address: whatever is picked goes here
+NOTHING = '-'                    # what Discord gets for a choice of '' (it won't take an empty one)
 HOME = 'home'
 SHOW = app_commands.Choice[str]  # the `show:` option of a typed command (menu.command adds its two choices)
 SHOW_CHOICES = [app_commands.Choice(name='Only me', value='me'), app_commands.Choice(name='The channel', value='channel')]
@@ -84,6 +85,25 @@ def to(name, **args):
     return at
 
 
+def fit(name, words, **args):
+    """The same, with one answer that's typed words (`words`: its name) cut short until it all fits."""
+    while True:
+        try:
+            return to(name, **args)
+        except ValueError:
+            if not args.get(words):
+                raise
+            args[words] = args[words][:-1].rstrip()
+
+
+def _plain(at):
+    """A screen's address the one way it's written: nothing that's empty, the usual, or not its own. (So the same card is known for the same.)"""
+    place, args = _places.get(_name(at)), read(at)[1]
+    if not isinstance(place, Screen):
+        return at
+    return to(place.name, **{k: args[k] for k in place.takes if args.get(k) and args[k] != place.usual.get(k)})
+
+
 def read(at):
     """(name, {what: value}) of an address."""
     name, _, said = at.partition('?')
@@ -112,6 +132,7 @@ class _Place:
             raise ValueError(f'a menu name taken, or not a short one: {name}')
         self.name, self.fn, self.anywhere, self.slow = name, fn, anywhere, slow
         self.takes = list(inspect.signature(fn).parameters)[1:]
+        self.usual = {k: p.default for k, p in inspect.signature(fn).parameters.items()}
         _places[name] = self
 
     async def __call__(self, m, args):
@@ -180,9 +201,10 @@ class Card:
 
 
 class Menu:
-    """Who's asking, for what, and where."""
-    def __init__(self, interaction, at, picked=()):
-        self.interaction, self.at, self.notes, self.picked = interaction, at, [], list(picked)
+    """Who's asking, for what, and where. For an action, `here` is the screen it was pressed on
+    (None: on a post in the channel, or anything else that isn't their menu)."""
+    def __init__(self, interaction, at, picked=(), here=None):
+        self.interaction, self.at, self.notes, self.after, self.picked, self.here = interaction, at, [], [], list(picked), here
         self.uid, self.name = str(interaction.user.id), getattr(interaction.user, 'display_name', None) or interaction.user.name
         self.dm = not getattr(interaction, 'guild_id', None)
 
@@ -199,6 +221,11 @@ class Menu:
     def say(self, words):
         """A line above whatever is drawn next."""
         self.notes.append(words)
+
+    def later(self, ask):
+        """Something to send once the screen's drawn: an async function of no arguments. (Before
+        that, Discord would put it where the menu goes.)"""
+        self.after.append(ask)
 
     def same(self, **changes):
         """This screen, asked for something else."""
@@ -239,14 +266,15 @@ def _options(options, chosen=None):
     out = []
     for o in options:
         label, value, about = (*o, None)[:3]
-        out.append(discord.SelectOption(label=str(label)[:100], value=str(value), description=str(about)[:100] if about else None,
+        out.append(discord.SelectOption(label=str(label)[:100], value=str(value) or NOTHING, description=str(about)[:100] if about else None,
                                         default=str(value) in (chosen if isinstance(chosen, (list, set, tuple)) else [str(chosen or '')])))
     return out
 
 
 def pick(says, options, at, chosen=None, least=1, most=1):
-    """A list to pick from: options are (label, value) or (label, value, about), 25 at most. What's
-    picked goes in the address where menu.PICK is; an action also has it in `m.picked` (for several)."""
+    """A list to pick from: options are (label, value) or (label, value, about), 25 at most; a value of ''
+    is "none of them". What's picked goes in the address where menu.PICK is; an action also has it in
+    `m.picked` (for several)."""
     return MenuPick(at, placeholder=says[:150], options=_options(options, chosen), min_values=least, max_values=min(most, len(options)))
 
 
@@ -282,7 +310,7 @@ class _MenuList:
         return made
 
     async def callback(self, interaction: discord.Interaction):
-        picked = [str(v) for v in (interaction.data or {}).get('values') or []]
+        picked = ['' if v == NOTHING else str(v) for v in (interaction.data or {}).get('values') or []]
         await press(interaction, self.at.replace('~', _safe(picked[0]) if picked else ''), self.open, picked)
 
 
@@ -410,7 +438,7 @@ async def press(interaction, at, new=False, picked=(), trail=None):
         return
     over = not new and _is_menu(interaction)
     if not over:
-        here, back = HOME, []
+        here, back = None, []
         await interaction.response.defer(ephemeral=True, thinking=True)
     elif getattr(place, 'slow', False):
         await interaction.response.edit_message(**_waiting())
@@ -456,19 +484,23 @@ async def _put(interaction, work, over=True):
     except Exception as e:
         print(f'menu: {drawn.at} not drawn: {e!r}')
         await interaction.edit_original_response(**await _Drawn(drawn.at, drawn.trail, _trouble(drawn.at, 'That screen didn\'t come out right.')).message(interaction))
+    for ask in drawn.after:
+        try:
+            await ask()
+        except Exception as e:
+            print(f'menu: after {drawn.at}: {e!r}')
 
 
 async def _go(interaction, at, here, back, picked=(), trail=None):
     """Whatever is at an address: a screen, or an action and then the screen it leads to."""
     place = _places.get(_name(at))
     if not isinstance(place, (Action, Form)):
-        return await _screen(interaction, at, _step(back, here, at) if trail is None else list(trail))
+        return await _screen(interaction, at, _step(back, here or HOME, at) if trail is None else list(trail))
     return await _do(interaction, place, at, read(at)[1], here, back, picked)
 
 
 async def _do(interaction, place, at, args, here, back, picked=()):
-    m = Menu(interaction, at, picked)
-    there = None
+    m, there, here = Menu(interaction, at, picked, here), None, here or HOME
     try:
         if _nowhere(interaction, place):
             raise Sorry(NOT_CONNECTED_MSG)
@@ -476,9 +508,9 @@ async def _do(interaction, place, at, args, here, back, picked=()):
     except Exception as e:
         m.say(_why(e, at))
     if isinstance(there, Card):
-        return _Drawn(here, back, there, m.notes)
+        return _Drawn(here, back, there, m.notes, m.after)
     there = there or here
-    return await _screen(interaction, there, _step(back, here, there), m.notes)
+    return await _screen(interaction, there, _step(back, here, there), m.notes, m.after)
 
 
 def _nowhere(interaction, place):
@@ -498,10 +530,11 @@ def _trouble(at, words, again=True):
     return Card(discord.Embed(description=words, colour=embeds.AMBER), [[button('Try again', at)]] if again else [], post=False)
 
 
-async def _screen(interaction, at, trail, notes=()):
+async def _screen(interaction, at, trail, notes=(), after=()):
     """Draw a screen (or the one it sends you on to)."""
-    notes = list(notes)
+    notes, after = list(notes), list(after)
     for _ in range(4):
+        at = _plain(at)
         place, args = _places.get(_name(at)), read(at)[1]
         if not isinstance(place, Screen):
             at, trail = HOME, []
@@ -513,16 +546,17 @@ async def _screen(interaction, at, trail, notes=()):
         except Exception as e:
             card = _trouble(at, _why(e, at), again=not isinstance(e, Sorry))
         notes += m.notes
+        after += m.after
         if not isinstance(card, str):
             break
         at = card
-    return _Drawn(at, trail, card, notes)
+    return _Drawn(at, trail, card, notes, after)
 
 
 class _Drawn:
     """A screen, ready to be a message."""
-    def __init__(self, at, trail, card, notes=()):
-        self.at, self.trail, self.card, self.notes = at, trail, card, list(notes)
+    def __init__(self, at, trail, card, notes=(), after=()):
+        self.at, self.trail, self.card, self.notes, self.after = at, trail, card, list(notes), list(after)
 
     async def message(self, interaction):
         """What to make the message: the notes, the card, and the frame's own row under it."""
@@ -618,8 +652,8 @@ class MenuForm(InItsClub, discord.ui.Modal):
         else:
             await interaction.response.defer(ephemeral=True, thinking=True)
         _enter(interaction, self.club_id)
-        here, back = _state(interaction) if over else (HOME, [])
-        said = {k: (b.component.value or '').strip() if isinstance(b.component, discord.ui.TextInput) else (b.component.values or [''])[0]
+        here, back = _state(interaction) if over else (None, [])
+        said = {k: (b.component.value or '').strip() if isinstance(b.component, discord.ui.TextInput) else (b.component.values or [''])[0].replace(NOTHING, '')
                 for k, b in self.boxes.items()}
         await _put(interaction, self.filled(interaction, said, here, back), over)
 
@@ -652,3 +686,5 @@ def command(name, description):
 
 
 register(items=(MenuButton, MenuPick, MenuPeople, MenuBack, MenuHome, MenuPost, MenuTakeDown))
+
+from . import alerts, posting, servers      # noqa: E402 — last: features that load while these do find everything above

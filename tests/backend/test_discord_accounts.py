@@ -52,7 +52,7 @@ def rsvp(sirat, create):
 
 @pytest.fixture
 def ana(sirat):
-    """Ana used /rsvp and + Watchlist in the server: a Discord-only account."""
+    """Ana pressed Going and + Watchlist in the server: a Discord-only account."""
     from app import app, User
     rsvp(sirat, True)
     client().post('/api/internal/watch', json={**ANA, 'create': True, 'discord_name': 'Ana B', 'title': sirat['title'],

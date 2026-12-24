@@ -57,6 +57,7 @@ def migrate():
         "ALTER TABLE 'group' ADD COLUMN trivia_source VARCHAR(8) DEFAULT 'both'",
         "ALTER TABLE 'group' ADD COLUMN quizzes_json TEXT",
         "ALTER TABLE 'group' ADD COLUMN show_json TEXT",
+        "ALTER TABLE discord_post ADD COLUMN channel_id VARCHAR(30)",
         "ALTER TABLE user ADD COLUMN letterboxd_clues BOOLEAN DEFAULT 1",
         "ALTER TABLE letterboxd_entry ADD COLUMN review TEXT",
         "ALTER TABLE pool_film ADD COLUMN overview TEXT",

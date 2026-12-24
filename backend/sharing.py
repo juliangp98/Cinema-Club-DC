@@ -26,6 +26,7 @@ SHARE_ONLY = {'games': ('always', 'never'),        # R14: a game win posted in #
 SHARE_DEFAULT = {'games': 'never', 'milestones': 'always'}
 RSVP_BATCH_WAIT = timedelta(seconds=60)    # quick RSVPs in a row become one post...
 RSVP_BATCH_MAX = timedelta(minutes=5)      # ...but none waits longer than this
+SAID_WAIT = timedelta(seconds=30)          # said from Discord: the bot posts it there and then; after this, the queue does
 LIVE_POSTS = ('pending', 'posted')
 MAX_SCHEDULE = timedelta(days=60)
 
@@ -117,6 +118,13 @@ def split_present(users, group_id):
     return shown, len(users) - len(shown)
 
 
+def quiet_ids(user_ids):
+    """Who of these never shares their plans: counted in a post everyone sees, not named."""
+    ids = set(user_ids)
+    return {u.id for u in User.query.filter(User.id.in_(ids))
+            if share_prefs(u)['rsvp'] == 'never'} if ids else set()
+
+
 def watch_shared(w, group_id=None):
     """May the digest name or ping this watchlist entry's owner — in this
     club's server (or, with no club, any of theirs)? Only if they're there,
@@ -139,13 +147,11 @@ def post_dict(p):
 def queue_rsvp_share(user, showtime_id, group_id, now=None):
     """Share an RSVP. Several in quick succession go out as one post."""
     now = now or places.server_now()                 # the post queue's clock
-    item = (SharedRsvp.query.join(DiscordPost)
-            .filter(SharedRsvp.user_id == user.id, SharedRsvp.showtime_id == showtime_id,
-                    DiscordPost.group_id == group_id, DiscordPost.status.in_(LIVE_POSTS)).first())
-    if item:
-        return item.post
+    if up := rsvp_posts(user.id, showtime_id, group_id):
+        return up[0]
     post = (DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.kind == 'rsvp',
                                      DiscordPost.user_id == user.id, DiscordPost.status == 'pending',
+                                     DiscordPost.channel_id.is_(None),
                                      DiscordPost.created_at >= now - RSVP_BATCH_MAX)
             .order_by(DiscordPost.id.desc()).first())
     if post:
@@ -157,6 +163,37 @@ def queue_rsvp_share(user, showtime_id, group_id, now=None):
     post.rsvps.append(SharedRsvp(user_id=user.id, showtime_id=showtime_id))
     db.session.commit()
     return post
+
+
+def rsvp_posts(user_id, showtime_id, group_id):
+    """The post that says someone's going to a screening, if there is one: [it]."""
+    return (DiscordPost.query.join(SharedRsvp)
+            .filter(SharedRsvp.user_id == user_id, SharedRsvp.showtime_id == showtime_id,
+                    DiscordPost.group_id == group_id, DiscordPost.status.in_(LIVE_POSTS)).order_by(DiscordPost.id).all())
+
+
+def say_rsvp(user, showtime_id, group_id, channel_id=None, now=None):
+    """Share an RSVP from Discord: a line of its own, in the channel it was pressed in. One per
+    person per screening: said already (from the site, too), that one is brought up to date."""
+    if up := rsvp_posts(user.id, showtime_id, group_id):
+        up[0].dirty = up[0].status == 'posted'
+        return up[0]
+    now = now or places.server_now()
+    post = DiscordPost(group_id=group_id, kind='rsvp', user_id=user.id, post_at=now + SAID_WAIT, created_at=now,
+                       channel_id=str(channel_id) if channel_id else None)
+    post.rsvps.append(SharedRsvp(user_id=user.id, showtime_id=showtime_id))
+    db.session.add(post)
+    return post
+
+
+def ask_whos_in(user, showtime, group_id, post_at, note=None, channel_id=None):
+    """A "who's in?" for a screening: (post, whether it's new). A club has one at a time for each."""
+    if up := _live_post('invite', showtime.id, group_id):
+        return up, False
+    post = DiscordPost(group_id=group_id, kind='invite', user_id=user.id, ref_id=showtime.id, post_at=post_at,
+                       note=(note or '').strip()[:200] or None, channel_id=str(channel_id) if channel_id else None)
+    db.session.add(post)
+    return post, True
 
 
 def unshare_rsvp(user_id, showtime_id, group_id):

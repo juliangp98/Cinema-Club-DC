@@ -1,12 +1,13 @@
 """The bot and cities: each club runs on its city's clock (the Monday digest
 at 10 its time, DMs only in the daytime where the member is), theatre choices
-put the club's first and label other cities', and `city:` asks about another."""
+put the club's first and label other cities', and the menus' Where list has the others."""
 import asyncio
 from datetime import datetime, timedelta
 
 import pytest
 
-from helpers import FakeInteraction, items_of, patch_bot_api, press, setup_db
+from discord_phone import Phone
+from helpers import patch_bot_api, setup_db
 
 
 def run(coro):
@@ -118,37 +119,42 @@ def testville(monkeypatch):
             db.session.flush()
             db.session.add(Showtime(movie_id=m.id, theatre_id=house.id, start_time=datetime.now() + timedelta(days=1 + i)))
         db.session.commit()
-    return patch_bot_api(), films
-
-
-def custom_ids(it):
-    return [i.custom_id or '' for i in items_of(it.last[2]['view']) if hasattr(i, 'custom_id')]
+    bot = patch_bot_api()
+    from features import shared
+    ours = dict(shared._servers)
+    run(shared.refresh_servers())                                                # the cities' names come with the servers
+    shared._servers.update(ours)
+    return bot, films
 
 
 def test_find_and_surprise_stay_in_the_city_you_asked_for(testville):
-    from types import SimpleNamespace as NS
     bot, films = testville
-    it = FakeInteraction()
-    run(bot.find.callback(it, city='testville'))                                 # used to be "group not found"
-    assert all(f in it.last[2]['embed'].description for f in films)
-    picker = next(i for i in items_of(it.last[2]['view']) if (i.custom_id or '').startswith('find:pick'))
-    assert picker.custom_id == 'find:pick:testville'
-    it = press(bot.FindPickSelect, picker.custom_id, FakeInteraction(), values=[picker.options[0].value])
-    assert 'TV HOUSE' in ' '.join(f.value for f in it.last[2]['embed'].fields)
+    who = Phone().open('found', p='c.testville')
+    assert all(f in who.text for f in films)
+    title = who.options('Pick a film')[0]
+    who.pick('Pick a film', title[1])
+    assert 'TV HOUSE' in who.text and who.at.endswith('p=c.testville')            # the film's own screen stays there too
 
-    it = FakeInteraction()
-    run(bot.find.callback(it, type='surprise', when=NS(value='week'), city='testville'))
-    spin = next(i for i in custom_ids(it) if i.startswith('sur:'))
-    first = it.last[2]['embed'].title
-    it = press(bot.SpinButton, spin, FakeInteraction())
-    assert spin.endswith(':testville') and it.last[0] == 'edit'
-    assert {next(f for f in films if f in t) for t in (first, it.last[2]['embed'].title)} == films
+    who = Phone().open('spin', w='week', p='c.testville')
+    first = who.embed.title
+    who.press('Spin again')
+    assert {next(f for f in films if f in t) for t in (first, who.embed.title)} == films
+
+
+def test_buttons_from_before_keep_their_city(testville):
+    bot, films = testville
+    who = Phone()
+    from discord_phone import Post
+    import discord
+
+    async def old(item):
+        view = discord.ui.View(timeout=None)
+        view.add_item(item)
+        return Post(who.channel, False, content='before', view=view)
+    who.press('Spin again', on=run(old(bot.SpinButton('week', '', [], 'testville'))))
+    assert any(f in who.embed.title for f in films)
 
 
 def test_find_works_where_no_club_is_connected(testville):
-    from features import shared
-    bot, _ = testville
-    shared.use_club(None)
-    it = FakeInteraction(guild_id=4040)
-    run(bot.find.callback(it))
-    assert it.last[2].get('embed') and it.last[2]['embed'].title.startswith('🔎')
+    who = Phone(guild_id=4040).open('found')
+    assert who.embed.title.startswith('🔎')

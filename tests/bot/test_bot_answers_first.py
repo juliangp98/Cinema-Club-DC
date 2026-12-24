@@ -32,6 +32,8 @@ def _entry(fn, wired=()):
     decs = _decorators(fn)
     if any(re.match(r'\w+\.autocomplete\(', d) and not d.startswith('app_commands.') for d in decs):
         return False
+    if any(re.match(r'menu\.(screen|action|form)\(|\w+\.public$', d) for d in decs):
+        return False                                       # the menus' frame answers before it runs these (test_bot_menu.py)
     return (fn.name in ('callback', 'on_submit') or fn.name in wired
             or any('command(' in d or 'ui.button' in d or 'ui.select' in d for d in decs))
 

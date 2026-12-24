@@ -13,9 +13,15 @@ from .shared import api, client, register
 
 # What it was called, subcommands with their command → (where it is now, how to get there from it).
 MOVED = {
-    'watch': ('/movie', 'pick the film, then + Watchlist'),
-    'surprise': ('/find', 'pick Surprise me'),
-    'foryou': ('/find', 'pick For you'),
+    'showtimes': ('/films', "What's on, or fill in `when` and `theatre`"),
+    'movie': ('/films', 'fill in `film`, or pick one from any list'),
+    'find': ('/films', 'press Find'),
+    'theatre': ('/films', 'fill in `theatre`, or press Theatres'),
+    'rsvp': ('/films', 'fill in `film`, then pick the showing. The ones you said yes to are under My plans'),
+    'discuss': ('/films', 'pick the film, then the showing, then Discuss'),
+    'watch': ('/films', 'pick the film, then + Watchlist'),
+    'surprise': ('/films', 'press Find, then Surprise me'),
+    'foryou': ('/films', 'press Find, then For you'),
     'play kernels': ('/leaderboard', 'My kernels is the button under it'),
     'poll list': ('/poll vote', 'leave `poll` empty to see them all'),
 }

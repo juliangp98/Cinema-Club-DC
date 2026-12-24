@@ -24,7 +24,7 @@ def toys(bot):
         return menu.Card(discord.Embed(title=f'Films, {when}'), [
             menu.pick('When', [('This week', 'week'), ('A month', 'month')], m.same(when=menu.PICK), chosen=when),
             menu.pick('Pick a film', [('Heat', 1), ('Psycho', 2)], menu.to('one', f=menu.PICK, when=when)),
-            [menu.button('Search', menu.to('look')), menu.button('Notes', menu.to('notes')), menu.button('Pay', menu.to('pay'))]])
+            [menu.button('Search', menu.to('lookup')), menu.button('Notes', menu.to('notes')), menu.button('Pay', menu.to('pay'))]])
 
     @films.public
     async def films_card(p, when='week', page='1'):
@@ -65,7 +65,7 @@ def toys(bot):
     async def pay(m):
         raise ApiError(400, '{"error": "Not enough kernels."}')
 
-    @menu.form('look', 'Look for a film', [menu.Field('q', 'What?', hint='A title', max=40),
+    @menu.form('lookup', 'Look for a film', [menu.Field('q', 'What?', hint='A title', max=40),
                                            menu.Field('where', 'Where', options=[('Here', 'here'), ('There', 'there')], required=False)])
     async def look(m, q, where=''):
         return menu.to('one', f=f'{q}@{where}' if where else q)
@@ -75,17 +75,7 @@ def toys(bot):
 
 
 def opened(phone, name='list', show=None, **args):
-    """A typed command that opens this screen."""
-    from types import SimpleNamespace
-    from features import menu
-
-    async def callback(it, **_):
-        await menu.open(it, name, show, **args)
-    menu.COMMANDS.add('toy')
-    try:
-        return phone.type(SimpleNamespace(name='toy', callback=callback))
-    finally:
-        menu.COMMANDS.discard('toy')
+    return phone.open(name, show, **args)
 
 
 def test_a_command_opens_a_menu_of_your_own(toys):
@@ -338,7 +328,7 @@ def test_a_server_with_no_club(toys):
     ana = opened(Phone('ana', guild_id=4040), 'one', f='1')
     assert shared.NOT_CONNECTED_MSG in ana.text and ana.channel.up == []
     ana.press('Home')
-    assert ana.labels == ['Help', 'Open the site'] and shared.NOT_CONNECTED_MSG in ana.text
+    assert ana.labels == ["What's on tonight", 'Films', 'Help', 'Open the site'] and shared.NOT_CONNECTED_MSG in ana.text
     assert ana.press('Help').labels == ['Back', 'Home'] and '/cinemabot' in ana.text
 
 

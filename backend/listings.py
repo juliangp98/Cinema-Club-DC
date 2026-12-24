@@ -1,5 +1,5 @@
 """The schedule for Discord: one set of filters for every lookup, and a
-day-by-day summary for /showtimes. A week here can hold 2,000 showings and a
+day-by-day summary for What's on. A week here can hold 2,000 showings and a
 Discord post about 6,000 characters, so the summary counts everything and picks
 what each day shows: what members are going to or want, then the films with
 the fewest showings."""
@@ -47,11 +47,13 @@ def titles(q, limit=25):
     return [t for t, _ in q.with_entities(Movie.title, first).group_by(Movie.title).order_by(first, Movie.title).limit(limit)]
 
 
-def by_day(q, group, rows=ROWS_PER_DAY):
+def by_day(q, group, rows=ROWS_PER_DAY, everyone=False):
     """{total, films, days: [{date, showings, films, rows}]}. A row is one film
     that day: {title, movie_id, showings, places: [{name, times: [{at, format,
-    sold_out, off_sale}]}], going, going_more}, the ones worth showing first."""
+    sold_out, off_sale}]}], going, going_more}, the ones worth showing first.
+    `everyone`: for a card in a channel, where nobody who never shares their plans is named."""
     from app import Movie, RSVP, Showtime, Theatre, Watchlist, db, member_ids, split_present
+    from sharing import quiet_ids
     gid = getattr(group, 'id', None)
     found = q.order_by(Showtime.start_time, Showtime.id).with_entities(
         Showtime.id, Showtime.start_time, Showtime.format_label, Showtime.is_sold_out, Showtime.off_sale_at,
@@ -80,6 +82,9 @@ def by_day(q, group, rows=ROWS_PER_DAY):
         shown = []
         for r in ranked[:rows]:
             here, more = split_present(r['people'], gid) if r['people'] else ([], 0)
+            if everyone and here:
+                quiet = quiet_ids([u.id for u in here])
+                here, more = [u for u in here if u.id not in quiet], more + len(quiet)
             shown.append({'title': r['title'], 'movie_id': r['movie_id'], 'showings': r['showings'],
                           'places': [{'name': n, 'times': t} for n, t in r['places'].items()],
                           'going': [u.name for u in here], 'going_more': more})

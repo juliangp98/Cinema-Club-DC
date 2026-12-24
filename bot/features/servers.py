@@ -19,8 +19,8 @@ from .shared import (DEFAULT_GROUP_ID, NOT_CONNECTED_MSG, UNREACHABLE_MSG, _dm_l
 
 from . import commands, menu, posting, shared     # used at call time, so the order they load in doesn't matter
 
-# Work in a server that isn't connected yet (everything they show is public).
-PUBLIC_COMMANDS = {'showtimes', 'movie', 'find', 'theatre', 'help', 'setup'}
+# Work in a server that isn't connected yet, besides the menus (whose screens say so themselves).
+PUBLIC_COMMANDS = {'setup'}
 NO_CLUB_COMMANDS = {'help', 'setup'}            # never about a club: no menu in DMs
 DM_CLUBS_KEEP = 5 * 60                          # seconds a member's club list is remembered
 # What the bot needs in its channel (Discord's names for them, as Server Settings shows them).
@@ -245,10 +245,10 @@ async def before_map():
 @tasks.loop(minutes=4)
 async def warm_loop():
     """Keep what the first autocompletes ask for (each club's theatres and
-    areas, the month's films, /find's types) cached in the bot, and the
+    areas, the month's films, Find's kinds) cached in the bot, and the
     backend awake, so a command after a quiet spell answers as quickly as the next one."""
     from .games import fetch_decades                     # /play solo's decades
-    from .schedule import fetch_find_options             # /find's types: a month's genres, the slowest to build
+    from .schedule import fetch_find_options             # Find's kinds: a month's genres, the slowest to build
     api_module.quick.set(True)
     for group_id, _ in connected_clubs():
         use_club(group_id)

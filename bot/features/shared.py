@@ -9,7 +9,7 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timedelta, time as dtime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
@@ -315,13 +315,6 @@ def where_args(city=None):
     return {'group_id': club(), 'city': club_city()}
 
 
-async def city_choices(current):
-    """Autocomplete for a `city` option: the cities with theatres."""
-    cur = (current or '').lower()
-    return [app_commands.Choice(name=name, value=slug) for slug, name in _cities['names'].items()
-            if not cur or cur in name.lower() or cur in slug][:25]
-
-
 def club_for_guild(guild_id):
     """The club connected to this server, or None (not connected yet)."""
     if not guild_id:
@@ -390,8 +383,7 @@ AI_WAIT = 110      # seconds for a request the site's AI answers: awards nominee
 NO_ACCOUNT_MSG = ("Use this in your club's Discord server first. That sets up your account "
                   "(no site sign-up needed).")
 NOT_CONNECTED_MSG = ("This server isn't connected to a club yet. A server admin can connect it: make a code in "
-                     "Club settings → Discord on the site, then run /setup here. (/showtimes, /movie, /find, "
-                     "/theatre work meanwhile.)")
+                     "Club settings → Discord on the site, then run /setup here. (/films works meanwhile.)")
 
 
 def manages_server(interaction):
@@ -480,16 +472,6 @@ async def tell(interaction, msg, ephemeral=True, **kwargs):
         await interaction.response.send_message(msg, ephemeral=ephemeral, **kwargs)
 
 
-async def take_back(interaction):
-    """Before a private answer to a command that deferred in public: the first
-    follow-up takes the place of the "thinking…" message everyone sees, and
-    would be public too. With that message gone, `ephemeral` counts."""
-    try:
-        await interaction.delete_original_response()
-    except Exception as e:
-        print(f'take back failed: {e!r}')
-
-
 async def reply_failure(interaction, e, what, fallback=None, missing=None, ephemeral=True):
     """Say an internal call failed (api_failure's wording) — as the reply, or
     a follow-up after a defer — logging anything the server didn't refuse."""
@@ -519,19 +501,6 @@ def marked(*keys):
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
-
-async def fetch_range(start_iso, end_iso, search=None, limit=300, tickets=None, city=None, theatre=None, planned=False,
-                      movie_id=None):
-    """Showtimes in a window, soonest first. Every filter is the server's: a
-    busy week has more showings than `limit`, so filtering what came back
-    would drop most of them."""
-    return await api.get(
-        '/api/internal/showtimes',
-        **where_args(city),
-        start=start_iso, end=end_iso, q=search, limit=limit, tickets=tickets, theatre=theatre,
-        planned='1' if planned else None, movie_id=movie_id,
-    )
-
 
 async def fetch_titles(days, search=None):
     """Films playing in the next `days`, for a title picker."""
@@ -587,26 +556,6 @@ async def theatre_choices(current):
     return [app_commands.Choice(name=theatre_label(t, got.get('multi'))[:100], value=t['slug']) for t in matches[:25]]
 
 
-def date_choices(current, first=None):
-    """Upcoming dates (from `first`, for a range's end) for a date-filter
-    parameter. Value is an ISO date the showtime autocomplete uses to narrow to
-    that day."""
-    today = club_now().date()
-    first = max(first or today, today)
-    cur = (current or '').lower()
-    out = []
-    for i in range(30):
-        d = first + timedelta(days=i)
-        label = ('Today' if d == today else 'Tomorrow' if d == today + timedelta(days=1)
-                 else d.strftime('%a, %b %-d'))
-        iso = d.isoformat()
-        if not cur or cur in label.lower() or cur in iso or cur in d.strftime('%-m/%-d'):
-            out.append(app_commands.Choice(name=label, value=iso))
-        if len(out) >= 25:
-            break
-    return out
-
-
 WEEKDAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
 
 
@@ -652,157 +601,3 @@ def unread_date(date=None, end=None):
     bad = next((d for d in (date, end) if d and not parse_day(d)), None)
     return (f"I couldn't read “{bad[:50]}” as a date. Pick one from the list, or type it like Friday, 12/25 or Dec 25."
             if bad else None)
-
-
-def resolve_window(days, date=None, end=None):
-    """Turn the (days / date / end) filter trio into ISO (start, end) bounds for
-    the /api/internal/showtimes endpoint. A single `date` means just that day; a
-    `date`+`end` pair means an inclusive range; neither means the next N days.
-    Returns (start_iso, end_iso, label) — label describes the window for titles."""
-    day = parse_day(date)
-    if day:
-        last = parse_day(end, after=day) or day
-        if last < day:
-            last = day
-        start = datetime.combine(day, dtime.min)
-        finish = datetime.combine(last, dtime.max)
-        if last == day:
-            label = day.strftime('%a %-m/%-d')
-        else:
-            label = f"{day.strftime('%a %-m/%-d')} – {last.strftime('%a %-m/%-d')}"
-        return start.isoformat(timespec='seconds'), finish.isoformat(timespec='seconds'), label
-    now = club_now()
-    return (now.isoformat(timespec='seconds'),
-            (now + timedelta(days=days)).isoformat(timespec='seconds'),
-            f"next {days} day{'s' if days != 1 else ''}")
-
-
-# ─── Dependent autocompletes ──────────────────────────────────────────────────
-# Options narrow to what's actually available given the sibling selections a
-# user has made (e.g. pick a movie -> only its dates/theatres). The backend
-# facets endpoint returns distinct dates/theatres for the current filter.
-
-async def fetch_facets(title=None, theatre=None, start=None, end=None):
-    return await api.get('/api/internal/showtime-facets', group_id=club(),
-                         q=title, theatre=theatre, start=start, end=end)
-
-
-def _dates_to_choices(dates, current, after=None):
-    """Build date Choices from ISO date strings, filtered by typed text and an
-    optional lower bound (for range 'end' fields)."""
-    cur = (current or '').lower()
-    today = club_now().date()
-    out = []
-    for iso in dates:
-        if after and iso < after:
-            continue
-        try:
-            d = datetime.strptime(iso, '%Y-%m-%d').date()
-        except ValueError:
-            continue
-        label = ('Today' if d == today else 'Tomorrow' if d == today + timedelta(days=1)
-                 else d.strftime('%a, %b %-d'))
-        if not cur or cur in label.lower() or cur in iso or cur in d.strftime('%-m/%-d'):
-            out.append(app_commands.Choice(name=label, value=iso))
-        if len(out) >= 25:
-            break
-    return out
-
-
-def _theatres_to_choices(theatres, current):
-    cur = (current or '').lower()
-    out = []
-    for t in theatres:
-        if (not cur or cur in t['name'].lower()
-                or cur in (t.get('short_name') or '').lower() or cur in t['slug'].lower()):
-            out.append(app_commands.Choice(name=t['name'], value=t['slug']))
-        if len(out) >= 25:
-            break
-    return out
-
-
-async def dynamic_date_ac(interaction, current, title_attr=None):
-    """Date options narrowed to a selected movie (title_attr) and/or theatre."""
-    title = getattr(interaction.namespace, title_attr, None) if title_attr else None
-    theatre = getattr(interaction.namespace, 'theatre', None)
-    if not title and not theatre:
-        return date_choices(current)
-    try:
-        facets = await fetch_facets(title=title, theatre=theatre)
-    except Exception:
-        return date_choices(current)
-    return _dates_to_choices(facets.get('dates', []), current)
-
-
-async def dynamic_end_ac(interaction, current, title_attr=None):
-    """Range-end options: same as date, but only on/after the chosen start date."""
-    title = getattr(interaction.namespace, title_attr, None) if title_attr else None
-    theatre = getattr(interaction.namespace, 'theatre', None)
-    start = parse_day(getattr(interaction.namespace, 'date', None))
-    after = start.isoformat() if start else None
-    if not title and not theatre:
-        return date_choices(current, first=start)
-    try:
-        facets = await fetch_facets(title=title, theatre=theatre)
-    except Exception:
-        return date_choices(current, first=start)
-    return _dates_to_choices(facets.get('dates', []), current, after=after)
-
-
-async def dynamic_theatre_ac(interaction, current, title_attr=None):
-    """Theatre options narrowed to a selected movie (title_attr) and/or date range."""
-    title = getattr(interaction.namespace, title_attr, None) if title_attr else None
-    date = getattr(interaction.namespace, 'date', None)
-    end = getattr(interaction.namespace, 'end', None)
-    day = parse_day(date)
-    start_iso = end_iso = None
-    if day:
-        start_iso, end_iso, _ = resolve_window(0, date, end)
-    if not title and not day:
-        return await theatre_choices(current)
-    try:
-        facets = await fetch_facets(title=title, start=start_iso, end=end_iso)
-    except Exception:
-        return await theatre_choices(current)
-    return _theatres_to_choices(facets.get('theatres', []), current)
-
-
-def _fmt_choice(s):
-    dt = datetime.fromisoformat(s['start_time'])
-    theatre = s['theatre'].get('short_name') or s['theatre']['name']
-    label = f"{dt.strftime('%a %-m/%-d %-I:%M %p')} — {s['movie']['title']} ({theatre})"
-    return label[:100]
-
-
-# Autocompletes for a screening picker (date, end, theatre, then the showing);
-# /rsvp and /discuss attach them.
-async def rsvp_date_autocomplete(interaction: discord.Interaction, current: str):
-    return await dynamic_date_ac(interaction, current)
-
-
-async def rsvp_end_autocomplete(interaction: discord.Interaction, current: str):
-    return await dynamic_end_ac(interaction, current)
-
-
-async def rsvp_theatre_autocomplete(interaction: discord.Interaction, current: str):
-    return await dynamic_theatre_ac(interaction, current)
-
-
-async def rsvp_showtime_autocomplete(interaction: discord.Interaction, current: str):
-    # Read the sibling filters the user has already set to narrow the list.
-    date = getattr(interaction.namespace, 'date', None)
-    end = getattr(interaction.namespace, 'end', None)
-    theatre = getattr(interaction.namespace, 'theatre', None)
-    # No date set -> default to a 14-day picker window; else honor the range.
-    default_days = 14
-    if parse_day(date):
-        start_iso, end_iso, _ = resolve_window(default_days, date, end)
-    else:
-        now = club_now()
-        start_iso = now.isoformat(timespec='seconds')
-        end_iso = (now + timedelta(days=default_days)).isoformat(timespec='seconds')
-    try:
-        sts = await fetch_range(start_iso, end_iso, search=current or None, theatre=theatre, limit=25)
-    except Exception:
-        return []
-    return [app_commands.Choice(name=_fmt_choice(s), value=str(s['id'])) for s in sts[:25]]

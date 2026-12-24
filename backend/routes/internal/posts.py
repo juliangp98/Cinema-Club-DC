@@ -22,13 +22,26 @@ def members_synced(group_id):
 
 # ─── Discord posts: the bot's queue ───────────────────────────────────────────
 
+def queue_item(p, now):
+    """What the bot does about a post: {id, kind, action: post|edit|delete, message_id, channel_id, data}, or
+    None (nothing left to say before it went up: cancelled). No channel_id: it's in the club's channel."""
+    what = {'id': p.id, 'kind': p.kind, 'message_id': p.message_id, 'channel_id': p.channel_id}
+    if p.status in ('posted', 'removing'):
+        data = render_post(p, now)
+        return {**what, 'action': 'edit' if data else 'delete', 'data': data}
+    data = render_post(p) if p.status == 'pending' and on_discord(p.user, p.group_id) else None
+    if data is None:
+        p.status = 'cancelled'                # nothing left to say (or they've left the server)
+        return None
+    return {**what, 'action': 'post', 'message_id': None, 'data': data}
+
+
 @app.route('/api/internal/discord/posts/due')
 @require_internal
 def internal_posts_due():
     """What the bot should do now: post shares whose time has come, update
     posted ones whose content changed, delete ones with nothing left to show.
-    Each item: {id, kind, action: post|edit|delete, message_id, data}.
-    Nothing until the bot has reported who's in the server."""
+    Each item is a queue_item. Nothing until the bot has reported who's in the server."""
     import places
     group_id = request.args.get('group_id', type=int)
     now = places.server_now()                                # the post queue's clock
@@ -38,20 +51,15 @@ def internal_posts_due():
     for p in (DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.status == 'pending',
                                        DiscordPost.post_at <= now)
               .order_by(DiscordPost.post_at, DiscordPost.id).limit(10)):
-        data = render_post(p) if on_discord(p.user, p.group_id) else None
-        if data is None:
-            p.status = 'cancelled'            # nothing left to say (or they've left the server)
-            continue
-        out.append({'id': p.id, 'kind': p.kind, 'action': 'post', 'message_id': None, 'data': data})
+        if item := queue_item(p, now):
+            out.append(item)
     for p in (DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.dirty.is_(True),
                                        DiscordPost.status.in_(('posted', 'removing')))
               .order_by(DiscordPost.id).limit(10)):
-        data = render_post(p, now)
         if p.kind == 'thread':                 # a thread lives on its own once started
             p.dirty = False
             continue
-        out.append({'id': p.id, 'kind': p.kind, 'action': 'edit' if data else 'delete',
-                    'message_id': p.message_id, 'data': data})
+        out.append(queue_item(p, now))
     db.session.commit()
     return jsonify(out)
 

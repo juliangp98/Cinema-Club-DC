@@ -10,7 +10,7 @@ import { useShell } from "../shell/AppShell";
 import { DEFAULT_CITY } from "../places";
 import { PEOPLE_KINDS, PERSON_KIND } from "../ui/TasteChips";
 
-// Your taste (R13): what For you, Discover and /find in Discord go on — genres you love
+// Your taste (R13): what For you, Discover and /films in Discord go on — genres you love
 // or aren't into, how you like to watch, favorite theatres, films and people.
 // Saved as you go. Shown to others only if you switch that on (Settings →
 // Privacy and sharing). Lives in Me → Settings (7g); `onChange` hears each save.

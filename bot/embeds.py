@@ -244,7 +244,7 @@ def _film_line(row, one_theatre=False):
 
 
 def schedule_embed(week, title, theatre=None):
-    """/showtimes: every day in the window (listings.by_day). A day shows the films
+    """What's on: every day in the window (listings.by_day). A day shows the films
     that fit, in time order, and says how many it left out."""
     days = week['days']
     query = f'&theatres={theatre}' if theatre else ''
@@ -366,7 +366,7 @@ def profile_embed(profile, own=False):
                           url=f"{SITE_URL}/people/{u['id']}" if u.get('id') else SITE_URL)
     genres = ', '.join(g['label'] for g in profile.get('genres') or [])
     embed.add_field(name='Favorite genres', inline=False, value=genres or (
-        'None yet. Pick some below (and the rest of Your taste on the site); they shape `/find type:For you` and the chatbot.' if own
+        'None yet. Pick some below (and the rest of Your taste on the site); they shape For you (in `/films`) and the chatbot.' if own
         else 'Kept private' if profile.get('taste_hidden') else '—'))
     if u.get('letterboxd_username'):
         handle = u['letterboxd_username']
@@ -472,7 +472,7 @@ def compare_embed(data, limit=5):
         embed.add_field(name=f"🎨 Taste match: {t['score']}%", inline=False,
                         value=f"You both love {shared}"[:1024] if shared else 'Nothing in common yet.')
     if not embed.fields:
-        embed.description = "Nothing lines up yet. Add films with `/movie` and RSVP with `/rsvp`."
+        embed.description = "Nothing lines up yet. In `/films`, put what you want to see on your watchlist, and say what you're going to."
     embed.set_footer(text='Their profile on the site has the full picture')
     return embed
 
@@ -605,7 +605,7 @@ def digest_message(digest, tag_watchers=False):
     if going:
         lines = [line(s, f" — {_names(s['going'], more=s.get('going_more', 0))}") for s in going[:5]]
         if len(going) > 5:
-            lines.append(f"+{len(going) - 5} more → `/showtimes going:True`")
+            lines.append(f"+{len(going) - 5} more in `/films`: What's on")
         embed.add_field(name="🎟️ Who's going", value='\n'.join(lines)[:1024], inline=False)
 
     plans = digest.get('plans', [])
@@ -930,7 +930,7 @@ def backfilled_comment(item, zone=ET):
     return f"{item['body'][:1950]}\n-# {day} · on the site"
 
 
-# ─── Discover: /find ────────────────────────────────────────────────────────
+# ─── Discover: Find, in /films ───────────────────────────────────────────────
 
 def film_title(movie):
     return f"{movie['title']} ({movie['year']})" if movie.get('year') else movie['title']
@@ -963,12 +963,12 @@ def _club_bits(club):
 
 
 def find_embed(result):
-    """/find: a short list of films of one kind, linking to the same Browse view."""
+    """Find: a short list of films of one kind, linking to the same Browse view."""
     films, total = result['films'], result['total']
     embed = discord.Embed(title=f"🔎 {result['label']}"[:256], colour=AMBER,
                           url=f"{SITE_URL}{result['browse_path']}")
     if not films:
-        embed.description = 'Nothing matches that right now. Try a wider window (`when`) or fewer filters.'
+        embed.description = 'Nothing matches that right now. Try more days, or fewer filters.'
         return embed
     lines = []
     for c in films:
@@ -989,7 +989,7 @@ def find_embed(result):
 
 
 def foryou_embed(result):
-    """/find type:For you (R13): your picks, each with why — the site's shelf."""
+    """For you (R13): your picks, each with why — the site's shelf."""
     films, total, when = result['films'], result['total'], FIND_WHEN.get(result.get('when'), 'in the next two weeks')
     embed = discord.Embed(title='✨ For you', colour=AMBER, url=f"{SITE_URL}{result['browse_path']}")
     if not films:
@@ -1017,7 +1017,7 @@ FIND_WHEN = {'tonight': 'tonight', 'tomorrow': 'tomorrow', 'weekend': 'this week
 
 
 def surprise_embed(pick, asked_when=None, spun_by=None):
-    """/find type:Surprise me: one film, why it was picked, and its next showing."""
+    """Surprise me: one film, why it was picked, and its next showing."""
     m = pick['movie']
     meta = [b for b in (f"dir. {m['director']}" if m.get('director') else None,
                         f"{m['runtime']} min" if m.get('runtime') else None,
@@ -1125,15 +1125,15 @@ HELP_SECTIONS = [
         ('/leaderboard', "who's seen the most this month (`by:` kernels, `period:` this year, all time)"),
     ]),
     ('🎬 Find a film', [
-        ('/showtimes', "what's playing: a day, a theatre, tickets, or `going:True` for who's going"),
-        ('/movie', 'any film: about it, its showtimes, + Watchlist'),
-        ('/find', '`type:` For you, My watchlist, Surprise me, or a kind: rare, a mood, a genre… (🔔 Alert me saves the search)'),
-        ('/theatre', "a theatre: where it is, and what's on"),
+        ('/films', "what's on, Find, theatres and your plans, a button each"),
+        ('Quicker', 'fill in `film:`, `theatre:` or `when:` (tonight, this weekend, Friday, 12/25) and it opens right there'),
+        ('Find', 'in `/films`: For you, My watchlist, Surprise me, or a kind: rare, a mood, a genre… Alert me saves the search'),
         ('@CinemaBot', 'ask for a rec, or just talk movies'),
     ]),
     ('📅 Go with people', [
-        ('/rsvp', "Going, Maybe or Can't go"),
-        ('/discuss', "a screening's thread"),
+        ('Going', "in `/films`, pick a film, then a showing: Going, Maybe or Can't go. It says first if it'll tell the channel"),
+        ('Discuss', "on a showing: its thread. Ask who's in is there too"),
+        ('My plans', "in `/films`: what you're going to"),
         ('/notifications', 'what alerts you get and where, and if milestones can name you'),
     ]),
     ('🎮 Play', [
@@ -1191,7 +1191,7 @@ def give_embed(data, showtime_id=None):
 
 
 def announced_embed(items, title):
-    """/showtimes tickets:Coming soon — announced films, tickets not on sale yet."""
+    """What's on, coming soon: announced films, tickets not on sale yet."""
     embed = discord.Embed(title=title, colour=AMBER, url=f'{SITE_URL}/calendar?tickets=soon')
     if not items:
         embed.description = 'Nothing announced for that window. These show up as theatres post upcoming dates.'
@@ -1201,12 +1201,12 @@ def announced_embed(items, title):
     if len(items) > 20:
         lines.append(f"…and {len(items) - 20} more on the site")
     embed.description = '\n'.join(lines)[:4000]
-    embed.set_footer(text='Tickets not on sale yet · watchlist one (/movie) to hear when they are')
+    embed.set_footer(text='Tickets not on sale yet · put one on your watchlist to hear when they are')
     return embed
 
 
 def theatre_embed(t):
-    """/theatre: where it is, what's on this week, your For you picks there,
+    """A theatre: where it is, what's on this week, your For you picks there,
     and what members noted about its screenings lately."""
     head = [t.get('address') or '', f"📍 {t['area_label']}" if t.get('area_label') else '',
             plural(t.get('films_month') or 0, 'film', 'films') + ' in the next month']
@@ -1287,7 +1287,7 @@ def notify_settings_embed(s):
     searches = s.get('searches') or []
     embed.add_field(name=f'Saved searches ({len(searches)})', inline=False, value=(
         '\n'.join(f"• [{x['label']}]({SITE_URL}{x['path']})" for x in searches)[:1000] if searches
-        else '*None yet. Look for a kind of film with `/find`, then tap Alert me.*'))
+        else '*None yet. In `/films`, press Find, pick a kind of film, then Alert me.*'))
     return embed
 
 
@@ -1866,6 +1866,6 @@ def joined_server_embed():
                          "RSVPs, screening threads, the weekly digest and games.\n"
                          "**To connect me to your club:** a club admin makes a code in Club settings → Discord on "
                          f"{SITE_URL}, then a server admin runs `/setup code:…` in the channel I should use.\n"
-                         "Meanwhile `/showtimes`, `/movie`, `/find` and `/theatre` work for everyone.")
+                         "Meanwhile `/films` works for everyone.")
     return embed
 

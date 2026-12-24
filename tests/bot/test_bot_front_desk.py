@@ -86,7 +86,7 @@ def labels(m):
 def test_cinemabot_is_for_whoever_asks(w):
     bo = Phone('bo', uid=72).type(w.desk.cinemabot)
     assert bo.menu.private and bo.channel.up == [] and bo.also == []
-    assert bo.labels == ["What's on tonight", 'For you', 'My watchlist', 'My stubs', 'Leaderboard', 'My Letterboxd',
+    assert bo.labels == ["What's on tonight", 'For you', 'Films', 'My plans', 'My watchlist', 'My stubs', 'My Letterboxd', 'Leaderboard',
                          'Our theatres', 'Games', 'Polls', 'Help', 'Where answers start', 'Open the site']
     assert bo.embed.description == 'Only you see this menu.' and not bo.embed.footer.text
     shared_servers(w)[900]['counts'] = True
@@ -117,13 +117,21 @@ def test_its_buttons_answer_only_whoever_presses(w):
         assert it.sent[0][0] == 'defer' and all(kw.get('ephemeral') for _, _, kw in it.sent), what
         text, kw = it.last[1], it.last[2]
         answers[what] = str(text or '') + str(kw['embed'].to_dict() if kw.get('embed') else kw.get('content') or '')
-    assert 'GILDA' in answers['tonight'] and 'LATE SHOW' in answers['tonight'] and 'TOMORROW' not in answers['tonight']
     assert 'home 0' in answers['stubs'] and 'Bo' in answers['board'] and 'GILDA' in answers['watchlist'].upper()
-    assert 'Letterboxd' in answers['letterboxd'] and 'Play' in answers['play'] and 'No open polls' in answers['polls'] and answers['foryou']
+    assert 'Letterboxd' in answers['letterboxd'] and 'Play' in answers['play'] and 'No open polls' in answers['polls']
     assert 'Nobody holds a key yet. 3 visits' in answers['map']
 
 
 # ─── Tonight ──────────────────────────────────────────────────────────────────
+
+def test_whats_on_tonight_runs_past_midnight(w):
+    show('GILDA', hour=21), show('LATE SHOW', day=1, hour=0, minute=30), show('TOMORROW', day=1)
+    from features import films
+    patch_bot(club_now=lambda gid=None: __import__('places').now_in())
+    films.club_now = lambda gid=None: __import__('places').now_in()
+    text = Phone('bo', uid=72).type(w.desk.cinemabot).press("What's on tonight").text
+    assert 'GILDA' in text and 'LATE SHOW' in text and 'TOMORROW' not in text
+
 
 def test_tonight_goes_up_and_keeps_up(w):
     red = show('THE RED SHOES', format_label='35mm')

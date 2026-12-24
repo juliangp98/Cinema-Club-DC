@@ -133,10 +133,16 @@ class Room:
         return self._find(mid)
 
     def get_partial_message(self, mid):
+        def reach():
+            if self.closed:
+                raise discord.Forbidden(NS(status=403, reason='no'), 'Missing Access')
+
         async def delete():
+            reach()
             self.up.remove(self._find(mid))
 
         async def edit(**kw):
+            reach()
             self._find(mid).change(**kw)
             return self._find(mid)
         return NS(id=mid, delete=delete, edit=edit)
@@ -159,6 +165,18 @@ class Phone:
             if await servers.interaction_check(it):
                 await command.callback(it, **options)
         return self._run(go())
+
+    def open(self, name, show=None, **args):
+        """Type a command that opens this screen (features/menu.py), which any screen's can."""
+        from features import menu
+
+        async def callback(it, **_):
+            await menu.open(it, name, show, **args)
+        menu.COMMANDS.add('toy')
+        try:
+            return self.type(NS(name='toy', callback=callback))
+        finally:
+            menu.COMMANDS.discard('toy')
 
     def press(self, label, on=None):
         """Press a button by what it says: on the menu, or `on` a message in the channel."""
@@ -261,6 +279,7 @@ class Phone:
         it = FakeInteraction(uid=self.uid, name=self.name, guild_id=self.guild_id)
         it.channel, it.channel_id, it.message = self.channel, self.channel.id, on
         it.guild = self.channel.guild
+        it.user.display_avatar = NS(url='https://cdn.test/a.png')
         it.user.guild_permissions = discord.Permissions(manage_guild=self.manages)
         state = {'answered': None, 'post': None}
 
@@ -274,6 +293,11 @@ class Phone:
         class Response:
             def is_done(self):
                 return state['answered'] is not None
+
+            @property
+            def type(self):
+                kinds = discord.InteractionResponseType
+                return {'thinking': kinds.deferred_channel_message, 'defer': kinds.deferred_message_update}.get(state['answered'])
 
             async def defer(self, ephemeral=False, thinking=False):
                 answer('defer' if on is not None and not thinking else 'thinking', ephemeral)
@@ -300,6 +324,9 @@ class Phone:
         class Followup:
             async def send(self, content=None, ephemeral=False, wait=False, **kw):
                 assert state['answered'], 'a follow-up before an answer'
+                if state['answered'] == 'thinking' and state['post'] is None:      # Discord puts the first one where "thinking…" was
+                    state['post'] = await phone._new(state['private'], content=content, **kw)
+                    return state['post']
                 return await phone._new(ephemeral, content=content, **kw)
 
         async def edit_original_response(**kw):
@@ -307,6 +334,7 @@ class Phone:
             if state['post'] is None:                              # "thinking…" becomes the message
                 assert state['private'], 'a menu everyone sees'
                 state['post'] = phone.menu = Post(phone.channel, True)
+            assert state['post'] not in phone.also, 'drawn over a message of its own'
             state['post'].change(**kw)
             phone.log.append('drawn')
         it.response, it.followup, it.edit_original_response = Response(), Followup(), edit_original_response

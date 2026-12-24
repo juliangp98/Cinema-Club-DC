@@ -33,7 +33,7 @@ def rsvp():
         return err
 
     # Going / maybe (a real change) in a club with a Discord server: share it if
-    # they always do, or ask. (Discord's own /rsvp posts for itself.)
+    # they always do, or ask. (Discord's own Going says it itself: routes/internal/plans.py.)
     prompt = False
     if status in ('going', 'maybe') and status != prev_status and showtime and can_share(user, group_id):
         pref = share_prefs(user)['rsvp']

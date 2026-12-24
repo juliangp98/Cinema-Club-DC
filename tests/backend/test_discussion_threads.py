@@ -88,10 +88,10 @@ def from_discord(c, **k):
 
 @pytest.fixture
 def discussed(threaded):
-    """Ana typed in the thread (8001, later edited) and posted with /discuss (8010)."""
+    """Ana typed in the thread (8001, later edited) and posted with Discuss (8010)."""
     from_discord(threaded, thread_id='5001', discord_message_id='8001', body='I am in, middle left')
     client().post('/api/internal/discussion/messages/edit', json={'discord_message_id': '8001', 'body': 'I am in, front row'}, headers=H)
-    from_discord(threaded, thread_id='5001', discord_message_id='8010', body='Posted with /discuss', source='discord_bot')
+    from_discord(threaded, thread_id='5001', discord_message_id='8010', body='Posted with Discuss', source='discord_bot')
     return threaded
 
 
@@ -157,9 +157,9 @@ def test_discord_messages_become_comments(threaded):
 def test_edits_follow_only_messages_typed_in_discord(discussed):
     assert messages(discussed)[-2]['body'] == 'I am in, front row'
     last = messages(discussed)[-1]
-    assert last['via_discord'] and last['can_delete']                                       # /discuss posts: deletable on the site
+    assert last['via_discord'] and last['can_delete']                                       # Discuss posts: deletable on the site
     client().post('/api/internal/discussion/messages/edit', json={'discord_message_id': '8010', 'body': 'tampered'}, headers=H)
-    assert messages(discussed)[-1]['body'] == 'Posted with /discuss'
+    assert messages(discussed)[-1]['body'] == 'Posted with Discuss'
 
 
 def test_deleting_a_mirrored_comment_removes_its_discord_copy(threaded):
@@ -211,7 +211,7 @@ def test_a_thread_deleted_in_discord_unlinks(discussed):
         assert Message.query.filter(Message.showtime_id == c['s1'], Message.discord_message_id.isnot(None)).count() == 0
         assert Message.query.filter_by(showtime_id=c['s1']).count() > 10                     # comments kept
     info = thread_info(c)
-    assert info['thread'] is None and info['backfill'][-1]['body'] == 'Posted with /discuss'   # the next thread backfills again
+    assert info['thread'] is None and info['backfill'][-1]['body'] == 'Posted with Discuss'   # the next thread backfills again
 
 
 def test_a_long_discussion_shows_the_newest_comments(club):

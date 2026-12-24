@@ -1229,8 +1229,7 @@ class Message(db.Model):
     body = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     # Where it was written: 'site', 'discord' (typed in a screening thread), or
-    # 'discord_bot' (posted by the bot for a member via /discuss or a Discuss
-    # button). None = from before threads existed.
+    # 'discord_bot' (posted by the bot for a member via a Discuss button). None = from before threads existed.
     source = db.Column(db.String(12))
     discord_message_id = db.Column(db.String(30), index=True)   # its copy/original in the thread
     # R3d: site comments go to the screening's Discord thread only when the
@@ -1266,10 +1265,10 @@ class ShowtimeThread(db.Model):
 
 
 class DiscordPost(db.Model):
-    """Something a member chose to post in the club's #movies channel from the
-    site (R3d): their RSVPs (batched), a "who's in?" invite for a screening, a
-    poll announcement or its results, or a request to start a screening's
-    thread. The bot posts it once `post_at` passes, keeps it up to date while
+    """Something a member chose to post in Discord: their RSVPs (from the site,
+    batched, in the club's channel; from Discord, one line each, where they
+    pressed it), a "who's in?" invite for a screening, a poll announcement or
+    its results, or a request to start a screening's thread. The bot posts it once `post_at` passes, keeps it up to date while
     `dirty`, and deletes it when what it shows is gone."""
     id = db.Column(db.Integer, primary_key=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
@@ -1281,6 +1280,7 @@ class DiscordPost(db.Model):
     post_at = db.Column(db.DateTime, nullable=False)        # local time, like showtimes
     dirty = db.Column(db.Boolean, default=False)
     message_id = db.Column(db.String(30))
+    channel_id = db.Column(db.String(30))                   # said from Discord: the channel it was said in; none: the club's
     jump_url = db.Column(db.String(200))
     posted_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=datetime.now)

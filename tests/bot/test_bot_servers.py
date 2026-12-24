@@ -49,7 +49,7 @@ class Followup:
         self.log.append(('followup', content, embed, ephemeral))
 
 
-def interaction(uid, guild_id, command='rsvp', kind=discord.InteractionType.application_command, channel=None):
+def interaction(uid, guild_id, command='profile', kind=discord.InteractionType.application_command, channel=None):
     log = []
     user = types.SimpleNamespace(id=uid, name=f'u{uid}', display_name=f'U{uid}', display_avatar=None, mention=f'<@{uid}>')
     guild = types.SimpleNamespace(id=guild_id, name='Film Friends', member_count=3) if guild_id else None
@@ -121,10 +121,10 @@ def test_each_server_is_its_clubs(two):
 
 def test_an_unconnected_server_gets_only_the_public_commands(two):
     from features import shared
-    it = interaction(803, 4040, 'rsvp')
+    it = interaction(803, 4040, 'profile')
     assert run(check_then_club(it)) == (False, None)
     assert it.log[0][1] == shared.NOT_CONNECTED_MSG and it.log[0][3] is True
-    assert run(check_then_club(interaction(803, 4040, 'showtimes')))[0] is True
+    assert run(check_then_club(interaction(803, 4040, 'films')))[0] is True
     assert shared.discord_identity(interaction(803, 4040))['create'] == '0'        # never makes accounts there
 
 

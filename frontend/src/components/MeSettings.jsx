@@ -37,7 +37,7 @@ export const SETTINGS_SECTIONS = [
 const AVATAR_COLORS = ["#e8a838", "#c45c3a", "#4a7c6f", "#7b5ea7", "#3a6bb5", "#b5503a"];
 
 const SHARE_KINDS = [
-  ["rsvp", "My RSVPs", "Never: the bot doesn't post them, or name you in what's on tonight. Members still see who's going on the site and with /showtimes. Each screening keeps its Share button."],
+  ["rsvp", "My RSVPs", "Never: the bot doesn't post them, or name you in what's on tonight or any list in the channel. Members still see who's going on the site, and in menus only they see. Each screening keeps its Share button."],
   ["poll", "Polls I create", "Announcements and results (organizers and admins)."],
   ["comment", "My comments", "Only where a screening has a Discord thread. Ask = remember my last choice."],
   ["watchlist", "My watchlist", "Whether the weekly digest names (and pings) you when a film you want is playing."],
@@ -335,7 +335,7 @@ export default function MeSettings({ user, apiBase }) {
         <ProfileSection user={user} apiBase={apiBase} onUpdate={onUpdate} save={save} />
 
         <SettingsSection id="settings-taste" title="Your taste"
-                         intro="What For you goes on: Discover, theatre pages and /find in Discord. Saved as you go.">
+                         intro="What For you goes on: Discover, theatre pages and For you in Discord. Saved as you go.">
           <TasteEditor apiBase={apiBase} onChange={t => { setTaste(t); shell.tasteChanged?.(); }} />
         </SettingsSection>
 

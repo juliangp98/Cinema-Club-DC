@@ -120,6 +120,8 @@ async def post(interaction, key, card):
         except (discord.Forbidden, AttributeError):          # it can answer in this channel, but not write in it
             if kw.get('file') is not None:
                 kw['file'].reset()
+            if getattr(interaction.response, 'type', None) is discord.InteractionResponseType.deferred_channel_message:
+                await interaction.edit_original_response(content='One second…')      # or Discord would put it there: private, then drawn over
             msg = await interaction.followup.send(**kw, allowed_mentions=NO_PINGS, wait=True)
     except BaseException:
         _up.pop(at, None)
