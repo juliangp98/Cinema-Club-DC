@@ -8,7 +8,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from discord_phone import Phone
-from helpers import FakeInteraction, H, all_linked_present, client, items_of, press
+from helpers import FakeInteraction, all_linked_present, items_of, press
 from test_bot_servers import run, two   # noqa: F401  (the two-club setup)
 
 DAYS = 8
@@ -148,34 +148,6 @@ def test_every_button_sets_its_club(plans):
 
 # ─── Shared settings and pings ───────────────────────────────────────────────
 
-def test_only_organizers_and_server_admins_change_announcements(plans):
-    from app import app, db, Group, GroupMembership, User
-    import discord
-
-    def change(uid, manage=False):
-        it = FakeInteraction(uid=uid, guild_id=900)
-        it.user.guild_permissions = discord.Permissions(manage_guild=manage)
-        it.channel = NS(send=lambda *a, **k: _done())
-        run(plans.bot.announcements.callback(it, action=NS(value='enable'), theatre='afi'))
-        with app.app_context():
-            on = db.session.get(Group, 1).announce_enabled_theatres or ''
-            db.session.get(Group, 1).announce_enabled_theatres = ''
-            db.session.commit()
-        return on, it.last[1]
-
-    async def _done():
-        return None
-    assert change(802) == ('', 'Only club organizers and server admins can change this.')
-    assert change(802, manage=True)[0] == 'afi'
-    with app.app_context():
-        hal = User.query.filter_by(discord_user_id='802').first()
-        GroupMembership.query.filter_by(user_id=hal.id, group_id=1).first().role = 'organizer'
-        db.session.commit()
-    assert change(802)[0] == 'afi'
-    r = client().post('/api/internal/alerts', headers=H, json={'group_id': 1, 'theatre_slug': 'afi', 'action': 'enable'})
-    assert r.status_code == 400                                             # nobody named: no change
-
-
 def test_nothing_pings_unless_the_post_says_so(bot):
     from features.shared import client as discord_client
     m = discord_client.allowed_mentions
@@ -223,20 +195,6 @@ def test_the_button_on_cards_already_in_the_channel(dune):
     assert off == {'Take it off': f'film:remove:{mid}'}
     assert press(bot.WatchlistButton, off['Take it off'], FakeInteraction(uid=501, name='ana')).last[1] == '**DUNE** is off your watchlist.'
     assert press(bot.WatchlistButton, 'film:add:999999', FakeInteraction(uid=501, name='ana')).last[1] == "That film isn't listed anymore."
-
-
-def test_your_watchlist_on_your_profile_takes_films_off(dune):
-    bot, mid = dune
-    me = lambda **kw: FakeInteraction(uid=501, name='ana', **kw)
-    press(bot.WatchlistButton, f'film:add:{mid}', me())
-    it = me()
-    run(bot.send_watchlist(it))
-    [pick] = items_of(it.last[2]['view'])
-    assert [(o.label, o.value) for o in pick.options] == [('DUNE (1984)', str(mid))]
-    assert press(bot.WatchlistOffSelect, pick.custom_id, me(), values=[str(mid)]).last[1] == '**DUNE** is off your watchlist.'
-    it = me()
-    run(bot.send_watchlist(it))
-    assert not items_of(it.last[2]['view']) and it.last[2]['embed'].description == 'Watchlist is empty.'
 
 
 def test_not_playing_there_says_where_you_looked(busy):

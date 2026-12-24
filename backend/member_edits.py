@@ -48,7 +48,7 @@ PER_DAY = 200                            # changes one admin can make
 READS_PER_HOUR = 40                      # diaries one admin can look up (an evening of connecting the whole club)
 SHOWN = 30                               # changes listed
 WATCH_BACK = timedelta(days=120)         # how far back "add a watch" looks
-ONLY_THEY = "Only they can connect one now: in Settings, or with /letterboxd."      # and not why: another club may have
+ONLY_THEY = "Only they can connect one now: in Settings, or with /profile in Discord."      # and not why: another club may have
 NOT_THERE = "That one isn't in their stubs here."
 
 
@@ -126,7 +126,7 @@ def _theirs_was_taken_off(user):
 def connect(admin, group, user, raw):
     from app import MemberEdit, db
     if admin.id == user.id:
-        raise Refused("That's you. Connect your own in Settings, or with /letterboxd and your username.")
+        raise Refused("That's you. Connect your own in Settings, or with /profile in Discord.")
     name = letterboxd.clean_username(raw)
     has = user.letterboxd_username or ''
     same = name and has.lower() == name.lower()
@@ -437,7 +437,7 @@ def to_member(e):
     n = abs(e.amount or 0)
     said = {
         'letterboxd': (f'{by} connected your Letterboxd: @{e.new}', f'It counts in {club} only, until you say it’s yours.'),
-        'letterboxd_off': (f'{by} disconnected your Letterboxd (@{e.old})', 'You can connect it again in Settings, or with /letterboxd.'),
+        'letterboxd_off': (f'{by} disconnected your Letterboxd (@{e.old})', 'You can connect it again in Settings, or with /profile in Discord.'),
         'watch': (f'{by} added {film} to your stubs', f'{when} · counts in {club}'),
         'watch_off': (f'{by} took {film} off your stubs', f'{when} · doesn’t count in {club}'),
         'kernels': (f"{by} {'gave you' if (e.amount or 0) > 0 else 'took back'} {n} 🍿", e.note),

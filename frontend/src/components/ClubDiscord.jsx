@@ -82,7 +82,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
     return (
       <>
         <SettingRow label={s.name || "Your server"} id="club-settings-discord-server"
-                    hint={`Posts in #${s.channel || "its channel"} · ${s.linked} member${s.linked === 1 ? "" : "s"} here ${s.linked === 1 ? "is" : "are"} in the server. Move it: run /setup in another channel (server admins).`}>
+                    hint={`Posts in #${s.channel || "its channel"} · ${s.linked} member${s.linked === 1 ? "" : "s"} here ${s.linked === 1 ? "is" : "are"} in the server. Move it: run /setup in another channel, then press Move me (server admins).`}>
           {isAdmin && !info.home && <button type="button" className="btn btn-sm btn-ghost" onClick={disconnect}>Disconnect</button>}
         </SettingRow>
         {s.missing?.length > 0 && (

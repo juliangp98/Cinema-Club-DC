@@ -1,5 +1,5 @@
 """The shared AI (backend/ai.py) against a fake Groq: choosing models,
-falling back, replacing retired ones, and the /llm overrides."""
+falling back, replacing retired ones, and the overrides from Discord."""
 import json
 
 import pytest

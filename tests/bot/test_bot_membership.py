@@ -141,11 +141,10 @@ def test_whos_going_counts_the_rest(synced):
 
 
 def test_the_leaderboard_keeps_real_places(synced):
-    it = Interaction(8801)
     from types import SimpleNamespace as NS
-    run(synced.leaderboard.callback(it, by=NS(value='kernels'), period=NS(value='all')))
-    e = it.last[2]
-    assert e.description.startswith('2. **Ana**') and 'Bo' not in e.description       # Bo (first, site only) left out
+    ana = Phone(uid=8801).type(synced.leaderboard, by=NS(value='kernels'), period=NS(value='all'))
+    e = ana.embed
+    assert e.description.startswith('2\\. **Ana**') and 'Bo' not in e.description      # Bo (first, site only) left out
     assert 'Ana' in e.description and 'on the site' in e.footer.text
 
 

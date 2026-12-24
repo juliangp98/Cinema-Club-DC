@@ -18,20 +18,9 @@ def test_other_cities_theatres_are_labelled():
     patch_bot_api()
     from features import shared
     shared._cities.update(short={'dc': 'DC', 'testville': 'TV'})
-    got = {'multi': True, 'theatres': [
-        {'name': 'AFI Silver Theatre', 'slug': 'afi', 'city': 'dc', 'yours': True},
-        {'name': 'Testville House', 'slug': 'tv-house', 'city': 'testville', 'yours': False}]}
-
-    async def fetch():
-        return got
-    shared.fetch_theatres, real = fetch, shared.fetch_theatres
-    try:
-        names = [c.name for c in run(shared.theatre_choices(''))]
-        assert names == ['AFI Silver Theatre', 'Testville House (TV)']
-        got['multi'] = False                                                   # one city: no labels
-        assert [c.name for c in run(shared.theatre_choices('house'))] == ['Testville House']
-    finally:
-        shared.fetch_theatres = real
+    ours, theirs = {'name': 'AFI Silver Theatre', 'city': 'dc', 'yours': True}, {'name': 'Testville House', 'city': 'testville', 'yours': False}
+    assert [shared.theatre_label(t, True) for t in (ours, theirs)] == ['AFI Silver Theatre', 'Testville House (TV)']
+    assert shared.theatre_label(theirs, False) == 'Testville House'                  # one city: no labels
 
 
 def test_the_digest_goes_out_at_ten_on_each_clubs_clock(monkeypatch):

@@ -53,6 +53,7 @@ from .shared import (NOT_CONNECTED_MSG, InItsClub, api_failure, client, club, cl
                      register, use_club)
 
 PATIENCE = 1.2                   # seconds before a screen says it's coming
+FORM_WAIT = 2                    # and for what's in a form: it has to be the first answer, and Discord waits 3
 LONGEST = 88                     # an address, so that any button's id (100) can hold it
 PICK = object()                  # in a list's address: whatever is picked goes here
 NOTHING = '-'                    # what Discord gets for a choice of '' (it won't take an empty one)
@@ -176,7 +177,7 @@ def action(name, anywhere=False, slow=False):
 
 def form(name, title, fields, anywhere=False, slow=False):
     """`fields`: up to five Fields, or `async def (m, …) -> [Field]` when what's in
-    them has to be looked up (one quick read: a form is the first answer, within 3 seconds).
+    them has to be looked up (one quick read: past FORM_WAIT they're told it couldn't be reached).
     The function gets what was typed, by each field's key; one given in the address is filled in already."""
     return lambda fn: Form(name, fn, title, fields, anywhere=anywhere, slow=slow)
 
@@ -246,10 +247,11 @@ class Menu:
 
 
 class Public:
-    """What a card everyone sees is built from: its address. The club is the current one. There's no
-    person here, so nothing of theirs can end up on it."""
-    def __init__(self, at):
-        self.at = at
+    """What a card everyone sees is built from: its address, and which channel it's going in (for
+    wording.pick_in: not the same line there twice). The club is the current one. There's no person
+    here, so nothing of theirs can end up on it."""
+    def __init__(self, at, channel=None):
+        self.at, self.channel = at, channel
 
     def __getattr__(self, name):
         raise AttributeError(f'a card everyone sees has no {name}')
@@ -451,7 +453,12 @@ async def press(interaction, at, new=False, picked=(), trail=None):
     that isn't a menu) in a message of its own, for whoever pressed."""
     place, here, back = _places.get(_name(at)), *_state(interaction)
     if isinstance(place, Form):
-        await interaction.response.send_modal(await _form(interaction, place, at, new))
+        try:
+            made = await asyncio.wait_for(_form(interaction, place, at, new), FORM_WAIT)
+        except Exception as e:
+            await interaction.response.send_message(_why(e, at), ephemeral=True)
+            return
+        await interaction.response.send_modal(made)
         return
     over = not new and _is_menu(interaction)
     if not over:
@@ -624,16 +631,33 @@ async def _post(interaction, at, quiet=False):
     name, args = read(at)
     place = _places[name]
     try:
-        card = await place.card(Public(at), **{k: v for k, v in args.items() if k in place.takes})
+        card = await place.card(Public(at, getattr(interaction, 'channel_id', None)), **{k: v for k, v in args.items() if k in place.takes})
         up = await posting.post(interaction, at, {'content': card.text, 'embed': card.embed, 'file': card.file,
                                                   'view': view_of(card.rows + ([[link(*card.site)]] if card.site else []), public=True)})
     except Exception as e:
         return [_why(e, f'posting {at}') if isinstance(e, Sorry) or hasattr(e, 'body') else _unposted(at, e)]
+    return [] if quiet and up and up.new else [_went_up(interaction, up)]
+
+
+def _went_up(interaction, up):
+    """How posting.post went, in words."""
     if up is None:
-        return ['It\'s on its way.']
+        return 'It\'s on its way.'
     if not up.new:
-        return [f"{'You' if up.by == interaction.user.id else plain(up.name)} posted this a little while ago: {up.url}"]
-    return [] if quiet else ['Posted.']
+        return f"{'You' if up.by == interaction.user.id else plain(up.name)} posted this a little while ago: {up.url}"
+    return 'Posted.'
+
+
+async def put_up(interaction, key, card, posted):
+    """For an action that posts something itself (a screen's own card is the frame's to post): how it went, in
+    words. `posted`: an async function for when it's gone up, and wasn't there already."""
+    try:
+        up = await posting.post(interaction, key, card)
+    except Exception as e:
+        return _unposted(key, e)
+    if up and up.new:
+        await posted()
+    return _went_up(interaction, up)
 
 
 def _unposted(at, e):

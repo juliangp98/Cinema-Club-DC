@@ -7,7 +7,7 @@ from app import (Group, HOME_GROUP_ID, Poll, PollCategory, PollDraft, PollVote, 
     LIVE_DISCORD, REVEALS, SCORING_MODES, can_share, finalize_poll, runs_poll, set_poll_answer, set_poll_status,
     role_at_least, _active_membership, _as_int, _draft_poll, _utcnow_naive, announce_new_poll, app, apply_votes,
     _live_post, build_poll, close_due_polls, db, jsonify, poll_open, poll_your_score, request, require_role, share_prefs, timedelta,
-    TooManyLocks, User, locks_used, member_ids, utc_iso)
+    TooManyLocks, User, locks_used, utc_iso)
 import places
 import poll_rules
 import poll_sheets
@@ -492,23 +492,17 @@ def internal_game_posts():
     return jsonify({'posts': game_posts.ready_to_post(group, own=request.args.get('own') == '1')})
 
 
-def _nameable(group):
-    """The members the bot may say who's been where about, by name."""
-    import club_news
-    return [u.id for u in User.query.filter(User.id.in_(member_ids(group.id))) if club_news.may_name(u, group)]
-
-
 def _map_now(group):
     """The club's map for its channel: this year's, however new the year is (nothing there says which year it is)."""
     import club_news
     import theatre_map
-    return theatre_map.of_club(group, year=(places.club_now(group) - club_news.IT_IS_OVER).year, people=_nameable(group))
+    return theatre_map.of_club(group, year=(places.club_now(group) - club_news.IT_IS_OVER).year, people=club_news.nameable(group))
 
 
 @app.route('/api/internal/keys')
 @require_internal
 def internal_keys():
-    """Who holds which theatres' keys, for "Our theatres" on /cinemabot: {held: [{name, theatres}] (most first), takes,
+    """Who holds which theatres' keys, for "Theatres and keys" on /club: {held: [{name, theatres}] (most first), takes,
     closest: {name, holder, theatre, behind} (whoever's a visit from a key, or level with who has it)}."""
     import club_stats
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
@@ -531,6 +525,7 @@ def internal_keys():
 def internal_picture(what):
     """A picture for the club's channel (map_pictures.py): map (with ?key=<theatre>, around it: its key has
     just changed hands) or card (?period=). Names only people the bot may name."""
+    import club_news
     import map_pictures
     import recaps
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
@@ -538,7 +533,7 @@ def internal_picture(what):
         return jsonify({'error': 'Not found'}), 404
     if what == 'card':
         try:
-            path = map_pictures.kept(map_pictures.card, recaps.of(group, request.args.get('period') or '', _nameable(group)))
+            path = map_pictures.kept(map_pictures.card, recaps.of(group, request.args.get('period') or '', club_news.nameable(group)))
         except ValueError:
             path = None
     else:
@@ -583,7 +578,7 @@ def internal_game_review(post_id):
     return jsonify({**view, 'error': err})
 
 
-# ─── Quotes (/quote, /quote random) ───────────────────────────────────────────
+# ─── Quotes (/club, Quotes) ───────────────────────────────────────────────────
 # The classics (the bot's original list, group None) show in every server;
 # quotes a club adds show only in its server. Any member corrects their club's
 # quotes; whoever added one, or that server's admins, remove it. The classics
@@ -623,8 +618,8 @@ def _may_change(quote, group_id):
 @require_internal
 def internal_quotes():
     """The quotes a club's server sees (group_id: the classics and its own).
-    With `q`: a search over text, movie and character (for /quote find and
-    autocomplete). Without: the whole list, which the bot caches per club.
+    With `q`: a search over text, movie and character. Without: the whole
+    list, which the bot caches per club.
     `newest=1` puts recent additions first."""
     q = (request.args.get('q') or '').strip()
     limit = min(request.args.get('limit', 5000, type=int), 5000)
@@ -640,10 +635,15 @@ def internal_quotes():
 @app.route('/api/internal/quotes/<int:quote_id>')
 @require_internal
 def internal_quote(quote_id):
+    """One quote; with a discord_user_id (and `is_admin`), whether they may fix it (`may_fix`)
+    and take it off (`may_remove`). Both are checked again when they do."""
     quote = Quote.seen_by(_quote_group()).filter(Quote.id == quote_id).first()
     if not quote:
         return jsonify({'error': 'Quote not found'}), 404
-    return jsonify(quote.to_dict())
+    who = User.query.filter_by(discord_user_id=str(request.args.get('discord_user_id') or '')).first()
+    may = _may_change(quote, _quote_group())
+    mine = quote.added_by is not None and who is not None and quote.added_by == who.id
+    return jsonify({**quote.to_dict(), 'may_fix': may, 'may_remove': may and (mine or request.args.get('is_admin') == '1')})
 
 
 @app.route('/api/internal/quotes', methods=['POST'])

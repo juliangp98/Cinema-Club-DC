@@ -247,8 +247,7 @@ class Group(db.Model):
             'quizzes': __import__('quizzes').switches(self),
             'challenges': {'enabled': bool(self.challenges_enabled), 'max_stake': self.challenge_max_stake or 10,
                            'backing': self.challenge_backing is not False},
-            # 7g: theatres whose new showtimes the bot announces in #movies (the same as /announcements)
-            'announce_theatres': [t.strip() for t in (self.announce_enabled_theatres or '').split(',') if t.strip()],
+            'announce_theatres': __import__('bot_posts').announced(self),      # 7g: whose new showtimes the bot posts in #movies
         }
         if include_members:
             d['members'] = [m.to_dict(with_email) for m in self.memberships if m.status == 'active']
@@ -554,7 +553,7 @@ class ActivityEvent(db.Model):
 
 
 class Quote(db.Model):
-    """A line the bot drops for "what is thy wisdom", /quote random and ambient
+    """A line the bot drops for "what is thy wisdom", Quotes in /club and ambient
     triggers. Only `text` is ever shown in the channel; movie and character are
     the silent source, kept for accuracy and visible only when managing quotes.
     Removal is soft (deleted_at) so a mistaken delete can be undone."""
@@ -589,7 +588,7 @@ class Quote(db.Model):
 
 class BotSetting(db.Model):
     """Small settings the Discord bot persists here (it has no storage of its
-    own), e.g. the /llm model overrides."""
+    own), e.g. the AI model overrides (/setup)."""
     key = db.Column(db.String(50), primary_key=True)
     value = db.Column(db.Text, default='')
 
@@ -620,7 +619,7 @@ class DiscordServer(db.Model):
     channel_id = db.Column(db.String(30))               # drops, the digest, game posts, threads
     name = db.Column(db.String(100))
     channel_name = db.Column(db.String(100))
-    home = db.Column(db.Boolean, default=False)          # /llm and the classic quotes are managed here
+    home = db.Column(db.Boolean, default=False)          # the AI models and the classic quotes are managed here
     linked_by = db.Column(db.Integer, db.ForeignKey('user.id'))
     linked_at = db.Column(db.DateTime)
     missing_perms = db.Column(db.String(300))            # what the bot can't do in its channel (Club settings shows it)

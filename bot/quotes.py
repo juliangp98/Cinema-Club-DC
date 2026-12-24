@@ -10,10 +10,10 @@ character, where known). No attribution text is shown to users; the line stands
 alone. A few well-known poster *taglines* are included and marked "(tagline)".
 
 Since Oct 2026 the live list is in the backend database, managed from Discord
-with /quote add|edit|remove|find. This file is the original list: the bot sends
+(Quotes, in /club). This file is the original list: the bot sends
 it (with each comment parsed into movie + character) to an empty database once
 at startup, and falls back to it if the backend can't be reached. Edit quotes
-with /quote now; changes here no longer reach a seeded database.
+there now; changes here no longer reach a seeded database.
 """
 
 import ast

@@ -27,7 +27,9 @@ def parts(view):
     """A view's buttons and lists, by row."""
     rows = {}
     for item in view.children if view else ():
-        rows.setdefault(getattr(item, 'item', item).row or 0, []).append(item)
+        inner = getattr(item, 'item', item)
+        placed = [x for x in (inner.row, item.row, item._rendered_row, 0) if x is not None]        # (discord.py finds room for one that doesn't say)
+        rows.setdefault(placed[0], []).append(item)
     return [rows[n] for n in sorted(rows)]
 
 
@@ -112,14 +114,14 @@ class Room:
     """A channel, and what everyone sees in it."""
     def __init__(self, cid=1, guild_id=900):
         self.id, self.name, self.mention, self.up, self.closed = cid, 'movies', f'<#{cid}>', [], False
-        self.people = {}                                         # who's in the server: {id: name}
+        self.people, self.members = {}, {}                       # who's in the server: {id: name}, or {id: a member} for one with more to them
         self.guild = NS(id=guild_id, name='Club', me=object(), get_member=self._member, fetch_member=self._fetch_member) if guild_id else None
 
     def _member(self, uid):
-        return NS(id=uid, name=self.people[uid].lower(), display_name=self.people[uid], bot=False) if uid in self.people else None
+        return self.members.get(uid) or (NS(id=uid, name=self.people[uid].lower(), display_name=self.people[uid], bot=False) if uid in self.people else None)
 
     async def _fetch_member(self, uid):
-        if uid not in self.people:
+        if not self._member(uid):
             raise discord.NotFound(NS(status=404, reason='gone'), 'Unknown Member')
         return self._member(uid)
 
@@ -213,6 +215,7 @@ class Phone:
         """Fill in the form that opened, and send it."""
         form, on = self.form, self.form_on
         assert form is not None, 'no form is open'
+        filled = set(typed)
         for box in form.walk_children():
             inner = getattr(box, 'component', box)
             key = getattr(inner, 'custom_id', None)
@@ -223,10 +226,12 @@ class Phone:
                 else:
                     assert inner.max_length is None or len(value) <= inner.max_length, 'Discord stops them typing that much'
                     inner._value = value
+            elif key in filled:                                         # (each box comes up twice: in its label, and by itself)
+                continue
             elif isinstance(inner, discord.ui.Select):                  # left as it was: Discord sends what was filled in already
-                inner._values = inner._values or [o.value for o in inner.options if o.default]
+                inner._values = [o.value for o in inner.options if o.default]
             elif isinstance(inner, discord.ui.TextInput):
-                inner._value = inner._value or inner.default
+                inner._value = inner.default
         assert not typed, f'no box for {typed}'
         self.form = None
         it = self._interaction(on)
@@ -260,9 +265,16 @@ class Phone:
         from features import menu
         return menu._state(NS(message=self.menu))[0]
 
-    def options(self, says):
+    def _list(self, says):
         item = next(i for i in self.menu.items if (getattr(getattr(i, 'item', i), 'placeholder', None) or '').startswith(says))
-        return [(o.label, o.value) for o in getattr(item, 'item', item).options]
+        return getattr(item, 'item', item).options
+
+    def options(self, says):
+        return [(o.label, o.value) for o in self._list(says)]
+
+    def chosen(self, says):
+        """What's ticked in a list already."""
+        return [o.label for o in self._list(says) if o.default]
 
     # ── how it's delivered ──
     def _run(self, coro):

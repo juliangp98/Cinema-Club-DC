@@ -1,4 +1,4 @@
-"""/letterboxd, a club admin's Edit member, and what the bot tells someone an admin
+"""Letterboxd in /profile, a club admin's Edit member, and what the bot tells someone an admin
 changed for them: the real bot against the real backend."""
 import asyncio
 from datetime import timedelta
@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import discord
 import pytest
 
-from helpers import FakeInteraction, items_of, press
+from discord_phone import Phone
+from helpers import FakeInteraction, items_of
 from letterboxd_club import TODAY, attendance, club, counted  # noqa: F401 — the fixture
 
 ADM, ANA = 11, 12
@@ -38,10 +39,9 @@ def server(club):
     return {**club, 'bot': patch_bot_api(), 'm': members}
 
 
-def use(server, who=ADM, name='Adm', **kw):
-    it = FakeInteraction(uid=who, name=name)
-    run(server['m'].letterboxd.callback(it, **kw))
-    return it
+def ana(uid=ANA, name='Ana'):
+    """Their Letterboxd, in /profile."""
+    return Phone(name, uid=uid).open('letterboxd')
 
 
 def fill(form, **values):
@@ -80,66 +80,86 @@ def button(view, label):
 # ─── Your own ─────────────────────────────────────────────────────────────────
 
 def test_connecting_your_own(server):
-    it = use(server, ANA, 'Ana')
-    assert it.last[2]['ephemeral'] and 'Not connected' in it.last[2]['embed'].description and labels(it.last[2]['view'])[0] == 'Connect Letterboxd'
-    it = use(server, ANA, 'Ana', username='https://letterboxd.com/ana/')
-    assert it.last[2]['embed'].title == 'Letterboxd: ana' and labels(it.last[2]['view'])[:2] == ['Change', 'Disconnect']
-    assert 'no Letterboxd member called' in use(server, ANA, 'Ana', username='nobody').last[1]
-    it = press(server['m'].LetterboxdButton, 'lb:off', FakeInteraction(uid=ANA, name='Ana'))
-    assert 'Not connected' in it.last[2]['embed'].description
-    form = press(server['m'].LetterboxdButton, 'lb:connect', FakeInteraction(uid=ANA, name='Ana')).last[1]
-    it = FakeInteraction(uid=ANA, name='Ana')
-    run(fill(form, username='ana').on_submit(it))
-    assert it.last[2]['embed'].title == 'Letterboxd: ana'
+    who = ana()
+    assert who.menu.private and 'Not connected' in who.text and who.labels[0] == 'Connect Letterboxd' and 'Post it here' not in who.labels
+    assert who.press('Connect Letterboxd').fill(username='https://letterboxd.com/ana/').embed.title == 'Letterboxd: ana'
+    assert who.labels[:2] == ['Change', 'Disconnect']
+    assert 'no Letterboxd member called' in who.press('Change').fill(username='nobody').text and ana().embed.title == 'Letterboxd: ana'
+    who = ana().press('Disconnect')
+    assert 'Not connected' in who.text
+    from features import front_desk
+    from helpers import press
+    old = press(front_desk.DeskButton, 'desk:letterboxd', FakeInteraction(uid=ANA, name='Ana'))        # a menu from before
+    assert old.last[2]['embed'].title == 'Letterboxd'
 
 
 def test_someone_new_can_start_with_letterboxd(server):
-    it = use(server, 77, 'Cam', username='cam_films')
-    assert it.last[2]['embed'].title == 'Letterboxd: cam_films'
+    assert ana(77, 'Cam').press('Connect Letterboxd').fill(username='cam_films').embed.title == 'Letterboxd: cam_films'
 
 
-def test_films_that_were_playing_here(server):
+def playing(title, year, tmdb):
+    """A film in Ana's diary, on at a theatre here the day before yesterday's diary entry."""
     from datetime import datetime
     from app import app, db, Movie, Showtime, Theatre
     with app.app_context():
-        m = Movie(title='HOME ALONE', tmdb_id=771, release_year='1990')
+        m = Movie(title=title, tmdb_id=tmdb, release_year=year)
         db.session.add(m)
         db.session.flush()
         s = Showtime(movie_id=m.id, theatre_id=Theatre.query.filter_by(slug='afi').first().id,
                      start_time=datetime.combine(TODAY - timedelta(days=1), datetime.min.time()).replace(hour=19))
         db.session.add(s)
         db.session.commit()
-        sid = s.id
-    it = use(server, ANA, 'Ana', username='ana')
-    assert '1 film in your diary was playing here' in it.last[2]['embed'].description
-    it = press(server['m'].LetterboxdButton, 'lb:theatre', FakeInteraction(uid=ANA, name='Ana'))
-    view = it.last[2]['view']
-    assert view.select.options[0].default and attendance(server['Ana'], sid) is None                   # ticked, not saved
-    it = FakeInteraction(uid=ANA, name='Ana')
-    run(button(view, 'Save').callback(it))
-    assert 'HOME ALONE' in it.last[1] and attendance(server['Ana'], sid) == ('went', 'letterboxd')
-    assert 'Nothing in your diary' in press(server['m'].LetterboxdButton, 'lb:theatre', FakeInteraction(uid=ANA, name='Ana')).last[1]
+        return s.id
+
+
+def test_films_that_were_playing_here(server):
+    sid = playing('HOME ALONE', '1990', 771)
+    who = ana().press('Connect Letterboxd').fill(username='ana')
+    assert '1 film in your diary was playing here' in who.text
+    who.press('Which were at a theatre?')
+    assert who.chosen('Seen at a theatre') == ['HOME ALONE'] and attendance(server['Ana'], sid) is None                   # ticked, not saved
+    who.press('Save the ticked ones')
+    assert '**HOME ALONE**' in who.words and attendance(server['Ana'], sid) == ('went', 'letterboxd')
+    assert 'Which were at a theatre?' not in who.labels                                                                  # answered
+
+
+def test_none_of_them_were(server):
+    """Said once, and it isn't asked again."""
+    sid = playing('HOME ALONE', '1990', 771)
+    who = ana().press('Connect Letterboxd').fill(username='ana').press('Which were at a theatre?').press('None of them')
+    assert who.words == 'Saved.' and attendance(server['Ana'], sid) is None and 'Which were at a theatre?' not in who.labels
+    assert 'Nothing in your diary' in Phone('Ana', uid=ANA).open('lb-seen').text
+
+
+def test_picking_them_saves_what_was_picked(server):
+    sid = playing('HOME ALONE', '1990', 771)
+    who = ana().press('Connect Letterboxd').fill(username='ana').press('Which were at a theatre?').pick('Seen at a theatre', 'HOME ALONE')
+    assert '**HOME ALONE**' in who.words and attendance(server['Ana'], sid) == ('went', 'letterboxd')
 
 
 # ─── Edit member ──────────────────────────────────────────────────────────────
 
 def test_an_admin_connects_a_member_and_they_hear_about_it(server):
-    it = use(server, ADM, 'Adm', username='ana', member=person(ANA, 'Ana'))
+    opened = FakeInteraction(uid=ADM, name='Adm')
+    run(button(panel(server)[1], 'Connect Letterboxd').callback(opened))
+    it = FakeInteraction(uid=ADM, name='Adm')
+    run(fill(opened.last[1], username='ana').on_submit(it))
     e = it.last[2]['embed']
-    assert it.last[2]['ephemeral'] and e.title == 'Edit Ana' and 'set by an admin' in e.fields[0].value
+    assert e.title == 'Edit Ana' and 'set by an admin' in e.fields[0].value
     # The next thing Ana does, once: a private note with both buttons
-    ana = FakeInteraction(uid=ANA, name='Ana')
-    ana.type = discord.InteractionType.application_command
-    ana.response.type = discord.InteractionResponseType.channel_message
-    run(server['m'].on_interaction(ana))
-    assert ana.last[2]['ephemeral'] and 'Adm connected your Letterboxd: @ana' in ana.last[2]['embed'].description
-    assert labels(ana.last[2]['view']) == ["It's mine", 'Not my account']
+    her = FakeInteraction(uid=ANA, name='Ana')
+    her.type = discord.InteractionType.application_command
+    her.response.type = discord.InteractionResponseType.channel_message
+    run(server['m'].on_interaction(her))
+    assert her.last[2]['ephemeral'] and 'Adm connected your Letterboxd: @ana' in her.last[2]['embed'].description
+    assert labels(her.last[2]['view']) == ["It's mine", 'Not my account']
     server['m']._looked.clear()
-    sent = len(ana.sent)
-    run(server['m'].on_interaction(ana))
-    assert len(ana.sent) == sent
-    it = press(server['m'].LetterboxdButton, 'lb:not', FakeInteraction(uid=ANA, name='Ana'))
-    assert 'Disconnected' in it.last[1] and 'isn’t theirs' in panel(server)[0].last[2]['embed'].fields[-1].value
+    sent = len(her.sent)
+    run(server['m'].on_interaction(her))
+    assert len(her.sent) == sent
+    who = ana()
+    assert "until you say it's yours" in who.text and who.labels[:2] == ["It's mine", 'Not my account']
+    assert 'Disconnected' in who.press('Not my account').words and 'isn’t theirs' in panel(server)[0].last[2]['embed'].fields[-1].value
 
 
 def test_the_note_waits_for_the_answer(server, monkeypatch):
@@ -171,14 +191,6 @@ def test_who_can_open_it(server):
     it = FakeInteraction(uid=ADM, name='Adm')
     run(server['m'].edit_author_menu.callback(it, SimpleNamespace(author=person(1, 'CinemaBot', bot=True))))
     assert "That's a bot" in it.last[1]
-    see = FakeInteraction(uid=ADM, name='Adm')
-    run(server['bot'].profile.callback(see, member=person(ANA, 'Ana')))
-    assert '🛠️ Edit member' in labels(see.last[2]['view'])
-    see = FakeInteraction(uid=ANA, name='Ana')
-    run(server['bot'].profile.callback(see, member=person(ADM, 'Adm')))
-    assert '🛠️ Edit member' not in labels(see.last[2]['view'])
-    from features.profile import ProfileButton
-    assert press(ProfileButton, f'prof:edit:{ANA}', FakeInteraction(uid=ADM, name='Adm')).last[2]['embed'].title == 'Edit Ana'
 
 
 def test_every_change_from_the_card(server):
@@ -220,11 +232,14 @@ def test_every_change_from_the_card(server):
 
 
 def test_someone_who_left_the_server(server):
-    """Their old messages still have the Apps menu, and /letterboxd member: takes any id."""
+    """Their old messages still have the Apps menu, and an address in a menu takes any id."""
     it = FakeInteraction(uid=ADM, name='Adm')
     run(server['m'].edit_author_menu.callback(it, SimpleNamespace(author=person(55, 'Zed'))))
     assert "aren't in this server" in it.last[1] and 'embed' not in it.last[2]
-    assert "aren't in this server" in use(server, ADM, 'Adm', username='zed', member=person(55, 'Zed')).last[1]
+    adm = Phone('Adm', uid=ADM).open('someone')
+    from features import menu
+    run(menu.press(adm._interaction(adm.menu), menu.to('edit', u='55')))
+    assert "aren't in this server" in adm.also[-1].text
 
 
 def test_not_your_own_kernels(server):

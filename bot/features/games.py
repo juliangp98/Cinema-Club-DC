@@ -1,43 +1,12 @@
-"""Games: /leaderboard, the games' posts in the channel, and the buttons on them. (Playing is
-in play.py: a button here opens the menu on the right screen.)
+"""The games' posts in the channel, and the buttons on them. (Playing is in play.py: a button here
+opens the menu on the right screen.)
 """
 
 import discord
-from discord import app_commands
 from discord.ext import tasks
 import embeds
-import wording
-from .shared import (api, channel_for, client, club, club_now, connected_clubs, discord_identity, marked, register, reply_failure,
-                     send_once, use_club)
+from .shared import api, channel_for, client, club, connected_clubs, discord_identity, marked, register, reply_failure, send_once, use_club
 from . import front_desk, menu, threads      # used at call time, so the order they load in doesn't matter
-
-
-LEADERBOARD_PERIODS = [app_commands.Choice(name=n, value=v) for v, n in (
-    ('month', 'This month'), ('year', 'This year'), ('all', 'All time'))]
-LEADERBOARD_BY = [app_commands.Choice(name=n, value=v) for v, n in (('films', 'Films watched'), ('kernels', 'Kernels'))]
-
-
-@client.tree.command(name='leaderboard', description="Who's seen the most films, or has the most kernels")
-@app_commands.describe(by='What to count (default: films watched)', period='Since when (default: this month)')
-@app_commands.choices(by=LEADERBOARD_BY, period=LEADERBOARD_PERIODS)
-async def leaderboard(interaction: discord.Interaction, by: app_commands.Choice[str] = None,
-                      period: app_commands.Choice[str] = None):
-    await interaction.response.defer()
-    await send_leaderboard(interaction, by.value if by else 'films', period.value if period else 'month')
-
-
-async def send_leaderboard(interaction, by='films', period='month', private=False):
-    """After a defer (as public as it was)."""
-    try:
-        board = await api.get('/api/internal/leaderboard', group_id=club(), by=by, period=period)
-    except Exception as e:
-        await reply_failure(interaction, e, '/leaderboard', ephemeral=private)
-        return
-    view = discord.ui.View(timeout=None)
-    view.add_item(PlayButton('kernels'))
-    under = wording.board(board, by, period)
-    line = wording.pick(under)[1] if private else wording.pick_in(interaction.channel_id, under)
-    await interaction.followup.send(embed=embeds.leaderboard_embed(board, by, period, club_now(), line), view=view, ephemeral=private)
 
 
 # ─── Trivia (R10d) ────────────────────────────────────────────────────────────
@@ -112,24 +81,8 @@ async def fetch_decades():
 
 # ─── Kernels ──────────────────────────────────────────────────────────────────
 
-async def kernels_flow(interaction):
-    """My kernels (under /leaderboard and in /play), after a defer: your total, where it came from,
-    this week's allowance, and how to earn more."""
-    try:
-        k = await api.get('/api/internal/kernels', **discord_identity(interaction))
-    except Exception as e:
-        await reply_failure(interaction, e, 'play kernels', 'Kernel lookup failed ({status}).')
-        return
-    await interaction.followup.send(embed=embeds.kernels_embed(k), ephemeral=True)
-
-
-def kernels_button():
-    """My kernels: its screen, or a message of its own while there isn't one."""
-    return menu.button('My kernels', menu.to('kernels')) if menu.known('kernels') else PlayButton('kernels')
-
-
 class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=r'play:(?P<what>trivia|bingo|kernels)'):
-    """My kernels under /leaderboard; trivia and the bingo card on messages from before the menus."""
+    """Trivia, the bingo card and My kernels, on messages from before the menus."""
     def __init__(self, what):
         super().__init__(discord.ui.Button(label={'trivia': 'Trivia', 'bingo': 'Bingo card', 'kernels': 'My kernels'}[what],
                                            style=discord.ButtonStyle.secondary, custom_id=f'play:{what}'))
@@ -140,11 +93,7 @@ class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=r'play:(?P<
         return cls(match['what'])
 
     async def callback(self, interaction: discord.Interaction):
-        if menu.known(self.what):
-            await menu.press(interaction, menu.to(self.what))
-            return
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        await kernels_flow(interaction)
+        await menu.press(interaction, menu.to('my-kernels' if self.what == 'kernels' else self.what))
 
 
 # ─── Game posts in #movies (R14) ───────────────────────────────────────────────

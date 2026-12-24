@@ -429,8 +429,7 @@ def read_only(err):
 
 UNREACHABLE_MSG = "Couldn't reach the server. Try again in a bit."
 GONE_MSG = "That screening isn't on the calendar anymore."
-DIGEST_OFF_MSG = ("The Monday digest is off for this club. An organizer can turn it on in Club settings → Theatres "
-                  "on the site. `/digest preview:True` still shows it just to you.")
+DIGEST_OFF_MSG = "The Monday digest is off for this club. To post it, turn it on first, in What the bot posts."
 
 
 def server_words(e):
@@ -538,22 +537,6 @@ async def theatre_name(slug):
     except Exception:
         known = {}
     return known.get(slug, slug)
-
-
-async def theatre_choices(current):
-    """Autocomplete choices for a theatre parameter, filtered by typed text:
-    the club's theatres first, other cities' labelled."""
-    try:
-        got = await fetch_theatres()
-    except Exception:
-        return []
-    cur = (current or '').lower()
-    matches = [t for t in got['theatres']
-               if not cur
-               or cur in t['name'].lower()
-               or cur in (t.get('short_name') or '').lower()
-               or cur in t['slug'].lower()]
-    return [app_commands.Choice(name=theatre_label(t, got.get('multi'))[:100], value=t['slug']) for t in matches[:25]]
 
 
 WEEKDAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')

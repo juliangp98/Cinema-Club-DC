@@ -1,15 +1,12 @@
 """Typed commands as a whole (features/commands.py): one that's gone says where it
-went, and how often each is used is counted, with no names. And /setup asks before
-it moves everything the bot posts."""
+went, and how often each is used is counted, with no names."""
 import asyncio
-from types import SimpleNamespace as NS
 
 import discord
 import pytest
 from discord import AppCommandType
 
 from helpers import FakeInteraction, H, client
-from test_bot_servers import Channel, HOME, OTHER, interaction, two   # noqa: F401  (the two-club setup)
 
 
 def run(coro):
@@ -108,43 +105,3 @@ def test_uses_are_counted_a_week_with_no_names(bot, monkeypatch):
     run(commands.uses_loop.coro())
     assert dict(commands._used) == {'help': 1}                       # kept for next time
     commands._used.clear()
-
-
-# ─── /setup ──────────────────────────────────────────────────────────────────
-
-def channel_of(guild_id):
-    from app import app, db, DiscordServer
-    with app.app_context():
-        return db.session.get(DiscordServer, str(guild_id)).channel_id
-
-
-def test_setup_asks_before_it_moves(two):  # noqa: F811
-    from features import servers, shared
-    guild = two.other_ch.guild
-    elsewhere = Channel(7002, guild)
-    asked = {}
-
-    def setup(channel):
-        it = interaction(803, OTHER, 'setup', channel=channel)
-        it.guild = guild
-
-        async def send_message(content=None, view=None, ephemeral=False, **k):
-            asked.update(content=content, view=view, ephemeral=ephemeral)
-        it.response.send_message = send_message
-
-        async def edit(**k):
-            it.log.append(('edit', k))
-        it.edit_original_response = it.response.edit_message = edit
-        run(two.bot.setup_cmd.callback(it))
-        return it
-    before = channel_of(OTHER)
-    it = setup(elsewhere)
-    assert asked['ephemeral'] and asked['content'] == f'I post in {two.other_ch.mention} now. Post in {elsewhere.mention} instead?'
-    assert channel_of(OTHER) == before == str(shared._servers[OTHER]['channel_id'])
-    run(asked['view'].stay.callback(it))
-    assert it.log[-1] == ('edit', {'content': 'Nothing changed.', 'view': None}) and channel_of(OTHER) == before
-    run(asked['view'].move.callback(it))
-    assert channel_of(OTHER) == '7002' and it.log[-1][2].title.endswith('posts here now')
-    asked.clear()
-    setup(elsewhere)                                                 # where it is already: nothing to ask, it just checks
-    assert not asked and issubclass(servers.MoveView, shared.InItsClub)

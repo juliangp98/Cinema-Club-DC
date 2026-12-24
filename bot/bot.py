@@ -2,13 +2,12 @@
 
 Posts a Monday digest in #movies (the main notification: who's going, watchlist
 tags, rare screenings, new showtimes), announces schedule drops for theatres
-turned on with /announcements, DMs the owner about scraper errors and chatbot
+turned on in Club settings (/club), DMs the owner about scraper errors and chatbot
 model changes, and serves slash commands — /cinemabot (the menu everything is
 reached from), /films (what's on, any film, theatres, who's going and your plans),
-/notifications, games (/play with challenges, tournaments and polls in it, /leaderboard), people (/profile, /letterboxd, /club, /link), /quote,
-/help, and the server admins'
-(/setup, /digest, /announcements, /llm) — and DMs members "did you go?" after
-screenings they RSVP'd to.
+games (/play with challenges, tournaments and polls in it, /leaderboard), people (/profile: yours, with
+Letterboxd and alerts, or anyone's), the club (/club: its month, members, quotes and settings), /help, and the
+server admins' /setup — and DMs members "did you go?" after screenings they RSVP'd to.
 Members choose what they share from the site (RSVPs, "who's in?" invites,
 polls and results); those posts stay in step with the site. Each screening's
 discussion can have a thread in #movies, mirrored with the site. Filmlinkd's posts
@@ -35,7 +34,6 @@ from features.chat import *                    # noqa: F401,F403
 from features.alerts import *                  # noqa: F401,F403
 from features.schedule import *                # noqa: F401,F403
 from features.threads import *                 # noqa: F401,F403
-from features.profile import *                 # noqa: F401,F403
 from features.polls import *                   # noqa: F401,F403
 from features.admin import *                   # noqa: F401,F403
 from features.games import *                   # noqa: F401,F403

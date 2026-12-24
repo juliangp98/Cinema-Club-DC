@@ -429,14 +429,15 @@ def test_what_people_posted_before(camera, monkeypatch):
 
 def test_history_and_edit_member_list_them(room):
     import embeds
+    import people_embeds
     from features import members
     says(room, title='Paddington', year=2014)
     it = FakeInteraction(uid=int(DISCORD['Bo']), name='Bo')
     data = run(room.s.api.get('/api/internal/history', **room.s.discord_identity(it), member_discord_id=DISCORD['Ana']))
-    e = embeds.history_embed(data)
-    assert '🏠 **Paddington**' in e.description and '1 other film' in e.footer.text and not e.thumbnail.url
+    e = people_embeds.stubs_embed(data)
+    assert '**Paddington**' in e.description and 'at home' in e.description and not e.thumbnail.url
     data['films'][0]['poster_url'] = 'https://image.tmdb.org/p.jpg'
-    assert embeds.history_embed(data).thumbnail.url == embeds.film_embed({**data['films'][0], 'off': False, 'options': [], 'showtime_id': None}).thumbnail.url == 'https://image.tmdb.org/p.jpg'
+    assert people_embeds.stubs_embed(data).thumbnail.url == embeds.film_embed({**data['films'][0], 'off': False, 'options': [], 'showtime_id': None}).thumbnail.url == 'https://image.tmdb.org/p.jpg'
     adm = FakeInteraction(uid=int(DISCORD['Adm']), name='Adm')
     run(members.edit_member_menu.callback(adm, next(p for p in PEOPLE if p.display_name == 'Ana')))
     view = adm.last[2]['view']

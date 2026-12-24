@@ -388,13 +388,17 @@ def people(bot):
 
 
 def test_choosing_where_answers_start_in_discord(people, bot):
-    from features import front_desk, shared
-    ana = Phone('ana', uid=71).type(front_desk.cinemabot).press('Where answers start')
-    assert 'In the channel:** Film cards' in ana.text and 'organizers and admins change this' in ana.text and ana.labels == ['Back', 'Home']
-    oz = Phone('oz', uid=72).type(front_desk.cinemabot).press('Where answers start')
+    import showing
+    from features import shared
+    start = {place: [label for label, _, where, _ in showing.KINDS.values() if where == place] for place in showing.PLACES}       # until the club says
+    ana = Phone('ana', uid=71).open('starts')
+    assert f"**In the channel:** {', '.join(start[showing.CHANNEL])}\n" in ana.text and f"**Only them:** {', '.join(start[showing.ME])}\n" in ana.text
+    assert 'organizers and admins change this' in ana.text and ana.labels == ['Back', 'Home']
+    oz = Phone('oz', uid=72).open('club-settings').press('Where answers start')
+    assert oz.chosen('Starts in the channel') == start[showing.CHANNEL]
     oz.pick('Starts in the channel', 'Lists', 'Quotes')
     assert oz.words == 'Saved.' and '**In the channel:** Lists, Quotes' in oz.text
     assert shared._servers[900]['show']['lists'] == 'channel' and shared._servers[900]['show']['films'] == 'me'      # at once
-    sam = Phone('sam', uid=73, manages=True).type(front_desk.cinemabot).press('Where answers start')                 # runs the server
+    sam = Phone('sam', uid=73, manages=True).open('club-settings').press('Where answers start')                 # runs the server
     sam.pick('Starts in the channel')
     assert '**In the channel:** nothing' in sam.text

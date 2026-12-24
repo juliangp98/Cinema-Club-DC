@@ -1,37 +1,12 @@
-"""/link, the watchlist button on films' cards, and the buttons on lists of films posted
+"""The watchlist button on films' cards, and the buttons on lists of films posted
 before `/films` (features/films.py) took over: they open its screens now.
 """
 
 import time
 
 import discord
-from discord import app_commands
-from api import ApiError
-from .shared import (SITE_NAME, api, api_error_text, client, club, club_city, discord_identity, register, reply_failure)
+from .shared import api, club, club_city, discord_identity, register, reply_failure
 from . import alerts, films, menu      # used at call time, so the order they load in doesn't matter
-
-
-# ─── /link ────────────────────────────────────────────────────────────────────
-
-@client.tree.command(name='link', description='Optional: connect your Discord to an existing site account')
-@app_commands.describe(code='The 6-character code from your profile menu on the site')
-async def link(interaction: discord.Interaction, code: str):
-    await interaction.response.defer(ephemeral=True)
-    try:
-        result = await api.post('/api/internal/link/verify', {
-            'code': code, 'discord_user_id': str(interaction.user.id),
-            'discord_username': interaction.user.name,
-        })
-        await interaction.followup.send(
-            f"🔗 Linked! You're **{result['user']['name']}** on {SITE_NAME}. Anything you did "
-            "here (RSVPs, watchlist, profile) is now part of that account.", ephemeral=True)
-    except ApiError as e:
-        msg = 'That code is invalid.' if e.status == 404 else \
-              'That code expired. Grab a fresh one from your profile menu on the site.' if e.status == 410 else \
-              api_error_text(e)
-        await interaction.followup.send(msg, ephemeral=True)
-    except Exception as e:
-        await reply_failure(interaction, e, '/link')
 
 
 # ─── Watchlist: a button on every film's card ────────────────────────────────
@@ -53,21 +28,6 @@ class WatchlistButton(discord.ui.DynamicItem[discord.ui.Button], template=r'film
     async def callback(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)
         await change_watchlist(interaction, self.movie_id, self.do)
-
-
-class WatchlistOffSelect(discord.ui.DynamicItem[discord.ui.Select], template=r'film:off'):
-    """"Take one off" under your own watchlist (/profile)."""
-    def __init__(self, options=None):
-        super().__init__(discord.ui.Select(custom_id='film:off', placeholder='Take one off…',
-                                           options=options or [discord.SelectOption(label='—', value='0')]))
-
-    @classmethod
-    async def from_custom_id(cls, interaction, item, match):
-        return cls()
-
-    async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        await change_watchlist(interaction, (interaction.data or {}).get('values', ['0'])[0], 'remove')
 
 
 def watchlist_words(r, action):
@@ -169,4 +129,4 @@ class SpinButton(discord.ui.DynamicItem[discord.ui.Button],
         await menu.press(interaction, films.spin_at(self.when if self.when in films.WHEN else 'tonight', where, '.'.join(map(str, self.seen))), new=True)
 
 
-register(items=(FindPickSelect, FindAlertButton, SpinButton, WatchlistButton, WatchlistOffSelect))
+register(items=(FindPickSelect, FindAlertButton, SpinButton, WatchlistButton))

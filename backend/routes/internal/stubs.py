@@ -10,7 +10,7 @@ import photos
 import places
 import stubs
 import typed
-from app import Group, GroupMembership, StubPost, User, app, db, discord_server, jsonify, on_discord, request, too_many
+from app import Group, GroupMembership, StubPost, User, _as_int, app, db, discord_server, jsonify, on_discord, request, too_many
 from refused import Refused
 from routes.internal.common import request_group, require_internal, resolve_discord_user
 
@@ -157,19 +157,28 @@ def internal_stub_tap():
 @app.route('/api/internal/stubs/fix', methods=['GET', 'POST'])
 @require_internal
 def internal_stub_fix():
-    """"Fix this film" on a post, by the person it's about: the form, or their word on it
-    (stubs.fix). Both answer {form, facts}."""
+    """"Fix this film" on a post, by the person it's about, or one of their own stubs in /profile
+    (`stub_id`): the form, or their word on it (stubs.fix; `title`: it was another film). Both answer
+    {form, facts, message_id: the club's post about it, if there is one}."""
     data = request.args if request.method == 'GET' else request.json or {}
-    group = _club(data)
+    group = db.session.get(Group, request_group()) if data.get('stub_id') else _club(data)
     user, err = resolve_discord_user(data)
     if err:
         return err
-    _, s = stubs.post_of(group, data.get('message_id'))
+    if data.get('stub_id'):
+        s = stubs.mine(user, _as_int(data['stub_id']))
+        post = StubPost.query.filter_by(stub_id=s.id, group_id=group.id).first()
+    else:
+        post, s = stubs.post_of(group, data.get('message_id'))
     if s.user_id != user.id:
         raise Refused(f"That's {s_name(s)}'s film. If you were there too, tap 🎟️ on it.", 403)
-    if request.method == 'POST':
+    if request.method == 'POST' and data.get('title'):
+        s = stubs.renamed(user, s, data['title'])
+        stubs.fill_posters_soon()
+    elif request.method == 'POST':
         stubs.fix(user, s, data)
-    return jsonify({'form': stubs.form(user, s), 'facts': None if s.undone_at else stubs.facts(s, group)})
+    return jsonify({'form': stubs.form(user, s), 'facts': None if s.undone_at else stubs.facts(s, group),
+                    'message_id': post.message_id if post else None})
 
 
 def s_name(s):

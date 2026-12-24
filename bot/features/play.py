@@ -42,7 +42,7 @@ async def hub(m):
          p['games'] and menu.button('Quiz games', menu.to('games'))],
         ch is not None and [menu.button('Challenge someone', menu.to('new')), menu.button('Challenges', menu.to('challenges')),
                             menu.button('Tournaments', menu.to('cups')), menu.button('Who to challenge', menu.to('scout'))],
-        [menu.button('Polls', menu.to('polls')), games.kernels_button()]), site=SITE)
+        [menu.button('Polls', menu.to('polls')), menu.button('My kernels', menu.to('my-kernels'))]), site=SITE)
 
 
 async def games_on(against=False):

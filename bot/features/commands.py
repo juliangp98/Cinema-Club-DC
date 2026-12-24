@@ -37,6 +37,13 @@ MOVED = {
     'poll make': ('/play', 'press Polls, then New poll'),
     'poll answers': ('/play', 'press Polls, pick the poll, then Answers'),
     'poll': ('/play', "press Polls: what's open, and your ballot"),
+    'letterboxd': ('/profile', "press Letterboxd. To connect somebody else's, a club admin opens their profile, then Edit member"),
+    'link': ('/profile', 'press Site account, then Enter a code'),
+    'notifications': ('/profile', 'press Alerts'),
+    'quote': ('/club', 'fill in `page` with Quotes. Find, add, fix and remove are buttons there'),
+    'announcements': ('/club', 'press Club settings, then New showtimes'),
+    'digest': ('/club', 'press Club settings, then Monday digest'),
+    'llm': ('/setup', 'press AI models'),
 }
 
 
