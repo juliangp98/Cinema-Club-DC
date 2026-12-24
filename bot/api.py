@@ -137,8 +137,8 @@ class InternalApi:
     async def put(self, path, payload=None):
         return await self._send('PUT', path, payload)
 
-    async def delete(self, path, payload=None):
-        return await self._send('DELETE', path, payload)
+    async def delete(self, path, payload=None, timeout=None):
+        return await self._send('DELETE', path, payload, timeout=timeout)
 
     async def close(self):
         for s in (self._session, self._writes):

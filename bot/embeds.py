@@ -825,7 +825,7 @@ HELP_SECTIONS = [
         ('Say so', '“saw Heat at AFI last night”, or a photo of the ticket or the marquee. It counts, if your club has that on'),
         ('Tap 🎟️', "on someone's post: you were there too"),
         ('Fix this film', 'press and hold (or right-click) the post, then Apps: where, when, which film, or that you didn\'t'),
-        ('Letterboxd', 'connect yours in `/profile`, and the films you log there count too'),
+        ('Letterboxd', 'connect yours in `/profile`, and the films you log there count too. For everything you ever logged, send me the file Letterboxd gives you, in a DM'),
         ('/leaderboard', "who's seen the most this month (`by:` kernels, `period:` this year, all time), and My kernels"),
     ]),
     ('Find a film', [

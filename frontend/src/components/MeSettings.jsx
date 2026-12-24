@@ -169,65 +169,77 @@ function DiaryRows({ lb, call, busy }) {
   );
 }
 
-// The watchlist: Letterboxd's export (the zip, or its watchlist.csv),
-// imported again whenever you like. Its films join your watchlist as they
-// turn up in our listings; the first import asks whether they alert you.
+// Letterboxd's export: one file with the whole diary, the ratings and likes,
+// and the watchlist. Brought in again whenever you like; it never doubles
+// anything. The history is only ever yours to see, and Remove takes out just
+// what the file brought. The watchlist's films join yours as they turn up in
+// our listings; the first import asks whether they alert you.
+const EXPORT_PAGE = "https://letterboxd.com/settings/data/";
 const WATCH_ALERTS = [{ status: "yes", label: "Alert me" }, { status: "no", label: "Just For you" }];
+const films = (n, more = "") => `${n.toLocaleString("en-US")} ${more}film${n === 1 ? "" : "s"}`;
+const onDay = at => at && new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
-function WatchlistRows({ lb, apiBase, save, onChange }) {
+function ExportRows({ lb, apiBase, save, onChange }) {
   const file = useRef(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(null);
+  const [said, setSaid] = useState(null);
   const [ask, setAsk] = useState(false);
-  const w = lb.watchlist || {};
+  const h = lb.history || {}, w = lb.watchlist || {};
 
   async function upload(f) {
     if (!f) return;
     const body = new FormData();
     body.append("file", f);
-    setBusy(true);
-    const d = await save(() => send(`${apiBase}/api/me/letterboxd/watchlist`, "POST", body), "Imported");
-    setBusy(false);
+    setBusy("in");
+    setSaid(null);
+    const d = await save(() => send(`${apiBase}/api/me/letterboxd/export`, "POST", body), "It's in");
+    setBusy(null);
     if (file.current) file.current.value = "";
     if (!d) return;
     onChange(d);
+    setSaid(d.said.slice(1));                       // (what came in is what the two rows say now)
     setAsk(!!d.ask_alerts);
+  }
+  async function takeOut(path, question, yes, detail, done) {
+    if (!(await askFirst(question, { yes, detail }))) return;
+    setBusy("out");
+    const d = await save(() => send(`${apiBase}/api/me/letterboxd/${path}`, "DELETE"), done);
+    setBusy(null);
+    if (d) { onChange(d); setSaid(null); }
   }
   async function setAlerts(on) {
     const d = await save(() => send(`${apiBase}/api/me/letterboxd`, "PUT", { watch_alerts: on }));
     if (d) { onChange(d); setAsk(false); }
   }
-  async function turnOff() {
-    if (!(await askFirst("Turn off your Letterboxd watchlist?", { yes: "Turn off", detail: "The films it brought in leave your watchlist. Films you added here stay." }))) return;
-    const d = await save(() => send(`${apiBase}/api/me/letterboxd/watchlist`, "DELETE"), "Turned off");
-    if (d) onChange(d);
-  }
 
-  const picker = (
-    <>
-      <input ref={file} type="file" accept=".zip,.csv,application/zip,text/csv" hidden
-             aria-label="Letterboxd export file" onChange={e => upload(e.target.files?.[0])} />
-      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => file.current?.click()}>
-        {busy ? "Importing…" : w.on ? "Import again" : "Choose the file"}
-      </button>
-    </>
-  );
-  if (!w.on) {
-    return (
-      <SettingRow label="Watchlist" id="profile-letterboxd-watchlist"
-                  hint="Bring in your Letterboxd watchlist: on Letterboxd, Settings → Import & Export → Export your data, then choose the zip (or the watchlist.csv inside). Its films join your watchlist here as theatres book them.">
-        {picker}
-      </SettingRow>
-    );
-  }
-  const when = w.imported_at && new Date(w.imported_at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const came = [h.diary && `${films(h.diary)} in your diary since ${h.since}`, h.films && `${films(h.films, h.diary ? "more " : "")} you've seen or rated`,
+    onDay(h.imported_at) && `brought in ${onDay(h.imported_at)}`].filter(Boolean).join(" · ");
   return (
     <>
-      <SettingRow label="Watchlist" id="profile-letterboxd-watchlist"
-                  hint={`${w.films} film${w.films === 1 ? "" : "s"} · ${w.matched} in our listings${when ? ` · imported ${when}` : ""}. Import again whenever your list changes; films you've taken off Letterboxd leave.`}>
-        {picker}
-        <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={turnOff}>Turn off</button>
+      <SettingRow label="Your whole history" id="profile-letterboxd-history"
+                  hint={h.on ? `${came}. Only you can see it. A newer file brings it up to date.`
+                    : <>Everything you've ever logged, your ratings and likes, and your watchlist, from one file. On Letterboxd:{" "}
+                      <a href={EXPORT_PAGE} target="_blank" rel="noreferrer">Settings → Import & Export</a> → Export your data. Then choose the zip it
+                      gives you, just as it is. It's for your own stubs, stats and picks: only you can see it, and nothing gets posted.</>}>
+        <input ref={file} type="file" accept=".zip,.csv,application/zip,text/csv" hidden
+               aria-label="Letterboxd export file" onChange={e => upload(e.target.files?.[0])} />
+        <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => file.current?.click()}>
+          {busy === "in" ? "Reading it…" : h.on || w.on ? "Bring in a newer file" : "Choose the file"}
+        </button>
+        {h.on && <button type="button" className="btn btn-sm btn-ghost" disabled={!!busy} aria-label="Remove the history you brought in"
+                         onClick={() => takeOut("export", "Remove the history you brought in?", "Remove",
+                           "Films only that file had leave your stubs. Your check-ins, films posted in Discord and what your diary feed has stay.", "Removed")}>Remove</button>}
       </SettingRow>
-      {ask ? (
+      {busy === "in" && <p className="ui-hint" role="status">Ten years of films can take a minute.</p>}
+      {said && <div role="status" aria-label="What came in">{said.map(line => <p key={line} className="ui-hint">{line}</p>)}</div>}
+      <SettingRow label="Watchlist" id="profile-letterboxd-watchlist"
+                  hint={w.on ? `${films(w.films)} · ${w.matched} in our listings${w.imported_at ? ` · brought in ${onDay(w.imported_at)}` : ""}. Films you've taken off Letterboxd leave when you bring in a newer file.`
+                    : "Comes in with that file (or choose just the watchlist.csv inside it). Its films join your watchlist here as theatres book them."}>
+        {w.on && <button type="button" className="btn btn-sm btn-ghost" disabled={!!busy}
+                         onClick={() => takeOut("watchlist", "Turn off your Letterboxd watchlist?", "Turn off",
+                           "The films it brought in leave your watchlist. Films you added here stay.", "Turned off")}>Turn off</button>}
+      </SettingRow>
+      {w.on && (ask ? (
         <Prompt question="Alert you about these like your watchlist?"
                 hint="When a theatre books or announces one, or tickets go on sale. Or just use them for For you and the digest's counts."
                 onClose={() => setAsk(false)}
@@ -242,7 +254,7 @@ function WatchlistRows({ lb, apiBase, save, onChange }) {
                      value={w.alerts === true ? "yes" : w.alerts === false ? "no" : null}
                      onChange={v => v && setAlerts(v === "yes")} />
         </SettingRow>
-      )}
+      ))}
     </>
   );
 }
@@ -256,7 +268,7 @@ function LetterboxdRows({ lb, call, busy, apiBase, save, onChange }) {
             <Link className="btn btn-sm" to="/me?tab=stubs">Say where</Link>
           </SettingRow>
       )}
-      <WatchlistRows lb={lb} apiBase={apiBase} save={save} onChange={onChange} />
+      <ExportRows lb={lb} apiBase={apiBase} save={save} onChange={onChange} />
     </SettingsGroup>
   );
 }

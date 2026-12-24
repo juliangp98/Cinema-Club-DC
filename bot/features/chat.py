@@ -15,7 +15,7 @@ import llm
 import quotes
 from .shared import (NO_CLUB_MSG, PUBLIC, SITE_NAME, SITE_URL, UNREACHABLE_MSG, Unreached, api, api_failure, client, club, club_for_guild,
                      dm_club, register, server_words, use_club)
-from . import menu, stubs, threads      # used at call time, so the order they load in doesn't matter
+from . import diary_file, menu, stubs, threads      # used at call time, so the order they load in doesn't matter
 
 
 # ─── Quotes ───────────────────────────────────────────────────────────────────
@@ -556,6 +556,10 @@ async def on_message(message: discord.Message):
         return
     if message.author.bot or message.webhook_id:
         return
+    if message.attachments:                              # their Letterboxd history, in a DM (never one from a channel)
+        if await diary_file.handed_in(message):
+            return
+        await diary_file.dropped(message)
     # Which club: the server's (none, not connected, means no chat or quotes:
     # the AI and the quotes are the clubs'), or in a DM one of theirs.
     group_id = club_for_guild(message.guild.id) if message.guild else await _dm_from(message)

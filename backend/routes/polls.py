@@ -548,7 +548,7 @@ def bingo_person(user_id):
         return jsonify({'enabled': False})
     if not GroupMembership.query.filter_by(group_id=group_id, user_id=user_id, status='active').first():
         return jsonify({'error': 'Not in this club'}), 404
-    return jsonify({'enabled': True, **bingo.member_cards(group, user_id)})
+    return jsonify({'enabled': True, **bingo.member_cards(group, user_id, own=user_id == current_user().id)})
 
 
 # ─── Play (R10) ───────────────────────────────────────────────────────────────

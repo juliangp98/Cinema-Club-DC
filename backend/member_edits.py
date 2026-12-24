@@ -235,7 +235,7 @@ def _stub_off(group, user, stub_id):
 
 
 def take_film(group, user, stub_id):
-    s = next((s for s in stubs.seen([user.id], group.id) if s.id == stub_id), None)
+    s = next((s for s in stubs.seen([user.id], group.id) if s.id == stub_id and s.source != 'export'), None)
     if not s:
         raise Refused(NOT_THERE, 404)
     return {'stub_id': s.id, 'old': s.title, 'new': s.seen_on.isoformat()}      # in words too: the film can go

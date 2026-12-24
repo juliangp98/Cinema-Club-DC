@@ -15,7 +15,7 @@ import embeds
 import people_embeds
 from film_embeds import day_and_time
 from .shared import SITE_URL, InItsClub, api, client, discord_identity, reply_failure, tell
-from . import menu      # used at call time, so the order they load in doesn't matter
+from . import diary_file, menu      # used at call time, so the order they load in doesn't matter
 
 LINK_STYLE = discord.ButtonStyle.secondary
 
@@ -35,7 +35,8 @@ async def your_letterboxd(m):
         do = [menu.button('Change', menu.to('lb-connect', username=s['username'])), menu.button('Disconnect', menu.to('lb-off'))]
     else:
         do = [menu.button('Connect Letterboxd', menu.to('lb-connect'), 'yes')]
-    return menu.Card(people_embeds.letterboxd_embed(s), [do, [menu.button('Which were at a theatre?', menu.to('lb-seen'))] if s.get('at_theatre') else []],
+    return menu.Card(people_embeds.letterboxd_embed(s), [do, [menu.button('Which were at a theatre?', menu.to('lb-seen'))] if s.get('at_theatre') else [],
+                                                         diary_file.buttons(s)],
                      site=('More on the site', f'{SITE_URL}/me?tab=settings#settings-connections'))
 
 

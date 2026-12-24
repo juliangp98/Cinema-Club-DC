@@ -50,7 +50,7 @@ def changed(before, besides=None):
 
 def build():
     """Makes it, over the base data. Returns the ids: people by name (`u`), and one of everything (`film`, `show`, `poll`…)."""
-    from app import (Attendance, DiscordServerMember, Group, GroupMembership, KernelGift, LetterboxdEntry, Message, Movie, PollDraft, Quote, REMOVED, Roast,
+    from app import (Attendance, DiscordServerMember, Group, GroupMembership, KernelGift, LetterboxdEntry, LetterboxdPast, Message, Movie, PollDraft, Quote, REMOVED, Roast,
                      RSVP, SavedSearch, Showtime, Stub, StubPost, Theatre, TriviaQuestion, User, Watchlist, _utcnow_naive, app, db, set_share_pref)
     import discord_servers
     import letterboxd
@@ -120,6 +120,10 @@ def build():
         db.session.flush()
         db.session.add_all([StubPost(message_id='777001', group_id=1, stub_id=stub.id, username=WROTE['letterboxd'], read_json='{}'),
                             StubPost(message_id='777002', group_id=1, read_json=json.dumps({'by': str(PEOPLE['Wilhelmina'][0])}))])      # a ticket it couldn't place
+
+        # …and the whole of her diary, from the file Letterboxd gave her
+        db.session.add(LetterboxdPast(user_id=w.id, title='The Longer Diary', title_key='the longer diary', year=1950))
+        w.letterboxd_past_at = _utcnow_naive()
 
         quote = Quote(text=WROTE['quote'], movie='Seenmark', character='The Usher', group_id=1, added_by=w.id)
         roast = Roast(id='roastroast12', viewer_id=t.id, about_id=w.id, group_id=1, words=f"{WROTE['roast']}: THEM would rather queue than YOU.", by='facts', created_at=_utcnow_naive())

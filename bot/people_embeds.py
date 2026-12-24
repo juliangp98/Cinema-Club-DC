@@ -192,15 +192,32 @@ CHECKIN = {'always': 'Films you log check you in on their own.', 'ask': 'Films y
 
 
 def letterboxd_embed(s):
-    """Your Letterboxd, or what connecting it does."""
+    """Your Letterboxd, or what connecting it does, and how to bring in all of it."""
     if not s['connected']:
-        return _card('Letterboxd', 'Not connected. Once it is, the films in your diary count here, at home or at a theatre, and earn kernels. '
-                                   'Only your public diary is read.')
+        return _whole_history(_card('Letterboxd', 'Not connected. Once it is, the films in your diary count here, at home or at a theatre, and earn kernels. '
+                                                  'Only your public diary is read.'), s)
     name, by, n = s['username'], s.get('set_by'), s.get('at_theatre')
     words = (f"{plain(by['by'])} connected this for you. It counts in {plain(by['club'])} only, until you say it's yours." if by else CHECKIN[s['checkin']])
     if n:
         words += f"\n\n{_films(n)} in your diary {'was' if n == 1 else 'were'} playing here the day you logged {'it' if n == 1 else 'them'}."
-    return _card(f'Letterboxd: {name}', words, f'https://letterboxd.com/{name}/')
+    return _whole_history(_card(f'Letterboxd: {name}', words, f'https://letterboxd.com/{name}/'), s)
+
+
+def _whole_history(embed, s):
+    """Onto either: what's in from Letterboxd's own file, or how to bring it in."""
+    h, how = s['history'], 'On Letterboxd: Settings, Import & Export, Export your data. Send me the zip it gives you in a DM (press my name, then Message), just as it is.'
+    if h['on']:
+        some = [f"{_films(h['diary'])} in your diary since {h['since']}"] if h['diary'] else []
+        some += [f"{plural(h['films'], 'more film', 'more films') if some else _films(h['films'])} you've seen or rated"] if h['films'] else []
+        embed.add_field(name='Your whole history', inline=False, value=f"{' and '.join(some)}. Only you can see it. To bring it up to date, send me a newer zip in a DM.")
+    else:
+        embed.add_field(name='Your whole history', inline=False, value=f"{how} It's for your own stubs, stats and picks: only you can see it, and nothing gets posted.")
+    return embed
+
+
+def brought_in_embed(said):
+    """What came in with the file they sent, a line each (the backend's words)."""
+    return _card('Your Letterboxd history', '\n\n'.join(said)[:4000], f'{SITE_URL}/me?tab=stubs')
 
 
 def at_theatre_embed(items):

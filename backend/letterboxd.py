@@ -28,6 +28,7 @@ in clubs that turn it on, the month's entries fill bingo's film squares
 import re
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 
 import places
 from refused import Refused
@@ -127,6 +128,7 @@ _NOISE = re.compile(r"\b(in\s+)?(70|35|16)\s*mm\b|\b(4k|imax|digital|restoration
                     r"anniversary|double feature)\b|\(\d{4}\)|^.*\bpresents\b", re.I)
 
 
+@lru_cache(maxsize=40_000)                # (the same films are compared again and again: somebody's whole diary with everything we list)
 def clean_title(title):
     """'NORTH BY NORTHWEST in 70mm' → 'north by northwest', 'VERTIGO (Digital)'
     → 'vertigo', "Schindler’s List" → 'schindlers list' (to match diary and
@@ -195,8 +197,8 @@ def link(user, name, entries, club_id=None):
     import stubs
     from app import db
     if (user.letterboxd_username or '').lower() != name.lower():
-        stubs.forget(user)
         drop_diary(user)
+        stubs.forget(user)
     user.letterboxd_username, user.letterboxd_sync, user.letterboxd_club_id = name, True, club_id
     db.session.commit()
     with club_news.quietly(user):
@@ -233,6 +235,7 @@ def unlink(user):
     confirmed stay; ones made by a diary an admin connected go. Caller commits."""
     import stubs
     from app import db, Attendance
+    drop_diary(user)
     stubs.forget(user)
     if user.letterboxd_club_id:
         for a in Attendance.query.filter_by(user_id=user.id, source='lb_admin'):
@@ -242,7 +245,6 @@ def unlink(user):
                 db.session.delete(a)
     user.letterboxd_sync, user.letterboxd_ratings = False, False
     user.letterboxd_username = user.letterboxd_club_id = None
-    drop_diary(user)
 
 
 def drop_diary(user):
@@ -319,17 +321,17 @@ def fill_details(user, now=None):
 
 
 def posters(entries):
-    """{a diary entry's id: its film's poster}: our film's, the one their stub has (stubs.py), or the pool's."""
+    """{a diary entry's guid: its film's poster}, for one person's: our film's, the one their stub has (stubs.py), or the pool's."""
     import stubs
     from app import PoolFilm, Stub
     if not entries:
         return {}
-    ours = stubs.ours(entries)
+    ours = stubs.ours(entries, of=lambda e: e.guid)
     of = lambda s: (s.user_id, s.title_key)
     logged = {of(s): s.poster_url for s in Stub.query.filter(Stub.user_id.in_({e.user_id for e in entries}), Stub.title_key.in_(
         {stubs.title_key(e.title) for e in entries})) if s.poster_url}
     pool = {p.tmdb_id: p.poster_url for p in PoolFilm.query.filter(PoolFilm.tmdb_id.in_({e.tmdb_id for e in entries if e.tmdb_id}))}
-    return {e.id: (ours[e.id].poster_url if e.id in ours else None) or logged.get((e.user_id, stubs.title_key(e.title))) or pool.get(e.tmdb_id)
+    return {e.guid: (ours[e.guid].poster_url if e.guid in ours else None) or logged.get((e.user_id, stubs.title_key(e.title))) or pool.get(e.tmdb_id)
             for e in entries}
 
 
@@ -479,13 +481,14 @@ def ratings(user_ids, showtime_ids, group_id):
 
 
 def status(user):
-    """For the profile: connected?, the username, last sync, your choices."""
+    """For the profile: connected?, the username, last sync, your choices, and what you've brought in from Letterboxd's export."""
+    import letterboxd_export
     return {'username': user.letterboxd_username or '', 'connected': bool(user.letterboxd_sync),
             'synced_at': user.letterboxd_synced_at.isoformat() + 'Z' if user.letterboxd_synced_at else None,
             'checkin': user.letterboxd_checkin if user.letterboxd_checkin in CHOICES else 'ask',
             'set_by': _set_by(user), 'at_theatre': len(theatre_guesses(user)) if user.letterboxd_sync else 0,
             'ratings': bool(user.letterboxd_ratings), 'clues': user.letterboxd_clues is not False,
-            'watchlist': watch_status(user)}
+            'watchlist': watch_status(user), 'history': letterboxd_export.status(user)}
 
 
 def _set_by(user):
@@ -561,10 +564,11 @@ def theatre_guesses(user):
     """[{id, title, year, watched_on, rating, poster_url, pick, options: [a screening]}]"""
     import check_ins
     import stubs
-    from app import LetterboxdEntry, Stub, _screening_item
+    from app import db, LetterboxdEntry, Stub, _screening_item
     entries = (LetterboxdEntry.query.filter_by(user_id=user.id, status='unmatched')
                .order_by(LetterboxdEntry.watched_on.desc(), LetterboxdEntry.id.desc()).all())
-    told = {(s.title_key, s.logged_on) for s in Stub.query.filter_by(user_id=user.id) if s.told or s.undone_at} if entries else ()
+    told = {tuple(s) for s in db.session.query(Stub.title_key, Stub.logged_on).filter(
+        Stub.user_id == user.id, db.or_(Stub.told.is_(True), Stub.undone_at.isnot(None)))} if entries else ()
     entries = [e for e in entries if (stubs.title_key(e.title), e.watched_on) not in told]      # they've said, on Your stubs
     said = {a.showtime_id: a.status for a in check_ins.answers([user.id])} if entries else {}
     out = []
@@ -619,62 +623,15 @@ def saw_at_theatre(user, seen, asked):
 
 
 # ─── The watchlist, from Letterboxd's export ──────────────────────────────────
-# Letterboxd has no watchlist feed (and its pages sit behind a bot check), so
-# members upload the export it gives them (Settings → Import & Export): the
-# whole zip, or the watchlist.csv inside. Each import replaces the stored
+# Letterboxd has no watchlist feed (and its pages sit behind a bot check), so it
+# comes from the export it gives its members, with the rest of their history
+# (letterboxd_export.py reads the file). Each import replaces the stored
 # list and mirrors it: films from Letterboxd that are gone from the file leave
 # the watchlist; films added here never do. A film joins the watchlist once
 # it's in our catalog — now, or when a scrape or a TMDB search adds it later
 # (match_films) — so a long list costs no lookups up front.
 
-MAX_WATCHLIST = 10_000                   # rows read from one file
-MAX_CSV_BYTES = 5_000_000                # the CSV inside a zip, unpacked
-
-
-def read_export(data):
-    """([{title, year, uri, added_on}], error) from the export's bytes — the
-    zip or the CSV. error: 'not_export' (not Letterboxd's watchlist) | 'empty'."""
-    import csv
-    import io
-    import zipfile
-    if data[:4] == b'PK\x03\x04':
-        try:
-            with zipfile.ZipFile(io.BytesIO(data)) as z:
-                names = [n for n in z.namelist() if n.rsplit('/', 1)[-1].lower() == 'watchlist.csv']
-                if not names:
-                    return None, 'not_export'
-                info = z.getinfo(min(names, key=lambda n: n.count('/')))    # the top one, not deleted/
-                if info.file_size > MAX_CSV_BYTES:
-                    return None, 'not_export'
-                text = z.read(info).decode('utf-8-sig', 'replace')
-        except zipfile.BadZipFile:
-            return None, 'not_export'
-    else:
-        text = data.decode('utf-8-sig', 'replace')
-    reader = csv.reader(io.StringIO(text))
-    header = [h.strip().lower() for h in next(reader, [])]
-    if 'name' not in header or 'letterboxd uri' not in header:
-        return None, 'not_export'
-    col = {h: i for i, h in enumerate(header)}
-    cell = lambda row, h: row[col[h]].strip() if h in col and col[h] < len(row) else ''
-    rows, seen = [], set()
-    for row in reader:
-        title = cell(row, 'name')[:255]
-        if not title:
-            continue
-        year = int(cell(row, 'year')) if cell(row, 'year').isdigit() else None
-        key = (clean_title(title), year)
-        if not key[0] or key in seen:
-            continue
-        seen.add(key)
-        try:
-            added = date.fromisoformat(cell(row, 'date'))
-        except ValueError:
-            added = None
-        rows.append({'title': title, 'year': year, 'uri': cell(row, 'letterboxd uri')[:200], 'added_on': added})
-        if len(rows) >= MAX_WATCHLIST:
-            break
-    return (rows, None) if rows else (None, 'empty')
+MAX_WATCHLIST = 10_000                   # films read from one file
 
 
 def watch_match(year, films):
@@ -740,13 +697,18 @@ def remove_import(user):
 
 def match_films(movies):
     """Films just added to the catalog (or newly identified): put them on the
-    watchlist of everyone whose imported list has them. Before the caller
+    watchlist of everyone whose imported list has them, and tie them to the histories
+    they're in. Before the caller
     commits — the scraper calls this before that run's alerts, so a film
-    booked the day it's matched alerts its watchers."""
-    from app import db, LetterboxdWatch, User, Watchlist
+    booked the day it's matched alerts its watchers. Returns how many joined a watchlist or a history."""
+    from app import db, LetterboxdPast, LetterboxdWatch, User, Watchlist
     added = 0
     for m in movies:
         key = clean_title(m.title)
+        for p in LetterboxdPast.query.filter(LetterboxdPast.title_key == key, LetterboxdPast.movie_id.is_(None)):
+            if watch_match(p.year, [m]):
+                p.movie_id = m.id
+                added += 1
         for lw in (LetterboxdWatch.query.join(User, User.id == LetterboxdWatch.user_id)
                    .filter(LetterboxdWatch.title_key == key, LetterboxdWatch.movie_id.is_(None),
                            LetterboxdWatch.dismissed.isnot(True), User.letterboxd_watch_on.is_(True))):

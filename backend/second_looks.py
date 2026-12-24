@@ -11,6 +11,7 @@ later one, not a change of mind.
   yours      your own stars for one film, for its page
 """
 import json
+from datetime import timedelta
 from typing import NamedTuple
 
 
@@ -43,14 +44,14 @@ def viewings(facts):
     """{(person, Film.same): [Viewing]}, oldest first, for the films they've seen in this club's Facts."""
     import letterboxd
     import stubs
-    from app import db, LetterboxdEntry, Stub, User
+    from app import db, LetterboxdEntry, LetterboxdPast, Stub, User
     group, people = facts.group.id, facts.members
     raters = {uid for (uid,) in db.session.query(Stub.user_id).filter(Stub.user_id.in_(people), Stub.rating.isnot(None)).union(
         db.session.query(LetterboxdEntry.user_id).filter(LetterboxdEntry.user_id.in_(people), LetterboxdEntry.rating.isnot(None)))}
     if not raters:
         return {}
     views = [v for v in facts.views if v.who in raters]
-    rows = Stub.query.filter(Stub.user_id.in_(raters), Stub.undone_at.is_(None), db.or_(Stub.club_id.is_(None), Stub.club_id == group)).order_by(Stub.seen_on, Stub.id).all()
+    rows = [s for s in stubs.all_of(people, group, facts.own, facts.movie) if s.user_id in raters]
     off = stubs.taken_off(rows, group) if rows else ()
     rows = [s for s in rows if s.id not in off]
     at = stubs.screenings_of(rows, group, {(v.who, v.show) for v in views if v.show})
@@ -60,13 +61,17 @@ def viewings(facts):
     that_day = {(e.user_id, stubs.title_key(e.title or ''), e.watched_on): e for e in entries}
     said = _in_channel(rows, group)
     showing = {u.id for u in User.query.filter(User.id.in_(raters), User.letterboxd_sync.is_(True), User.letterboxd_ratings.is_(True), letterboxd.counts_in(group))}
+    # …their diary's. Stars that only a file they brought in has are never anybody else's to see.
+    brought = {i: stars for i, stars in db.session.query(LetterboxdPast.stub_id, LetterboxdPast.rating).filter(
+        LetterboxdPast.rating.isnot(None), LetterboxdPast.stub_id.in_([s.id for s in rows if s.user_id in showing]))} if showing else {}
 
     def viewing(v):
         s = aside.get((v.who, v.show)) if v.show else v.row
         entry = v.show and at_show.get((v.who, v.show)) or s and next((e for day in (s.logged_on, s.seen_on) if (e := that_day.get((v.who, s.title_key, day)))), None)
         stars = s.rating if s and s.rating is not None else entry.rating if entry else None
         posted = bool(s) and stars is not None and stars in said.get(s.id, ())
-        return Viewing(v, stars, posted, v.known and (posted or stars is not None and v.who in showing), bool(s and s.rewatch or entry and entry.rewatch))
+        theirs = bool(s) and brought.get(s.id) == stars and not (entry and entry.rating == stars)
+        return Viewing(v, stars, posted, v.known and (posted or stars is not None and v.who in showing and not theirs), bool(s and s.rewatch or entry and entry.rewatch))
 
     out = {}
     for v in views:
@@ -79,7 +84,22 @@ def viewings(facts):
                 seen[-1] = _one(seen[-1], it)
             else:
                 seen.append(it)
+    _seen_before(facts, {k: vs for k, vs in out.items() if len(vs) > 1})
     return out
+
+
+def _seen_before(facts, again):
+    """The first of these may not be: somebody's own export has the film with no day, or from before the club counts. Then it's
+    not called the first, whoever's reading (and it isn't said why)."""
+    import stubs
+    from app import db, LetterboxdPast as P
+    keys = {(uid, stubs.title_key(vs[0].view.film.title)): (uid, same) for (uid, same), vs in again.items()}
+    if not keys:
+        return
+    for uid, key, year, day in db.session.query(P.user_id, P.title_key, P.year, P.watched_on).filter(P.user_id.in_({u for u, _ in keys}), P.title_key.in_({k for _, k in keys})):
+        seen = again.get(keys.get((uid, key)))
+        if seen and (day is None or day < seen[0].view.at.date() - timedelta(days=1)) and (not year or not seen[0].view.film.year or abs(year - seen[0].view.film.year) <= 1):
+            seen[0] = seen[0]._replace(before=True)
 
 
 def _another(before, now):
@@ -109,12 +129,16 @@ def yours(group, uid, movie):
     """The stars `uid` gave our `movie`, a viewing each, in order: [3.0, 4.5]. For them alone: it has what nobody else may see."""
     import stubs
     import tidbits
-    from app import db, LetterboxdEntry, Stub
+    from app import db, LetterboxdEntry, LetterboxdPast, Stub
     name, same = stubs.title_key(movie.title), ('tmdb', movie.tmdb_id) if movie.tmdb_id else movie.id
-    rated = [db.session.query(x.title, x.tmdb_id).filter(x.user_id == uid, x.rating.isnot(None)) for x in (Stub, LetterboxdEntry)]
-    if not any(stubs.title_key(title or '') == name or (tid and tid == movie.tmdb_id) for q in rated for title, tid in q):
-        return []                                                     # most films' pages: no need to read everything they've seen
-    return [v.stars for v in tidbits.Facts(group, only=uid).viewings.get((uid, same), ()) if v.stars is not None]
+    this = lambda key, tid: key == name or (tid and tid == movie.tmdb_id)
+    rated = [*db.session.query(Stub.title_key, Stub.tmdb_id).filter(Stub.user_id == uid, Stub.rating.isnot(None), db.or_(Stub.title_key == name, Stub.tmdb_id == movie.tmdb_id)), *(
+        (stubs.title_key(title or ''), tid) for title, tid in db.session.query(LetterboxdEntry.title, LetterboxdEntry.tmdb_id).filter(LetterboxdEntry.user_id == uid, LetterboxdEntry.rating.isnot(None)))]
+    stars = [v.stars for v in tidbits.Facts(group, only=uid, movie=movie).viewings.get((uid, same), ()) if v.stars is not None] if any(this(*r) for r in rated) else []
+    if stars:                                                         # (most films' pages: no need to read anything they've seen)
+        return stars
+    some_time = LetterboxdPast.query.filter(LetterboxdPast.user_id == uid, LetterboxdPast.movie_id == movie.id, LetterboxdPast.rating.isnot(None), LetterboxdPast.watched_on.is_(None)).first()
+    return [some_time.rating] if some_time else []                    # they rated it, and never said when they saw it
 
 
 def looks(facts, start, end, who=None, mine=False, posted=False):

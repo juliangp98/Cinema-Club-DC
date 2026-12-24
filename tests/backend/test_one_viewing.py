@@ -6,12 +6,8 @@ from itertools import permutations
 import pytest
 
 from helpers import client
-from letterboxd_club import (AGAIN, DIARY, DISCORD, HALF, LIKED, STAR, TODAY, attendance, channel, club, connect, filmlinkd, message_id, showing)  # noqa: F401 — fixtures
+from letterboxd_club import (AGAIN, HALF, LIKED, STAR, TODAY, ago, attendance, channel, club, filmlinkd, message_id, showing)  # noqa: F401 — fixtures
 from test_stubs import IDS, bot, earned, fix, mid, read_diary, tap, who
-
-
-def ago(n):
-    return TODAY - timedelta(days=n)
 
 
 def entry(guid, day, title='Heat', year=1995, tmdb=949, **more):

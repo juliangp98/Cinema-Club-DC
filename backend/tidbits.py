@@ -74,16 +74,18 @@ def facts(group):
 
 
 class Facts:
-    """Everything `group`'s members have watched, up to what's still running now. (`only`: one of them, for a page that's about them.)"""
+    """Everything `group`'s members have watched, up to what's still running now. (`only`: one of them, for a page that's about them,
+    with what they brought in from before the club counts, stubs.counts_from: they alone see that. `movie`: only that film.)"""
 
-    def __init__(self, group, only=None):
+    def __init__(self, group, only=None, movie=None):
         import check_ins
         import club_news
         import stubs
         from app import Showtime, member_ids
-        self.group, self.now, self.members = group, places.club_now(group), {only} if only else member_ids(group.id)
+        self.group, self.now, self.members, self.own = group, places.club_now(group), {only} if only else member_ids(group.id), bool(only)
+        self.movie = movie
         self.until = self.now - club_news.IT_IS_OVER
-        rows = [(uid, s) for uid, ss in club_stats.watched(group, self.members, None, self.until).items() for s in ss]
+        rows = [(uid, s) for uid, ss in club_stats.watched(group, self.members, None, self.until, old=self.own, movie=movie).items() for s in ss]
         logged = [s for _, s in rows if not isinstance(s, Showtime)]
         went = check_ins.went(self.members, group.id)
         said, posted = {(r.user_id, r.showtime_id) for r in went}, {s.id for s in stubs.posted_in(logged, [group.id])}
@@ -99,6 +101,21 @@ class Facts:
     def between(self, start, end):
         """Every view in that time, by when: for totals, and to be ahead of. What's said of one comes from a Look."""
         return self.views[bisect_left(self._at, start) if start else 0:bisect_left(self._at, end)]
+
+    def theirs(self, uid):
+        """The same for one of them, looking at their own: with the older films only they know about."""
+        import stubs
+        return once(('facts', self.group.id, uid), lambda: Facts(self.group, only=uid) if stubs.has_older(uid, self.group.id) else self)
+
+    @cached_property
+    def older(self):
+        """{Film.same: who's seen it}, for our films that people brought in from before the club counts: to know that somebody isn't the
+        only one, and to count (digest_sections)."""
+        import stubs
+        out = {}
+        for uid, tmdb_id, movie_id, _ in stubs.older(self.group.id, self.members):
+            out.setdefault(('tmdb', tmdb_id) if tmdb_id else movie_id, set()).add(uid)
+        return out
 
     @cached_property
     def people(self):
@@ -191,6 +208,7 @@ class Look:
 
     def __init__(self, facts, period, who=None, mine=False, named=None, heard=None, said=None):
         self.facts, self.period, self.who, self.mine, self.named, self.heard, self.said = facts, period, who, mine, named, heard, said
+        self.about = facts.theirs(who) if mine else facts         # what it's of
         self.start, self.end = bounds(period)
         self.over = self.end <= facts.now
         self.now = min(self.end, facts.now)
@@ -205,30 +223,34 @@ class Look:
 
     @cached_property
     def views(self):
-        return self.may_say(self.facts.between(self.start, self.end))
+        return self.may_say(self.about.between(self.start, self.end))
 
     @cached_property
     def seconds(self):
         """The films rated again in that time (second_looks.Second). A line about the club has only stars its channel has seen."""
         import second_looks
-        found = second_looks.looks(self.facts, self.start, self.end, self.who, self.mine, posted=self.who is None or self.said is not None)
+        found = second_looks.looks(self.about, self.start, self.end, self.who, self.mine, posted=self.who is None or self.said is not None)
         return [s for s in found if self.who or self.may_name(s.who)]
 
     @cached_property
     def ever(self):
         """Up to the end of it: what began before."""
-        return self.may_say(self.facts.between(None, self.end))
+        return self.may_say(self.about.between(None, self.end))
 
     @cached_property
     def seconds_ever(self):
         """…and every one there was before."""
         import second_looks
-        return second_looks.looks(self.facts, datetime.min, self.end, self.who, self.mine, posted=self.said is not None)
+        return second_looks.looks(self.about, datetime.min, self.end, self.who, self.mine, posted=self.said is not None)
 
     @cached_property
     def others(self):
-        """{person: their views} in that time, all of them, for everyone else: only to be ahead of."""
+        """{person: their views} in that time, all of them, for everyone else: only to be ahead of. Nobody, in a year from
+        before the club counts: what the others have from then is theirs to know."""
+        import stubs
         out = {}
+        if self.start.date() < stubs.counts_from(self.facts.group.id):
+            return out
         for v in self.facts.between(self.start, self.end):
             if v.who != self.who:
                 out.setdefault(v.who, []).append(v)
@@ -670,7 +692,7 @@ def _only_one(look):
     alone = lambda mine: len(set().union(*(who for other, who in seen.items() if begins(other, mine) or begins(mine, other)))) == 1
     found = []
     for v in look.views:
-        if v.show and v.sure and len(seen[name(v)]) == 1 and alone(name(v)) and look.may_name(v.who, v.row):
+        if v.show and v.sure and len(seen[name(v)]) == 1 and alone(name(v)) and look.may_name(v.who, v.row) and not look.facts.older.get(v.film.same, set()) - {v.who}:
             n, last = look.facts.showings.get(v.film.movie.tmdb_id or -v.film.movie.id, (0, None))
             if 0 < n <= FEW and last < look.facts.now:
                 found.append((FEW + 1 - n, v.at, v, n))

@@ -183,7 +183,7 @@ def test_which_theatre_is_only_asked_when_they_tap_it(room):
     assert '❓' not in m.mine and m.mine[0] == '🎟️'
 
 
-PHOTO = SimpleNamespace(url='https://cdn.discordapp.com/attachments/1/2/t.jpg?ex=1', content_type='image/jpeg')
+PHOTO = SimpleNamespace(url='https://cdn.discordapp.com/attachments/1/2/t.jpg?ex=1', filename='t.jpg', content_type='image/jpeg')
 
 
 @pytest.fixture
@@ -202,7 +202,7 @@ def ticket(**more):
 
 def test_a_photo_of_a_ticket(camera):
     camera.shows = ticket()
-    m = types(camera, '', files=[SimpleNamespace(url='x', content_type='video/mp4'), PHOTO, PHOTO])
+    m = types(camera, '', files=[SimpleNamespace(url='x', filename='x.mp4', content_type='video/mp4'), PHOTO, PHOTO])
     assert m.mine == ['🎟️', '🇦', '🇫', '🇮', '🥇'] and camera.room.sent == [] and camera.urls == [PHOTO.url]
     assert attendance(camera.c['Bo'], camera.c['VERTIGO']) == ('went', 'photo')
     camera.shows = None                                                             # anything else: not a word

@@ -49,25 +49,26 @@ def _longest_run(weeks):
     return best
 
 
-def watched(group, user_ids, since, now):
-    """{uid: [Showtime or Stub]}: every film each member saw in the period, wherever that was, in order."""
+def watched(group, user_ids, since, now, old=False, movie=None):
+    """{uid: [Showtime or Stub]}: every film each member saw in the period, wherever that was, in order. `old`: with the ones
+    somebody brought in from before the club counts (stubs.counts_from), for their own eyes. `movie`: only that film's stubs."""
     import stubs
     from app import Showtime
     first, last = since and since.date(), now.date()
     then = lambda s: ((not since or s.start_time >= since) and s.start_time < now if isinstance(s, Showtime) else
                       (not since or stubs.day_of(s) >= first) and stubs.day_of(s) <= last)
-    ever = once(('watched', group.id, frozenset(user_ids)), lambda: _watched(group, user_ids))
+    ever = once(('watched', group.id, frozenset(user_ids), old, movie and movie.id), lambda: _watched(group, user_ids, old, movie))
     return {uid: [s for s in ss if then(s)] for uid, ss in ever.items()}
 
 
-def _watched(group, user_ids):
+def _watched(group, user_ids, old, movie):
     """The same, ever: worked out once a request, however many periods it's asked for."""
     import stubs
     from app import Showtime, attended_by
     saw = attended_by(user_ids, {group.id})
     shows = Showtime.query.filter(Showtime.id.in_(set().union(*saw.values()))).order_by(Showtime.start_time, Showtime.id).all()
     out = {uid: [s for s in shows if s.id in ids] for uid, ids in saw.items()}
-    for s in stubs.seen(user_ids, group.id, at={(uid, sid) for uid, ids in saw.items() for sid in ids}):
+    for s in stubs.seen(user_ids, group.id, at={(uid, sid) for uid, ids in saw.items() for sid in ids}, old=old, movie=movie):
         out[s.user_id].append(s)
     return {uid: sorted(ss, key=lambda s: s.start_time) for uid, ss in out.items()}
 

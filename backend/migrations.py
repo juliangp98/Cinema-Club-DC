@@ -88,6 +88,7 @@ def migrate():
         "ALTER TABLE letterboxd_entry ADD COLUMN liked BOOLEAN",
         "ALTER TABLE letterboxd_entry ADD COLUMN spoilers BOOLEAN",
         "ALTER TABLE letterboxd_entry ADD COLUMN taken_back VARCHAR(40)",
+        "ALTER TABLE user ADD COLUMN letterboxd_past_at DATETIME",
         "ALTER TABLE pool_film DROP COLUMN overview",        # TMDB's plots: the Emoji plot game has OMDb's (Dec 2026)
         "ALTER TABLE quote ADD COLUMN year INTEGER",
         "ALTER TABLE movie ADD COLUMN tmdb_fields TEXT",

@@ -128,7 +128,7 @@ export const PAGE_TOURS = {
     { target: ".me-card", title: "You", body: "Your picture, name and a line about you, as your clubs see them." },
     { target: "#me-lists", title: "Your lists", body: "Your watchlist (films from your Letterboxd one say so) and what you're going to." },
     { target: '[data-tab="stubs"]', title: "Your stubs", body: "Every film you've seen, wherever that was, and what they add up to. Add one that's missing, or say where you saw one." },
-    { target: '[data-tab="settings"]', title: "Settings", body: "Your profile and taste, notifications, Discord, Letterboxd (your diary, and your watchlist brought in) and calendar links and privacy, all in one place." },
+    { target: '[data-tab="settings"]', title: "Settings", body: "Your profile and taste, notifications, Discord, Letterboxd (your diary feed, and everything you ever logged, from one file) and calendar links and privacy, all in one place." },
     { target: ".me-links", title: "Your club, and more", body: "The Club page, theatres, other clubs, the tour and Help." },
   ] },
 };

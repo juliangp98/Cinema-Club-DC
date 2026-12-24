@@ -26,7 +26,7 @@ def zipped(**files):
 
 
 def upload(uid, data, name='watchlist.csv'):
-    return client(uid).post('/api/me/letterboxd/watchlist', data={'file': (io.BytesIO(data), name)},
+    return client(uid).post('/api/me/letterboxd/export', data={'file': (io.BytesIO(data), name)},
                             content_type='multipart/form-data')
 
 
@@ -67,28 +67,29 @@ def rows(uid):
 # ─── Reading the export ───────────────────────────────────────────────────────
 
 def test_reading_the_csv_and_the_zip():
-    import letterboxd
-    got, err = letterboxd.read_export(CSV)
-    assert err is None
+    import letterboxd_export
+    got = letterboxd_export.read(CSV).watchlist
     assert [(r['title'], r['year']) for r in got] == [('Vertigo', 1958), ('North by Northwest', 1959), ('The Fly', 1958),
                                                       ('Stalker', 1979), ('Paris, Texas', 1984), ('Untitled Short', None)]
     assert got[0]['added_on'] == datetime.date(2025, 2, 1) and got[0]['uri'] == 'https://boxd.it/2bfS'
     # The whole export: the top watchlist.csv, not the one in deleted/
     whole = zipped(**{'diary.csv': b'Date,Name\n', 'deleted__watchlist.csv': b'Date,Name,Year,Letterboxd URI\n2020-01-01,Old,1950,u\n',
                       'watchlist.csv': CSV})
-    assert [r['title'] for r in letterboxd.read_export(whole)[0]][:2] == ['Vertigo', 'North by Northwest']
+    assert [r['title'] for r in letterboxd_export.read(whole).watchlist][:2] == ['Vertigo', 'North by Northwest']
 
 
-@pytest.mark.parametrize('data, error', [
-    (b'Date,Name,Year\n2025-01-01,Vertigo,1958\n', 'not_export'),          # not Letterboxd's watchlist
-    (b'Date,Name,Year,Letterboxd URI\r\n', 'empty'),
-    (zipped(**{'diary.csv': b'Date,Name\n'}), 'not_export'),                # an export without a watchlist
-    (b'PK\x03\x04 not really a zip', 'not_export'),
-    (b'\x89PNG\r\n\x1a\n', 'not_export'),
+@pytest.mark.parametrize('data, says', [
+    (b'Date,Name,Year\n2025-01-01,Vertigo,1958\n', "isn't Letterboxd's export"),
+    (b'Date,Name,Year,Letterboxd URI\r\n', 'no films in it'),
+    (zipped(**{'diary.csv': b'Date,Name\n'}), "isn't Letterboxd's export"),
+    (b'PK\x03\x04 not really a zip', "isn't Letterboxd's export"),
+    (b'\x89PNG\r\n\x1a\n', "isn't Letterboxd's export"),
 ])
-def test_wrong_files_are_refused(data, error):
-    import letterboxd
-    assert letterboxd.read_export(data) == (None, error)
+def test_wrong_files_are_refused(data, says):
+    import letterboxd_export
+    from refused import Refused
+    with pytest.raises(Refused, match=says):
+        letterboxd_export.read(data)
 
 
 # ─── Importing ────────────────────────────────────────────────────────────────
@@ -163,7 +164,7 @@ def test_guests_wrong_files_and_size(lib):
     assert upload(gid, CSV).status_code == 403
     bad = upload(lib['Ana'], b'hello')
     assert bad.status_code == 400 and 'Export your data' in bad.json['error']
-    assert client(lib['Ana']).post('/api/me/letterboxd/watchlist').status_code == 400
+    assert client(lib['Ana']).post('/api/me/letterboxd/export').status_code == 400
     big = upload(lib['Ana'], b'x' * (7 * 1024 * 1024), 'letterboxd.zip')
     assert big.status_code == 413 and 'watchlist.csv' in big.json['error']
 

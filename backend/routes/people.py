@@ -202,31 +202,34 @@ def undo_my_change(edit_id):
     return jsonify({'items': member_edits.mine(current_user())})
 
 
-@app.route('/api/me/letterboxd/watchlist', methods=['POST', 'DELETE'])
+@app.route('/api/me/letterboxd/export', methods=['POST', 'DELETE'])
 @require_auth
-def my_letterboxd_watchlist():
-    """Your Letterboxd watchlist. POST (a file: Letterboxd's export zip or its
-    watchlist.csv) imports it — again any time, mirroring Letterboxd; the
-    first import answers with ask_alerts. DELETE turns it off: the imported
-    films leave your watchlist (ones you added here stay)."""
+def my_letterboxd_export():
+    """Your whole Letterboxd history, and your watchlist. POST (a file: the zip Letterboxd gives you, or a CSV from it) brings
+    it in (letterboxd_export.py), again any time; the answer has `said`, what came in, and the first watchlist's asks
+    ask_alerts. DELETE takes your history out again (the watchlist has its own, below)."""
     import letterboxd
+    import letterboxd_export
     user = current_user()
-    if user.is_guest:
-        return jsonify({'error': 'Make an account to bring in your Letterboxd watchlist.'}), 403
     if request.method == 'DELETE':
-        letterboxd.remove_import(user)
+        letterboxd_export.take_out(user)
         return jsonify(letterboxd.status(user))
     f = request.files.get('file')
-    if not f:
-        return jsonify({'error': "Choose your Letterboxd export (the zip, or watchlist.csv)."}), 400
-    rows, error = letterboxd.read_export(f.read())
-    if error == 'empty':
-        return jsonify({'error': 'That watchlist has no films in it.'}), 400
-    if error:
-        return jsonify({'error': "That isn't a Letterboxd watchlist export. Use the zip from Letterboxd → "
-                                 "Settings → Import & Export → Export your data, or the watchlist.csv inside it."}), 400
-    result = letterboxd.import_watchlist(user, rows)
-    return jsonify({**letterboxd.status(user), 'imported': result, 'ask_alerts': user.letterboxd_watch_alerts is None})
+    if not f and not user.is_guest:
+        return jsonify({'error': 'Choose the zip Letterboxd gave you.'}), 400
+    done = letterboxd_export.bring_in(user, f.read() if f else b'', f.filename if f else '')
+    return jsonify({**letterboxd.status(user), 'imported': done['watchlist'], 'said': done['said'],
+                    'ask_alerts': bool(done['watchlist']) and user.letterboxd_watch_alerts is None})
+
+
+@app.route('/api/me/letterboxd/watchlist', methods=['DELETE'])
+@require_auth
+def my_letterboxd_watchlist():
+    """Your Letterboxd watchlist, off: the films it brought in leave your watchlist (ones you added here stay)."""
+    import letterboxd
+    user = current_user()
+    letterboxd.remove_import(user)
+    return jsonify(letterboxd.status(user))
 
 
 @app.route('/api/me/letterboxd/sync', methods=['POST'])

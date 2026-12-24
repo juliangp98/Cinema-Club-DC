@@ -128,6 +128,8 @@ def table(i):
         ('POST', '/api/internal/letterboxd/owner'): (OWN, {'mine': True}),
         ('GET', '/api/internal/letterboxd/theatre'): (OWN, {}),
         ('POST', '/api/internal/letterboxd/theatre'): (OWN, {'answers': {}}),
+        ('POST', '/api/internal/letterboxd/export'): (OWN, {'url': 'https://elsewhere.test/letterboxd.zip', 'name': 'letterboxd.zip'}),
+        ('DELETE', '/api/internal/letterboxd/export'): (OWN, {}),
         ('GET', '/api/internal/news'): (OWN, {}),
         ('POST', '/api/internal/news'): (OWN, {'ids': [1]}),
         ('POST', '/api/internal/notifications/settings'): (OWN, {}),

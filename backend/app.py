@@ -98,7 +98,7 @@ from models import (  # noqa: E402 — the tables (models.py), re-exported
     DiscordDeletion, DiscordPost,
     DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, EmojiPlotChoice, EmojiSuggestion, FilmFacts, FilmPlot, GamePost, Group,
     GroupMembership,
-    KernelGift, LetterboxdEntry, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
+    KernelGift, LetterboxdEntry, LetterboxdPast, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
     PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PosterColor, PushSubscription, QuizRound, Quote, RSVP,
     Reaction, ReviewClues, Roast, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SentOnce, SharedRsvp, Showtime,
     ShowtimeThread, StillOut, Stub, StubPost, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
@@ -331,9 +331,9 @@ def refused(e):
 
 @app.errorhandler(413)
 def too_large(_):
-    if request.path == '/api/me/letterboxd/watchlist':
-        return jsonify({'error': "That export is too big to upload whole. Unzip it and upload just "
-                                 "watchlist.csv from inside."}), 413
+    if request.path in ('/api/me/letterboxd/export', '/api/me/letterboxd/watchlist'):
+        return jsonify({'error': "That export is too big to upload whole. Unzip it and upload diary.csv, ratings.csv "
+                                 "and watchlist.csv from inside, one at a time."}), 413
     return jsonify({'error': 'That file is over 5 MB. Try a smaller one.'}), 413
 
 

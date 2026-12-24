@@ -3,7 +3,8 @@
   polls      picks in scored polls (poll_rules.earned)
   going_out  checking in to a screening (+5), +2 more if you'd said you were
              going; a film at a theatre we don't list (+5) or at home (+2), up to
-             3 of those a day, from stubs.py; trailblazer: +1 for each member
+             3 of those a day, from stubs.py (one somebody brought in with their Letterboxd
+             export only since the club's first year: stubs.counts_from); trailblazer: +1 for each member
              who joined a screening you were going to first (up to +5); crew night: +3 each when 3+
              members checked in to the same screening
   trivia     right trivia answers (trivia.py; off unless the club turned it

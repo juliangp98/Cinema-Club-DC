@@ -96,7 +96,8 @@ def test_disconnecting_and_changing_the_username(club):
     assert client(club['Ana']).get('/api/me/letterboxd').json == {
         'username': 'ana', 'connected': True, 'synced_at': client(club['Ana']).get('/api/me/letterboxd').json['synced_at'],
         'checkin': 'ask', 'ratings': False, 'clues': True, 'set_by': None, 'at_theatre': 0,
-        'watchlist': {'on': False, 'imported_at': None, 'films': 0, 'matched': 0, 'alerts': None}}
+        'watchlist': {'on': False, 'imported_at': None, 'films': 0, 'matched': 0, 'alerts': None},
+        'history': {'on': False, 'imported_at': None, 'diary': 0, 'since': None, 'films': 0}}
     assert connect(club, username='someone_else').json['username'] == 'someone_else'                 # a different diary
     gone = client(club['Ana']).delete('/api/me/letterboxd').json
     assert gone['connected'] is False and gone['username'] == ''

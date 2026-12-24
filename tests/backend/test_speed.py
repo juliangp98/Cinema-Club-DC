@@ -9,10 +9,10 @@ ROOM = 12          # a few more is fine: caches and the odd lookup, not one per 
 
 
 def build(members, showings=8):
-    """A club where every member has a full life: plans, check-ins, watchlists, a diary, comments, votes, a game."""
+    """A club where every member has a full life: plans, check-ins, watchlists, a diary, the rest of it from Letterboxd's file, comments, votes, a game."""
     import bingo
-    from app import (app, db, Attendance, Challenge, ChallengePlayer, Group, GroupMembership, LetterboxdEntry, Message, Movie, Poll, PollCategory, PollOption,
-                     PollVote, Reaction, RSVP, Showtime, Theatre, User, Watchlist)
+    from app import (app, db, Attendance, Challenge, ChallengePlayer, Group, GroupMembership, LetterboxdEntry, LetterboxdPast, Message, Movie, Poll, PollCategory, PollOption,
+                     PollVote, Reaction, RSVP, Showtime, Stub, Theatre, User, Watchlist)
     with app.app_context():
         g = Group(name=f'Club of {members}-{showings}', slug=f'club-of-{members}-{showings}', is_public=False, bingo_enabled=True, bingo_home=True,
                   trivia_enabled=True, challenges_enabled=True)
@@ -43,6 +43,11 @@ def build(members, showings=8):
             db.session.add(PollVote(category_id=cat.id, option_id=opt.id, user_id=u.id))
             db.session.add(LetterboxdEntry(user_id=u.id, guid=f'{u.id}', watched_on=datetime.now().date(), title='HOME', year=1960,
                                            details_at=datetime.utcnow(), genres='horror', runtime=90))
+            for back in (0, 1, 400, 4000):
+                day = datetime.now().date() - timedelta(days=back)
+                film = {'title': f'BROUGHT {back}', 'year': 1960, 'rating': 4}
+                stub = Stub(user_id=u.id, title_key=f'brought {back}', seen_on=day, logged_on=day, source='export', place='home', **film)
+                db.session.add_all([stub, LetterboxdPast(user_id=u.id, title_key=f'brought {back}', watched_on=day, stub=stub, movie_id=shows[0].movie_id, **film)])
             for i, s in enumerate(shows):
                 db.session.add(RSVP(user_id=u.id, showtime_id=s.id, group_id=g.id, status='going'))
                 db.session.add(Watchlist(user_id=u.id, movie_id=s.movie_id))

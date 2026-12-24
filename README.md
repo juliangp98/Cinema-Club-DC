@@ -36,8 +36,8 @@ Around the pages:
   the site's discussions, a Monday digest, game posts, and an @-mention chatbot. See
   [docs/discord-bot.md](docs/discord-bot.md).
 - **Letterboxd** — connect your diary to check in automatically, fill bingo squares from home
-  viewings, and show your ratings; bring in your watchlist from Letterboxd's export (its films join
-  your watchlist as theatres book them).
+  viewings, and show your ratings; bring in your whole history and your watchlist from Letterboxd's
+  export, on the site or in a DM to the bot (for your own stubs, stats and picks: nobody else sees it).
 - **Calendar feeds** — your plans (or your club's) in Google, Apple or Outlook calendar.
 - **Cities** — every theatre is in a city (DC; New York's AMCs wait on AMC's API key) and an area of it;
   a showtime is on its city's clock. Cities, areas and theatres are data (`backend/cities.json`): adding

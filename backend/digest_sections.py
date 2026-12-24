@@ -45,24 +45,33 @@ class Section(NamedTuple):
 # ─── What the club has watched ────────────────────────────────────────────────
 
 class History:
-    """What a club's members have seen, counted: {film: people} and the like."""
+    """What a club's members have seen, counted: {film: people} and the like. With everything they've brought in from
+    Letterboxd, from before the club too: it's only ever a number here."""
 
     def __init__(self, group, now):
+        import stubs
         import tidbits
         facts = tidbits.facts(group)
         counts = lambda uid: not facts.quiet(uid)
-        self.seen, self.out, self.stars, lately = {}, {}, {}, {}
+        self.seen, self.out, self.home, self.stars, lately, rated = {}, {}, {}, {}, {}, {}
+        for uid, tmdb_id, movie_id, stars in stubs.older(group.id, facts.members):
+            if counts(uid):
+                film = ('tmdb', tmdb_id) if tmdb_id else movie_id
+                self.seen.setdefault(film, set()).add(uid)     # (nobody knows where: it isn't in `home`)
+                if stars is not None:
+                    rated[film, uid] = stars
         for v in facts.views:
             if counts(v.who):
                 self.seen.setdefault(v.film.same, set()).add(v.who)
-                if v.out:
-                    self.out.setdefault(v.film.same, set()).add(v.who)
+                (self.out if v.out else self.home).setdefault(v.film.same, set()).add(v.who)
                 if v.at >= now - LATELY:
                     lately[v.film.same] = v.film
         for (uid, film), viewings in facts.viewings.items():
-            rated = [x.stars for x in viewings if x.stars is not None]
-            if rated and counts(uid):
-                self.stars.setdefault(film, []).append(rated[-1])
+            stars = [x.stars for x in viewings if x.stars is not None]
+            if stars and counts(uid):
+                rated[film, uid] = stars[-1]
+        for (film, _), stars in rated.items():
+            self.stars.setdefault(film, []).append(stars)
         self.genres = Counter(g for f in lately.values() for g in f.genres)
         self.lately = len(lately)
         self.directors = {}                                    # {name: the films of theirs somebody's seen lately}
@@ -99,7 +108,7 @@ def _loved(films, seen, ctx):
 
 
 def _from_home(films, seen, ctx):
-    only = {f: len(seen.seen.get(_same(f.movie), set()) - seen.out.get(_same(f.movie), set())) for f in films}
+    only = {f: len(seen.home.get(_same(f.movie), set()) - seen.out.get(_same(f.movie), set())) for f in films}
     return Section('from_home', 'Seen at home, now at a theatre',
                    [Pick(f, f.rare_show, f'{_of_you(n)} saw it at home', 1 + n) for f, n in only.items() if n > 1])
 

@@ -99,6 +99,8 @@ def _move_everything(keep, gone):
     from app import LetterboxdWatch, db
     import app
     import letterboxd
+    import letterboxd_export
+    import stubs
     _shared_games(keep, gone)
     if keep.letterboxd_username and (gone.letterboxd_username or '').lower() != keep.letterboxd_username.lower():
         letterboxd.drop_diary(gone)                                           # their own diary, not a second one
@@ -108,22 +110,47 @@ def _move_everything(keep, gone):
         keep.letterboxd_watch_on, keep.letterboxd_watch_imported_at = True, gone.letterboxd_watch_imported_at
         if keep.letterboxd_watch_alerts is None:
             keep.letterboxd_watch_alerts = gone.letterboxd_watch_alerts
+    if keep.letterboxd_past_at:                                                 # …and so does the history they brought in
+        letterboxd_export.forget(gone)
+    else:
+        keep.letterboxd_past_at = gone.letterboxd_past_at
     _ballots(keep, gone)
+    folded = []                                                                 # stubs they both had
     with db.session.no_autoflush:
         for model, col, uniques in owned_columns():
-            for row in model.query.filter(getattr(model, col) == gone.id).all():
+            rows = model.query.filter(getattr(model, col) == gone.id).all()
+            if len(rows) > MANY:                                                # (somebody's whole history: only the ones both have are looked at one by one)
+                rows = _move_most(model, col, uniques, rows, keep)
+            for row in rows:
                 other = next((x for x in (_same(model, row, u, col, keep.id) for u in uniques) if x), None)
                 if other is None:
                     setattr(row, col, keep.id)
                 else:
                     _clash(other, row, keep)
                     db.session.delete(row)
+                    folded += [other] if model.__name__ == 'Stub' else []
                 db.session.flush()
     for name, col in LOOSE:
         model = getattr(app, name)
         model.query.filter(getattr(model, col) == gone.id).update({col: keep.id}, synchronize_session='fetch')
+    stubs.tell(folded)
     _to_yourself(keep)
     _in_results(keep.id, gone.id)
+
+
+MANY = 200                                                 # rows of one kind
+
+
+def _move_most(model, col, uniques, rows, keep):
+    """The ones of these the kept account has nothing like go over together. Returns the rest."""
+    from app import db
+    of = lambda row, u: tuple(getattr(row, c) for c in u if c != col)
+    theirs = [(u, {of(r, u) for r in model.query.filter(getattr(model, col) == keep.id)}) for u in uniques]
+    alike = [row for row in rows if any(of(row, u) in has for u, has in theirs)]
+    for row in set(rows) - set(alike):
+        setattr(row, col, keep.id)
+    db.session.flush()
+    return alike
 
 
 def _same(model, row, unique, col, keep_id):

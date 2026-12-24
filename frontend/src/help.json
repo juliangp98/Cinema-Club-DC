@@ -283,6 +283,10 @@
    "label": "Settings → Connections → Letterboxd watchlist",
    "to": "/me?tab=settings#profile-letterboxd-watchlist"
   },
+  "profile-letterboxd-history": {
+   "label": "Settings → Connections → Letterboxd",
+   "to": "/me?tab=settings#profile-letterboxd-history"
+  },
   "club-settings-discord-server": {
    "label": "Club settings → Discord",
    "to": "/club?tab=settings#club-settings-discord-server"
@@ -641,7 +645,7 @@
     {
      "id": "earn-kernels",
      "q": "How do I earn kernels?",
-     "a": "[Check in](help:check-in) after a screening (+5, and +2 more if you'd said you were going); a film watched anywhere else, logged on Letterboxd or [posted in your club's Discord channel](help:post-a-film) (+5 at another theatre, +2 at home, up to 3 films a day); be the first to say you're going to a screening others join (+1 each, up to 5); crew nights where 3+ members went (+3 each); right picks in [scored polls](help:polls); [trivia](help:trivia) and [bingo](help:bingo); and [kernels other members give you](help:give-kernels). The daily games reset each day: Play's side panel counts what's still on the table today, and your total and the standings update as you earn."
+     "a": "[Check in](help:check-in) after a screening (+5, and +2 more if you'd said you were going); a film watched anywhere else, logged on Letterboxd or [posted in your club's Discord channel](help:post-a-film) (+5 at another theatre, +2 at home, up to 3 films a day); be the first to say you're going to a screening others join (+1 each, up to 5); crew nights where 3+ members went (+3 each); right picks in [scored polls](help:polls); [trivia](help:trivia) and [bingo](help:bingo); and [kernels other members give you](help:give-kernels). Films you [bring in with Letterboxd's file](help:letterboxd-history) earn them from your club's first year on. The daily games reset each day: Play's side panel counts what's still on the table today, and your total and the standings update as you earn."
     },
     {
      "id": "give-kernels",
@@ -739,7 +743,7 @@
     {
      "id": "letterboxd-connect",
      "q": "How do I connect Letterboxd?",
-     "a": "[Settings → Connections](profile-letterboxd) → Letterboxd has a row for each thing you can connect. Diary: enter your username and we read your public diary feed every few hours: every film in it goes in [your stubs](me-stubs) with your rating and review, and earns kernels, older ones too. Change a rating, a review or the day on Letterboxd and it changes here the next time we read it, for about your last 50 entries. However many ways we hear about a film (your diary, Filmlinkd, [what you post yourself](help:post-a-film)), it counts once, and what your diary says goes first. If the Filmlinkd bot posts about you in your club's channel and your Letterboxd has your name, it may be [connected for you](help:letterboxd-by-admin). Watchlist: [bring it in from Letterboxd's export](help:letterboxd-watchlist). In Discord, Letterboxd in /profile does the same, no site account needed. We never post to Letterboxd. One member per Letterboxd account; a club admin can disconnect a wrong one."
+     "a": "[Settings → Connections](profile-letterboxd) → Letterboxd has a row for each thing you can connect. Diary: enter your username and we read your public diary feed every few hours: every film in it goes in [your stubs](me-stubs) with your rating and review, and earns kernels, older ones too. Change a rating, a review or the day on Letterboxd and it changes here the next time we read it, for about your last 50 entries. However many ways we hear about a film (your diary, Filmlinkd, [what you post yourself](help:post-a-film)), it counts once, and what your diary says goes first. If the Filmlinkd bot posts about you in your club's channel and your Letterboxd has your name, it may be [connected for you](help:letterboxd-by-admin). Your whole history, and your watchlist: [bring them in from Letterboxd's own file](help:letterboxd-history). In Discord, Letterboxd in /profile does the same, no site account needed. We never post to Letterboxd. One member per Letterboxd account; a club admin can disconnect a wrong one."
     },
     {
      "id": "letterboxd-by-admin",
@@ -767,9 +771,14 @@
      "a": "The film counted, and that's where. They're on Filmlinkd's posts (another bot, in some clubs' channels, that posts when someone logs a film on Letterboxd) and on [what you post yourself](help:post-a-film): 🎟️ a theatre visit (then the theatre, like 🇦🇫🇮, and 7️⃣0️⃣ or 3️⃣5️⃣ for film prints), 🏠 watched at home, 🌙 a late show, 🥇 the first of the club to see it there. Both 🎟️ and 🏠 mean it could have been either: tap one if you like, or leave it, and it counts as home. 🎟️ with ❓ is a theatre, but which? Tap ❓ to say. 🤷 is a ticket the bot can't match to a film: tap it and tell it which. Were you at the same screening? Tap 🎟️ on their post. Anything else wrong? Press and hold (or right-click) the post, then Apps → Fix this film. Filmlinkd's older posts are counted too, with no emojis on them."
     },
     {
+     "id": "letterboxd-history",
+     "q": "Can I bring in everything I've ever logged on Letterboxd?",
+     "a": "Yes. Your diary feed only has about the last 50 films, but Letterboxd gives you all of it in one file. There, go to Settings → Import & Export → Export your data. Then choose the zip it gives you, just as it is, in [Settings → Connections → Letterboxd](profile-letterboxd-history), or send it to CinemaBot in a DM (no site account needed). It brings in your diary, reviews, ratings, likes and [watchlist](help:letterboxd-watchlist). Your whole diary goes in [your stubs](me-stubs) and your stats, so a rewatch can be set beside what you gave it in 2019, [For you](help:for-you) knows what you've seen and liked, and the Monday digest counts you in, without your name. Films you marked as watched but never gave a day count as seen, and never in a month or a year. Only you can see any of it, and nothing gets posted or sent. [Kernels](help:earn-kernels) and the leaderboards go back to January 1 of the year your club started: older films don't earn any. Send a newer file whenever you like: it brings things up to date and never counts a film twice. Remove, beside it (or the button under the bot's answer), takes out only what the file brought: your check-ins, films posted in Discord and what your diary feed has stay. We read the file and don't keep it."
+    },
+    {
      "id": "letterboxd-watchlist",
      "q": "Can I bring in my Letterboxd watchlist?",
-     "a": "Yes. On Letterboxd, go to Settings → Import & Export → Export your data, then upload the zip (or just the watchlist.csv inside it) in [Settings → Connections → Letterboxd → Watchlist](profile-letterboxd-watchlist). Its films join your watchlist here once they're in our listings (now, or whenever a theatre books one later), marked Letterboxd. The first time, you choose whether they alert you like the rest of your watchlist or just shape For you. Import again any time: films you've taken off Letterboxd leave, ones you added here stay, and one you remove here stays off. Imports don't show in the club feed. Turn it off and the films it brought in leave."
+     "a": "Yes. It's in the same file as [your whole history](help:letterboxd-history). On Letterboxd, go to Settings → Import & Export → Export your data, then choose the zip (or just the watchlist.csv inside it) in [Settings → Connections → Letterboxd](profile-letterboxd-history), or send it to CinemaBot in a DM. Its films join your watchlist here once they're in our listings (now, or whenever a theatre books one later), marked Letterboxd. The first time, you choose whether they alert you like the rest of your watchlist or just shape For you. Import again any time: films you've taken off Letterboxd leave, ones you added here stay, and one you remove here stays off. Imports don't show in the club feed. Turn it off and the films it brought in leave."
     },
     {
      "id": "reviews-in-games",
@@ -790,7 +799,7 @@
     {
      "id": "members-see",
      "q": "What can other members see?",
-     "a": "Your name, picture, bio, your plans and check-ins in clubs you share, your Letterboxd link if you added one, and your taste only if you switch on showing it. Your page also has a line or two on [what your films add up to](help:film-stats), unless you switch that off. Your email is only visible to admins of clubs you're in, and your settings are private. When members look for someone to challenge, they see your challenge record and kernels and, unless you switch off \"Fair game for challenge scouting\" in [Privacy and sharing](settings-privacy), your movie habits next to theirs, from what your clubs already see (and your Letterboxd diary, if you connected it; star ratings only if you show them), with a playful roast."
+     "a": "Your name, picture, bio, your plans and check-ins in clubs you share, your Letterboxd link if you added one, and your taste only if you switch on showing it. Your page also has a line or two on [what your films add up to](help:film-stats), unless you switch that off. Your email is only visible to admins of clubs you're in, and your settings are private. When members look for someone to challenge, they see your challenge record and kernels and, unless you switch off \"Fair game for challenge scouting\" in [Privacy and sharing](settings-privacy), your movie habits next to theirs, from what your clubs already see (and your Letterboxd diary, if you connected it; star ratings only if you show them), with a playful roast. Films you [bring in with Letterboxd's file](help:letterboxd-history) are only ever shown to you."
     },
     {
      "id": "public",

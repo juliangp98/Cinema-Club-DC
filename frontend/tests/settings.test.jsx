@@ -185,42 +185,63 @@ test("a club's settings: a theatre that didn't save goes back", async () => {
   expect(followed.getByRole("button", { name: "AFI" })).toHaveAttribute("aria-pressed", "true");
 });
 
-// The Letterboxd watchlist (Connections → Letterboxd → Watchlist): upload the
-// export, answer the alerts question once, import again, or turn it off.
-test("the Letterboxd watchlist: import, the alerts question, import again, turn off", async () => {
-  const off = { connected: false, username: "", watchlist: { on: false, films: 0, matched: 0, alerts: null, imported_at: null } };
-  const on = alerts => ({ ...off, watchlist: { on: true, films: 312, matched: 41, alerts, imported_at: "2026-10-19T14:00:00Z" } });
+// Letterboxd's export (Connections → Letterboxd): one file brings in the history and the watchlist; the first asks about alerts.
+const noLists = { connected: false, username: "", watchlist: { on: false, films: 0, matched: 0, alerts: null, imported_at: null },
+  history: { on: false, imported_at: null, diary: 0, since: null, films: 0 } };
+const withFile = alerts => ({ ...noLists, watchlist: { on: true, films: 312, matched: 41, alerts, imported_at: "2026-10-19T14:00:00Z" },
+  history: { on: true, imported_at: "2026-10-19T14:00:00Z", diary: 1204, since: 2016, films: 96 } });
+const settingsRoutes = {
+  "GET /api/me/notifications": notify, "GET /api/me/taste": taste, "GET /api/auth/providers": { discord: false }, "GET /api/me/calendar": null,
+  "GET /api/me/share-prefs": { available: false, reason: "not_linked" },
+};
+
+test("Letterboxd's file: the history and the watchlist, the alerts question, and taking either out", async () => {
   const calls = mockApi({
-    "GET /api/me/notifications": notify, "GET /api/me/taste": taste, "GET /api/me/letterboxd": off,
-    "GET /api/auth/providers": { discord: false }, "GET /api/me/calendar": null,
-    "GET /api/me/share-prefs": { available: false, reason: "not_linked" },
-    "POST /api/me/letterboxd/watchlist": () => ({ ...on(null), ask_alerts: true, imported: { films: 312, matched: 41, added: 40, removed: 0 } }),
-    "PUT /api/me/letterboxd": body => on(body.watch_alerts),
-    "DELETE /api/me/letterboxd/watchlist": off,
+    ...settingsRoutes, "GET /api/me/letterboxd": noLists,
+    "POST /api/me/letterboxd/export": () => ({ ...withFile(null), ask_alerts: true, said: ["1,204 films in your diary since 2016.", "Only you can see it."] }),
+    "PUT /api/me/letterboxd": body => withFile(body.watch_alerts),
+    "DELETE /api/me/letterboxd/watchlist": () => ({ ...withFile(false), watchlist: noLists.watchlist }),
+    "DELETE /api/me/letterboxd/export": noLists,
   });
   renderPage(<MeSettings user={user} apiBase="" />);
   const group = await screen.findByRole("group", { name: "Letterboxd" });
   expect(within(group).getByText("Diary")).toBeInTheDocument();
-  expect(within(group).getByText(/Export your data/)).toBeInTheDocument();
+  expect(within(group).getByRole("link", { name: "Settings → Import & Export" })).toHaveAttribute("href", expect.stringContaining("letterboxd.com/settings/data"));
+  expect(within(group).getByText(/only you can see it, and nothing gets posted/)).toBeInTheDocument();
 
-  const file = new File(["Date,Name,Year,Letterboxd URI\n"], "watchlist.csv", { type: "text/csv" });
+  const file = new File(["PK"], "letterboxd-ana.zip", { type: "application/zip" });
   await userEvent.upload(screen.getByLabelText("Letterboxd export file"), file);
-  const sent = calls.find(c => c.method === "POST" && c.path === "/api/me/letterboxd/watchlist");
+  const sent = calls.find(c => c.method === "POST" && c.path === "/api/me/letterboxd/export");
   expect(sent.body).toBeInstanceOf(FormData);
-  expect(sent.body.get("file").name).toBe("watchlist.csv");
-  expect(await screen.findByText(/312 films · 41 in our listings/)).toBeInTheDocument();
+  expect(sent.body.get("file").name).toBe("letterboxd-ana.zip");
+  expect(await screen.findByText(/1,204 films in your diary since 2016 · 96 more films you've seen or rated · brought in Oct 19/)).toBeInTheDocument();
+  expect(screen.getByText(/312 films · 41 in our listings/)).toBeInTheDocument();
+  expect(within(screen.getByRole("status", { name: "What came in" })).getByText("Only you can see it.")).toBeInTheDocument();
 
   const ask = screen.getByRole("group", { name: "Alert you about these like your watchlist?" });
   await userEvent.click(within(ask).getByRole("button", { name: "Just For you" }));
   expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/me/letterboxd", body: { watch_alerts: false } });
   const choice = await screen.findByRole("group", { name: "Alerts for Letterboxd watchlist films" });
   expect(within(choice).getByRole("button", { name: "Just For you" })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: "Import again" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Bring in a newer file" })).toBeInTheDocument();
 
   await userEvent.click(screen.getByRole("button", { name: "Turn off" }));
   await answerAsk("Turn off your Letterboxd watchlist?", "Turn off");
   expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/api/me/letterboxd/watchlist" });
+  await userEvent.click(await screen.findByRole("button", { name: "Remove the history you brought in" }));
+  await answerAsk("Remove the history you brought in?", "Remove");
+  expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/api/me/letterboxd/export" });
   expect(await screen.findByRole("button", { name: "Choose the file" })).toBeInTheDocument();
+  expect(screen.queryByRole("status", { name: "What came in" })).toBeNull();
+});
+
+test("a file that isn't Letterboxd's: said in the server's words, and nothing changes", async () => {
+  mockApi({ ...settingsRoutes, "GET /api/me/letterboxd": noLists,
+    "POST /api/me/letterboxd/export": () => reply(400, { error: "That isn't Letterboxd's export." }) });
+  renderPage(<MeSettings user={user} apiBase="" />);
+  await userEvent.upload(await screen.findByLabelText("Letterboxd export file"), new File(["x"], "notes.zip", { type: "application/zip" }));
+  expect(await screen.findByText("That isn't Letterboxd's export.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Choose the file" })).toBeEnabled();
 });
 
 // Club settings → Discord: connect the club's server in two steps (add the

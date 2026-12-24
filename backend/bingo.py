@@ -11,7 +11,7 @@ square about you and one about the club, and none has a square that was on
 both of the last two.
 
 Home viewing (R15, the club's own switch, off by default): Letterboxd diary
-entries from the month fill the squares the film alone decides — its era,
+entries from the month (the feed's, or an export's: letterboxd_export.py) fill the squares the film alone decides — its era,
 genre, length, language — and "Off your watchlist", once nothing seen in person has.
 A line that needs one is worth HOME_LINE_KERNELS, a full card that does
 HOME_FULL_KERNELS. Entries that matched a screening count as that screening.
@@ -28,8 +28,9 @@ import json
 import random
 import re
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import cached_property
+from typing import NamedTuple
 
 from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session
@@ -171,6 +172,9 @@ def _diary(guid):
     return f'diary:{guid}'
 
 
+PAST = 'past-'                                              # what a guid starts with that isn't their feed's, but in an export they brought in (models.LetterboxdPast)
+
+
 @event.listens_for(Session, 'before_flush')
 def _details_change(session, *_):
     """Whoever changes a film's details (TMDB's renewals, the scraper, a script): what they filled is written down first,
@@ -197,7 +201,7 @@ def keep(films=(), entries=()):
     who directed it (_by): whether it fills that one depends on the month's other watches."""
     import check_ins
     import letterboxd
-    from app import db, Attendance, BingoCard, BingoKept, Group, GroupMembership, LetterboxdEntry, MemberEdit, Movie, Showtime, Watchlist
+    from app import db, Attendance, BingoCard, BingoKept, Group, GroupMembership, LetterboxdEntry, LetterboxdPast, MemberEdit, Movie, Showtime, Watchlist
     read = db.session.query                                 # columns, not objects: an object has the new details already
     shows = read(Showtime.id, Showtime.movie_id, Showtime.start_time, Movie.title, Movie.genres, Movie.release_year, Movie.runtime_minutes,
                  Movie.original_language, Movie.director, Movie.crew_json).join(Movie, Movie.id == Showtime.movie_id).filter(Showtime.movie_id.in_(films), db.or_(
@@ -206,6 +210,10 @@ def keep(films=(), entries=()):
     E = LetterboxdEntry
     logged = read(E.user_id, E.guid, E.watched_on, E.title, E.year, E.tmdb_id, E.genres, E.runtime, E.language).filter(
         E.id.in_(entries), E.showtime_id.is_(None), E.details_at.isnot(None)).all() if entries else []
+    P = LetterboxdPast                                      # (what a film they brought in is, only our listings say)
+    logged += read(P.user_id, (db.literal(PAST) + db.cast(P.id, db.String)).label('guid'), P.watched_on, P.title, P.year, Movie.tmdb_id, Movie.genres,
+                   Movie.runtime_minutes.label('runtime'), Movie.original_language.label('language')).join(Movie, Movie.id == P.movie_id).filter(
+        P.movie_id.in_(films), P.stub_id.isnot(None)).all() if films else []
     months = {month_of(s.start_time) for s in shows} | {month_of(e.watched_on) for e in logged}
     fills = []                                              # (card, person, watch, its film, squares)
     for card in BingoCard.query.filter(BingoCard.month.in_(months)) if months else ():
@@ -237,10 +245,11 @@ def keep(films=(), entries=()):
                 card_id=card.id, user_id=uid, watch=watch, squares=','.join(sorted(now[0])), over=over))
 
 
-def forget_diary(user_id):
-    """What their diary's entries filled goes with the entries (letterboxd.drop_diary)."""
+def forget_diary(user_id, past=False):
+    """What their diary's entries filled goes with the entries (letterboxd.drop_diary). `past`: with the ones they'd brought in (letterboxd_export.take_out)."""
     from app import BingoKept
-    BingoKept.query.filter(BingoKept.user_id == user_id, BingoKept.watch.startswith(_diary(''))).delete(synchronize_session=False)
+    brought = BingoKept.watch.startswith(_diary(PAST))
+    BingoKept.query.filter(BingoKept.user_id == user_id, BingoKept.watch.startswith(_diary('')), brought if past else ~brought).delete(synchronize_session=False)
 
 
 def _kept(*where):
@@ -308,6 +317,27 @@ def _grid(card):
     return keys[:FREE] + [None] + keys[FREE:]
 
 
+class Brought(NamedTuple):
+    """A film from an export somebody brought in, as an entry of their feed reads here. What kind of film it is, our listings say."""
+    id: int
+    user_id: int
+    title: str
+    title_key: str
+    year: int | None
+    watched_on: date
+    link: str | None
+    seen_on: date
+    logged_on: date
+    tmdb_id: int | None
+    genres: str | None
+    runtime: int | None
+    language: str | None
+
+    guid = property(lambda self: f'{PAST}{self.id}')
+    film = property(lambda self: {'title': self.title, 'year': self.year, 'tmdb_id': None, 'watched_on': self.seen_on})
+    created_at = property(lambda self: datetime.combine(self.watched_on, datetime.max.time().replace(microsecond=0)))      # (that day: the file coming in is no news)
+
+
 class Reads:
     """What progress() needs to know about a club's members, read once for
     several of them and every card (a leaderboard works out cards × members)."""
@@ -335,10 +365,36 @@ class Reads:
     def diary(self):                                         # entries that matched no screening, earliest first
         import letterboxd
         from app import LetterboxdEntry, User
-        return self._by_user(LetterboxdEntry.query.join(User, User.id == LetterboxdEntry.user_id)
-                             .filter(LetterboxdEntry.user_id.in_(self.user_ids), LetterboxdEntry.showtime_id.is_(None),
-                                     letterboxd.counts_in(self.group_id))
-                             .order_by(LetterboxdEntry.watched_on, LetterboxdEntry.id))
+        entries = LetterboxdEntry.query.join(User, User.id == LetterboxdEntry.user_id).filter(
+            LetterboxdEntry.user_id.in_(self.user_ids), letterboxd.counts_in(self.group_id)).order_by(LetterboxdEntry.watched_on, LetterboxdEntry.id).all()
+        return self._by_user(sorted([e for e in entries if not e.showtime_id] + self._brought_in(entries), key=lambda e: e.watched_on))
+
+    def _brought_in(self, entries):
+        """The same from an export (letterboxd_export.py), since the first card's month, but for what their feed has or a screening of ours was."""
+        import stubs
+        from app import db, BingoCard, LetterboxdPast as P, Movie, Stub
+        first = db.session.query(db.func.min(BingoCard.month)).filter_by(group_id=self.group_id).scalar()
+        if not first:
+            return []
+        rows = [Brought(*r) for r in db.session.query(P.id, P.user_id, P.title, P.title_key, P.year, P.watched_on, P.link, Stub.seen_on, Stub.logged_on,
+                                                      Movie.tmdb_id, Movie.genres, Movie.runtime_minutes, Movie.original_language)
+                .join(Stub, Stub.id == P.stub_id).outerjoin(Movie, Movie.id == P.movie_id)
+                .filter(P.user_id.in_(self.user_ids), P.watched_on >= month_bounds(first)[0].date(), Stub.undone_at.is_(None)).order_by(P.watched_on, P.id)]
+        fed = {(e.user_id, stubs.title_key(e.title or ''), e.watched_on) for e in entries} if rows else ()
+        rows = [r for r in rows if not {(r.user_id, r.title_key, day) for day in (r.watched_on, r.logged_on)} & fed] if fed else rows
+        ours = stubs.screenings_of(rows, self.group_id)
+        return [r for r in rows if r.id not in ours]
+
+    @cached_property
+    def wanted(self):                                        # {user: {a film's TMDB id, and its title: [the ones on their watchlist]}}
+        import letterboxd
+        out = {}
+        for uid, rows in self.watchlist.items():
+            mine = out.setdefault(uid, {})
+            for m in (w.movie for w in rows if w.movie):
+                for by in (m.tmdb_id, letterboxd.clean_title(m.title)):
+                    mine.setdefault(by, []).append(m)
+        return out
 
     @cached_property
     def kept(self):                                          # what was written down before a film's details changed
@@ -463,8 +519,10 @@ def last_square(p):
 def just_now(p, which, since, said=()):
     """Whether a line or the whole card is news, however late it came in: one of the films that finished it was seen
     since `since` (the club's clock), or they've only now said they were there themselves (`said`: those screenings).
-    A diary that's just been connected and old posts being read are neither."""
+    A diary that's just been connected and old posts being read are neither, and nothing that came in with an export ever is."""
     last = [p['squares'][i] for i in _finishing(p, which)]
+    if any(e and e.guid.startswith(PAST) for _, _, _, e in last):
+        return False
     return any(s.start_time >= since or s.id in said if s else e.watched_on >= since.date() for _, s, _, e in last)
 
 
@@ -475,13 +533,14 @@ def _home_fill(card, reads, user_id, keys, start, end):
     if not keys:
         return {}
     entries = [e for e in reads.diary.get(user_id, []) if start.date() <= e.watched_on < end.date()]
-    wanted = [w.movie for w in reads.watchlist.get(user_id, []) if w.movie] if 'watchlist' in keys else []
+    wanted = reads.wanted.get(user_id, {}) if 'watchlist' in keys else {}
+    on_it = lambda e: any(letterboxd.same_film(m, e.film) for by in (e.tmdb_id, letterboxd.clean_title(e.title)) if by for m in wanted.get(by, ()))
     out = {}
     for e in entries:
         for k in keys:
             if k in out:
                 continue
-            if reads.fills(card, user_id, _diary(e.guid), k, lambda: any(letterboxd.same_film(m, e.film) for m in wanted) if k == 'watchlist'
+            if reads.fills(card, user_id, _diary(e.guid), k, lambda: on_it(e) if k == 'watchlist'
                            else film_fits(k, e.year, e.genres, e.runtime, e.language, start.year)):
                 out[k] = (e.created_at or datetime.combine(e.watched_on, datetime.min.time()), e)      # when we heard
     return out
@@ -520,7 +579,7 @@ def feed_events(group_id, member_ids, since):
             p = progress(card, uid, reads=reads)
             for kind in ('line', 'full'):
                 at = p[f'{kind}_at']
-                if at and at >= since:
+                if at and at >= since and not any(p['squares'][i][3] and p['squares'][i][3].guid.startswith(PAST) for i in _finishing(p, kind)):
                     ev.append(('bingo', f'b{card.month}', at, uid, kind))
     return ev
 
@@ -541,7 +600,7 @@ def squares_of(p, posters=False):
         squares.append({'key': key, 'label': label, 'hint': hint, 'done': bool(s or entry), 'line': i in p['on_a_line'],
                         'by': _screening_item(s) if s else None,
                         'home': {'title': entry.title, 'watched_on': entry.watched_on.isoformat(), 'link': entry.link,
-                                 'poster_url': pictures.get(entry.id)} if entry else None})
+                                 'poster_url': pictures.get(entry.guid)} if entry else None})
     return squares
 
 
@@ -568,10 +627,11 @@ def club_cards(group, month=None):
     return {'month': card.month, 'month_label': start.strftime('%B'), 'cards': rows}
 
 
-def member_cards(group, user_id, month=None):
+def member_cards(group, user_id, month=None, own=False):
     """One member's bingo (7g, their page and a tap on the strip): this
     month's card square by square (diary squares with their titles), and
-    their last HISTORY_MONTHS cards at a glance."""
+    their last HISTORY_MONTHS cards at a glance. `own`: they're looking at it themselves, so it says which film from their export
+    filled a square; for anybody else that one's only filled."""
     from app import BingoCard
     card = card_for(group, month)
     reads = Reads(group.id, [user_id])
@@ -581,8 +641,9 @@ def member_cards(group, user_id, month=None):
     for past in (BingoCard.query.filter(BingoCard.group_id == group.id, BingoCard.month < card.month)
                  .order_by(BingoCard.month.desc()).limit(HISTORY_MONTHS)):
         history.append({'month': past.month, 'month_label': month_bounds(past.month)[0].strftime('%b'), **mini(progress(past, user_id, reads=reads))})
-    return {'month': card.month, 'month_label': start.strftime('%B %Y'), 'squares': squares_of(p, posters=True), **mini(p),
-            'history': history}
+    theirs = lambda cell: cell and cell[3] and cell[3].guid.startswith(PAST) and not own
+    squares = [{**s, 'home': None} if theirs(cell) else s for s, cell in zip(squares_of(p, posters=True), p['squares'])]
+    return {'month': card.month, 'month_label': start.strftime('%B %Y'), 'squares': squares, **mini(p), 'history': history}
 
 
 def blank(card):

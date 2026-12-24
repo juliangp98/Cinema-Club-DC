@@ -312,7 +312,7 @@ def profile(user):
     from collections import Counter
     import check_ins
     import stubs
-    from app import LetterboxdEntry, Movie, RSVP, Showtime, Watchlist, db
+    from app import LetterboxdEntry, LetterboxdPast, Movie, RSVP, Showtime, Watchlist, db
     if not user or not getattr(user, 'id', None):
         return None
     if getattr(user, '_taste_profile', None) is not None:
@@ -321,30 +321,36 @@ def profile(user):
     of = lambda kind: {i.key for i in mine if i.kind == kind}
     p = {'genres': set(genres(user)), 'avoid': of('avoid'), 'ways': of('way'), 'theatres': of('theatre'),
          'movies': {i.movie_id for i in mine if i.kind == 'movie'}, 'hide': {i.movie_id for i in mine if i.kind == 'hide'},
-         'people': {i.key: (i.label, i.kind) for i in mine if i.kind in PEOPLE}}
+         'people': {i.key: (i.label, i.kind) for i in mine if i.kind in PEOPLE}, 'past': set()}
     p['seen'] = {mid for (mid,) in db.session.query(Showtime.movie_id).filter(
         Showtime.id.in_([a.showtime_id for a in check_ins.went([user.id])]))}
     planned = {mid for (mid,) in db.session.query(Showtime.movie_id).join(RSVP, RSVP.showtime_id == Showtime.id)
                .filter(RSVP.user_id == user.id, RSVP.status.in_(('going', 'maybe')))}
     wanted = {w.movie_id for w in Watchlist.query.filter_by(user_id=user.id)}
-    rated = {e.tmdb_id: e.rating for e in LetterboxdEntry.query.filter(LetterboxdEntry.user_id == user.id,
-                                                                       LetterboxdEntry.rating.isnot(None),
-                                                                       LetterboxdEntry.tmdb_id.isnot(None))}
-    by_tmdb = {m.tmdb_id: m.id for m in Movie.query.filter(Movie.tmdb_id.in_(list(rated)))} if rated else {}
-    liked = p['movies'] | planned | p['seen'] | wanted | {by_tmdb[t] for t, r in rated.items() if t in by_tmdb and r >= LIKED_RATING}
-    disliked = {by_tmdb[t] for t, r in rated.items() if t in by_tmdb and r <= DISLIKED_RATING}
-    p['seen'] |= {by_tmdb[t] for t in rated if t in by_tmdb}          # on your Letterboxd diary: seen
-    p['seen'] |= stubs.films_of(user)                                 # …and rated or not, wherever it was
+    # What they've made of the films we list on Letterboxd: everything they brought in, oldest first (stubs.py), then their feed.
+    stars, hearts = {}, set()
+    for mid, rating, heart in (*db.session.query(LetterboxdPast.movie_id, LetterboxdPast.rating, LetterboxdPast.liked).filter(
+            LetterboxdPast.user_id == user.id, LetterboxdPast.movie_id.isnot(None)).order_by(LetterboxdPast.watched_on, LetterboxdPast.id),
+            *db.session.query(Movie.id, LetterboxdEntry.rating, LetterboxdEntry.liked).join(LetterboxdEntry, LetterboxdEntry.tmdb_id == Movie.tmdb_id).filter(
+                LetterboxdEntry.user_id == user.id).order_by(LetterboxdEntry.watched_on, LetterboxdEntry.id)):
+        p['past'].add(mid)
+        if rating is not None:
+            stars[mid] = rating
+        if heart is not None:
+            (hearts.add if heart else hearts.discard)(mid)
+    disliked = {mid for mid, r in stars.items() if r <= DISLIKED_RATING}
+    liked = p['movies'] | planned | p['seen'] | wanted | {mid for mid, r in stars.items() if r >= LIKED_RATING} | hearts - disliked
+    p['seen'] |= p.pop('past') | stubs.films_of(user)                 # in your diary, rated or not, wherever it was: seen
     learned, directors = Counter(), {}
-    for m in Movie.query.filter(Movie.id.in_(list(liked | disliked))) if liked | disliked else []:
-        sign = -1 if m.id in disliked else 1
-        for g in (m.genres or '').split(','):
+    for mid, kinds, by in db.session.query(Movie.id, Movie.genres, Movie.director).filter(Movie.id.in_(list(liked | disliked))) if liked | disliked else []:
+        sign = -1 if mid in disliked else 1
+        for g in (kinds or '').split(','):
             if g in GENRE_LABELS:
                 learned[g] += sign
         if sign > 0:
-            for key, label, kind in _people_of(m):
-                if kind == 'director':
-                    directors.setdefault(key, label)
+            for name in (d.strip() for d in (by or '').split(',')):
+                if name:
+                    directors.setdefault(_person_key(name), name)
     p['learned_genres'], p['learned_directors'] = learned, directors
     user._taste_profile = p
     return p

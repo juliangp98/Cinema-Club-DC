@@ -262,7 +262,7 @@ def dmsg(w, content, author=None, webhook_id=None, mtype=discord.MessageType.def
 
 def test_a_message_typed_in_the_thread_becomes_a_site_comment(started):
     from app import app, User
-    m = dmsg(started, "Count me in — I'll save seats", atts=[types.SimpleNamespace(url='https://cdn.discordapp.com/att/pic.png')])
+    m = dmsg(started, "Count me in — I'll save seats", atts=[types.SimpleNamespace(url='https://cdn.discordapp.com/att/pic.png', filename='pic.png')])
     asyncio.run(started.bot.on_message(m))
     assert site_comments(started.s1)[-1] == ("Count me in — I'll save seats\nhttps://cdn.discordapp.com/att/pic.png", 'discord', str(m.id))
     with app.app_context():

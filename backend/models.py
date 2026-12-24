@@ -70,6 +70,7 @@ class User(db.Model):
     letterboxd_watch_on = db.Column(db.Boolean, default=False)
     letterboxd_watch_alerts = db.Column(db.Boolean)
     letterboxd_watch_imported_at = db.Column(db.DateTime)
+    letterboxd_past_at = db.Column(db.DateTime)              # when they last brought in their whole history (letterboxd_export.py)
     # Your city (cities.py) when you're not in a club's: chosen in the top
     # bar's city menu; None until then (the browser's time zone guesses).
     city = db.Column(db.String(20))
@@ -846,7 +847,7 @@ class Stub(db.Model):
     theatre_id = db.Column(db.Integer, db.ForeignKey('theatre.id'))            # one we list…
     theatre_name = db.Column(db.String(80))                                    # …or any other, as they put it
     format = db.Column(db.String(8))                                           # stubs.FORMATS
-    source = db.Column(db.String(10), nullable=False)                          # 'post' | 'letterboxd' | 'message' | 'photo' | 'tap' | 'site'
+    source = db.Column(db.String(10), nullable=False)                          # 'post' | 'letterboxd' | 'message' | 'photo' | 'tap' | 'site' | 'export' (only their Letterboxd export says so)
     rating = db.Column(db.Float)                                               # what they wrote about it on Letterboxd
     liked = db.Column(db.Boolean)
     rewatch = db.Column(db.Boolean)
@@ -858,7 +859,7 @@ class Stub(db.Model):
     undone_at = db.Column(db.DateTime)                                         # they took it off their history
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     theatre = db.relationship('Theatre', lazy=True)
-    __table_args__ = (db.UniqueConstraint('user_id', 'seen_on', 'title_key'),)
+    __table_args__ = (db.UniqueConstraint('user_id', 'seen_on', 'title_key'), db.Index('ix_stub_whose_source_day', 'user_id', 'source', 'seen_on'))
 
     # Where theatre visits are counted (club_stats.py), it reads like a screening.
     event_label = None
@@ -884,6 +885,33 @@ class StubPost(db.Model):
     read_json = db.Column(db.Text)                                             # what it said (filmlinkd.read), for when someone connects it; or what's kept of a photo (photos.look), and `guess`: the film's day, when they didn't say (stubs._guessed)
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())  # when it was posted
     stub = db.relationship('Stub', lazy=True)
+
+
+class LetterboxdPast(db.Model):
+    """What somebody's Letterboxd export says of a film (letterboxd_export.py): a row for each day they logged it, or
+    one with no `watched_on` for a film they've seen or rated and never gave a day ("seen, some time"). Theirs alone:
+    nobody else is shown any of it. It's kept beside the stub it's about, so bringing in a newer file changes what the last
+    one said, and taking it out again leaves what anything else says."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    title = db.Column(db.String(200), nullable=False)
+    title_key = db.Column(db.String(200), nullable=False)                      # stubs.title_key(title)
+    year = db.Column(db.Integer)
+    watched_on = db.Column(db.Date)
+    rating = db.Column(db.Float)                                               # (None, here and below: it doesn't say)
+    liked = db.Column(db.Boolean)
+    rewatch = db.Column(db.Boolean)
+    review = db.Column(db.Text)
+    link = db.Column(db.String(200))
+    stub_id = db.Column(db.Integer, db.ForeignKey('stub.id'), index=True)      # the viewing it's about, if it has a day
+    movie_id = db.Column(db.Integer, db.ForeignKey('movie.id'), index=True)    # our film, once we list it (letterboxd.match_films)
+    stub = db.relationship('Stub', lazy=True)
+    __table_args__ = (db.Index('ix_letterboxd_past_film', 'title_key', 'user_id'),)
+
+    @property
+    def film(self):
+        """As letterboxd.same_film takes one."""
+        return {'title': self.title, 'year': self.year, 'tmdb_id': None, 'watched_on': self.watched_on}
 
 
 class LetterboxdWatch(db.Model):

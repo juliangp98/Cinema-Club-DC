@@ -1,5 +1,8 @@
 """A club whose members have a Letterboxd diary, for the tests about it (site and bot):
 `club`, the fixture, with the diary Letterboxd answers with (DIARY)."""
+import csv
+import io
+import zipfile
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -30,6 +33,12 @@ def feed(*entries):
 
 
 TODAY = date.today()
+
+
+def ago(n):
+    return TODAY - timedelta(days=n)
+
+
 DIARY = [
     {'guid': 1, 'title': 'Vertigo', 'year': 1958, 'tmdb': 426, 'rating': '4.5', 'day': TODAY - timedelta(days=1)},
     {'guid': 2, 'title': 'North by Northwest', 'year': 1959, 'tmdb': 213, 'day': TODAY - timedelta(days=2)},
@@ -146,3 +155,45 @@ def showing(title, year, days=1, theatre='afi', hour=19, tmdb=None, fmt=None):
         db.session.add(s)
         db.session.commit()
         return s.id
+
+
+# ─── The file Letterboxd gives them ───────────────────────────────────────────
+
+EXPORT_NAMES = {'watchlist': 'watchlist.csv', 'diary': 'diary.csv', 'reviews': 'reviews.csv', 'ratings': 'ratings.csv', 'watched': 'watched.csv', 'likes': 'likes/films.csv'}
+EXPORT_COLS = {'watchlist': 'Date,Name,Year,Letterboxd URI', 'watched': 'Date,Name,Year,Letterboxd URI', 'likes': 'Date,Name,Year,Letterboxd URI',
+               'ratings': 'Date,Name,Year,Letterboxd URI,Rating', 'diary': 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date',
+               'reviews': 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date'}
+
+
+def line(title='Heat', year=1995, day=None, rating='', rewatch='', review='', uri=None):
+    return {'Date': '2026-12-01', 'Name': title, 'Year': year, 'Letterboxd URI': uri or f'https://boxd.it/{title.replace(" ", "")}{year}', 'Rating': rating,
+            'Rewatch': rewatch, 'Tags': '', 'Watched Date': day.isoformat() if day else '', 'Review': review}
+
+
+def table(part, lines, cols=None):
+    out = io.StringIO()
+    w = csv.DictWriter(out, (cols or EXPORT_COLS[part]).split(','), extrasaction='ignore', lineterminator='\r\n')
+    w.writeheader(), w.writerows(lines)
+    return ('\ufeff' + out.getvalue()).encode()
+
+
+def export(folder='', **parts):
+    """The zip, with these parts: diary=[line(…), …]."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        for part, lines in parts.items():
+            z.writestr(folder + EXPORT_NAMES.get(part, part), lines if isinstance(lines, bytes) else table(part, lines))
+    return buf.getvalue()
+
+
+def whole(*days, **parts):
+    """A whole export with these in the diary, and the films in the lists it always has."""
+    films = [{**d, 'Watched Date': '', 'Rating': '', 'Letterboxd URI': f"https://boxd.it/film{d['Name']}{d['Year']}".replace(' ', '')} for d in days]
+    return export(**{'diary': list(days), 'reviews': [d for d in days if d['Review']], 'watched': films, 'ratings': [], 'likes': [], 'watchlist': [], **parts})
+
+
+def brought_in(c, name='Ana'):
+    """What's kept of their file: [(title, day, stars, liked, rewatch, review)], the ones with no day first."""
+    from app import app, LetterboxdPast
+    with app.app_context():
+        return [(r.title, r.watched_on, r.rating, r.liked, r.rewatch, r.review) for r in LetterboxdPast.query.filter_by(user_id=c[name]).order_by(LetterboxdPast.watched_on, LetterboxdPast.title)]
