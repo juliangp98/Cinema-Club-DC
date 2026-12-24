@@ -15,12 +15,13 @@ RUNS_SERVER, NEWCOMER = 8010, 8011            # in the club's server with no acc
 PEOPLE = {'Orsolya': (8001, 'admin'), 'Benedek': (8002, 'organizer'), 'Wilhelmina': (8003, 'member'), 'Thaddeus': (8004, 'member'),
           'Ingrith': (8005, 'viewer'), 'Remigius': (8006, 'removed'), 'Quillon': (8007, 'outside'), 'Severin': (8009, 'left')}
 CLUB_NAME = 'Palimpsest Picture Society'
+ASKING = 'Philippa'                      # asking to join: for whoever runs the club to know, and nobody else
 INSIDE = [n for n, (_, role) in PEOPLE.items() if role not in ('removed', 'left', 'outside')]
 WROTE = {'bio': 'Collects ticket biographs', 'quote': 'Never trust a quotemark at midnight', 'poll': 'Pollmark of the year', 'nominee': 'Nomineemark',
          'talk': 'Talkmark: saving four seats', 'review': 'Reviewmark, and a slow one', 'roast': 'Roastmark', 'trivia': 'Triviamark: which came first?',
          'draft': 'Draftmark', 'wish': 'WISHMARK', 'saw': 'SEENMARK', 'letterboxd': 'lboxdmark', 'handle': 'handlemark'}
 # What only the club's people may read, in lower case. (Not the films it's going to: anyone may see what's playing.)
-WORDS = [w.lower() for w in (*INSIDE, 'Leocadia', CLUB_NAME, 'fullclub.test', *WROTE.values())]
+WORDS = [w.lower() for w in (*INSIDE, 'Leocadia', ASKING, CLUB_NAME, 'fullclub.test', *WROTE.values())]
 
 
 def told(text):
@@ -168,6 +169,15 @@ def build():
     ids.challenge, ids.private = challenge(), challenge(visibility='players')
     ids.cup = made(site['Wilhelmina'].post('/api/tournaments', json={'group_id': 1, 'format': 'round_robin', 'kind': 'higher_lower', 'deadline': 'tonight',
                                                                      'players': [ids.u['Thaddeus'], ids.u['Benedek']], 'stake': 1, 'announce': 'now'}))['id']
+    # Somebody asking to join, with Wilhelmina's link
+    with app.app_context():
+        asker = User(name=ASKING, email='asking@fullclub.test', is_active=True)
+        db.session.add(asker)
+        db.session.commit()
+        ids.asker = asker.id
+    ids.link = made(site['Wilhelmina'].get('/api/groups/' + made(site['Orsolya'].get('/api/groups/by-id/1'))['slug'] + '/link'))['url'].rsplit('/', 1)[1]
+    made(client(ids.asker).post(f'/api/join/{ids.link}'))
+    ids.request = made(site['Orsolya'].get('/api/groups/' + made(site['Orsolya'].get('/api/groups/by-id/1'))['slug'] + '/requests'))['waiting'][0]['id']
     who = {'discord_user_id': str(ids.d['Wilhelmina']), 'group_id': 1, 'create': '1', 'guild_id': str(GUILD)}
     ids.round = made(client().post('/api/internal/quizzes', headers=H, json={**who, 'kind': 'higher_lower', 'action': 'start'}))['id']
     return ids

@@ -233,7 +233,7 @@ def everyones_embed(s, n, missing, these):
                      'Or put a button in the channel, and they connect their own.']
     if s['only_they']:
         said += ['', f"{start(number(len(s['only_they'])))} more {'has' if len(s['only_they']) == 1 else 'have'} to do it themselves in `/profile`, you included if yours isn't."]
-    return _card("Everyone's Letterboxd", embeds._short('\n'.join(said), 4000))
+    return _card('No Letterboxd yet', embeds._short('\n'.join(said), 4000))
 
 
 def whose_embed(name):

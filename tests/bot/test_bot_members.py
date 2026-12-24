@@ -286,9 +286,9 @@ def test_a_full_card_fits_discord():
             'log': [{'id': i, 'kind': 'name', 'text': 'X' * 260, 'by': 'B' * 100, 'undone': None, 'can_undo': True} for i in range(30)]}
     e = embeds.edit_member_embed(data)
     assert len(e) <= 6000 and all(len(f.value) <= 1024 for f in e.fields)
-    assert e.fields[3].value.endswith('/club?tab=settings#settings-members')          # the list holds 25 of these 80: where the rest are
+    assert e.fields[3].value.endswith('/people/1?edit=1')                            # the list holds 25 of these 80: where the rest are
     few = embeds.edit_member_embed({**data, 'watches': [], 'films': data['films'][:25]})
-    assert few.fields[3].name == 'Last seen' and 'settings-members' not in few.fields[3].value
+    assert few.fields[3].name == 'Last seen' and 'edit=1' not in few.fields[3].value
 
     async def make():
         return members.EditView({'member_discord_id': '1'}, data).to_components()
@@ -324,7 +324,7 @@ def stubs_of(uid):
 
 
 def test_an_admin_fills_in_a_few_at_a_time(server, admin):
-    adm = admin.open('club-settings').press("Everyone's Letterboxd")
+    adm = admin.open('members').press('No Letterboxd yet')
     assert '0 of the 3 people in this server have theirs connected' in adm.text and '**Not yet:** **Ana**, **Newt**' in adm.text and 'Filmlinkd' not in adm.text
     assert 'One more has to do it themselves' in adm.text                                              # Adm: nobody connects their own from here
     adm.press('Fill in these')
@@ -387,7 +387,7 @@ def test_only_the_clubs_admins(server, admin):
     with app.app_context():
         GroupMembership.query.filter_by(user_id=server['Ana'], group_id=1).one().role = 'organizer'
         db.session.commit()
-    ana = Phone('Ana', uid=ANA, channel=admin.channel).open('club-settings')
-    assert 'Games' in ana.labels and "Everyone's Letterboxd" not in ana.labels
+    ana = Phone('Ana', uid=ANA, channel=admin.channel).open('members')
+    assert 'Invite someone' in ana.labels and 'No Letterboxd yet' not in ana.labels and '[Edit someone]' not in ana.labels
     assert 'admin' in ana.open('lb-club').text.lower() and ana.labels == ['Back', 'Home']
     assert 'admin' in Phone('Ana', uid=ANA, channel=admin.channel).open('lb-club').text.lower() and not admin.channel.up

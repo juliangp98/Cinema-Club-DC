@@ -1,11 +1,13 @@
-"""Letterboxd from Discord (in /profile), a club admin's Edit member, and telling a
-member privately what an admin changed for them (member_edits.py).
+"""Letterboxd from Discord (in /profile), who's asking to join and a member's invite link
+(joining.py), a club admin's Edit member, and telling a member privately what an admin
+changed for them (member_edits.py).
 """
+import joining
 import letterboxd
 import member_edits
-from app import (Notification, User, _as_int, _utcnow_naive, app, db, follow_discord_avatar, jsonify, request)
+from app import (Group, Notification, User, _as_int, _utcnow_naive, app, db, follow_discord_avatar, jsonify, request, require_role)
 from refused import Refused
-from routes.internal.common import club_admin, in_server, require_internal, resolve_discord_user
+from routes.internal.common import club_admin, in_server, request_group, require_internal, resolve_discord_user
 
 
 # ─── Your own ─────────────────────────────────────────────────────────────────
@@ -50,6 +52,49 @@ def internal_theatre_guesses():
         return jsonify({'items': letterboxd.theatre_guesses(user)})
     seen, asked = letterboxd.read_answers(data)
     return jsonify({'added': letterboxd.saw_at_theatre(user, seen, asked)})
+
+
+# ─── Members: inviting somebody, and who's asking to join ─────────────────────
+
+def _in_club(role):
+    """(the club, the membership of whoever's asking, error): they need `role` there. Running the Discord server isn't one."""
+    data = request.args if request.method == 'GET' else request.json or {}
+    user, err = resolve_discord_user(data)
+    if err:
+        return None, None, err
+    group = db.session.get(Group, request_group() or 0)
+    if not group:
+        return None, None, (jsonify({'error': 'Group not found'}), 404)
+    return group, *require_role(user, group.id, role)
+
+
+@app.route('/api/internal/members/mine')
+@require_internal
+def internal_members_mine():
+    """What whoever's asking can do on the Members screen: {role, invite: whether they have a link, asking: who's
+    waiting for an answer, for its organizers and admins}. Never for a post: it's always somebody's own screen."""
+    group, me, err = _in_club('viewer')
+    if err:
+        return err
+    asking = joining.requests(group, me)['waiting'] if me.role in ('organizer', 'admin') else []
+    return jsonify({'role': me.role, 'invite': joining.may_invite(group, me), 'asking': asking})
+
+
+@app.route('/api/internal/members/link', methods=['GET', 'POST'])
+@require_internal
+def internal_members_link():
+    """Invite someone: their own link for this club. POST: a new one."""
+    group, me, err = _in_club('member')
+    return err or jsonify({**joining.mine(group, me, new=request.method == 'POST'), 'club': group.name})
+
+
+@app.route('/api/internal/members/answer', methods=['POST'])
+@require_internal
+def internal_members_answer():
+    """{id, say: in | no | ignore}, from an organizer or admin."""
+    group, me, err = _in_club('organizer')
+    data = request.json or {}
+    return err or jsonify(joining.answer(group, me, _as_int(data.get('id')), data.get('say')))
 
 
 # ─── An admin, for a member ───────────────────────────────────────────────────

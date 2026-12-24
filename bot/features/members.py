@@ -1,5 +1,5 @@
-"""Your Letterboxd (under /profile), a club admin's Edit member, and telling someone
-privately what an admin changed for them.
+"""The club's Members (under /club): who's in it, inviting somebody, who's asking to join, and what its admins
+do for a member. Also your Letterboxd (under /profile), and telling someone privately what an admin changed for them.
 
 What an admin may change, and whether they may, is decided on the backend
 (member_edits.py). Everything here is private: only the person who asked sees it,
@@ -7,17 +7,91 @@ and nothing about a member is posted in a channel. (The one post: an admin's "Go
 """
 import asyncio
 import time
+from datetime import datetime
 
 import discord
 from discord import app_commands
 
+import club_embeds
 import embeds
 import people_embeds
+import wording
 from film_embeds import day_and_time
-from .shared import SITE_URL, ApiError, InItsClub, api, api_failure, client, discord_identity, reply_failure, tell
+from .shared import (PUBLIC, SITE_URL, ApiError, InItsClub, api, api_failure, client, club, club_now, club_zone, discord_identity,
+                     reply_failure, tell)
 from . import diary_file, films, menu      # used at call time, so the order they load in doesn't matter
 
 LINK_STYLE = discord.ButtonStyle.secondary
+
+
+# ─── Members ──────────────────────────────────────────────────────────────────
+# In /club. Everybody sees who's in. A member can invite somebody; organizers and admins answer whoever's asking to
+# join; admins edit people. What each may do is the backend's to say (joining.py), by their role in the club: running
+# the Discord server isn't one. A post says only who's in.
+
+MEMBERS = '/api/internal/members'
+
+
+@menu.screen('members', parent='club', kind='own')
+async def the_members(m):
+    mine, c = await api.get(f'{MEMBERS}/mine', **m.who), await api.get('/api/internal/club', **m.who)
+    asking, admin = [r for r in mine['asking'] if r['can_answer']], mine['role'] == 'admin' and not m.dm
+    return menu.Card(club_embeds.members_embed(c, mine['asking']), films.rows_of(
+        not m.dm and menu.people("Someone's profile", menu.to('person', u=menu.PICK)),
+        admin and menu.people('Edit someone', menu.to('edit', u=menu.PICK)),
+        len(asking) > 1 and menu.pick('Answer somebody', [(r['user']['name'], r['id'], r['how']) for r in asking[:25]], menu.to('join-ask', i=menu.PICK)),
+        [len(asking) == 1 and menu.button(f"Answer {asking[0]['user']['name']}"[:80], menu.to('join-ask', i=asking[0]['id']), 'main'),
+         mine['invite'] and menu.button('Invite someone', menu.to('invite')), admin and menu.button('No Letterboxd yet', menu.to('lb-club'))]),
+                     site=('On the site', club_embeds.MEMBERS_URL))
+
+
+@the_members.public
+async def the_members_card(_):
+    return menu.Card(club_embeds.members_embed(await api.get('/api/internal/club', **PUBLIC, group_id=club())))
+
+
+@menu.screen('join-ask', parent='members')
+async def join_request(m, i=''):
+    """Somebody who's asking to join, and the three answers."""
+    asking = (await api.get(f'{MEMBERS}/mine', **m.who))['asking']
+    r = next((r for r in asking if str(r['id']) == i), None)
+    if not r:
+        m.say("Somebody's answered that one already.")
+        return menu.to('members')
+    when = wording.day_it_was(datetime.fromisoformat(r['at']).astimezone(club_zone()), club_now())
+    say = lambda label, a, style=None: menu.button(label, menu.to('join-say', i=i, a=a), style)
+    return menu.Card(club_embeds.request_embed(r, when), [[say('Let them in', 'in', 'yes'), say('Say no', 'no'), say('Ignore', 'ignore')]] if r['can_answer'] else [],
+                     site=('On the site', f'{club_embeds.MEMBERS_URL}&club={club()}#ask-{i}'))
+
+
+@menu.action('join-say')
+async def answer_request(m, i='', a=''):
+    try:
+        m.say((await api.post(f'{MEMBERS}/answer', {**m.who, 'id': i, 'say': a}))['said'])
+    except ApiError as e:
+        if e.status != 409:
+            raise
+        m.say(api_failure(e))                            # another organizer got there first
+    return menu.to('members')
+
+
+@menu.screen('invite', parent='members', members='quietly')
+async def invite_someone(m):
+    """Their own link. It's theirs alone to see and to send."""
+    return _the_link(await api.get(f'{MEMBERS}/link', **m.who))
+
+
+def _the_link(d):
+    if not d['on']:
+        raise menu.Sorry("An admin has switched off members' links in this club.")
+    return menu.Card(club_embeds.invite_embed(d), [[menu.button('Get a new link', menu.to('invite-new'))]])
+
+
+@menu.action('invite-new', members='quietly')
+async def new_link(m):
+    await api.post(f'{MEMBERS}/link', m.who)
+    m.say("Here's a new one. The old link doesn't work anymore.")
+    return menu.to('invite')
 
 
 # ─── Your Letterboxd ──────────────────────────────────────────────────────────
@@ -88,7 +162,7 @@ async def letterboxd_save(m, n='0', a=''):
     return menu.to('letterboxd')
 
 
-# ─── Everyone's (club admins) ─────────────────────────────────────────────────
+# ─── No Letterboxd yet (club admins) ──────────────────────────────────────────
 # Who hasn't got theirs connected yet, somebody who has never used the bot included: an admin fills in the usernames
 # they know, a few at a time, or puts a button in the channel for people to do it themselves.
 
@@ -111,7 +185,7 @@ def _from(missing, p):
     return p if p < len(missing) else 0
 
 
-@menu.screen('lb-club', parent='club-settings')
+@menu.screen('lb-club', parent='members')
 async def everyones_letterboxd(m, p=''):
     s, n, missing = await _everyones(m)
     p = _from(missing, p)
@@ -121,7 +195,7 @@ async def everyones_letterboxd(m, p=''):
          menu.button('Put a Connect button in the channel', menu.to('lb-ask'))],
         s['names'] and missing and menu.pick("Whose is this one?", [(f"@{x['username']}", x['username'], f"{x['posts']} film{'' if x['posts'] == 1 else 's'} posted by Filmlinkd")
                                                                     for x in s['names'][:25]], menu.to('lb-whose', n=menu.PICK))),
-        site=('Members on the site', f'{SITE_URL}/club?tab=settings#settings-members'))
+        site=('On the site', f'{club_embeds.MEMBERS_URL}&show=letterboxd'))
 
 
 async def _boxes(m, p=''):

@@ -356,7 +356,7 @@ def edit_member_embed(d):
     embed.add_field(name='Kernels here', value=str(d['kernels']))
     watched = all_watched(d['watches'], d['films'])
     seen = [w for w in watched if not w.get('taken_off')][:5]
-    more = (f"\n-# The list below has the latest 25. More are on the site: {SITE_URL}/club?tab=settings#settings-members"
+    more = (f"\n-# The list below has the latest 25. More are on the site: {SITE_URL}/people/{d['id']}?edit=1"
             if len(watched) > 25 else '')                    # what a Discord list holds
     embed.add_field(name='Last seen', inline=False, value='\n'.join(
         f"{w['title']} · {watched_when(w)}" for w in seen)[:1024 - len(more)] + more or 'Nothing yet')
@@ -856,6 +856,7 @@ HELP_SECTIONS = [
         ('/profile', "yours: stubs (check in, fix one), stats, watchlist, taste, Letterboxd, your site account, and alerts: what I send you, and what of yours I post by myself"),
         ('Someone else', "`/profile member:` their stubs, stats and watchlist, compare, give kernels"),
         ('/club', "the club at a glance: the leaderboard, the month's card and the year's, stats, theatres and keys, members"),
+        ('Invite someone', "in `/club`, Members: a link of your own for a friend who isn't in this server. Organizers answer whoever asks there too"),
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
         ('By myself', "what's on tonight, milestones, someone's new stats and the month's card, if your club has them on. To keep your name out: `/profile`, Alerts"),
         ('In a DM', "most of this works there too, for a club you're in. In none? `/films` works for anybody"),
@@ -865,7 +866,7 @@ HELP_SECTIONS = [
 ADMIN_HELP = ('For server admins (members don\'t see these)', [
     ('/setup', "connect this server to your club, see where I post, or move me. Club settings are there too"),
     ('Edit member', 'press and hold (or right-click) someone, then Apps: their Letterboxd and watches'),
-    ("Everyone's Letterboxd", 'in `/club`, Club settings: who has theirs connected, a box for each who hasn\'t, and a Connect button for the channel'),
+    ('Members', "in `/club`, for the club's admins: Edit someone, and No Letterboxd yet, with a box for each and a Connect button for the channel"),
 ])
 
 
