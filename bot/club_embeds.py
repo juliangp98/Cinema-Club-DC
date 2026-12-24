@@ -141,19 +141,26 @@ def posts_embed(s, there=None):
 
 
 def puzzle_embed(p):
-    """The next emoji puzzle to say yes or no to, with the film it's of."""
-    url = f'{SETTINGS_URL}#emoji-puzzles'
+    """The next emoji puzzle to say yes or no to, with the film it's of, and how many of the members' are in the game."""
+    url, n = f'{SETTINGS_URL}#emoji-puzzles', len(p['in_game'])
+    theirs = ['', f"Members' puzzles in the game: {n}. Pick one below to leave it out." + (' The rest are on the site.' if n > 25 else '')] if n else []
     if not p['waiting']:
-        return _card('Emoji puzzles', 'Nothing to check. ' + ('A few new ones are made every day.' if p['on'] else
-                                                              "Ones members suggest wait here. The AI's don't need approval in this club."), url)
+        return _card('Emoji puzzles', '\n'.join(['Nothing to check. ' + ('A few new ones are made every day.' if p['on'] else
+                     "Ones members suggest wait here. The AI's don't need approval in this club."), *theirs]), url)
     now, left = p['waiting'][0], len(p['waiting']) - 1 + p['more']
     film, year = now['film'], now['film']['year']
     lines = [f"**{plain(film['title'])}**" + (f' ({year})' if year else ''), *([f"Suggested by {plain(now['by'])}"] if now.get('by') else []),
              '', 'May it come up in Emoji plot here?',
-             f'{left} more to check after it.' if left else "It's the last one for now."]
+             f'{left} more to check after it.' if left else "It's the last one for now.", *theirs]
     embed = _card(now['emojis'], '\n'.join(lines), url)
     poster = embeds._image_url(film['poster_url'])
     return embed.set_thumbnail(url=poster) if poster else embed
+
+
+def puzzle_option(p):
+    """A member's puzzle that's in the game, for a list."""
+    film = p['film']
+    return f"{p['emojis']} {film['title']}" + (f" ({film['year']})" if film['year'] else ''), p['id'], f"Suggested by {p['by']}"
 
 
 def announced_embed(s, there=None):

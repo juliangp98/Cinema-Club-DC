@@ -50,7 +50,7 @@ export default function SuggestPuzzle({ apiBase, groupId, onClose }) {
           {film ? (
             <form onSubmit={save}>
               <PickedFilm film={film} onChange={() => pick(null)} />
-              <SettingRow stack label="Its story in emojis" hint="Words and numbers are left out.">
+              <SettingRow stack label="Its story in emojis" hint="Words and numbers are left out. Flags go one at a time.">
                 <input className="share-input settings-name" value={emojis} aria-label="Its story in emojis" autoFocus autoComplete="off"
                        onChange={e => setEmojis(e.target.value)} />
               </SettingRow>

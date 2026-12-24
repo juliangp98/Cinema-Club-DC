@@ -16,7 +16,6 @@
   "backend/config_check.py": 3,
   "backend/emails.py": 4,
   "backend/filmlinkd.py": 1,
-  "backend/map_pictures.py": 1,
   "backend/migrations.py": 2,
   "backend/notify.py": 21,
   "backend/play.py": 1,

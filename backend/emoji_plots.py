@@ -10,14 +10,13 @@ the same Groq account.
 The puzzles are every club's. Which of them one club may use is for_club(): a club with "Puzzles need approval" on uses
 only those its own organizers and admins said yes to.
 
-Members can write one too (suggest), for their own club. A person wrote it, so it always waits for a yes there, and its
-writer is never asked it.
+Members can write one too (suggest), for their own club. A person wrote it, so it always waits for a yes there, which can
+be taken back, and its writer is never asked it.
 """
 import random
-import re
 import time
-import unicodedata
 
+import emoji_list
 import film_plots
 from film_plots import Unanswered       # the AI too: another film would do no better now
 
@@ -95,19 +94,21 @@ def _shown(p, films, **more):
 
 
 def to_check(group):
-    """What an organizer or admin sees: {on, waiting: [puzzle], more, left_out: [puzzle]}, of the films this club plays
-    with. A puzzle: {id, emojis, film: {title, year, poster_url}, by: the member who wrote it, if one did}. The members' come
-    first, whether or not the AI's need approval. Those waiting oldest first, those left out newest first."""
+    """What an organizer or admin sees: {on, waiting: [puzzle], more, in_game: [puzzle], left_out: [puzzle]}, of the films this
+    club plays with. A puzzle: {id, emojis, film: {title, year, poster_url}, by: the member who wrote it, if one did}. The members'
+    come first, whether or not the AI's need approval. in_game: every one of the members' that got a yes, to take it back (the
+    AI's aren't in it). Those waiting oldest first, the others newest first."""
     from app import EmojiPlot
     on, said, theirs = bool(group.emoji_approval), _said(group), _suggested(group)
     if not (on or theirs or False in said.values()):
-        return {'on': on, 'waiting': [], 'more': 0, 'left_out': []}
+        return {'on': on, 'waiting': [], 'more': 0, 'in_game': [], 'left_out': []}
     films = by_key(group)
     rows = [p for p in EmojiPlot.query.filter(EmojiPlot.emojis != '').order_by(EmojiPlot.id) if p.key in films]
     own = [(p.ok, _shown(p, films, id=_name(p), by=p.user.name)) for p in theirs if p.key in films]
     waiting = [p for ok, p in own if ok is None] + [_shown(p, films) for p in rows if on and p.key not in said]
     left_out = [p for ok, p in reversed(own) if ok is False] + [_shown(p, films) for p in reversed(rows) if said.get(p.key) is False]
-    return {'on': on, 'waiting': waiting[:SHOWN], 'more': max(0, len(waiting) - SHOWN), 'left_out': left_out[:SHOWN]}
+    return {'on': on, 'waiting': waiting[:SHOWN], 'more': max(0, len(waiting) - SHOWN),
+            'in_game': [p for ok, p in reversed(own) if ok], 'left_out': left_out[:SHOWN]}
 
 
 def _name(p):
@@ -116,18 +117,20 @@ def _name(p):
 
 
 def _suggested(group):
-    """The members' puzzles somebody here can say yes to: waiting or left out, oldest first. Only from people who could
-    suggest one now: those of someone who's left, was taken out, is read-only or whose account is off aren't shown until they're back."""
+    """The members' puzzles somebody here can say yes or no to, oldest first. Those in the game, whoever wrote them; those waiting
+    or left out only from people who could suggest one now: not of someone who's left, was taken out, is read-only or whose
+    account is off, until they're back."""
     import quizzes
-    from app import active_members, EmojiSuggestion, role_at_least
-    rows = EmojiSuggestion.query.filter(EmojiSuggestion.group_id == group.id, EmojiSuggestion.ok.isnot(True)).order_by(
+    from app import active_members, db, EmojiSuggestion, role_at_least
+    rows = EmojiSuggestion.query.options(db.joinedload(EmojiSuggestion.user)).filter_by(group_id=group.id).order_by(
         EmojiSuggestion.id).all() if quizzes.on(group, 'emoji') else []
     who = {m.user_id for m in active_members(group.id) if role_at_least(m, 'member') and m.user.is_active} if rows else ()
-    return [p for p in rows if p.user_id in who]
+    return [p for p in rows if p.ok or p.user_id in who]
 
 
 def decide(group, user, ids, ok):
-    """An organizer's or admin's yes or no to some puzzles (their ids in to_check), for this club alone. A later one changes it."""
+    """An organizer's or admin's yes or no to some puzzles (their ids in to_check), for this club alone. A later one changes it,
+    for the next rounds: one that's begun has its own copy of its puzzle."""
     from sqlalchemy.dialects.sqlite import insert
     from app import db, EmojiPlot, EmojiPlotChoice, EmojiSuggestion, _utcnow_naive
     what = {'ok': bool(ok), 'decided_by': user.id, 'decided_at': _utcnow_naive()}
@@ -212,22 +215,12 @@ def suggest(group, user, f, text):
 
 # ─── Making them ──────────────────────────────────────────────────────────────
 
-def _is_drawn(c):
-    """A character that's (part of) an emoji: not a letter in a circle or a box, nor one that hides or turns the text around it."""
-    n = ord(c)
-    return (n > 0x2000 and (unicodedata.category(c)[0] == 'S' or 0x1F000 <= n <= 0x1FAFF or 0xFE00 <= n < 0xFE10 or n == 0x200D)
-            and not 0x2460 <= n <= 0x24FF and not 0x1F100 <= n <= 0x1F1E5)
-
-
 def clean(text):
-    """Only the emojis of an answer (letters, digits and punctuation dropped
-    so nothing can spell the title); None unless 3–10 are left."""
-    left = re.sub(r'[\w\s.,;:!?\'"()\[\]{}\-–—*#/\\|<>+=~`@$%^&]', '', text or '')
-    marks = [c for c in left if _is_drawn(c)]
-    joined = ''.join(marks)
-    singles = [c for c in marks if ord(c) not in range(0xFE00, 0xFE10) and ord(c) != 0x200D
-               and not 0x1F3FB <= ord(c) <= 0x1F3FF]
-    return joined[:80] if 3 <= len(singles) <= 10 else None
+    """Only the emojis of an answer, so nothing can spell the title (emoji_list.only); None unless 3–10 are left. Asked once, when a puzzle
+    is made: the ones kept stay as they are when what counts as an emoji changes."""
+    left = emoji_list.only(text or '')
+    joined = ''.join(left)
+    return joined if 3 <= len(left) <= 10 and len(joined) <= 80 else None
 
 
 def _key(f):

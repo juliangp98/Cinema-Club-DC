@@ -325,11 +325,54 @@ def test_a_member_suggests_one_and_an_organizer_says_yes(puzzles):
     assert '👽🚀😱' in bo.text and 'Suggested by Ana' in bo.text and "the last one" in bo.text and bo.menu.private
     bo.press('Use it')
     assert "The AI's don't need approval" in bo.text and 'Use it' not in bo.labels
-    assert 'Emoji puzzles' not in Phone('bo', uid=BO).open('club-settings').labels
     assert not ana.channel.up and not bo.channel.up
     assert 'In the game' in Phone('ana', uid=ANA).open('suggest').text
     puzzles.switch(quizzes={'emoji': False})
     assert 'Suggest a puzzle' not in games().press('Quiz games').labels
+
+
+def suggested(n=1, ok=True):
+    """So many of Ana's, of the first films there are, the oldest first: their ids in the list."""
+    from app import app, db, EmojiSuggestion, Movie, User
+    with app.app_context():
+        uid = User.query.filter_by(discord_user_id=str(ANA)).one().id
+        rows = [EmojiSuggestion(group_id=1, user_id=uid, key=f'tmdb:{m.tmdb_id}', emojis='👽🚀😱', ok=ok)
+                for m in Movie.query.filter(Movie.tmdb_id.isnot(None)).order_by(Movie.id).limit(n)]
+        db.session.add_all(rows)
+        db.session.commit()
+        return [f'm{p.id}' for p in rows]
+
+
+def test_an_organizer_takes_a_yes_back(puzzles):
+    """It's there with nothing else to check, whoever wrote it, and even once they've left."""
+    from app import app, db, GroupMembership, User
+    make_organizer(BO)
+    [one] = suggested()
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=User.query.filter_by(discord_user_id=str(ANA)).one().id).update({'status': 'removed'})
+        db.session.commit()
+    bo = Phone('bo', uid=BO).open('club-settings').press('Emoji puzzles')
+    assert 'Nothing to check' in bo.text and "Members' puzzles in the game: 1." in bo.text and bo.menu.private
+    [option] = bo._list('Leave out one in the game')
+    assert option.label.startswith('👽🚀😱 ') and (option.value, option.description) == (one, 'Suggested by Ana')
+    bo.pick('Leave out one in the game', one)
+    assert "It won't come up in new rounds." in bo.text and 'in the game' not in bo.text and not bo.channel.up
+    assert 'Emoji puzzles' not in Phone('bo', uid=BO).open('club-settings').labels                       # nothing left to do there
+    assert '👽🚀😱' not in games(Phone('bo', uid=BO), game='emoji').text
+
+
+def test_one_waits_while_others_are_in_the_game(puzzles):
+    make_organizer(BO)
+    ids = suggested(27)
+    from app import app, db, EmojiSuggestion
+    with app.app_context():
+        EmojiSuggestion.query.filter_by(id=int(ids[0][1:])).update({'ok': None})
+        db.session.commit()
+    bo = Phone('bo', uid=BO).open('puzzles')
+    assert bo.labels[:2] == ['Use it', 'Leave it out'] and "Members' puzzles in the game: 26." in bo.text and 'The rest are on the site.' in bo.text
+    assert [value for _, value in bo.options('Leave out one in the game')] == ids[:1:-1]                 # the 25 newest, a list's most
+    bo.press('Leave it out')
+    assert 'Nothing to check' in bo.text and "Members' puzzles in the game: 26." in bo.text
 
 
 def first_film():

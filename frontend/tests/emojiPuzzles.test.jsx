@@ -14,9 +14,9 @@ const VERTIGO = puzzle(1, "🕵️🗼😵", "Vertigo", 1958), PSYCHO = puzzle(2
 const URL = "/api/groups/club/emoji-plots";
 
 test("puzzles to check: use one, leave one out, and use it after all", async () => {
-  const answers = [{ on: true, waiting: [PSYCHO], more: 0, left_out: [] }, { on: true, waiting: [], more: 0, left_out: [PSYCHO] },
-                   { on: true, waiting: [], more: 0, left_out: [] }];
-  const calls = mockApi({ [`GET ${URL}`]: { on: true, waiting: [VERTIGO, PSYCHO], more: 3, left_out: [] }, [`POST ${URL}`]: () => answers.shift() });
+  const answers = [{ on: true, waiting: [PSYCHO], more: 0, in_game: [], left_out: [] }, { on: true, waiting: [], more: 0, in_game: [], left_out: [PSYCHO] },
+                   { on: true, waiting: [], more: 0, in_game: [], left_out: [] }];
+  const calls = mockApi({ [`GET ${URL}`]: { on: true, waiting: [VERTIGO, PSYCHO], more: 3, in_game: [], left_out: [] }, [`POST ${URL}`]: () => answers.shift() });
   renderPage(<EmojiPuzzles apiBase="" slug="club" />);
   expect(await screen.findByText("🕵️🗼😵")).toBeInTheDocument();
   expect(screen.getByText("3 more after these")).toBeInTheDocument();
@@ -32,7 +32,7 @@ test("puzzles to check: use one, leave one out, and use it after all", async () 
 });
 
 test("all the ones shown at once; a refusal says why and keeps them", async () => {
-  const calls = mockApi({ [`GET ${URL}`]: { on: true, waiting: [VERTIGO, PSYCHO], more: 0, left_out: [] },
+  const calls = mockApi({ [`GET ${URL}`]: { on: true, waiting: [VERTIGO, PSYCHO], more: 0, in_game: [], left_out: [] },
                           [`POST ${URL}`]: reply(403, { error: "Organizer access required" }) });
   renderPage(<EmojiPuzzles apiBase="" slug="club" />);
   await userEvent.click(await screen.findByRole("button", { name: "Use all 2" }));
@@ -44,7 +44,7 @@ test("all the ones shown at once; a refusal says why and keeps them", async () =
 test("the setting is there once Emoji plot is on, and off until someone turns it on", async () => {
   let group = { id: 1, slug: "club", name: "Club", theatres: [], quizzes: { emoji: false }, emoji_approval: false };
   const calls = mockApi({ "GET /api/theatres": [], "GET /api/groups/club/members": [], "GET /api/groups/club/game-posts": { waiting: [] },
-                          [`GET ${URL}`]: () => ({ on: group.emoji_approval, waiting: group.emoji_approval ? [VERTIGO] : [], more: 0, left_out: [] }),
+                          [`GET ${URL}`]: () => ({ on: group.emoji_approval, waiting: group.emoji_approval ? [VERTIGO] : [], more: 0, in_game: [], left_out: [] }),
                           "PUT /api/groups/club": body => (group = { ...group, ...body }) });
   function Page() {
     const [g, setG] = useState(group);
@@ -63,13 +63,29 @@ test("the setting is there once Emoji plot is on, and off until someone turns it
 });
 
 test("a member's puzzle waits there with approval off, and says whose it is", async () => {
-  const calls = mockApi({ [`GET ${URL}`]: { on: false, waiting: [{ ...VERTIGO, id: "m4", by: "Ana" }], more: 0, left_out: [] },
-                          [`POST ${URL}`]: { on: false, waiting: [], more: 0, left_out: [] } });
+  const calls = mockApi({ [`GET ${URL}`]: { on: false, waiting: [{ ...VERTIGO, id: "m4", by: "Ana" }], more: 0, in_game: [], left_out: [] },
+                          [`POST ${URL}`]: { on: false, waiting: [], more: 0, in_game: [], left_out: [] } });
   renderPage(<EmojiPuzzles apiBase="" slug="club" />);
   expect(await screen.findByText(/Suggested by Ana/)).toHaveTextContent("Vertigo (1958)");
   await userEvent.click(screen.getByRole("button", { name: "Use the puzzle for Vertigo (1958)" }));
   expect(calls.at(-1).body).toEqual({ ids: ["m4"], ok: true });
   expect(screen.queryByRole("region", { name: "Emoji puzzles to check" })).toBeNull();          // nothing left, and nothing about the AI's
+});
+
+test("a yes to a member's puzzle can be taken back, and so can that", async () => {
+  const mine = { ...VERTIGO, id: "m4", by: "Ana" }, gone = { ...PSYCHO, id: "m3", by: "Dee" };
+  const answers = [{ on: false, waiting: [], more: 0, in_game: [gone], left_out: [mine] }, { on: false, waiting: [], more: 0, in_game: [mine, gone], left_out: [] }];
+  const calls = mockApi({ [`GET ${URL}`]: { on: false, waiting: [], more: 0, in_game: [mine, gone], left_out: [] }, [`POST ${URL}`]: () => answers.shift() });
+  renderPage(<EmojiPuzzles apiBase="" slug="club" />);
+  await userEvent.click(await screen.findByText("In the game, from members (2)"));                // there with nothing waiting, and approval off
+  expect(screen.getByText(/Suggested by Dee/)).toHaveTextContent("Psycho (1960)");
+  await userEvent.click(screen.getByRole("button", { name: "Leave out the puzzle for Vertigo (1958)" }));
+  expect(calls.at(-1).body).toEqual({ ids: ["m4"], ok: false });
+  expect(await screen.findByText("In the game, from members (1)")).toBeInTheDocument();
+  await userEvent.click(screen.getByText("Left out"));
+  await userEvent.click(screen.getByRole("button", { name: "Use the puzzle for Vertigo (1958) after all" }));
+  expect(calls.at(-1).body).toEqual({ ids: ["m4"], ok: true });
+  expect(await screen.findByText("In the game, from members (2)")).toBeInTheDocument();
 });
 
 const GAME = { kind: "emoji", emoji: "🎭", label: "Emoji plot", blurb: "Which film is it?", each: 1, cap: 5, earned_today: 0, best: 0, round: null, nothing: null };

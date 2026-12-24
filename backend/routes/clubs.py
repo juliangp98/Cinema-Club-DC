@@ -384,7 +384,7 @@ def decide_game_post(slug, post_id):
 @app.route('/api/groups/<slug>/emoji-plots', methods=['GET', 'POST'])
 @require_auth
 def club_emoji_plots(slug):
-    """The Emoji plot puzzles waiting for this club's yes (emoji_plots.to_check). POST {ids, ok}: yes or no to some."""
+    """The Emoji plot puzzles waiting for this club's yes, and the members' in the game (emoji_plots.to_check). POST {ids, ok}: yes or no to some."""
     import emoji_plots
     group, err = _club_for(slug, 'organizer')
     if err:

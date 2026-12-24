@@ -377,7 +377,7 @@ def test_an_organizer_says_yes_or_no(game):
     for role, code in (('viewer', 403), ('member', 403), ('organizer', 200), ('admin', 200)):
         who = client(member(role))
         assert who.get(url).status_code == code and who.post(url, json={'ids': [], 'ok': True}).status_code == code, role
-    assert who.get(url).json == {'on': False, 'waiting': [], 'more': 0, 'left_out': []}
+    assert who.get(url).json == {'on': False, 'waiting': [], 'more': 0, 'in_game': [], 'left_out': []}
     approval(True)
     now = who.get(url).json                                                       # of the films this club plays with only
     assert [(p['film']['title'], p['film']['year'], p['emojis']) for p in now['waiting']] == [('Vertigo', 1958, '🎩🐇🪄'), ('Psycho', 1960, '🚿🔪😱')]
@@ -386,6 +386,7 @@ def test_an_organizer_says_yes_or_no(game):
     assert [p['id'] for p in who.post(url, json={'ids': [a], 'ok': False}).json['waiting']] == [b]
     now = who.post(url, json={'ids': [b], 'ok': True}).json
     assert not now['waiting'] and [p['id'] for p in now['left_out']] == [a] and may_use() == {'film:902': '🚿🔪😱'}
+    assert not now['in_game']                                                     # only the members' are listed there
     assert who.post(url, json={'ids': [a], 'ok': True}).json['left_out'] == []    # after all
     assert set(may_use()) == {'film:901', 'film:902'}
     assert who.post(url, json={'ids': ['x', None, 999], 'ok': True}).status_code == 200 and len(may_use()) == 2
@@ -526,6 +527,82 @@ def test_a_challenge_leaves_out_its_players_own(game, ana, org):
     assert first(org, bo) == '🎩🐇🪄'
     assert first(org, ana) is None
     assert first(org, seats=1) is None
+
+
+@pytest.mark.parametrize('gone', [{}, {'status': 'removed'}, {'role': 'viewer'}, {'is_active': False}])
+def test_a_yes_can_be_taken_back(game, ana, org, gone):
+    """Whoever wrote it, and even once they've gone: it's listed with their name, and a no reaches it."""
+    write(ana)
+    write(org, 'tmdb:2', '🚿🔪😱')
+    a, b = (p['id'] for p in waiting(org))
+    now = decide(org, a, b)
+    assert not now['waiting'] and [(p['id'], p['by'], p['film']['title']) for p in now['in_game']] == [(b, 'Organizer', 'Psycho'), (a, 'Member', 'Vertigo')]
+    change(ana, **gone)
+    assert [p['id'] for p in client(org).get(CHECK).json['in_game']] == [b, a] and asked(member('admin'), 20) == {'🎩🐇🪄', '🚿🔪😱'}
+    now = decide(org, a, ok=False)
+    assert [p['id'] for p in now['in_game']] == [b] and asked(org) == {'No puzzles yet. A few are made every day, so try again tomorrow.'}
+    assert [p['id'] for p in now['left_out']] == ([] if gone else [a])               # to use after all, unless they've gone
+    if not gone:
+        assert client(ana).get(SUGGESTED, query_string={'group_id': gid()}).json['puzzles'][0]['says'] == 'Left out'
+        assert [p['id'] for p in decide(org, a)['in_game']] == [b, a] and asked(org) == {'🎩🐇🪄'}
+
+
+def test_a_round_thats_begun_keeps_its_puzzle(game, ana, org):
+    """One of your own and a challenge's question: they're the puzzle that was dealt, and still pay."""
+    import challenges
+    from app import app, db, Challenge, ChallengePlayer
+    write(ana)
+    one = waiting(org)[0]['id']
+    decide(org, one)
+    start = lambda: client(org).post('/api/quizzes/start', json={'group_id': gid(), 'kind': 'emoji'}).json
+    r, bo = start(), member('viewer')
+    with app.app_context():
+        ch = Challenge(group_id=gid(), created_by=org, kind='emoji', state_json='{}', closes_at=challenges._now())
+        db.session.add(ch)
+        db.session.flush()
+        db.session.add_all([ChallengePlayer(challenge_id=ch.id, user_id=u) for u in (org, bo)])
+        db.session.commit()
+        ch, dealt = ch.id, challenges.question(ch, 0, 0)
+    decide(org, one, ok=False)
+    assert (start()['id'], start()['emojis']) == (r['id'], '🎩🐇🪄') and dealt['emojis'] == '🎩🐇🪄'
+    with app.app_context():
+        assert challenges.question(db.session.get(Challenge, ch), 0, 0) == dealt
+    r = client(org).post('/api/quizzes/answer', json={'group_id': gid(), 'round_id': r['id'], 'choice': r['options'].index('Vertigo (1958)')}).json
+    assert r['done'] and r['earned'] == 1
+
+
+flag = lambda word: ''.join(chr(0x1F1E6 + ord(c) - ord('A')) for c in word)
+
+
+@pytest.mark.parametrize('text, left', [
+    (flag('VERTIGO'), '🇻🇪'), (flag('SHIT'), '🇸🇭'), (flag('XXSHXXIT'), '🇸🇭'), ('🇸🇭 and 🇮🇹', '🇸🇭'),     # one flag at a time, and only real ones
+    ('🇫🇷💣🇩🇪', '🇫🇷💣🇩🇪'), ('🇫', ''), ('ⓋⒺⓇ🄰🅰️🅱️Ⓜ️ℹ️™️🆘🈁', ''), ('㏂㏘㎇℡№㋐㋑𝐕𝐄', ''), ('⠓⠑⠇⠓\ufe0f', ''), ('∑∏√≠∑\ufe0f→', ''),
+    ('1️⃣2️⃣#️⃣', ''), ('映画 🎬 VERTIGO', '🎬'), ('||🎩|| @everyone <@1>', '🎩'), ('🎩̷̛🐇̸', '🎩🐇'), ('🎩\u202e🐇\u200d \U000e0041🪄\ue000🏽', '🎩🐇🪄'),
+    ('❤☠\ufe0e', '❤️☠️'), ('👩🏽‍❤️‍💋‍👨🏿👨‍👩‍👧‍👦🏴‍☠️🏳️‍🌈🧗‍♀️☝🏽', '👩🏽‍❤️‍💋‍👨🏿👨‍👩‍👧‍👦🏴‍☠️🏳️‍🌈🧗‍♀️☝🏽')])
+def test_whats_an_emoji_and_what_only_spells(text, left):
+    import emoji_list
+    assert ''.join(emoji_list.only(text)) == left
+
+
+def test_an_emoji_made_of_several_is_one(game):
+    import emoji_plots
+    assert emoji_plots.clean('👨‍👩‍👧‍👦🧗‍♀️') is None and emoji_plots.clean('👨‍👩‍👧‍👦🧗‍♀️🌀') == '👨‍👩‍👧‍👦🧗‍♀️🌀'
+    assert emoji_plots.clean('👨‍👩‍👧‍👦' * 10) == '👨‍👩‍👧‍👦' * 10 and emoji_plots.clean('👨‍👩‍👧‍👦' * 11) is None
+
+
+def test_the_ones_there_are_stay_as_they_are(game, ana, org):
+    """What counts as an emoji got stricter: that's for new ones. The AI's, a member's in the game and one that waits are as they were."""
+    from app import app, db, EmojiSuggestion
+    old = flag('PSYCHO') + '⠓'
+    stock(film902=old)
+    write(ana)
+    with app.app_context():
+        EmojiSuggestion.query.update({'emojis': '🅰∑🪄'})
+        db.session.commit()
+    assert asked(org) == {old}
+    assert [p['emojis'] for p in waiting(org)] == ['🅰∑🪄']
+    now = decide(org, waiting(org)[0]['id'])
+    assert now['in_game'][0]['emojis'] == '🅰∑🪄' and asked(org, 20) == {old, '🅰∑🪄'}
 
 
 def test_only_emojis_get_through(game, ana, org):

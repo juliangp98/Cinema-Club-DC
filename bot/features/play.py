@@ -276,7 +276,7 @@ async def suggest(m, f='', e=''):
 
 @menu.form('suggest-one', 'Suggest a puzzle', [
     menu.Field('f', 'Film', 'Like Solaris (1972)', max=200),
-    menu.Field('e', 'Its story in emojis', '3 to 10 of them. Words and numbers are left out', max=60)])
+    menu.Field('e', 'Its story in emojis', '3 to 10 of them. No words or numbers, and one flag at a time', max=60)])
 async def suggest_one(m, f, e):
     e = re.sub(r'[\s%&=?|~]', '', e)                             # none is an emoji, and each is longer in an address
     try:

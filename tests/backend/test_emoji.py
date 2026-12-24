@@ -10,20 +10,20 @@ import ast
 import json
 import re
 import struct
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'backend'))
+from emoji_list import ANY  # noqa: E402
+
 LIMITS = ROOT / 'tests' / 'emoji_limits.json'
 SKIP = {'venv', 'instance', '__pycache__'}
-# What a phone draws in color: everything from the emoji blocks, and the older signs that are colored by default or by the mark (FE0F) after them.
-EMOJI = re.compile('[\U0001F000-\U0001FAFF]|[\u2190-\u2BFF\u3030\u303D]\uFE0F|[\u231A\u231B\u23E9-\u23EC\u23F0\u23F3\u25FD\u25FE\u2614\u2615'
-                   '\u2648-\u2653\u267F\u2693\u26A1\u26AA\u26AB\u26BD\u26BE\u26C4\u26C5\u26CE\u26D4\u26EA\u26F2\u26F3\u26F5\u26FA\u26FD\u2705'
-                   '\u270A\u270B\u2728\u274C\u274E\u2753-\u2755\u2757\u2795-\u2797\u27B0\u27BF\u2B1B\u2B1C\u2B50\u2B55](?!\uFE0F)')
 AMOUNT = re.compile(r'(?<=[\d}])( ?)🍿')                          # "5 🍿", "{n} 🍿"
 
 
 def count(text):
-    return len(EMOJI.findall(AMOUNT.sub(r'\1', text)))
+    return len(ANY.findall(AMOUNT.sub(r'\1', text)))
 
 
 def python_text(path):

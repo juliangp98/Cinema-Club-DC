@@ -5,8 +5,9 @@ import { CardState } from "../ui/Loading";
 import { SettingRow } from "../ui/Settings";
 
 // Emoji plot's puzzles waiting for a yes (Club settings → Games): the ones members suggest, which always do, and
-// the AI's in a club that approves them. A few at a time, each with its film, then the ones left out, which can still
-// be used after all. A yes or no counts for this club only. The bot has the same under /club, Club settings.
+// the AI's in a club that approves them. A few at a time, each with its film, then the members' that are in the game,
+// to take a yes back, and the ones left out, which can still be used after all. A yes or no counts for this club only.
+// The bot has the same under /club, Club settings.
 const film = p => `${p.film.title}${p.film.year ? ` (${p.film.year})` : ""}`;
 
 export function Puzzle({ p, children }) {
@@ -31,8 +32,8 @@ export default function EmojiPuzzles({ apiBase, slug }) {
 
   if (lost) return <CardState what="the puzzles waiting for your OK" error={lost} onRetry={reload} />;
   if (!d) return null;
-  const { waiting, more, left_out: out } = d;
-  if (!d.on && !waiting.length && !out.length) return null;
+  const { waiting, more, in_game: playing, left_out: out } = d;
+  if (!d.on && !waiting.length && !playing.length && !out.length) return null;
   return (
     <section id="emoji-puzzles" aria-label="Emoji puzzles to check">
       <ActionError>{error}</ActionError>
@@ -48,6 +49,16 @@ export default function EmojiPuzzles({ apiBase, slug }) {
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => say(waiting, true)}>Use all {waiting.length}</button>
           {more > 0 && <span className="ui-hint">{more} more after these</span>}
         </p>
+      )}
+      {playing.length > 0 && (
+        <details className="puzzles-out">
+          <summary>In the game, from members ({playing.length})</summary>
+          {playing.map(p => (
+            <Puzzle key={p.id} p={p}>
+              <button type="button" className="btn btn-sm" disabled={busy} aria-label={`Leave out the puzzle for ${film(p)}`} onClick={() => say([p], false)}>Leave out</button>
+            </Puzzle>
+          ))}
+        </details>
       )}
       {out.length > 0 && (
         <details className="puzzles-out">

@@ -275,18 +275,32 @@ async def post_mode(m, k='', v=''):
 
 @menu.screen('puzzles', parent='club-settings')
 async def puzzles(m):
-    """The Emoji plot puzzles waiting for a yes, members' own first, one at a time. For the club's organizers and admins, as on the site."""
+    """The Emoji plot puzzles waiting for a yes, members' own first, one at a time, and the members' in the game, to take a yes back.
+    For the club's organizers and admins, as on the site."""
     _in_a_server(m)
     p = await api.get('/api/internal/quizzes/puzzles', **m.who)
     say = lambda label, ok, style=None: menu.button(label, menu.to('puzzle-say', p=p['waiting'][0]['id'], ok=ok), style)
-    return menu.Card(club_embeds.puzzle_embed(p), [[say('Use it', '1', 'main'), say('Leave it out', '0')]] if p['waiting'] else [],
+    return menu.Card(club_embeds.puzzle_embed(p), [
+        p['waiting'] and [say('Use it', '1', 'main'), say('Leave it out', '0')],
+        p['in_game'] and menu.pick('Leave out one in the game', [club_embeds.puzzle_option(x) for x in p['in_game'][:25]], menu.to('puzzle-out', p=menu.PICK))],
                      site=('All of them, on the site', f'{club_embeds.SETTINGS_URL}#emoji-puzzles'))
+
+
+async def _decide(m, p, ok):
+    await api.post('/api/internal/quizzes/puzzles', {**m.who, 'ids': [int(p) if p.isdigit() else p], 'ok': ok})
+    return menu.to('puzzles')
 
 
 @menu.action('puzzle-say')
 async def puzzle_say(m, p='', ok=''):
-    await api.post('/api/internal/quizzes/puzzles', {**m.who, 'ids': [int(p) if p.isdigit() else p], 'ok': ok == '1'})
-    return menu.to('puzzles')
+    return await _decide(m, p, ok == '1')
+
+
+@menu.action('puzzle-out')
+async def puzzle_out(m, p=''):
+    then = await _decide(m, p, False)
+    m.say("Left out. It won't come up in new rounds.")
+    return then
 
 
 # ─── Who's in the server ──────────────────────────────────────────────────────
