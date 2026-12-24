@@ -21,8 +21,8 @@ def card(title, words, url=None):
 
 # ─── The start ────────────────────────────────────────────────────────────────
 
-def hub_embed(p):
-    """What's waiting on you, and your kernels."""
+def hub_embed(p, note=None):
+    """What's waiting on you, and your kernels. `note`: why there's nothing to play."""
     lines, t, ch = [], p.get('trivia') or {}, p.get('challenges') or {}
     if t.get('to_answer'):
         lines.append("Today's trivia question. One try.")
@@ -34,7 +34,7 @@ def hub_embed(p):
     lines += [f"Your ballot for **{plain(x['title'])}**." for x in p.get('polls', []) if not x['you_voted']][:3]
     k = p['kernels']
     mine = f"You have {k['kernels']} 🍿, with {k['allowance']['give_left']} to give and {k['allowance']['take_left']} to take this week."
-    return card('Waiting on you' if lines else 'Play', '\n'.join([*(lines or ["Nothing's waiting on you."]), '', mine]), f'{SITE_URL}/play')
+    return card('Waiting on you' if lines else 'Play', '\n'.join([*(lines or [note or "Nothing's waiting on you."]), '', mine]), f'{SITE_URL}/play')
 
 
 # ─── Trivia ───────────────────────────────────────────────────────────────────

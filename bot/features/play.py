@@ -39,7 +39,8 @@ async def hub(m):
         waiting += [menu.button(f"{x['by']}'s tournament"[:80], menu.to('cup', c=x['id']), 'main') for x in ch['tournaments'][:2]]
         waiting += [menu.button(f"Your turn: {c['game']}"[:80], menu.to('challenge', c=c['id']), 'main') for c in ch['your_turn'][:3]]
     waiting += [menu.button(f"Vote: {x['title']}"[:80], menu.to('ballot', p=x['id']), 'main') for x in p['polls'] if not x['you_voted']]
-    return menu.Card(play_embeds.hub_embed(p), films.rows_of(
+    none_on = not (t or p.get('bingo') or p['games'] or ch is not None)
+    return menu.Card(play_embeds.hub_embed(p, challenges.NO_GAMES if none_on else None), films.rows_of(
         waiting[:5],
         [t and menu.button('Trivia', menu.to('trivia')), p.get('bingo') and menu.button('Bingo card', menu.to('bingo')),
          p['games'] and menu.button('Quiz games', menu.to('games'))],
