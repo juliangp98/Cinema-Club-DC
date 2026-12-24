@@ -87,6 +87,19 @@ function WhoSaid({ r, busy, onAnswer }) {
   );
 }
 
+// Which film it was, once it's over.
+function Reveal({ r }) {
+  if (!r.done || !r.film) return null;
+  const { title, year, movie_id: id } = r.film;
+  const named = <>{title}{year ? ` (${year})` : ""}</>;
+  return (
+    <div className="quiz-reveal">
+      <Poster movie={r.film} className="quiz-film-poster" wide={84} />
+      <p>It's <strong>{id ? <Link to={`/films/${id}`}>{named}</Link> : named}</strong>.</p>
+    </div>
+  );
+}
+
 function Choices({ r, busy, onAnswer }) {
   return (
     <div className="trivia-options" role="group" aria-label="Which film?">
@@ -106,15 +119,29 @@ function More({ r, busy, onAnswer, label }) {
   return <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("more")}>{label} (then worth {r.worth - 1})</button>;
 }
 
-function Still({ r, busy, onAnswer, apiBase }) {
+// An organizer or admin, after a still with the title in it: it won't be asked about again.
+function NotThis({ r, busy, onNotThis }) {
+  if (!r.not_this || !onNotThis) return null;
+  const { out } = r.not_this;
+  return (
+    <div className="quiz-not">
+      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onNotThis(!out)}>{out ? "Let it back in" : "Not this one"}</button>
+      <span className="ui-hint">{out ? "This one won't come up again, for anyone." : "Is the title in the picture? This keeps it from coming up again."}</span>
+    </div>
+  );
+}
+
+function Still({ r, busy, onAnswer, onNotThis, apiBase }) {
   return (
     <>
       <Poster className="quiz-still" wide={560} loading="eager" alt={r.done ? `A still from ${r.film.title}` : "A still, close up"}
               movie={{ poster_url: `${apiBase}${r.image}`, title: r.done ? r.film.title : "This still won't load" }} />
-      <p className="ui-hint">{r.done ? `${r.film.title}${r.film.year ? ` (${r.film.year})` : ""}` : `Step ${r.step} of 3, worth ${r.worth} 🍿 now`}</p>
+      {!r.done && <p className="ui-hint">Step {r.step} of 3, worth {r.worth} 🍿 now</p>}
       <Choices r={r} busy={busy} onAnswer={onAnswer} />
       <More r={r} busy={busy} onAnswer={onAnswer} label="🔍 Zoom out" />
       <Result r={r} />
+      <Reveal r={r} />
+      <NotThis r={r} busy={busy} onNotThis={onNotThis} />
     </>
   );
 }
@@ -129,6 +156,7 @@ function Reviews({ r, busy, onAnswer }) {
       <Choices r={r} busy={busy} onAnswer={onAnswer} />
       <More r={r} busy={busy} onAnswer={onAnswer} label="📝 Another review" />
       <Result r={r} />
+      <Reveal r={r} />
     </>
   );
 }
@@ -139,6 +167,7 @@ function EmojiPlot({ r, busy, onAnswer }) {
       <p className="quiz-emojis" aria-label={`Emoji plot: ${r.emojis}`}>{r.emojis}</p>
       <Choices r={r} busy={busy} onAnswer={onAnswer} />
       <Result r={r} />
+      <Reveal r={r} />
     </>
   );
 }
@@ -175,8 +204,8 @@ export function Game({ g, apiBase, groupId, decade = null, more = null }) {
     try {
       const next = await send(`${apiBase}/api/quizzes/${path}`, "POST", { group_id: groupId, ...body });
       setR(next);
-      if (next.last?.paid) changed("kernels");      // your total, the month's board and the movers catch up
-      if (next.done) changed("games");               // and the game's page
+      if (path === "answer" && next.last?.paid) changed("kernels");      // your total, the month's board and the movers catch up
+      if (path === "answer" && next.done) changed("games");               // and the game's page
     } catch (e) {
       // The round moved on somewhere else (Discord, another tab): show where it is.
       if (path === "answer" && e.status >= 400 && e.status < 500) await catchUp();
@@ -194,7 +223,7 @@ export function Game({ g, apiBase, groupId, decade = null, more = null }) {
   return (
     <Panel tone="gold" className="quiz-game" title={`${g.emoji} ${g.label}`}
            hint={`${g.by_step ? "3, 2 or 1 🍿" : `+${g.each} 🍿 a right call`}, ${r ? r.left_today : g.cap - g.earned_today} left today${g.best && !g.by_step ? `, best ${g.best}` : ""}`}
-           actions={(!r || r.done) && (
+           actions={(!r || r.done) && !(g.nothing && !r) && (
              <button type="button" className="btn btn-sm btn-primary" disabled={!!busy}
                      onClick={() => call("start", { kind: g.kind, ...(decade ? { decade } : {}) })}>
                {r ? "🔁 Play again" : "▶ Play"}
@@ -202,8 +231,9 @@ export function Game({ g, apiBase, groupId, decade = null, more = null }) {
            )}>
       {busy === "start" ? <Loading context="games" label="Setting up a round" compact />
         : <>
-          {!r && <p className="ui-hint">{g.blurb}</p>}
-          {r && <Round r={r} busy={!!busy} apiBase={apiBase} onAnswer={choice => call("answer", { round_id: r.id, choice, turn: r.turn })} />}
+          {!r && <p className="ui-hint">{g.blurb}{g.nothing && ` ${g.nothing}`}</p>}
+          {r && <Round r={r} busy={!!busy} apiBase={apiBase} onAnswer={choice => call("answer", { round_id: r.id, choice, turn: r.turn })}
+                       onNotThis={out => call("not-this", { round_id: r.id, out })} />}
         </>}
       <ActionError>{error}</ActionError>
       {more && <p className="ui-hint quiz-more">{more}</p>}

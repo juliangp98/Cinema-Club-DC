@@ -13,6 +13,13 @@ entries from the month fill the squares the film alone decides — its era,
 genre, length — and "Off your watchlist", once nothing seen in person has.
 A line that needs one is worth HOME_LINE_KERNELS, a full card that does
 HOME_FULL_KERNELS. Entries that matched a screening count as that screening.
+
+All of it is worked out as it's asked for, so a watch taken back takes its square
+along. But a film's genres, year and length are mostly TMDB's: asked again every
+few months, corrected, and gone if it drops the film (tmdb_terms.py). So just
+before they change, what each watch of that film fills is written down (keep,
+BingoKept), and that's what counts from then on. This month's card can still
+gain from the new details; one that's over can't.
 """
 import json
 import random
@@ -20,6 +27,9 @@ import re
 from collections import Counter
 from datetime import datetime
 from functools import cached_property
+
+from sqlalchemy import event, inspect
+from sqlalchemy.orm import Session
 
 import places
 
@@ -124,8 +134,8 @@ def card_for(group, month=None):
 
 def reshuffle(card):
     """New squares for a card (R14: an admin's "Reshuffle" before it's posted);
-    everyone's progress follows the new squares."""
-    from app import db, Group
+    everyone's progress follows the new squares, worked out afresh."""
+    from app import db, BingoKept, Group
     group = db.session.get(Group, card.group_id)
     old = json.loads(card.squares_json)
     for _ in range(10):
@@ -133,7 +143,85 @@ def reshuffle(card):
         if picked != old:
             break
     card.squares_json = json.dumps(picked)
+    BingoKept.query.filter_by(card_id=card.id).delete()
     db.session.commit()
+
+
+# ─── What a watch filled stays filled ─────────────────────────────────────────
+
+def _showing(showtime_id):
+    return f'showtime:{showtime_id}'
+
+
+def _diary(guid):
+    return f'diary:{guid}'
+
+
+@event.listens_for(Session, 'before_flush')
+def _details_change(session, *_):
+    """Whoever changes a film's details (TMDB's renewals, the scraper, a script): what they filled is written down first,
+    and saved with the change. (Not seen: a change made in SQL or with query.update(). Those call `keep` themselves.)"""
+    from app import LetterboxdEntry, Movie
+    new = lambda x, *cols: any(inspect(x).attrs[c].history.has_changes() for c in cols)
+    ids = lambda model, *cols: [inspect(x).identity[0] for x in session.dirty if isinstance(x, model) and new(x, *cols)]
+    films, entries = ids(Movie, 'genres', 'release_year', 'runtime_minutes'), ids(LetterboxdEntry, 'genres', 'runtime')
+    if films or entries:
+        keep(films, entries)
+
+
+def keep(films=(), entries=()):
+    """Write down what each watch of these films (ids), and each of these diary entries (ids), fills on its month's cards,
+    by the details still saved. An entry whose film was never looked up waits for that. The caller commits."""
+    import check_ins
+    import letterboxd
+    from app import db, Attendance, BingoCard, BingoKept, Group, GroupMembership, LetterboxdEntry, MemberEdit, Movie, Showtime, Watchlist
+    read = db.session.query                                 # columns, not objects: an object has the new details already
+    shows = read(Showtime.id, Showtime.start_time, Movie.genres, Movie.release_year, Movie.runtime_minutes).join(
+        Movie, Movie.id == Showtime.movie_id).filter(Showtime.movie_id.in_(films), db.or_(
+            Showtime.id.in_(db.select(Attendance.showtime_id).where(Attendance.status == 'went')),
+            Showtime.id.in_(db.select(MemberEdit.showtime_id).where(MemberEdit.kind == 'watch')))).all() if films else []
+    E = LetterboxdEntry
+    logged = read(E.user_id, E.guid, E.watched_on, E.title, E.year, E.tmdb_id, E.genres, E.runtime).filter(
+        E.id.in_(entries), E.showtime_id.is_(None), E.details_at.isnot(None)).all() if entries else []
+    months = {month_of(s.start_time) for s in shows} | {month_of(e.watched_on) for e in logged}
+    fills = []                                              # (card, person, watch, squares)
+    for card in BingoCard.query.filter(BingoCard.month.in_(months)) if months else ():
+        year, keys = int(card.month[:4]), json.loads(card.squares_json)
+        fit = lambda *film: [k for k in keys if film_fits(k, *film, year)]
+        members = {uid for (uid,) in read(GroupMembership.user_id).filter_by(group_id=card.group_id)}
+        for s in shows:
+            if month_of(s.start_time) == card.month:
+                squares = fit(_year(s), s.genres, s.runtime_minutes)
+                fills += [(card, a.user_id, _showing(s.id), squares) for a in check_ins.went(members, card.group_id, showtime_id=s.id)]
+        for e in logged:
+            if month_of(e.watched_on) == card.month and e.user_id in members:
+                squares = fit(e.year, e.genres, e.runtime)
+                if 'watchlist' in keys:                      # (it goes by TMDB's id, which goes with a dropped film)
+                    wanted = read(Movie.title, Movie.release_year, Movie.tmdb_id).join(Watchlist).filter(Watchlist.user_id == e.user_id)
+                    squares += ['watchlist'] * any(letterboxd.same_film(m, {'tmdb_id': e.tmdb_id, 'title': e.title, 'year': e.year}) for m in wanted)
+                fills.append((card, e.user_id, _diary(e.guid), squares))
+    if not fills:
+        return
+    have = _kept(BingoKept.card_id.in_({card.id for card, *_ in fills}))
+    for card, uid, watch, squares in fills:
+        before, was_over = have.get((card.id, uid, watch), (frozenset(), False))
+        over = card.month < month_of(places.club_now(db.session.get(Group, card.group_id)))
+        if not was_over and (over or squares):
+            db.session.execute(BingoKept.__table__.insert().prefix_with('OR REPLACE').values(
+                card_id=card.id, user_id=uid, watch=watch, squares=','.join(sorted(before | set(squares))), over=over))
+
+
+def forget_diary(user_id):
+    """What their diary's entries filled goes with the entries (letterboxd.drop_diary)."""
+    from app import BingoKept
+    BingoKept.query.filter(BingoKept.user_id == user_id, BingoKept.watch.startswith(_diary(''))).delete(synchronize_session=False)
+
+
+def _kept(*where):
+    """{(card, person, watch): (its squares, was the month over)}"""
+    from app import db, BingoCard, BingoKept as K
+    return {(card, uid, watch): (frozenset(squares.split(',')) - {''}, over) for card, uid, watch, squares, over in
+            db.session.query(K.card_id, K.user_id, K.watch, K.squares, K.over).join(BingoCard, BingoCard.id == K.card_id).filter(*where)}
 
 
 def _pick(group, month, rng):
@@ -200,6 +288,16 @@ class Reads:
                              .order_by(LetterboxdEntry.watched_on, LetterboxdEntry.id))
 
     @cached_property
+    def kept(self):                                          # what was written down before a film's details changed
+        from app import BingoCard, BingoKept
+        return _kept(BingoCard.group_id == self.group_id, BingoKept.user_id.in_(self.user_ids))
+
+    def fills(self, card, user_id, watch, key, now):
+        """Does a watch fill a square the film decides (or, at home, their watchlist)? `now()`: is it so today?"""
+        squares, over = self.kept.get((card.id, user_id, watch), ((), False))
+        return key in squares or ((not over or key == 'watchlist') and now())
+
+    @cached_property
     def members(self):
         from app import member_ids
         return member_ids(self.group_id)
@@ -241,6 +339,8 @@ def progress(card, user_id, home=None, reads=None):
             s = a.showtime
 
             def fits(k):
+                if k in FILM_SQUARES:
+                    return reads.fills(card, user_id, _showing(s.id), k, lambda: show_fits(k, s, start.year))
                 if k in SHOW_SQUARES:
                     return show_fits(k, s, start.year)
                 if k == 'new_theatre':
@@ -261,7 +361,7 @@ def progress(card, user_id, home=None, reads=None):
             seen_theatres.add(s.theatre_id)
     if home is None:
         home = bool(getattr(db.session.get(Group, card.group_id), 'bingo_home', False))
-    at_home = _home_fill(reads, user_id, [k for k in keys if k in HOME_SQUARES and k not in done], start, end) if home else {}
+    at_home = _home_fill(card, reads, user_id, [k for k in keys if k in HOME_SQUARES and k not in done], start, end) if home else {}
     squares = [None if k is None else (k, *done.get(k, (None, None)), None) if k in done
                else (k, None, *at_home.get(k, (None, None))) for k in grid]
     when = {i: (squares[i][2] if squares[i] and (squares[i][1] or squares[i][3]) else None) for i in range(9)}
@@ -288,7 +388,7 @@ def last_square(p):
     return p['squares'][last.pop()][0] if len(last) == 1 else None
 
 
-def _home_fill(reads, user_id, keys, start, end):
+def _home_fill(card, reads, user_id, keys, start, end):
     """{key: (when, diary entry)}: the squares the month's diary entries fill
     (R15) — entries that matched no screening, earliest first."""
     import letterboxd
@@ -302,9 +402,8 @@ def _home_fill(reads, user_id, keys, start, end):
         for k in keys:
             if k in out:
                 continue
-            fits = (any(letterboxd.same_film(m, entry) for m in wanted) if k == 'watchlist'
-                    else film_fits(k, e.year, e.genres, e.runtime, start.year))
-            if fits:
+            if reads.fills(card, user_id, _diary(e.guid), k, lambda: any(letterboxd.same_film(m, entry) for m in wanted) if k == 'watchlist'
+                           else film_fits(k, e.year, e.genres, e.runtime, start.year)):
                 out[k] = (e.created_at or datetime.combine(e.watched_on, datetime.min.time()), e)      # when we heard
     return out
 

@@ -1,4 +1,5 @@
 """Small helpers the tests share."""
+import json
 import os
 import time
 
@@ -30,6 +31,20 @@ def setup_db():
     with app.app_context():
         db.create_all()
         migrate()
+
+
+def keep_stills(monkeypatch, loads=lambda path: b'jpeg', each=1):
+    """Every film TMDB knows has `each` stills kept (film_facts.py), and their pictures load as `loads` says."""
+    import film_pool
+    import stills
+    from app import app, db, FilmFacts, _utcnow_naive
+    monkeypatch.setattr(stills, 'picture', loads)
+    with app.app_context():
+        for tid in {f.tmdb_id for f in film_pool.films('both')[1] if f.tmdb_id}:
+            row = db.session.get(FilmFacts, tid) or FilmFacts(tmdb_id=tid, cast_names='Someone', asked_at=_utcnow_naive())
+            row.stills_json = json.dumps([f'/{tid}-{n}.jpg' for n in range(each)])
+            db.session.add(row)
+        db.session.commit()
 
 
 def patch_bot_api():

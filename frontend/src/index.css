@@ -1152,13 +1152,18 @@ a.profile-tab { text-decoration: none; }
 .quiz-result { margin: 0; font-weight: 600; animation: answer-pop var(--move) var(--spring); }
 .quiz-still { width: 100%; max-width: 560px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg2); }
 .quiz-still.poster-ph { aspect-ratio: 16 / 9; }      /* one that won't load keeps the still's shape */
+.quiz-reveal { display: flex; align-items: center; gap: 0.75rem; }
+.quiz-reveal p { margin: 0; font-size: var(--fs-md); }
+.quiz-not { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; }
 .quiz-emojis { margin: 0; font-size: 2.2rem; letter-spacing: 0.12em; text-align: center; line-height: 1.3; }
+.puzzle-emojis { font-size: 1.5rem; letter-spacing: 0.08em; line-height: 1.3; }
+.puzzle-all { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.6rem 0; }
 .quiz-clues { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.45rem; font-family: var(--font-serif); }
 .play-run .chip { align-self: flex-start; }
 .play-run-links { font-size: var(--fs-xs); color: var(--muted); }
 .game-skipped { list-style: none; margin: 0 0 0.5rem; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; font-size: var(--fs-sm); }
 .game-skipped li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem 0.6rem; }
-.play-earn summary { cursor: pointer; font-size: var(--fs-sm); color: var(--amber); }
+.play-earn summary, .puzzles-out summary { cursor: pointer; font-size: var(--fs-sm); color: var(--amber); }
 .play-earn ul { margin: 0.5rem 0 0; padding-left: 1.1rem; font-size: var(--fs-sm); display: flex; flex-direction: column; gap: 0.3rem; }
 .play-board { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
 .play-today-parts { list-style: none; margin: 0.25rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; font-size: var(--fs-sm); }

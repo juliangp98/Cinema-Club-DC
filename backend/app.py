@@ -94,14 +94,15 @@ DISCORD_CLIENT_SECRET = os.environ.get('DISCORD_CLIENT_SECRET', '')
 
 
 from models import (  # noqa: E402 — the tables (models.py), re-exported
-    ActivityEvent, Announcement, Attendance, BingoCard, BotSetting, Challenge, ChallengeBet, ChallengePlayer, ClubDigest, CommandUse,
+    ActivityEvent, Announcement, Attendance, BingoCard, BingoKept, BotSetting, Challenge, ChallengeBet, ChallengePlayer, ClubDigest, CommandUse,
     DiscordDeletion, DiscordPost,
-    DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, FilmFacts, GamePost, Group, GroupMembership,
+    DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, EmojiPlotChoice, FilmFacts, GamePost, Group, GroupMembership,
     KernelGift, LetterboxdEntry, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
     PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PosterColor, PushSubscription, QuizRound, Quote, RSVP,
     Reaction, Roast, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SentOnce, SharedRsvp, Showtime,
-    ShowtimeThread, Stub, StubPost, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
+    ShowtimeThread, StillOut, Stub, StubPost, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
     TriviaQuestion, User, Watchlist)
+import bingo  # noqa: E402,F401 — it listens for a film's details changing, whoever changes them
 
 
 def face(u):
@@ -646,6 +647,8 @@ if os.environ.get('WARM_PUBLIC_CACHE') == '1':      # the real server (not tests
     backup.start_nightly()
     import film_facts
     film_facts.start()
+    import made_ahead
+    made_ahead.start()
 
 
 if __name__ == '__main__':

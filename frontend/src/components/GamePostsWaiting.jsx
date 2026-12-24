@@ -41,7 +41,7 @@ export const postTitle = post => (post.kind === "trivia" ? "🧠 Today's questio
 
 export function useGamePosts(apiBase, slug) {
   const [d, setPosts, lost, reload] = useEditable(slug && `${apiBase}/api/groups/${slug}/game-posts`);
-  const posts = d && { waiting: d.waiting, skipped: d.skipped || [] };
+  const posts = d && { waiting: d.waiting, skipped: d.skipped || [], puzzles: d.puzzles || 0 };
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -52,7 +52,7 @@ export function useGamePosts(apiBase, slug) {
       const now = await send(`${apiBase}/api/groups/${slug}/game-posts/${post.id}`, "POST", { action });
       setPosts(prev => {
         const rest = (list = []) => list.filter(p => p.id !== now.id);
-        return { waiting: now.status === "waiting" ? prev.waiting.map(p => (p.id === now.id ? now : p)) : rest(prev.waiting),
+        return { ...prev, waiting: now.status === "waiting" ? prev.waiting.map(p => (p.id === now.id ? now : p)) : rest(prev.waiting),
                  skipped: now.status === "skipped" && now.until ? [...rest(prev.skipped), now] : rest(prev.skipped) };
       });
     } catch (e) {

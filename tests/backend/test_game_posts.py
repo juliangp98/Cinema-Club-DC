@@ -86,7 +86,7 @@ def test_nothing_posts_until_a_club_says_so(club):
     s = settings(club, trivia_enabled=True, bingo_enabled=True)
     assert s['trivia']['post'] == 'never' and s['bingo']['card_post'] == 'never' and s['bingo']['wins_post'] == 'never'
     tick()
-    assert ready() == [] and posts(club).json == {'waiting': [], 'skipped': []}
+    assert ready() == [] and posts(club).json == {'waiting': [], 'skipped': [], 'puzzles': 0}
     assert 'trivia_daily' not in bell(club, 'Bo')                             # a personal notice is off until you say so
     assert settings(club, bingo_wins_post='ask')['bingo']['wins_post'] == 'never'   # wins: never / always only
 

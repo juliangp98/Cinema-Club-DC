@@ -322,9 +322,10 @@ def _unclaimed(gone):
     left = [e for e in left if not any(letterboxd.same_film(m, {'tmdb_id': None, 'title': e.title, 'year': e.year}) for m in others)]    # (a theatre's or OMDb's)
     for e in left:
         e.genres = e.runtime = None
-    years = Movie.query.filter(Movie.tmdb_id.is_(None), Movie.year_until < _now(), Movie.tmdb_fields == 'release_year').update(
-        {'release_year': None, 'tmdb_fields': ''}, synchronize_session=False)
-    return len(left) + years + Stub.query.filter(Stub.poster_url.startswith(PICTURES), Stub.poster_of.is_(None), Stub.tmdb_id.is_(None), Stub.created_at < gone).update(
+    years = Movie.query.filter(Movie.tmdb_id.is_(None), Movie.year_until < _now(), Movie.tmdb_fields == 'release_year').all()
+    for m in years:                                          # (one by one: bingo writes down what the year filled first)
+        m.release_year, m.tmdb_fields = None, ''
+    return len(left) + len(years) + Stub.query.filter(Stub.poster_url.startswith(PICTURES), Stub.poster_of.is_(None), Stub.tmdb_id.is_(None), Stub.created_at < gone).update(
         {'poster_url': None}, synchronize_session=False)     # stubs.fill_posters asks again, and keeps which film it is
 
 

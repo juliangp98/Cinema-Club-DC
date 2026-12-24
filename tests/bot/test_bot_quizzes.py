@@ -211,3 +211,70 @@ def test_a_bingo_post_says_what_it_paid(bot):
     win = {'name': 'Ana', 'which': 'line', 'month_label': 'June'}
     assert embeds.bingo_win_embed({**win, 'kernels': 3}).description == '+3 🍿'
     assert embeds.bingo_win_embed(win).description is None                                       # one saved before it was kept
+
+
+# ─── Emoji plot's puzzles ─────────────────────────────────────────────────────
+
+@pytest.fixture
+def puzzles(bot):
+    """Emoji plot is on, and two puzzles are made: of the bot's first two films."""
+    from app import app, db, EmojiPlot, Movie
+    bot.switch(quizzes={'emoji': True})
+    with app.app_context():
+        films = Movie.query.filter(Movie.tmdb_id.isnot(None)).order_by(Movie.id).limit(2).all()
+        db.session.add_all([EmojiPlot(key=f'tmdb:{m.tmdb_id}', emojis=e) for m, e in zip(films, ('🎩🐇🪄', '🚿🔪😱'))])
+        db.session.commit()
+    return bot
+
+
+def make_organizer(uid):
+    from app import app, db, GroupMembership, User
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=User.query.filter_by(discord_user_id=str(uid)).one().id).update({'role': 'organizer'})
+        db.session.commit()
+
+
+def test_an_organizer_checks_the_puzzles_one_at_a_time(puzzles):
+    make_organizer(ANA)
+    ana = Phone('ana', uid=ANA).open('club-settings')
+    assert 'Emoji puzzles' not in ana.labels                                               # not until the club asks for it
+    puzzles.switch(emoji_approval=True)
+    ana = Phone('ana', uid=ANA).open('club-settings').press('Emoji puzzles')
+    assert '🎩🐇🪄' in ana.text and '1 more to check' in ana.text and ana.labels[:2] == ['Use it', 'Leave it out'] and ana.menu.private
+    ana.press('Leave it out')
+    assert '🚿🔪😱' in ana.text and "the last one" in ana.text
+    ana.press('Use it')
+    assert 'Nothing to check' in ana.text and 'Use it' not in ana.labels
+    assert '🚿🔪😱' in games(game='emoji').text
+
+
+def test_only_the_clubs_own_organizers_check_them(puzzles):
+    puzzles.switch(emoji_approval=True)
+    bo = Phone('bo', uid=BO, manages=True).open('puzzles')                                 # runs the server, but the club's puzzles aren't theirs
+    assert 'Organizer access required' in bo.text and '🎩🐇🪄' not in bo.text
+
+
+def test_with_none_approved_the_game_says_so(puzzles):
+    puzzles.switch(emoji_approval=True)
+    ana = games().press('Quiz games')
+    assert 'No puzzles are approved yet.' in ana.text and 'Emoji plot' not in ana.labels
+    assert 'No puzzles are approved yet.' in games(game='emoji').text
+
+
+# ─── Guess the still ──────────────────────────────────────────────────────────
+
+def test_an_organizer_says_not_this_one(bot, monkeypatch):
+    """After a still with the title in it. Members don't see it."""
+    from helpers import keep_stills
+    keep_stills(monkeypatch)
+    bot.switch(quizzes={'still': True})
+    ana = games(game='still')
+    assert 'Which film is this still from?' in ana.text and ana.menu.embeds[0].image.url.endswith('-1.jpg') and not ana.menu.embeds[0].thumbnail.url
+    assert 'Not this one' not in ana.press('A').labels
+    make_organizer(ANA)
+    ana = games(game='still').press('A')
+    assert ana.menu.embeds[0].image.url.endswith('-3.jpg') and ana.menu.embeds[0].thumbnail.url and "It's **" in ana.text     # all of it, and the poster
+    ana.press('Not this one')
+    assert "won't come up again" in ana.text and ana.labels[:3] == ['Play again', 'Another game', 'Let it back in']
+    ana.press('Let it back in')
+    assert 'Not this one' in ana.labels

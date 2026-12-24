@@ -246,7 +246,7 @@ def get_group(slug):
 # details — is admins'.
 def organizer_fields():
     import game_posts
-    return {'theatres', 'trivia_enabled', 'trivia_anytime', 'trivia_source', 'quizzes', 'bingo_enabled', 'bingo_home',
+    return {'theatres', 'trivia_enabled', 'trivia_anytime', 'trivia_source', 'quizzes', 'emoji_approval', 'bingo_enabled', 'bingo_home',
             'notes_enabled', 'digest_enabled', 'announce_theatres', 'tonight_post', 'milestones_post', 'recap_post', 'quote_replies', 'show',
             'challenges_enabled', 'challenge_max_stake', 'challenge_backing',
             *game_posts.SETTINGS.values()}
@@ -321,6 +321,8 @@ def update_group(slug):
     if isinstance(data.get('quizzes'), dict):                 # each quiz game's switch (R15), all off to start
         import quizzes
         quizzes.set_switches(group, data['quizzes'])
+    if isinstance(data.get('emoji_approval'), bool):          # Emoji plot: only the puzzles they've said yes to
+        group.emoji_approval = data['emoji_approval']
     if isinstance(data.get('notes_enabled'), bool):           # screening notes (R10f), off by default
         group.notes_enabled = data['notes_enabled']
     if isinstance(data.get('count_posts'), bool):             # films typed about and photographed in its channel: an admin's choice, since photos go to the AI
@@ -356,7 +358,9 @@ def club_game_posts(slug):
     _, err = require_role(current_user(), group.id, 'organizer')
     if err:
         return err
-    return jsonify({'waiting': game_posts.waiting(group), 'skipped': game_posts.skipped(group)})
+    import emoji_plots
+    check = emoji_plots.to_check(group) if group.emoji_approval else {'waiting': [], 'more': 0}
+    return jsonify({'waiting': game_posts.waiting(group), 'skipped': game_posts.skipped(group), 'puzzles': len(check['waiting']) + check['more']})
 
 
 @app.route('/api/groups/<slug>/game-posts/<int:post_id>', methods=['POST'])
@@ -375,6 +379,17 @@ def decide_game_post(slug, post_id):
     if err:
         return jsonify({**view, 'error': err}), 400
     return jsonify(view)
+
+
+@app.route('/api/groups/<slug>/emoji-plots', methods=['GET', 'POST'])
+@require_auth
+def club_emoji_plots(slug):
+    """The Emoji plot puzzles waiting for this club's yes (emoji_plots.to_check). POST {ids, ok}: yes or no to some."""
+    import emoji_plots
+    group, err = _club_for(slug, 'organizer')
+    if err:
+        return err
+    return jsonify(emoji_plots.answer(group, current_user(), request.json or {}) if request.method == 'POST' else emoji_plots.to_check(group))
 
 
 # ─── The club's Discord server ────────────────────────────────────────────────

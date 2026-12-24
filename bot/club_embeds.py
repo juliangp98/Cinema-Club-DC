@@ -143,6 +143,22 @@ def posts_embed(s, there=None):
     return _card('What the bot posts', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}#settings-discord')
 
 
+def puzzle_embed(p):
+    """The next emoji puzzle to say yes or no to, with the film it's of."""
+    url = f'{SETTINGS_URL}#emoji-puzzles'
+    if not p['on']:
+        return _card('Emoji puzzles', "They don't need approval in this club. That's in Club settings on the site.", url)
+    if not p['waiting']:
+        return _card('Emoji puzzles', 'Nothing to check. A few new ones are made every day.', url)
+    now, left = p['waiting'][0], len(p['waiting']) - 1 + p['more']
+    film, year = now['film'], now['film']['year']
+    lines = [f"**{plain(film['title'])}**" + (f' ({year})' if year else ''), '', 'May it come up in Emoji plot here?',
+             f'{left} more to check after it.' if left else "It's the last one for now."]
+    embed = _card(now['emojis'], '\n'.join(lines), url)
+    poster = embeds._image_url(film['poster_url'])
+    return embed.set_thumbnail(url=poster) if poster else embed
+
+
 def announced_embed(s, there=None):
     """Which theatres' new showtimes go up as they're booked."""
     on = [plain(t['name']) for t in s['theatres'] if t['on']]

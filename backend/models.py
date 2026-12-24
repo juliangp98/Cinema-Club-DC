@@ -198,6 +198,7 @@ class Group(db.Model):
     bingo_home = db.Column(db.Boolean, default=False)       # R15: Letterboxd diaries fill film squares
     trivia_source = db.Column(db.String(8), default='both')  # R15: local | tmdb | both (film_pool.SOURCES)
     quizzes_json = db.Column(db.Text)                        # R15: {game: on} — each quiz game's switch (quizzes.GAMES)
+    emoji_approval = db.Column(db.Boolean, default=False)    # Emoji plot: only puzzles an organizer or admin said yes to (emoji_plots.py)
     # Challenges (challenges.py): off to start; the most each player can stake; whether others may back players
     challenges_enabled = db.Column(db.Boolean, default=False)
     challenge_max_stake = db.Column(db.Integer, default=10)
@@ -250,7 +251,7 @@ class Group(db.Model):
             'quote_replies': self.quote_replies is not False,
             'show': __import__('showing').places_for(self),
             'digest': {'enabled': bool(self.digest_enabled)},
-            'quizzes': __import__('quizzes').switches(self),
+            'quizzes': __import__('quizzes').switches(self), 'emoji_approval': bool(self.emoji_approval),
             'challenges': {'enabled': bool(self.challenges_enabled), 'max_stake': self.challenge_max_stake or 10,
                            'backing': self.challenge_backing is not False},
             'announce_theatres': __import__('bot_posts').announced(self),      # 7g: whose new showtimes the bot posts in #movies
@@ -940,6 +941,20 @@ class BingoCard(db.Model):
     __table_args__ = (db.UniqueConstraint('group_id', 'month'),)
 
 
+class BingoKept(db.Model):
+    """What one watch fills on one card, written down the moment its film's details were about to change (bingo.keep), so
+    neither a correction of TMDB's nor a film it drops moves anyone's kernels. The squares are our own result: no genre,
+    year or length is kept with them. `watch`: 'showtime:<id>', or 'diary:<the entry's guid>' (an entry's id can be used
+    again). `over`: the month had ended by then, so what the film's details say later adds nothing either."""
+    id = db.Column(db.Integer, primary_key=True)
+    card_id = db.Column(db.Integer, db.ForeignKey('bingo_card.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    watch = db.Column(db.String(90), nullable=False)
+    squares = db.Column(db.String(200), nullable=False)         # square keys, with commas; '' for none
+    over = db.Column(db.Boolean, nullable=False, default=False)
+    __table_args__ = (db.UniqueConstraint('card_id', 'user_id', 'watch'),)
+
+
 class TriviaQuestion(db.Model):
     """A trivia question (R10d), made from the films and quotes we have (see
     trivia.py): the club's question of the day (slot 'daily'), or one a member
@@ -1164,6 +1179,29 @@ class EmojiPlot(db.Model):
     key = db.Column(db.String(40), unique=True, nullable=False)
     emojis = db.Column(db.String(80), nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+
+
+class EmojiPlotChoice(db.Model):
+    """What a club said of a puzzle: it may come up there, or not (emoji_plots.for_club). The puzzle
+    (key: EmojiPlot's) is everyone's; the choice is that club's alone."""
+    id = db.Column(db.Integer, primary_key=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
+    key = db.Column(db.String(40), nullable=False)
+    ok = db.Column(db.Boolean, nullable=False)
+    decided_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    decided_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    __table_args__ = (db.UniqueConstraint('group_id', 'key'),)
+
+
+class StillOut(db.Model):
+    """A film's still that Guess the still never asks about again, in any club: the title's in it, say (stills.py, whose
+    name for it this is; TMDB's address for it isn't kept)."""
+    id = db.Column(db.Integer, primary_key=True)
+    tmdb_id = db.Column(db.Integer, nullable=False)
+    still = db.Column(db.String(12), nullable=False)
+    decided_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    decided_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    __table_args__ = (db.UniqueConstraint('tmdb_id', 'still'),)
 
 
 class TriviaAnswer(db.Model):

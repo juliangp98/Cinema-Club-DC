@@ -149,3 +149,31 @@ test("a still that won't load shows a card in its place, and never names the fil
   await userEvent.click(screen.getByRole("button", { name: "🔍 Zoom out (then worth 2)" }));       // the next one gets its own try
   expect(await screen.findByRole("img", { name: "A still, close up" })).toHaveAttribute("src", "/api/quizzes/still/12/tok-2.jpg");
 });
+
+test("after a still: all of it, the poster and the film's page; organizers can say not this one", async () => {
+  const done = still({ done: true, answer: 0, picked: 0, image: "/api/quizzes/still/12/tok-3.jpg", last: { right: true, paid: 3 }, not_this: { out: false },
+                       film: { title: "Vertigo", year: 1958, movie_id: 7, poster_url: "https://image.tmdb.org/t/p/w500/v.jpg" } });
+  const calls = mockApi({
+    "GET /api/quizzes": { games: [{ ...stillGame, round: still() }] },
+    "POST /api/quizzes/answer": done,
+    "POST /api/quizzes/not-this": body => ({ ...done, not_this: { out: body.out } }),
+  });
+  renderPage(<QuizGames apiBase="" groupId={1} canRun />);
+  expect(await screen.findByRole("img", { name: "A still, close up" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Not this one" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: /Vertigo/ }));
+  expect(await screen.findByRole("img", { name: "A still from Vertigo" })).toHaveAttribute("src", "/api/quizzes/still/12/tok-3.jpg");
+  expect(screen.getByRole("link", { name: "Vertigo (1958)" })).toHaveAttribute("href", "/films/7");
+  await userEvent.click(screen.getByRole("button", { name: "Not this one" }));
+  expect(calls.at(-1).body).toEqual({ group_id: 1, round_id: 12, out: true });
+  expect(await screen.findByText("This one won't come up again, for anyone.")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Let it back in" }));
+  expect(calls.at(-1).body).toEqual({ group_id: 1, round_id: 12, out: false });
+});
+
+test("members don't see Not this one", async () => {
+  mockApi({ "GET /api/quizzes": { games: [{ ...stillGame, round: still({ done: true, answer: 0, picked: 0, not_this: null, film: { title: "Vertigo", year: 1958 } }) }] } });
+  renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
+  expect(await screen.findByText("Vertigo (1958)", { selector: "strong" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Not this one" })).toBeNull();
+});

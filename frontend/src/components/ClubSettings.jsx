@@ -14,6 +14,7 @@ import { SaveStatus, SettingRow, SettingsGroup, SettingsSection, Switch, SwitchR
 import ClubDiscord from "./ClubDiscord";
 import EditMember from "./EditMember";
 import LetterboxdNames from "./LetterboxdNames";
+import EmojiPuzzles from "./EmojiPuzzles";
 import GamePostsWaiting from "./GamePostsWaiting";
 import { QUIZ_GAMES } from "./QuizGames";
 import { roleLabel } from "../roles";
@@ -354,6 +355,11 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
                 <SwitchRow key={q.key} label={q.label} hint={q.hint} checked={!!group.quizzes?.[q.key]}
                            onChange={v => run(() => update({ quizzes: { [q.key]: v } }))} />
               ))}
+              {group.quizzes?.emoji && (<>
+                <SwitchRow label="Puzzles need approval" checked={!!group.emoji_approval} onChange={set("emoji_approval")}
+                           hint="Emoji plot's puzzles are written by AI. On: only the ones an organizer or admin says yes to come up here. Whoever checks them sees the answers." />
+                {group.emoji_approval && <EmojiPuzzles apiBase={apiBase} slug={group.slug} />}
+              </>)}
             </Panel>
 
             <Panel as="div" className="game-setting" title="⚔️ Challenges"

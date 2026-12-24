@@ -86,7 +86,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 │   ├── discord_servers.py     # Each club's Discord server: setup codes, connecting, the home server
 │   ├── club_news.py           # What the bot posts there by itself: what's on tonight, milestones
 │   ├── quote_replies.py       # Who and what a message in the club's channel names, and the quote that answers it
-│   ├── trivia.py, bingo.py, quizzes.py, play.py, kernels.py, club_stats.py, tidbits.py, second_looks.py   # Games and standings
+│   ├── trivia.py, bingo.py, quizzes.py, stills.py, emoji_plots.py, made_ahead.py, play.py, kernels.py, club_stats.py, tidbits.py, second_looks.py   # Games and standings
 │   ├── challenges.py, tournaments.py, stakes.py   # Playing each other, and what both share: stakes, seats, backing
 │   ├── poll_ai.py, awards.py, poll_rules.py, poll_pictures.py, poll_sheets.py   # Polls: drafts, awards ballots, scoring, posters and photos
 │   ├── bracket_pictures.py # A tournament's bracket as a picture for Discord

@@ -344,7 +344,6 @@ def test_a_random_game_with_nothing_to_ask_is_drawn_again(club, monkeypatch):
     real = challenges.plan_rounds
     monkeypatch.setattr(challenges, 'plan_rounds', lambda g, d, rng=None: (
         [{'kind': next(draws), 'questions': 1}], None) if d.get('rounds', [{}])[0].get('kind') == 'random' else real(g, d, rng))
-    monkeypatch.setattr(__import__('quizzes'), '_backdrops', lambda *a, **k: [])
     tid = new(club, kind='random').json['id']
     everyone_in(club, tid, ('Bo', 'Cy'))
     m = next(m for m in matches(get(club, 'Ana', tid)) if m['key'] == 'W1-1')

@@ -7,12 +7,12 @@ and it's done — or, for a streak game, it goes on until a miss.
                 +1 for each right call, a miss ends the run
   who_said      a line from a film, and four of its characters: who says it?
                 +1 for a right answer
-  still         a still from a film, close up, then wider, then whole:
-                3 / 2 / 1 kernels by how much you needed to see
+  still         a still from a film (stills.py), close up, then wider, then
+                whole: 3 / 2 / 1 kernels by how much you needed to see
   reviews       a line from three reviews (club members' diaries first —
                 never named — then TMDB's), revealed one at a time: 3 / 2 / 1
-  emoji         a film's plot told in emojis (the AI's, from OMDb's plot, made
-                once per film and kept: emoji_plots.py): which film? +1
+  emoji         a film's plot told in emojis (the AI's, from OMDb's plot, a few
+                made ahead each day and kept: emoji_plots.py): which film? +1
 
 Rounds are private to the member playing (site or Discord). Films come from
 the club's trivia source (film_pool: ours, TMDB's best known, or both).
@@ -26,6 +26,7 @@ from datetime import datetime
 import emoji_plots
 import film_pool
 import quote_facts
+import stills
 from once import once
 
 # key: (emoji, label, what it is, kernels per right answer)
@@ -41,7 +42,7 @@ GAMES = {
 }
 STEP_PAY = {1: 3, 2: 2, 3: 1}       # still / reviews: kernels for a right answer at each reveal
 BY_STEP = ('still', 'reviews')      # the games that pay by how much you needed to see
-STILL_ZOOM = {1: 4, 2: 2, 3: 1}     # how close the still is at each step
+STILL_SECONDS = 8                   # no more films tried after this long: TMDB's pictures are having a bad day
 DAILY_CAP = 5                       # kernels a day from each game
 SPREAD = 30                         # higher or lower: the next film is within this many years
 RECENT_ROUNDS = 30                  # a new round skips the films (and quotes) of your last this-many of that game
@@ -128,6 +129,11 @@ def _films(group):
     source = group.trivia_source if group.trivia_source in film_pool.SOURCES else 'both'
     subjects, everyone = film_pool.films(source)
     return (subjects or film_pool.films('local')[0]), everyone
+
+
+def subjects(group):
+    """The films this club's games are about."""
+    return _films(group)[0]
 
 
 def _brief(f, year=True):
@@ -276,20 +282,6 @@ def _ws_view(state, done):
 
 # ─── Guess the still ──────────────────────────────────────────────────────────
 
-def _backdrops(tmdb_id):
-    """TMDB's stills for a film (no text on them first), best voted first."""
-    import enrich
-    try:
-        r = enrich._http.get(f'{enrich.TMDB_BASE}/movie/{tmdb_id}/images', headers=enrich._tmdb_headers(), timeout=10,
-                             params={'include_image_language': 'null'})
-        r.raise_for_status()
-        rows = r.json().get('backdrops') or []
-    except Exception as e:
-        print(f'  still: TMDB images for {tmdb_id} failed: {e}')
-        return []
-    return [b['file_path'] for b in sorted(rows, key=lambda b: -(b.get('vote_count') or 0)) if b.get('file_path')]
-
-
 def _options(rng, f, everyone):
     others = film_pool.lookalikes(f, everyone, rng)
     if not others:
@@ -302,20 +294,16 @@ def _options(rng, f, everyone):
 def _still_start(group, rng, avoid=frozenset(), tries=4):
     import secrets
     subjects, everyone = _films(group)
-    films = _fresh([f for f in subjects if f.tmdb_id], avoid)
+    have = stills.films()
+    films = _fresh([f for f in subjects if f.tmdb_id in have], avoid)
     until = time.monotonic() + STILL_SECONDS
     for f in rng.sample(films, min(tries, len(films))):
         if time.monotonic() > until:
             break
-        stills = _backdrops(f.tmdb_id)[:5]
-        options = stills and _options(rng, f, everyone)
-        if not options:
-            continue
-        rng.shuffle(stills)
-        good = next((p for p in stills[:STILL_TRIES] if _picture(p)), None)
-        if good:
-            return {'path': good, 'spare': [p for p in stills if p != good],
-                    'focus': [rng.uniform(0.3, 0.7), rng.uniform(0.3, 0.7)],
+        options = _options(rng, f, everyone)
+        still = options and stills.pick(f.tmdb_id, rng)
+        if still:
+            return {'tmdb_id': f.tmdb_id, 'still': still, 'focus': [rng.uniform(0.3, 0.7), rng.uniform(0.3, 0.7)],
                     'token': secrets.token_hex(8), 'step': 1, 'film': _brief(f), 'options': options,
                     'answer': options.index(f.label)}
     return None
@@ -348,53 +336,31 @@ def still_image(r, token_step):
     return crop_still(state, step)
 
 
-STILL_TRIES = 2                     # stills of one film tried before going on to another film
-STILL_SECONDS = 10                  # no more films after this long: TMDB is having a bad day
+crop_still = stills.crop            # what challenges call
 
 
-def _picture(path):
-    """A still's bytes (kept for the process: the next step needs them too), or None if it won't load."""
-    import io
-    import enrich
-    from PIL import Image
-    raw = _image_cache.get(path)
-    if raw is None:
-        try:
-            resp = enrich._http.get(f'https://image.tmdb.org/t/p/w1280{path}', timeout=6)
-            resp.raise_for_status()
-            raw = resp.content
-            Image.open(io.BytesIO(raw)).load()
-        except Exception as e:
-            print(f'  still: {path} failed: {e}')
-            return None
-        _image_cache[path] = raw
-        while len(_image_cache) > 40:
-            _image_cache.pop(next(iter(_image_cache)))
-    return raw
-
-
-def crop_still(state, step):
-    """A still ({path, focus}) at a step's zoom, as JPEG bytes, or None when neither it nor
-    a couple of the film's others (`spare`) will load. Shared with challenges, which check their own token and step first."""
-    import io
-    from PIL import Image
-    raw = next((r for r in map(_picture, [state['path'], *state.get('spare', [])[:STILL_TRIES]]) if r), None)
-    if not raw:
+def _not_this(r, state):
+    """Whether its player can say "Not this one" of a finished round's still: {out: they or someone has}, or None."""
+    from app import db, require_role, User
+    if 'still' not in state or require_role(db.session.get(User, r.user_id), r.group_id, 'organizer')[1]:
         return None
-    img = Image.open(io.BytesIO(raw)).convert('RGB')
-    zoom = STILL_ZOOM[step]
-    w, h = img.size
-    cw, ch = w / zoom, h / zoom
-    fx, fy = state['focus']
-    left = min(max(0, fx * w - cw / 2), w - cw)
-    top = min(max(0, fy * h - ch / 2), h - ch)
-    img = img.crop((int(left), int(top), int(left + cw), int(top + ch))).resize((768, int(768 * h / w)))
-    out = io.BytesIO()
-    img.save(out, 'JPEG', quality=82)
-    return out.getvalue()
+    return {'out': stills.is_out(state)}
 
 
-_image_cache = {}
+def not_this(group, user, round_id, out=True):
+    """An organizer or admin, once a round's over: its still gives the film away, so it's never asked about again
+    (`out` False: after all, it may be). Returns (round, error)."""
+    from app import require_role
+    r = yours(group, user, round_id)
+    if not r or r.kind != 'still' or r.status != 'done':
+        return None, "That round isn't yours."
+    if require_role(user, group.id, 'organizer')[1]:
+        return None, 'Only organizers and admins can do that.'
+    state = json.loads(r.state_json)
+    if 'still' not in state:
+        return None, 'That one is from too long ago.'
+    stills.say(user, state, out)
+    return r, None
 
 
 # ─── Guess from the reviews ───────────────────────────────────────────────────
@@ -560,64 +526,17 @@ def _reviews_view(state, done, round_id=None):
 
 # ─── Emoji plot ───────────────────────────────────────────────────────────────
 
-EMOJI_SYSTEM = ("You turn film plots into emoji puzzles. Reply with 4 to 7 emojis and nothing else: no words, "
-                "letters, numbers or flags that spell out the title. Hint at the story (its people, places and "
-                "what happens), not the title itself.")
-
-
-def clean_emojis(text):
-    """Only the emojis of an answer (letters, digits and punctuation dropped
-    so nothing can spell the title); None unless 3–10 are left."""
-    left = re.sub(r'[\w\s.,;:!?\'"()\[\]{}\-–—*#/\\|<>+=~`@$%^&]', '', text or '')
-    marks = [c for c in left if ord(c) > 0x2000]
-    joined = ''.join(marks)
-    singles = [c for c in marks if ord(c) not in range(0xFE00, 0xFE10) and ord(c) != 0x200D
-               and not 0x1F3FB <= ord(c) <= 0x1F3FF]
-    return joined[:80] if 3 <= len(singles) <= 10 else None
-
-
-def emoji_for(f):
-    """A film's emoji plot: the saved one, or the AI's (saved). None when there's no plot to tell or the AI's answer
-    won't do. Raises emoji_plots.Unanswered when there's no asking now."""
-    import ai
-    saved = emoji_plots.kept_for(f, emoji_plots.kept())
-    if saved is not None:
-        return saved or None
-    plot = emoji_plots.plot(f)
-    if not plot:
-        return None
-    try:
-        raw = ai.chat([{'role': 'system', 'content': EMOJI_SYSTEM},
-                       {'role': 'user', 'content': f'Film: {f.title} ({f.year})\nPlot: {plot}'}], max_tokens=60)
-    except Exception as e:
-        print(f'  emoji plot: the AI failed for {f.key}: {e}')
-        raise emoji_plots.rest() from e
-    emojis = clean_emojis(raw)
-    if emojis:
-        emoji_plots.keep(f, emojis)
-    return emojis
-
-
-def _emoji_start(group, rng, avoid=frozenset(), tries=4):
-    subjects, everyone = _films(group)
-    puzzles = emoji_plots.kept()
-    have = {f.key: emoji_plots.kept_for(f, puzzles) for f in subjects}
-
-    def puzzle(f, emojis):
-        options = emojis and _options(rng, f, everyone)
-        return options and {'emojis': emojis, 'film': _brief(f), 'options': options, 'answer': options.index(f.label)}
-    films = _fresh([f for f in subjects if have[f.key] != ''], avoid)          # '': no story to tell
-    famous = [f for f in films if f.votes >= film_pool.KNOWN] or films         # a story people may know
-    for f in rng.sample(famous, min(tries, len(famous))):
-        film_pool.ensure_details(f)
-        try:
-            made = puzzle(f, emoji_for(f))
-        except emoji_plots.Unanswered:
-            break
-        if made:
-            return made
-    old = _fresh([f for f in subjects if have[f.key]], avoid)                  # no new one to be had: one from before
-    return next(filter(None, (puzzle(f, have[f.key]) for f in rng.sample(old, len(old)))), None)
+def _emoji_start(group, rng, avoid=frozenset()):
+    """One of the puzzles made ahead (emoji_plots.stock) that this club may use."""
+    films, everyone = _films(group)
+    puzzles = emoji_plots.for_club(group)
+    have = {f.key: emoji_plots.kept_for(f, puzzles) for f in films}
+    films = _fresh([f for f in films if have[f.key]], avoid)
+    for f in rng.sample(films, len(films)):
+        options = _options(rng, f, everyone)
+        if options:
+            return {'emojis': have[f.key], 'film': _brief(f), 'options': options, 'answer': options.index(f.label)}
+    return None
 
 
 def _emoji_view(state, done):
@@ -662,7 +581,8 @@ def as_dict(r):
     done = r.status == 'done'
     return {'id': r.id, 'turn': turn(state), 'kind': r.kind, 'label': label, 'emoji': emoji, 'done': done, 'score': r.score,
             'earned': r.earned, 'each': each, 'by_step': r.kind in BY_STEP, 'left_today': left_today(r),
-            'last': state.get('last'), 'picked': state.get('picked') if done else None, **_view(r.kind, state, done, r.id)}
+            'last': state.get('last'), 'picked': state.get('picked') if done else None, **_view(r.kind, state, done, r.id),
+            **({'not_this': _not_this(r, state)} if r.kind == 'still' and done else {})}
 
 
 def yours(group, user, round_id):
@@ -711,6 +631,11 @@ def _check(group, user, kind):
     return "Only club members can play." if err else None
 
 
+def nothing_yet(group, kind):
+    """Why a game that's on has nothing to play with, for its card to say; None if it has."""
+    return emoji_plots.nothing_yet(group) if kind == 'emoji' else None
+
+
 def start(group, user, kind, source='site', rng=None, decade=None):
     """Your round of `kind`: the one you're in the middle of, or a new one
     (Higher or lower: in `decade`, one of decades(), or any year). Returns
@@ -728,7 +653,7 @@ def start(group, user, kind, source='site', rng=None, decade=None):
     state = (RULES[kind][0](group, rng, avoid=avoid, **mode)
              or (avoid and RULES[kind][0](group, rng, **mode)))         # a repeat beats nothing
     if not state:
-        return None, "There's nothing to play with yet. Try again later."
+        return None, nothing_yet(group, kind) or "There's nothing to play with yet. Try again later."
     r = QuizRound(group_id=group.id, user_id=user.id, kind=kind, day=today(group), state_json=json.dumps(state), source=source)
     db.session.add(r)
     db.session.commit()
@@ -786,7 +711,7 @@ def summary(group, user):
         r = QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind, status='open').first()
         best = max((x.score for x in QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind)), default=0)
         out.append({'kind': kind, 'emoji': emoji, 'label': label, 'blurb': blurb, 'each': each, 'cap': DAILY_CAP,
-                    'by_step': kind in BY_STEP,
+                    'by_step': kind in BY_STEP, 'nothing': None if r else nothing_yet(group, kind),
                     'earned_today': earned_today(user.id, group.id, kind), 'best': best,
                     'round': as_dict(r) if r else None})
     return out

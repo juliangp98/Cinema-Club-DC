@@ -63,11 +63,18 @@ def seed_quotes():
     print('quotes:', r.json)
 
 
+# Emoji plots by hand, since the AI's off here: The Godfather, Psycho, The Third Man, The Big Lebowski, Ponyo, The Birds, Sneakers, The Natural
+PUZZLES = {238: '👴🌹🐴🛏️🔫', 539: '💵🚗🌧️🏨🚿🔪', 1092: '✍️🏙️⚰️👣🎡', 115: '🛁🧳🎳🥛😎', 12429: '🐟👧🌊👦🍜', 571: '👩💚🐦🏫🏃',
+           2322: '👓🔌📦🕵️📞', 11393: '⚾🌳⚡🏏🎆'}
+
+
 def switch_everything_on():
     g = db.session.get(Group, G)
     g.trivia_enabled = g.trivia_anytime = g.bingo_enabled = g.bingo_home = g.challenges_enabled = True
     g.trivia_source = 'both'
     g.quizzes_json = json.dumps({k: True for k in ('higher_lower', 'who_said', 'still', 'reviews', 'emoji')})
+    from app import EmojiPlot
+    db.session.add_all([EmojiPlot(key=f'tmdb:{tid}', emojis=e) for tid, e in PUZZLES.items()])
     db.session.commit()
     print('games: all on; trivia from our films and the TMDB pool')
 
