@@ -225,7 +225,7 @@ def render(what, digest, sig):
         return whole_only(part) if os.path.exists(part) else None                      # as it was, if a poster didn't load then
     os.makedirs(folder, exist_ok=True)
     _tidy(folder)
-    whole, img = _card(urls, *names) if what[0] in 'bgm' else _draw(urls, numbered, *names)
+    whole, img = _card(urls, *names) if what[0] in 'bgm' else _draw(urls, numbered, *names, one_row=what[0] == 'f')
     tmp = f'{path}.{os.getpid()}.tmp'
     img.save(tmp, 'JPEG', quality=86, optimize=True)
     if not whole:                    # a picture didn't load: good enough for a while, then tried again
@@ -345,12 +345,12 @@ def _wrap(sheet, text, wide, size, kind):
     return lines
 
 
-def _draw(urls, numbered, names=()):
-    """(every picture loaded, the sheet)."""
+def _draw(urls, numbered, names=(), one_row=False):
+    """(every picture loaded, the sheet). `one_row`: a post's films, side by side however many there are."""
     from PIL import Image, ImageDraw, ImageFont
     found = _fetched(urls)
     n = len(urls)
-    across = n if n <= 4 else min(n, 3 if n <= 6 else 4 if n <= 8 else 5 if n <= 15 else 6)
+    across = n if n <= 4 or one_row else min(n, 3 if n <= 6 else 4 if n <= 8 else 5 if n <= 15 else 6)
     down = -(-n // across)
     w, h = CELL
     sheet = Image.new('RGB', (across * (w + GAP) - GAP, down * (h + GAP) - GAP), INK)

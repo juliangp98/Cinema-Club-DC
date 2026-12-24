@@ -163,6 +163,23 @@ def test_a_photo_that_wont_load_is_a_name(monkeypatch):
     assert not whole and poll_sheets.GOLD in {c for _, c in middle.getcolors(maxcolors=9999)}
 
 
+def test_a_posts_posters_are_one_row(club, monkeypatch):
+    """Five films: side by side, not three over two and a gap. (A poll's answers are a grid, numbered.)"""
+    import poll_sheets
+    from app import app, db, Movie
+    from PIL import Image
+    monkeypatch.setattr(poll_sheets, '_fetch', lambda url: Image.new('RGB', poll_sheets.CELL, 'white'))
+    (w, h), gap = poll_sheets.CELL, poll_sheets.GAP
+    with app.app_context():
+        films = [Movie(title=f'Film {n}', poster_url=f'https://p.test/{n}.jpg') for n in range(6)]
+        db.session.add_all(films)
+        db.session.commit()
+        address = poll_sheets.of_films([m.id for m in films])['sheet']
+        path = poll_sheets.render(*address.rsplit('/', 1)[1].removesuffix('.jpg').split('-'))
+        assert Image.open(path).size == (5 * (w + gap) - gap, h)
+    assert poll_sheets._draw(['a'] * 5, True)[1].size == (3 * (w + gap) - gap, 2 * (h + gap) - gap)
+
+
 def test_who_said_it_never_looks_a_film_up(club, monkeypatch):
     """A film whose cast isn't known yet waits for film_facts.py; nobody waits on TMDB while they play."""
     import enrich
