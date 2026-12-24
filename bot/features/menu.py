@@ -38,6 +38,8 @@ How it holds together:
 - Discord is answered first, always. What takes over a second (or says slow=True) shows "One second…".
 - menu.Sorry('…') anywhere gives those words. A backend that can't be reached gives Try again.
 - Up to four rows a screen, five buttons or one list in each; the last row is the frame's.
+- `members=True` on a screen, an action or a form (or on one button or list): it's for joining in, so whoever's read-only
+  in the club isn't shown the way to it, and is told why. ('quietly': not told, where the screen's for something else.)
 - `anywhere=True`: works in a server that isn't connected to a club, too, and in a DM from somebody who's in none.
 """
 import asyncio
@@ -51,7 +53,7 @@ from discord import app_commands
 import embeds
 from wording import plain
 from .shared import (InItsClub, Unreached, api, api_failure, client, club, club_of, discord_identity, dm_clubs, manages_server,
-                     no_club_words, register, use_club)
+                     no_club_words, register, takes_part, use_club)
 
 PATIENCE = 1.2                   # seconds before a screen says it's coming
 FORM_WAIT = 2                    # and for what's in a form: it has to be the first answer, and Discord waits 3
@@ -59,6 +61,7 @@ LONGEST = 88                     # an address, so that any button's id (100) can
 PICK = object()                  # in a list's address: whatever is picked goes here
 NOTHING = '-'                    # what Discord gets for a choice of '' (it won't take an empty one)
 HOME = 'home'
+LOOK_ON = "-# You're read-only in this club. To RSVP, vote or play, ask an admin."
 SHOW = app_commands.Choice[str]  # the `show:` option of a typed command (menu.command adds its two choices)
 SHOW_CHOICES = [app_commands.Choice(name='Only me', value='me'), app_commands.Choice(name='The channel', value='channel')]
 COMMANDS = set()                 # the commands that open menus: each screen says for itself where it works
@@ -145,10 +148,10 @@ def _cut(steps, there):
 
 class _Place:
     """A screen, an action or a form: a name, and the function behind it."""
-    def __init__(self, name, fn, anywhere=False, slow=False):
+    def __init__(self, name, fn, anywhere=False, slow=False, members=False):
         if name in _places or not re.fullmatch(r'[a-z0-9-]{1,16}', name):
             raise ValueError(f'a menu name taken, or not a short one: {name}')
-        self.name, self.fn, self.anywhere, self.slow = name, fn, anywhere, slow
+        self.name, self.fn, self.anywhere, self.slow, self.members = name, fn, anywhere, slow, members
         self.takes = list(inspect.signature(fn).parameters)[1:]
         self.usual = {k: p.default for k, p in inspect.signature(fn).parameters.items()}
         _places[name] = self
@@ -178,19 +181,19 @@ class Form(_Place):
         self.title, self.fields = title, fields
 
 
-def screen(name, parent=HOME, kind=None, anywhere=False, slow=False):
-    return lambda fn: Screen(name, fn, parent, kind, anywhere=anywhere, slow=slow)
+def screen(name, parent=HOME, kind=None, anywhere=False, slow=False, members=False):
+    return lambda fn: Screen(name, fn, parent, kind, anywhere=anywhere, slow=slow, members=members)
 
 
-def action(name, anywhere=False, slow=False):
-    return lambda fn: Action(name, fn, anywhere=anywhere, slow=slow)
+def action(name, anywhere=False, slow=False, members=False):
+    return lambda fn: Action(name, fn, anywhere=anywhere, slow=slow, members=members)
 
 
-def form(name, title, fields, anywhere=False, slow=False):
+def form(name, title, fields, anywhere=False, slow=False, members=False):
     """`fields`: up to five Fields, or `async def (m, …) -> [Field]` when what's in
     them has to be looked up (one quick read: past FORM_WAIT they're told it couldn't be reached).
     The function gets what was typed, by each field's key; one given in the address is filled in already."""
-    return lambda fn: Form(name, fn, title, fields, anywhere=anywhere, slow=slow)
+    return lambda fn: Form(name, fn, title, fields, anywhere=anywhere, slow=slow, members=members)
 
 
 class Field:
@@ -233,6 +236,10 @@ class Menu:
         """What every personal call to the backend sends (and the club it's for)."""
         return discord_identity(self.interaction)
 
+    async def takes_part(self):
+        """Whether they may join in here. (Read-only in the club: they may not.)"""
+        return await takes_part(self.interaction)
+
     @property
     def manages(self):
         """Whether they run the Discord server."""
@@ -274,9 +281,11 @@ STYLES = {None: discord.ButtonStyle.secondary, 'main': discord.ButtonStyle.prima
           'no': discord.ButtonStyle.danger}
 
 
-def button(label, at, style=None, disabled=False):
-    """A button to an address. `style`: 'main', 'yes' or 'no'."""
-    return MenuButton(at, label=label, style=STYLES[style], disabled=disabled)
+def button(label, at, style=None, disabled=False, members=False):
+    """A button to an address. `style`: 'main', 'yes' or 'no'. `members`: only for whoever may join in, wherever it goes."""
+    made = MenuButton(at, label=label, style=STYLES[style], disabled=disabled)
+    made.members = members
+    return made
 
 
 def link(label, url):
@@ -297,11 +306,13 @@ def _chosen(value):
     return '' if value == NOTHING else str(value)
 
 
-def pick(says, options, at, chosen=None, least=1, most=1):
+def pick(says, options, at, chosen=None, least=1, most=1, members=False):
     """A list to pick from: options are (label, value) or (label, value, about), 25 at most; a value of ''
     is "none of them", and '@' with an address goes there instead (a form, for "Other…"). What's picked goes
     in the address where menu.PICK is; an action also has it in `m.picked` (for several)."""
-    return MenuPick(at, placeholder=says[:150], options=_options(options, chosen), min_values=least, max_values=min(most, len(options)))
+    made = MenuPick(at, placeholder=says[:150], options=_options(options, chosen), min_values=least, max_values=min(most, len(options)))
+    made.members = members
+    return made
 
 
 def people(says, at, least=1, most=1, chosen=()):
@@ -579,6 +590,20 @@ async def _screen(interaction, at, trail, notes=(), after=()):
     return _Drawn(at, trail, card, notes, after)
 
 
+def _for_members(item):
+    at = getattr(item, 'at', None)
+    return getattr(item, 'members', False) or (at and getattr(_places.get(_name(at)), 'members', False))
+
+
+async def _theirs(interaction, rows):
+    """(the rows without what isn't theirs to press, whether to say why). Only asked about when it matters."""
+    rows = [list(r) if isinstance(r, (list, tuple)) else [r] for r in rows]
+    joining = {m for row in rows for item in row if (m := _for_members(item))}
+    if not joining or await takes_part(interaction):
+        return rows, False
+    return [[item for item in row if not _for_members(item)] for row in rows], True in joining
+
+
 class _Drawn:
     """A screen, ready to be a message."""
     def __init__(self, at, trail, card, notes=(), after=()):
@@ -589,7 +614,8 @@ class _Drawn:
         """What to make the message: the notes, the card, and the frame's own row under it."""
         if not interaction.guild_id:
             use_club(self.club)
-        card, place, last = self.card, _places.get(_name(self.at)), list(self.card.last)
+        card, place = self.card, _places.get(_name(self.at))
+        (*rows, last), fewer = await _theirs(interaction, [*self.card.rows, self.card.last])
         if self.at != HOME:
             last += [MenuBack(self.trail), MenuHome(self.at)]
         if getattr(place, 'kind', None) and card.post and posting.label(interaction):
@@ -605,8 +631,8 @@ class _Drawn:
             name = await _which_club(interaction)
             if name:
                 embed.set_author(name=name[:256])           # in a DM nothing else says which club this is
-        words = '\n'.join([*self.notes, *([card.text] if card.text else [])])
-        return {'content': words[:2000] or None, 'embed': embed, 'view': view_of([*card.rows, last]),
+        words = '\n'.join([*self.notes, *([LOOK_ON] if fewer else []), *([card.text] if card.text else [])])
+        return {'content': words[:2000] or None, 'embed': embed, 'view': view_of([*rows, last]),
                 'attachments': [card.file] if card.file else []}
 
 

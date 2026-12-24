@@ -18,7 +18,7 @@ const notify = {
   types_info: [
     { key: "showings", label: "A film on your watchlist is booked or announced", hint: "h", group: "films", group_label: "Your films" },
     { key: "attendance", label: '"Did you make it?" DMs', hint: "h", group: "going", group_label: "Going out" },
-    { key: "trivia_daily", label: "Trivia: the question of the day is up", hint: "h", group: "games", group_label: "Games" },
+    { key: "trivia_daily", label: "The question of the day is up", hint: "h", group: "games", group_label: "Games" },
   ],
   searches: [{ id: 3, label: "Horror · AFI", path: "/browse?genres=horror" }],
 };
@@ -56,7 +56,7 @@ test("your settings: a section menu, alerts by category, privacy in one place, s
   for (const g of ["Where alerts reach you", "Your films", "Going out", "Games", "Saved searches"]) {
     expect(await screen.findByRole("group", { name: g })).toBeInTheDocument();
   }
-  await userEvent.click(screen.getByRole("switch", { name: "Trivia: the question of the day is up" }));
+  await userEvent.click(screen.getByRole("switch", { name: "The question of the day is up" }));
   expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/me/notifications", body: { types: { trivia_daily: true } } });
   expect(await screen.findByRole("status")).toHaveTextContent("Saved");
 

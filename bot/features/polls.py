@@ -59,7 +59,7 @@ async def listed(m):
     rows = got['polls']
     return menu.Card(play_embeds.polls_embed(rows), films.rows_of(
         rows and menu.pick('Which poll', [play_embeds.poll_option(p) for p in rows[:25]], menu.to('ballot', p=menu.PICK)),
-        [menu.button(f"Vote: {p['title']}"[:80], menu.to('ballot', p=p['id']), 'main') for p in rows if p['status'] == 'open' and not p['answered']][:5],
+        [menu.button(f"Vote: {p['title']}"[:80], menu.to('ballot', p=p['id']), 'main', members=True) for p in rows if p['status'] == 'open' and not p['answered']][:5],
         got['can_make'] and [menu.button('New poll', menu.to('poll-new'))]),
         site=('Polls on the site', f'{SITE_URL}/play/polls'), post=any(p['status'] == 'open' for p in rows))
 
@@ -79,9 +79,9 @@ async def listed_card(p):
 async def about(m, p=''):
     """A poll itself, not your ballot: what it is, how it's scored, when it closes. This one can be posted."""
     x = await _get(m, f'polls/{int(p)}/about')
-    is_open = x['status'] == 'open'
+    is_open, votes = x['status'] == 'open', await m.takes_part()
     return menu.Card(play_embeds.poll_embed(x), films.rows_of([
-        menu.button('Vote' if is_open else 'Your ballot', menu.to('ballot', p=p), 'main' if is_open else None),
+        menu.button('The questions' if not votes else 'Vote' if is_open else 'Your ballot', menu.to('ballot', p=p), 'main' if is_open and votes else None),
         x['you_run'] and menu.button('Answers', menu.to('answers', p=p)),
         x['post_url'] and not m.dm and menu.link('See the post', x['post_url'])]),
         site=_site(p), own=x['share'], post=is_open and not x['posted'])
@@ -173,11 +173,11 @@ async def ballot(m, p='', n='', g=''):
                                                    for x, c in enumerate(cats[start:start + 25], start)], menu.to('ballot', p=p, n=menu.PICK), chosen=i + 1))
     todo = next_unanswered(b, i) if is_open else None
     todo = None if todo == i else todo
-    go = lambda label, x, style=None: menu.button(label, menu.to('ballot', p=p, n=x % len(cats) + 1), style)
+    go = lambda label, x, style=None, **kw: menu.button(label, menu.to('ballot', p=p, n=x % len(cats) + 1), style, **kw)
     more = _more(cat, lambda g: menu.to('ballot', p=p, n=i + 1, g=g), g, pages, size) if takes else None
     ways = [poll.get('you_run') and menu.button('Answers', menu.to('answers', p=p, n=i + 1)), is_open and menu.button('About this poll', menu.to('poll', p=p))]
     if len(rows) < 4:
-        rows.append([*([go('Previous', i - 1), go('Next', i + 1), todo is not None and go('Next unanswered', todo, 'main')] if len(cats) > 1 else []),
+        rows.append([*([go('Previous', i - 1), go('Next', i + 1), todo is not None and go('Next unanswered', todo, 'main', members=True)] if len(cats) > 1 else []),
                      takes and picks and not ranked and menu.button('Clear pick', to('vote-clear')), more])
     else:                                                        # three choices and the questions take every row: one Next, beside Back
         ways = [b_ for b_ in (go('Next', i + 1 if todo is None else todo, 'main'), more, *ways) if b_][:3]
@@ -224,7 +224,7 @@ def _onward(m, p, n, g, done, said=None, move=False):
     return menu.to('ballot', p=p, n=then + 1) if move and then is not None else menu.to('ballot', p=p, n=i + 1, g=g)
 
 
-@menu.action('vote')
+@menu.action('vote', members=True)
 async def vote(m, p='', n='', g='', o=''):
     """Pick a nominee. Where there's nothing more to say about it, on to the next question."""
     done = await _vote(m, p, n, lambda cat, mine: ([{'option_id': int(o), 'confidence': mine[0]['confidence'] if mine else 1}], False))
@@ -237,7 +237,7 @@ async def vote(m, p='', n='', g='', o=''):
     return _onward(m, p, n, g, done, f"Saved: **{name}** for {plain(cat['title'])}.", move=True)
 
 
-@menu.action('vote-sure')
+@menu.action('vote-sure', members=True)
 async def vote_sure(m, p='', n='', g='', k=''):
     """How sure: kernels on it, or a Hunch, Likely or a Lock (and then on to the next question)."""
     done = await _vote(m, p, n, lambda cat, mine: ([{'option_id': mine[0]['option_id'], 'confidence': int(k)}] if mine else [], False))
@@ -250,7 +250,7 @@ async def vote_sure(m, p='', n='', g='', k=''):
     return _onward(m, p, n, g, done, f"**{name}** is a {play_embeds.TIERS[int(k)]} for {plain(cat['title'])}.", move=True)
 
 
-@menu.action('vote-rank')
+@menu.action('vote-rank', members=True)
 async def vote_rank(m, p='', n='', g='', r='', o=''):
     """Your 1st, 2nd or 3rd choice (nobody: none of them). One that was in another place moves here."""
     def change(cat, mine):
@@ -261,7 +261,7 @@ async def vote_rank(m, p='', n='', g='', r='', o=''):
     return _onward(m, p, n, g, await _vote(m, p, n, change))
 
 
-@menu.action('vote-clear')
+@menu.action('vote-clear', members=True)
 async def vote_clear(m, p='', n='', g=''):
     return _onward(m, p, n, g, await _vote(m, p, n, lambda cat, mine: ([], True)), 'Pick cleared.')
 

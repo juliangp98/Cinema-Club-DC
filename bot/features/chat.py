@@ -2,7 +2,6 @@
 chatbot with its rate limits.
 """
 
-import asyncio
 import json
 import random
 import re
@@ -699,8 +698,7 @@ async def a_quote(m, i=''):
     """One line, and where it's from."""
     q = await _quote(i, m)
     return menu.Card(club_embeds.quote_embed(q), [
-        [menu.button('Another', menu.to('quotes'), 'main'), menu.button('Find', menu.to('quote-find'))]
-        + [menu.button('Add one', menu.to('quote-add'))] * bool(q.get('may_add', True)),
+        [menu.button('Another', menu.to('quotes'), 'main'), menu.button('Find', menu.to('quote-find')), menu.button('Add one', menu.to('quote-add'))],
         [menu.button('Fix this one', menu.to('quote-fix', i=i))] * bool(q.get('may_fix'))
         + [menu.button('Take it off the list', menu.to('quote-off', i=i))] * bool(q.get('may_remove'))])
 
@@ -726,12 +724,11 @@ async def find_quotes(m, q):
 
 @menu.screen('quotes-found', parent='quotes')
 async def quotes_found(m, q=''):
-    rows, me = await asyncio.gather(api.get('/api/internal/quotes', **m.who, q=q or None, limit=FOUND + 1, newest=1),
-                                    api.get('/api/internal/clubs/mine', **m.who))
+    rows = await api.get('/api/internal/quotes', **m.who, q=q or None, limit=FOUND + 1, newest=1)
     found = rows[:FOUND]
     return menu.Card(club_embeds.quotes_embed(found, q, SHOWN, len(rows) > FOUND), [
         found and menu.pick('Pick one', [(r['text'], r['id'], club_embeds.source(r)) for r in found], menu.to('quote', i=menu.PICK)),
-        [menu.button('Search again', menu.to('quote-find', q=q))] + [menu.button('Add one', menu.to('quote-add'))] * bool(me.get('writes'))])
+        [menu.button('Search again', menu.to('quote-find', q=q)), menu.button('Add one', menu.to('quote-add'))]])
 
 
 def _quote_fields(q):
@@ -756,7 +753,7 @@ async def _save_quote(send, path, m, done, **what):
     return menu.to('quote' if (m.here or '').startswith('quote?') else 'quotes', i=q['id'])
 
 
-@menu.form('quote-add', 'Add a quote', _quote_fields({}))
+@menu.form('quote-add', 'Add a quote', _quote_fields({}), members='quietly')
 async def add_quote(m, text, movie, character):
     return await _save_quote(api.post, '/api/internal/quotes', m, 'Added.', text=text, movie=movie, character=character)
 

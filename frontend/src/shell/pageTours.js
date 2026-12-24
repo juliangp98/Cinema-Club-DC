@@ -69,10 +69,10 @@ export const PAGE_TOURS = {
       body: "Plans, check-ins and comments, newest first, with a marker for what's new since you were last here." },
     { target: ".feed-kernels-btn", title: "Give kernels",
       body: "Reward what someone did on a screening: 10 to give and 3 to take each week." },
-    { target: ".games-rail, .feed-strip", title: "Waiting for you", body: "Today's trivia, polls to vote in, and your kernels." },
+    { target: ".games-rail, .feed-strip", title: "Waiting for you", body: "The question of the day, polls to vote in, and your kernels." },
   ] },
   play: { title: "Play", help: "games", steps: [
-    { target: ".play-turn", title: "Your turn", body: "Everything waiting on you, with one button each: today's trivia question, polls to vote in, challenge invites, your matches." },
+    { target: ".play-turn", title: "Your turn", body: "Everything waiting on you, with one button each: the question of the day, polls to vote in, challenge invites, your matches." },
     { target: ".play-tiles", title: "Every game", body: "A tile for each part of Play, with what's new in it. Tap one for its page." },
     { target: ".route-tabs", title: "Play's pages", body: "Challenges, trivia, bingo, polls, the quiz games, records and your kernels, each on its own page." },
     { target: ".play-side, .play-strip", title: "Your kernels", body: "Your kernels as you earn them, what's left to earn today, this month's board and this week's movers." },
@@ -83,7 +83,7 @@ export const PAGE_TOURS = {
     { target: ".ch-scout", title: "Who to challenge", body: "Picked by your record, theirs and the kernels, with a game to try. Compare habits, or ask for a roast." },
   ] },
   "play-trivia": { title: "Trivia", help: "trivia", steps: [
-    { target: ".trivia-card", title: "Today's question", body: "The club's question of the day: posters to pick, films to put in order, a face to name, and more. One try; the harder it is, the more it pays." },
+    { target: ".trivia-card", title: "Question of the day", body: "One for the whole club, from trivia or any other game that's on: a poster to pick, films to put in order, a still, a line. One try; the harder it is, the more it pays." },
     { target: ".trivia-another", title: "Anytime questions", body: "More whenever you like, if your club has them on. Pick a level, or leave it on Any." },
     { target: "#trivia-you", title: "Your numbers", body: "Right answers, accuracy and your streak of daily questions, by difficulty, for this month, this year or all time." },
     { target: "#trivia-club", title: "The club", body: "Who's answered the most right. Your row is in gold." },

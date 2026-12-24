@@ -145,7 +145,7 @@ def chosen(s, a, usual='trivia'):
             'reveal': 'live' if a.get('r') else 'sealed', 'visibility': 'players' if a.get('v') else 'club'}
 
 
-@menu.screen('new', parent='play')
+@menu.screen('new', parent='play', members=True)
 async def new(m, g='', w='', k='', c='', q='', n='', e='', r='', v='', t='', i=''):
     """Challenge someone: the game, who, how much and until when, with what it costs before it's sent."""
     if not i:

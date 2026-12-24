@@ -55,7 +55,7 @@ test("Club settings: each game post is Never / Ask first / Always (wins Never / 
   const calls = mockApi({ "GET /api/theatres": [], "GET /api/groups/club/members": [], "GET /api/groups/club/game-posts": { waiting: [] },
                           "PUT /api/groups/club": body => ({ ...group, ...body }) });
   renderPage(<ClubSettings group={group} apiBase="" viewerId={1} onChanged={() => {}} />);
-  const triviaCard = (await screen.findByText("Trivia: question of the day")).closest(".game-setting");   // on the game's own card (7g)
+  const triviaCard = (await screen.findByText("Question of the day and trivia")).closest(".game-setting");   // on the game's own card (7g)
   const trivia = within(triviaCard).getByRole("group", { name: "Post it in Discord" });
   expect(within(trivia).getByRole("button", { name: "Never" })).toHaveAttribute("aria-pressed", "true");
   await userEvent.click(within(trivia).getByRole("button", { name: "Ask first" }));

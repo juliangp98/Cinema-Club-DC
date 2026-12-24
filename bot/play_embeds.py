@@ -25,13 +25,13 @@ def hub_embed(p, note=None):
     """What's waiting on you, and your kernels. `note`: why there's nothing to play."""
     lines, t, ch = [], p.get('trivia') or {}, p.get('challenges') or {}
     if t.get('to_answer'):
-        lines.append("Today's trivia question. One try.")
+        lines.append("The question of the day. One try.")
     elif t.get('waiting'):
         lines.append('The trivia question you asked for.')
     lines += [f"**{plain(c['by'])}** challenged you to {c['game']}." for c in ch.get('invites', [])[:3]]
     lines += [f"**{plain(c['by'])}** invited you to a tournament: {c['title']}." for c in ch.get('tournaments', [])[:2]]
     lines += [f"Your turn{' against ' + plain(c['against']) if c.get('against') else ''}: {c['game']}." for c in ch.get('your_turn', [])[:3]]
-    lines += [f"Your ballot for **{plain(x['title'])}**." for x in p.get('polls', []) if not x['you_voted']][:3]
+    lines += [f"Your ballot for **{plain(x['title'])}**." for x in p.get('polls', []) if not x['you_voted'] and p.get('takes_part', True)][:3]
     k = p['kernels']
     mine = f"You have {k['kernels']} 🍿, with {k['allowance']['give_left']} to give and {k['allowance']['take_left']} to take this week."
     return card('Waiting on you' if lines else 'Play', '\n'.join([*(lines or [note or "Nothing's waiting on you."]), '', mine]), f'{SITE_URL}/play')
@@ -561,12 +561,13 @@ def ballot_embed(ballot, i):
     voted. An answer members can see (all at the end, or one by one in a live poll) is in bold, with what yours earned."""
     poll, cats = ballot['poll'], ballot['categories']
     cat, mode, is_open = cats[i], poll['scoring_mode'], poll['status'] == 'open'
-    where, locks = f'{i + 1} of {len(cats)}. ' if len(cats) > 1 else '', locks_left(poll)
+    votes = poll.get('you_vote', True)                       # (read-only: it's the poll to look at, not a ballot)
+    where, locks = f'{i + 1} of {len(cats)}. ' if len(cats) > 1 else '', locks_left(poll) if votes else None
     lines = [f"### {plain(cat['title'])}"]
     if is_open:
-        so_far = f"You've answered {ballot['answered']}." if where else ''
+        so_far = f"You've answered {ballot['answered']}." if where and votes else ''
         lines += [' '.join(x for x in (where.strip(), so_far, locks is not None and f"{plural(locks, 'Lock', 'Locks')} left.") if x),
-                  "Its answer is in, so picks are locked." if cat.get('locked') else '', _your_pick(cat, mode, poll.get('rules') or {})]
+                  "Its answer is in, so picks are locked." if cat.get('locked') else '', _your_pick(cat, mode, poll.get('rules') or {}) if votes or cat['picks'] else '']
     else:
         lines += [f"{where}{'Finalized.' if poll['status'] == 'scored' else 'Voting is closed.'}"]
     lines = [x for x in lines if x]
@@ -586,7 +587,7 @@ def ballot_embed(ballot, i):
     embed = card(plain(poll['title']), '\n'.join(lines), f"{SITE_URL}/polls/{poll['id']}")
     live = poll.get('reveal') == 'live' and mode != 'none'
     if is_open:
-        embed.set_footer(text=f"{poll.get('how') or ''} Picks save as you go.{' Answers show as they come in.' if live else ''}".strip())
+        embed.set_footer(text=f"{poll.get('how') or ''}{' Picks save as you go.' if votes else ''}{' Answers show as they come in.' if live else ''}".strip())
     elif poll['status'] == 'closed' and mode != 'none':
         embed.set_footer(text='Answers show as they come in.' if live else "Results come once it's finalized.")
     embeds._sheet(embed, cat.get('sheet'))

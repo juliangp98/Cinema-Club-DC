@@ -320,8 +320,8 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
             first: an organizer or admin checks it (here, or by DM) before it goes up.</p>
             : <p className="ui-hint">No Discord server is connected (Discord, above), so the games don't post there.</p>}
           <div className="game-settings">
-            <Panel as="div" className="game-setting" title="Trivia: question of the day"
-                   aside={<Switch label="Trivia: question of the day" checked={!!group.trivia?.enabled} onChange={set("trivia_enabled")} />}>
+            <Panel as="div" className="game-setting" title="Question of the day and trivia"
+                   aside={<Switch label="Question of the day" checked={!!group.trivia?.enabled} onChange={set("trivia_enabled")} />}>
               <p className="ui-hint">One question a day, the same for everyone, about films and classic quotes. It can be a still, an
                 emoji plot, who said it, or before or after, too, while that quiz game is on. A right answer is worth 1, 2 or 3 kernels (easy, medium or hard).</p>
               <SwitchRow label="Play anytime" checked={!!group.trivia?.anytime} onChange={set("trivia_anytime")}

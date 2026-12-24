@@ -427,7 +427,7 @@ def test_yesterdays_answer_for_those_who_want_it(club):
     tick()
     items = {i['kind']: i for i in client(club['Bo']).get('/api/notifications').json['items']}
     assert items['trivia_result']['detail'].endswith('You got it · 1 of 1 got it')
-    assert items['trivia_daily']['headline'] == 'Today’s trivia question is up'
+    assert items['trivia_daily']['headline'] == 'The question of the day is up'
     assert 'trivia_daily' not in bell(club, 'Vi')                             # read-only members can't play
     tick()
     assert [i['kind'] for i in client(club['Bo']).get('/api/notifications').json['items']].count('trivia_result') == 1

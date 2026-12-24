@@ -497,6 +497,26 @@ def no_account(err):
 READ_ONLY_MSG = "You're read-only in this club, so you can follow along but not RSVP, vote, comment or play. Ask an admin to change that."
 
 
+TAKES_PART_KEEP = 60             # seconds a role is remembered: it's asked about on most screens, and rarely changes
+_takes_part = {}                 # (Discord user id, club) → (when, whether they may join in there)
+
+
+async def takes_part(interaction):
+    """Whether they may join in here (RSVP, vote, play, comment): False for somebody who's read-only in the club. Yes, when it can't
+    be asked: the backend refuses whoever may not."""
+    key = str(interaction.user.id), club_of(interaction)
+    if key[1] is None:
+        return True
+    hit = _takes_part.get(key)
+    if not hit or time.monotonic() - hit[0] > TAKES_PART_KEEP:
+        try:
+            hit = time.monotonic(), (await api.get('/api/internal/clubs/mine', **discord_identity(interaction)))['writes']
+        except Exception:
+            return True
+        _takes_part[key] = hit
+    return hit[1]
+
+
 def read_only(err):
     """The site refused because the member is read-only in the club (R5c)."""
     return isinstance(err, ApiError) and err.status == 403 and 'read_only' in (err.body or '')

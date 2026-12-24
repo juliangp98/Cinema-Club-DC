@@ -836,7 +836,7 @@ HELP_SECTIONS = [
     ('Play', [
         ('/play', "what's waiting on you, and every game a button away"),
         ('Quicker', 'fill in `game:` and it opens right there, or `against:` to challenge someone'),
-        ('Trivia', "in `/play`: today's question, then more at any level. For films to put in order, press the letters first to last, then Submit"),
+        ('Trivia', "in `/play`: the question of the day, from trivia or any other game that's on, then more trivia at any level. For films to put in order, press the letters first to last, then Submit"),
         ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there too, and decided ones question by question"),
         ('Tournaments', 'in `/play`: a bracket for 3 or more, with everyone you want in it picked at once'),
         ('Suggest a puzzle', "in `/play`, Quiz games: a film's story in emojis, for Emoji plot once an organizer says yes"),
@@ -944,7 +944,7 @@ def kernels_embed(k):
         '• Right picks in scored polls',
         f"• Members can give you up to {r['give']} a week for what you do (and take a few back)"]))
     games = [
-        *([f"• Trivia question of the day: {by_level(r['trivia'])} for a right answer"] if r.get('trivia') else []),
+        *([f"• Question of the day: {by_level(r['trivia'])} for a right answer"] if r.get('trivia') else []),
         *([f"• Anytime trivia: {by_level(r['trivia_anytime']['each'])} each, up to {r['trivia_anytime']['per_day']} a day"]
           if r.get('trivia_anytime') else []),
         *([f"• Repertory bingo: **+{r['bingo']['line']}** for a line, **+{r['bingo']['full']}** for the full card"]
@@ -1230,7 +1230,7 @@ def review_note(post, error=None):
     if error:
         return error
     if status == 'waiting':
-        what = "today's trivia question" if post['kind'] == 'trivia' else 'the bingo card'
+        what = 'the question of the day' if post['kind'] == 'trivia' else 'the bingo card'
         extra = f" The answer: **{plain(post['checked']['right'])}**." if post.get('checked') else ''
         return f"Waiting for your OK: here's {what} as it'll look in the club's channel.{extra}"
     if status == 'skipped' and post.get('until'):

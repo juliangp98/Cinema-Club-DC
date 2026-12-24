@@ -6,19 +6,20 @@ from datetime import timedelta
 
 
 def summary(group, user):
-    """{trivia, bingo, polls, kernels, todo} for `user` in `group`. trivia /
-    bingo are None when the club has them off."""
+    """{trivia, bingo, polls, kernels, todo, takes_part} for `user` in `group`. trivia /
+    bingo are None when the club has them off. Somebody read-only takes no part, so nothing's waiting on them."""
     import bingo
     import kernels
     import trivia
-    from app import latest_results, open_polls
-    out = {'trivia': None, 'bingo': None}
+    from app import latest_results, only_looks_on, open_polls
+    joins = not only_looks_on(user, group.id)
+    out = {'trivia': None, 'bingo': None, 'takes_part': joins}
 
     t = trivia.today_for(group, user)
     if t.get('enabled'):
         q = t.get('question')
         out['trivia'] = {'daily': t['daily'], 'anytime': t['anytime'],
-                         'to_answer': bool(q and not q.get('mine')), 'waiting': bool(t.get('waiting')),
+                         'to_answer': bool(joins and q and not q.get('mine')), 'waiting': bool(joins and t.get('waiting')),
                          'answered': bool(q and q.get('mine')), 'correct': bool(q and (q.get('mine') or {}).get('correct'))}
 
     if group.bingo_enabled:
@@ -53,8 +54,8 @@ def summary(group, user):
 
     k = kernels.breakdown(user.id, group.id)
     out['kernels'] = {'kernels': k['kernels'], **{part: k[part] for part in kernels.PARTS},
-                      'allowance': kernels.allowance(user.id), 'today': kernels.left_today(user, group)}
+                      'allowance': kernels.allowance(user.id), 'today': kernels.left_today(user, group) if joins else None}
     out['todo'] = (int(bool(out['trivia'] and out['trivia']['to_answer']))
-                   + sum(1 for p in polls if not p['you_voted'])
+                   + sum(1 for p in polls if joins and not p['you_voted'])
                    + (sum(len(out['challenges'][k]) for k in ('invites', 'your_turn', 'tournaments')) if out['challenges'] else 0))
     return out

@@ -429,7 +429,8 @@ class Crawl:
             if m := BROKE.search(shown):
                 return self.bad(path, f'said "…{m[0]}…"', printed or shown[:400])                      # (and that's as far as this one goes)
             self._inside(path, shown)
-            if m := REFUSED.search(shown):
+            from features import menu
+            if m := REFUSED.search(shown.replace(menu.LOOK_ON, '')):                                   # (that line's why something isn't offered)
                 self.refused.append((path, m[0], shown[:300]))
         if printed:
             self.bad(path, 'it worked, and the bot printed this', printed)

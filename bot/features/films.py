@@ -538,7 +538,7 @@ async def show(m, s='', t=''):
     elif me['status'] in ('going', 'maybe'):
         said = [menu.button(posting.label(m.interaction), menu.to('go', s=s, a=me['status'][0], t='1'))]
     else:                                                            # only where going would post it: a way not to, this time
-        said = [usually and menu.button(f"Tell {there}: {'yes' if tell_ else 'no'}", menu.to('show', s=s, t='0' if tell_ else '1'))]
+        said = [usually and menu.button(f"Tell {there}: {'yes' if tell_ else 'no'}", menu.to('show', s=s, t='0' if tell_ else '1'), members=True)]
     asked = (d['invite'] or {}).get('jump_url')
     return menu.Card(film_embeds.showing_embed(d, me), rows_of(
         going if open_ else [], said if open_ else [],
@@ -548,7 +548,7 @@ async def show(m, s='', t=''):
          open_ and menu.link('Add to calendar', f'{SITE_URL}/api/showtimes/{s}/ical')]), site=('On the site', f"{SITE_URL}{d['site_path']}"))
 
 
-@menu.action('go')
+@menu.action('go', members=True)
 async def go(m, s='', a='g', t=''):
     """Say you're going (or might, or can't), here and on the site. Telling the channel is a line there, one per
     person per showing: it changes when they do, and goes when they can't."""
@@ -569,7 +569,7 @@ async def unsay(m, s=''):
     return menu.to('show', s=s)
 
 
-@menu.form('ask', "Ask who's in", [menu.Field('note', 'Anything to add?', 'Like “dinner before?”', required=False, max=200)])
+@menu.form('ask', "Ask who's in", [menu.Field('note', 'Anything to add?', 'Like “dinner before?”', required=False, max=200)], members=True)
 async def ask(m, note, s=''):
     r = await _of(api.post('/api/internal/whos-in', {**m.who, 'showtime_id': int(s), 'note': note, 'channel_id': str(m.interaction.channel_id)}))
     if r['new']:
@@ -579,7 +579,7 @@ async def ask(m, note, s=''):
     return menu.to('show', s=s)
 
 
-@menu.form('talk', 'Discuss this showing', [menu.Field('comment', 'Your comment', 'Leave it empty to just open the thread', required=False, long=True, max=2000)])
+@menu.form('talk', 'Discuss this showing', [menu.Field('comment', 'Your comment', 'Leave it empty to just open the thread', required=False, long=True, max=2000)], members=True)
 async def talk(m, comment, s=''):
     m.say(await threads.discussed(m.interaction, int(s), comment))
     return menu.to('show', s=s)

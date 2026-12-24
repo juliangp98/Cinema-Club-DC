@@ -56,7 +56,9 @@ def test_everywhere(monkeypatch, capsys):
         crawl.go()
         for problem in crawl.wrong:
             wrong(*problem, f'{who}, {where}')
-        for path, _, said in crawl.offered_and_refused() if who not in ('read-only', 'removed', 'left') else ():        # (they're told why, on the first press)
+        for path, _, said in crawl.offered_and_refused() if who not in ('removed', 'left') else ():        # (they're told why, on the first press)
+            if who == 'read-only' and len(path) == 2 and path[0].startswith(('in the channel: ', 'in a thread: ')):
+                continue                                          # a post has the same buttons for everyone
             wrong(path, "it's offered to them, and then it isn't theirs to do", said, f'{who}, {where}')
         puts_up.update(crawl.put_up)
         with capsys.disabled():

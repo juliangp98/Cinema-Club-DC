@@ -23,8 +23,8 @@ TYPES = {
     'digest': ('The Monday digest is up', 'In the bell, when your club publishes the week’s picks.'),
     'digest_out': ('The Monday digest by email, push or DM too', 'It goes wherever your other alerts go, not only the bell.'),
     # Games (R14, game_posts.py) — only in clubs with the game on
-    'trivia_daily': ('Trivia: the question of the day is up', 'Once a day, around 9 AM.'),
-    'trivia_result': ('Trivia: yesterday\u2019s answer', 'The answer, whether you got it, and how the club did.'),
+    'trivia_daily': ('The question of the day is up', 'Once a day, around 9 AM.'),
+    'trivia_result': ('Question of the day: yesterday\u2019s answer', 'The answer, whether you got it, and how the club did.'),
     'bingo_card': ('Bingo: a new card', 'On the 1st, with this month\u2019s squares.'),
     'bingo_win': ('Bingo: your line or full card', 'When your check-ins complete a line or the card, with the kernels.'),
     'poll_result': ('Polls: your results', 'When a poll you voted in is finalized: your kernels and your place. In the bell only.'),
@@ -476,10 +476,10 @@ GAME_KINDS = ('trivia_daily', 'trivia_result', 'bingo_card', 'bingo_win', 'game_
 
 def _describe_game(kind, p):
     if kind == 'trivia_daily':
-        return {'headline': 'Today’s trivia question is up', 'detail': p.get('prompt', ''), 'link': '/play/trivia'}
+        return {'headline': 'The question of the day is up', 'detail': p.get('prompt', ''), 'link': '/play/trivia'}
     if kind == 'trivia_result':
         you = {'right': 'You got it', 'wrong': 'You missed this one', None: 'You didn’t answer'}[p.get('you')]
-        return {'headline': f"Yesterday’s trivia: {p.get('answer', '')}",
+        return {'headline': f"Yesterday’s answer: {p.get('answer', '')}",
                 'detail': ' · '.join(b for b in (p.get('prompt'), you, f"{p.get('correct', 0)} of {p.get('answered', 0)} got it") if b),
                 'link': '/play/trivia'}
     if kind == 'bingo_card':
@@ -499,7 +499,7 @@ def _describe_game(kind, p):
         return {'headline': 'You filled the whole card' if p.get('which') == 'full' else 'You got bingo',
                 'detail': ' · '.join(filter(None, [p.get('square') and f"“{p['square']}” did it", p.get('kernels') and f"+{p['kernels']} kernels", p.get('month_label')])),
                 'link': '/play/bingo'}
-    what = 'Today’s trivia question' if p.get('post_kind') == 'trivia' else f"{p.get('month_label', 'This month')}’s bingo card"
+    what = 'The question of the day' if p.get('post_kind') == 'trivia' else f"{p.get('month_label', 'This month')}’s bingo card"
     return {'headline': f'{what} is waiting for your OK', 'detail': 'Look it over, then post it in Discord, skip it or change it.',
             'link': '/club?tab=settings#game-posts'}
 
@@ -575,7 +575,7 @@ def _ordinal(n):
 
 def needs_answer(n):
     """An alert still asking you something, which Clear leaves in the bell: a
-    game post waiting for your OK, or today's trivia question you haven't answered."""
+    game post waiting for your OK, or a question of the day you haven't answered."""
     p = json.loads(n.payload_json or '{}')
     if n.kind in ('challenge_invite', 'tournament_invite'):
         import stakes

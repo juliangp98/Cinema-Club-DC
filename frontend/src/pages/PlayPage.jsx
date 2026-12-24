@@ -8,7 +8,7 @@ import PollList from "../components/PollList";
 import QuizGames from "../components/QuizGames";
 import ChallengesSection from "../components/Challenges";
 import { GamesRunPanel, KernelStrip, LeftToday, Movers, MonthBoard, YourKernels } from "../components/PlaySide";
-import { waitingItems } from "../ui/GamesSummary";
+import { toVoteIn, waitingItems } from "../ui/GamesSummary";
 import { useJson } from "../api";
 import { useShell } from "../shell/AppShell";
 import { runsClub } from "../roles";
@@ -44,7 +44,7 @@ function tiles(s, canRun) {
   if (!s) return [];
   const ch = s.challenges;
   const waiting = ch ? ch.invites.length + ch.your_turn.length + (ch.tournaments?.length || 0) : 0;
-  const toVote = s.polls.filter(p => !p.you_voted).length;
+  const toVote = toVoteIn(s).length;
   const t = s.trivia, b = s.bingo, left = s.kernels.today?.total || 0;
   return [
     (ch || canRun) && { key: "challenges", icon: "challenge", label: "Challenges", hot: waiting > 0,
@@ -56,8 +56,8 @@ function tiles(s, canRun) {
                        line: !b ? "Off in this club" : b.full ? "Full card!" : `${b.filled} of 8${b.line ? ", and a line!" : ""}` },
     { key: "polls", icon: "poll", label: "Polls", hot: toVote > 0,
       line: toVote ? `${toVote} to vote in` : s.poll_results ? `The results are in: ${s.poll_results.title}`
-        : s.polls.length ? "You've voted in every open poll" : "No open polls right now" },
-    { key: "games", icon: "games", label: "Games", hot: left > 0, line: left ? `${left} 🍿 left to earn today` : "Every game kernel earned today" },
+        : !s.polls.length ? "No open polls right now" : s.takes_part === false ? `${s.polls.length} open` : "You've voted in every open poll" },
+    { key: "games", icon: "games", label: "Games", hot: left > 0, line: left ? `${left} 🍿 left to earn today` : s.takes_part === false ? "The club's quiz games" : "Every game kernel earned today" },
     { key: "records", icon: "records", label: "Records", line: "Yours, everyone's and the club's" },
     { key: "kernels", lead: `${s.kernels.kernels} 🍿`, label: "Kernels", phone: true, line: "This month's board and this week's movers" },
   ].filter(Boolean);

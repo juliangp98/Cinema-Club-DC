@@ -8,13 +8,16 @@ import { RollUp } from "./motion";
 // rail on wide screens, and one row of chips on phones,
 // each leading to its game on the Play page. Games the club has off are left out.
 
+// The open polls you haven't voted in. (Read-only in the club: none are waiting for you.)
+export const toVoteIn = summary => (summary.takes_part === false ? [] : summary.polls.filter(p => !p.you_voted));
+
 // Everything waiting on you, most pressing first: invites and your turn in
 // challenges and tournaments, today's trivia, polls to vote in. Each with
 // its icon (which game it is), where to go and the one thing to do there.
 // Play's Today and the feed's rail.
 export function waitingItems(summary) {
   if (!summary) return [];
-  const { trivia, polls } = summary;
+  const { trivia } = summary;
   const ch = summary.challenges;
   return [
     ...(ch?.invites || []).map(c => ({ key: `ci${c.id}`, icon: "challenge", text: `${c.by} challenged you: ${c.game}`,
@@ -23,9 +26,9 @@ export function waitingItems(summary) {
                                            to: `/tournaments/${t.id}`, action: "Answer" })),
     ...(ch?.your_turn || []).map(c => ({ key: `ct${c.id}`, icon: "challenge", text: `Your turn${c.against ? ` vs ${c.against}` : ""}: ${c.game}`,
                                          to: `/challenges/${c.id}`, action: "Play" })),
-    trivia?.to_answer && { key: "t", icon: "trivia", text: "Today's trivia question", to: "/play/trivia", action: "Answer" },
+    trivia?.to_answer && { key: "t", icon: "trivia", text: "The question of the day", to: "/play/trivia", action: "Answer" },
     trivia?.waiting && { key: "w", icon: "trivia", text: "Your anytime question", to: "/play/trivia", action: "Answer" },
-    ...polls.filter(p => !p.you_voted).map(p => ({ key: `p${p.id}`, icon: "poll", text: p.title, to: `/polls/${p.id}`, action: "Vote" })),
+    ...toVoteIn(summary).map(p => ({ key: `p${p.id}`, icon: "poll", text: p.title, to: `/polls/${p.id}`, action: "Vote" })),
   ].filter(Boolean);
 }
 
@@ -62,7 +65,7 @@ export function GamesRail({ summary }) {
 export function GamesStrip({ summary, className = "" }) {
   if (!summary) return null;
   const { trivia, bingo, polls, kernels } = summary;
-  const toVote = polls.filter(p => !p.you_voted).length;
+  const toVote = toVoteIn(summary).length;
   const ch = summary.challenges;
   const waiting = (ch?.invites.length || 0) + (ch?.your_turn.length || 0) + (ch?.tournaments?.length || 0);
   return (

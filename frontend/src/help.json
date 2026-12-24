@@ -350,7 +350,7 @@
     {
      "id": "roles",
      "q": "What can each club role do?",
-     "a": "Read-only members see the club. Members RSVP, vote, comment and play. Organizers also run polls, the club's theatres and games (which are on, what they post in Discord, and okaying those posts) and answer join requests. Admins can do all that, plus the club's name and picture, invites, roles, removing members and connecting its Discord server."
+     "a": "Read-only members see the club, on the site and in Discord, without the buttons for joining in. Members RSVP, vote, comment and play. Organizers also run polls, the club's theatres and games (which are on, what they post in Discord, and okaying those posts) and answer join requests. Admins can do all that, plus the club's name and picture, invites, roles, removing members and connecting its Discord server."
     }
    ]
   },
@@ -536,7 +536,7 @@
     {
      "id": "where-games",
      "q": "Where are the games?",
-     "a": "On [Play](play) (Play in the menu). Its first page, Today, lists everything waiting on you, each with one button (today's trivia question, polls to vote in, challenge invites, your matches), then a tile for each part of Play. Each part has its own page, in the tabs along the top: [Challenges](play-challenges), [Trivia](play-trivia), [Bingo](play-bingo), [Polls](play-polls), [Games](play-games), [Records](play-records) and [Kernels](play-kernels). On a wide screen your kernels and the boards sit beside Today; on a phone they're the Kernels page. Trivia, bingo and challenges appear once a club organizer or admin turns them on in [Club settings → Games](club-settings-games)."
+     "a": "On [Play](play) (Play in the menu). Its first page, Today, lists everything waiting on you, each with one button (the question of the day, polls to vote in, challenge invites, your matches), then a tile for each part of Play. Each part has its own page, in the tabs along the top: [Challenges](play-challenges), [Trivia](play-trivia), [Bingo](play-bingo), [Polls](play-polls), [Games](play-games), [Records](play-records) and [Kernels](play-kernels). On a wide screen your kernels and the boards sit beside Today; on a phone they're the Kernels page. Trivia, bingo and challenges appear once a club organizer or admin turns them on in [Club settings → Games](club-settings-games)."
     },
     {
      "id": "polls",
@@ -576,7 +576,7 @@
     {
      "id": "trivia",
      "q": "How does trivia work?",
-     "a": "[A question of the day](play-trivia) for the whole club and, if your club allows it, anytime questions whenever you like (up to 5 kernels a day). One try each. Each question is rated easy, medium or hard: the question of the day pays +1, +2 or +3, anytime ones +1, +1 or +2. The wrong answers are look-alikes: the same era, genre and fame. You'll have to know it. There are all kinds: a poster to pick, films to put in order (tap them first to last, or in Discord press their letters, then Submit; all four have to be right), two truths and a lie, whose photo it is, a plot, a line. The question of the day can be a still, an emoji plot, who said it, or before or after, too, if your club has those games on. The kinds take turns: once one has been asked, six others come before it again. In the days after your club's awards ballot is finalized, one question comes from its results. Want a harder (or easier) anytime question? Pick its level beside Another question (in Discord too, under Trivia in /play); if there isn't one at that level, you get the closest. Below the question, the trivia page has your numbers (right answers, accuracy, your streak of daily questions, by difficulty), your latest answers and the club's board, for this month, this year or all time."
+     "a": "[A question of the day](play-trivia) for the whole club and, if your club allows it, anytime questions whenever you like (up to 5 kernels a day). One try each. Each question is rated easy, medium or hard: the question of the day pays +1, +2 or +3, anytime ones +1, +1 or +2. The wrong answers are look-alikes: the same era, genre and fame. You'll have to know it. There are all kinds: a poster to pick, films to put in order (tap them first to last, or in Discord press their letters, then Submit; all four have to be right), two truths and a lie, whose photo it is, a plot, a line. The question of the day isn't only trivia: it can be a still, an emoji plot, who said it, or before or after, too, if your club has those games on. The kinds take turns: once one has been asked, six others come before it again. In the days after your club's awards ballot is finalized, one question comes from its results. Want a harder (or easier) anytime question? Pick its level beside Another question (in Discord too, under Trivia in /play); if there isn't one at that level, you get the closest. Below the question, the trivia page has your numbers (right answers, accuracy, your streak of daily questions, by difficulty), your latest answers and the club's board, for this month, this year or all time."
     },
     {
      "id": "trivia-films",
@@ -672,7 +672,7 @@
     {
      "id": "clear-alerts",
      "q": "Can I clear my notifications?",
-     "a": "Yes. Open [the bell](bell) and tap Clear (it asks first). Anything still waiting on you stays until you've answered it: a game post waiting for your OK, or today's trivia question; those are marked \"Needs your answer\". Clearing only tidies the bell — it doesn't change what you get or where."
+     "a": "Yes. Open [the bell](bell) and tap Clear (it asks first). Anything still waiting on you stays until you've answered it: a game post waiting for your OK, or the question of the day; those are marked \"Needs your answer\". Clearing only tidies the bell — it doesn't change what you get or where."
     },
     {
      "id": "save-search",

@@ -26,7 +26,7 @@ function CardPreview({ post }) {
 // Game posts for the people who run the games (R14; skipped ones R15): what's
 // waiting for an OK and what was skipped but can still go up. One loader and
 // one way to act, for Club settings and Play's "Running the games" panel.
-export const postTitle = post => (post.kind === "trivia" ? "Today's question of the day" : `${post.month_label}'s bingo card`);
+export const postTitle = post => (post.kind === "trivia" ? "The question of the day" : `${post.month_label}'s bingo card`);
 
 export function useGamePosts(apiBase, slug) {
   const [d, setPosts, lost, reload] = useEditable(slug && `${apiBase}/api/groups/${slug}/game-posts`);

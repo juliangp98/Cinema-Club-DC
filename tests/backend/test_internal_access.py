@@ -374,10 +374,10 @@ def test_a_viewer_only_looks_at_the_quotes(club):
         r = ask(method, rule, club.table[method, rule][1], me)
         assert (r.status_code, r.json['code']) == (403, 'read_only')
     asks = {'quote_id': club.quote}
-    assert {k: ask('GET', one, asks, me).json[k] for k in ('may_add', 'may_fix', 'may_remove')} == {'may_add': False, 'may_fix': False, 'may_remove': False}
+    assert {k: ask('GET', one, asks, me).json[k] for k in ('may_fix', 'may_remove')} == {'may_fix': False, 'may_remove': False}
     assert ask('GET', '/api/internal/clubs/mine', {}, me).json == {'ok': True, 'writes': False}
     for who in (person(club.d['Thaddeus']), person(NEWCOMER, here=True)):
-        assert ask('GET', one, asks, who).json['may_fix'] and ask('GET', one, asks, who).json['may_add']
+        assert ask('GET', one, asks, who).json['may_fix']
         assert ask('GET', '/api/internal/clubs/mine', {}, who).json['writes']
     with app.app_context():
         db.session.get(Quote, club.quote).added_by = club.u['Ingrith']

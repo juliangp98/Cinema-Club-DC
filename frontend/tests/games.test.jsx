@@ -15,9 +15,14 @@ test("the rail: what's waiting, bingo, kernels — each a way into Play", () => 
   renderPage(<GamesRail summary={SUMMARY} />);
   const todo = screen.getByText("To do").closest(".ui-panel");
   expect(within(todo).getAllByRole("link").map(a => [a.textContent.trim(), a.getAttribute("href")])).toEqual([
-    ["Today's trivia question", "/play/trivia"], ["Vote: Best of fall", "/polls/4"]]);
+    ["The question of the day", "/play/trivia"], ["Vote: Best of fall", "/polls/4"]]);
   expect(screen.getByRole("link", { name: /Bingo · October/ })).toHaveAttribute("href", "/play/bingo");
   expect(screen.getByRole("link", { name: /Your kernels/ })).toHaveTextContent("10 to give and 3 to take this week");
+});
+
+test("read-only in the club: an open poll isn't waiting for you", () => {
+  renderPage(<GamesRail summary={{ ...SUMMARY, takes_part: false, trivia: { ...SUMMARY.trivia, to_answer: false } }} />);
+  expect(screen.queryByText(/Best of fall/)).toBeNull();
 });
 
 test("the rail when you're caught up; nothing without a summary", () => {

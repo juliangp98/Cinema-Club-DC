@@ -205,11 +205,11 @@ def internal_poll_run(poll_id):
 def poll_ballot(user, poll):
     """Everything a Discord ballot shows, for one member: each category's
     nominees, their picks, the vote split (once they've picked, or voting has
-    closed), and the answers members may see — all at once when it's scored,
+    closed; from the start for whoever's read-only, as on the site), and the answers members may see — all at once when it's scored,
     or one by one in a live poll (a decided category is then locked) — with
     their kernels and their place so far."""
     poll_open(poll)
-    mine = {}
+    mine, votes_here = {}, not only_looks_on(user, poll.group_id)
     for v in PollVote.query.join(PollCategory).filter(PollCategory.poll_id == poll.id,
                                                        PollVote.user_id == user.id):
         mine.setdefault(v.category_id, []).append(v)
@@ -222,7 +222,7 @@ def poll_ballot(user, poll):
              'picks': [{'option_id': v.option_id, 'confidence': v.confidence, 'rank': v.rank} for v in votes],
              'correct_option_id': c.correct_option_id if shown else None,
              'locked': bool(c.correct_option_id) and poll.live}
-        if votes or poll.status != 'open' or shown:
+        if votes or poll.status != 'open' or shown or not votes_here:
             # Picks per nominee (ranked: any rank), out of the members who voted here.
             d['voters'] = len({v.user_id for v in c.votes})
             d['split'] = {}
@@ -236,7 +236,7 @@ def poll_ballot(user, poll):
                     'closes_at': utc_iso(poll.closes_at), 'ranked_picks': RANKED_PICKS, 'rules': rules,
                     'how': poll_rules.describe(poll.scoring_mode, rules),
                     'locks_used': locks_used(user.id, poll),
-                    'you_run': runs_poll(user, poll)},
+                    'you_run': runs_poll(user, poll), 'you_vote': votes_here},
            'categories': cats, 'answered': sum(1 for c in cats if c['picks']),
            'decided': sum(1 for c in cats if c['correct_option_id'])}
     if poll.scoring_mode != 'none' and out['decided']:
@@ -719,8 +719,8 @@ def internal_quote_named():
 @app.route('/api/internal/quotes/<int:quote_id>')
 @require_internal
 def internal_quote(quote_id):
-    """One quote; with a discord_user_id (and `is_admin`), whether they may add one (`may_add`), fix this one
-    (`may_fix`) and take it off (`may_remove`). Each is checked again when they do."""
+    """One quote; with a discord_user_id (and `is_admin`), whether they may fix this one (`may_fix`)
+    and take it off (`may_remove`). Each is checked again when they do."""
     quote = Quote.seen_by(_quote_group()).filter(Quote.id == quote_id).first()
     if not quote:
         return jsonify({'error': 'Quote not found'}), 404
@@ -730,7 +730,7 @@ def internal_quote(quote_id):
     may = _may_change(quote, _quote_group())
     mine = quote.added_by is not None and who is not None and quote.added_by == who.id
     writes = not is_read_only(who, _quote_group())
-    return jsonify({**quote.to_dict(), 'may_add': writes, 'may_fix': may and writes, 'may_remove': may and (mine or request.args.get('is_admin') == '1')})
+    return jsonify({**quote.to_dict(), 'may_fix': may and writes, 'may_remove': may and (mine or request.args.get('is_admin') == '1')})
 
 
 @app.route('/api/internal/quotes', methods=['POST'])

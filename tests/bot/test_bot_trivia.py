@@ -160,7 +160,7 @@ def test_my_kernels_explains_trivia_when_its_on(bot):
         press(bot.PlayButton, 'play:kernels', it)
         return {f.name: f.value for f in it.last[2]['embed'].fields}['The games in /play']
     bot.switch(trivia_enabled=True)
-    assert 'Trivia question of the day: **+1** easy · **+2** medium · **+3** hard' in how() and 'Anytime' not in how()
+    assert 'Question of the day: **+1** easy · **+2** medium · **+3** hard' in how() and 'Anytime' not in how()
     bot.switch(trivia_anytime=True)
     assert 'Anytime trivia: **+1** easy · **+1** medium · **+2** hard each, up to 5 a day' in how()
 

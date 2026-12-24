@@ -224,7 +224,7 @@ def left_today(user, group):
     if group.trivia_enabled:
         q = trivia.question_for(group)
         if q and not TriviaAnswer.query.filter_by(question_id=q.id, user_id=user.id).first():
-            parts.append({'key': 'trivia', 'label': 'Trivia of the day', 'left': trivia.worth('daily', q.difficulty),
+            parts.append({'key': 'trivia', 'label': 'Question of the day', 'left': trivia.worth('daily', q.difficulty),
                           'to': '/play/trivia'})
     if group.trivia_anytime:
         parts.append({'key': 'anytime', 'label': 'Anytime trivia', 'to': '/play/trivia',

@@ -27,7 +27,7 @@ function earnList(r) {
     `Be first going to a screening: +1 for each member who joins (up to ${r.trailblazer_max})`,
     `Crew night, when ${r.crew_min}+ members check in to the same screening: +${r.crew} each`,
     "Right picks in scored polls",
-    r.trivia && `Trivia question of the day: ${byLevel(r.trivia)} for a right answer`,
+    r.trivia && `Question of the day: ${byLevel(r.trivia)} for a right answer`,
     r.trivia_anytime && `Anytime trivia: ${byLevel(r.trivia_anytime.each)} each, up to ${r.trivia_anytime.per_day} a day`,
     ...(r.games || []).map(g => `${g.label}: ${g.by_step ? "3, 2 or 1 by how much you needed to see" : `+${g.each} a right call`}, up to ${g.per_day} a day`),
     r.bingo && `Repertory bingo: +${r.bingo.line} for a line, +${r.bingo.full} for the full card`,

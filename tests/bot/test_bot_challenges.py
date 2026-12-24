@@ -115,13 +115,20 @@ def test_picking_yourself_says_so(club, kernels):
 
 
 def test_read_only_people_are_told_before_they_set_one_up(club):
+    from features import menu, play, shared
     from app import app, db, GroupMembership, User
     with app.app_context():
         GroupMembership.query.filter_by(user_id=User.query.filter_by(discord_user_id='503').one().id, group_id=1).one().role = 'viewer'
         db.session.commit()
+    shared._takes_part.clear()                                 # (remembered for a minute)
     for at in ('new', 'cup-new'):
         assert club.bot.READ_ONLY_MSG in club.cal.open(at).text and club.cal.labels == ['Back', 'Home']
-    assert "You're read-only in this club." in club.cal.open('quiz', g='higher_lower').press(club.cal.labels[0]).text
+    assert club.cal.type(play.play).labels == ['Quiz games', 'Challenges', 'Tournaments', 'Who to challenge', 'Polls', 'My kernels',
+                                               'Back', 'Home', 'Play on the site']               # no Challenge someone
+    for at in (('quiz', {'g': 'higher_lower'}), ('cups', {}), ('challenges', {})):
+        screen = club.cal.open(at[0], **at[1])
+        assert screen.words == menu.LOOK_ON and not {'Years', 'Play', 'Start a tournament', 'Challenge someone'} & set(screen.labels)
+    assert menu.LOOK_ON not in club.ana.open('quiz', g='higher_lower').text and 'Years' in club.ana.labels
 
 
 def test_a_tie_opens(club, kernels):

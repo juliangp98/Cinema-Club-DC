@@ -34,9 +34,9 @@ test("clear asks first, then leaves only what needs an answer", async () => {
 });
 
 test("an alert about a film has its poster, any other its icon", async () => {
-  mockApi({ "GET /api/notifications": { unread: 0, items: [alert(1, "VERTIGO is playing"), { ...alert(2, "Today's trivia question", true), icon_name: "trivia" }] } });
+  mockApi({ "GET /api/notifications": { unread: 0, items: [alert(1, "VERTIGO is playing"), { ...alert(2, "The question of the day", true), icon_name: "trivia" }] } });
   renderPage(<ActivityPanel user={{ id: 1 }} apiBase="" groupId={null} activity={activity} />);
-  await screen.findByText("Today's trivia question");
+  await screen.findByText("The question of the day");
   const [film, trivia] = screen.getAllByRole("listitem");
   expect(film.querySelector(".alert-icon")).toBeNull();
   expect(trivia.querySelector(".alert-icon .ui-icon")).toBeInTheDocument();

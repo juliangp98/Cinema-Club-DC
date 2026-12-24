@@ -74,7 +74,7 @@ async def _building(m, a):
     return b, s, who or [], play_embeds.new_cup_embed(b, s, names, wrong), not wrong
 
 
-@menu.screen('cup-new', parent='play')
+@menu.screen('cup-new', parent='play', members=True)
 async def cup_new(m, f='', g='', w='', k='', c='', l='', p='', e='', q='', n='', r='', v='', t='', i=''):      # noqa: E741 (its letter in the address)
     """Start a tournament: the format, the game, who and the entry, with what it costs before it's made."""
     if not i:

@@ -38,7 +38,7 @@ async def hub(m):
         waiting += [menu.button(f"{c['by']}'s challenge"[:80], menu.to('challenge', c=c['id']), 'main') for c in ch['invites'][:3]]
         waiting += [menu.button(f"{x['by']}'s tournament"[:80], menu.to('cup', c=x['id']), 'main') for x in ch['tournaments'][:2]]
         waiting += [menu.button(f"Your turn: {c['game']}"[:80], menu.to('challenge', c=c['id']), 'main') for c in ch['your_turn'][:3]]
-    waiting += [menu.button(f"Vote: {x['title']}"[:80], menu.to('ballot', p=x['id']), 'main') for x in p['polls'] if not x['you_voted']]
+    waiting += [menu.button(f"Vote: {x['title']}"[:80], menu.to('ballot', p=x['id']), 'main') for x in p['polls'] if not x['you_voted'] and p['takes_part']]
     none_on = not (t or p.get('bingo') or p['games'] or ch is not None)
     return menu.Card(play_embeds.hub_embed(p, challenges.NO_GAMES if none_on else None), films.rows_of(
         waiting[:5],
@@ -136,8 +136,8 @@ def choices(q, at, more=None, order=()):
     if q.get('shape') != 'order':
         return [[menu.button(says, at(str(i))) for i, says in enumerate(embeds.letters(q))]]
     so_far = ''.join(map(str, order))
-    return [[menu.button(says, more(f'{so_far}{i}'), disabled=i in order) for i, says in enumerate(embeds.letters(q))],
-            [menu.button('Undo', more(so_far[:-1]), disabled=not order),
+    return [[menu.button(says, more(f'{so_far}{i}'), disabled=i in order, members=True) for i, says in enumerate(embeds.letters(q))],
+            [menu.button('Undo', more(so_far[:-1]), disabled=not order, members=True),
              menu.button('Submit', at(so_far), 'main', disabled=len(order) < len(q['options']))]]
 
 
@@ -193,7 +193,7 @@ async def asked(m, q='', o=''):
     return menu.to('trivia')
 
 
-@menu.action('trivia-say')
+@menu.action('trivia-say', members=True)
 async def trivia_say(m, q='', c=''):
     """One try. A second press shows how the first one went."""
     try:
@@ -205,7 +205,7 @@ async def trivia_say(m, q='', c=''):
     return menu.to('asked', q=q)
 
 
-@menu.action('trivia-more')
+@menu.action('trivia-more', members=True)
 async def trivia_more(m, c=''):
     """Another, at a level or any (the one they already asked for, if it's still to answer)."""
     q = await api.post('/api/internal/trivia/another', {**m.who, **({'difficulty': c} if c else {})})
@@ -253,12 +253,12 @@ async def quiz(m, g='', d=''):
     play_it = lambda label, way, style='main': menu.button(label, menu.to('quiz-go', g=g, d=way), style)
     few = len(ways) <= 4                                         # a button each, or a list and Play
     return menu.Card(play_embeds.game_embed(game), films.rows_of(
-        not few and menu.pick('How to play', [(x['label'], x['value']) for x in ways[:25]], m.same(d=menu.PICK), chosen=d),
+        not few and menu.pick('How to play', [(x['label'], x['value']) for x in ways[:25]], m.same(d=menu.PICK), chosen=d, members=True),
         [] if game['nothing'] else [play_it(x['label'], x['value'], None if x['value'] else 'main') for x in ways] if ways and few else [play_it('Play', d)]),
         site=('Games on the site', f'{SITE_URL}/play/games'))
 
 
-@menu.screen('quiz-go', parent='games')
+@menu.screen('quiz-go', parent='games', members=True)
 async def quiz_go(m, g='', d=''):
     """Starts a round, or goes on with the one that's open, and shows it."""
     r = await api.post('/api/internal/quizzes', {**m.who, 'action': 'start', 'kind': g, 'mode': d})
@@ -267,7 +267,7 @@ async def quiz_go(m, g='', d=''):
     return menu.to('quiz', g=r['kind'])
 
 
-@menu.screen('suggest', parent='games')
+@menu.screen('suggest', parent='games', members=True)
 async def suggest(m, f='', e=''):
     """The emoji puzzles you've suggested, and one more. `f`, `e`: what you typed, when it couldn't go in as it was."""
     mine = await api.get('/api/internal/quizzes/suggested', **m.who)
@@ -291,7 +291,7 @@ async def suggest_one(m, f, e):
     return menu.to('suggest')
 
 
-@menu.action('quiz-say')
+@menu.action('quiz-say', members=True)
 async def quiz_say(m, r='', t='', c=''):
     try:
         got = await api.post('/api/internal/quizzes', {**m.who, 'action': 'answer', 'round_id': int(r), 'choice': said(c),

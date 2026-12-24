@@ -61,10 +61,38 @@ def test_the_start_says_whats_waiting_and_leads_everywhere(club):
                           'Back', 'Home', 'Play on the site']
     club.switch(trivia_enabled=True, bingo_enabled=True)
     ana = typed(phone())
-    assert "Today's trivia question. One try." in ana.text
+    assert "The question of the day. One try." in ana.text
     assert ana.labels[:5] == ["Today's question", 'Vote: Best of fall', 'Trivia', 'Bingo card', 'Quiz games']
     assert ana.press("Today's question").embed.title.startswith('Question of the day')
     assert ana.press('Back').press('Bingo card').embed.title.startswith('Bingo, ')
+
+
+def test_read_only_people_can_look_and_nothing_waits_on_them(club):
+    """No question to answer, no ballot to fill in, nobody to challenge: the ways to those aren't there, and it says why."""
+    from app import app, db, GroupMembership
+    from features import menu
+    club.switch(trivia_enabled=True, trivia_anytime=True, quizzes={'emoji': True})
+    typed(phone())                                                                    # (a member first: the question's made)
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=club.ids['Bo'], group_id=1).one().role = 'viewer'
+        db.session.commit()
+    bo = typed(phone('bo', BO))
+    assert bo.embed.title == 'Play' and bo.embed.description.startswith("Nothing's waiting on you.")
+    assert bo.words == menu.LOOK_ON and not any(says.startswith(('Vote', "Today's", 'Challenge ')) for says in bo.labels)
+    assert bo.press('Trivia').embed.title.startswith('Question of the day') and bo.labels == ['Back', 'Home', 'Trivia on the site']
+    bo.press('Back').press('Polls').pick('Which poll', str(club.poll))
+    assert bo.at == f'ballot?p={club.poll}' and bo.press('About this poll').labels[0] == 'The questions'
+    ballot = bo.press('The questions').embed.description
+    assert 'How everyone voted, 0 ballots:' in ballot and 'x: 0%' in ballot and 'y: 0%' in ballot       # as on the site: it can't sway a vote
+    assert 'pick' not in ballot and not {'Vote', 'Clear pick'} & set(bo.labels)
+    summary = client(club.ids['Bo']).get('/api/play?group_id=1').json
+    assert (summary['takes_part'], summary['todo'], summary['trivia']['to_answer'], len(summary['polls'])) == (False, 0, False, 1)
+    with app.app_context():                                                           # a member again: it's all back, once that's been asked again
+        GroupMembership.query.filter_by(user_id=club.ids['Bo'], group_id=1).one().role = 'member'
+        db.session.commit()
+    from features import shared
+    shared._takes_part.clear()
+    assert typed(phone('bo', BO)).labels[:2] == ["Today's question", 'Vote: Best of fall']
 
 
 def test_a_challenge_and_a_tournament_waiting(club):
