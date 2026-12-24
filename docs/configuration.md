@@ -24,7 +24,7 @@ templates in step with the code (`tests/backend/test_config.py`).
 
 | Setting | Needed | What it's for | Where to get it |
 |---|---|---|---|
-| `TMDB_API_TOKEN` | recommended | Posters, cast, crew, genres, trailers and runtimes; trivia's film pool. | themoviedb.org → Settings → API → **API Read Access Token** (the long one) |
+| `TMDB_API_TOKEN` | recommended | Posters, cast, crew, genres, trailers and runtimes; the games' films, people and stills. | themoviedb.org → Settings → API → **API Read Access Token** (the long one) |
 | `OMDB_API_KEY` | recommended | IMDb, Rotten Tomatoes and Metacritic ratings, awards, original language. The free key allows 1,000 requests a day. | omdbapi.com → API Key |
 
 ## The Discord bot

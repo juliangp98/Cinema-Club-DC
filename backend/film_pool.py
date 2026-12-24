@@ -3,7 +3,8 @@
 Two sources, chosen per club (Group.trivia_source):
   local   our films — what's played at the theatres we follow
   tmdb    TMDB's SIZE most-voted films (PoolFilm), refreshed weekly by the
-          scraper (refresh_if_due), so questions reach films people know
+          scraper (refresh_if_due), so questions reach films people know;
+          the known ones' people are looked up ahead of time (film_facts.py)
   both    either (the default)
 
 Wrong answers come from both, whatever the source: the films most like the
@@ -67,47 +68,44 @@ def _year(text):
     return int(m.group()) if m else None
 
 
-def _cast(cast_json, n=6):
+def _rows(text):
+    """A film's saved cast or crew, for the readers below."""
     try:
-        rows = json.loads(cast_json or '[]')
+        return json.loads(text) if text else []
     except ValueError:
         return []
+
+
+def _cast(rows, n=6):
     return [r['name'] if isinstance(r, dict) else r for r in rows[:n] if (r.get('name') if isinstance(r, dict) else r)]
 
 
-def _characters(cast_json, n=10):
-    try:
-        rows = json.loads(cast_json or '[]')
-    except ValueError:
-        return []
+def _characters(rows, n=10):
     return [r['character'].split(' / ')[0].strip() for r in rows[:n]
             if isinstance(r, dict) and (r.get('character') or '').strip()]
 
 
 def _directors(names, crew_json=None):
     """Everyone credited with directing: the names we keep ("Joel Coen, Ethan Coen"), then the rest of the crew's."""
-    try:
-        crew = json.loads(crew_json or '[]')
-    except ValueError:
-        crew = []
     named = [n.strip() for n in (names or '').split(',')]
-    named += [c.get('name') or '' for c in crew if isinstance(c, dict) and c.get('job') == 'Director']
+    named += [c.get('name') or '' for c in _rows(crew_json) if isinstance(c, dict) and c.get('job') == 'Director']
     return list(dict.fromkeys(n for n in named if n))
 
 
 def from_pool(p):
+    cast = _rows(p.cast_json)
     return Film(key=f'tmdb:{p.tmdb_id}', title=p.title, year=p.year, genres=_genres(p.genres), votes=p.vote_count or 0,
-                tmdb_id=p.tmdb_id, directors=_directors(p.director), tagline=p.tagline, cast=_cast(p.cast_json),
-                characters=_characters(p.cast_json), overview=p.overview, poster_url=p.poster_url, pool=p)
+                tmdb_id=p.tmdb_id, directors=_directors(p.director), tagline=p.tagline, cast=_cast(cast),
+                characters=_characters(cast), overview=p.overview, poster_url=p.poster_url, pool=p)
 
 
 def from_movie(m, pool_row=None):
     """One of our films, with the pool's title and fame when it's in the pool."""
+    cast = _rows(m.cast_json)
     return Film(key=f'film:{m.id}', title=pool_row.title if pool_row else m.title,
-                year=_year(m.release_year), genres=_genres(m.genres), votes=(pool_row.vote_count or 0) if pool_row else 0,
+                year=_year(m.release_year) or (pool_row and pool_row.year), genres=_genres(m.genres), votes=(pool_row.vote_count or 0) if pool_row else 0,
                 movie_id=m.id, tmdb_id=m.tmdb_id, directors=_directors(m.director, m.crew_json), tagline=m.tagline,
-                cast=_cast(m.cast_json),
-                characters=_characters(m.cast_json), overview=m.description, poster_url=m.poster_url, pool=pool_row)
+                cast=_cast(cast), characters=_characters(cast), overview=m.description, poster_url=m.poster_url, pool=pool_row)
 
 
 def films(source='both'):
@@ -272,8 +270,8 @@ def difficulty(subject, others, extra=0):
 
 
 def ensure_details(f):
-    """A pool film's director, tagline and cast, looked up once (TMDB) and kept.
-    Our own films have them already. Returns `f` (filled in when it could be)."""
+    """A pool film's director, tagline and cast, looked up once (TMDB) and kept,
+    for one film_facts.py hasn't got to. Our own films have them already. Returns `f` (filled in when it could be)."""
     import enrich
     from app import db, _utcnow_naive
     if not f.pool or f.movie_id or f.pool.details_at:
@@ -289,7 +287,7 @@ def ensure_details(f):
     p.details_at = _utcnow_naive()
     db.session.commit()
     f.directors, f.tagline = _directors(p.director), p.tagline
-    f.cast, f.characters = _cast(p.cast_json), _characters(p.cast_json)
+    f.cast, f.characters = _cast(_rows(p.cast_json)), _characters(_rows(p.cast_json))
     f.overview = p.overview
     return f
 

@@ -73,6 +73,10 @@ How the scrapers pace themselves: [scrapers.md](scrapers.md).
 - **Film details for older films** — `sudo docker exec cinemaclub-backend python backfill_enrichment.py --refresh`
   adds OMDb ratings and genres to films already in the database. OMDb's free key allows 1,000 calls a
   day; re-run it daily until it reports nothing left (it resumes where it stopped).
+- **Films for the games** — nothing to do. Once TMDB's best-known films are in (after the first scrape), the backend looks
+  up who's in each one, with photos and stills, so no game waits on TMDB: about 4,000 films, a few at a time over an hour or
+  so, adding some 15 to 20 MB to the database. A restart picks up where it stopped, and films that arrive later are found
+  within ten minutes. `sudo docker logs cinemaclub-backend | grep "Film facts"` says how it's going.
 - **Push alerts** — `sudo docker exec cinemaclub-backend python vapid_keys.py`, paste the two lines into
   `.env.production`, set `VAPID_SUBJECT`, and rebuild.
 - **Someone can't sign in** — `sudo docker exec cinemaclub-backend python account_check.py person@example.com`

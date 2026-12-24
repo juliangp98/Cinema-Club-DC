@@ -1082,7 +1082,7 @@ class TournamentBet(db.Model):
 class PoolFilm(db.Model):
     """A well-known film from TMDB (R15, film_pool.py): trivia's wider pool
     and its look-alike wrong answers. Refreshed weekly; who directed it, its
-    tagline and cast are looked up only when a question needs them."""
+    tagline and cast are looked up ahead of time (film_facts.py), or when a question needs them."""
     id = db.Column(db.Integer, primary_key=True)
     tmdb_id = db.Column(db.Integer, unique=True, nullable=False)
     title = db.Column(db.String(200), nullable=False)
@@ -1097,6 +1097,21 @@ class PoolFilm(db.Model):
     cast_json = db.Column(db.Text)                            # JSON: [{name, character}, …] (top billed)
     overview = db.Column(db.Text)                             # TMDB's plot summary (emoji plot, R15)
     details_at = db.Column(db.DateTime)
+
+
+class FilmFacts(db.Model):
+    """What TMDB has on a film for the games, ours or the pool's, looked up ahead of time (film_facts.py). Photos and
+    stills are TMDB's file names. cast_names '': it has nothing on this one."""
+    tmdb_id = db.Column(db.Integer, primary_key=True, autoincrement=False)
+    directors_json = db.Column(db.Text)                       # JSON: [[person's id, name, photo], …]
+    cast_json = db.Column(db.Text)                            # JSON: [[id, name, photo, character], …], top billed first
+    cast_names = db.Column(db.Text, nullable=False, default='')      # everyone in it, a line each
+    stills_json = db.Column(db.Text)                          # JSON: [still, …], without words on them, best first
+    runtime = db.Column(db.Integer)
+    language = db.Column(db.String(8))
+    series_id = db.Column(db.Integer)                         # TMDB's collection
+    asked_at = db.Column(db.DateTime, nullable=False)
+    tries = db.Column(db.Integer, nullable=False, default=1)
 
 
 class EmojiPlot(db.Model):

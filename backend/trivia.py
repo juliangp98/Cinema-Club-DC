@@ -16,6 +16,7 @@ import json
 import random
 from datetime import timedelta
 
+import film_facts
 import film_pool
 import places
 import quote_facts
@@ -113,7 +114,7 @@ def _cast_q(rng, c):
     if not f:
         return None
     right = rng.choice(f.cast[:3])                                # the top billed: fair to know
-    picks = _alike_people(rng, f, c, lambda x: x.cast[:3], f.cast)
+    picks = _alike_people(rng, f, c, lambda x: x.cast[:3], film_facts.everyone_in(f))
     return picks and _question(rng, 'cast', f'Who’s in {f.label}?', right, [p for p, _ in picks], f,
                                difficulty=film_pool.difficulty(f, [x for _, x in picks], _known(f, c)))
 
