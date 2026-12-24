@@ -121,7 +121,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
   const pending = members.filter(m => m.status === "pending");
   const active = members.filter(m => m.status === "active");
   const invited = members.filter(m => m.status === "invited");
-  const removed = members.filter(m => m.status === "removed");      // (admins only)
+  const out = members.filter(m => m.status === "removed");      // they left, or an admin took them out (admins only)
   const shown = SECTIONS.filter(sec => isAdmin || !sec.admin);
   const set = (field, label) => v => run(() => update({ [field]: v }), label);
   const followed = allTheatres.filter(t => theatres.has(t.slug));
@@ -220,7 +220,8 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
                   <li key={m.id} className="club-row">
                     <Avatar user={m.user} size={34} />{/* not a member yet: no page to open */}
                     <span className="club-row-name">{m.user.name}
-                      {m.was_removed && <small className="club-row-sub">Removed from the club before{isAdmin ? "" : ", so an admin answers this one"}</small>}</span>
+                      {m.was_removed && <small className="club-row-sub">Removed from the club before{isAdmin ? "" : ", so an admin answers this one"}</small>}
+                      {m.left_before && <small className="club-row-sub">Left the club before</small>}</span>
                     <span className="club-row-actions">
                       {(isAdmin || !m.was_removed) &&
                         <button className="btn btn-sm btn-primary" onClick={() => run(() => memberAction(`${m.user.id}/approve`), "Approved")}>Approve</button>}
@@ -261,14 +262,14 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
                           run(() => memberAction(`${editing.id}`, "DELETE"), "Removed");
                         }} />
           )}
-          {removed.length > 0 && (
-            <SettingsGroup title={`Removed (${removed.length})`}>
+          {out.length > 0 && (
+            <SettingsGroup title={`Left or removed (${out.length})`}>
               <p className="ui-hint">They can't see the club's pages, and using the bot doesn't add them again.</p>
               <ul className="club-rows">
-                {removed.map(m => (
+                {out.map(m => (
                   <li key={m.id} className="club-row">
                     <Avatar user={m.user} size={34} />
-                    <span className="club-row-name">{m.user.name}</span>
+                    <span className="club-row-name">{m.user.name}<small className="club-row-sub">{m.left_before ? "Left" : "Removed by an admin"}</small></span>
                     <span className="club-row-actions">
                       <button className="btn btn-sm" onClick={() => run(() => memberAction(`${m.user.id}/approve`), "Back in the club")}>Let back in</button>
                     </span>

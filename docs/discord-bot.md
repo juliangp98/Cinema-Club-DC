@@ -92,8 +92,8 @@ own buttons carry their club for good, as long as they're in it.
 
 **Who gets an answer about a club:** its own people, meaning active members, and whoever is in its Discord server (their
 first use still sets them up). Anybody on Discord can DM the bot, so in a DM somebody in none of the connected clubs gets
-what an unconnected server does: films, theatres and Help, with nobody's plans. Somebody an admin removed gets the
-same, in the server too, and so do buttons on messages from before. When the bot can't find out which clubs they're in it
+what an unconnected server does: films, theatres and Help, with nobody's plans. Somebody who left the club, or was removed, gets the
+same, in the server too, and so do buttons on messages from before. They're let back in on the site (`GroupMembership.is_out`), and nobody is shown them till then. When the bot can't find out which clubs they're in it
 says to try again. The backend checks every request again (below), so the bot being wrong about it shows nothing.
 
 **Menus:** one message, only for whoever asked, that redraws itself as they press: Back and Home on every

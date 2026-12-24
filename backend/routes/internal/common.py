@@ -11,7 +11,7 @@ import random
 import app as core
 import club_names
 from app import (AVATAR_COLORS, DiscordServer, DiscordServerMember, Group, GroupMembership, HOME_GROUP_ID, INTERNAL_API_TOKEN,
-    IntegrityError, User, _as_int, db, follow_discord_avatar, jsonify, on_discord, request, require_role, role_at_least, secrets, wraps, REMOVED)
+    IntegrityError, User, _as_int, db, follow_discord_avatar, jsonify, on_discord, request, require_role, role_at_least, secrets, wraps)
 from refused import Refused
 
 
@@ -71,7 +71,7 @@ def resolve_discord_user(data):
         membership = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
         if not membership:
             db.session.add(GroupMembership(user_id=user.id, group_id=group.id, role='member', status='active'))
-        elif membership.status not in ('active', REMOVED) and not membership.removed_at:         # an admin's no stands
+        elif membership.status != 'active' and not membership.is_out:           # (asked to join, or invited)
             membership.status = 'active'
         guild = str(data.get('guild_id') or '') or None
         if guild and group.id == HOME_GROUP_ID:          # the home server's first use registers it
@@ -109,8 +109,8 @@ def _asked():
 
 def club_people(group_id, channel=False):
     """None if whoever's asking is one of this club's people, or the error. They are when they're an active
-    member, or in its Discord server (or pressing it there now: pressed_there) and nobody took
-    them out of the club. A request that names nobody is refused. `channel`: except one that says `public=1`,
+    member, or in its Discord server (or pressing it there now: pressed_there) and haven't left the
+    club or been taken out of it. A request that names nobody is refused. `channel`: except one that says `public=1`,
     where a post in the club's channel is made of the answer: that has to name a club."""
     asked = _asked()
     discord_id = str(asked.get('discord_user_id') or '')
@@ -124,7 +124,7 @@ def club_people(group_id, channel=False):
     row = GroupMembership.query.filter_by(user_id=user.id, group_id=group_id).first() if user and group_id else None
     if row and row.status == 'active':
         return None
-    if group_id and not (row and (row.status == REMOVED or row.removed_at)) and (pressed_there(asked, group_id) or discord_id in in_server(group_id)):
+    if group_id and not (row and row.is_out) and (pressed_there(asked, group_id) or discord_id in in_server(group_id)):
         return None
     return (jsonify({'error': 'not_member'}), 403) if user else (jsonify({'error': 'no_account'}), 404)
 

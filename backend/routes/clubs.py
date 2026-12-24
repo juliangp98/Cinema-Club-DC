@@ -49,7 +49,7 @@ CLUB_DELETES_PER_DAY = 3
 
 
 def _membership(user, group):
-    """Their membership as they know it: one an admin ended is none."""
+    """Their membership as they know it: one that's ended is none."""
     m = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
     return None if m and m.status == REMOVED else m
 
@@ -547,7 +547,7 @@ def group_members(slug):
 
     result = []
     for m in GroupMembership.query.filter_by(group_id=group.id):
-        # Join requests: whoever answers them. Invites, and people an admin removed: admins.
+        # Join requests: whoever answers them. Invites, and people who left or were removed: admins.
         if m.status != 'active' and not role_at_least(membership, 'organizer' if m.status == 'pending' else 'admin'):
             continue
         result.append(m.to_dict(with_email=membership.role == 'admin'))   # emails: admins only
@@ -573,8 +573,9 @@ def approve_member(slug, uid):
                                           GroupMembership.status.in_(('pending', REMOVED))).first()
     if not target:
         return jsonify({'error': 'No pending request found'}), 404
-    if target.removed_at and not role_at_least(membership, 'admin'):
-        return jsonify({'error': 'An admin removed them before, so an admin has to let them back in.', 'code': 'role'}), 403
+    if (target.removed_at or target.status == REMOVED) and not role_at_least(membership, 'admin'):
+        return jsonify({'error': 'An admin removed them before, so an admin has to let them back in.' if target.removed_at
+                        else "They left and haven't asked to come back, so only an admin can let them in.", 'code': 'role'}), 403
 
     asked = target.status == 'pending'
     target.status = 'active'
@@ -638,11 +639,10 @@ def remove_member(slug, uid):
     if was_in:
         take_plans_along(uid, group.id)
         member_edits.left_club(target)
-    if uid == user.id or target.status == 'pending':
-        target.end()
+    if was_in:
+        target.leave(taken_out=uid != user.id)
     else:
-        target.status, target.role, target.calendar_token = REMOVED, 'member', None
-        target.removed_at = datetime.utcnow()
+        target.end()
     db.session.commit()
     if was_in:
         challenges.left_club(db.session.get(User, uid), group.id)

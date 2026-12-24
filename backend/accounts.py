@@ -139,8 +139,8 @@ def _clash(mine, theirs, keep):
     if kind == 'GroupMembership':
         if theirs.status == 'active':
             mine.status = 'active'
-        elif mine.status != 'active':                      # an admin's removal goes along: asking from the other
-            mine.removed_at = mine.removed_at or theirs.removed_at      # account isn't a way back in
+        elif mine.status != 'active':                      # being out goes along: asking from the other account isn't a way back in
+            mine.removed_at, mine.left_at = mine.removed_at or theirs.removed_at, mine.left_at or theirs.left_at
         # An organizer or admin stays one. Plain membership never lifts "Read-only".
         if ROLE_RANK.get(theirs.role, 1) > ROLE_RANK.get(mine.role, 1) and theirs.role in ('organizer', 'admin'):
             mine.role = theirs.role

@@ -73,9 +73,10 @@ def discord_group(group_id):
 
 
 def _present(group_id):
-    """(discord ids in this club's server, site user ids among them), once per
-    request. The home server's members from before it reported its id have
-    no guild (None) and count for the home club."""
+    """(discord ids in this club's server, site user ids among them, the user ids of
+    whoever has left the club or been taken out of it), once per request. Those
+    aren't among the second, wherever they are on Discord. The home server's members
+    from before it reported its id have no guild (None) and count for the home club."""
     cache = _request_cache('discord_present')
     if group_id in cache:
         return cache[group_id]
@@ -84,16 +85,19 @@ def _present(group_id):
     if group_id == core.HOME_GROUP_ID:
         conds.append(DiscordServerMember.guild_id.is_(None))
     ids = {r[0] for r in db.session.query(DiscordServerMember.discord_user_id).filter(db.or_(*conds))} if conds else set()
-    users = {r[0] for r in db.session.query(User.id).filter(User.discord_user_id.in_(ids))} if ids else set()
-    cache[group_id] = (ids, users)
-    return ids, users
+    out = {m.user_id for m in GroupMembership.query.filter(GroupMembership.group_id == group_id, GroupMembership.status != 'active') if m.is_out}
+    users = {r[0] for r in db.session.query(User.id).filter(User.discord_user_id.in_(ids))} - out if ids else set()
+    cache[group_id] = (ids, users, out)
+    return cache[group_id]
 
 
 def on_discord(user, group_id):
-    """Linked to Discord and in this club's server: the only people its
-    Discord sees."""
-    return bool(user and user.discord_user_id and discord_group(group_id)
-                and user.discord_user_id in _present(group_id)[0])
+    """Linked to Discord, in this club's server, and not out of the club: the
+    only people its Discord sees."""
+    if not user or not user.discord_user_id or not discord_group(group_id):
+        return False
+    ids, _, out = _present(group_id)
+    return user.discord_user_id in ids and user.id not in out
 
 
 def present_user_ids(group_id):

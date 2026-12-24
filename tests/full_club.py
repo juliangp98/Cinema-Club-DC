@@ -13,9 +13,9 @@ STRANGER = 999111                             # nobody: no account, in no server
 RUNS_SERVER, NEWCOMER = 8010, 8011            # in the club's server with no account: one runs it, one's new
 # name → (Discord id, role in the club, or how they aren't in it)
 PEOPLE = {'Orsolya': (8001, 'admin'), 'Benedek': (8002, 'organizer'), 'Wilhelmina': (8003, 'member'), 'Thaddeus': (8004, 'member'),
-          'Ingrith': (8005, 'viewer'), 'Remigius': (8006, 'removed'), 'Quillon': (8007, 'outside')}
+          'Ingrith': (8005, 'viewer'), 'Remigius': (8006, 'removed'), 'Quillon': (8007, 'outside'), 'Severin': (8009, 'left')}
 CLUB_NAME = 'Palimpsest Picture Society'
-INSIDE = [n for n, (_, role) in PEOPLE.items() if role not in ('removed', 'outside')]
+INSIDE = [n for n, (_, role) in PEOPLE.items() if role not in ('removed', 'left', 'outside')]
 WROTE = {'bio': 'Collects ticket biographs', 'quote': 'Never trust a quotemark at midnight', 'poll': 'Pollmark of the year', 'nominee': 'Nomineemark',
          'talk': 'Talkmark: saving four seats', 'review': 'Reviewmark, and a slow one', 'roast': 'Roastmark', 'trivia': 'Triviamark: which came first?',
          'draft': 'Draftmark', 'wish': 'WISHMARK', 'saw': 'SEENMARK', 'letterboxd': 'lboxdmark', 'handle': 'handlemark'}
@@ -71,6 +71,7 @@ def build():
         db.session.flush()
         for name, (_, role) in PEOPLE.items():
             row = {'removed': dict(group_id=1, role='member', status=REMOVED, removed_at=_utcnow_naive()),
+                   'left': dict(group_id=1, role='member', status=REMOVED, left_at=_utcnow_naive()),
                    'outside': dict(group_id=other.id, role='admin', status='active')}.get(role, dict(group_id=1, role=role, status='active'))
             db.session.add(GroupMembership(user_id=u[name].id, **row))
         w, t, b, o = u['Wilhelmina'], u['Thaddeus'], u['Benedek'], u['Orsolya']

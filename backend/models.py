@@ -266,11 +266,12 @@ class GroupMembership(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
     role = db.Column(db.String(20), default='member')  # see ROLE_RANK: viewer, member, organizer, admin
-    # 'active' · 'pending': asked to join · 'invited': hasn't said yes · 'removed': an admin took them out
+    # 'active' · 'pending': asked to join · 'invited': hasn't said yes · 'removed': they left, or an admin took them out
     status = db.Column(db.String(20), default='active')
     joined_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     calendar_token = db.Column(db.String(64), unique=True)   # R7a: this member's club-plans link
     removed_at = db.Column(db.DateTime)                      # an admin took them out: only an admin lets them back in
+    left_at = db.Column(db.DateTime)                         # they left: somebody who runs the club has to say yes to them again
     club_name = db.Column(db.String(40))                     # what they go by in this club, if an admin set it (club_names.py)
     user = db.relationship('User', lazy=True)
     __table_args__ = (db.UniqueConstraint('user_id', 'group_id'),)
@@ -278,13 +279,27 @@ class GroupMembership(db.Model):
     @db.validates('status')
     def _back_in(self, _, status):
         if status == 'active':
-            self.removed_at = None
+            self.removed_at = self.left_at = None
         return status
 
+    @property
+    def is_out(self):
+        """They left, or were taken out, and aren't back (whether or not they've asked): being in the club's
+        Discord server doesn't count for them."""
+        return self.status != 'active' and bool(self.status == core.REMOVED or self.removed_at or self.left_at)
+
+    def leave(self, taken_out=False):
+        """They left, or an admin took them out. It stays on record, or using the bot in the club's server would
+        put them straight back in."""
+        self.status, self.role, self.calendar_token = core.REMOVED, 'member', None
+        if taken_out:
+            self.removed_at = datetime.utcnow()
+        else:
+            self.left_at = datetime.utcnow()
+
     def end(self):
-        """They left, or the request or invite came to nothing: the row goes. One an
-        admin took out before stays on record, so using the bot doesn't let them in."""
-        if self.removed_at:
+        """A request or an invite came to nothing: the row goes. Somebody who was in before stays on record as out."""
+        if self.is_out:
             self.status = core.REMOVED
         else:
             db.session.delete(self)
@@ -303,7 +318,7 @@ class GroupMembership(db.Model):
             'status': self.status,
             'club_name': self.club_name,
             'joined_at': self.joined_at.isoformat() if self.joined_at else None,
-            **({'was_removed': True} if self.removed_at else {}),      # shown to whoever answers their request
+            **({'was_removed': True} if self.removed_at else {'left_before': True} if self.left_at else {}),      # shown to whoever answers their request
         }
 
 

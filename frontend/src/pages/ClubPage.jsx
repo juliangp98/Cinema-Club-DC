@@ -116,7 +116,7 @@ export function LeaveClub({ group, apiBase, userId, onLeft }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   async function leave() {
-    if (!(await askFirst(`Leave ${group.name}?`, { yes: "Leave", danger: true, detail: "You'll stop seeing its plans, feed and games. You can ask to join again later." }))) return;
+    if (!(await askFirst(`Leave ${group.name}?`, { yes: "Leave", danger: true, detail: `You'll stop seeing its plans, feed and games, here and in Discord, where the bot stops counting you as a member. ${group.is_public ? "You can ask to join again later." : "To come back, you'd need an invite."}` }))) return;
     setBusy(true);
     setError(null);
     try {

@@ -345,7 +345,7 @@
     {
      "id": "leave-club",
      "q": "How do I leave a club?",
-     "a": "[Club page → Members → Leave this club](club-leave). You stop seeing its plans, feed and games; your own plans, lists and stubs stay yours, and you can ask to join again later. Any [challenge](help:challenges) or tournament match you're still in there is forfeited, so your stake stays in the pot. A club's only admin has to make someone else an admin first. If an admin removes someone, they're out until an admin lets them back in (Club settings → Members → Removed) or invites them, even if they use the bot in the club's server."
+     "a": "[Club page → Members → Leave this club](club-leave). You stop seeing its plans, feed and games, and the bot stops counting you as a member, even if you stay in the club's Discord server. Your own plans, lists and stubs stay yours. To come back, ask to join again: an organizer or admin says yes. (An invite-only club has to invite you.) Any [challenge](help:challenges) or tournament match you're still in there is forfeited, so your stake stays in the pot. A club's only admin has to make someone else an admin first. If an admin removes someone, they're out until an admin lets them back in (Club settings → Members → Left or removed) or invites them, even if they use the bot in the club's server."
     },
     {
      "id": "roles",

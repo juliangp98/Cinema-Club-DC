@@ -232,7 +232,8 @@ def test_every_route_says_who_its_for(club):
 
 
 OUTSIDERS = {'a stranger': person(STRANGER), 'somebody from another club': person(full_club.PEOPLE['Quillon'][0]),
-             'somebody removed, in a DM': person(full_club.PEOPLE['Remigius'][0]), 'somebody removed, in the server': person(full_club.PEOPLE['Remigius'][0], here=True)}
+             'somebody removed, in a DM': person(full_club.PEOPLE['Remigius'][0]), 'somebody removed, in the server': person(full_club.PEOPLE['Remigius'][0], here=True),
+             'somebody who left, in the server': person(full_club.PEOPLE['Severin'][0], here=True)}
 
 
 @pytest.mark.parametrize('who', OUTSIDERS)

@@ -149,6 +149,7 @@ def migrate():
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_user_calendar_token ON user (calendar_token)",
         "ALTER TABLE group_membership ADD COLUMN calendar_token VARCHAR(64)",
         "ALTER TABLE group_membership ADD COLUMN removed_at DATETIME",
+        "ALTER TABLE group_membership ADD COLUMN left_at DATETIME",
         # A club admin's changes to a member (member_edits.py)
         "ALTER TABLE group_membership ADD COLUMN club_name VARCHAR(40)",
         "ALTER TABLE user ADD COLUMN letterboxd_club_id INTEGER REFERENCES 'group'(id)",
