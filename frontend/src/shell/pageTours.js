@@ -94,7 +94,7 @@ export const PAGE_TOURS = {
     { target: "#hl-club", title: "The club's best", body: "Everyone's longest run this month, this year or all time." },
   ] },
   "play-bingo": { title: "Bingo", help: "bingo", steps: [
-    { target: ".bingo-card", title: "This month's card", body: "It fills in by itself as you check in to screenings." },
+    { target: ".bingo-card", title: "This month's card", body: "It fills in by itself as you check in to screenings, with the poster of the film that filled each square." },
     { target: "#bingo-you", title: "Your bingo", body: "Cards played, lines, full cards and kernels, your best month and the square you fill most." },
     { target: "#bingo-club", title: "The club", body: "Who's filled the most cards." },
   ] },

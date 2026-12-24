@@ -268,7 +268,7 @@ def test_six_months_without_an_answer_and_it_all_goes_then_comes_back(world):
     theirs()
     words = own_words()
     assert look()
-    assert rows('LetterboxdEntry')[0]['runtime'] == 91 and [s['poster_url'][-6:] for s in rows('Stub')] == ['v1.jpg', 'v1.jpg']
+    assert (rows('LetterboxdEntry')[0]['runtime'], rows('LetterboxdEntry')[0]['language']) == (91, 'fr') and [s['poster_url'][-6:] for s in rows('Stub')] == ['v1.jpg', 'v1.jpg']
     mine = {k: film('All theirs')[k] for k in MINE}
     world.down = True
     world.later(days=177)
@@ -278,7 +278,7 @@ def test_six_months_without_an_answer_and_it_all_goes_then_comes_back(world):
     assert not any(m[k] for k in ('description', 'poster_url', 'tagline', 'cast_json', 'director', 'release_year', 'runtime_minutes', 'trailer_link', 'imdb_id'))
     assert m['genres'] == 'musical' and m['tmdb_id'] == 1 and {k: m[k] for k in MINE} == mine
     assert (v['poster_url'], v['description'], v['tagline']) == ('https://afisilver.test/p.jpg', 'The theatre wrote this.', None)
-    assert own_words() == words and not rows('LetterboxdEntry')[0]['runtime'] and not any(s['poster_url'] for s in rows('Stub'))
+    assert own_words() == words and not rows('LetterboxdEntry')[0]['runtime'] and not rows('LetterboxdEntry')[0]['language'] and not any(s['poster_url'] for s in rows('Stub'))
     assert not any(f['cast_names'] or f['stills_json'] for f in rows('FilmFacts'))
     world.down, world.round = False, 'v3'
     assert look()

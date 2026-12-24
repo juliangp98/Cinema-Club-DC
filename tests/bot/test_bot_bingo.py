@@ -56,6 +56,75 @@ def test_your_card(bot):
     assert 'First line +5 🍿, full card +15 🍿.' in e.footer.text
 
 
+def posters(monkeypatch, address='https://p.test/nosferatu.jpg'):
+    """NOSFERATU gets a poster, all one color."""
+    import poll_sheets
+    from PIL import Image
+    from app import app, db, Movie
+    asked = []
+    monkeypatch.setattr(poll_sheets, '_fetch', lambda url: asked.append(url) or Image.new('RGB', poll_sheets.CELL, (30, 90, 200)))
+    with app.app_context():
+        Movie.query.filter_by(title='NOSFERATU').one().poster_url = address
+        db.session.commit()
+    return asked
+
+
+def picture(bot, url):
+    import io
+    from PIL import Image
+    r = client(None).get(url.removeprefix(bot.embeds.SITE_URL))
+    return r.status_code == 200 and Image.open(io.BytesIO(r.data))
+
+
+def test_your_card_has_the_posters_of_what_filled_it(bot, monkeypatch):
+    import poll_sheets
+    asked = posters(monkeypatch)
+    bot.on()
+    it = FakeInteraction(uid=9701, name='ana')
+    tap(bot.PlayButton, 'play:bingo', it)
+    e = it.last[2]['embed']
+    assert '■' not in e.description and '**On film**: NOSFERATU' in e.description      # the picture has the grid
+    card = picture(bot, e.image.url)
+    (w, h), gap, edge = poll_sheets.SQUARE, poll_sheets.GAP, poll_sheets.EDGE
+    poster = lambda n: card.getpixel((edge + (n % 3) * (w + gap) + 40, edge + (n // 3) * (h + gap) + 40))
+    blue = [n for n in range(9) if poster(n)[2] > 150]
+    assert blue == [0, 1, 2] and set(asked) == {'https://p.test/nosferatu.jpg'}
+
+
+def test_a_square_with_no_poster_says_which_film(bot, monkeypatch):
+    """So does one whose poster won't load, and it's tried again later."""
+    import poll_sheets
+    from PIL import Image
+    said = []
+    monkeypatch.setattr(poll_sheets, '_fetch', lambda url: Image.new('RGB', poll_sheets.CELL) if 'here' in url else None)
+    monkeypatch.setattr(poll_sheets, '_wrap', lambda sheet, text, *a: said.append(text) or [text])
+    urls, _, squares = poll_sheets._bingo([
+        {'label': 'On film', 'done': True, 'by': {'title': 'VERTIGO', 'poster_url': 'https://p.test/gone.jpg'}},
+        {'label': 'A comedy', 'done': True, 'home': {'title': 'OLD DOC', 'poster_url': None}},
+        {'label': 'Horror', 'done': True, 'by': {'title': 'ALIEN', 'poster_url': 'https://p.test/here.jpg'}},
+        {'label': 'A late show', 'done': False, 'by': None}])
+    whole, _ = poll_sheets._card(urls, squares)
+    assert not whole and said == ['On film', 'VERTIGO', 'A comedy', 'OLD DOC', 'Horror', '', 'A late show', '']
+
+
+def test_no_posters_no_picture(bot):
+    bot.on()
+    it = FakeInteraction(uid=9701, name='ana')
+    tap(bot.PlayButton, 'play:bingo', it)
+    assert not it.last[2]['embed'].image
+
+
+def test_somebody_elses_card_cant_be_guessed(bot, monkeypatch):
+    import re
+    posters(monkeypatch)
+    bot.on()
+    it = FakeInteraction(uid=9701, name='ana')
+    tap(bot.PlayButton, 'play:bingo', it)
+    url = it.last[2]['embed'].image.url
+    theirs = re.sub(r'(/b\d+\.)(\d+)', lambda m: f'{m[1]}{int(m[2]) + 1}', url)
+    assert theirs != url and not picture(bot, theirs) and picture(bot, url)
+
+
 def test_kernels_explains_bingo_when_its_on(bot):
     bot.on()
     it = FakeInteraction(uid=9701, name='ana')

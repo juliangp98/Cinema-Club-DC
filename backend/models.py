@@ -797,9 +797,15 @@ class LetterboxdEntry(db.Model):
     review = db.Column(db.Text)                     # R15: the review's words (a quiz clue, never named)
     genres = db.Column(db.Text)                     # R15 home bingo: the film's genres and runtime,
     runtime = db.Column(db.Integer)                 # from our films or TMDB (letterboxd.fill_details)
+    language = db.Column(db.String(8))              # …and its language, since January 2027
     details_at = db.Column(db.DateTime)             # when they were looked up
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     __table_args__ = (db.UniqueConstraint('user_id', 'guid'),)
+
+    @property
+    def film(self):
+        """As letterboxd.same_film and letterboxd.playing take one."""
+        return {'title': self.title, 'year': self.year, 'tmdb_id': self.tmdb_id, 'watched_on': self.watched_on}
 
 
 class Stub(db.Model):
@@ -944,13 +950,14 @@ class BingoCard(db.Model):
 class BingoKept(db.Model):
     """What one watch fills on one card, written down the moment its film's details were about to change (bingo.keep), so
     neither a correction of TMDB's nor a film it drops moves anyone's kernels. The squares are our own result: no genre,
-    year or length is kept with them. `watch`: 'showtime:<id>', or 'diary:<the entry's guid>' (an entry's id can be used
-    again). `over`: the month had ended by then, so what the film's details say later adds nothing either."""
+    year, length or name is kept with them (for "A director's second film": our film's id, and marks of our own, bingo._by).
+    `watch`: 'showtime:<id>', or 'diary:<the entry's guid>' (an entry's id can be used again). `over`: the month had ended by
+    then, so what the film's details say later adds nothing either."""
     id = db.Column(db.Integer, primary_key=True)
     card_id = db.Column(db.Integer, db.ForeignKey('bingo_card.id'), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     watch = db.Column(db.String(90), nullable=False)
-    squares = db.Column(db.String(200), nullable=False)         # square keys, with commas; '' for none
+    squares = db.Column(db.Text, nullable=False)                # square keys (and those marks), with commas; '' for none
     over = db.Column(db.Boolean, nullable=False, default=False)
     __table_args__ = (db.UniqueConstraint('card_id', 'user_id', 'watch'),)
 

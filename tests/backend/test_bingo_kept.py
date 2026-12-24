@@ -201,8 +201,143 @@ def test_the_scraper_changes_a_film(people):
 def test_nothing_changes_a_films_details_in_bulk():
     """bingo hears of a change to an object, not of query.update() or SQL."""
     here = Path(__file__).resolve().parents[2] / 'backend'
-    bulk = re.compile(r"""(?:Movie|LetterboxdEntry)\.query[^\n]*\.update\(\s*\{[^}]*['"](genres|release_year|runtime_minutes|runtime)['"]|UPDATE (movie|letterboxd_entry) SET (genres|release_year|runtime)""")
+    bulk = re.compile(r"""(?:Movie|LetterboxdEntry)\.query[^\n]*\.update\(\s*\{[^}]*['"](title|genres|release_year|runtime_minutes|runtime|original_language|language|director|crew_json)['"]|UPDATE (movie|letterboxd_entry) SET (title|genres|release_year|runtime|original_language|language|director|crew_json)\b""")
     assert [p.name for p in here.rglob('*.py') if not {'venv', '.venv'} & set(p.parts) and bulk.search(p.read_text())] == []
+
+
+# ─── A director's second film, and a subtitled one ────────────────────────────
+
+NEW = ['director', 'film', 'big', 'long', 'late', 'watchlist', 'event', 'subtitled']      # one line: director · free · subtitled
+
+
+@pytest.fixture
+def two(people):
+    """December's card has the two newer squares. Ana saw the film, and then another by its director, in French."""
+    import app as core
+    with core.app.app_context():
+        core.BingoCard.query.one().squares_json = json.dumps(NEW)
+        first = core.db.session.get(core.Movie, people['film'])
+        first.director, first.crew_json, first.original_language = 'Vera Example', None, 'en'
+        first.tmdb_fields = 'director,release_year,runtime_minutes'               # (TMDB said so)
+        core.db.session.commit()
+        core.BingoKept.query.delete()                                           # (as if it always said so)
+        core.db.session.commit()
+    people['second'] = add(core.Movie(title='Her second', genres='drama', release_year='1990', director='Vera Example', original_language='fr'))[0]
+    people['later'] = showing(people['second'], datetime(2026, 12, 12, 19))
+    went(people['Ana'], people['later'])
+    assert filled(people['Ana']) == {'director', 'subtitled'} and bingo_kernels(people['Ana']) == 5
+    return people
+
+
+def merge(stays, goes):
+    import app as core
+    import references
+    with core.app.app_context():
+        references.merge_film(*(core.db.session.get(core.Movie, i) for i in (stays, goes)))
+        core.db.session.commit()
+
+
+@pytest.mark.parametrize('which', ['film', 'second'])
+def test_whoever_tmdb_says_directed_it_now(two, which):
+    """Either of the two films, or both: she saw a second one by the same person."""
+    change('Movie', two[which], director='Cole Sample', original_language='en')
+    assert bingo_kernels(two['Ana']) == 5
+    change('Movie', two['second' if which == 'film' else 'film'], director=None, original_language=None)
+    assert filled(two['Ana']) == {'director', 'subtitled'} and bingo_kernels(two['Ana']) == 5
+
+
+def test_a_film_dropped_with_its_director(two, world):
+    dropped(world)
+    assert film('All theirs')['director'] is None and bingo_kernels(two['Ana']) == 5
+
+
+def test_no_name_is_kept(two):
+    change('Movie', two['film'], director='Cole Sample')
+    kept, = rows('BingoKept')
+    assert re.fullmatch(rf"#{two['film']},@[0-9a-f]{{8}}", kept['squares'])
+
+
+def test_a_director_found_later_gives_nothing_on_a_past_card(two):
+    third = add(__import__('app').Movie(title='Somebody else made it', genres='drama', director='Lena Test'))[0]
+    went(two['Ben'], two['show'])
+    went(two['Ben'], showing(third, datetime(2026, 12, 13, 19)))
+    change('Movie', third, director='Vera Example', original_language='ja')
+    assert filled(two['Ben']) == set()
+
+
+def test_but_it_can_on_this_months(two):
+    from app import BingoCard
+    add(BingoCard(group_id=1, month='2027-01', squares_json=json.dumps(NEW)))
+    went(two['Ben'], showing(two['film'], datetime(2027, 1, 1, 9)))
+    third = add(__import__('app').Movie(title='Nobody said', genres='drama'))[0]
+    went(two['Ben'], showing(third, datetime(2027, 1, 1, 12)))
+    assert filled(two['Ben'], '2027-01') == set()
+    change('Movie', third, director='Vera Example', original_language='ja')
+    assert filled(two['Ben'], '2027-01') == {'director', 'subtitled'}
+    change('Movie', third, director='Cole Sample', original_language='en')
+    assert filled(two['Ben'], '2027-01') == {'director', 'subtitled'}
+
+
+def test_taking_back_either_film_takes_the_square(two):
+    """Even after both were written down: it's worked out from what's left."""
+    change('Movie', two['film'], director='Cole Sample')
+    change('Movie', two['second'], director='Cole Sample', original_language='en')
+    first, second = (r['id'] for r in rows('Attendance', user_id=two['Ana']))
+    change('Attendance', first, status='missed')
+    assert filled(two['Ana']) == {'subtitled'} and bingo_kernels(two['Ana']) == 0
+    change('Attendance', first, status='went')
+    assert bingo_kernels(two['Ana']) == 5
+    change('Attendance', second, status='missed')
+    assert filled(two['Ana']) == set()
+
+
+@pytest.mark.parametrize('stays, goes', [('film', 'second'), ('second', 'film')])
+def test_her_two_films_turn_out_to_be_one(two, stays, goes):
+    merge(two[stays], two[goes])
+    assert filled(two['Ana']) == {'director', 'subtitled'} and bingo_kernels(two['Ana']) == 5
+    change('Movie', two[stays], director='Cole Sample', original_language='en')
+    again = add(__import__('app').Movie(title='Listed a third way', genres='drama'))[0]
+    merge(again, two[stays])
+    assert filled(two['Ana']) == {'director', 'subtitled'} and bingo_kernels(two['Ana']) == 5
+
+
+def test_a_late_check_in_gains_nothing_when_its_film_turns_out_to_be_another(people):
+    """Ben says he went to both showings in December, the second only after the film was corrected."""
+    other = add(__import__('app').Movie(title='The other one', genres='horror'))[0]
+    went(people['Ben'], people['show'])
+    went(people['Ben'], showing(other, datetime(2026, 12, 12, 23)))
+    change('Movie', people['film'], genres='drama')
+    change('Movie', other, genres='drama')
+    late = showing(people['film'], datetime(2026, 12, 14, 19))
+    went(people['Ben'], late)
+    merge(people['film'], other)
+    kept = {r['watch']: r['squares'] for r in rows('BingoKept', user_id=people['Ben'])}
+    assert kept[f"showtime:{people['show']}"] == kept[f'showtime:{late}'] == 'comedy,documentary'
+
+
+@pytest.mark.parametrize('first', ['film', 'second'])
+def test_one_of_them_was_corrected_before_they_became_one(two, first):
+    """What was written down then says which film it was too."""
+    change('Movie', two[first], director='Cole Sample')
+    merge(two['film'], two['second'])
+    assert filled(two['Ana']) == {'director', 'subtitled'} and bingo_kernels(two['Ana']) == 5
+
+
+def test_two_films_that_are_one_keep_what_each_filled(people):
+    """She saw both: neither goes by what the other filled."""
+    other = add(__import__('app').Movie(title='The other one', genres='horror', release_year='1990'))[0]
+    went(people['Ana'], showing(other, datetime(2026, 12, 12, 19)))
+    assert filled(people['Ana']) == {'comedy', 'documentary', 'horror'}
+    merge(other, people['film'])
+    assert filled(people['Ana']) == {'comedy', 'documentary', 'horror'}
+
+
+def test_a_subtitled_film_at_home(two, world):
+    diary(two['Ben'], language='sv', genres='drama')
+    assert filled(two['Ben']) == {'subtitled'}
+    change('LetterboxdEntry', rows('LetterboxdEntry')[0]['id'], language='en')
+    dropped(world)
+    assert rows('LetterboxdEntry')[0]['language'] is None and filled(two['Ben']) == {'subtitled'}
 
 
 # ─── This month's card ────────────────────────────────────────────────────────

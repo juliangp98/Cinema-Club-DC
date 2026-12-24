@@ -154,7 +154,7 @@ def _bingo(group, now):
     if mode(group, 'bingo_card') != 'never':
         _post(group, 'bingo_card', card.month)
     told = _told('bingo_card', _bingo_since(), {'month': card.month, 'group': group.slug})
-    names = [bingo.SQUARES[k][1] for k in json.loads(card.squares_json)]
+    names = [bingo.SQUARES[k][0] for k in json.loads(card.squares_json)]
     players = _players(group)
     _notify([u for u in players if u.id not in told], 'bingo_card',
             {'month': card.month, 'group': group.slug, 'month_label': start.strftime('%B %Y'), 'squares': names})
@@ -297,7 +297,7 @@ def preview(post):
     elif post.kind == 'bingo_card':
         card = bingo.card_for(group, post.ref)
         out.update(month_label=bingo.month_bounds(card.month)[0].strftime('%B %Y'),
-                   squares=[{'key': k, 'emoji': bingo.SQUARES[k][0], 'label': bingo.SQUARES[k][1], 'hint': bingo.SQUARES[k][3]}
+                   squares=[{'key': k, 'label': bingo.SQUARES[k][0], 'hint': bingo.SQUARES[k][2]}
                             for k in json.loads(card.squares_json)],
                    rules={'line': bingo.LINE_KERNELS, 'full': bingo.FULL_KERNELS})
     else:
@@ -305,7 +305,7 @@ def preview(post):
         who = db.session.get(User, p.get('user_id'))
         named = bool(who and p.get('named'))
         out.update(which=p.get('which'), kernels=p.get('kernels'), name=who.name if named else None, first=p.get('first'), days_left=p.get('days_left'),
-                   square=bingo.SQUARES[p['square']][1] if named and p.get('square') in bingo.SQUARES else None,      # (which it was could say who)
+                   square=bingo.SQUARES[p['square']][0] if named and p.get('square') in bingo.SQUARES else None,      # (which it was could say who)
                    month_label=bingo.month_bounds(post.ref.split(':')[0])[0].strftime('%B'))
     return out
 

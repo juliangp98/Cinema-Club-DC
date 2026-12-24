@@ -339,7 +339,7 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
                                      {'what': 'key', 'theatre': 'Suns', 'people': [['Bo', 4], [ana, 3]]}] * (n // 2)),
         'month': wording.month(card), 'month, in words': embeds.recap_text(card),
         'question of the day': embeds.trivia_embed(q, was, title='Question of the day'), 'the first question': embeds.trivia_embed(q, None, title='Question of the day'),
-        'bingo card': embeds.bingo_card_post_embed({'month_label': 'June', 'squares': [{'emoji': '🎞️', 'label': 'On film', 'hint': 'Anything on 35mm or 70mm'}], 'rules': {'line': 5, 'full': 15}}),
+        'bingo card': embeds.bingo_card_post_embed({'month_label': 'June', 'squares': [{'label': 'On film', 'hint': 'Anything on 35mm or 70mm'}], 'rules': {'line': 5, 'full': 15}}),
         'bingo win': embeds.bingo_win_embed({'name': ana, 'which': 'line', 'month_label': 'June', 'kernels': 5, 'first': True, 'square': 'On film'}),
         'bingo win, full': embeds.bingo_win_embed({'name': None, 'which': 'full', 'month_label': 'June', 'kernels': 10, 'days_left': 9}),
         'digest': embeds.digest_message(week, line=wording.digest(week)[1])[1],

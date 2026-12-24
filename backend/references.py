@@ -26,7 +26,7 @@ def merge_film(keep, dup):
     import tmdb_terms
     from app import db
     db.session.flush()
-    bingo.keep([dup.id])                                     # its screenings are about to have `keep`'s genres, year and length
+    bingo.keep([keep.id, dup.id])                            # its screenings are about to have `keep`'s genres, year, length and director
     tmdb_terms.renumber(dup.tmdb_was, keep.tmdb_id)
     for table, col in pointing_at('movie'):
         db.session.execute(table.update().prefix_with('OR IGNORE').where(col == dup.id).values({col.name: keep.id}))

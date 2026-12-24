@@ -65,6 +65,7 @@ def migrate():
         "ALTER TABLE discord_post ADD COLUMN channel_id VARCHAR(30)",
         "ALTER TABLE user ADD COLUMN letterboxd_clues BOOLEAN DEFAULT 1",
         "ALTER TABLE letterboxd_entry ADD COLUMN review TEXT",
+        "ALTER TABLE letterboxd_entry ADD COLUMN language VARCHAR(8)",
         "ALTER TABLE pool_film DROP COLUMN overview",        # TMDB's plots: the Emoji plot game has OMDb's (Dec 2026)
         "ALTER TABLE quote ADD COLUMN year INTEGER",
         "ALTER TABLE movie ADD COLUMN tmdb_fields TEXT",

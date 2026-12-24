@@ -356,7 +356,7 @@ def way_fits(key, f, ctx):
         return f'a {f.year} classic' if f.year and f.year <= ctx['year'] - 20 else None
     if key == 'foreign':
         lang = f.movie.original_language
-        return f'in {LANGUAGES.get(lang, "another language")}' if lang and lang != 'en' else None
+        return f'in {LANGUAGES.get(lang, "another language")}' if foreign(lang) else None
     if key == 'arthouse':
         return 'arthouse' if f.year and f.year >= ctx['year'] - 3 and len(f.venues) <= 2 and f.venues & places.arthouse_slugs() else None
     if key == 'late':
@@ -366,6 +366,11 @@ def way_fits(key, f, ctx):
         s = next((s for s in f.shows if places.is_matinee(s.start_time)), None)
         return f"matinee {s.start_time.strftime('%-I:%M %p')}" if s else None
     return None
+
+
+def foreign(lang):
+    """Is a film in another language? ('xx' is TMDB's for one without any.)"""
+    return bool(lang) and lang not in ('en', 'xx')
 
 
 LANGUAGES = {'fr': 'French', 'ja': 'Japanese', 'it': 'Italian', 'de': 'German', 'es': 'Spanish', 'ko': 'Korean',

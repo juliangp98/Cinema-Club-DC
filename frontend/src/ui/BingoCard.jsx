@@ -25,7 +25,7 @@ export default function BingoCard({ apiBase, groupId, role, offNote = false }) {
         Fills in by itself when you check in ("Went") to a screening this month. First line +{data.rules.line} 🍿,
         the full card +{data.rules.full} 🍿{data.kernels ? `. You've earned ${data.kernels}` : ""}.
         {data.rules.home && <> 🏠 Films in your Letterboxd diary this month fill the film squares too (era, genre, length,
-          your watchlist). A line that needs one is +{data.rules.home_line}, the full card +{data.rules.home_full}.</>}
+          language, your watchlist). A line that needs one is +{data.rules.home_line}, the full card +{data.rules.home_full}.</>}
       </p>
     </Panel>
   );

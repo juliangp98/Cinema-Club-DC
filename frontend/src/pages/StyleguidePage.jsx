@@ -66,12 +66,6 @@ const SAMPLE_THEATRES = [
   { slug: "afi", name: "AFI Silver Theatre", short_name: "AFI", color: "#c45c3a", city: "dc", area_label: "Maryland" },
   { slug: "tv-house", name: "Testville House", short_name: "TV HOUSE", color: "#6aa08f", city: "testville", area_label: "Downtown" },
 ];
-const SAMPLE_SQUARES = ["🎞️ On film", "🌍 Not in English", "📼 Before 1970", "🌙 Late show", "⭐ Free", "🏛️ A museum",
-                        "🎬 A director's debut", "👯 With a friend", "🏠 At home"].map((t, i) => {
-  const [emoji, ...label] = t.split(" ");
-  return { key: i === 4 ? "free" : `s${i}`, emoji, label: label.join(" "), hint: "What fills it", done: [0, 4, 8].includes(i) };
-});
-
 const SAMPLE_VISITS = { 1: { id: 1, name: "Ana", avatar_color: "#5fa392" }, 2: { id: 2, name: "Ben", avatar_color: "#8fb3e8" } };
 const SAMPLE_MAP = { city: "dc", size: [1760, 1428], people: SAMPLE_VISITS, theatres: [
   { slug: "suns", name: "Suns Cinema", label: "Suns", x: 830, y: 480, side: "left", visits: 9, key: 1, films: 31, tonight: 2, r: { who: 72, plays: 70, tonight: 52 }, mix: [{ kind: "repertory", share: 78 }, { kind: "independent", share: 22 }] },
@@ -88,6 +82,14 @@ const ANSWERS = [
   { id: 4, text: "Suspiria", extra: { kind: "film", year: 1977, poster_url: `${TMDB}/f4EJQrq5bKCqJK6I5moST9kur2p.jpg` } },
   { id: 5, text: "A film with no poster", extra: { kind: "film", detail: "Shows its name instead" } },
 ];
+
+const SAMPLE_SQUARES = ["On film", "Not in English", "Before 1970", "Late show", "Free", "A museum", "A director's debut", "With a friend", "At home"]
+  .map((label, i) => {
+    const film = { 0: ANSWERS[1], 1: ANSWERS[2], 8: ANSWERS[4] }[i];
+    const by = film && { title: film.text, poster_url: film.extra.poster_url, start_time: "2099-01-12T21:30:00", theatre: "Suns Cinema" };
+    return { key: i === 4 ? "free" : `s${i}`, label, hint: "What fills it", done: !!film || i === 4,
+             ...(i === 8 ? { home: { ...by, watched_on: "2099-01-14" } } : { by }) };
+  });
 
 const FOUR = { options: ["The Thing", "In the Mood for Love", "Suspiria", "Hairspray"],
                beside: [...ANSWERS.slice(1, 4).map(a => a.extra.poster_url), `${TMDB}/n78VVWG1jsEpMCtcye13wy1RiAx.jpg`] };
@@ -412,7 +414,7 @@ export default function StyleguidePage() {
 
       <SectionTitle>Bingo</SectionTitle>
       <p className="ui-hint">MiniBingo is a card at a glance (a line gives a gold edge, a full card a double one); BingoGrid is the
-        card itself, square by square (compact for someone else's).</p>
+        card itself, square by square, with the poster of the film that filled each (compact for someone else's).</p>
       <div className="styleguide-row">
         <MiniBingo cells={[1, 0, 0, 0, 1, 0, 0, 0, 1].map(Boolean)} line size="md" label="A line" />
         <MiniBingo cells={Array(9).fill(true)} full size="md" label="A full card" />
