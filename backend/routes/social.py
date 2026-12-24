@@ -302,7 +302,7 @@ def _feed_challenge(viewer, challenge_id):
     ch = db.session.get(Challenge, challenge_id)
     if not ch or not stakes.can_see(ch, viewer.id):
         return None
-    return {'type': 'challenge', 'challenge': challenges.as_dict(ch, viewer.id)}
+    return {'type': 'challenge', 'challenge': challenges.as_dict(ch, viewer.id, asked=False)}
 
 
 def _feed_tournament(viewer, tournament_id):

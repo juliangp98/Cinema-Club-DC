@@ -82,6 +82,10 @@ def test_everyone_gets_the_same_set_and_the_top_score_takes_the_pot(club):
     assert (by['Ana']['net'], by['Bo']['net'], by['Cy']['net']) == (6, -3, -3) and by['Ana']['winner']
     asked = done['results'][0]['questions']
     assert len(done['results']) == 1 and len(asked) == 3 and asked[1]['answers'][str(club['Bo'])]['right'] is False
+    q, bo = a[1], asked[1]['answers'][str(club['Bo'])]
+    assert asked[1]['prompt'] == f"“{q['quote']}”" and asked[1]['answer'] == q['options'][truth(cid, 0, 1)] and asked[1]['what'] is None
+    assert bo['said'] in q['options'] and bo['said'] != asked[1]['answer'] and asked[0]['answers'][str(club['Bo'])]['said'] is None      # right: nothing to add
+    assert asked[1]['picture']['title'] == q['film']['title']
     k = kernels(club, 'Ana')
     assert k['challenges'] == 6 and k['kernels'] == 26
     row = next(r for r in client(club['Ana']).get(f"/api/groups/{club['G']}/leaderboard").json['rows']

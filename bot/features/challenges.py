@@ -290,7 +290,8 @@ def doing(c):
          you['can_join'] and do(f'Take a seat{stake}', 'join', 'yes'),
          you['can_play'] and menu.button('Play', menu.to('chal-play', c=cid), 'main'),
          you['can_back'] and menu.button('Back a player', menu.to('chal-back', c=cid))],
-        [*([do(f'Rematch{stake}', 'rematch'), c['stake'] and do(f"Double or nothing ({c['double']} 🍿)", 'double')]
+        [bool(c.get('results')) and menu.button('Question by question', menu.to('chal-asked', c=cid)),
+         *([do(f'Rematch{stake}', 'rematch'), c['stake'] and do(f"Double or nothing ({c['double']} 🍿)", 'double')]
            if you['can_rematch'] and not c.get('rematch') else []),
          c.get('rematch') and menu.button('The rematch', menu.to('challenge', c=c['rematch'])),
          c.get('tournament') and menu.button('The bracket', menu.to('cup', c=c['tournament']['id'])),
@@ -324,6 +325,28 @@ async def challenge_card(p, c=''):
     except ApiError as e:
         raise menu.Sorry("Only its players can see that one, so it can't be posted.") if e.status == 404 else e
     return menu.Card(embeds.challenge_post_embed(got), [post_buttons(got)])
+
+
+@menu.screen('chal-asked', parent='challenge', kind='challenges')
+async def chal_asked(m, c=''):
+    """One that's been decided, question by question: the right answer, and who got it."""
+    ch = await _one(m, c)
+    if not ch.get('results'):
+        return menu.to('challenge', c=c)
+    again = [b for row in doing(ch) if isinstance(row, list) for b in row if b.at.startswith('chal-do')]      # a rematch
+    return menu.Card(play_embeds.asked_embed(ch, play_embeds.challenge_title(ch)), [again], site=site_of(ch), own=ch['share'],
+                     post=ch['visibility'] == 'club')
+
+
+@chal_asked.public
+async def chal_asked_card(_, c=''):
+    try:
+        got = await api.get(f'/api/internal/challenges/{int(c)}/card', group_id=club(), asked=1)
+    except ApiError as e:
+        raise menu.Sorry("Only its players can see that one, so it can't be posted.") if e.status == 404 else e
+    if not got.get('results'):
+        raise menu.Sorry("It isn't decided yet.")
+    return menu.Card(play_embeds.asked_embed(got, embeds.wording.challenge_result(got)[0], posted=True), [post_buttons(got)])
 
 
 async def _act(m, c, **body):

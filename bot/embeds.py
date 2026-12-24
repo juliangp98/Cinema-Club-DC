@@ -835,7 +835,7 @@ HELP_SECTIONS = [
     ('🎮 Play', [
         ('/play', "what's waiting on you, and every game a button away"),
         ('Quicker', 'fill in `game:` and it opens right there, or `against:` to challenge someone'),
-        ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there too"),
+        ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there too, and decided ones question by question"),
         ('Tournaments', 'in `/play`: a bracket for 3 or more, with everyone you want in it picked at once'),
         ('Post it', 'how a round went, your bingo card or a roast: only you see it until you post it, and never the answers'),
         ('Polls', "in `/play`: what's open, and your ballot. Organizers make them there, and whoever runs one marks its answers"),
