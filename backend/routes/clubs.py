@@ -246,7 +246,7 @@ def get_group(slug):
 # details — is admins'.
 def organizer_fields():
     import game_posts
-    return {'theatres', 'trivia_enabled', 'trivia_anytime', 'trivia_source', 'quizzes', 'bingo_enabled', 'bingo_home',
+    return {'theatres', 'trivia_enabled', 'trivia_anytime', 'trivia_source', 'quizzes', 'emoji_approval', 'bingo_enabled', 'bingo_home',
             'notes_enabled', 'digest_enabled', 'announce_theatres', 'tonight_post', 'milestones_post', 'recap_post', 'show',
             'challenges_enabled', 'challenge_max_stake', 'challenge_backing',
             *game_posts.SETTINGS.values()}
@@ -321,6 +321,8 @@ def update_group(slug):
     if isinstance(data.get('quizzes'), dict):                 # each quiz game's switch (R15), all off to start
         import quizzes
         quizzes.set_switches(group, data['quizzes'])
+    if isinstance(data.get('emoji_approval'), bool):          # Emoji plot: only the puzzles they've said yes to
+        group.emoji_approval = data['emoji_approval']
     if isinstance(data.get('notes_enabled'), bool):           # screening notes (R10f), off by default
         group.notes_enabled = data['notes_enabled']
     if isinstance(data.get('count_posts'), bool):             # films typed about and photographed in its channel: an admin's choice, since photos go to the AI

@@ -192,6 +192,78 @@ def test_an_ai_that_doesnt_answer_isnt_fed_more_plots(game):
     assert len(game.asked) == 1 and not game.puzzles()
 
 
+# ─── Which ones a club may use ────────────────────────────────────────────────
+
+def stock(**puzzles):
+    """Puzzles made before: stock(film901='…')."""
+    from app import app, db, EmojiPlot
+    with app.app_context():
+        for k, v in puzzles.items():
+            db.session.add(EmojiPlot(key=k.replace('film', 'film:').replace('tmdb', 'tmdb:'), emojis=v))
+        db.session.commit()
+
+
+def may_use(slug='emoji-club'):
+    import emoji_plots
+    from app import app, Group
+    with app.app_context():
+        return emoji_plots.for_club(Group.query.filter_by(slug=slug).one())
+
+
+def say(ok, *keys, slug='emoji-club'):
+    from app import app, db, EmojiPlotChoice, Group
+    with app.app_context():
+        g = Group.query.filter_by(slug=slug).one()
+        db.session.add_all([EmojiPlotChoice(group_id=g.id, key=k, ok=ok) for k in keys])
+        db.session.commit()
+
+
+def approval(on, slug='emoji-club'):
+    from app import app, db, Group
+    with app.app_context():
+        Group.query.filter_by(slug=slug).update({'emoji_approval': on})
+        db.session.commit()
+
+
+def test_a_club_may_use_every_puzzle_until_it_asks_to_approve_them(game):
+    stock(film901='🎩🐇🪄', film902='🚿🔪😱', film903='')
+    assert may_use() == {'film:901': '🎩🐇🪄', 'film:902': '🚿🔪😱'}                # and never "no story"
+    approval(True)
+    assert may_use() == {}
+    say(True, 'film:901')
+    say(False, 'film:902')
+    assert may_use() == {'film:901': '🎩🐇🪄'}
+    approval(False)
+    assert may_use() == {'film:901': '🎩🐇🪄'}                                     # what it turned down stays out
+
+
+def test_a_clubs_yes_and_no_are_its_own(game):
+    from app import app, db, Group
+    with app.app_context():
+        db.session.add(Group(name='Next Door', slug='next-door', emoji_approval=True))
+        db.session.commit()
+    stock(film901='🎩🐇🪄', film902='🚿🔪😱')
+    say(True, 'film:901')
+    say(False, 'film:902')
+    assert may_use('next-door') == {}
+    say(True, 'film:902', slug='next-door')
+    assert may_use('next-door') == {'film:902': '🚿🔪😱'} and may_use() == {'film:901': '🎩🐇🪄'}
+
+
+def test_approval_is_off_by_default_and_an_organizers_to_change(game):
+    from app import app, db, Group, GroupMembership
+    with app.app_context():
+        m = GroupMembership.query.filter_by(group_id=Group.query.filter_by(slug='emoji-club').one().id).one()
+        uid, mid = m.user_id, m.id
+    assert client(uid).get('/api/groups/emoji-club').json['emoji_approval'] is False
+    assert client(uid).put('/api/groups/emoji-club', json={'emoji_approval': True}).status_code == 403
+    with app.app_context():
+        db.session.get(GroupMembership, mid).role = 'organizer'
+        db.session.commit()
+    r = client(uid).put('/api/groups/emoji-club', json={'emoji_approval': True})
+    assert r.status_code == 200 and r.json['emoji_approval'] is True
+
+
 # ─── Playing ──────────────────────────────────────────────────────────────────
 
 def test_a_round_never_asks_about_a_film_with_no_story(game):

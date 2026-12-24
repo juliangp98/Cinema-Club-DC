@@ -38,6 +38,14 @@ def kept_for(f, puzzles):
     return puzzles.get(f.key, puzzles.get(f'tmdb:{f.tmdb_id}'))
 
 
+def for_club(group):
+    """{film_pool's key: its puzzle} for every puzzle this club may use, in the game or anywhere else (kept_for finds a
+    film's). None it turned down; and with "Puzzles need approval" on, only those an organizer or admin said yes to."""
+    from app import db, EmojiPlotChoice
+    said = dict(db.session.query(EmojiPlotChoice.key, EmojiPlotChoice.ok).filter_by(group_id=group.id).all())
+    return {key: emojis for key, emojis in kept().items() if emojis and said.get(key, not group.emoji_approval)}
+
+
 def keep(f, emojis):
     from sqlalchemy.dialects.sqlite import insert
     from app import db, EmojiPlot
