@@ -4,6 +4,7 @@
   "frontend/src/ui/PicturePicker.jsx": "pictures people pick for themselves or a club",
   "backend/notes.py": "the tags people pick for a note on a screening",
   "bot/stub_emoji.py": "the bot's reactions to a posted ticket",
+  "bot/good_bot.py": "the bot's reactions to what people say to it",
   "frontend/src/jsx/roomy.js": "finds emoji, to give them room",
   "frontend/src/ui/ScreeningNotes.jsx": "the tags people pick for a note on a screening",
   "bot/icon_set.py": "plain signs, for while Discord doesn't have the bot's own"

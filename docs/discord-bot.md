@@ -131,6 +131,17 @@ card once per half hour, and whoever posted it can take it down.
 correct and remove their club's quotes (removing someone else's takes Manage Server; read-only members
 only look); the classics are looked after from the home server.
 
+### Good bot, bad bot
+
+What people say back to the bot gets an emoji, or now and then a line from a film (`bot/good_bot.py` has the words, the emoji and
+the lines; `said_back` in `bot/features/chat.py` decides when). None of it goes to the AI.
+
+- **Said to it** (a reply to any of its messages, a tag, a DM): "nice", "thanks" and "shut up" count, if that's the whole message.
+- **Said near it** (its name, or within ten minutes of its last message with no other bot since): only words that say who they're about, like
+  "good bot" or "clanker", in a message of 12 words at most, and only ever an emoji.
+- **With something else in the message** ("bad bot, Heat came out in 1995"), it gets the emoji and the chatbot answers the rest. A question is always the chatbot's.
+- **How often:** four a minute for each person, and one line every two minutes in a channel. Where the bot can't add reactions, the chatbot answers as before.
+
 ### Quotes in the talk
 
 Name a film, a character, an actor or a director in the club's server, in any channel or thread the bot can write in,
