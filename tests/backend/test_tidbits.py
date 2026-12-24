@@ -123,10 +123,10 @@ def test_how_old_the_films_are(c, clock):
         out(c, f'old{i}', 'Ana', day=-20 - i, year='1971')
     assert told(c, 'age', 'Ana') is None
     out(c, 'old9', 'Ana', day=-2, year='2031')
-    assert told(c, 'age', 'Ana') == 'The films Ana sees are 54 years old on average.'
-    assert told(c, 'age', 'Ana', to='Ana') == 'The films you see are 54 years old on average.'
+    assert told(c, 'age', 'Ana') == "Ana's films this year are 54 years old on average."
+    assert told(c, 'age', 'Ana', to='Ana') == 'Your films this year are 54 years old on average.'
     clock(day=300)
-    assert told(c, 'age', 'Ana', to='Ana') == 'The films you saw in 2031 were 54 years old on average.'
+    assert told(c, 'age', 'Ana', to='Ana') == 'Your films in 2031 were 54 years old on average.'
 
 
 def test_weeks_in_a_row(c, clock):
@@ -135,18 +135,18 @@ def test_weeks_in_a_row(c, clock):
     logged(c, 'Ana', 'At home', day=-22)
     assert told(c, 'weeks', 'Ana') is None                          # the week at home isn't one out
     saw(c, 'Ana', theatre='afi', day=-22)
-    assert told(c, 'weeks', 'Ana') == 'Ana has been out four weeks in a row.'
+    assert told(c, 'weeks', 'Ana') == 'Ana has been to the movies four weeks in a row.'
     clock(day=6)
-    assert told(c, 'weeks', 'Ana', to='Ana') == "You've been out four weeks in a row."
+    assert told(c, 'weeks', 'Ana', to='Ana') == "You've been to the movies four weeks in a row."
     clock(day=14)                                                    # a week without
-    assert told(c, 'weeks', 'Ana', to='Ana') == 'You were out four weeks in a row, up to June 17.'
+    assert told(c, 'weeks', 'Ana', to='Ana') == 'You went to the movies four weeks in a row, up to June 17.'
 
 
 def test_weeks_are_counted_across_the_new_year(c, clock):
     for week in range(5):
         saw(c, 'Ana', theatre='afi', day=212 - 7 * week)             # the last one's January 16
     clock(day=213)
-    assert told(c, 'weeks', 'Ana', period='2032') == 'Ana has been out five weeks in a row.'
+    assert told(c, 'weeks', 'Ana', period='2032') == 'Ana has been to the movies five weeks in a row.'
 
 
 def test_late_shows_and_matinees_are_ones_with_a_time(c, clock):
@@ -156,12 +156,12 @@ def test_late_shows_and_matinees_are_ones_with_a_time(c, clock):
         logged(c, 'Ana', f'stub {i}', day=-30 - i, place='theatre', posted=True)                              # (noon, as far as we know)
     assert told(c, 'time_of_day', 'Ana') is None
     out(c, 'late7', 'Ana', day=-2, hour=22)
-    assert told(c, 'time_of_day', 'Ana') == "Five of Ana's eight screenings this year started at 9:30 PM or later."
+    assert told(c, 'time_of_day', 'Ana') == 'Ana likes the late show: five of eight screenings this year started at 9:30 PM or later.'
     out(c, 'early', 'Ana', day=-2, hour=13), out(c, 'early2', 'Ana', day=-3, hour=13)
     assert told(c, 'time_of_day', 'Ana') is None                                                              # half isn't most
     for i in range(8):
         out(c, f'noon{i}', 'Bo', day=-10 - i, hour=12)
-    assert told(c, 'time_of_day', 'Bo', to='Bo') == 'All eight of your screenings this year started before 5 PM.'
+    assert told(c, 'time_of_day', 'Bo', to='Bo') == 'You like a matinee: all eight of your screenings this year started before 5 PM.'
 
 
 def test_the_longest_sit(c, clock):
@@ -331,7 +331,7 @@ def test_a_private_film_is_on_your_own_page_only(c, clock):
     for i in range(12):
         logged(c, 'Bo', f'Private {i}', day=-2 - i, year=1931, place='theatre')
     out(c, 'Seen by all', 'Ana', 'Bo', 'Cy', genres='comedy', runtime_minutes=100)
-    assert told(c, 'age', 'Bo', to='Bo') == 'The films you see are 92 years old on average.' and told(c, 'weeks', 'Bo', to='Bo') is None
+    assert told(c, 'age', 'Bo', to='Bo') == 'Your films this year are 92 years old on average.' and told(c, 'weeks', 'Bo', to='Bo') is None
     assert everything(c['Ana']) == [] == everything()
     mine = client(c['Bo']).get(f"/api/users/{c['Bo']}/tidbits?group_id=1").json
     assert [t['share'] for t in mine] == [None] * len(mine) != []                                             # and there's nothing to share

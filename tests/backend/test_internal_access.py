@@ -33,6 +33,7 @@ def table(i):
         ('GET', '/api/internal/keys'): (PEOPLE, {}),
         ('GET', '/api/internal/pictures/<what>'): (PEOPLE, {'what': 'nothing', 'gone': True}),
         ('GET', '/api/internal/stats'): (PEOPLE, {'of': 'club'}),
+        ('POST', '/api/internal/stats'): (PEOPLE, {'name': f'nights:club:{i.month}', 'quiet': True}),
         ('GET', '/api/internal/cards/<what>'): (PEOPLE, {'what': 'profile', **W}),
         ('GET', '/api/internal/compare'): (PEOPLE, {'member_discord_id': str(i.d['Thaddeus'])}),
         ('GET', '/api/internal/kernels/cards'): (PEOPLE, {'member_discord_id': str(i.d['Thaddeus'])}),

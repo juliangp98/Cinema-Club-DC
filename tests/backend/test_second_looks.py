@@ -182,13 +182,13 @@ def test_better_the_second_time(c, clock):
         rated(c, 'Ana', f'F{i}', -60 - i, first), rated(c, 'Ana', f'F{i}', -5 - i, last)
     assert told(c, 'second_time', 'Ana') is None                                                              # two films
     rated(c, 'Ana', 'F2', -70, 3), rated(c, 'Ana', 'F2', -9, 3.5)
-    assert told(c, 'second_time', 'Ana') == 'Films gain half a star on average when Ana goes back to them.'
-    assert told(c, 'second_time', 'Ana', to='Ana') == 'Films gain half a star on average when you go back to them.'
+    assert told(c, 'second_time', 'Ana') == 'Ana likes a film more on a rewatch, by half a star on average.'
+    assert told(c, 'second_time', 'Ana', to='Ana') == 'You like a film more on a rewatch, by half a star on average.'
     rated(c, 'Ana', 'F3', -70, 4.5), rated(c, 'Ana', 'F3', -9, 3.5)
     assert told(c, 'second_time', 'Ana') is None                                                              # an eighth isn't worth saying
     for i in range(3):
         rated(c, 'Bo', f'F{i}', -60 - i, 4), rated(c, 'Bo', f'F{i}', -5 - i, 3 if i else 2)
-    assert told(c, 'second_time', 'Bo') == 'Films lose about a star and a half on average when Bo goes back to them.'
+    assert told(c, 'second_time', 'Bo') == 'Bo likes a film less on a rewatch, by about a star and a half on average.'
 
 
 def test_it_holds_up(c, clock):

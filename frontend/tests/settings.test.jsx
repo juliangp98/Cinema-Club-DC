@@ -309,14 +309,15 @@ test("organizers choose what the bot posts by itself", async () => {
   const group = { id: 2, slug: "film-friends", name: "Film Friends", tonight_post: true };
   renderPage(<ClubDiscord group={group} apiBase="" isAdmin={false} run={fn => fn()} onSwitch={field => v => saved(field, v)} />);
   expect(await screen.findByRole("switch", { name: "What's on tonight" })).toBeChecked();
-  expect(screen.getAllByRole("switch")).toHaveLength(5);                 // films people post, and these four
+  expect(screen.getAllByRole("switch")).toHaveLength(6);                 // films people post, and these five
   const quotes = screen.getByRole("switch", { name: "Quotes in the talk" });
   expect(quotes).toBeChecked();                                          // on until somebody turns it off
   await userEvent.click(screen.getByRole("switch", { name: "What's on tonight" }));
   await userEvent.click(screen.getByRole("switch", { name: "Milestones" }));
+  await userEvent.click(screen.getByRole("switch", { name: "New stats" }));
   await userEvent.click(screen.getByRole("switch", { name: "The month's card" }));
   await userEvent.click(quotes);
-  expect(saved.mock.calls).toEqual([["tonight_post", false], ["milestones_post", true], ["recap_post", true], ["quote_replies", false]]);
+  expect(saved.mock.calls).toEqual([["tonight_post", false], ["milestones_post", true], ["stats_post", true], ["recap_post", true], ["quote_replies", false]]);
 });
 
 test("organizers choose where the bot's answers start", async () => {

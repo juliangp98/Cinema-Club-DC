@@ -532,7 +532,7 @@ def internal_bingo_post():
 @require_internal
 def internal_game_posts():
     """What the bot should post in #movies now (the question of the day, the month's card, wins, and with
-    ?own=1 Tonight and milestones), after bringing everything due up to date: {posts}."""
+    ?own=1 Tonight, milestones and new stats), after bringing everything due up to date: {posts}."""
     import digest
     import game_posts
     game_posts.tick_if_due()
@@ -625,7 +625,7 @@ def internal_game_review(post_id):
     if err:
         return err
     post = db.session.get(GamePost, post_id)
-    if not post:
+    if not post or post.kind in game_posts.NEWS:                 # (nobody's asked about the club's own news)
         return jsonify({'error': 'That post is gone.'}), 404
     if request.method == 'GET':
         if not role_at_least(_active_membership(user, post.group_id), 'organizer'):

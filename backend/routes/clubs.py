@@ -247,7 +247,7 @@ def get_group(slug):
 def organizer_fields():
     import game_posts
     return {'theatres', 'trivia_enabled', 'trivia_anytime', 'trivia_source', 'quizzes', 'emoji_approval', 'bingo_enabled', 'bingo_home',
-            'notes_enabled', 'digest_enabled', 'announce_theatres', 'tonight_post', 'milestones_post', 'recap_post', 'quote_replies', 'show',
+            'notes_enabled', 'digest_enabled', 'announce_theatres', 'tonight_post', 'milestones_post', 'stats_post', 'recap_post', 'quote_replies', 'show',
             'challenges_enabled', 'challenge_max_stake', 'challenge_backing',
             *game_posts.SETTINGS.values()}
 

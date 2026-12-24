@@ -217,10 +217,10 @@ class Card:
     pick from), a link to the same thing on the site, and a picture. `post=False`: there's
     nothing here to post after all. `own`: the person's own Always or Never for this kind.
     `last`: up to three buttons for the frame's own row, before Back and Home, on a screen whose
-    four rows are all lists."""
-    def __init__(self, embed=None, rows=(), site=None, file=None, text=None, post=True, own=None, last=()):
+    four rows are all lists. `posted`: on a public card, an async function (of the press) for once it's gone up."""
+    def __init__(self, embed=None, rows=(), site=None, file=None, text=None, post=True, own=None, last=(), posted=None):
         self.embed, self.rows, self.site, self.file, self.text = embed, [r for r in rows if r], site, file, text
-        self.post, self.own, self.last = post, own, [b for b in last if b]
+        self.post, self.own, self.last, self.posted = post, own, [b for b in last if b], posted
 
 
 class Menu:
@@ -683,6 +683,11 @@ async def _post(interaction, at, quiet=False):
                                                   'view': view_of(card.rows + ([[link(*card.site)]] if card.site else []), public=True)})
     except Exception as e:
         return [_why(e, f'posting {at}') if isinstance(e, Sorry) or hasattr(e, 'body') else _unposted(at, e)]
+    if up and up.new and card.posted:
+        try:
+            await card.posted(interaction)
+        except Exception as e:
+            print(f'menu: after posting {at}: {e!r}')
     return [] if quiet and up and up.new else [_went_up(interaction, up)]
 
 

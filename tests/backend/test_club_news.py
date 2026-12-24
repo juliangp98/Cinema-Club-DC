@@ -635,7 +635,7 @@ def test_a_new_club_starts_with_all_of_it_off_and_leaves_nothing_behind(c):
         g = Group(name='New', slug='new', city='dc')
         db.session.add(g)
         db.session.commit()
-        assert {g.to_dict()[k] for k in ('tonight_post', 'milestones_post', 'recap_post')} == {False}
+        assert {g.to_dict()[k] for k in ('tonight_post', 'milestones_post', 'stats_post', 'recap_post')} == {False}
         for key in ('news:{}', 'stubs_older_typed:{}:78'):
             db.session.add(BotSetting(key=key.format(g.id), value=json.dumps({})))
         db.session.commit()

@@ -218,6 +218,7 @@ class Group(db.Model):
     tonight_post = db.Column(db.Boolean, default=False)
     milestones_post = db.Column(db.Boolean, default=False)
     recap_post = db.Column(db.Boolean, default=False)
+    stats_post = db.Column(db.Boolean, default=False)        # …and somebody's films adding up to something new (stat_news.py)
     # …and the quotes it drops into the talk there (quote_replies.py): the one that's on until an organizer turns it off
     quote_replies = db.Column(db.Boolean, default=True)
     show_json = db.Column(db.Text)                           # {kind: me | channel}: where the bot's answers start (showing.py)
@@ -248,7 +249,8 @@ class Group(db.Model):
                       'wins_post': self.bingo_wins_post or 'never', 'home': bool(self.bingo_home)},
             'notes': {'enabled': bool(self.notes_enabled)},
             'count_posts': bool(self.count_posts),
-            'tonight_post': bool(self.tonight_post), 'milestones_post': bool(self.milestones_post), 'recap_post': bool(self.recap_post),
+            'tonight_post': bool(self.tonight_post), 'milestones_post': bool(self.milestones_post), 'stats_post': bool(self.stats_post),
+            'recap_post': bool(self.recap_post),
             'quote_replies': self.quote_replies is not False,
             'show': __import__('showing').places_for(self),
             'digest': {'enabled': bool(self.digest_enabled)},
@@ -936,8 +938,9 @@ class LetterboxdWatch(db.Model):
 class GamePost(db.Model):
     """Something a club posts in Discord by itself (R14, game_posts.py): today's
     trivia question (ref: the day), the month's bingo card (ref: the month), a
-    member's win (ref: month:user:line|full), what's on tonight (ref: the day) or
-    a milestone ('news'; both club_news.py). 'waiting' for an admin's OK
+    member's win (ref: month:user:line|full), what's on tonight (ref: the day),
+    a milestone ('news'; both club_news.py), or a new stat of somebody's (news too, ref: stat:year:which:user:step) and the reply
+    to a post when their stars for a film move (reply:day:user:message; both stat_news.py). 'waiting' for an admin's OK
     (Ask first), 'approved' (the bot posts it), 'posted', 'skipped' (by an
     admin) or 'expired' (nobody said yes in time, or it was never the channel's news)."""
     id = db.Column(db.Integer, primary_key=True)

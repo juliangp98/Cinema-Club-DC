@@ -12,7 +12,7 @@ last night") or photograph (their ticket, the marquee), and answers with reactio
 Older posts are counted without a word or a reaction (look_back, read_older). Nobody ever gets a DM about any of it.
 
 It says something only when a tap needs one more answer (which theatre), and takes that
-message down again. What anything means is decided on the backend (stubs.py); the emoji are
+message down again; and, seldom, a line under a post when their stars for a film have moved since the last time. What anything means is decided on the backend (stubs.py); the emoji are
 in stub_emoji.py.
 """
 import asyncio
@@ -26,6 +26,7 @@ from discord.ext import tasks
 
 import embeds
 import stub_emoji
+import wording
 from .shared import (InItsClub, api, backend_ready, channel_for, client, club_for_guild, connected_clubs, discord_identity, refresh_servers, register, reply_failure,
                      use_club)
 
@@ -47,17 +48,24 @@ def in_the_channel(guild_id, channel_id):
 
 
 async def filmlinkd(message):
-    """A post by Filmlinkd: count the film, and react."""
+    """A post by Filmlinkd: count the film, and react. Once in a while there's a word to say as well: their stars for it moved
+    (backend/stat_news.py). If it can't be said now it isn't said later. (No quote answers these: chat.on_message ends here.)"""
     group_id = in_the_channel(message.guild.id if message.guild else None, message.channel.id)
     if not group_id or not message.embeds:
         return
     use_club(group_id)
+    said = {}
     try:
         said = await api.post('/api/internal/stubs/post', {'group_id': group_id, 'guild_id': str(message.guild.id), **passed_on(message)},
                               timeout=60)        # (the first post about someone reads their diary)
         await react(message, said['facts'])
     except Exception as err:
         print(f'Filmlinkd post {message.id}: {err!r}')
+    if said.get('reply'):
+        try:
+            await message.reply(wording.stars_moved(said['reply'], message.id >> 22), mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+        except Exception as err:
+            print(f'under Filmlinkd post {message.id}: {err!r}')
 
 
 def picture(message):

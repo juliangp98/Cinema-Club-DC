@@ -15,7 +15,8 @@ keep to themselves, or where their kernels came from. And when it's anybody else
 Posting your own is a yes to that one card. A film they said not to share isn't named on either.
 
 A stat goes up by itself, too (stat: one of tidbits.py's), by the rules of their stubs: your own as your club
-sees it, someone else's from what the channel has heard, and never when they've turned theirs off.
+sees it, someone else's from what the channel has heard, and never when they've turned theirs off. The ones the bot puts
+up by itself (stat_news.py) are somebody else's to everyone.
 """
 import club_news
 import stubs
@@ -82,7 +83,7 @@ def stat(group, name, by):
         _allowed(about, group, 'stubs', own)
         if not own and about.stats_shown is False:
             raise Refused(f'{about.name} would rather not have that in the channel.', 403)
-        told = tidbits.one(group, name, said=None if own else _heard_of(about, group), own=own)
+        told = tidbits.one(group, name, said=None if own else heard_of(about, group), own=own)
     else:
         told = tidbits.one(group, name, named=set(club_news.nameable(group)), heard=club_news.knows(group))
     if not told:
@@ -90,10 +91,10 @@ def stat(group, name, by):
     return told
 
 
-def _heard_of(user, group):
-    """Which screenings of ours the channel knows they were at, theatre and all (once a request)."""
+def heard_of(user, group, facts=None):
+    """Which screenings of ours the channel knows they were at, theatre and all (once a request). `facts`: tidbits.facts, if they're at hand."""
     def read():
-        ids = {v.show for v in tidbits.facts(group).views if v.show and v.who == user.id}
+        ids = {v.show for v in (facts or tidbits.facts(group)).views if v.show and v.who == user.id}
         shows = Showtime.query.options(db.joinedload(Showtime.movie), db.joinedload(Showtime.theatre)).filter(Showtime.id.in_(ids)).all()
         return {sid for sid, it in club_news.heard(group, user, shows).items() if it['at']}
     return once(('heard of', group.id, user.id), read)

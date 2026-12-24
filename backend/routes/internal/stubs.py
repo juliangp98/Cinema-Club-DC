@@ -8,6 +8,7 @@ import club_news
 import filmlinkd
 import photos
 import places
+import stat_news
 import stubs
 import typed
 from app import Group, GroupMembership, StubPost, User, _as_int, app, db, discord_server, jsonify, on_discord, request, too_many
@@ -28,14 +29,20 @@ def _club(data):
 @require_internal
 def internal_stub_post():
     """Filmlinkd posted in the club's channel: {message_id, embed}. {read: was it someone
-    logging a film, facts: what to react with (None: nothing)}."""
+    logging a film, facts: what to react with (None: nothing), reply: what to say under it (stat_news.reply), nearly always None}."""
     data = request.json or {}
     group = _club(data)
     read = filmlinkd.read(data.get('embed'), places.club_now(group).date())
     facts = stubs.from_post(group, str(data.get('message_id') or ''), read) if read else None
+    reply = None
     if facts:
         stubs.fill_posters_soon()
-    return jsonify({'read': bool(read), 'facts': facts})
+        try:
+            reply = stat_news.reply(group, data['message_id'])
+        except Exception:                                   # the film counted: that's what this was for
+            db.session.rollback()
+            app.logger.exception('No reply to post %s', data['message_id'])
+    return jsonify({'read': bool(read), 'facts': facts, 'reply': reply})
 
 
 @app.route('/api/internal/stubs/message', methods=['POST'])

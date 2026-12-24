@@ -1,7 +1,7 @@
 """What the bot says in a club's channel on its own, and nothing else: what's on tonight,
-milestones, and the month's card on the 1st (recaps.py). Each is the club's choice (Club settings →
-Discord: Group.tonight_post, Group.milestones_post, Group.recap_post; on from the start only in the
-site's own club). They go out with the games' posts (game_posts.py: a GamePost each, kinds 'tonight',
+milestones, somebody's new stats (stat_news.py), and the month's card on the 1st (recaps.py). Each is the club's choice
+(Club settings → Discord: Group.tonight_post, Group.milestones_post, Group.stats_post, Group.recap_post; on from the start
+only in the site's own club). They go out with the games' posts (game_posts.py: a GamePost each, kinds 'tonight',
 'news' and 'recap'), never ping anyone, and name only people in the club's server.
 
 All go out between 9 AM and 2 AM on the club's clock (places.POST_HOURS).
@@ -19,6 +19,8 @@ two days, however it came in. What each club has counted so far is kept (a BotSe
 and it's brought up to date without a word when the switch goes on, someone joins, a year starts, the
 server isn't connected, or history arrives: whatever reads old posts or a diary, or an admin changing
 someone's stubs, does it inside quietly(), and more than a few films at once is history whoever added them.
+
+New stats go by the same count, kept in the same place, and by all of that. When there's one of each to say, they share a message.
 """
 import hashlib
 import json
@@ -39,6 +41,7 @@ IT_IS_OVER = timedelta(hours=3)          # a screening counts here once it's ove
 JUST_SEEN = timedelta(days=2)            # …and it's news if it was seen since the day before yesterday
 HISTORY = 3                              # more films than this since the last look were read, not watched
 HOLD = timedelta(minutes=10)             # how long quietly() keeps everyone else from looking
+COUNTS = ('milestones_post', 'stats_post')      # the choices that go by what everyone's seen: it's counted while either is on
 
 
 def tick(group, now):
@@ -46,13 +49,13 @@ def tick(group, now):
     from app import discord_group
     from routes.internal.posts import members_synced
     if not discord_group(group.id) or not members_synced(group.id):
-        if group.milestones_post:
+        if group.milestones_post or group.stats_post:
             settle(group)                    # nobody to tell: what's seen meanwhile is no news later
         return
     if group.tonight_post:
         _tonight_due(group, now)
-    if group.milestones_post:
-        look(group, now)
+    if group.milestones_post or group.stats_post:
+        look(group, now, catch_up=True)
     if group.recap_post:
         recaps.due(group, now)
 
@@ -69,15 +72,22 @@ def late(post, now):
 def to_post(group, now):
     """What the bot should put in the channel, or change there: [{id, kind, …}]. One that's up is kept
     right for its day, even if the club has turned these off since."""
-    from app import GamePost
-    out, on = [], {'tonight': group.tonight_post, 'news': group.milestones_post, 'recap': group.recap_post}
+    import stat_news
+    from app import GamePost, db
+    out, on = [], {'tonight': group.tonight_post, 'news': group.milestones_post, 'recap': group.recap_post, 'stat': group.stats_post}
+    if group.stats_post and places.posting(now):
+        stat_news.pick(group, now)                           # (now, so that it's in one message with a milestone that's due)
     q = GamePost.query.filter(GamePost.group_id == group.id, GamePost.kind.in_(tuple(on))).order_by(GamePost.id)
     for post in q.filter(GamePost.status == 'approved'):
-        if not on[post.kind] or late(post, now) or not places.posting(now):
+        stat = post.ref.startswith('stat:')
+        if not on['stat' if stat else post.kind] or late(post, now) or not places.posting(now):
             continue
         shown = {'news': news, 'recap': _recap}.get(post.kind, _to_show)(post, group, now)
         if shown:
             out.append({'id': post.id, 'kind': post.kind, **shown})
+        elif stat:
+            post.status = 'expired'                          # it doesn't stand anymore: no need to work that out every minute
+            db.session.commit()
     for post in q.filter(GamePost.status == 'posted', GamePost.kind == 'tonight', GamePost.message_id.isnot(None),
                          GamePost.ref >= (now - timedelta(days=1)).date().isoformat()):
         shown = _to_show(post, group, now)
@@ -192,33 +202,40 @@ def _said_before(post):
 
 # ─── Milestones ───────────────────────────────────────────────────────────────
 
-def look(group, now=None):
-    """Compare what everyone has seen this year with the last look, and say what's new. The caller commits."""
+def since(at):
+    """What was seen from here on is just now."""
+    return (at - JUST_SEEN).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def look(group, now=None, catch_up=False):
+    """Compare what everyone has seen this year with the last look, and say what's new. `catch_up`: stat_news.look's. The caller commits."""
+    import stat_news
     raw = _raw(group)
     was = json.loads(raw or '{}')
     if _holds(was):
         return
-    at = (now or places.club_now(group)) - IT_IS_OVER
+    now = now or places.club_now(group)
+    at = now - IT_IS_OVER
     films, visits = _counts(group, at)
     same_year = was.get('year') == at.year
     keys = club_stats.keys(visits, was.get('keys') if same_year else None)
-    if not _swap(group, raw, _state(at, films, keys, was)):      # another check got there first
+    stats = stat_news.look(group, was, films, at, now, catch_up) if group.stats_post else {}
+    if not _swap(group, raw, {**_state(at, films, keys, was), **stats}):      # another check got there first
         return
-    if not same_year or was.get('hold'):
+    if not same_year or was.get('hold') or not group.milestones_post:
         return
     before = {int(uid): n for uid, n in was['films'].items()}
     rose = {uid for uid, n in films.items() if uid in before and 0 < n - before[uid] <= HISTORY}
     if not rose:
         return
-    since = (at - JUST_SEEN).replace(hour=0, minute=0, second=0, microsecond=0)
-    lately, _ = _counts(group, at, since)
+    lately, _ = _counts(group, at, since(at))
     for uid in sorted(rose):
         marks = [m for m in _marks(films[uid]) if m > max(before[uid], films[uid] - lately[uid])]       # their m-th, by when they saw them, was just now
         if marks:
             _say(group, f'films:{at.year}:{uid}:{marks[-1]}', {'what': 'films', 'year': at.year, 'user_id': uid, 'n': marks[-1]})
     first = len(keys) == 1 and not was['keys'] and not _any_key_yet(group, at.year)
     for tid, uid in keys.items():
-        if uid in rose and was['keys'].get(str(tid)) != uid and visits[tid][uid][1][0] >= since:
+        if uid in rose and was['keys'].get(str(tid)) != uid and visits[tid][uid][1][0] >= since(at):
             by = sorted(visits[tid], key=lambda u: (u != uid, -visits[tid][u][0], u))
             _say(group, f'key:{at.year}:{tid}:{uid}:{visits[tid][uid][0]}',
                  {'what': 'key', 'theatre_id': tid, 'user_id': uid, 'visits': [[u, visits[tid][u][0]] for u in by], 'first': first})
@@ -232,11 +249,14 @@ def _any_key_yet(group, year):
 def settle(group):
     """What's been seen so far is no news: start counting from here (unless history's still being read:
     whoever reads it does this at the end). The caller commits."""
+    import stat_news
     at, was = places.club_now(group) - IT_IS_OVER, json.loads(_raw(group) or '{}')
     if _holds(was):
         return
     films, visits = _counts(group, at)
-    _change(group, lambda now: now if _holds(now) else _state(at, films, club_stats.keys(visits, was.get('keys') if was.get('year') == at.year else None), now))
+    heard = stat_news.lately(group, at) if group.stats_post else None
+    _change(group, lambda now: now if _holds(now) else {**_state(at, films, club_stats.keys(visits, was.get('keys') if was.get('year') == at.year else None), now),
+                                                        **(stat_news.settled(now, at, heard) if heard is not None else {})})
 
 
 @contextmanager
@@ -245,7 +265,7 @@ def quietly(user=None):
     in any club. What was already due is said first. Several can be at it at once: the counting starts again
     when the last of them is done. Commits, before and after."""
     from app import Group, GroupMembership, db
-    me, mine, clubs = uuid4().hex[:8], [], Group.query.filter(Group.milestones_post.is_(True))
+    me, mine, clubs = uuid4().hex[:8], [], Group.query.filter(db.or_(Group.milestones_post.is_(True), Group.stats_post.is_(True)))
     if user:
         clubs = clubs.join(GroupMembership, GroupMembership.group_id == Group.id).filter(GroupMembership.user_id == user.id, GroupMembership.status == 'active')
     for g in clubs.all():
@@ -268,9 +288,13 @@ def quietly(user=None):
 def news(post, group, now):
     """A milestone as the bot says it: {what: films, name, n, year (if it isn't this one), film, at and poster_url
     (which it was, and its theatre: _which_film)}, or {what: key, theatre, slug, people: [[name, visits]], first (of the
-    year)}. None: the person isn't one to name."""
+    year)}. Or a new stat: {what: stat, …tidbits.tidbit's}. None: the person isn't one to name, or the stat doesn't stand anymore."""
+    import stat_news
     from app import Theatre, User, db
     p = json.loads(post.payload_json or '{}')
+    if p['what'] == 'stat':
+        told = stat_news.told(group, p, now)
+        return told and {'what': 'stat', **told}
     who = db.session.get(User, p.get('user_id') or 0)
     if not may_name(who, group):
         return None
@@ -378,7 +402,7 @@ def held_at(group, end):
 
 
 # What's been counted: {year, month, films: {person: n}, keys: {theatre: person}, ends: {finished month: its keys}
-# (this year's and last year's), hold: {who's reading history in: since when}}
+# (this year's and last year's), hold: {who's reading history in: since when}}, and what stat_news.py keeps
 
 def _state(at, films, keys, was):
     month, ends = at.strftime('%Y-%m'), was.get('ends') or {}
@@ -414,15 +438,23 @@ def _swap(group, raw, what):
         'UPDATE bot_setting SET value = :v WHERE key = :k AND value = :was'), values).rowcount == 1
 
 
-def forget(group):
-    """The switch went off: what's seen meanwhile is no news when it's back on. The caller commits."""
+def forget(group, column):
+    """One of COUNTS went off: what's seen meanwhile is no news when it's back on. The caller commits."""
+    import stat_news
     from app import BotSetting, GamePost
-    BotSetting.query.filter_by(key=f'news:{group.id}').delete()
-    GamePost.query.filter_by(group_id=group.id, kind='news', status='approved').update({'status': 'expired'})
+    stats = column == 'stats_post'
+    if not (group.milestones_post if stats else group.stats_post):
+        BotSetting.query.filter_by(key=f'news:{group.id}').delete()
+    elif stats:
+        _change(group, lambda was: {k: v for k, v in was.items() if k not in stat_news.KEPT})
+    ours = GamePost.ref.like('stat:%')
+    GamePost.query.filter(GamePost.group_id == group.id, GamePost.kind == 'news', GamePost.status == 'approved', ours if stats else ~ours).update(
+        {'status': 'expired'}, synchronize_session=False)
 
 
 def merged(old, new):
     """Two accounts turned out to be one person: what's counted, and said, about `old` is about `new`. The caller commits."""
+    import stat_news
     from app import BotSetting, GamePost
     swap = lambda uid: new if uid == old else uid
     for row in BotSetting.query.filter(BotSetting.key.like('news:%')):
@@ -432,11 +464,12 @@ def merged(old, new):
             was['films'][str(new)] = max(theirs, was['films'].get(str(new), 0))
             theirs_now = lambda keys: {tid: swap(uid) for tid, uid in keys.items()}
             was['keys'], was['ends'] = theirs_now(was['keys']), {month: theirs_now(keys) for month, keys in (was.get('ends') or {}).items()}
+            stat_news.merged(was, old, new)
             row.value = json.dumps(was)
     for post in GamePost.query.filter_by(kind='news'):
         p = json.loads(post.payload_json or '{}')
         if p.get('user_id') == old:
-            parts = post.ref.split(':')                          # films:year:person:n, key:year:theatre:person:n
+            parts = post.ref.split(':')                          # films:year:person:n, key:year:theatre:person:n, stat:year:which:person:step, reply:day:person:message
             parts[-2] = str(new)
             if not GamePost.query.filter_by(group_id=post.group_id, kind='news', ref=':'.join(parts)).first():
                 post.ref = ':'.join(parts)

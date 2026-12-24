@@ -9,9 +9,10 @@ later one, not a change of mind.
   viewings   everyone's in a club, by person and film (tidbits.Facts.viewings has it, once a request)
   looks      from those, what one reader may put side by side: [Second], a film each
   yours      your own stars for one film, for its page
+  moved      a film somebody has only just logged in the channel, next to the last stars it saw from them
 """
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import NamedTuple
 
 
@@ -119,10 +120,37 @@ def _in_channel(rows, group):
     from app import StubPost
     out, by_id = {}, {s.id: s for s in rows if s.rating is not None}
     for p in StubPost.query.filter(StubPost.group_id == group, StubPost.stub_id.in_(by_id)) if by_id else ():
-        s = by_id[p.stub_id]
         if p.username:
-            out.setdefault(s.id, set()).add(json.loads(p.read_json).get('rating') if p.read_json else s.rating if s.source == 'post' else None)
+            out.setdefault(p.stub_id, set()).add(_stars_in(p, by_id[p.stub_id]))
     return out
+
+
+def _stars_in(post, stub):
+    return json.loads(post.read_json).get('rating') if post.read_json else stub.rating if stub.source == 'post' else None
+
+
+def moved(group, stub):
+    """(how far their stars moved, the day of the ones before, how often they've seen it: None when the channel doesn't know) for a
+    viewing Filmlinkd has just posted in the club's channel, against the last stars for that film the channel had from them. None:
+    there weren't any, or they aren't what that viewing stands at now, or this one isn't their latest."""
+    import letterboxd
+    import places
+    import tidbits
+    from app import db, Stub, StubPost
+    others = {s.id: s for s in Stub.query.filter(Stub.user_id == stub.user_id, Stub.seen_on < stub.seen_on, Stub.undone_at.is_(None), db.or_(
+        Stub.title_key == stub.title_key, db.and_(Stub.tmdb_id.isnot(None), Stub.tmdb_id == stub.tmdb_id))) if letterboxd.same_film_as(s.film, stub.film)}
+    had = [others[p.stub_id].seen_on for p in StubPost.query.filter(StubPost.group_id == group.id, StubPost.stub_id.in_(others), StubPost.username.isnot(None))
+           if _stars_in(p, others[p.stub_id]) is not None] if others else ()
+    if stub.rating is None or not had:                                # (most posts: no need to read anything they've seen)
+        return None
+    same = lambda film: letterboxd.same_film_as({'title': film.title, 'year': film.year, 'tmdb_id': film.movie and film.movie.tmdb_id}, stub.film)
+    on = lambda viewing, day: abs((viewing.view.at.date() - day).days) <= 1
+    facts = tidbits.Facts(group, until=places.club_now(group) + timedelta(days=1))
+    for s in looks(facts, stub.start_time - timedelta(days=1), datetime.max, stub.user_id, posted=True):
+        before, last = s.ratings[-2:]
+        if same(s.view.film) and on(last, stub.seen_on) and last.stars == stub.rating and on(before, max(had)):
+            return last.stars - before.stars, before.view.at.date(), len(s.ratings) if s.whole else None
+    return None
 
 
 def yours(group, uid, movie):

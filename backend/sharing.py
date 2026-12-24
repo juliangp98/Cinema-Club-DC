@@ -220,10 +220,13 @@ def stat_posts(group_id, names):
 def post_stat(user, group, name):
     """Put a stat in the club's channel: (post, whether it's new). Refused when it can't go there (person_cards.stat)."""
     import person_cards
-    name = person_cards.stat(group, name, user)['name']      # as we write it: the same one can't go up twice by its spelling
+    import stat_news
+    stat = person_cards.stat(group, name, user)
+    name = stat['name']                                      # as we write it: the same one can't go up twice by its spelling
     sent_once.one_at_a_time()
     if up := stat_posts(group.id, [name]).get(name):
         return up, False
+    stat_news.by_hand(group, stat)                           # …nor go up again by itself
     post = DiscordPost(group_id=group.id, kind='stat', user_id=user.id, note=name, post_at=places.server_now())
     db.session.add(post)
     return post, True

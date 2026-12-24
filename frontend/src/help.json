@@ -427,7 +427,7 @@
     {
      "id": "film-stats",
      "q": "What are the lines over my stubs?",
-     "a": "Up to three things [the films you've seen this year](me-stubs) add up to: your longest sit, a film you went back for, one you rated differently the second time, your weeks in a row. They change as you see more, and there's nothing there until there's something worth saying. See all has the rest. Yours count every film on your list. Share puts one in your club's Discord by itself, and shows you what goes up first: there it's told from the films your club knows about, so a line that rests on one only you know about has no Share button. They're in Discord too, under Stats in `/profile`. On your page, members of your clubs see one or two, from films the club already knows about: one that's only in your diary is never named or counted there, and a rating is only there if your club can [already see it](help:ratings-shown). [The Club page](club) has a couple for the club's month. To keep yours to yourself, and your name out of the club's, turn off “Show what my films add up to” in [Settings → Privacy and sharing](settings-privacy)."
+     "a": "Up to three things [the films you've seen this year](me-stubs) add up to: your longest sit, a film you went back for, one you rated differently the second time, your weeks in a row. They change as you see more, and there's nothing there until there's something worth saying. See all has the rest. Yours count every film on your list. Share puts one in your club's Discord by itself, and shows you what goes up first: there it's told from the films your club knows about, so a line that rests on one only you know about has no Share button. They're in Discord too, under Stats in `/profile`, and the bot can [post a new one by itself](help:new-stats). On your page, members of your clubs see one or two, from films the club already knows about: one that's only in your diary is never named or counted there, and a rating is only there if your club can [already see it](help:ratings-shown). [The Club page](club) has a couple for the club's month. To keep yours to yourself, and your name out of the club's, turn off “Show what my films add up to” in [Settings → Privacy and sharing](settings-privacy)."
     }
    ]
   },
@@ -712,12 +712,12 @@
     {
      "id": "discord-shows",
      "q": "What shows up in the club's Discord?",
-     "a": "Only what you choose. In [Settings → Privacy and sharing](profile-sharing), pick Ask, Always or Never for your RSVPs, the polls you create, your comments and the Monday digest naming you, and Always or Never for [your bingo wins](help:bingo-win-name) and [milestones](help:milestones) (both start at Always). In Discord, /profile, Alerts has your RSVPs, wins and milestones too. Each club's Discord server shows only that club, and only members who've linked Discord and are in that server ever appear there."
+     "a": "Only what you choose. In [Settings → Privacy and sharing](profile-sharing), pick Ask, Always or Never for your RSVPs, the polls you create, your comments and the Monday digest naming you, and Always or Never for [your bingo wins](help:bingo-win-name) and [milestones](help:milestones), which goes for [new stats](help:new-stats) too (both start at Always). In Discord, /profile, Alerts has your RSVPs, wins and milestones too. Each club's Discord server shows only that club, and only members who've linked Discord and are in that server ever appear there."
     },
     {
      "id": "channel-posts",
      "q": "What does the bot post by itself?",
-     "a": "Only what your club has on. In [Club settings → Discord](club-settings-server): what's on tonight, once a day, when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them); [milestones](help:milestones); and [the month's card](help:month-card), on the 1st. They all go out between 9 AM and 2 AM, and none of them pings anyone. It also [drops a quote](help:quote-replies) into the talk now and then. The rest is set elsewhere: new showtimes (same hours) and the Monday digest in [Theatres](club-settings-digest), each game's posts in [Games](club-settings-discord)."
+     "a": "Only what your club has on. In [Club settings → Discord](club-settings-server): what's on tonight, once a day, when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them); [milestones](help:milestones); [new stats](help:new-stats), one a day at most; and [the month's card](help:month-card), on the 1st. They all go out between 9 AM and 2 AM, and none of them pings anyone. It also [drops a quote](help:quote-replies) into the talk now and then. The rest is set elsewhere: new showtimes (same hours) and the Monday digest in [Theatres](club-settings-digest), each game's posts in [Games](club-settings-discord)."
     },
     {
      "id": "quote-replies",
@@ -738,6 +738,11 @@
      "id": "milestones",
      "q": "What are milestones?",
      "a": "Someone's 10th, 25th, 50th or 100th film of the year, posted in the club's Discord if the club has milestones on. So is whoever has just taken [a theatre's keys](help:theatre-map), by having been there the most this year. The film is named too, but only if the channel has heard about it already: you shared your RSVP there, or posted about the film. Only a film seen in the last couple of days sets one off. Older ones still count, but adding or reading them in is never announced. To keep your name out, choose Never for My milestones in [Privacy and sharing](profile-sharing), or in Discord /profile, then Alerts."
+    },
+    {
+     "id": "new-stats",
+     "q": "When does the bot post someone's stats?",
+     "a": "When a film somebody has just seen makes their [stats](help:film-stats) say something new, if the club has New stats on: four weeks in a row at the movies, and eight, and twelve; the longest sit of the year, when it's beaten; a second or third time at the same film; the fifth and tenth on film. What drifts with every film, like the kind you go to most, is said once a year. The channel gets one a day at most, and one a week about anyone, and only what it has heard about already: a film that's only in your diary is never in it. Films from more than a couple of days ago never set one off, and neither does a history somebody brings in. One you've shared yourself isn't posted again.\n\nThe same switch has the bot say a word under a Filmlinkd post now and then, when someone gives a film a star or more differently from the last time they posted it: “Up a star and a half since October.” Twice a day at most, and once for anybody.\n\nTo keep out of both, choose Never for My milestones in [Privacy and sharing](profile-sharing), or turn off “Show what my films add up to” there. Organizers have the switch in [Club settings → Discord](club-settings-server), or in Discord /club, Club settings, What the bot posts."
     },
     {
      "id": "bot",

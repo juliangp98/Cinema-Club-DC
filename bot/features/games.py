@@ -119,7 +119,7 @@ def my_card():
 
 @tasks.loop(minutes=1)
 async def games_loop():
-    """Each connected club's posts, in its own server: the games', and what's on tonight and milestones (front_desk.py)."""
+    """Each connected club's posts, in its own server: the games', and what's on tonight, milestones and new stats (front_desk.py)."""
     for group_id, _ in connected_clubs():
         channel = channel_for(group_id)
         if channel is None:

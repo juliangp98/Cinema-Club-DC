@@ -162,11 +162,11 @@ const stat = (name, more = {}) => ({ name, text: "Your longest sit this year: Je
                                      film: { id: 12, title: "Jeanne Dielman" }, share: null, ...more });
 
 test("what they add up to: over your own stubs, and counted again after a change", async () => {
-  let stats = [stat("longest_sit:2:2026"), stat("weeks:2:2026", { text: "You've been out five weeks in a row.", number: "5", unit: "weeks", film: null })];
+  let stats = [stat("longest_sit:2:2026"), stat("weeks:2:2026", { text: "You've been to the movies five weeks in a row.", number: "5", unit: "weeks", film: null })];
   const { calls } = page({ films: [film(4, "Paddington", { place: null })] }, undefined,
     { "GET /api/users/2/tidbits": () => stats, "PUT /api/stubs/4": () => { stats = [stats[1]]; return { ok: true }; } });
   const list = await screen.findByRole("list", { name: "What your films add up to" });
-  expect(within(list).getAllByRole("listitem").map(li => li.querySelector("p").textContent)).toEqual(["Your longest sit this year: Jeanne Dielman, 3h 21m.", "You've been out five weeks in a row."]);
+  expect(within(list).getAllByRole("listitem").map(li => li.querySelector("p").textContent)).toEqual(["Your longest sit this year: Jeanne Dielman, 3h 21m.", "You've been to the movies five weeks in a row."]);
   expect(within(list).getByRole("link", { name: "Jeanne Dielman" })).toHaveAttribute("href", "/films/12");
   expect(within(list).queryAllByRole("button")).toHaveLength(0);                     // (not in the club's Discord)
   expect(calls.filter(c => c.path === "/api/users/2/tidbits?group_id=7")).toHaveLength(1);
@@ -177,7 +177,7 @@ test("what they add up to: over your own stubs, and counted again after a change
 test("one of them goes to Discord by itself, as the club would be told it, and comes down again", async () => {
   const told = stat("changed:2:2026", { text: "Heat went from three stars to four for Ana the second time.", number: "+1", unit: "star" });
   const mine = [{ ...stat("changed:2:2026", { text: "Ran went from one star to five for you the second time." }), share: told, post: null },
-    { ...stat("weeks:2:2026", { text: "You've been out five weeks in a row." }), share: null }, { ...stat("age:2:2026"), text: "The films you see are 40 years old on average.", more: true }];
+    { ...stat("weeks:2:2026", { text: "You've been to the movies five weeks in a row." }), share: null }, { ...stat("age:2:2026"), text: "Your films this year are 40 years old on average.", more: true }];
   const up = { id: 31, kind: "stat", status: "posted", post_at: "2026-12-23T20:00:00", jump_url: "https://discord.test/31", by: { id: 2, name: "Ana" } };
   const { calls } = page({}, undefined, { "GET /api/users/2/tidbits": mine, "POST /api/discord/shares": reply(201, up), "DELETE /api/discord/shares/31": {} });
   const list = await screen.findByRole("list", { name: "What your films add up to" });

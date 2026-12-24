@@ -78,7 +78,7 @@ def test_the_first_start_sends_them_all(start):
     async def go():
         async with FakeDiscord() as there:
             bot = await start(there)
-            assert sorted(icon_set._have) == ALL and len(there.sent) == len(set(there.sent)) == len(ALL) == 15
+            assert sorted(icon_set._have) == ALL and len(there.sent) == len(set(there.sent)) == len(ALL) == 18
             assert bot.began == [icon_set._have]                       # they're there before the first loop can post
             assert (await works(bot, there)).startswith(f'<:{next(n for n in there.names if n.startswith("cc_place_1_"))}:')
     asyncio.run(go())
@@ -285,7 +285,7 @@ def test_an_icon_discord_doesnt_know():
             channel = client.get_partial_messageable(1)
             embed = discord.Embed(title='A poll', description=icon_set.lead('poll', 'Vote.')).add_field(name='So far', value=f'{icon_set.place(1)} HEAT')
             await channel.send(f"{icon_set.sign('check')} Saved.", embed=embed)
-            assert there.messages[0]['embeds'][0]['description'] == '<:cc_poll_0000:1410000000000000011> Vote.'
+            assert there.messages[0]['embeds'][0]['description'] == icon_set.icon('poll') + ' Vote.'
             view = discord.ui.View()
             view.add_item(discord.ui.Button(label='Vote', emoji=icon_set.icon('poll')))
             with pytest.raises(discord.HTTPException):

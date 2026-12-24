@@ -10,7 +10,7 @@ import pytest
 
 from discord_phone import Phone
 from helpers import FakeInteraction, items_of, patch_bot, patch_bot_api, press
-from news_club import c, clock, saw, says, show, wants  # noqa: F401 — fixtures
+from news_club import c, clock, saw, says, seen, show, wants  # noqa: F401 — fixtures
 
 
 def gone():
@@ -222,6 +222,70 @@ async def nothing(path, **params):
     return None
 
 
+def sees(w, title, who, minutes=95, **about):
+    seen(w.c, title, who, runtime_minutes=minutes, poster_url=f'https://image.tmdb.org/t/p/w500/{title}.jpg', **about)
+
+
+def test_a_new_stat_goes_up_as_a_shared_one_looks(w):
+    """The sentence and the film's poster, or its icon, and nobody it's from. Once, and pinging nobody (Channel.send looks)."""
+    import icon_set
+    icon_set._have.update(calendar='<:cc_calendar_0000:1>')
+    sees(w, 'Short', 'Bo', day=-22, theatre='suns')
+    w.passes()
+    sees(w, 'Long', 'Bo', 200, theatre='suns')
+    w.passes(3)
+    [m] = w.ch.up.values()
+    e = m.said['embed']
+    assert (e.title, e.description) == ('200 minutes', "Bo's longest sit this year: Long, 3h 20m.") and e.thumbnail.url.endswith('/Long.jpg')
+    assert not e.footer.text and 'embeds' not in m.said and 'file' not in m.said
+    for week in (2, 3):
+        sees(w, f'week {week}', 'Cy', day=-1 - 7 * week, theatre='suns')
+    sees(w, 'week 1', 'Cy', day=-8, theatre='avalon')
+    w.passes()
+    w.clock(day=1)
+    sees(w, 'week 0', 'Cy', day=0, theatre='avalon', hour=7)
+    w.passes()
+    e = [m.said for m in w.ch.up.values()][1]['embed']
+    assert (e.title, e.description) == ('4 weeks', '<:cc_calendar_0000:1> Cy has been to the movies four weeks in a row.') and not e.thumbnail.url
+
+
+def test_a_milestone_and_a_stat_share_a_message(w):
+    """…and the map a key brings goes with the milestone."""
+    saw(w.c, 'Bo', 9), saw(w.c, 'Cy', 2, theatre='afi'), sees(w, 'Short', 'Ana', day=-20, theatre='suns')
+    w.passes()
+    saw(w.c, 'Bo'), saw(w.c, 'Cy', theatre='afi', day=-2), sees(w, 'Long', 'Ana', 200, theatre='suns')
+    w.passes(3)
+    [m] = w.ch.up.values()
+    marks, stat = m.said['embeds']
+    assert marks.description == 'Bo just saw film number 10 this year.\nFirst key of the year: Cy, AFI Silver, three visits.'
+    assert png(m.said['file']) and m.said['file'].description == marks.description and marks.image.url == 'attachment://map.png' and not stat.image.url
+    assert stat.description == "Ana's longest sit this year: Long, 3h 20m." and w.ch.sent == 1
+
+
+def test_overnight_they_wait_for_each_other(w):
+    """Found at three in the morning: at nine it's one message, not one and then the other."""
+    saw(w.c, 'Bo', 9), sees(w, 'Short', 'Ana', day=-20, theatre='suns')
+    w.passes()
+    w.clock(day=1, hour=3)
+    saw(w.c, 'Bo', day=0), sees(w, 'Long', 'Ana', 200, day=0, theatre='suns')
+    w.passes(2)
+    assert w.ch.up == {}
+    w.clock(day=1, hour=9, minute=0)
+    asyncio.run(w.bot.games_loop.coro())                               # (the first ask after nine, with no check due)
+    [m] = w.ch.up.values()
+    assert [e.description for e in m.said['embeds']] == ['Bo just saw film number 10 this year.', "Ana's longest sit this year: Long, 3h 20m."]
+
+
+def test_a_stat_without_the_picture_beside_it(w):
+    saw(w.c, 'Cy', 2, theatre='afi'), sees(w, 'Short', 'Ana', day=-20, theatre='suns')
+    w.passes()
+    w.ch.refuses = discord.Forbidden(SimpleNamespace(status=403, reason=''), 'Missing Permissions')
+    saw(w.c, 'Cy', theatre='afi', day=-2), sees(w, 'Long', 'Ana', 200, theatre='suns')
+    w.passes(2)
+    [m] = w.ch.up.values()
+    assert [e.image.url for e in m.said['embeds']] == [None, None] and w.ch.sent == 1
+
+
 def test_our_theatres(w, monkeypatch):
     saw(w.c, 'Cy', 3, theatre='afi'), saw(w.c, 'Cy', 3, theatre='suns'), saw(w.c, 'Bo', 3, theatre='avalon')
     ask = lambda: Phone('bo', uid=72).type(w.desk.cinemabot).press('Our theatres')
@@ -403,6 +467,7 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
     wants_ = [{'movie_id': i, 'title': film, 'year': '1953', 'source': None, 'next_showtime': {'start_time': when['start_time'], 'theatre': {'name': 'AFI Silver'}}} for i in range(n)]
     pair = {'name': 'Bo', 'user_id': 2, 'both_going': [{**when, 'title': film}] * n, 'they_go_you_want': [{**when, 'title': film}] * n, 'you_go_they_want': [{**when, 'title': film}] * n,
             'seen_together': [{**when, 'title': film}] * n, 'both_want': [{'movie': {'title': film}, 'next': {**when}}] * n, 'taste': {'score': 50, 'shared': ['Horror'] * n}}
+    stat = {'picture': {'poster': None, 'icon': 'calendar'}}
     us = {'name': film, 'emoji': None, 'description': film, 'members': n + 5, 'named': [ana] * n, 'on_site': 5, 'theatres': [{'short_name': 'Suns'}] * n,
           'announced': ['Suns'], 'month_label': 'June', 'screenings_together': 1, 'member_screenings': n, 'busiest_theatre': {'theatre': {'short_name': 'Suns'}, 'screenings': 3},
           'most_wanted': {'movie': {'title': film}, 'wanters': n, 'next': when['start_time']}, 'top': [{'place': 1, 'name': ana, 'kernels': 30}, {'place': 1, 'name': 'Bo', 'kernels': 30}]}
@@ -411,6 +476,10 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
         'tonight': embeds.tonight_embed([show_] * n, wording.tonight([show_, {**show_, 'title': 'Heat'}])[1]),
         'news': embeds.milestones_embed([{'what': 'films', 'name': ana, 'n': 25, 'year': None, 'film': film, 'at': 'AFI Silver'},
                                      {'what': 'key', 'theatre': 'Suns', 'people': [['Bo', 4], [ana, 3]]}] * (n // 2)),
+        'a stat': people_embeds.stat_embed({**stat, 'text': f'{ana} has been to the movies eight weeks in a row.', 'number': '8', 'unit': 'weeks', 'film': None}),
+        'a stat, about a film': people_embeds.stat_embed({**stat, 'text': f"{ana}'s longest sit this year: {film}, 3h 20m.", 'number': '200', 'unit': 'minutes', 'film': {'title': film}}),
+        **{f'stars moved, {i}': wording.stars_moved({'up': i % 2, 'by': 'a star and a half', 'since': day, 'on': '2031-06-18', 'times': times}, i // 2)
+           for i, (day, times) in enumerate((d, t) for d in ('2031-06-02', '2030-10-04', '2031-02-01') for t in (None, None, None, None, 3))},
         'month': wording.month(card), 'month, in words': embeds.recap_text(card),
         'the year, for everyone': embeds.everyone_text('2031', [[ana, f'Went back to see {film} again'], ['Bo', 'Two films']] * n, 1000), 'the line over it': wording.EVERYONE,
         'question of the day': embeds.trivia_embed(q, was, posted=True), 'the first question': embeds.trivia_embed(q, None, posted=True),
@@ -477,7 +546,7 @@ def test_posts_are_plain(w):
 
 
 WHICH = {'question of the day': 'trivia', 'the first question': 'trivia', 'poll': 'poll', 'results': 'poll', 'challenge': 'challenge', 'tournament': 'tournament',
-         'news': 'stub', 'the owner, a theatre': 'warning', 'missing something': 'lock'}
+         'news': 'stub', 'a stat': 'calendar', 'a stat, about a film': None, 'the owner, a theatre': 'warning', 'missing something': 'lock'}
 
 
 def test_a_games_post_starts_with_its_icon(w):
@@ -488,7 +557,7 @@ def test_a_games_post_starts_with_its_icon(w):
     plain = the_posts()
     icon_set._have.update({p.stem: f'<:cc_{p.stem}_0000:{i}>' for i, p in enumerate(sorted(icon_set.FOLDER.glob('*.png')), 1410000000000000001)})
     for name, post in the_posts().items():
-        text, which = in_full(post), WHICH.get(name) or WHICH.get(name.split(',')[0])
+        text, which = in_full(post), WHICH.get(name, WHICH.get(name.split(',')[0]))
         if name == 'leaderboard':
             assert [x.split(' ')[0] for x in post.description.split('\n')[:2]] == [icon_set.icon('place_1'), icon_set.icon('place_2')], text
         elif which:

@@ -19,7 +19,7 @@ Personal notices (notify.TYPES, each person's own switch): the question of
 the day, yesterday's answer, a new card, your bingo, and — for organizers and admins — a
 post waiting for their OK.
 
-tick() does all of it, and what's on tonight and milestones (club_news.py), and is
+tick() does all of it, and what's on tonight, milestones and new stats (club_news.py), and is
 safe to run any number of times: after each scrape run, and (at most every few
 minutes) when the bot asks what to post.
 """
@@ -291,7 +291,8 @@ def tick(now=None):
         with app.app_context():
             return tick(now)
     groups = Group.query.filter(db.or_(Group.trivia_enabled.is_(True), Group.bingo_enabled.is_(True),
-                                       Group.tonight_post.is_(True), Group.milestones_post.is_(True), Group.recap_post.is_(True))).all()
+                                       Group.tonight_post.is_(True), Group.milestones_post.is_(True), Group.stats_post.is_(True),
+                                       Group.recap_post.is_(True))).all()
     for g in groups:
         at = now or _local_now(g)               # each club on its own city's clock
         _trivia(g, at)
