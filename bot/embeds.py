@@ -1728,7 +1728,7 @@ def help_embed(admin=False):
     for name, rows in HELP_SECTIONS + ([ADMIN_HELP] if admin else []):
         embed.add_field(name=name, inline=False, value='\n'.join(f'`{cmd}` {what}' if cmd.startswith(('/', '@')) else f'**{cmd}** {what}'
                                                                  for cmd, what in rows))
-    embed.set_footer(text=f'Calendar, Discover and your lists: {SITE_URL}')
+    embed.set_footer(text=f'Calendar, Discover and your lists: {SITE_URL}\nFilm details and posters: TMDB, which doesn’t endorse this bot. Credits: {SITE_URL}/help#credits')
     return embed
 
 
