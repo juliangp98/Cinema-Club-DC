@@ -376,7 +376,7 @@ def test_someone_who_hasnt_used_it(pair):
     room = Room()
     room.members[9999] = person(9999, 'Zed')
     bo = profile(phone(channel=room), member=person(9999, 'Zed'))
-    assert bo.embed.title == 'Zed' and "hasn't used Cinema Club yet" in bo.text and 'Edit member' not in bo.labels and 'Post it here' not in bo.labels
+    assert bo.embed.title == 'Zed' and "Zed isn't in this club." in bo.text and 'Edit member' not in bo.labels and 'Post it here' not in bo.labels
     assert 'Edit member' in profile(phone(ANA), member=person(9999, 'Zed')).labels       # an admin can still set them up
 
 

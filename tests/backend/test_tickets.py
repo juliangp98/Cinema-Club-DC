@@ -88,3 +88,4 @@ def test_suggestions_skip_sold_out_showings(box_office):
 def test_a_saved_search_label_says_it(box_office):
     import discover
     assert discover.describe({'tickets': 'available', 'when': 'week'}) == 'Tickets available · Next 7 days'
+    assert discover.describe({'club': 'mine', 'when': 'month'}) == 'Your plans & watchlist · Next 30 days'      # (it has both)

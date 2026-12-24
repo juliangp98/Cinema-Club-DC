@@ -368,7 +368,7 @@ class FixView(InItsClub, discord.ui.View):
         if elsewhere:
             self._select('Format', self.format, [discord.SelectOption(label='No special format', value='none', default=not form['format_label']),
                                                  *(discord.SelectOption(label=f, value=f, default=f == form['format_label']) for f in form['formats'])])
-        day = discord.ui.Button(label='Another day or theatre', style=discord.ButtonStyle.secondary)
+        day = discord.ui.Button(label='Another theatre or day', style=discord.ButtonStyle.secondary)
         day.callback = self.other
         self.add_item(day)
         if form.get('can_rename') and not form['off']:

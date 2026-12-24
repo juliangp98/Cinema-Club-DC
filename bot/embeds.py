@@ -702,7 +702,7 @@ def foryou_embed(result):
     if not films:
         embed.description = (f"Nothing for you {when} yet. Theatres add films every week."
                              if result.get('taste_set') else
-                             "Tell us what you like and this fills with films for you: pick genres with `/profile`, "
+                             "Tell us what you like and this fills with films for you: pick genres under Taste, "
                              f"or set favorite films, people and theatres in Your taste on the site: {SITE_URL}/me?tab=settings#settings-taste")
         return embed
     lines = []
@@ -1147,12 +1147,12 @@ def challenge_post_embed(p):
     if p.get('games', 1) > 1:
         length = f"{p['games']} games ({game.partition(': ')[2]})"
     else:                                                    # (while it's open, the title says which game)
-        length = (f'{game}, ' if done else '') + (f"{p['questions']} questions" if p.get('questions') else 'one run')
-    stake = (f"{p['stake']} 🍿 each" + ('' if done else f", pot {p['pot']} 🍿")) if p['stake'] else 'for bragging rights'
+        length = (f'{game}, ' if done else '') + (plural(p['questions'], 'question', 'questions') if p.get('questions') else 'one run')
+    stake, cup = (f"{p['stake']} 🍿 each" + ('' if done else f", pot {p['pot']} 🍿")) if p['stake'] else 'for bragging rights', p.get('tournament')
     title, said_it_all = wording.challenge_result(p) if done else (wording.challenge_opens(p), False)
     if p['status'] == 'cancelled':
         title = f'Called off: {game}'
-    rows = [f'{length}, {stake}']
+    rows = [f"{cup['title']}. {wording.start(length)}." if cup else f'{length}, {stake}']      # (what a match is for is on the tournament's post)
     if p['status'] == 'open':
         rows.append(closes_line(p['closes_at']).replace('Voting closes', 'Closes'))
     if not said_it_all:

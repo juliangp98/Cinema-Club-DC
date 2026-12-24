@@ -823,7 +823,7 @@ def describe(params, title=None, when=True):
     if params.get('format') == 'film' and params.get('shelf') != 'on-film':
         bits.append('On film')
     if params.get('club') == 'mine':
-        bits.append('Your list')
+        bits.append('Your plans & watchlist')
     if params.get('tickets') in TICKET_LABELS:
         bits.append(TICKET_LABELS[params['tickets']])
     if params.get('q'):
