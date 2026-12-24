@@ -274,6 +274,12 @@ def require_role(user, group_id, role):
     return m, None
 
 
+def only_looks_on(user, group_id):
+    """Why they can't play, answer or start things in this club (they're read-only, or not in it), in words. None: they can."""
+    _, err = require_role(user, group_id, 'member')
+    return err and err[0].get_json()['error']
+
+
 def require_group_member(group_id):
     """Group-scoped web routes (showtimes, RSVPs, reactions, discussion) must
     name a group the signed-in user actively belongs to — the client-supplied

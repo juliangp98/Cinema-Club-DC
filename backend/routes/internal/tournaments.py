@@ -12,7 +12,7 @@ from routes.internal.common import club_or_channel, club_people, require_interna
 @require_internal
 def internal_tournament_setup():
     """What the Start a tournament screen needs: what a challenge's does, and the formats with how many each takes."""
-    user, group, err = _who(request.args)
+    user, group, err = _who(request.args, starting=True)
     if err:
         return err
     return jsonify({**for_setup(group, user, 'cup:'), 'max_seats': tournaments.MAX_SEATS, 'formats': [

@@ -119,7 +119,7 @@ def test_answering_once(club):
 def test_who_can_answer(club):
     turn_on(club)
     q = today(club)['question']
-    assert 'members' in answer(club, 'Vi', q, 0).json['error']                 # read-only
+    assert 'read-only' in answer(club, 'Vi', q, 0).json['error']
     assert answer(club, 'Out', q, 0).status_code == 403
     assert answer(club, 'Bo', q, 99).status_code == 400                          # none of its answers
 

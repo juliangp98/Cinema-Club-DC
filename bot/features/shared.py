@@ -494,7 +494,7 @@ def no_account(err):
     return isinstance(err, ApiError) and err.status == 404 and 'no_account' in (err.body or '')
 
 
-READ_ONLY_MSG = "You're read-only in this club, so you can follow along but not RSVP, vote or comment. Ask an admin to change that."
+READ_ONLY_MSG = "You're read-only in this club, so you can follow along but not RSVP, vote, comment or play. Ask an admin to change that."
 
 
 def read_only(err):
@@ -523,7 +523,7 @@ def server_words(e):
 
 
 def api_error_text(e):
-    return server_words(e) or f"That didn't work ({e.status})."
+    return server_words(e) or ("I can't find that one anymore." if e.status == 404 else f"That didn't work ({e.status}).")
 
 
 def api_failure(e, fallback=None, missing=None):

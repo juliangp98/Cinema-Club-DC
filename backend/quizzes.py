@@ -587,13 +587,12 @@ def _view(kind, state, done, round_id):
 
 
 def _check(group, user, kind):
-    from app import require_role
+    from app import only_looks_on
     if kind not in GAMES:
         return "There's no such game."
     if not on(group, kind):
         return f'{GAMES[kind][0]} is off for this club.'
-    _, err = require_role(user, group.id, 'member')
-    return "Only club members can play." if err else None
+    return only_looks_on(user, group.id)
 
 
 def nothing_yet(group, kind, user=None):

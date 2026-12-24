@@ -76,6 +76,7 @@ def test_create_now_opens_it_once_and_tells_this_channel(bot, orga):
     assert post.labels == ['Vote'] and post.said['embed'].title == 'Spookiest picks'
     assert [p[1:4] for p in made()] == [('open', 'ranked', 'standard')] and poll_posts() == [('posted', str(orga.channel.id))]
     assert 'See the post' in orga.labels and 'Post it here' not in orga.labels                              # it's up already
+    assert orga.press('Back').at == 'poll-new'                                                               # not the draft: that's this poll now
     again = Phone('Orga', uid=ORGA, channel=orga.channel).open('draft', d=draft.split('d=')[1].split('&')[0])      # Back to the draft
     assert again.words == "That one's made." and again.at.startswith('poll?')
     it = press(bot.DraftCreateButton, f"polldraft:create:{draft.split('d=')[1].split('&')[0]}", FakeInteraction(ORGA, 'Orga'))

@@ -34,7 +34,7 @@ def toys(bot):
     async def one(m, f, when=None):
         await asyncio.sleep(state['slow'])
         if state['broken']:
-            raise ApiError(500, '')
+            raise ApiError(500 if state['broken'] is True else state['broken'], '')
         if f == '404':
             raise menu.Sorry("I don't know that film.")
         if f.startswith('named '):
@@ -49,7 +49,16 @@ def toys(bot):
 
     @menu.screen('notes', parent='list')
     async def notes(m, f=None):
-        return menu.Card(discord.Embed(title=f'Notes {f or ""}'), [menu.people('Who', menu.to('share', f=f), most=3)])
+        return menu.Card(discord.Embed(title=f'Notes {f or ""}'), [menu.people('Who', menu.to('share', f=f), most=3),
+                                                                   [menu.button('The film', menu.to('open', f=f)), menu.button('More', menu.to('more', f=f))]])
+
+    @menu.screen('open', parent='list')
+    async def goes_on(m, f=None):
+        return menu.to('one', f=f)
+
+    @menu.screen('more', parent='one?f')
+    async def more(m, f=None):
+        return menu.Card(discord.Embed(title=f'More about {f}'))
 
     @menu.action('share')
     async def share(m, f=None):
@@ -112,6 +121,18 @@ def test_back_with_nowhere_to_go_is_the_screens_parent(toys):
     ana = opened(Phone('ana'), 'one', f='1').press('Back')
     assert ana.at == 'list'
     assert ana.press('Home').at == 'home'
+    assert opened(Phone('ana'), 'more', f='2').press('Back').at == 'one?f=2'            # about the same film
+
+
+def test_a_post_leads_to_the_same_way_back_as_typing_does(toys):
+    ana = opened(Phone('ana'), 'one', show='channel', f='1')
+    ana.press('Me too', on=ana.channel.up[-1])
+    assert ana.at == 'one?f=1' and ana.press('Back').at == 'list'
+
+
+def test_a_screen_that_sends_you_on_isnt_a_step(toys):
+    ana = opened(Phone('ana'), 'one', f='1').press('Its notes').press('The film')
+    assert ana.at == 'one?f=1' and ana.press('Back').at == 'list'                       # not the notes: they came after it
 
 
 def test_a_long_way_back_forgets_the_oldest_steps(toys):
@@ -163,6 +184,10 @@ def test_something_goes_wrong(toys):
     assert "That didn't work (500)." in ana.text and ana.labels == ['Try again', 'Back', 'Home']
     toys['broken'] = False
     assert ana.press('Try again').embed.title == 'Film 1'
+    toys['broken'] = 404                                                                # refused, and it would be again
+    ana = opened(Phone('ana'), 'one', f='1')
+    assert "I can't find that one anymore." in ana.text and ana.labels == ['Back', 'Home']
+    toys['broken'] = False
     ana = opened(Phone('ana'), 'one', show='channel', f='404')
     assert "I don't know that film." in ana.text and ana.labels == ['Back', 'Home'] and ana.channel.up == []
 

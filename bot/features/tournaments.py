@@ -273,7 +273,7 @@ async def cup_do(m, c='', a=''):
 
 # ─── Backing somebody to win it all ───────────────────────────────────────────
 
-@menu.screen('cup-back', parent='cup')
+@menu.screen('cup-back', parent='cup?c')
 async def cup_back(m, c='', u=''):
     """Put kernels on somebody: who, then how much."""
     t = await _one(m, c)

@@ -129,13 +129,9 @@ def kernels_for(user_ids, group_id=None, since=None):
 
 # ─── Starting one, answering an invite, taking a seat ─────────────────────────
 
-def may_start(group, user, what):
-    from app import require_role
-    if not group.challenges_enabled:
-        return 'Challenges are off in this club.'
-    if require_role(user, group.id, 'member')[1]:
-        return f'Only club members can start a {what}.'
-    return None
+def may_start(group, user):
+    from app import only_looks_on
+    return only_looks_on(user, group.id) if group.challenges_enabled else 'Challenges are off in this club.'
 
 
 def invited(group, user, ids, sorry):
@@ -195,13 +191,13 @@ def respond(x, user, accept, full=False):
 
 def join(x, user, full=False):
     """Take an open seat. Returns an error or None."""
-    from app import db, _active_membership, require_role
+    from app import db, only_looks_on
     if x.status != 'open' or not seats_left(x):
         return 'No seats left in that one.'
     if player(x, user.id):
         return "You're already in it."
-    if not _active_membership(user, x.group_id) or require_role(user, x.group_id, 'member')[1]:
-        return 'Only club members can join.'
+    if no := only_looks_on(user, x.group_id):
+        return no
     if any(b.user_id == user.id for b in x.bets):
         return "You've backed a player in this one, so you can't play in it too."
     err = "It's full." if full else hold(user.id, x.group_id, x.stake)

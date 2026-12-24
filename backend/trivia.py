@@ -223,12 +223,11 @@ def another(group, user, level=None):
     haven't been asked lately; `level` (easy | medium | hard, Phase 3) asks
     for that difficulty, or the closest one found. Returns (question, error)."""
     from sqlalchemy.exc import IntegrityError
-    from app import db, TriviaQuestion, require_role
+    from app import db, TriviaQuestion, only_looks_on
     if not group or not group.trivia_anytime:
         return None, "Anytime trivia is off for this club."
-    _, err = require_role(user, group.id, 'member')
-    if err:
-        return None, "Only club members can play."
+    if no := only_looks_on(user, group.id):
+        return None, no
     waiting = waiting_anytime(group, user)
     if waiting:
         return waiting, None
@@ -332,13 +331,12 @@ def today_for(group, user):
 def answer(group, user, question_id, choice, source='site'):
     """Record `user`'s one answer to today's question (`choice`: questions.read_choice). Returns (result, error)."""
     from sqlalchemy.exc import IntegrityError
-    from app import db, TriviaAnswer, TriviaQuestion, require_role
+    from app import db, TriviaAnswer, TriviaQuestion, only_looks_on
     q = db.session.get(TriviaQuestion, question_id) if isinstance(question_id, int) else None
     if not group or not (group.trivia_anytime if q and q.slot != 'daily' else group.trivia_enabled):
         return None, "Trivia is off for this club."
-    _, err = require_role(user, group.id, 'member')
-    if err:
-        return None, "Only club members can answer."
+    if no := only_looks_on(user, group.id):
+        return None, no
     if not q or q.group_id != group.id or (q.asked_by and q.asked_by != user.id):
         return None, "That question isn't yours to answer."
     if q.day != today(group):

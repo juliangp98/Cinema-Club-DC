@@ -3,20 +3,20 @@ DMs). The rules are challenges.py's, the same as the site's."""
 import challenges
 import sent_once
 import stakes
-from app import Challenge, Group, GroupMembership, User, _active_membership, _as_int, answer_error, app, close_due_polls, db, jsonify, request, share_prefs
+from app import Challenge, Group, GroupMembership, User, _active_membership, _as_int, answer_error, app, close_due_polls, db, jsonify, request, require_role, share_prefs
 from routes.internal.common import club_or_channel, club_people, require_internal, resolve_discord_user
 from routes.internal.plans import _to_do
 
 
-def _who(data):
-    """(user, group, error) for the member acting and their club."""
+def _who(data, starting=False):
+    """(user, group, error) for the member acting and their club. `starting`: only somebody who may start one there."""
     user, err = resolve_discord_user(data)
     if err:
         return None, None, err
     group = db.session.get(Group, _as_int(data.get('group_id')) or 0)
     if not group or not _active_membership(user, group.id):
         return None, None, (jsonify({'error': 'not_member'}), 403)
-    return user, group, None
+    return user, group, require_role(user, group.id, 'member')[1] if starting else None
 
 
 def _key(user, data, what=''):
@@ -76,7 +76,7 @@ def for_setup(group, user, what=''):
 @require_internal
 def internal_challenge_setup():
     """What the Challenge someone screen needs."""
-    user, group, err = _who(request.args)
+    user, group, err = _who(request.args, starting=True)
     if err:
         return err
     return jsonify({**for_setup(group, user), 'max_players': challenges.MAX_PLAYERS})

@@ -106,6 +106,8 @@ def who_picked(m):
     bots = [p for p in m.picked if (known.get(p) or {}).get('bot')]
     if bots:
         m.say("Bots don't play.")
+    if m.uid in m.picked:
+        m.say("You're in it already.")
     return [p for p in m.picked if p not in bots and p != m.uid]
 
 
@@ -327,7 +329,7 @@ async def challenge_card(p, c=''):
     return menu.Card(embeds.challenge_post_embed(got), [post_buttons(got)])
 
 
-@menu.screen('chal-asked', parent='challenge', kind='challenges')
+@menu.screen('chal-asked', parent='challenge?c', kind='challenges')
 async def chal_asked(m, c=''):
     """One that's been decided, question by question: the right answer, and who got it."""
     ch = await _one(m, c)
@@ -389,7 +391,7 @@ async def chal_games(m, c='', n=''):
 
 # ─── Playing it ───────────────────────────────────────────────────────────────
 
-@menu.screen('chal-play', parent='challenge')
+@menu.screen('chal-play', parent='challenge?c')
 async def chal_play(m, c='', t='', o=''):
     """The question you're on, whose clock starts when you first see it. None left: how it stands. `o`: what's put in
     order so far, for the question `t`."""
@@ -425,7 +427,7 @@ async def chal_say(m, c='', t='', a=''):
 
 # ─── Backing a player ─────────────────────────────────────────────────────────
 
-@menu.screen('chal-back', parent='challenge')
+@menu.screen('chal-back', parent='challenge?c')
 async def chal_back(m, c='', u=''):
     """Put kernels on somebody: who, then how much."""
     ch = await _one(m, c)

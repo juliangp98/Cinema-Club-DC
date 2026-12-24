@@ -1,7 +1,7 @@
 """The menus: one private message that redraws itself, with Back and Home on every
 screen. A feature adds screens to it and never touches the message.
 
-    @menu.screen('film', parent='films', kind='films')        # what Back does with nowhere to go back to;
+    @menu.screen('film', parent='films', kind='films')        # what Back does with nowhere to go back to ('film?f': that one's);
     async def film(m, f, when='month'):                        #   kind: posting.py's, or none for never posted
         card = await api.get('/api/internal/…', **m.who)
         return menu.Card(film_embed(card), [
@@ -117,17 +117,27 @@ def _name(at):
     return at.partition('?')[0]
 
 
+def above(at):
+    """The address of a screen's parent. One that's about the same thing says what they share: 'challenge?c'."""
+    name, _, shared = getattr(_places.get(_name(at)), 'parent', HOME).partition('?')
+    return to(name, **{k: read(at)[1].get(k) for k in shared.split('&') if k})
+
+
 def known(name):
     """Whether there's a screen, an action or a form called this."""
     return name in _places
 
 
 def _step(trail, here, there):
-    """The way back from `there`, coming from `here`: a filter isn't a step, and going
-    somewhere you've been cuts the way back to it."""
-    if _name(there) == _name(here):
-        return trail
-    steps = [*trail, here]
+    """The way back from `there`, coming from `here` (None, from a post: there's no way back, and Back does
+    what it does after a typed command). A filter isn't a step, and going somewhere you've been cuts the way back to it."""
+    if here is None:
+        return []
+    return trail if _name(there) == _name(here) else _cut([*trail, here], there)
+
+
+def _cut(steps, there):
+    """The way there, without having been there already."""
     return next((steps[:n] for n, at in enumerate(steps) if _name(at) == _name(there)), steps)
 
 
@@ -359,8 +369,7 @@ class MenuBack(discord.ui.DynamicItem[discord.ui.Button], template=r'mb:(?P<club
 
     async def callback(self, interaction: discord.Interaction):
         here, _ = _state(interaction)
-        parent = getattr(_places.get(_name(here)), 'parent', HOME)
-        await press(interaction, self.trail[-1] if self.trail else parent, trail=self.trail[:-1])
+        await press(interaction, self.trail[-1] if self.trail else above(here), trail=self.trail[:-1])
 
 
 class MenuHome(discord.ui.DynamicItem[discord.ui.Button], template=r'mh:(?P<club>\d*):(?P<here>.*)'):
@@ -508,12 +517,15 @@ async def _go(interaction, at, here, back, picked=(), trail=None):
     """Whatever is at an address: a screen, or an action and then the screen it leads to."""
     place = _places.get(_name(at))
     if not isinstance(place, (Action, Form)):
-        return await _screen(interaction, at, _step(back, here or HOME, at) if trail is None else list(trail))
+        drawn = await _screen(interaction, at, _step(back, here, at) if trail is None else list(trail))
+        while trail and here and drawn.at == _plain(here) and drawn.trail:                 # Back, to one that sends them on to where they are (a draft that's a poll now)
+            drawn = await _screen(interaction, drawn.trail[-1], drawn.trail[:-1])
+        return drawn
     return await _do(interaction, place, at, read(at)[1], here, back, picked)
 
 
 async def _do(interaction, place, at, args, here, back, picked=()):
-    m, there, here = Menu(interaction, at, picked, here), None, here or HOME
+    m, there = Menu(interaction, at, picked, here), None
     try:
         if _nowhere(interaction, place):
             raise Sorry(no_club_words(interaction))
@@ -521,8 +533,8 @@ async def _do(interaction, place, at, args, here, back, picked=()):
     except Exception as e:
         m.say(_why(e, at))
     if isinstance(there, Card):
-        return _Drawn(here, back, there, m.notes, m.after)
-    there = there or here
+        return _Drawn(here or HOME, back, there, m.notes, m.after)
+    there = there or here or HOME
     return await _screen(interaction, there, _step(back, here, there), m.notes, m.after)
 
 
@@ -558,12 +570,12 @@ async def _screen(interaction, at, trail, notes=(), after=()):
         try:
             card = _trouble(at, no_club_words(interaction), again=False) if _nowhere(interaction, place) else await place(m, args)
         except Exception as e:
-            card = _trouble(at, _why(e, at), again=not isinstance(e, Sorry))
+            card = _trouble(at, _why(e, at), again=not isinstance(e, Sorry) and not 400 <= getattr(e, 'status', 500) < 500)      # (refused: it would be again)
         notes += m.notes
         after += m.after
         if not isinstance(card, str):
             break
-        at = card
+        at, trail = card, _cut(trail, card)
     return _Drawn(at, trail, card, notes, after)
 
 

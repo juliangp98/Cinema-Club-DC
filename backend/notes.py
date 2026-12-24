@@ -59,12 +59,11 @@ def toggle(group, user, showtime_id, tag):
     """Add or remove one of your tags on a screening you checked in to.
     Returns (view, error)."""
     import check_ins
-    from app import db, ScreeningNote, require_role
+    from app import db, ScreeningNote, only_looks_on
     if not group or not group.notes_enabled:
         return None, 'Screening notes are off for this club.'
-    _, err = require_role(user, group.id, 'member')
-    if err:
-        return None, 'Only club members can add notes.'
+    if no := only_looks_on(user, group.id):
+        return None, no
     if tag not in TAGS:
         return None, 'Pick one of the notes.'
     if not check_ins.went([user.id], group.id, showtime_id=showtime_id):
