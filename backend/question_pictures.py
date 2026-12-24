@@ -38,6 +38,20 @@ def _of(ref, big):
     return (row.poster_url, row.title) if row else (None, None)
 
 
+def card(text):
+    """A picture with a line on it, where a still that won't load would have been: JPEG bytes."""
+    import io
+    import textwrap
+    import map_pictures
+    sheet = map_pictures._Sheet(768, 432, map_pictures.PANEL)
+    lines = textwrap.wrap(map_pictures._plain(text), 34)[:4]
+    for n, line in enumerate(lines):
+        sheet.text(384, 216 + (n - (len(lines) - 1) / 2) * 48, line, 34, map_pictures.GOLD, 'deco', 'mm')
+    out = io.BytesIO()
+    sheet.done().save(out, 'JPEG', quality=85)
+    return out.getvalue()
+
+
 def show(refs, big=False):
     """[{url, of}] for a question's pictures, in order, or None unless every one of them can be shown."""
     found = [_of(ref, big) for ref in refs or ()]

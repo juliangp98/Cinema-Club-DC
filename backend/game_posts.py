@@ -115,10 +115,10 @@ def _trivia(group, now):
     import places
     import trivia
     from app import TriviaAnswer, TriviaQuestion
-    if not group.trivia_enabled or not places.posting(now):
+    if not group.trivia_enabled:
         return
-    q = trivia.question_for(group)
-    if not q:
+    q = trivia.question_for(group)              # made before anyone's up, so nobody waits for it
+    if not q or not places.posting(now):
         return
     if mode(group, 'trivia') != 'never':
         _post(group, 'trivia', q.day.isoformat())

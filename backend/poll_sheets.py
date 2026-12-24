@@ -22,7 +22,7 @@ RETRY_AFTER = 600                # seconds before a sheet with a picture missing
 INK, GOLD, SHADE = (16, 14, 12), (232, 178, 72), (38, 34, 30)      # the site's dark, amber and card colors
 
 
-def _sign(text):
+def sign(text):
     from app import app
     return hmac.new(app.secret_key.encode(), f'poll-sheet:{text}'.encode(), hashlib.sha256).hexdigest()[:20]
 
@@ -41,7 +41,7 @@ def _path(what, urls, numbered):
     if not urls or sum(1 for u in urls if u) * 2 < len(urls):
         return None
     name = f'{what}-{_digest(urls, numbered)}'
-    return f'/api/poll-sheets/{name}-{_sign(name)}.jpg'
+    return f'/api/poll-sheets/{name}-{sign(name)}.jpg'
 
 
 def of_question(cat):
@@ -92,7 +92,7 @@ def render(what, digest, sig):
     of ours, or what it showed has changed."""
     from app import app
     import media
-    if not hmac.compare_digest(_sign(f'{what}-{digest}'), sig):
+    if not hmac.compare_digest(sign(f'{what}-{digest}'), sig):
         return None
     folder = os.path.join(media.media_dir(app.instance_path), 'sheets')
     path = os.path.join(folder, f'{digest}.jpg')

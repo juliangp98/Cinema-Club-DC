@@ -236,6 +236,35 @@ def another(group, user, level=None):
     return q, None
 
 
+CLOSE, WHOLE = 2, 3                     # how much of a still shows (quizzes.STILL_ZOOM) before it's answered, and after
+
+
+def _still(q, step):
+    """The address of a question's still, cut to what may be seen: signed, so the whole one can't be guessed from this
+    one. Discord fetches them too, without a session."""
+    import poll_sheets
+    name = f'{q.id}-{step}'
+    return f"/api/trivia/still/{name}-{poll_sheets.sign(f'still:{name}')}.jpg"
+
+
+def still_image(question_id, step, signed):
+    """A question's still at a step as JPEG bytes, or None if the address isn't one of ours. When TMDB's having a bad day,
+    what the question says in its place is written on it: there's still something to go by."""
+    import hmac
+    import poll_sheets
+    import question_pictures
+    import quizzes
+    from app import db, TriviaQuestion
+    if not hmac.compare_digest(poll_sheets.sign(f'still:{question_id}-{step}'), signed):
+        return None
+    q = db.session.get(TriviaQuestion, question_id)
+    show = (q and made_of(q)['show']) or {}
+    if not show.get('still'):
+        return None
+    db.session.commit()                                       # nothing's held open while it's fetched
+    return quizzes.crop_still(show['still'], step) or question_pictures.card(show['instead'])
+
+
 def as_dict(q, user=None, reveal=False):
     """A question for showing: how hard it is and what it's worth; the right
     answer, the tally and the film only once you've answered (or it's an
@@ -243,13 +272,14 @@ def as_dict(q, user=None, reveal=False):
     from app import db, Movie, PoolFilm, TriviaAnswer
     anytime = q.slot != 'daily'
     mine = TriviaAnswer.query.filter_by(question_id=q.id, user_id=user.id).first() if user else None
+    done = bool(mine or reveal)
     out = {'id': q.id, 'day': q.day.isoformat(), 'anytime': anytime, 'kernels': worth(q.slot, q.difficulty),
-           **questions.view(made_of(q), done=bool(mine or reveal), choice=mine and mine.choice)}
+           **questions.view(made_of(q), done, choice=mine and mine.choice, still=lambda: _still(q, WHOLE if done else CLOSE))}
     if anytime and user:
         out['kernels_left_today'] = max(0, ANYTIME_DAILY_CAP - _anytime_today(user.id, q.group_id))
     if mine:
         out['mine'] = {'choice': mine.choice, 'correct': mine.correct}
-    if mine or reveal:
+    if done:
         answers = TriviaAnswer.query.filter_by(question_id=q.id).all()
         out['stats'] = {'answered': len(answers), 'correct': sum(a.correct for a in answers)}
         m = db.session.get(Movie, q.movie_id) if q.movie_id else None

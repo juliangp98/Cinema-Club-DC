@@ -35,19 +35,21 @@ def in_words(q, choice):
 def pictured(q):
     """Whether a question is asked with pictures."""
     show = q.get('show') or {}
-    return bool(show.get('above') or show.get('beside'))
+    return bool(show.get('above') or show.get('beside') or show.get('still'))
 
 
-def view(q, done=False, choice=None):
+def view(q, done=False, choice=None, still=lambda: None):
     """A question for showing, on the site and in Discord. The right answer, and all that tells it, only when it's
-    `done`; `choice`: what they answered."""
+    `done`; `choice`: what they answered; `still`: where its still is, as much of it as they may see."""
     kind, show = KINDS.get(q['kind']), q.get('show') or {}
     out = {'kind': q['kind'], 'what': kind and kind.label, 'prompt': q['prompt'], 'options': q['options'],
            'shape': q.get('shape') or 'pick', 'difficulty': q.get('difficulty') or film_pool.MEDIUM}
     above, beside = question_pictures.show(show.get('above'), big=True), question_pictures.show(show.get('beside'))
     if above:
         out['above'] = [{'url': p['url'], 'alt': (kind and kind.alt) or f"The poster of {p['of']}"} for p in above]
-    if show.get('instead'):
+    if show.get('still') and (url := still()):
+        out['above'] = [{'url': url, 'alt': 'A still from a film'}]
+    if show.get('instead') and 'above' not in out:             # a hint: nobody gets it beside the picture
         out['instead'] = show['instead']
     if beside:
         out['beside'] = [p['url'] for p in beside]

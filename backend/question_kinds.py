@@ -1,13 +1,14 @@
 """The kinds of trivia question. questions.py says how one looks and what an answer to it is; trivia.py asks them.
 
 A kind (KINDS) picks something to ask about and returns a question, or None when it can't:
-  kind, prompt, options         what's asked, and two to four choices
+  kind, prompt, options         what's asked (what's on a second line is shown large), and two to four choices
   answer                        the right choice's index; to put in order, the right order as one number (number_of)
   shape                         ORDER, or None: pick one
   ref, movie_id, tmdb_id        what it's about: not asked about again for a while, and shown once it's answered
   difficulty                    easy | medium | hard (film_pool.difficulty)
   show                          what goes with the words, or None. Its pictures are question_pictures.py's references:
       above, beside             pictures over the question; or one for each choice
+      still                     a film's still over it, close up (quizzes.crop_still's state)
       instead                   what to say where `above` would be when it can't be shown
       after, notes, more        only once it's answered: pictures, a line for each choice, a line for all of it
 
@@ -20,6 +21,7 @@ from datetime import timedelta
 from itertools import permutations
 from typing import Callable
 
+import emoji_plots
 import film_facts
 import film_pool
 import question_pictures
@@ -562,6 +564,56 @@ def _plot(rng, c):
                                 difficulty=film_pool.difficulty(f, others, _known(f, c)))
 
 
+# ─── The quiz games, as a question of the day ─────────────────────────────────
+# Their own makers' rounds (quizzes.py), asked once of the whole club. A round about something asked lately isn't.
+
+def _round(maker, rng, c):
+    return maker(c['group'], rng, avoid=c['recent'])
+
+
+def _film_of(state, c):
+    """The film a round's about, unless the question of the day has been about it lately."""
+    key = state['film']['key']
+    return next((x for x in c['everyone'] if x.key == key), None) if key not in c['recent'] else None
+
+
+def _still(rng, c):
+    state = _round(quizzes._still_start, rng, c)
+    f = state and _film_of(state, c)
+    others = [x for x in c['everyone'] if x.label in state['options'] and x.key != f.key] if f else []
+    if not f or not f.director or same(f.director) in {same(d) for x in others for d in x.directors}:
+        return None                                           # nothing to go by if the still can't be shown
+    return _asked('still', 'Which film is this from?', state['options'], state['answer'], f,
+                  difficulty=film_pool.difficulty(f, others, _known(f, c)), instead=f'{f.director} directed it',
+                  still={k: v for k, v in state.items() if k not in ('film', 'options', 'answer', 'token', 'step')})
+
+
+def _emoji(rng, c):
+    puzzles = emoji_plots.for_club(c['group'])
+    f = _choose(rng, c['subjects'], c, ok=lambda x: bool(emoji_plots.kept_for(x, puzzles)))
+    others = f and _others(rng, f, c)
+    return others and _question(rng, 'emoji', f'Which film is this?\n{emoji_plots.kept_for(f, puzzles)}', f.label, [x.label for x in others], f,
+                                difficulty=film_pool.difficulty(f, others, _known(f, c)))
+
+
+def _who_said(rng, c):
+    state = _round(quizzes._ws_start, rng, c)
+    f = state and state['ref'] not in c['recent'] and _film_of(state, c)
+    return f and _asked('who_said', f'Who says this in {f.label}?\n“{state["quote"]}”', state['options'], state['answer'], f, ref=state['ref'],
+                        difficulty=film_pool.difficulty(f, [], _known(f, c)), above=_posters(f))
+
+
+def _higher_lower(rng, c):
+    state = _round(quizzes._hl_start, rng, c)
+    pair = [x for b in (state or {}).get('chain', ()) for x in c['everyone'] if x.key == b['key'] and x.key not in c['recent']]
+    if len(pair) < 2:
+        return None
+    first, then = pair
+    return _asked('higher_lower', f'{first.title} came out in {first.year}. Did {then.title} come out before or after it?', ['Before', 'After'],
+                  int(then.year > first.year), then, difficulty=film_pool.EASY if abs(then.year - first.year) >= 15 else film_pool.MEDIUM,
+                  above=_posters(first, then), more=f'{then.title} came out in {then.year}.')
+
+
 @dataclass(frozen=True)
 class Kind:
     label: str                                # said beside "Question of the day"
@@ -589,4 +641,6 @@ KINDS = {
     'twin': Kind('One title, two films', _twin),
     'absent': Kind('Who’s not in it', _absent, pictures=True),
     'town': Kind('This week in town', _town, pictures=True, where=(DAILY,)),         # an anytime question can wait past the week
+    **{game: Kind(quizzes.GAMES[game][1], make, pictures=game != 'emoji', where=(DAILY,))         # anytime, they're games of their own
+       for game, make in (('still', _still), ('emoji', _emoji), ('who_said', _who_said), ('higher_lower', _higher_lower))},
 }

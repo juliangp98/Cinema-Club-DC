@@ -89,7 +89,7 @@ def test_one_question_a_day_the_same_for_everyone(club):
     turn_on(club)
     bo, ana = today(club, 'Bo'), today(club, 'Ana')
     q = bo['question']
-    assert bo['enabled'] and q['id'] == ana['question']['id'] and len(q['options']) == 4 and len(set(q['options'])) == 4
+    assert bo['enabled'] and q['id'] == ana['question']['id'] and 2 <= len(q['options']) == len(set(q['options'])) <= 4
     assert not {'answer', 'stats', 'movie', 'mine'} & set(q)                    # nothing given away before you answer
     assert q['difficulty'] in ('easy', 'medium', 'hard') and bo['yesterday'] is None
     import trivia
