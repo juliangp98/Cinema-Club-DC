@@ -9,7 +9,7 @@ import discord
 import pytest
 
 from discord_phone import Phone
-from helpers import patch_bot_api, setup_db
+from helpers import in_club, patch_bot_api, setup_db
 from features import chat      # the bot, by feature (bot.py gathers the public names)
 
 ALIEN = 'In space, no one can hear you scream.'
@@ -49,7 +49,13 @@ def seeded(bot):
 
 
 def rows(bot):
-    return run(bot.api.get('/api/internal/quotes', group_id=1))
+    return run(bot.api.get('/api/internal/quotes', group_id=1, public='1'))
+
+
+def can_come_up():
+    """What it picks from, in the club's channel."""
+    in_club()
+    return {q['text'] for q in run(chat.all_quotes())}
 
 
 def id_of(bot, text):
@@ -97,7 +103,8 @@ def test_the_built_in_list_when_the_site_is_down(seeded, monkeypatch):
         raise ConnectionError('down')
     monkeypatch.setattr(seeded.api, 'get', down)
     a = ana().open('quotes', show='channel')
-    assert a.embed.description in seeded.quotes.QUOTES and a.channel.up[0].said['content'].startswith(a.embed.description)
+    assert a.embed.description in seeded.quotes.QUOTES
+    assert a.channel.up == [] and "I couldn't post that here" in a.words                              # it can't ask whether she may post
     assert 'Fix this one' not in a.labels
 
 
@@ -108,16 +115,15 @@ def test_adding_a_quote(seeded):
     a.fill(text='  Mein Führer! I can walk!  ', movie='Dr. Strangelove', character='Dr. Strangelove')
     assert a.words == 'Added.' and a.embed.description == 'Mein Führer! I can walk!'                 # trimmed
     assert a.embed.footer.text == 'Dr. Strangelove, Dr. Strangelove. Ana added it.' and a.channel.up == []
-    assert 'Mein Führer! I can walk!' in {q['text'] for q in run(chat.all_quotes())}                 # it can come up from now on
+    assert 'Mein Führer! I can walk!' in can_come_up()                 # it can come up from now on
 
 
 def test_the_same_line_twice_and_strangers(seeded):
     added(ana())
     assert added(ben(), text='mein führer! I CAN WALK!').words == "That line's in the list already."   # any capitalization
-    from features import servers
-    servers._dm_clubs.clear()
-    a = Phone('Stranger', uid=9300, guild_id=None).open('quotes')                                     # a DM: anyone can look,
-    assert added(a, text='A brand new line').words == seeded.NO_ACCOUNT_MSG                            # and it takes an account to add one
+    from features import shared
+    a = Phone('Stranger', uid=9300, guild_id=None).open('quotes')                                     # a DM: the club's are the club's
+    assert a.text == shared.NO_CLUB_MSG and a.labels == ['Back', 'Home']
 
 
 def test_anyone_can_fix_one(seeded):
@@ -161,7 +167,7 @@ def test_who_can_take_a_quote_off(seeded):
     assert "isn't in the list anymore" in m.open('quotes', show='me', i=alien).text
     left = rows(seeded)
     assert len(left) == 302 and all(str(r['id']) not in (i, str(alien)) for r in left)
-    assert ALIEN not in {q['text'] for q in run(chat.all_quotes())}                                  # it doesn't come up anymore
+    assert ALIEN not in can_come_up()                                  # it doesn't come up anymore
 
 
 def test_the_classics_are_looked_after_in_the_home_server(seeded):

@@ -135,6 +135,9 @@ class Room:
         self.people, self.members = {}, {}                       # who's in the server: {id: name}, or {id: a member} for one with more to them
         self.guild = NS(id=guild_id, name='Club', me=object(), get_member=self._member, fetch_member=self._fetch_member) if guild_id else None
 
+    def permissions_for(self, _):
+        return discord.Permissions.none() if self.closed else discord.Permissions.all()
+
     def _member(self, uid):
         return self.members.get(uid) or (NS(id=uid, name=self.people[uid].lower(), display_name=self.people[uid], bot=False) if uid in self.people else None)
 
@@ -202,11 +205,7 @@ class Phone:
 
         async def callback(it, **_):
             await menu.open(it, name, show, **args)
-        menu.COMMANDS.add('toy')
-        try:
-            return self.type(NS(name='toy', callback=callback))
-        finally:
-            menu.COMMANDS.discard('toy')
+        return self.type(NS(name='cinemabot', callback=callback))
 
     def press(self, label, on=None):
         """Press a button by what it says: on the menu, or `on` a message in the channel."""
@@ -310,7 +309,9 @@ class Phone:
         async def go():
             if kinds:                                              # rebuilt from its id, as after a restart
                 (cls, match), = kinds
-                await (await cls.from_custom_id(it, getattr(item, 'item', item), match)).callback(it)
+                made = await cls.from_custom_id(it, getattr(item, 'item', item), match)
+                if await made.interaction_check(it):
+                    await made.callback(it)
             else:                                                  # one of the bot's own views, still in memory
                 if values:
                     item._values = values

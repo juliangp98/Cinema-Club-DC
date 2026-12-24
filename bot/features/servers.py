@@ -13,41 +13,20 @@ from discord.ext import tasks
 import api as api_module
 import club_embeds
 import embeds
-from .shared import (DEFAULT_GROUP_ID, NOT_CONNECTED_MSG, _dm_last, api, backend_ready, client, club_for_guild,
-                     club_of, connected_clubs, fetch_theatres, fetch_titles, is_home_guild, movies_channel, refresh_servers,
-                     register, tell, use_club)
+from .shared import (DEFAULT_GROUP_ID, UNREACHABLE_MSG, Unreached, _dm_last, api, backend_ready, client, club_for_guild,
+                     connected_clubs, dm_clubs, enter, fetch_theatres, fetch_titles, is_home_guild, movies_channel,
+                     no_club_words, refresh_servers, register, tell, use_club)
 
 from . import commands, menu, posting, shared     # used at call time, so the order they load in doesn't matter
 
 NO_CLUB_COMMANDS = {'help', 'setup'}            # never about a club: no menu in DMs
-DM_CLUBS_KEEP = 5 * 60                          # seconds a member's club list is remembered
 # What the bot needs in its channel (Discord's names for them, as Server Settings shows them).
 NEEDED = (('view_channel', 'View Channel'), ('send_messages', 'Send Messages'), ('embed_links', 'Embed Links'),
           ('attach_files', 'Attach Files'), ('add_reactions', 'Add Reactions'),
           ('read_message_history', 'Read Message History'), ('manage_webhooks', 'Manage Webhooks'),
           ('create_public_threads', 'Create Public Threads'), ('send_messages_in_threads', 'Send Messages in Threads'))
 
-_dm_clubs = {}                                   # Discord user id → (when, [{id, name}])
 SLOW_ARRIVAL = 1.5                               # seconds: an interaction this late to reach the bot is logged
-
-
-async def dm_clubs(user_id):
-    """The connected clubs a member is in (whose servers they're in). Asked
-    before the bot has answered Discord, so it's a quick lookup (api.quick):
-    an older list straight away, refreshed behind the scenes."""
-    hit = _dm_clubs.get(user_id)
-    if hit and time.monotonic() - hit[0] < DM_CLUBS_KEEP:
-        return hit[1]
-    token = api_module.quick.set(True)
-    try:
-        clubs = await api.get('/api/internal/clubs', discord_user_id=str(user_id))
-    except Exception as e:
-        print(f'servers: club lookup for a DM failed: {e!r}')
-        return hit[1] if hit else []              # a failure isn't remembered
-    finally:
-        api_module.quick.reset(token)
-    _dm_clubs[user_id] = (time.monotonic(), clubs)
-    return clubs
 
 
 class ClubPicker(discord.ui.View):
@@ -80,8 +59,9 @@ class ClubPicker(discord.ui.View):
 async def interaction_check(interaction: discord.Interaction) -> bool:
     """Before every command (and its autocomplete): which club it's for. In a
     server, its club — or, not connected, only the commands that open a menu
-    (each screen says for itself where it works). In DMs,
-    your one connected club, or a menu when you're in several."""
+    (each screen says for itself where it works). In DMs, your one connected
+    club, or a menu when you're in several; in none, it's as in a server that
+    isn't connected."""
     name = (interaction.data or {}).get('name')
     is_command = interaction.type is discord.InteractionType.application_command
     if interaction.type is discord.InteractionType.autocomplete:
@@ -95,23 +75,24 @@ async def interaction_check(interaction: discord.Interaction) -> bool:
         commands.count(typed)
         if not commands.exists(typed):               # gone: no club needed to say where it went (on_tree_error)
             return True
-    if interaction.guild_id:
-        group_id = club_for_guild(interaction.guild_id)
-        use_club(group_id)
-        if group_id is None and name not in menu.COMMANDS:
-            if is_command:
-                await interaction.response.send_message(NOT_CONNECTED_MSG, ephemeral=True)
-            return False
+    if not interaction.guild_id and name in NO_CLUB_COMMANDS:
         return True
-    if name in NO_CLUB_COMMANDS:
-        return True
-    clubs = await dm_clubs(interaction.user.id)
-    if len(clubs) <= 1 or not is_command:            # autocomplete can't ask: the last pick (club_of) decides
-        use_club(clubs[0]['id'] if len(clubs) == 1 else club_of(interaction))
-        return True
-    await interaction.response.send_message(
-        'Which club is this for?', view=ClubPicker(clubs, interaction.command, interaction.namespace, interaction.user.id))
-    return False
+    try:
+        clubs = [] if interaction.guild_id else [c for c in await dm_clubs(interaction.user.id) if c['server']]
+        await enter(interaction)
+    except Unreached:
+        if is_command:
+            await interaction.response.send_message(UNREACHABLE_MSG, ephemeral=True)
+        return False
+    if len(clubs) > 1 and is_command:                # autocomplete can't ask: the last pick (dm_club) decides
+        await interaction.response.send_message(
+            'Which club is this for?', view=ClubPicker(clubs, interaction.command, interaction.namespace, interaction.user.id))
+        return False
+    if shared.club() is None and name not in menu.COMMANDS:
+        if is_command:
+            await interaction.response.send_message(no_club_words(interaction), ephemeral=True)
+        return False
+    return True
 
 
 client.tree.interaction_check = interaction_check

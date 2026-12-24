@@ -47,11 +47,11 @@ def titles(q, limit=25):
     return [t for t, _ in q.with_entities(Movie.title, first).group_by(Movie.title).order_by(first, Movie.title).limit(limit)]
 
 
-def by_day(q, group, rows=ROWS_PER_DAY, everyone=False):
+def by_day(q, group, rows=ROWS_PER_DAY, public=False):
     """{total, films, days: [{date, showings, films, rows}]}. A row is one film
     that day: {title, movie_id, showings, places: [{name, times: [{at, format,
     sold_out, off_sale}]}], going, going_more}, the ones worth showing first.
-    `everyone`: for a card in a channel, where nobody who never shares their plans is named."""
+    `public`: for a card in a channel, where nobody who never shares their plans is named."""
     from app import Movie, RSVP, Showtime, Theatre, Watchlist, db, member_ids, split_present
     from sharing import quiet_ids
     gid = getattr(group, 'id', None)
@@ -82,7 +82,7 @@ def by_day(q, group, rows=ROWS_PER_DAY, everyone=False):
         shown = []
         for r in ranked[:rows]:
             here, more = split_present(r['people'], gid) if r['people'] else ([], 0)
-            if everyone and here:
+            if public and here:
                 quiet = quiet_ids([u.id for u in here])
                 here, more = [u for u in here if u.id not in quiet], more + len(quiet)
             shown.append({'title': r['title'], 'movie_id': r['movie_id'], 'showings': r['showings'],

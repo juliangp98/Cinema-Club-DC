@@ -15,7 +15,7 @@ from app import (DIGEST_CAPS, FRONTEND_URL, Group, Message, Movie, PLAN_MIN_WATC
     present_user_ids, public_showtimes, request, share_prefs, split_present, timedelta,
     tmdb_matches, too_many, watch_shared)
 from routes.schedule import open_film
-from routes.internal.common import _discord_member, request_group, request_scope, require_internal, resolve_discord_user
+from routes.internal.common import _discord_member, club_or_channel, club_people, request_group, request_scope, require_internal, resolve_discord_user
 from sharing import quiet_ids
 
 
@@ -89,21 +89,19 @@ def _listed(group):
 @app.route('/api/internal/showtimes')
 @require_internal
 def internal_showtimes():
-    group = request_scope()
-    group_id = request.args.get('group_id', type=int)
+    group = request_scope(people=True)
     limit = min(request.args.get('limit', 200, type=int), 500)
     showtimes = _listed(group).order_by(Showtime.start_time).limit(limit).all()
-    everyone = request.args.get('everyone') == '1'
-    return jsonify([for_discord(s.to_dict(group_id=group_id), group_id, everyone) for s in showtimes])
+    return jsonify([for_discord(s.to_dict(group_id=group.id), group.id, public=request.args.get('public') == '1') for s in showtimes])
 
 
 @app.route('/api/internal/showtimes/by-day')
 @require_internal
 def internal_showtimes_by_day():
     """What's on: every day in the window, counted in full, with the rows worth showing."""
-    group = request_scope()
+    group = request_scope(people=True)
     theatre = (request.args.get('theatre') or '').strip()
-    out = listings.by_day(_listed(group), group, everyone=request.args.get('everyone') == '1')
+    out = listings.by_day(_listed(group), group, public=request.args.get('public') == '1')
     if theatre:
         t = Theatre.query.filter_by(slug=theatre).first()
         found = {(t.name, t.color)} if t else set(_listed(group).with_entities(Theatre.name, Theatre.color).distinct().tuples())
@@ -115,19 +113,19 @@ def internal_showtimes_by_day():
 @require_internal
 def internal_showtime_titles():
     """The films in a window, for the title pickers: all of them count, not only the first day's."""
-    return jsonify(listings.titles(_listed(request_scope())))
+    return jsonify(listings.titles(_listed(request_scope(people=request.args.get('planned') == '1'))))
 
 
-def for_discord(d, group_id, everyone=False):
+def for_discord(d, group_id, public=False):
     """A showtime dict as that club's server may show it: attendees / maybes
     name only members in its server (attendees_more / maybes_more count the
     rest), and reactions are counts only. No club (a server that isn't
     connected, another city's listings): nobody's plans, not even a count.
-    `everyone`: for a card in a channel, where nobody who never shares their plans is named."""
+    `public`: for a card in a channel, where nobody who never shares their plans is named."""
     if not group_id:
         return {**d, 'attendees': [], 'maybes': [], 'attendees_more': 0, 'maybes_more': 0, 'reactions': {}, 'message_count': 0}
     shown = present_user_ids(group_id)
-    if everyone:
+    if public:
         shown = shown - quiet_ids([p['id'] for key in ('attendees', 'maybes') for p in d.get(key) or []])
     for key in ('attendees', 'maybes'):
         people = d.get(key) or []
@@ -145,14 +143,14 @@ def for_discord(d, group_id, everyone=False):
 def _internal_discover_args():
     discord_id = str(request.args.get('discord_user_id') or '').strip()
     viewer = User.query.filter_by(discord_user_id=discord_id, is_active=True).first() if discord_id.isdigit() else None
-    return viewer, request_scope()
+    return viewer, request_scope(people=True)
 
 
 @app.route('/api/internal/discover/options')
 @require_internal
 def internal_discover_options():
     import discover
-    _, group = _internal_discover_args()
+    group = request_scope()
     return jsonify({'types': discover.find_types(group),
                     'regions': [{'value': f'region:{k}', 'label': v}
                                 for k, v in cities.area_keys(places.club_city(group)).items()]})
@@ -186,7 +184,7 @@ def internal_foryou():
     user, err = resolve_discord_user(request.args)
     if err:
         return err
-    group = request_scope()
+    group = request_scope(people=True)
     params = {**discover.find_params(where=request.args.get('where')), 'shelf': 'for-you',
               'when': request.args.get('when') if request.args.get('when') in discover.WHEN else '2weeks'}
     result = discover.browse(group, user, params, limit=max(1, min(request.args.get('limit', 6, type=int), 10)))
@@ -343,6 +341,7 @@ def digest_recap(group, members, now):
 
 @app.route('/api/internal/digest')
 @require_internal
+@club_or_channel
 def internal_digest():
     """The weekly digest's sections, computed here so the bot gets a small,
     already-trimmed payload. Each film appears in at most one of plans / rare /
@@ -375,10 +374,10 @@ def internal_digest():
     whos_going = []
     for s in showtimes:
         going = [r.user for r in s.rsvps
-                 if r.status == 'going' and r.user and (not group or r.group_id == group.id)]
+                 if r.status == 'going' and r.user and r.group_id == group.id]
         if going:
             # Members who never share their RSVPs are counted, not named.
-            shown, more = split_present(going, group.id if group else request_group())
+            shown, more = split_present(going, group.id)
             quiet = [u for u in shown if share_prefs(u)['rsvp'] == 'never']
             shown, more = [u for u in shown if u not in quiet], more + len(quiet)
             whos_going.append({**_showtime_brief(s), 'going': [u.name for u in shown], 'going_more': more})
@@ -393,7 +392,7 @@ def internal_digest():
                 'watchlist_id': w.id, 'name': w.user.name,
                 'discord_user_id': w.user.discord_user_id,
                 'fresh': alerts and (not w.last_notified_at or w.last_notified_at < retag_before),
-                'shown': alerts and watch_shared(w, group.id if group else request_group()),
+                'shown': alerts and watch_shared(w, group.id),
             })
 
     def watchers_out(ws):
@@ -570,6 +569,8 @@ def internal_watchlist():
     member is viewable (member_id, or member_discord_id).
     Optional start/end (ISO) keep only movies with a showtime in that window."""
     member_id = request.args.get('member_id', type=int)
+    if (member_id or request.args.get('member_discord_id')) and (err := club_people(request_group())):
+        return err
     if member_id:
         target = db.session.get(User, member_id)
         if not on_discord(target, request_group()):     # someone else's: only members in this club's server
@@ -587,7 +588,7 @@ def internal_watchlist():
     end = request.args.get('end')
     start_dt = datetime.fromisoformat(start) if start else None
     end_dt = datetime.fromisoformat(end) if end else None
-    group = db.session.get(Group, request_group())
+    group = db.session.get(Group, request_group() or 0)
     return jsonify({'owner': target.name, 'items': watchlist_items(target, Watchlist.query.filter_by(user_id=target.id).all(), start_dt, end_dt),
                     'may_post': person_cards.may_post(target, group, 'watchlist')})
 

@@ -5,8 +5,8 @@ answers start (showing.py), what it posts by itself (bot_posts.py), and how ofte
 each command is used."""
 from datetime import timedelta
 
-from app import BotSetting, CommandUse, DiscordServer, User, app, db, discord_clubs, jsonify, request, Group
-from routes.internal.common import require_internal, runs_club
+from app import BotSetting, CommandUse, DiscordServer, GroupMembership, User, app, db, discord_group, jsonify, request, Group
+from routes.internal.common import club_only, require_internal, runs_club
 import bot_posts
 import discord_servers
 import emoji_plots
@@ -105,12 +105,22 @@ def internal_server_report(guild_id):
 @app.route('/api/internal/clubs')
 @require_internal
 def internal_clubs():
-    """The clubs whose server a member is in — for the club picker in DMs."""
+    """The clubs somebody's in: the ones a DM to the bot can be about. `server`: whether it has a Discord server (what
+    they type is about one of those; a button the bot sent them can be about any)."""
     user = User.query.filter_by(discord_user_id=str(request.args.get('discord_user_id') or '')).first()
     if not user or not user.is_active:
         return jsonify([])
-    return jsonify([{'id': g.id, 'name': g.name} for g in
-                    (db.session.get(Group, gid) for gid in discord_clubs(user)) if g])
+    rows = GroupMembership.query.filter_by(user_id=user.id, status='active').order_by(GroupMembership.id)
+    return jsonify([{'id': m.group.id, 'name': m.group.name, 'server': discord_group(m.group_id)} for m in rows])
+
+
+@app.route('/api/internal/clubs/mine')
+@require_internal
+@club_only
+def internal_club_is_mine():
+    """Whether whoever's asking is one of this club's people (common.club_people): asked before a card they were
+    looking at goes in its channel."""
+    return jsonify({'ok': True})
 
 
 @app.route('/api/internal/showing', methods=['GET', 'POST'])

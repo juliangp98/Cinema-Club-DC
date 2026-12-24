@@ -718,7 +718,7 @@
     {
      "id": "answers-start",
      "q": "Who sees what I ask the bot for?",
-     "a": "Menus are only for you. What you type goes where your club has it start: just you, or the channel you typed it in. Lists, Going and Maybe, and game scores start with just you; film cards, the leaderboard, challenges, polls and quotes start in the channel. Pick show: with a command to choose for once, or press Post it here under anything private. If you've picked Always or Never for something in [Privacy and sharing](profile-sharing), that comes before the club's choice. Organizers and admins set the club's in [Club settings → Discord](club-settings-answers), or in Discord /club, then Club settings. Your alerts, your picks and your ballots never go in the channel. In a DM, everything is just for you."
+     "a": "Menus are only for you. What you type goes where your club has it start: just you, or the channel you typed it in. Lists, Going and Maybe, and game scores start with just you; film cards, the leaderboard, challenges, polls and quotes start in the channel. Pick show: with a command to choose for once, or press Post it here under anything private. If you've picked Always or Never for something in [Privacy and sharing](profile-sharing), that comes before the club's choice. Organizers and admins set the club's in [Club settings → Discord](club-settings-answers), or in Discord /club, then Club settings. Your alerts, your picks and your ballots never go in the channel. In a DM, everything is just for you, and what it says about a club is only for that club's people."
     },
     {
      "id": "milestones",

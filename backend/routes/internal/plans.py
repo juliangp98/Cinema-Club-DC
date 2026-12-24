@@ -7,7 +7,7 @@ from app import (Showtime, ShowtimeThread, User, _as_int, _live_post, app, apply
                  require_role, screening_card, share_prefs, unshare_rsvp)
 from attendance import _screening_item, upcoming_rsvps
 from models import RSVP
-from routes.internal.common import require_internal, resolve_discord_user
+from routes.internal.common import club_only, require_internal, resolve_discord_user
 from routes.internal.posts import members_synced, queue_item
 from routes.internal.schedule import for_discord
 from sharing import SAID_WAIT, ask_whos_in, rsvp_posts, say_rsvp
@@ -20,6 +20,7 @@ def _up(posts):
 
 @app.route('/api/internal/plans/showing')
 @require_internal
+@club_only
 def internal_plans_showing():
     """One showing as the club's server may show it (screening_card), and for whoever's asking (`me`): what
     they said, their own Always or Never, whether they can post there, and the line that says so. Looking

@@ -15,7 +15,7 @@ import club_embeds
 import embeds
 import people_embeds
 import wording
-from .shared import (DEFAULT_GROUP_ID, SITE_URL, api, backend_ready, channel_for, client, club, club_for_guild, club_now,
+from .shared import (DEFAULT_GROUP_ID, PUBLIC, SITE_URL, api, backend_ready, channel_for, client, club, club_for_guild, club_now,
                      connected_clubs, is_home_guild, movies_channel, refresh_servers, register)
 from . import front_desk, menu, profile      # used at call time, so the order they load in doesn't matter
 
@@ -60,7 +60,7 @@ def _about_it():
 
 @the_club.public
 async def the_club_card(_):
-    return menu.Card(club_embeds.club_embed(await api.get('/api/internal/club', group_id=club(), public='1')), [_about_it()],
+    return menu.Card(club_embeds.club_embed(await api.get('/api/internal/club', **PUBLIC, group_id=club())), [_about_it()],
                      site=('Club page', f'{SITE_URL}/club'))
 
 
@@ -78,14 +78,14 @@ async def leaderboard(interaction: discord.Interaction, by: app_commands.Choice[
     await menu.open(interaction, 'leaderboard', show, by=by.value if by else 'films', period=period.value if period else 'month')
 
 
-async def _board(by, period, public=None):
-    return await api.get('/api/internal/leaderboard', group_id=club(), by=by, period=period, public=public)
+async def _board(by, period, asker):
+    return await api.get('/api/internal/leaderboard', **{'group_id': club(), **asker}, by=by, period=period)
 
 
 @menu.screen('leaderboard', parent='club', kind='board')
 async def the_leaderboard(m, by='films', period='month'):
     """Who's seen the most films, or has the most kernels."""
-    board = await _board(by, period)
+    board = await _board(by, period, m.who)
     line = wording.pick(wording.board(board, by, period))[1]
     return menu.Card(embeds.leaderboard_embed(board, by, period, club_now(), line), [
         menu.pick('What to count', BY, m.same(by=menu.PICK), chosen=by), menu.pick('Since when', SINCE, m.same(period=menu.PICK), chosen=period),
@@ -94,7 +94,7 @@ async def the_leaderboard(m, by='films', period='month'):
 
 @the_leaderboard.public
 async def the_leaderboard_card(p, by='films', period='month'):
-    board = await _board(by, period, public='1')
+    board = await _board(by, period, PUBLIC)
     line = wording.pick_in(p.channel, wording.board(board, by, period))
     return menu.Card(embeds.leaderboard_embed(board, by, period, club_now(), line), [[menu.button('My kernels', menu.to('my-kernels'))]])
 
@@ -115,9 +115,10 @@ def _periods():
             (f'{now:%Y} so far', f'{now:%Y}') if now.month > 1 else (f'{before:%Y}', f'{before:%Y}')]
 
 
-async def _month(p, rows=()):
-    card = await api.get('/api/internal/recap', group_id=club(), period=p)
-    file = front_desk._file(await api.picture('/api/internal/pictures/card', group_id=club(), period=p), p, embeds.recap_text(card)) if card['films'] else None
+async def _month(p, asker, rows=()):
+    asked = {'group_id': club(), **asker, 'period': p}
+    card = await api.get('/api/internal/recap', **asked)
+    file = front_desk._file(await api.picture('/api/internal/pictures/card', **asked), p, embeds.recap_text(card)) if card['films'] else None
     now = p in (f'{club_now():%Y-%m}', f'{club_now():%Y}')
     return menu.Card(club_embeds.month_embed(card, now, file and file.filename), rows, site=('Any month, on the site', f'{SITE_URL}/club'),
                      file=file, post=bool(card['films']))
@@ -128,13 +129,13 @@ async def the_month(m, p=''):
     """The club's month (or year) on one card: how many films, who saw the most, whose keys are new."""
     if not p:
         return menu.to('month', p=_periods()[0][1])
-    return await _month(p, [menu.pick('Which month, or the year', _periods(), m.same(p=menu.PICK), chosen=p),
-                            [menu.button('One at a time', menu.to('club-stats'))]])
+    return await _month(p, m.who, [menu.pick('Which month, or the year', _periods(), m.same(p=menu.PICK), chosen=p),
+                                   [menu.button('One at a time', menu.to('club-stats'))]])
 
 
 @the_month.public
 async def the_month_card(_, p=''):
-    return await _month(p)
+    return await _month(p, PUBLIC)
 
 
 @menu.screen('club-stats', parent='month')
@@ -146,44 +147,45 @@ async def club_stats(m):
 
 
 @menu.screen('club-stat', parent='club-stats', kind='board')
-async def club_stat(_, n=''):
-    return menu.Card(await profile.stat_of(n))
+async def club_stat(m, n=''):
+    return menu.Card(await profile.stat_of(n, m.who))
 
 
 @club_stat.public
 async def club_stat_card(_, n=''):
-    return menu.Card(await profile.stat_of(n), [[menu.button('The month', menu.to('month'))]])
+    return menu.Card(await profile.stat_of(n, PUBLIC), [[menu.button('The month', menu.to('month'))]])
 
 
-async def _keys():
-    keys = await api.get('/api/internal/keys', group_id=club())
-    file = front_desk._file(await api.picture('/api/internal/pictures/map', group_id=club()), 'theatres', embeds.keys_text(keys))
+async def _keys(asker):
+    asked = {'group_id': club(), **asker}
+    keys = await api.get('/api/internal/keys', **asked)
+    file = front_desk._file(await api.picture('/api/internal/pictures/map', **asked), 'theatres', embeds.keys_text(keys))
     return menu.Card(club_embeds.keys_embed(keys, file and file.filename), file=file, site=('Theatres on the site', f'{SITE_URL}/theatres'))
 
 
 @menu.screen('keys', parent='club', kind='board', slow=True)
 async def the_keys(m):
     """The club's theatres on a map, by who goes, and who holds each one's key."""
-    return await _keys()
+    return await _keys(m.who)
 
 
 @the_keys.public
 async def the_keys_card(_):
-    return await _keys()
+    return await _keys(PUBLIC)
 
 
 # ─── Members ──────────────────────────────────────────────────────────────────
 
 @menu.screen('members', parent='club', kind='own')
 async def the_members(m):
-    c = await api.get('/api/internal/club', group_id=club())
+    c = await api.get('/api/internal/club', **m.who)
     return menu.Card(club_embeds.members_embed(c), [] if m.dm else [menu.people("Someone's profile", menu.to('person', u=menu.PICK))],
                      site=('Members on the site', f'{SITE_URL}/club?tab=members'))
 
 
 @the_members.public
 async def the_members_card(_):
-    return menu.Card(club_embeds.members_embed(await api.get('/api/internal/club', group_id=club(), public='1')))
+    return menu.Card(club_embeds.members_embed(await api.get('/api/internal/club', **PUBLIC, group_id=club())))
 
 
 # ─── Club settings ────────────────────────────────────────────────────────────

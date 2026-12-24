@@ -136,7 +136,7 @@ def test_a_round_still_going_isnt_posted(bot):
         rid = QuizRound.query.one().id
     ana.open('over', show='channel', r=str(rid))
     assert ana.at == 'quiz?g=who_said' and not ana.channel.up
-    assert client().get(f'/api/internal/quizzes/{rid}/card?group_id=1', headers=__import__('helpers').H).status_code == 404
+    assert client().get(f'/api/internal/quizzes/{rid}/card?group_id=1&public=1', headers=__import__('helpers').H).status_code == 404
 
 
 def test_a_decade_of_higher_or_lower(bot, monkeypatch):

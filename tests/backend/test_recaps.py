@@ -247,7 +247,7 @@ def test_any_name_can_be_drawn(c, name):
     saw(c, 'Bo', 3, theatre='afi')
     assert client(c['Ana']).get('/api/groups/1/recap.png?period=2031-06').status_code == 200
     for asks in ({}, {'key': 'afi'}):
-        r = client().get('/api/internal/pictures/map', query_string={'group_id': 1, **asks}, headers=H)
+        r = client().get('/api/internal/pictures/map', query_string={'public': 1, 'group_id': 1, **asks}, headers=H)
         assert r.status_code == 200 and r.data[:4] == b'\x89PNG'
 
 
@@ -329,13 +329,13 @@ def test_nobody_is_named_who_would_rather_not_be(c, clock):
     [post] = due('recap')
     [card] = post['cards']
     assert card['films'] == 10 and card['lines'] == [['Keys taken', 'Suns by Cy']]
-    keys = client().get('/api/internal/keys', query_string={'group_id': 1}, headers=H).json
+    keys = client().get('/api/internal/keys', query_string={'public': 1, 'group_id': 1}, headers=H).json
     assert keys == {'held': [{'name': 'Cy', 'theatres': ['Suns']}], 'takes': 3, 'closest': None}
 
 
 def test_the_race_for_a_key(c):
     """Somebody a visit from one, or level with who holds it. Not with anyone who said Never."""
-    closest = lambda: client().get('/api/internal/keys', query_string={'group_id': 1}, headers=H).json['closest']
+    closest = lambda: client().get('/api/internal/keys', query_string={'public': 1, 'group_id': 1}, headers=H).json['closest']
     saw(c, 'Bo', 4, theatre='afi'), saw(c, 'Cy', 2, theatre='afi')
     assert closest() is None                                           # two behind
     saw(c, 'Cy', theatre='afi', day=-2)
@@ -349,7 +349,7 @@ def test_the_race_for_a_key(c):
 def test_the_keys_in_discord_are_this_years(c, clock):
     """The site shows last year's until someone's been out, and says so; the bot's words and pictures can't."""
     saw(c, 'Bo', 3, theatre='afi')
-    ask = lambda what, **q: client().get(f'/api/internal/{what}', query_string={'group_id': 1, **q}, headers=H)
+    ask = lambda what, **q: client().get(f'/api/internal/{what}', query_string={'public': 1, 'group_id': 1, **q}, headers=H)
     clock(day=197, hour=1)                                             # New Year's Eve, still
     assert ask('keys').json['held'] == [{'name': 'Bo', 'theatres': ['AFI Silver']}] and ask('pictures/map', key='afi').status_code == 200
     clock(day=197, hour=12)
@@ -401,7 +401,7 @@ def test_a_ticket_posted_before_the_film_counts_once(c, clock):
 
 def test_pictures_are_the_bots_only(c):
     saw(c, 'Bo', 3, theatre='afi')
-    ask = lambda what, headers=H, **q: client().get(f'/api/internal/pictures/{what}', query_string={'group_id': 1, **q}, headers=headers).status_code
+    ask = lambda what, headers=H, **q: client().get(f'/api/internal/pictures/{what}', query_string={'public': 1, 'group_id': 1, **q}, headers=headers).status_code
     assert ask('map') == ask('map', key='afi') == ask('card', period='2031-06') == 200
     assert ask('map', headers={}) in (401, 403) and client().get('/api/internal/keys?group_id=1').status_code in (401, 403)
     saw(c, 'Cy', theatre='suns')

@@ -13,7 +13,8 @@ import club_embeds
 import embeds
 import llm
 import quotes
-from .shared import SITE_NAME, SITE_URL, api, api_failure, client, club, club_for_guild, dm_club, register, server_words, use_club
+from .shared import (NO_CLUB_MSG, PUBLIC, SITE_NAME, SITE_URL, UNREACHABLE_MSG, Unreached, api, api_failure, client, club, club_for_guild,
+                     dm_club, register, server_words, use_club)
 from . import menu, stubs, threads      # used at call time, so the order they load in doesn't matter
 
 
@@ -50,7 +51,7 @@ async def all_quotes():
     cache = _quote_cache.setdefault(club(), {'rows': [], 'fetched': -1e9})
     if time.monotonic() - cache['fetched'] > QUOTE_REFRESH_SEC:
         try:
-            cache['rows'] = await api.get('/api/internal/quotes', group_id=club())
+            cache['rows'] = await api.get('/api/internal/quotes', **PUBLIC, group_id=club())
             cache['fetched'] = time.monotonic()
         except Exception as e:
             print(f'quotes: refresh failed: {e}')
@@ -525,6 +526,21 @@ def wisdom_requested(message):
     return 'what is thy wisdom' in phrase and bot_named(message)
 
 
+async def _dm_from(message):
+    """The club a DM is about, or None: somebody in no club, or it can't be looked up (they're told which), or it isn't
+    for the bot to answer."""
+    if not (wisdom_requested(message) or bot_called_out(message)):
+        return None
+    try:
+        group_id = await dm_club(message.author.id)
+        why = None if group_id else NO_CLUB_MSG
+    except Unreached:
+        group_id, why = None, UNREACHABLE_MSG
+    if why and _chat_gate(str(message.author.id), message.channel.id, time.monotonic(), _norm_msg(message.content))[0] == 'allow':
+        await message.reply(why, mention_author=False)
+    return group_id
+
+
 @client.event
 async def on_message(message: discord.Message):
     # Ignore self, other bots and webhooks — including the bot's own posts of
@@ -534,9 +550,9 @@ async def on_message(message: discord.Message):
         return
     if message.author.bot or message.webhook_id:
         return
-    # Which club: the server's (none — not connected — means no chat or quotes:
-    # the AI and the quotes are the clubs'), or in DMs the last one picked.
-    group_id = club_for_guild(message.guild.id) if message.guild else dm_club(message.author.id)
+    # Which club: the server's (none, not connected, means no chat or quotes:
+    # the AI and the quotes are the clubs'), or in a DM one of theirs.
+    group_id = club_for_guild(message.guild.id) if message.guild else await _dm_from(message)
     if group_id is None:
         return
     use_club(group_id)
@@ -661,7 +677,7 @@ async def _quote(i, m=None):
     if i.startswith('b'):                              # from the built-in list, while the site can't be reached
         return {**quotes.seed_entries()[int(i[1:])], 'id': i}
     try:
-        return await api.get(f'/api/internal/quotes/{int(i)}', **(m.who if m else {'group_id': club()}),
+        return await api.get(f'/api/internal/quotes/{int(i)}', **(m.who if m else {**PUBLIC, 'group_id': club()}),
                              is_admin='1' if m and m.manages else None)
     except ApiError as e:
         raise menu.Sorry(GONE_QUOTE) if e.status == 404 else e
@@ -703,7 +719,7 @@ async def find_quotes(m, q):
 
 @menu.screen('quotes-found', parent='quotes')
 async def quotes_found(m, q=''):
-    rows = await api.get('/api/internal/quotes', group_id=club(), q=q or None, limit=FOUND + 1, newest=1)
+    rows = await api.get('/api/internal/quotes', **m.who, q=q or None, limit=FOUND + 1, newest=1)
     found = rows[:FOUND]
     return menu.Card(club_embeds.quotes_embed(found, q, SHOWN, len(rows) > FOUND), [
         found and menu.pick('Pick one', [(r['text'], r['id'], club_embeds.source(r)) for r in found], menu.to('quote', i=menu.PICK)),

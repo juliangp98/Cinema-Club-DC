@@ -134,16 +134,16 @@ def test_the_feed_card(club):
 
 
 def test_the_bot_is_told_whether_it_may_post(club):
-    d = client().get('/api/internal/digest', query_string={'group_id': club['G']}, headers=H).json
+    d = client().get('/api/internal/digest', query_string={'public': 1, 'group_id': club['G']}, headers=H).json
     assert d['enabled'] is True
     client(club['Mo']).put('/api/groups/digest-club', json={'digest_enabled': False})
-    d = client().get('/api/internal/digest', query_string={'group_id': club['G']}, headers=H).json
+    d = client().get('/api/internal/digest', query_string={'public': 1, 'group_id': club['G']}, headers=H).json
     assert d['enabled'] is False and 'rare' in d                                     # still there to preview
 
 
 def test_each_weeks_first_line_is_kept_for_the_next(club):
     """The bot opens each Monday's with a different one."""
-    said = lambda: client().get('/api/internal/digest', query_string={'group_id': club['G']}, headers=H).json['said']
+    said = lambda: client().get('/api/internal/digest', query_string={'public': 1, 'group_id': club['G']}, headers=H).json['said']
     sent = lambda **line: client().post('/api/internal/digest/delivered', json={'watchlist_ids': [], 'group_id': club['G'], **line}, headers=H).json
     assert said() is None and sent(line='once') == {'marked': 0, 'emailed': 0}         # (nothing published here yet to keep it with)
     publish(club['monday'])
@@ -181,5 +181,5 @@ def test_new_on_the_calendar_is_the_clubs_own_theatres(club):
         assert sum(t['showtimes'] for t in digest.new_on_calendar(7)) == 14
         gid = mine.id
     from helpers import H
-    said = client().get(f'/api/internal/digest?group_id={gid}', headers=H).json['new_on_calendar']
+    said = client().get(f'/api/internal/digest?group_id={gid}&public=1', headers=H).json['new_on_calendar']
     assert [t['showtimes'] for t in said] == [5]                              # and what the bot posts

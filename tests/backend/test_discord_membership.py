@@ -150,7 +150,7 @@ def test_bot_lists_name_server_members_and_count_the_rest(going):
         db.session.add_all([Reaction(user_id=g['Cy'], showtime_id=g['S1'], group_id=1, emoji='🔥'),
                             Reaction(user_id=g['Ana'], showtime_id=g['S1'], group_id=1, emoji='🔥')])
         db.session.commit()
-    st = client().get('/api/internal/showtimes', query_string={'group_id': 1, 'movie_id': g['M1']}, headers=H).json[0]
+    st = client().get('/api/internal/showtimes', query_string={'public': 1, 'group_id': 1, 'movie_id': g['M1']}, headers=H).json[0]
     assert [a['name'] for a in st['attendees']] == ['Ana', 'Dee'] and st['attendees_more'] == 2
     assert st['reactions']['🔥']['count'] == 2 and [u['name'] for u in st['reactions']['🔥']['users']] == ['Ana']
     card = client().get('/api/internal/discussion/thread', query_string={'showtime_id': g['S1'], 'group_id': 1}, headers=H).json['card']
@@ -196,7 +196,7 @@ def watching(going):
 
 
 def digest():
-    return client().get('/api/internal/digest', query_string={'group_id': 1, 'days': 7}, headers=H).json
+    return client().get('/api/internal/digest', query_string={'public': 1, 'group_id': 1, 'days': 7}, headers=H).json
 
 
 def watch_item(d, sid):
@@ -253,12 +253,12 @@ def test_bot_lookups_only_cover_server_members(going):
                             for n in ('Ana', 'Bo', 'Cy')])
         db.session.commit()
     for by in ('kernels', 'films'):                              # only people with any; who's on the site is only counted
-        lb = client().get('/api/internal/leaderboard', query_string={'group_id': 1, 'by': by}, headers=H).json
+        lb = client().get('/api/internal/leaderboard', query_string={'public': 1, 'group_id': 1, 'by': by}, headers=H).json
         assert [r['user']['name'] for r in lb['rows']] == ['Ana'] and lb['hidden'] == 2, by
     assert all('email' not in r['user'] for r in lb['rows']) and all(r['place'] >= 1 for r in lb['rows'])
-    assert client().get('/api/internal/watchlist', query_string={'member_id': g['Cy'], 'discord_user_id': '7101'},
+    assert client().get('/api/internal/watchlist', query_string={'member_id': g['Cy'], 'discord_user_id': '7101', 'group_id': 1},
                         headers=H).status_code == 404
-    for path, q in (('profile', {'member_discord_id': '7102'}), ('history', {'member_discord_id': '7102', 'group_id': 1}),
+    for path, q in (('profile', {'discord_user_id': '7101', 'member_discord_id': '7102', 'group_id': 1}), ('history', {'discord_user_id': '7101', 'member_discord_id': '7102', 'group_id': 1}),
                     ('compare', {'discord_user_id': '7101', 'member_discord_id': '7102', 'group_id': 1})):
         assert client().get(f'/api/internal/{path}', query_string=q, headers=H).status_code == 404
 

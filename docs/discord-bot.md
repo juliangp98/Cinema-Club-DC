@@ -88,7 +88,13 @@ theatres carry their city's name, and the menus' Where list has the other cities
 each screen says for itself whether it works without a club: What's on, Find, a film, the theatres and Help do, whatever is
 about people says how to connect it. So do the other commands, and the bot doesn't chat or drop quotes there. In a DM, someone in more than one connected club
 gets a menu first ("Which club is this for?"); buttons in the DM then follow that pick for half an hour, and a menu's
-own buttons carry their club for good.
+own buttons carry their club for good, as long as they're in it.
+
+**Who gets an answer about a club:** its own people, meaning active members, and whoever is in its Discord server (their
+first use still sets them up). Anybody on Discord can DM the bot, so in a DM somebody in none of the connected clubs gets
+what an unconnected server does: films, theatres and Help, with nobody's plans. Somebody an admin removed gets the
+same, in the server too, and so do buttons on messages from before. When the bot can't find out which clubs they're in it
+says to try again. The backend checks every request again (below), so the bot being wrong about it shows nothing.
 
 **Menus:** one message, only for whoever asked, that redraws itself as they press: Back and Home on every
 screen, and "Post it here" where the screen has something for everyone. It keeps working after the bot restarts,
@@ -282,6 +288,13 @@ bot/
 
 The backend side is `backend/routes/internal/` (posts, schedule, plans, threads, people, games, admin, servers)
 and `backend/discord_servers.py` (codes, connecting, the home server, status).
+
+**Every route says who it's for.** The internal token says the bot is asking, not who for. A route that names a club's
+people, or says what they did, plan, own or wrote, is `@club_only` (or asks `club_people`, both in `routes/internal/common.py`):
+the bot sends who pressed (`m.who`, `discord_identity(interaction)`), and a request with nobody in it is refused. Where the
+bot also makes a post for the club's channel from the answer, the route is `@club_or_channel`, and the bot says
+so with `public=1` (`shared.PUBLIC`), never by leaving the person out. `tests/backend/test_internal_access.py` has every
+route in a table and fails on one that isn't there; `tests/bot/test_bot_strangers.py` presses everything as somebody outside the club.
 
 **Every Discord question is about one club.** In the backend, `on_discord(user, group_id)`,
 `present_user_ids(group_id)`, `split_present(users, group_id)` and `can_share(user, group_id)` all take

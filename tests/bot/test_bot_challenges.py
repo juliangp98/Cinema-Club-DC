@@ -8,7 +8,7 @@ import types
 import pytest
 
 from discord_phone import Phone, Room
-from helpers import FakeInteraction, all_linked_present, items_of, press
+from helpers import FakeInteraction, all_linked_present, in_club, items_of, press
 
 
 BEA = types.SimpleNamespace(id=502, display_name='Bea', name='bea', bot=False)
@@ -213,6 +213,7 @@ def test_play_against_somebody(club):
     assert club.ana.also[-1].text == "You can't challenge somebody to that. There's Higher or lower, Who said it, A random game and Gauntlet."
     it = FakeInteraction(501, 'ana')
     it.namespace = types.SimpleNamespace(against=BEA)
+    in_club()
     assert [c.value for c in asyncio.run(p.game_autocomplete(it, ''))] == ['higher_lower', 'who_said', 'random', 'gauntlet']
 
 

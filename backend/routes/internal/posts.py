@@ -9,7 +9,7 @@ from app import (ActivityEvent, BotSetting, DiscordPost, DiscordServer, DiscordS
     Notification, RSVP, SavedSearch, ScrapeEvent, Showtime, ShowtimeThread, Theatre, User, Watchlist,
     _group_showtime_query, _notify_settings, _utcnow_naive, app, attended_showtime_ids, build_leaderboard, db,
     jsonify, on_discord, post_dict, render_post, request, set_share_pref, timedelta)
-from routes.internal.common import _present_changed, require_internal, resolve_discord_user
+from routes.internal.common import _present_changed, club_only, require_internal, resolve_discord_user
 
 
 def members_synced(group_id):
@@ -199,6 +199,7 @@ def internal_mark_activity_announced(event_id):
 
 @app.route('/api/internal/chat-context')
 @require_internal
+@club_only
 def internal_chat_context():
     """Compact per-user + what's-playing bundle powering the bot's @-mention
     chatbot. Everything is bounded to keep the prompt small, and the bot is

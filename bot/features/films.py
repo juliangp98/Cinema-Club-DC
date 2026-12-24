@@ -15,7 +15,7 @@ from discord import app_commands
 import embeds
 import film_embeds
 from wording import plain
-from .shared import (SITE_URL, _cities, api, club, club_city, club_now, discord_identity, fetch_theatres, fetch_titles,
+from .shared import (PUBLIC, SITE_URL, _cities, api, club, club_city, club_now, discord_identity, fetch_theatres, fetch_titles,
                      no_account, parse_day, tell, theatre_label, unread_date, where_args)
 from . import alerts, menu, posting, schedule, threads      # used at call time, so the order they load in doesn't matter
 
@@ -171,11 +171,11 @@ async def films_start(m):
 
 # ─── What's on ────────────────────────────────────────────────────────────────
 
-async def _on(w, p, k, g, everyone=False):
-    """(the card, the films on it, its page on the site)"""
+async def _on(w, p, k, g, asker):
+    """(the card, the films on it, its page on the site). `asker`, here and below: who's asking, or PUBLIC."""
     start, end, when = window(w)
     at = await place(p)
-    where, asked = f' · {at.name}' if at.name else '', {**at.args, 'theatre': at.theatre, 'start': start, 'end': end}
+    where, asked = f' · {at.name}' if at.name else '', {**asker, **at.args, 'theatre': at.theatre, 'start': start, 'end': end}
     if k == 'soon':
         soon = await api.get('/api/internal/announced', **{**asked, 'start': start[:10], 'end': (start if w == 'tonight' else end)[:10]})
         films = [{'id': a['movie']['id'], 'title': embeds.film_title(a['movie']), 'about': f"{embeds.short_day(a['date'])}, {a['theatre'].get('short_name') or a['theatre']['name']}"}
@@ -183,7 +183,7 @@ async def _on(w, p, k, g, everyone=False):
         return embeds.announced_embed(soon, f'Coming soon: {when}{where}'), films, f'{SITE_URL}/calendar?tickets=soon'
     tickets = TICKETS[k if k in TICKETS else '']
     where += f' · {tickets[1]}' if tickets[1] else ''
-    asked.update(tickets=k if tickets[1] else None, everyone='1' if everyone else None)
+    asked.update(tickets=k if tickets[1] else None)
     if g:
         shows = await api.get('/api/internal/showtimes', **asked, planned='1', limit=300)
         films = [{'id': s['movie']['id'], 'title': s['movie']['title'], 'about': film_embeds.day_and_time(s['start_time'])} for s in shows]
@@ -201,7 +201,7 @@ async def on(m, w='week', p='', k='', g=''):
     """What's playing, day by day; or only what someone's going to; or what's announced and not on sale."""
     at, soon, steps = await place(p), k == 'soon', list(TICKETS)
     ours, more = at.args.get('group_id') is not None, steps[(steps.index(k) + 1) % len(steps)] if k in steps else ''
-    embed, films, page = await _on(w, p, k, g if ours else '')
+    embed, films, page = await _on(w, p, k, g if ours else '', m.who)
     return menu.Card(embed, rows_of(
         pick_when(m.same, w), await pick_where(m.same, p, at), pick_film(films, p),
         [not soon and ours and menu.button(f"Someone's going: {'on' if g else 'off'}", m.same(g='' if g else '1')),
@@ -212,7 +212,7 @@ async def on(m, w='week', p='', k='', g=''):
 
 @on.public
 async def on_card(_, w='week', p='', k='', g=''):
-    embed, films, page = await _on(w, p, k, g, everyone=True)
+    embed, films, page = await _on(w, p, k, g, PUBLIC)
     return menu.Card(embed, rows_of(pick_film(films, p)), site=('Calendar', page))
 
 
@@ -252,17 +252,17 @@ async def find(m):
           for code, found in lists.items() if found]), site=('Browse', f'{SITE_URL}/browse'))
 
 
-async def _found(w, p, k, q, viewer=None):
-    """What Find finds. `viewer`: who's asking, for "you're going" (never for a card everyone sees)."""
+async def _found(w, p, k, q, asker):
+    """What Find finds, with "you're going" for whoever's asking."""
     at, (code, _, key) = await place(p), k.partition('.')
     kind = MINE if k == 'mine' else f'{KINDS[code]}:{key}' if code in KINDS else None
-    return await api.get('/api/internal/discover/find', **{**at.args, **(viewer or {})}, type=kind, when=w, where=at.where, q=q or None, limit=8), at
+    return await api.get('/api/internal/discover/find', **{**asker, **at.args}, type=kind, when=w, where=at.where, q=q or None, limit=8), at
 
 
 @menu.screen('found', parent='find', kind='lists', anywhere=True)
 async def found(m, w='week', p='', k='', q=''):
     """A short list of one kind of film."""
-    result, at = await _found(w, p, k, q, {'discord_user_id': m.uid})
+    result, at = await _found(w, p, k, q, m.who)
     return menu.Card(embeds.find_embed(result), rows_of(
         pick_film(found_films(result['films']), p), pick_when(m.same, w), await pick_where(m.same, p, at, areas=True),
         [bool(result.get('params')) and club() is not None and menu.button('Alert me', menu.to('alert', w=w, p=p, k=k, q=q)),
@@ -275,7 +275,7 @@ async def found(m, w='week', p='', k='', q=''):
 async def found_card(_, w='week', p='', k='', q=''):
     if k == 'mine':
         raise menu.Sorry('Your watchlist is only for you.')
-    result, _at = await _found(w, p, k, q)
+    result, _at = await _found(w, p, k, q, PUBLIC)
     return menu.Card(embeds.find_embed(result), rows_of(pick_film(found_films(result['films']), p)), site=('On the site', f"{SITE_URL}{result['browse_path']}"))
 
 
@@ -318,7 +318,7 @@ async def save_search(interaction, params):
 
 @menu.action('alert')
 async def alert(m, w='', p='', k='', q=''):
-    result, _ = await _found(w, p, k, q)
+    result, _ = await _found(w, p, k, q, m.who)
     said, after = await save_search(m.interaction, result['params'])
     m.say(said)
     m.later(after)
@@ -336,9 +336,9 @@ async def foryou(m, w='2weeks', p=''):
         site=('See them all', f"{SITE_URL}{result['browse_path']}"))
 
 
-async def _spun(w, p, **asked):
+async def _spun(w, p, asker, **asked):
     at = await place(p)
-    return await api.get('/api/internal/discover/surprise', **{**at.args, **asked}, when=w, where=at.where), at
+    return await api.get('/api/internal/discover/surprise', **{**asker, **at.args, **asked}, when=w, where=at.where), at
 
 
 @menu.screen('spin', parent='find', kind='lists', anywhere=True)
@@ -348,7 +348,7 @@ async def spin(m, w='tonight', p='', f='', x=''):
         return menu.to('spin', **{'w': w, 'p': p, **changes})
     if not f:
         try:
-            pick, _ = await _spun(w, p, discord_user_id=m.uid, exclude=x.replace('.', ','))
+            pick, _ = await _spun(w, p, m.who, exclude=x.replace('.', ','))
         except Exception as e:
             if getattr(e, 'status', None) != 404:
                 raise
@@ -358,7 +358,7 @@ async def spin(m, w='tonight', p='', f='', x=''):
             m.say("That's everything playing. No more spins left.")
             return menu.to('spin', w=w, p=p, f=x.rpartition('.')[2], x=x)
         return spin_at(w, p, x, pick['movie']['id'])
-    pick, at = await _spun(w, p, discord_user_id=m.uid, movie_id=f)
+    pick, at = await _spun(w, p, m.who, movie_id=f)
     return menu.Card(embeds.surprise_embed(pick, w), rows_of(
         [menu.button('Spin again', menu.to('spin', w=w, p=p, x=x), 'main'), club() is not None and menu.button('This showing', menu.to('show', s=pick['next']['showtime_id'])),
          menu.button('Showtimes', menu.to('film', f=f)), club() is not None and menu.button('+ Watchlist', menu.to('want', f=f))],
@@ -377,7 +377,7 @@ def spin_at(w, p, x, film=None):
 
 @spin.public
 async def spin_card(_, w='tonight', p='', f='', x=''):
-    pick, _at = await _spun(w, p, movie_id=f)
+    pick, _at = await _spun(w, p, PUBLIC, movie_id=f)
     return menu.Card(embeds.surprise_embed(pick, w), rows_of([
         menu.button('Spin again', menu.to('spin', w=w, p=p), 'main'), club() is not None and menu.button("I'm in", menu.to('go', s=pick['next']['showtime_id'], a='g')),
         menu.button('Showtimes', menu.to('film', f=f))]), site=('Film page', f'{SITE_URL}/films/{f}'))
@@ -396,9 +396,9 @@ async def theatres(m, p=''):
         cities and menu.pick('City', cities, m.same(p=menu.PICK), chosen=p)), site=('Theatres', f'{SITE_URL}/theatres'))
 
 
-async def _theatre(p, viewer=None):
+async def _theatre(p, asker):
     try:
-        t = await api.get('/api/internal/theatre', **{**where_args(), **(viewer or {})}, slug=p)
+        t = await api.get('/api/internal/theatre', **{**asker, **where_args()}, slug=p)
     except Exception as e:
         raise menu.Sorry(UNKNOWN_THEATRE) if getattr(e, 'status', None) == 404 else e
     links = [menu.link('Map', embeds.map_url(t))]
@@ -408,30 +408,30 @@ async def _theatre(p, viewer=None):
 @menu.screen('theatre', parent='theatres', kind='lists', anywhere=True)
 async def theatre(m, p=''):
     """Where it is, what's on there this week, your picks there, and what members say about it."""
-    t, links, films, page = await _theatre(p, {'discord_user_id': m.uid})
+    t, links, films, page = await _theatre(p, m.who)
     return menu.Card(embeds.theatre_embed(t), rows_of(films, [menu.button("What's on here", menu.to('on', p=f't.{p}')), *links]), site=page)
 
 
 @theatre.public
 async def theatre_card(_, p=''):
-    t, links, films, page = await _theatre(p)
+    t, links, films, page = await _theatre(p, PUBLIC)
     return menu.Card(embeds.theatre_embed(t), rows_of(films, links), site=page)
 
 
 # ─── A film ───────────────────────────────────────────────────────────────────
 
-async def _named_film(f, viewer=None):
+async def _named_film(f, asker):
     """The film for a `f`: a number, a suggestion's code (`movie:1`, `tmdb:2`), or words: the one playing
     with that title, or that has them in it, else any film there is."""
     code = f if ':' in f and f.partition(':')[2].isdigit() else f'movie:{f}' if f.isdigit() else None
     if not code:
         start, end, _ = window('month')
-        shows = await api.get('/api/internal/showtimes', **where_args(), start=start, end=end, q=f, limit=300)
+        shows = await api.get('/api/internal/showtimes', **{**asker, **where_args()}, start=start, end=end, q=f, limit=300)
         film = next((s['movie'] for s in shows if s['movie']['title'].lower() == f.strip().lower()), shows[0]['movie'] if shows else None)
         if film:
             return film
     try:
-        return await api.post('/api/internal/films/card', {'title': code or f, **(viewer or {})})
+        return await api.post('/api/internal/films/card', {'title': code or f, 'discord_user_id': asker.get('discord_user_id')})
     except Exception as e:
         if getattr(e, 'status', None) != 404:
             raise
@@ -439,10 +439,9 @@ async def _named_film(f, viewer=None):
                          f"I don't know a film called **{plain(f[:100])}**.")
 
 
-async def _film(f, w, p, viewer=None, everyone=False):
-    film, at, (start, end, when) = await _named_film(f, viewer), await place(p), window(w)
-    shows = await api.get('/api/internal/showtimes', **at.args, movie_id=film['id'], theatre=at.theatre, start=start, end=end, limit=300,
-                          everyone='1' if everyone else None)
+async def _film(f, w, p, asker):
+    film, at, (start, end, when) = await _named_film(f, asker), await place(p), window(w)
+    shows = await api.get('/api/internal/showtimes', **{**asker, **at.args}, movie_id=film['id'], theatre=at.theatre, start=start, end=end, limit=300)
     embed = embeds.movie_embed(shows, film)
     if not shows:
         embed.set_footer(text=f'Not playing{at.there} {when}')
@@ -455,8 +454,8 @@ async def film(m, f='', w='month', p=''):
     if not f:
         return menu.to('films')
     if not f.isdigit():
-        return m.same(f=(await _named_film(f, {'discord_user_id': m.uid}))['id'])
-    film_, at, shows, embed, page = await _film(f, w, p, {'discord_user_id': m.uid})
+        return m.same(f=(await _named_film(f, m.who))['id'])
+    film_, at, shows, embed, page = await _film(f, w, p, m.who)
     has = await api.get('/api/internal/showtime-facets', **at.args, q=f'movie:{f}')
     said = [(f"{film_embeds.day_and_time(s['start_time'])}, {s['theatre'].get('short_name') or s['theatre']['name']}", s['id'],
              ', '.join(x for x in (s.get('format_label'), 'sold out' if s.get('is_sold_out') else None, _counted(s)) if x)) for s in shows[:MOST]]
@@ -475,7 +474,7 @@ def _counted(s):
 
 @film.public
 async def film_card(_, f='', w='month', p=''):
-    film_, _at, _shows, embed, page = await _film(f, w, p, everyone=True)
+    film_, _at, _shows, embed, page = await _film(f, w, p, PUBLIC)
     return menu.Card(embed, [[menu.button('Showtimes', menu.to('film', f=film_['id'], w=w if w != 'month' else None, p=p), 'main'),
                               *([menu.button('+ Watchlist', menu.to('want', f=film_['id']))] if club() is not None else [])]], site=page)
 

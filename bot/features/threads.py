@@ -14,7 +14,7 @@ from api import ApiError
 import embeds
 import people_embeds
 from .shared import (DEFAULT_GROUP_ID, GONE_MSG, SITE_URL, InItsClub, api, api_failure, channel_for, client, club, club_of, club_zone,
-                     connected_clubs, discord_identity, dm_owner, marked, register, reply_failure, send_once, use_club)
+                     connected_clubs, discord_identity, dm_owner, marked, no_club_words, register, reply_failure, send_once, use_club)
 from . import alerts, challenges, menu, polls, posting, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
 
 
@@ -332,6 +332,13 @@ async def discussed(interaction, showtime_id, comment=None):
     """Open (creating if needed) a screening's thread, and post the member's comment there if they
     wrote one. Returns what to say about it. The interaction must be answered (deferred) already."""
     comment = (comment or '').strip()
+    if club_of(interaction) is None:
+        return no_club_words(interaction)
+    try:
+        # Starting one posts in the club's channel, and copies in what's been said: only for its own people.
+        await api.get('/api/internal/clubs/mine', **discord_identity(interaction))
+    except Exception as e:
+        return api_failure(e)
     try:
         thread, info, created = await ensure_thread(showtime_id, club_of(interaction))
         if getattr(thread, 'archived', False) and not comment:

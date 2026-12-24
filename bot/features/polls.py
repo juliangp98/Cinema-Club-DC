@@ -18,7 +18,7 @@ import play_embeds
 from api import ApiError
 from wording import nth, plain
 from . import challenges, films, menu, threads      # used at call time, so the order they load in doesn't matter
-from .shared import AI_WAIT, SITE_URL, api, club, no_account, register, server_words
+from .shared import AI_WAIT, PUBLIC, SITE_URL, api, club, no_account, register, server_words
 
 ONLY_ORGANIZERS = 'Only organizers and admins can make polls. Ask an admin for the Organizer role.'
 GONE = 'That poll was deleted.'
@@ -43,8 +43,6 @@ async def _get(m, path, **more):
 
 def _why(e):
     said = e.body or ''
-    if 'not_member' in said:
-        return menu.Sorry("That poll belongs to a club you're not in.")
     if 'draft_not_found' in said:
         return menu.Sorry('That draft is gone.')
     if e.status == 404 and not no_account(e):
@@ -68,7 +66,7 @@ async def listed(m):
 
 @listed.public
 async def listed_card(p):
-    open_ = await api.get('/api/internal/polls', group_id=club())
+    open_ = await api.get('/api/internal/polls', **PUBLIC, group_id=club())
     if not open_:
         raise menu.Sorry('No polls are open, so there was nothing to post.')
     if len(open_) == 1:
@@ -92,7 +90,7 @@ async def about(m, p=''):
 @about.public
 async def about_card(_, p=''):
     try:
-        x = await api.get(f'/api/internal/polls/{int(p)}/card', group_id=club())
+        x = await api.get(f'/api/internal/polls/{int(p)}/card', **PUBLIC, group_id=club())
     except ApiError as e:
         raise menu.Sorry("Voting is closed in that one, so it wasn't posted.") if e.status == 404 else e
     return menu.Card(embeds.poll_post_embed(x), [[VoteButton('open', p, style=discord.ButtonStyle.primary)]])

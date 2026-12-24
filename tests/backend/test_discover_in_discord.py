@@ -34,7 +34,8 @@ def club():
 
 
 def get(path, **params):
-    return client().get(path, query_string=params, headers=H)
+    asker = {'create': '1'} if 'discord_user_id' in params else {'public': '1'}          # somebody in the club's server, or for a post
+    return client().get(path, query_string={**asker, **params}, headers=H)
 
 
 def test_find_options_offer_shelves_moods_and_playing_genres(club):

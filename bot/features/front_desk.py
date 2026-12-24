@@ -10,7 +10,7 @@ import discord
 
 import embeds
 import wording
-from .shared import NOT_CONNECTED_MSG, SITE_URL, api, channel_for, client, club, counts_posts, marked, register, send_once
+from .shared import PUBLIC, SITE_URL, api, channel_for, client, club, counts_posts, marked, no_club_words, register, send_once
 from . import menu, threads      # used at call time, so the order they load in doesn't matter
 
 _said = {}                       # milestones sent, but not marked yet: post id → message id
@@ -45,8 +45,8 @@ def _file(picture, name, words):
 async def home(m):
     """The start: a button each for the main things."""
     tonight, films, help_ = menu.button("What's on tonight", SCREENS['tonight'], 'main'), menu.button('Films', menu.to('films')), menu.button('Help', menu.to('help'))
-    if club() is None and not m.dm:                          # a server with no club: what works there, and how to connect it
-        return menu.Card(discord.Embed(title='CinemaBot', colour=embeds.AMBER, description=NOT_CONNECTED_MSG),
+    if club() is None:                                       # a server with no club, or a DM from somebody in none: what works, and what to do
+        return menu.Card(discord.Embed(title='CinemaBot', colour=embeds.AMBER, description=no_club_words(m.interaction)),
                          [[tonight, films, help_]], site=('Open the site', SITE_URL))
     return menu.Card(embeds.desk_embed(channel_for(club()) if counts_posts() else None), [
         [tonight, menu.button('For you', SCREENS['foryou']), films, menu.button('My plans', menu.to('plans'))],
@@ -102,7 +102,7 @@ async def show_news(channel, news):
     fresh = [p for p in news if p['id'] not in _said]
     if fresh:
         words, key = embeds.news_message(fresh), next((p['slug'] for p in fresh if p['what'] == 'key'), None)
-        file = key and _file(await api.picture('/api/internal/pictures/map', group_id=club(), key=key), 'map', words)
+        file = key and _file(await api.picture('/api/internal/pictures/map', **PUBLIC, group_id=club(), key=key), 'map', words)
         msg = await send_pictures(channel, [file] if file else [], words, words)
         _said.update({p['id']: msg.id for p in fresh})
     for p in news:
@@ -114,7 +114,7 @@ async def show_recap(channel, post):
     """The month's card, and the year's with December's: the pictures, under a sentence each, or their words if one can't be had."""
     async def send():
         cards = post['cards']
-        pictures = [await api.picture('/api/internal/pictures/card', group_id=club(), period=c['period']) for c in cards]
+        pictures = [await api.picture('/api/internal/pictures/card', **PUBLIC, group_id=club(), period=c['period']) for c in cards]
         files = [_file(p, c['period'], embeds.recap_text(c)) for p, c in zip(pictures, cards)] if all(pictures) else []
         return await send_pictures(channel, files, '\n\n'.join(embeds.recap_text(c) for c in cards)[:2000],
                                    '\n'.join(wording.month(c) for c in cards)[:2000])

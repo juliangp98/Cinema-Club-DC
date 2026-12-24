@@ -131,8 +131,8 @@ def test_discord_profiles_follow_the_same_switch(club):
     import helpers
     helpers.all_linked_present()
     put(club, genres=['horror'])
-    other = client().get('/api/internal/profile', query_string={'member_discord_id': '7001'}, headers=H).json
+    other = client().get('/api/internal/profile', query_string={'discord_user_id': '7002', 'group_id': 1, 'member_discord_id': '7001'}, headers=H).json
     assert other['genres'] == [] and other['taste_hidden']
     put(club, public=True)
-    other = client().get('/api/internal/profile', query_string={'member_discord_id': '7001'}, headers=H).json
+    other = client().get('/api/internal/profile', query_string={'discord_user_id': '7002', 'group_id': 1, 'member_discord_id': '7001'}, headers=H).json
     assert other['genres'] == [{'key': 'horror', 'label': 'Horror'}] and not other['taste_hidden']

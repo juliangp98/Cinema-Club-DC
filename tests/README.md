@@ -30,6 +30,8 @@ first time.
 | `helpers.py` | `client(uid)` (signed-in test client), `H` (internal API header), `setup_db()`, `all_linked_present()`, `film_id()`, `patch_bot_api()`, `FakeInteraction`, `items_of()`, `seed_compare_pair()` |
 | `fake_groq.py` | a stand-in for the AI provider (scripted replies, real error types) |
 | `fake_discord.py` | a stand-in for Discord's API on this machine, for what the bot does as it starts (its icons) |
+| `discord_phone.py` | somebody's Discord: types a command, presses a button or fills in a form by its id, and checks what comes back is something Discord takes |
+| `full_club.py` | a made-up club with something on every screen, and the words nobody outside it may read (`told(text)`) |
 | `demo/` | a whole made-up club to click around in, and a script that acts out every game (below) |
 | `../frontend/tests/` | component tests (Vitest + React Testing Library): a component renders, gets clicked like a person would, and what's on screen is checked. `support.jsx` has `mockApi(routes)` (a fake server; returns the calls made), `reply(status, json)` and `renderPage(ui, {route, shell})` |
 

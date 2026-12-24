@@ -5,7 +5,7 @@ import stakes
 import tournaments
 from app import Tournament, _active_membership, _as_int, app, close_due_polls, db, jsonify, request
 from routes.internal.challenges import _key, _who, for_setup, made, people_ids, posting
-from routes.internal.common import require_internal, resolve_discord_user
+from routes.internal.common import club_or_channel, club_people, require_internal, resolve_discord_user
 
 
 @app.route('/api/internal/tournaments/setup')
@@ -26,6 +26,8 @@ def internal_tournament(tournament_id):
     if err:
         return err
     t = db.session.get(Tournament, tournament_id)
+    if t and (err := club_people(t.group_id)):
+        return err
     if not t or not stakes.can_see(t, user.id):
         return jsonify({'error': 'not_found'}), 404
     close_due_polls(force=True)
@@ -35,6 +37,7 @@ def internal_tournament(tournament_id):
 
 @app.route('/api/internal/tournaments/<int:tournament_id>/card')
 @require_internal
+@club_or_channel
 def internal_tournament_card(tournament_id):
     """One the club can see, as everyone sees it when somebody posts it (tournaments.post_payload)."""
     t = db.session.get(Tournament, tournament_id)

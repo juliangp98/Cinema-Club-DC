@@ -13,7 +13,7 @@ import poll_rules
 import poll_sheets
 import quote_facts
 import sent_once
-from routes.internal.common import require_internal, resolve_discord_user
+from routes.internal.common import club_only, club_or_channel, club_people, require_internal, resolve_discord_user
 from routes.internal.plans import _to_do
 
 
@@ -246,6 +246,7 @@ def poll_ballot(user, poll):
 
 @app.route('/api/internal/polls')
 @require_internal
+@club_or_channel
 def internal_polls():
     group_id = request.args.get('group_id', type=int)
     if not group_id:
@@ -307,6 +308,7 @@ def internal_poll_about(poll_id):
 
 @app.route('/api/internal/polls/<int:poll_id>/card')
 @require_internal
+@club_or_channel
 def internal_poll_card(poll_id):
     """An open poll as everyone sees it when somebody posts it: whoever made it isn't named if they never share theirs."""
     from polls import poll_payload
@@ -366,6 +368,7 @@ def internal_poll_vote(poll_id):
 
 @app.route('/api/internal/trivia/today')
 @require_internal
+@club_only
 def internal_trivia_today():
     """/trivia: the club's question of the day for this member."""
     import trivia
@@ -378,6 +381,7 @@ def internal_trivia_today():
 
 @app.route('/api/internal/trivia/answer', methods=['POST'])
 @require_internal
+@club_only
 def internal_trivia_answer():
     """An answer in Discord: {discord ident, question_id, choice} (questions.read_choice)."""
     import trivia
@@ -395,6 +399,7 @@ def internal_trivia_answer():
 
 @app.route('/api/internal/trivia/<int:question_id>')
 @require_internal
+@club_only
 def internal_trivia_question(question_id):
     """One question of theirs: to answer, or how it went (trivia.asked)."""
     import trivia
@@ -407,6 +412,7 @@ def internal_trivia_question(question_id):
 
 @app.route('/api/internal/trivia/another', methods=['POST'])
 @require_internal
+@club_only
 def internal_trivia_another():
     """Another question in Discord: an anytime one for this member
     ({difficulty}: easy, medium or hard, or the closest found)."""
@@ -423,6 +429,7 @@ def internal_trivia_another():
 
 @app.route('/api/internal/play')
 @require_internal
+@club_only
 def internal_play():
     """/play: this member's day in the club — trivia, bingo, the quiz games
     the club has on, polls, kernels."""
@@ -456,6 +463,7 @@ def internal_games_on():
 
 @app.route('/api/internal/bingo/card')
 @require_internal
+@club_or_channel
 def internal_bingo_card():
     """A member's card as everyone sees it, when they post it (bingo.score_card)."""
     import bingo
@@ -467,6 +475,7 @@ def internal_bingo_card():
 
 @app.route('/api/internal/bingo')
 @require_internal
+@club_only
 def internal_bingo():
     """This member's card for the month."""
     import bingo
@@ -503,6 +512,7 @@ def _map_now(group):
 
 @app.route('/api/internal/keys')
 @require_internal
+@club_or_channel
 def internal_keys():
     """Who holds which theatres' keys, for "Theatres and keys" on /club: {held: [{name, theatres}] (most first), takes,
     closest: {name, holder, theatre, behind} (whoever's a visit from a key, or level with who has it)}."""
@@ -524,8 +534,9 @@ def internal_keys():
 
 @app.route('/api/internal/pictures/<what>')
 @require_internal
+@club_or_channel
 def internal_picture(what):
-    """A picture for the club's channel (map_pictures.py): map (with ?key=<theatre>, around it: its key has
+    """A picture as the club's channel gets it (map_pictures.py): map (with ?key=<theatre>, around it: its key has
     just changed hands) or card (?period=). Names only people the bot may name."""
     import club_news
     import map_pictures
@@ -633,6 +644,8 @@ def internal_quotes():
     channel by itself, so one saved with a link or a ping isn't on it."""
     q = (request.args.get('q') or '').strip()
     limit = min(request.args.get('limit', 5000, type=int), 5000)
+    if _quote_group() and (err := club_people(_quote_group(), channel=True)):
+        return err
     query = Quote.seen_by(_quote_group())
     if q:
         like = f'%{q}%'
@@ -667,6 +680,8 @@ def internal_quote(quote_id):
     quote = Quote.seen_by(_quote_group()).filter(Quote.id == quote_id).first()
     if not quote:
         return jsonify({'error': 'Quote not found'}), 404
+    if quote.group_id and (err := club_people(quote.group_id, channel=True)):
+        return err
     who = User.query.filter_by(discord_user_id=str(request.args.get('discord_user_id') or '')).first()
     may = _may_change(quote, _quote_group())
     mine = quote.added_by is not None and who is not None and quote.added_by == who.id

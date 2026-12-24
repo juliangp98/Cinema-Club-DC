@@ -132,16 +132,36 @@ def test_a_dropped_connection_is_retried_once_for_reads():
     assert len(c._session.calls) == 2
 
 
-def test_a_failed_dm_club_lookup_isnt_remembered(monkeypatch):
+def test_a_failed_dm_club_lookup_is_neither_a_yes_nor_a_no(monkeypatch):
     from helpers import patch_bot_api, setup_db
     setup_db()
     patch_bot_api()
-    from features import servers
+    from features import shared
 
     async def down(path, **params):
-        raise aiohttp.ClientConnectorError(None, OSError('down'))
-    monkeypatch.setattr(servers.api, 'get', down)
-    assert run(servers.dm_clubs(4242)) == [] and 4242 not in servers._dm_clubs
+        raise aiohttp.ServerDisconnectedError()
+    monkeypatch.setattr(shared.api, 'get', down)
+    with pytest.raises(shared.Unreached):
+        run(shared.dm_clubs(4242))
+    assert 4242 not in shared._dm_clubs and not shared._dm_asking
+    theirs = [{'id': 1, 'name': 'Home', 'server': True}]
+    shared._dm_clubs[4242] = (-1e9, theirs)                             # a list from before is better than none, however old
+    assert run(shared.dm_clubs(4242)) == theirs
+
+
+def test_a_slow_dm_club_lookup_is_given_up_in_time(monkeypatch):
+    """Discord waits 3 seconds for an answer."""
+    from helpers import patch_bot_api, setup_db
+    setup_db()
+    patch_bot_api()
+    from features import shared
+    monkeypatch.setattr(shared, 'DM_CLUBS_WAIT', 0.05)
+
+    async def slow(path, **params):
+        await asyncio.sleep(5)
+    monkeypatch.setattr(shared.api, 'get', slow)
+    with pytest.raises(shared.Unreached):
+        run(shared.dm_clubs(4242))
 
 
 def test_where_answers_from_one_lookup(monkeypatch):

@@ -21,7 +21,7 @@ def pair():
 
 
 def card(what, about=ANA, by=None, says=200):
-    r = client().get(f'/api/internal/cards/{what}', query_string={'member_discord_id': about, 'group_id': 1, **({'by': by} if by else {})}, headers=H)
+    r = client().get(f'/api/internal/cards/{what}', query_string={'public': 1, 'member_discord_id': about, 'group_id': 1, **({'by': by} if by else {})}, headers=H)
     assert r.status_code == says, r.get_data(as_text=True)
     return r.json
 
@@ -88,7 +88,7 @@ def test_posting_your_own_is_your_say_so(pair):
 
 def test_a_profile_says_less_in_the_channel(pair):
     """How many kernels, and not what for; plans and a watchlist only if they share those."""
-    mine = client().get('/api/internal/profile', query_string={'member_discord_id': ANA, 'group_id': 1}, headers=H).json
+    mine = client().get('/api/internal/profile', query_string={'discord_user_id': BO, 'member_discord_id': ANA, 'group_id': 1}, headers=H).json
     out = card('profile')
     assert set(out['kernels']) == {'kernels'} and 'polls' in mine['kernels'] and out['watchlist_count'] == 3
     assert 'email' not in str(out)
@@ -168,7 +168,7 @@ def test_nobody_outside_the_server_is_on_one(pair):
         assert "aren't in this club's server" in card(what, by=BO if what == 'compare' else None, says=404)['error']
     card('profile', about='424242', says=404)
     card('compare', about=BO, by=BO, says=404)                                           # with yourself
-    assert client().get('/api/internal/cards/profile', query_string={'member_discord_id': BO}).status_code in (401, 403)      # the bot's only
+    assert client().get('/api/internal/cards/profile', query_string={'public': 1, 'member_discord_id': BO}).status_code in (401, 403)      # the bot's only
 
 
 def test_one_of_your_own_put_right_by_its_id(pair):

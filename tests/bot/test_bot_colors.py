@@ -54,6 +54,6 @@ def test_the_server_says_which_color(showing):
     with app.app_context():
         assert screening_card(db.session.get(Showtime, showing['showtime']), showing['group'])['theatre_color'] == showing['color']
         assert ScrapeEvent(theatre=Theatre.query.filter_by(slug='afi').first(), event_type='new_drop').to_dict()['theatre_color'] == showing['color']
-    ask = lambda **q: client().get('/api/internal/showtimes/by-day', query_string={'group_id': showing['group'], **q}, headers=H).json
+    ask = lambda **q: client().get('/api/internal/showtimes/by-day', query_string={'group_id': showing['group'], 'public': '1', **q}, headers=H).json
     assert ask(theatre='afi')['theatre_color'] == showing['color'] and ask(theatre='silver')['theatre_color'] == showing['color']
     assert not ask().get('theatre_color')

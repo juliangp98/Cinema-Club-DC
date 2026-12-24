@@ -80,7 +80,7 @@ def test_a_discord_only_member_uses_the_bot_like_anyone(ana):
         assert db.session.get(User, ana['ana']).name == 'Ana B'                   # name follows Discord
     d = client().get('/api/internal/watchlist', query_string={**ANA, 'create': True, 'discord_name': 'Ana B'}, headers=H).json
     assert d['owner'] == 'Ana B' and len(d['items']) == 1
-    assert client().get('/api/internal/watchlist', query_string={'member_id': ana['ana']}, headers=H).json['owner'] == 'Ana B'
+    assert client().get('/api/internal/watchlist', query_string={**ANA, 'member_id': ana['ana']}, headers=H).json['owner'] == 'Ana B'
 
 
 def test_profiles_from_discord(ana):
@@ -90,8 +90,8 @@ def test_profiles_from_discord(ana):
     p = client().post('/api/internal/profile', headers=H, json={**me, 'genres': ['Horror', 'noir', 'not-a-genre'],
                                                                 'bio': '  i like it scary  '}).json
     assert [g['key'] for g in p['genres']] == ['film-noir', 'horror'] and p['user']['bio'] == 'i like it scary'
-    assert client().get('/api/internal/profile', query_string={'member_discord_id': '7777'}, headers=H).status_code == 404
-    assert client().get('/api/internal/profile', query_string={'member_discord_id': '5001'}, headers=H).json['user']['name'] == 'Ana B'
+    assert client().get('/api/internal/profile', query_string={**ANA, 'member_discord_id': '7777'}, headers=H).status_code == 404
+    assert client().get('/api/internal/profile', query_string={**ANA, 'member_discord_id': '5001'}, headers=H).json['user']['name'] == 'Ana B'
 
 
 @pytest.fixture

@@ -361,7 +361,7 @@ def test_a_quote_never_has_a_link_or_a_ping(club):
             db.session.add(Quote(text=text, movie='Fight Club', group_id=1))
             db.session.commit()
     assert ask('fight club') == {'line': None, 'random': False}
-    said = [q['text'] for q in client().get('/api/internal/quotes', query_string={'group_id': 1}, headers=H).json]
+    said = [q['text'] for q in client().get('/api/internal/quotes', query_string={'public': 1, 'group_id': 1}, headers=H).json]
     assert said and not [t for t in said if 'bad' in t or '@' in t]
 
 

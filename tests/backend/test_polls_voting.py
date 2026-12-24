@@ -137,7 +137,7 @@ def test_a_closed_poll(fest):
     assert 'split' in ballot(fest, fest['poll']).json['categories'][1]              # visible now, even unpicked
     assert client(fest['cy']).post(f"/api/polls/{fest['poll']}/vote",
                                    json={'votes': [{'category_id': fest['bd'], 'option_id': fest['laxe']}]}).status_code == 400
-    listed = lambda **q: [p['id'] for p in client().get('/api/internal/polls', query_string={'group_id': fest['group'], **q}, headers=H).json]
+    listed = lambda **q: [p['id'] for p in client().get('/api/internal/polls', query_string={'public': 1, 'group_id': fest['group'], **q}, headers=H).json]
     assert listed(include_closed=1) == [ranked, fest['poll']]                       # /vote: open first, then recently closed
     assert listed() == [ranked]                                                     # /polls: open only
 

@@ -11,7 +11,7 @@ import club_embeds
 import embeds
 import people_embeds
 import wording
-from .shared import (DEFAULT_GROUP_ID, DIGEST_OFF_MSG, GONE_MSG, SITE_URL, InItsClub, _unmarked, api, channel_for, client, club, club_now,
+from .shared import (DEFAULT_GROUP_ID, DIGEST_OFF_MSG, GONE_MSG, PUBLIC, SITE_URL, InItsClub, _unmarked, api, channel_for, client, club, club_now,
                      connected_clubs, discord_identity, dm_owner, marked, register, reply_failure, send_once, tell, use_club, zone_now)
 from . import challenges, club as club_screens, games, menu, posting, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
@@ -127,7 +127,7 @@ async def post_digest(channel, tag_watchers=False):
     if channel is None:
         return False
     try:
-        digest, said, line = await _digest()
+        digest, said, line = await _digest(PUBLIC)
         if not digest.get('enabled'):
             return DIGEST_OFF
         content, embed, tagged, plans = embeds.digest_message(digest, tag_watchers=tag_watchers, line=line)
@@ -474,9 +474,9 @@ async def new_showtimes_on(m):
     return menu.to('new-shows')
 
 
-async def _digest():
+async def _digest(asker):
     """This week's: (what the backend says, which line it opens with, the line)."""
-    digest = await api.get('/api/internal/digest', group_id=club(), days=7)
+    digest = await api.get('/api/internal/digest', **{'group_id': club(), **asker}, days=7)
     return digest, *wording.digest(digest, digest.get('said'))
 
 
@@ -490,7 +490,7 @@ async def _may_post(m):
 async def the_digest(m):
     """This week's, as it would go up. The posted one is its own message, with its Going buttons."""
     await _may_post(m)
-    digest, _, line = await _digest()
+    digest, _, line = await _digest(m.who)
     _, embed, _, plans = embeds.digest_message(digest, line=line)
     up, on = posting.is_up(m.interaction, 'digest'), digest.get('enabled')
     return menu.Card(embed, [
@@ -504,7 +504,7 @@ async def the_digest(m):
 async def digest_post(m):
     """Up it goes, where they are. It tags nobody (only Monday's own does)."""
     await _may_post(m)
-    digest, said, line = await _digest()
+    digest, said, line = await _digest(m.who)
     if not digest.get('enabled'):
         raise menu.Sorry(DIGEST_OFF_MSG)
     _, embed, _, plans = embeds.digest_message(digest, line=line)

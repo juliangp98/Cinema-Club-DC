@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 import discord
 import pytest
 
-from helpers import all_linked_present, client, patch_bot_api, setup_db, patch_bot
+from helpers import all_linked_present, client, in_club, patch_bot_api, press, setup_db, patch_bot
 from features import chat, threads      # the bot, by feature (bot.py gathers the public names)
 
 _ids = itertools.count(70000)
@@ -318,10 +318,7 @@ def test_the_cards_going_button(started):
     b = started.bot
     it = Interaction(member(1101, 'Ana'))
 
-    async def press():
-        btn = await b.ThreadRsvpButton.from_custom_id(None, None, {'status': 'going', 'sid': str(started.s1)})
-        await btn.callback(it)
-    asyncio.run(press())
+    press(b.ThreadRsvpButton, f'disc:rsvp:going:{started.s1}', it)
     reply = next((x for x in it.log if len(x) > 2 and "You're going to" in (x[2] or '')), None)
     assert reply and reply[1] and "You're going to **Sirât**" in reply[2]                    # privately
     with app.app_context():
@@ -338,6 +335,7 @@ DEE = member(1104, 'Dee')
 
 def discuss(w, sid, comment=None, user=DEE):
     """What Discuss says back (threads.discussed), from a showing in /films or a post's button."""
+    in_club()
     return asyncio.run(w.bot.discussed(Interaction(user), sid, comment))
 
 
@@ -371,9 +369,10 @@ def test_the_discuss_button_opens_a_comment_box(discussed):
     b, t2 = discussed.bot, discussed.t2
     it = Interaction(DEE, guild_id=None)
 
+    press(b.DiscussButton, f'disc:open:{discussed.s2}', it)
+    in_club()
+
     async def flow():
-        btn = await b.DiscussButton.from_custom_id(None, None, {'sid': str(discussed.s2)})
-        await btn.callback(it)
         assert isinstance(it.modal, b.DiscussModal)
         it.modal.comment._value = 'From the button'
         await it.modal.on_submit(it)
@@ -382,6 +381,20 @@ def test_the_discuss_button_opens_a_comment_box(discussed):
         await b.DiscussModal(discussed.s2).on_submit(it2)                                    # an empty comment
         assert 'The **Hamnet** thread: ' in it2.log[-1][2] and len(t2.sent) == 2                        # just links the thread
     asyncio.run(flow())
+
+
+def test_somebody_outside_the_club_cant_start_one(world):
+    """A thread is a post in the club's channel with what's been said in it: a stranger's press (or a removed member's) makes none."""
+    from app import app, db, GroupMembership, REMOVED
+    comment(world, 'Who is in for 70mm?')
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=world.ana, group_id=1).update({'status': REMOVED})
+        db.session.commit()
+    in_club()                                                                          # (the bot takes anybody for one of the club's: the site doesn't)
+    for who, guild_id in ((member(999111, 'Stranger'), None), (member(1101, 'Ana'), None), (member(1101, 'Ana'), 900)):
+        said = asyncio.run(world.bot.discussed(Interaction(who, guild_id=guild_id), world.s1, 'Let me in'))
+        assert world.ch.posts == [] and thread_for(world.s1) is None and 'discord.com' not in said and 'Sirât' not in said, said
+    assert [m[0] for m in site_comments(world.s1)][-1] == 'Who is in for 70mm?'
 
 
 def view_ids(it):
@@ -393,10 +406,7 @@ def test_went_carries_a_discuss_button(discussed):
     b, w = discussed.bot, discussed
     it = Interaction(member(1101, 'Ana'), guild_id=None)
 
-    async def went():
-        att = await b.AttendanceButton.from_custom_id(None, None, b.ATTENDANCE_ID_RE.fullmatch(f'att:went:{w.past}'))
-        await att.callback(it)
-    asyncio.run(went())
+    press(b.AttendanceButton, f'att:went:{w.past}', it)
     assert f'disc:open:{w.past}' in view_ids(it)
 
 

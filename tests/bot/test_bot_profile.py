@@ -85,11 +85,13 @@ def test_yours_has_a_way_to_everything(pair):
 
 
 def test_someone_new_gets_an_account_from_it(pair):
-    """In a connected server. In a DM there has to be one already."""
+    """In a connected server. In a DM there has to be one already, and the bot says how to get it."""
+    from features import shared
+    dm = lambda: profile(phone(7777, guild_id=None, channel=Room(guild_id=None)))
+    assert dm().text == shared.NO_CLUB_MSG and 'open /profile there once' in shared.NO_CLUB_MSG
     zed = profile(phone(7777))
     assert zed.embed.title == 'Zed' and 'Nothing picked yet' in zed.text
-    from features import shared
-    assert shared.NO_ACCOUNT_MSG in profile(phone(8888, guild_id=None, channel=Room(guild_id=None))).text
+    assert dm().embed.title == 'Zed'                                                    # at once: "no club" isn't remembered
 
 
 def test_the_name_follows_the_server_nickname(pair):
@@ -426,8 +428,8 @@ def test_comparing_with_nobody(pair):
     assert "aren't in this club's server anymore" in phone().open('compare', u='9999').text
     assert 'Nothing lines up yet' in phone(7777).open('compare', u=str(ANA)).text
     from features import shared
-    dm = phone(5555, guild_id=None, channel=Room(guild_id=None)).open('compare', u=str(ANA))      # it's you who has no account
-    assert shared.NO_ACCOUNT_MSG in dm.text
+    dm = phone(5555, guild_id=None, channel=Room(guild_id=None)).open('compare', u=str(ANA))
+    assert dm.text == shared.NO_CLUB_MSG
 
 
 def test_the_taste_match(pair):
@@ -460,7 +462,7 @@ def test_giving_kernels(pair):
 
 
 def test_the_site_never_sends_the_bot_an_email(pair):
-    for who in ({'member_discord_id': str(ANA)}, {'discord_user_id': str(ANA)}):
+    for who in ({'discord_user_id': str(BO), 'group_id': 1, 'member_discord_id': str(ANA)}, {'discord_user_id': str(ANA)}):
         got = asyncio.run(pair.bot.api.get('/api/internal/profile', **who))
         assert got['user']['name'] == 'Ana' and 'email' not in got['user']
 

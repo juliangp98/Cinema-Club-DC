@@ -188,7 +188,7 @@ def test_a_rematch_goes_up_by_the_rule_of_whoever_asks(two):
 def test_a_card_for_everyone_is_only_of_one_the_club_can_see(two):
     from app import app
     c = app.test_client()
-    get = lambda i, group=1: c.get(f'/api/internal/challenges/{i}/card', headers=H, query_string={'group_id': group})
+    get = lambda i, group=1: c.get(f'/api/internal/challenges/{i}/card', headers=H, query_string={'public': 1, 'group_id': group})
     shown, hidden = send(visibility='club').json['id'], send(visibility='players').json['id']
     assert get(shown).json['by'] == 'Ana' and get(hidden).status_code == 404 and get(shown, 2).status_code == 404
     send(action='cancel', challenge_id=shown)

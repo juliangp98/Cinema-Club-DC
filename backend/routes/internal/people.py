@@ -11,16 +11,16 @@ from app import (attended_showtime_ids, ATTENDANCE_LOOKBACK, Attendance, Group, 
     Watchlist, _active_membership, _as_int, _screening_item, _update_profile_fields, _utcnow_naive, app, build_leaderboard,
     compare_members, db, history_items, jsonify, member_ids, on_discord, pending_attendance, present_user_ids, request, role_at_least,
     set_attendance, timedelta)
-from routes.internal.common import _discord_member, request_group, require_internal, resolve_discord_user, runs_club
+from routes.internal.common import _discord_member, club_only, club_or_channel, club_people, request_group, require_internal, resolve_discord_user, runs_club
 
 
 @app.route('/api/internal/club')
 @require_internal
+@club_or_channel
 def internal_club():
     """The club at a glance: who's in it (members in the server by name; the rest counted), its
     theatres and which ones' new showtimes go up, and the month's numbers. `public=1`: for the channel,
-    where it only names who the bot may (club_news.nameable). With a discord_user_id, `may`: whether they can change
-    its settings."""
+    where it only names who the bot may (club_news.nameable). `may`: whether whoever's asking can change its settings."""
     import bot_posts
     import club_news
     import club_stats
@@ -46,6 +46,7 @@ def internal_club():
 
 @app.route('/api/internal/leaderboard')
 @require_internal
+@club_or_channel
 def internal_leaderboard():
     """/leaderboard: members in the club's server who have any, with their real place;
     `hidden` counts the ones on the site. ?period= month, year or all (the default); ?by=
@@ -71,12 +72,13 @@ def internal_leaderboard():
 
 @app.route('/api/internal/recap')
 @require_internal
+@club_or_channel
 def internal_recap():
     """A club's month or year in words (?period= 2026-12 or 2026), as on its picture: recaps.of without the map,
     naming only who the bot may."""
     import club_news
     import recaps
-    group = db.session.get(Group, request_group())
+    group = db.session.get(Group, request_group() or 0)
     try:
         card = group and recaps.of(group, request.args.get('period') or '', club_news.nameable(group))
     except ValueError:
@@ -111,8 +113,10 @@ def internal_profile():
     the caller's own — created on first use in the club's server."""
     other = request.args.get('member_discord_id')
     if other:
+        if err := club_people(request_group()):
+            return err
         user = User.query.filter_by(discord_user_id=str(other)).first()
-        viewer = User.query.filter_by(discord_user_id=str(request.args.get('viewer_discord_id') or '')).first()
+        viewer = User.query.filter_by(discord_user_id=str(request.args.get('discord_user_id') or '')).first()
         may_edit = role_at_least(_active_membership(viewer, request_group()), 'admin')     # shows Edit member (checked again there)
         if not user or not user.is_active or not on_discord(user, request_group()):
             return jsonify({'error': 'unknown_member', 'may_edit': may_edit}), 404         # ('no_account' is the caller's own)
@@ -125,16 +129,17 @@ def internal_profile():
 
 def _may_post(user, what):
     """Whether whoever's looking at this about someone else can put it in the channel."""
-    return person_cards.may_post(user, db.session.get(Group, request_group()), what)
+    return person_cards.may_post(user, db.session.get(Group, request_group() or 0), what)
 
 
 @app.route('/api/internal/cards/<what>')
 @require_internal
+@club_or_channel
 def internal_person_card(what):
     """What a card about somebody says in the channel (person_cards.py): profile, stubs, watchlist,
     compare, or one stat. ?member_discord_id= who it's about; &by= who's posting it, for compare and for their own (then it's
     as they'd show it themselves). For a stat, &name= is all it takes to say who or what it's about."""
-    group = db.session.get(Group, request_group())
+    group = db.session.get(Group, request_group() or 0)
     if what == 'stat' and group:
         return jsonify(person_cards.stat(group, request.args.get('name') or '', _discord_member(request.args.get('by'), group.id)))
     user, by = (_discord_member(request.args.get(who), request_group()) for who in ('member_discord_id', 'by'))
@@ -156,14 +161,15 @@ def internal_person_card(what):
 
 @app.route('/api/internal/stats')
 @require_internal
+@club_only
 def internal_stats():
     """What someone's films add up to, a line each, the best first (tidbits.of_person): the caller's, or
     ?member_discord_id='s; or with ?of=club, the club's month. Each with `share`, what the channel would be told."""
     me, err = resolve_discord_user(request.args)
     if err:
         return err
-    group = db.session.get(Group, request_group())
-    if not group or me.id not in member_ids(group.id):           # (in its server, but an admin took them out of the club)
+    group = db.session.get(Group, request_group() or 0)
+    if not group or me.id not in member_ids(group.id):           # (in its server, and not in the club yet)
         return jsonify({'error': 'unknown_member'}), 404
     if request.args.get('of') == 'club':
         stats = person_cards.with_share(group, tidbits.of_club(group, places.club_now(group).strftime('%Y-%m'), every=True), me)
@@ -193,6 +199,7 @@ def internal_kernels():
 
 @app.route('/api/internal/kernels/cards')
 @require_internal
+@club_only
 def internal_kernel_cards():
     """Give kernels on /profile @member: the screenings they did something on
     lately (the feed's cards), what you've given each this week, and your
@@ -211,6 +218,7 @@ def internal_kernel_cards():
 
 @app.route('/api/internal/kernels/toss', methods=['POST'])
 @require_internal
+@club_only
 def internal_kernel_toss():
     """A +1 / −1 under Give kernels: {discord ident, member_discord_id,
     showtime_id, delta} — the same rules as the feed's buttons."""
@@ -321,6 +329,8 @@ def internal_history():
     group_id = request.args.get('group_id', type=int)
     other = request.args.get('member_discord_id')
     if other:
+        if err := club_people(request_group()):
+            return err
         user = User.query.filter_by(discord_user_id=str(other)).first()
         if not user or not user.is_active or not on_discord(user, request_group()):
             return jsonify({'error': 'unknown_member'}), 404
@@ -338,6 +348,7 @@ def internal_history():
 
 @app.route('/api/internal/compare')
 @require_internal
+@club_only
 def internal_compare():
     """Compare on /profile @member: where the caller and a member line up (this group's RSVPs)."""
     me, err = resolve_discord_user(request.args)

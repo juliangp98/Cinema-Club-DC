@@ -63,24 +63,41 @@ _registry = {'items': [], 'loops': [], 'startup': []}
 
 
 def _in_its_club(item):
-    """A button or menu works for the club whose server it's pressed in. Only
-    slash commands go through the tree's check, so without this everything
-    behind a button would ask about the home club."""
+    """A button or menu works for the club whose server it's pressed in, or in a DM
+    one of the presser's own (`enter`). Only slash commands go through the tree's
+    check, so without this a button wouldn't know its club."""
     made = item.from_custom_id.__func__
 
     async def from_custom_id(cls, interaction, base, match):
-        use_club(club_of(interaction))
+        try:
+            await enter(interaction, match.groupdict().get('club'))
+        except Unreached:
+            await tell(interaction, UNREACHABLE_MSG)
+            item = await made(cls, interaction, base, match)
+            item.interaction_check = _stop               # they've had their answer
+            return item
         return await made(cls, interaction, base, match)
     item.from_custom_id = classmethod(from_custom_id)
     return item
 
 
+async def _stop(_):
+    return False
+
+
 class InItsClub:
     """The same for the bot's own views and forms, which don't come through
     from_custom_id: `class AskView(InItsClub, discord.ui.View)`. discord.py runs
-    this check right before the button's (or form's) own code."""
+    this check right before the button's (or form's) own code. `club_id`: the
+    club it was opened for."""
+    club_id = None
+
     async def interaction_check(self, interaction):
-        use_club(club_of(interaction))
+        try:
+            await enter(interaction, self.club_id)
+        except Unreached:
+            await tell(interaction, UNREACHABLE_MSG)
+            return False
         return True
 
 
@@ -245,6 +262,10 @@ _UNSET = object()
 _club = contextvars.ContextVar('club', default=_UNSET)
 _dm_last = {}                    # Discord user id → (club, when): the last club picked in DMs
 DM_PICK_KEEP = 30 * 60           # buttons in a DM follow the pick for this long
+_dm_clubs = {}                   # Discord user id → (when, [{id, name, server}]): the clubs they're in, if any
+_dm_asking = {}                  # Discord user id → the lookup on its way
+DM_CLUBS_KEEP = 5 * 60           # seconds that list is used as it is
+DM_CLUBS_WAIT = 2                # and how long a first lookup may take: Discord gives 3 for an answer
 
 
 def _home_guild_id():
@@ -311,9 +332,10 @@ def club_city(group_id=None):
 
 def where_args(city=None):
     """What to send for a command's `city` option: the club (its theatres,
-    who's going), or — another city asked for — that city's public view."""
+    who's going), or — another city asked for — that city's public view.
+    Goes over what says who's asking (their club isn't what's asked about then)."""
     if city and city != club_city():
-        return {'city': city}
+        return {'group_id': None, 'city': city}
     return {'group_id': club(), 'city': club_city()}
 
 
@@ -357,27 +379,68 @@ def use_club(group_id):
 
 
 def club_of(interaction=None):
-    """The club this interaction is for: its server's (None: not connected),
-    or in DMs the one picked (the menu, or the last pick for buttons)."""
+    """The club this interaction is for: its server's (None: not connected), or in
+    a DM the one `enter` found (None: they're in none)."""
     c = _club.get()
-    if c is not _UNSET:
-        return c
-    guild_id = getattr(interaction, 'guild_id', None)
-    if guild_id:
-        return club_for_guild(guild_id)
-    return dm_club(getattr(getattr(interaction, 'user', None), 'id', None))
-
-
-def dm_club(user_id):
-    """In DMs with no menu (a message, a button): the last club picked, else the home club."""
-    last = _dm_last.get(user_id)
-    return last[0] if last and time.monotonic() - last[1] < DM_PICK_KEEP else DEFAULT_GROUP_ID
+    return c if c is not _UNSET else club_for_guild(getattr(interaction, 'guild_id', None))
 
 
 def club():
-    """The current task's club (the home club if nothing set it)."""
+    """The current task's club. None: nothing set it, or there isn't one. Never a guess: anybody on
+    Discord can DM the bot."""
     c = _club.get()
-    return DEFAULT_GROUP_ID if c is _UNSET else c
+    return None if c is _UNSET else c
+
+
+class Unreached(Exception):
+    """The backend didn't say which clubs somebody's in: that's neither a yes nor a no."""
+
+
+async def dm_clubs(user_id):
+    """The clubs somebody's in, for a DM: [{id, name, server: it has a Discord server}]. Asked before the bot
+    has answered Discord, so an older list will do for one press while it's asked again. That they're in none
+    isn't remembered (they may have just joined). Raises Unreached."""
+    hit = _dm_clubs.get(user_id)
+    if hit and time.monotonic() - hit[0] < DM_CLUBS_KEEP:
+        return hit[1]
+    if user_id not in _dm_asking:
+        asking = _dm_asking[user_id] = asyncio.ensure_future(_ask_clubs(user_id))
+        asking.add_done_callback(lambda t: (_dm_asking.pop(user_id, None), t.cancelled() or t.exception()))
+    if hit:
+        return hit[1]
+    try:
+        return await asyncio.wait_for(asyncio.shield(_dm_asking[user_id]), DM_CLUBS_WAIT)
+    except Exception as e:
+        print(f'servers: club lookup for a DM failed: {e!r}')
+        raise Unreached from e
+
+
+async def _ask_clubs(user_id):
+    api_quick.set(False)                             # (only this lookup's: a task has its own)
+    clubs = await api.get('/api/internal/clubs', discord_user_id=str(user_id))
+    if clubs:
+        _dm_clubs[user_id] = (time.monotonic(), clubs)
+    else:
+        _dm_clubs.pop(user_id, None)
+    return clubs
+
+
+async def dm_club(user_id, carried=None):
+    """The club a DM is about: the one its button carries, or the last one picked, or the home club, or the
+    first of theirs. Always one they're in; None if they're in none. Raises Unreached."""
+    clubs = await dm_clubs(user_id)
+    if carried and int(carried) in [c['id'] for c in clubs]:
+        return int(carried)
+    theirs, last = [c['id'] for c in clubs if c['server']], _dm_last.get(user_id)
+    picked = last[0] if last and time.monotonic() - last[1] < DM_PICK_KEEP else None
+    return next((c for c in (picked, DEFAULT_GROUP_ID) if c in theirs), theirs[0] if theirs else None)
+
+
+async def enter(interaction, carried=None):
+    """From here on, this task is for the club of the server they're in, or in a DM for one of their own
+    (`carried`: the one the button says). Raises Unreached."""
+    guild_id = getattr(interaction, 'guild_id', None)
+    use_club(club_for_guild(guild_id) if guild_id else await dm_club(interaction.user.id, carried))
 
 
 AI_WAIT = 110      # seconds for a request the site's AI answers: awards nominees and their pictures take up to 90
@@ -386,6 +449,15 @@ NO_ACCOUNT_MSG = ("Use this in your club's Discord server first. That sets up yo
                   "(no site sign-up needed).")
 NOT_CONNECTED_MSG = ("This server isn't connected to a club yet. A server admin can connect it: make a code in "
                      "Club settings → Discord on the site, then run /setup here. (/films works meanwhile.)")
+NO_CLUB_MSG = ("I don't know of a club you're in that has its own Discord server. If you're in one, open /profile there "
+               "once, or link Discord to your account in Settings on the site. (/films works here meanwhile.)")
+NOT_MEMBER_MSG = "That's for the club's members, and you're not in this club. One of its admins can add you."
+PUBLIC = {'public': '1'}         # sent where nobody's asking: for a post in a club's own channel (the backend names only who that may name)
+
+
+def no_club_words(interaction):
+    """Why something needs a club, where there isn't one."""
+    return NOT_CONNECTED_MSG if getattr(interaction, 'guild_id', None) else NO_CLUB_MSG
 
 
 def manages_server(interaction):
@@ -429,6 +501,11 @@ def read_only(err):
     return isinstance(err, ApiError) and err.status == 403 and 'read_only' in (err.body or '')
 
 
+def not_member(err):
+    """They aren't in the club this is about (or an admin took them out of it)."""
+    return isinstance(err, ApiError) and err.status == 403 and 'not_member' in (err.body or '')
+
+
 UNREACHABLE_MSG = "Couldn't reach the server. Try again in a bit."
 GONE_MSG = "That screening isn't on the calendar anymore."
 DIGEST_OFF_MSG = "The Monday digest is off for this club. To post it, turn it on first, in What the bot posts."
@@ -450,13 +527,15 @@ def api_error_text(e):
 
 def api_failure(e, fallback=None, missing=None):
     """The one wording for a failed internal API call: the server couldn't be
-    reached; use the club's server first (no account yet); you're read-only;
+    reached; use the club's server first (no account yet); you're not in the club; you're read-only;
     `missing` for a 404 when given; else `fallback` ({status} filled in) or
     the server's own words."""
     if not isinstance(e, ApiError):
         return UNREACHABLE_MSG
     if no_account(e):
         return NO_ACCOUNT_MSG
+    if not_member(e):
+        return NOT_MEMBER_MSG
     if read_only(e):
         return READ_ONLY_MSG
     if missing and e.status == 404:

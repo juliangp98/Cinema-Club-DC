@@ -18,7 +18,7 @@ import embeds
 import film_embeds
 import people_embeds
 from wording import plain
-from .shared import SITE_NAME, SITE_URL, api, channel_for, club, counts_posts, no_account
+from .shared import PUBLIC, SITE_NAME, SITE_URL, api, channel_for, club, counts_posts, no_account
 from . import films, members, menu, stubs      # used at call time, so the order they load in doesn't matter
 
 MOST = 25                          # what a Discord list holds
@@ -42,7 +42,7 @@ async def _about(call, otherwise=GONE):
 
 
 async def _card_of(what, u, by=None):
-    return await api.get(f'/api/internal/cards/{what}', member_discord_id=u, by=by, group_id=club())
+    return await api.get(f'/api/internal/cards/{what}', **PUBLIC, member_discord_id=u, by=by, group_id=club())
 
 
 # ─── Your profile ─────────────────────────────────────────────────────────────
@@ -125,9 +125,9 @@ def the_one(d, n):
     return t
 
 
-async def stat_of(n, by=None):
+async def stat_of(n, asker, by=None):
     """One as the channel's told it (person_cards.stat)."""
-    return people_embeds.stat_embed(await api.get('/api/internal/cards/stat', name=n, by=by, group_id=club()))
+    return people_embeds.stat_embed(await api.get('/api/internal/cards/stat', **{'group_id': club(), **asker}, name=n, by=by))
 
 
 @menu.screen('stats', parent='profile')
@@ -150,7 +150,7 @@ async def my_stat(m, n='', u=''):
 
 @my_stat.public
 async def my_stat_card(_, n='', u=''):
-    return menu.Card(await stat_of(n, by=u), [[menu.button('Their stats', menu.to('their-stats', u=u))]])
+    return menu.Card(await stat_of(n, PUBLIC, by=u), [[menu.button('Their stats', menu.to('their-stats', u=u))]])
 
 
 async def _form(m, i):
@@ -324,7 +324,7 @@ async def person(m, u=''):
         return menu.to('profile', u=m.uid)
     edit = [menu.button('Edit member', menu.to('edit', u=u))]
     try:
-        p = await api.get('/api/internal/profile', member_discord_id=u, viewer_discord_id=m.uid, group_id=club())
+        p = await api.get('/api/internal/profile', **m.who, member_discord_id=u)
     except Exception as e:
         if getattr(e, 'status', None) != 404 or no_account(e):
             raise
@@ -348,7 +348,7 @@ def _about_them(u):
 async def their_stubs(m, u=''):
     if u == m.uid:
         return menu.to('stubs', u=u)
-    d = await _about(api.get('/api/internal/history', member_discord_id=u, group_id=club()))
+    d = await _about(api.get('/api/internal/history', **m.who, member_discord_id=u))
     embed = people_embeds.stubs_embed(d)
     return menu.Card(embed if d['may_post'] or m.dm else people_embeds.private(embed, d['name']), [_about_them(u)],
                      site=('On the site', f"{SITE_URL}/people/{d['user_id']}"), post=d['may_post'])
@@ -380,7 +380,7 @@ async def their_stat(m, n='', u=''):
 
 @their_stat.public
 async def their_stat_card(_, n='', u=''):
-    return menu.Card(await stat_of(n), [[menu.button('Their stats', menu.to('their-stats', u=u))]])
+    return menu.Card(await stat_of(n, PUBLIC), [[menu.button('Their stats', menu.to('their-stats', u=u))]])
 
 
 @menu.screen('their-list', parent='someone', kind=OWN)

@@ -19,7 +19,7 @@ import play_embeds
 from api import ApiError
 from wording import both, plain
 from . import films, menu, play, posting, threads
-from .shared import AI_WAIT, SITE_URL, api, club, no_account, register, server_words, use_club
+from .shared import AI_WAIT, PUBLIC, SITE_URL, api, club, no_account, register, server_words, use_club
 
 AMOUNTS = (1, 2, 3, 5, 10)       # to back somebody with
 
@@ -321,7 +321,7 @@ async def challenge(m, c=''):
 @challenge.public
 async def challenge_card(p, c=''):
     try:
-        got = await api.get(f'/api/internal/challenges/{int(c)}/card', group_id=club())
+        got = await api.get(f'/api/internal/challenges/{int(c)}/card', **PUBLIC, group_id=club())
     except ApiError as e:
         raise menu.Sorry("Only its players can see that one, so it can't be posted.") if e.status == 404 else e
     return menu.Card(embeds.challenge_post_embed(got), [post_buttons(got)])
@@ -341,7 +341,7 @@ async def chal_asked(m, c=''):
 @chal_asked.public
 async def chal_asked_card(_, c=''):
     try:
-        got = await api.get(f'/api/internal/challenges/{int(c)}/card', group_id=club(), asked=1)
+        got = await api.get(f'/api/internal/challenges/{int(c)}/card', **PUBLIC, group_id=club(), asked=1)
     except ApiError as e:
         raise menu.Sorry("Only its players can see that one, so it can't be posted.") if e.status == 404 else e
     if not got.get('results'):
@@ -564,7 +564,7 @@ async def roast(m, k=''):
 
 @roast.public
 async def roast_card(p, k=''):
-    return menu.Card(play_embeds.roast_card(await _roast(k, group_id=club())), [[menu.button('Who to challenge', menu.to('scout'))]])
+    return menu.Card(play_embeds.roast_card(await _roast(k, **PUBLIC, group_id=club())), [[menu.button('Who to challenge', menu.to('scout'))]])
 
 
 async def _roast(k, **who):

@@ -17,7 +17,7 @@ from discord import app_commands
 import embeds
 import play_embeds
 from wording import both
-from .shared import ApiError, SITE_URL, api, club, no_account, server_words, tell
+from .shared import PUBLIC, SITE_URL, ApiError, api, club, no_account, server_words, tell
 from . import challenges, films, games, menu      # used at call time, so the order they load in doesn't matter
 
 LEVELS = ('easy', 'medium', 'hard')
@@ -329,7 +329,7 @@ async def quiz_not(m, r='', out=''):
 
 @over.public
 async def over_card(p, r=''):
-    s = await api.get(f'/api/internal/quizzes/{int(r)}/card', group_id=club())
+    s = await api.get(f'/api/internal/quizzes/{int(r)}/card', **PUBLIC, group_id=club())
     return menu.Card(play_embeds.score_card(s), [[menu.button('Play it', way_in(s['kind']))]])
 
 
@@ -348,5 +348,5 @@ async def bingo(m, u=''):
 
 @bingo.public
 async def bingo_card(p, u=''):
-    return menu.Card(play_embeds.bingo_card(await api.get('/api/internal/bingo/card', group_id=club(), member=u)),
+    return menu.Card(play_embeds.bingo_card(await api.get('/api/internal/bingo/card', **PUBLIC, group_id=club(), member=u)),
                      [[menu.button('My card', menu.to('bingo'))]])

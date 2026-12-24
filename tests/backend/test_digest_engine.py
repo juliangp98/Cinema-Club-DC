@@ -45,7 +45,7 @@ def week():
 def test_the_digest_uses_the_discover_shelves(week):
     import discover
     from app import app, db, Group, DIGEST_CAPS, PLAN_MIN_WATCHERS
-    d = client().get('/api/internal/digest', query_string={'group_id': week, 'days': 7}, headers=H).json
+    d = client().get('/api/internal/digest', query_string={'public': 1, 'group_id': week, 'days': 7}, headers=H).json
     sections = {k: [x['title'] for x in d[k]] for k in ('plans', 'rare', 'last_chance', 'opening')}
     assert sections['plans'] == ['WANTED'] and sections['rare'][0] == 'RARE PRINT'
     titles = [t for ts in sections.values() for t in ts]
@@ -63,7 +63,7 @@ def test_the_digest_uses_the_discover_shelves(week):
 def test_what_its_first_line_goes_by(week):
     """A film's only showing, and how much there is that's five years old or more."""
     from app import app, db, Movie, Showtime
-    ask = lambda: client().get('/api/internal/digest', query_string={'group_id': week, 'days': 7}, headers=H).json
+    ask = lambda: client().get('/api/internal/digest', query_string={'public': 1, 'group_id': week, 'days': 7}, headers=H).json
     d = ask()
     assert [(p['title'], p['once']) for p in d['plans']] == [('WANTED', False)]
     assert d['repertory'] == {'count': 3, 'theatres': ['AFI']}
@@ -93,7 +93,7 @@ def test_who_was_at_last_weeks_top_film_is_people(week):
             uid = GroupMembership.query.filter_by(group_id=week).order_by(GroupMembership.id).all()[member].user_id
             db.session.add(Attendance(user_id=uid, showtime_id=s.id, status='went', source='site', answered_at=datetime.utcnow()))
             db.session.commit()
-    recap = lambda: client().get('/api/internal/digest', query_string={'group_id': week, 'days': 7}, headers=H).json['recap']
+    recap = lambda: client().get('/api/internal/digest', query_string={'public': 1, 'group_id': week, 'days': 7}, headers=H).json['recap']
     went(0, 30), went(0, 60)
     assert recap()['checkins'] == 2 and recap()['top_film'] is None
     went(1, 30)

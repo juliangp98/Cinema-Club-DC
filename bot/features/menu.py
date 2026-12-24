@@ -33,11 +33,12 @@ How it holds together:
 - Every button carries the address it goes to, and the message's own Home and Back buttons carry where it is
   and how it got there. Nothing is kept in memory, so menus go on working after a restart. A button's id
   holds 100 characters: keep names and answers short. to() refuses what won't fit; fit() cuts typed words until they do.
-- In a server it's that server's club; in a DM, the one the buttons carry.
+- In a server it's that server's club; in a DM, the one the buttons carry, if whoever presses is in it
+  (shared.enter, before any button here is made).
 - Discord is answered first, always. What takes over a second (or says slow=True) shows "One second…".
 - menu.Sorry('…') anywhere gives those words. A backend that can't be reached gives Try again.
 - Up to four rows a screen, five buttons or one list in each; the last row is the frame's.
-- `anywhere=True`: works in a server that isn't connected to a club, too.
+- `anywhere=True`: works in a server that isn't connected to a club, too, and in a DM from somebody who's in none.
 """
 import asyncio
 import inspect
@@ -49,8 +50,8 @@ from discord import app_commands
 
 import embeds
 from wording import plain
-from .shared import (NOT_CONNECTED_MSG, InItsClub, api_failure, client, club, club_of, discord_identity, manages_server,
-                     register, use_club)
+from .shared import (InItsClub, Unreached, api, api_failure, client, club, club_of, discord_identity, dm_clubs, manages_server,
+                     no_club_words, register, use_club)
 
 PATIENCE = 1.2                   # seconds before a screen says it's coming
 FORM_WAIT = 2                    # and for what's in a form: it has to be the first answer, and Discord waits 3
@@ -307,7 +308,6 @@ class MenuButton(discord.ui.DynamicItem[discord.ui.Button], template=r'm(?P<open
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        _enter(interaction, match['club'])
         made = cls(match['at'], label='…')
         made.open = bool(match['open'])
         return made
@@ -320,7 +320,6 @@ class _MenuList:
     """What the two lists share."""
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        _enter(interaction, match['club'])
         made = cls(match['at'])
         made.open = bool(match['open'])
         return made
@@ -356,7 +355,6 @@ class MenuBack(discord.ui.DynamicItem[discord.ui.Button], template=r'mb:(?P<club
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        _enter(interaction, match['club'])
         return cls([at for at in match['trail'].split('|') if at])
 
     async def callback(self, interaction: discord.Interaction):
@@ -372,7 +370,6 @@ class MenuHome(discord.ui.DynamicItem[discord.ui.Button], template=r'mh:(?P<club
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        _enter(interaction, match['club'])
         return cls(match['here'])
 
     async def callback(self, interaction: discord.Interaction):
@@ -386,7 +383,6 @@ class MenuPost(discord.ui.DynamicItem[discord.ui.Button], template=r'mp:(?P<club
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        _enter(interaction, match['club'])
         return cls()
 
     async def callback(self, interaction: discord.Interaction):
@@ -404,7 +400,6 @@ class MenuTakeDown(discord.ui.DynamicItem[discord.ui.Button], template=r'mx:(?P<
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        _enter(interaction, match['club'])
         return cls(int(match['channel']), int(match['message']))
 
     async def callback(self, interaction: discord.Interaction):
@@ -418,12 +413,6 @@ class MenuTakeDown(discord.ui.DynamicItem[discord.ui.Button], template=r'mx:(?P<
 
 
 # ─── Drawing ──────────────────────────────────────────────────────────────────
-
-def _enter(interaction, club_id):
-    """In a DM, the club the button carries (in a server, always the server's)."""
-    if club_id and not getattr(interaction, 'guild_id', None):
-        use_club(int(club_id))
-
 
 def _is_menu(interaction):
     """Whether the message pressed is somebody's own menu, to redraw. Never one that others see."""
@@ -527,7 +516,7 @@ async def _do(interaction, place, at, args, here, back, picked=()):
     m, there, here = Menu(interaction, at, picked, here), None, here or HOME
     try:
         if _nowhere(interaction, place):
-            raise Sorry(NOT_CONNECTED_MSG)
+            raise Sorry(no_club_words(interaction))
         there = await place(m, args)
     except Exception as e:
         m.say(_why(e, at))
@@ -538,7 +527,8 @@ async def _do(interaction, place, at, args, here, back, picked=()):
 
 
 def _nowhere(interaction, place):
-    return bool(getattr(interaction, 'guild_id', None)) and club_of(interaction) is None and not place.anywhere
+    """Whether this needs a club, and there isn't one: the server's not connected, or in a DM they're in none."""
+    return club_of(interaction) is None and not place.anywhere
 
 
 def _why(e, at):
@@ -566,7 +556,7 @@ async def _screen(interaction, at, trail, notes=(), after=()):
             continue
         m = Menu(interaction, at)
         try:
-            card = _trouble(at, NOT_CONNECTED_MSG, again=False) if _nowhere(interaction, place) else await place(m, args)
+            card = _trouble(at, no_club_words(interaction), again=False) if _nowhere(interaction, place) else await place(m, args)
         except Exception as e:
             card = _trouble(at, _why(e, at), again=not isinstance(e, Sorry))
         notes += m.notes
@@ -585,7 +575,8 @@ class _Drawn:
 
     async def message(self, interaction):
         """What to make the message: the notes, the card, and the frame's own row under it."""
-        _enter(interaction, self.club)
+        if not interaction.guild_id:
+            use_club(self.club)
         card, place, last = self.card, _places.get(_name(self.at)), list(self.card.last)
         if self.at != HOME:
             last += [MenuBack(self.trail), MenuHome(self.at)]
@@ -598,14 +589,22 @@ class _Drawn:
         if card.site:
             last.append(link(*card.site))
         embed = card.embed
-        if embed is not None and not interaction.guild_id and not embed.author.name:
-            clubs = await servers.dm_clubs(interaction.user.id)
-            name = next((c['name'] for c in clubs if len(clubs) > 1 and c['id'] == club()), None)
+        if embed is not None and club() and not interaction.guild_id and not embed.author.name:
+            name = await _which_club(interaction)
             if name:
                 embed.set_author(name=name[:256])           # in a DM nothing else says which club this is
         words = '\n'.join([*self.notes, *([card.text] if card.text else [])])
         return {'content': words[:2000] or None, 'embed': embed, 'view': view_of([*card.rows, last]),
                 'attachments': [card.file] if card.file else []}
+
+
+async def _which_club(interaction):
+    """The club's name, for somebody who's in more than one."""
+    try:
+        clubs = await dm_clubs(interaction.user.id)
+    except Unreached:
+        return None
+    return next((c['name'] for c in clubs if len(clubs) > 1 and c['id'] == club()), None)
 
 
 def view_of(rows, public=False):
@@ -631,6 +630,8 @@ async def _post(interaction, at, quiet=False):
     name, args = read(at)
     place = _places[name]
     try:
+        if club():                                   # the card's built with nobody asking: so first, may they? (An old menu's no proof)
+            await api.get('/api/internal/clubs/mine', **discord_identity(interaction))
         card = await place.card(Public(at, getattr(interaction, 'channel_id', None)), **{k: v for k, v in args.items() if k in place.takes})
         up = await posting.post(interaction, at, {'content': card.text, 'embed': card.embed, 'file': card.file,
                                                   'view': view_of(card.rows + ([[link(*card.site)]] if card.site else []), public=True)})
@@ -672,6 +673,8 @@ async def _posted(interaction, here, trail):
 # ─── Forms ────────────────────────────────────────────────────────────────────
 
 async def _form(interaction, place, at, new):
+    if _nowhere(interaction, place):
+        raise Sorry(no_club_words(interaction))
     args = read(at)[1]
     fields = place.fields
     if callable(fields):
@@ -695,7 +698,6 @@ class MenuForm(InItsClub, discord.ui.Modal):
             await interaction.response.defer()
         else:
             await interaction.response.defer(ephemeral=True, thinking=True)
-        _enter(interaction, self.club_id)
         here, back = _state(interaction) if over else (None, [])
         said = {k: (b.component.value or '').strip() if isinstance(b.component, discord.ui.TextInput) else _chosen((b.component.values or [''])[0])
                 for k, b in self.boxes.items()}
@@ -731,4 +733,4 @@ def command(name, description):
 
 register(items=(MenuButton, MenuPick, MenuPeople, MenuBack, MenuHome, MenuPost, MenuTakeDown))
 
-from . import alerts, posting, servers      # noqa: E402 — last: features that load while these do find everything above
+from . import alerts, posting      # noqa: E402 — last: features that load while these do find everything above

@@ -151,7 +151,7 @@ def test_dms_ask_which_club_when_there_are_several(two):
     assert ran == []                                                                # someone else's menu
     run(pick(802, str(two.G2)))
     assert ran == [(two.G2, 802)]
-    assert shared.dm_club(802) == two.G2                                            # buttons in the DM follow the pick
+    assert run(shared.dm_club(802)) == two.G2                                          # buttons in the DM follow the pick
 
 
 @pytest.fixture(autouse=True)

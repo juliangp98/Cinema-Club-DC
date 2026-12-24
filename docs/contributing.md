@@ -66,7 +66,8 @@ numbers go in the kit (Facts, MetaRow, StatTiles), not a run-on line joined with
 ## The Discord bot
 
 Develop with your own test application and server ([discord-bot.md](discord-bot.md)); never run a local
-bot with the live server's token. A command lives in its feature module in `bot/features/`, registers any
+bot with the live server's token. Anybody can DM it, so a new backend route for it says who may ask
+([discord-bot.md](discord-bot.md), "Every route says who it's for"). A command lives in its feature module in `bot/features/`, registers any
 persistent buttons and loops, and is listed in `/help`.
 
 Every Discord question is about one club — each club can have its own server. Pass the club to the

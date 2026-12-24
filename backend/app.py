@@ -265,7 +265,7 @@ def require_role(user, group_id, role):
     """(membership, error): `user` must hold at least `role` in the club."""
     m = _active_membership(user, group_id)
     if not m:
-        return None, (jsonify({'error': 'Not a member of this group'}), 403)
+        return None, (jsonify({'error': 'Not a member of this group', 'code': 'not_member'}), 403)
     if not role_at_least(m, role):
         if role == 'member':
             return m, (jsonify({'error': "You're read-only in this club. Ask an admin to change that.",

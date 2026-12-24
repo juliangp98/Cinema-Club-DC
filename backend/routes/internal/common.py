@@ -1,5 +1,10 @@
-"""What every part of the bot's API uses: the internal-token check and the
-account behind a Discord user (made on first use in a club's server).
+"""What every part of the bot's API uses: the internal-token check, the
+account behind a Discord user (made on first use in a club's server), and who may
+see what a club's people are up to.
+
+The token says it's the bot asking, never who for. Anybody on Discord can send the bot a
+message, so a route that names a club's members, or says what they've done, plan, own or wrote,
+asks club_people (or @club_only, @club_or_channel) about whoever pressed.
 """
 import random
 
@@ -7,6 +12,7 @@ import app as core
 import club_names
 from app import (AVATAR_COLORS, DiscordServerMember, Group, GroupMembership, HOME_GROUP_ID, INTERNAL_API_TOKEN,
     IntegrityError, User, _as_int, db, follow_discord_avatar, jsonify, on_discord, request, require_role, secrets, wraps, REMOVED)
+from refused import Refused
 
 
 def resolve_discord_user(data):
@@ -83,6 +89,46 @@ def require_internal(f):
     return decorated
 
 
+def _asked():
+    """What a request says: its body, or a GET's query."""
+    body = request.get_json(silent=True) if request.method != 'GET' else None
+    return body if isinstance(body, dict) else request.args
+
+
+def club_people(group_id, channel=False):
+    """None if whoever's asking is one of this club's people, or the error. They are when they're an active
+    member, or in its Discord server (`create`: the bot says they're pressing it there now) and nobody took
+    them out of the club. A request that names nobody is refused. `channel`: except one that says `public=1`,
+    where a post in the club's channel is made of the answer."""
+    asked = _asked()
+    discord_id = str(asked.get('discord_user_id') or '')
+    if not discord_id:
+        return None if channel and str(asked.get('public') or '') == '1' else (jsonify({'error': 'discord_user_id required'}), 400)
+    user = User.query.filter_by(discord_user_id=discord_id).first()
+    if user and not user.is_active:
+        return jsonify({'error': 'no_account'}), 404
+    row = GroupMembership.query.filter_by(user_id=user.id, group_id=group_id).first() if user and group_id else None
+    if row and row.status == 'active':
+        return None
+    here = str(asked.get('create', '')).lower() in ('1', 'true') and _as_int(asked.get('group_id')) == group_id
+    if group_id and not (row and (row.status == REMOVED or row.removed_at)) and (here or discord_id in in_server(group_id)):
+        return None
+    return (jsonify({'error': 'not_member'}), 403) if user else (jsonify({'error': 'no_account'}), 404)
+
+
+def club_only(f, channel=False):
+    """For a route about the club the request names: only its people get an answer (club_people)."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        return club_people(request_group(), channel) or f(*args, **kwargs)
+    return decorated
+
+
+def club_or_channel(f):
+    """The same, for one the bot also makes a post in the club's channel of (`public=1`)."""
+    return club_only(f, channel=True)
+
+
 def _present_changed():
     from flask import g, has_request_context
     if has_request_context():
@@ -107,7 +153,7 @@ def club_admin(data):
     admin, err = resolve_discord_user(data)
     if err:
         return None, None, err
-    group = db.session.get(Group, request_group())
+    group = db.session.get(Group, request_group() or 0)
     server = core.discord_server(group.id) if group else None
     if not server or server.guild_id != str(data.get('guild_id') or ''):
         return None, None, (jsonify({'error': "Do that in your club's server."}), 403)
@@ -124,16 +170,21 @@ def runs_club(data, group):
     return err or require_role(user, group.id, 'organizer')[1]
 
 
-def request_scope():
+def request_scope(people=False):
     """What a bot request is about: its club (?group_id), or — in a server
-    that isn't connected — the city it names (?city=), as a places.CityScope."""
+    that isn't connected — the city it names (?city=), as a places.CityScope.
+    `people`: the answer says who's going or what members want, so somebody who
+    isn't one of the club's gets its city instead, and nobody's plans."""
     import places
     group_id = request.args.get('group_id', type=int)
     group = db.session.get(Group, group_id) if group_id else None
+    if group and people and (err := club_people(group.id, channel=True)):
+        if err[1] == 400:
+            raise Refused('discord_user_id required')
+        return places.scope(None, None, places.club_city(group))
     return group if group else places.scope(None, None, request.args.get('city'))
 
 
 def request_group():
-    """The club a bot request is for (its group_id; the home club if none)."""
-    body = request.get_json(silent=True) if request.method != 'GET' else None
-    return _as_int((body or {}).get('group_id')) or request.args.get('group_id', type=int) or HOME_GROUP_ID
+    """The club a bot request is for (its group_id), or None."""
+    return _as_int(_asked().get('group_id')) or request.args.get('group_id', type=int)

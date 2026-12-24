@@ -197,7 +197,7 @@ def test_being_in_one_server_doesnt_count_in_another_club(clubs):
         assert on_discord(hal, clubs['G2']) and not on_discord(hal, 1)               # Hal's in club 1, not its server
         assert split_present([ana, hal, fay], clubs['G2']) == ([hal, fay], 1)
         assert discord_clubs(hal) == [clubs['G2']] and discord_clubs(ana) == [1]
-    named = client().get('/api/internal/club', query_string={'group_id': clubs['G2']}, headers=H).json['named']
+    named = client().get('/api/internal/club', query_string={'public': 1, 'group_id': clubs['G2']}, headers=H).json['named']
     assert named == ['Fay', 'Hal']
     me = client(clubs['Hal']).get('/api/auth/me').json['user']
     assert me['discord_clubs'] == [clubs['G2']]
@@ -269,7 +269,7 @@ def test_classics_everywhere_club_quotes_only_in_their_club(clubs):
     me = {'discord_user_id': '803', 'discord_name': 'Fay', 'create': '1', 'guild_id': OTHER_GUILD}
     added = bot_post('/api/internal/quotes', **me, group_id=clubs['G2'], text='Only in Film Friends.', movie='X')
     assert added.status_code == 201 and added.json['classic'] is False
-    texts = lambda gid: {q['text'] for q in client().get('/api/internal/quotes', query_string={'group_id': gid}, headers=H).json}
+    texts = lambda gid: {q['text'] for q in client().get('/api/internal/quotes', query_string={'public': 1, 'group_id': gid}, headers=H).json}
     assert texts(clubs['G2']) == {'A classic line.', 'Only in Film Friends.'}
     assert texts(1) == {'A classic line.'}
     qid = added.json['id']

@@ -85,7 +85,7 @@ def digest():
     all_linked_present()   # R6a.1: they're all in the club's server
     with app.app_context():                # …and let the digest mention their watchlists
         Watchlist.query.update({'share_discord': True}); db.session.commit()
-    d = client().get('/api/internal/digest', query_string={'group_id': G, 'days': 7}, headers=H).json
+    d = client().get('/api/internal/digest', query_string={'group_id': G, 'days': 7, 'public': '1'}, headers=H).json
     return {'d': d, 'ids': IDS, 'now': now}
 
 

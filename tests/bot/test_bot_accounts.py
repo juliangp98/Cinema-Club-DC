@@ -114,8 +114,9 @@ def going(bot, says='Going', **phone):
 
 
 def test_from_a_dm_without_an_account(bot):
-    who = Phone('stranger', uid=9999, guild_id=None).open('show', s=bot.test_showtime).press('Going')
-    assert bot.NO_ACCOUNT_MSG in who.text
+    from features import shared
+    who = Phone('stranger', uid=9999, guild_id=None).open('show', s=bot.test_showtime)
+    assert who.text == shared.NO_CLUB_MSG and who.labels == ['Back', 'Home']
 
 
 def test_going_in_the_server_needs_no_account(bot):

@@ -61,7 +61,7 @@ def test_city_asks_about_another_city():
     shared._servers[900].update(city='dc', tz='America/New_York')
     assert shared.where_args() == {'group_id': 1, 'city': 'dc'}
     assert shared.where_args('dc') == {'group_id': 1, 'city': 'dc'}                  # its own city: the club
-    assert shared.where_args('testville') == {'city': 'testville'}                   # another: that city's public view
+    assert shared.where_args('testville') == {'group_id': None, 'city': 'testville'}  # another: that city's public view
     assert shared.club_zone(1).key == 'America/New_York'
 
 

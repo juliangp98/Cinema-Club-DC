@@ -200,8 +200,8 @@ def test_in_january_its_last_year(bot, monkeypatch):
 
 
 def test_a_period_there_is_no_card_for(bot):
-    assert client().get('/api/internal/recap?group_id=1&period=soon', headers=H).status_code == 404
-    assert client().get('/api/internal/recap?group_id=99&period=2026-12', headers=H).status_code == 404
+    assert client().get('/api/internal/recap?group_id=1&period=soon&public=1', headers=H).status_code == 404
+    assert client().get('/api/internal/recap?group_id=99&period=2026-12&public=1', headers=H).status_code == 404
     assert client().get('/api/internal/recap?group_id=1&period=2026-12').status_code == 403           # the bot's only
 
 

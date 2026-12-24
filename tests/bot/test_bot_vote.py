@@ -270,11 +270,12 @@ def test_voting_closed_while_the_ballot_was_open(club):
 
 def test_who_may_vote(club):
     lone = Phone('Lone', uid=LONE, guild_id=None).open('ballot', p=club.pid['Oscar stakes'])
-    assert lone.text == "That poll belongs to a club you're not in."
+    from features import shared
+    assert lone.text == shared.NO_CLUB_MSG
     from app import app, User
     with app.app_context():
         User.query.filter_by(discord_user_id='5555').delete()
-    assert Phone('new', uid=5555, guild_id=None).open('ballot', p=club.pid['Oscar stakes']).text == club.bot.NO_ACCOUNT_MSG
+    assert Phone('new', uid=5555, guild_id=None).open('ballot', p=club.pid['Oscar stakes']).text == shared.NO_CLUB_MSG
     assert club.vee.open('ballot', p=99999).text == 'That poll was deleted.'
 
 

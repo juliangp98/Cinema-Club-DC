@@ -17,7 +17,7 @@ import play_embeds
 from api import ApiError
 from wording import plain
 from . import challenges, films, menu      # challenges is used at call time, so the order they load in doesn't matter
-from .shared import SITE_URL, api, club, no_account, register, server_words, use_club
+from .shared import PUBLIC, SITE_URL, api, club, no_account, register, server_words, use_club
 
 FORMATS = {'': 'double', 'r': 'round_robin'}
 MATCH_TIMES = {'h': 'hour', 't': 'tonight', '': 'day'}
@@ -239,7 +239,7 @@ async def cup(m, c=''):
 @cup.public
 async def cup_card(p, c=''):
     try:
-        got = await api.get(f'/api/internal/tournaments/{int(c)}/card', group_id=club())
+        got = await api.get(f'/api/internal/tournaments/{int(c)}/card', **PUBLIC, group_id=club())
     except ApiError as e:
         raise menu.Sorry("Only its players can see that one, so it can't be posted.") if e.status == 404 else e
     return menu.Card(embeds.tournament_post_embed(got), [post_buttons(got)])

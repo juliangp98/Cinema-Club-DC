@@ -53,9 +53,10 @@ def test_kernels_shows_the_total_and_how_to_earn(bot):
 
 
 def test_kernels_without_an_account(bot):
-    it = FakeInteraction(uid=5555, name='nobody', guild_id=None)        # a DM: only existing accounts
+    from features import shared
+    it = FakeInteraction(uid=5555, name='nobody', guild_id=None)        # a DM: they're in no club the bot knows of
     tap(bot.PlayButton, 'play:kernels', it)
-    assert it.last[2]['embed'].description == bot.NO_ACCOUNT_MSG
+    assert it.last[2]['embed'].description == shared.NO_CLUB_MSG
 
 
 def choice(value):

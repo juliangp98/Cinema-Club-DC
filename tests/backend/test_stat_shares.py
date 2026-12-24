@@ -126,7 +126,7 @@ def test_only_from_and_about_people_in_the_server(c, clock):
 @pytest.mark.parametrize('name', ['', 'x', 'longest_sit', 'longest_sit:999:2031', 'nothing:club:2031', 'nights:club:20', 'nights:club:never', 'low_point:me:2031-06', 'a:b:c:d'])
 def test_a_name_that_isnt_one(c, clock, name):
     assert client(c['Ana']).post('/api/discord/shares', json={'kind': 'stat', 'group_id': 1, 'stat': name}).status_code == 404
-    assert client().get('/api/internal/cards/stat', query_string={'name': name, 'group_id': 1}, headers=H).status_code == 404
+    assert client().get('/api/internal/cards/stat', query_string={'public': 1, 'name': name, 'group_id': 1}, headers=H).status_code == 404
 
 
 # ─── From the site ────────────────────────────────────────────────────────────
@@ -163,7 +163,7 @@ def test_somebody_an_admin_took_out_of_the_club_cant_look(c, clock):
     with app.app_context():
         GroupMembership.query.filter_by(user_id=c['Cy'], group_id=1).update({'status': 'removed'})
         db.session.commit()
-    assert (look(**hers), look(**clubs)) == (404, 404)
+    assert (look(**hers), look(**clubs)) == (403, 403)
 
 
 def test_it_goes_up_once_a_day_and_can_come_down(c, clock):
@@ -205,5 +205,5 @@ def test_the_list_the_bot_asks_for(c, clock):
     assert not hers['own'] and hers['name'] == 'Ana' and hers['items'][0]['share']
     assert ask('72', member_discord_id='999').status_code == 404
     assert [t['text'] for t in ask('72', of='club').json['items']] == ['The longest film this month: Long, 3h 20m.']
-    card = lambda by: client().get('/api/internal/cards/stat', query_string={'name': own['items'][0]['name'], 'by': by, 'group_id': 1}, headers=H).json
+    card = lambda by: client().get('/api/internal/cards/stat', query_string={'public': 1, 'name': own['items'][0]['name'], 'by': by, 'group_id': 1}, headers=H).json
     assert card('71')['text'] == card('72')['text'] == "Ana's longest sit this year: Long, 3h 20m."

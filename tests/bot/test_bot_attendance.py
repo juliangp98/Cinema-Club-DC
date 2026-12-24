@@ -8,7 +8,7 @@ from datetime import datetime as real_datetime, timedelta
 import discord
 import pytest
 
-from helpers import all_linked_present, patch_bot_api, setup_db, patch_bot
+from helpers import all_linked_present, patch_bot_api, press, setup_db, patch_bot
 from features import alerts      # the bot, by feature (bot.py gathers the public names)
 
 OPTED_IN = '{"types": {"attendance": true}}'
@@ -137,10 +137,7 @@ def test_one_private_dm_listing_both_screenings(asked):
 
 
 def answer(bot, status, sid, view):
-    button = run(bot.AttendanceButton.from_custom_id(None, None, bot.ATTENDANCE_ID_RE.fullmatch(f'att:{status}:{sid}')))
-    it = Interaction(6601, as_message(view))
-    run(button.callback(it))
-    return it
+    return press(bot.AttendanceButton, f'att:{status}:{sid}', Interaction(6601, as_message(view)))
 
 
 def test_answering_in_the_dm(asked):

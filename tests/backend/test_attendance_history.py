@@ -138,7 +138,7 @@ def test_answering_from_discord_and_clearing(ana):
 
 
 def test_history_from_discord(answered):
-    h = client().get('/api/internal/history', query_string={'member_discord_id': '6601', 'group_id': 1}, headers=H).json
+    h = client().get('/api/internal/history', query_string={'discord_user_id': '6601', 'member_discord_id': '6601', 'group_id': 1}, headers=H).json
     assert h['name'] == 'Ana' and all(i['status'] in ('went', 'going') for i in h['items'])
 
 

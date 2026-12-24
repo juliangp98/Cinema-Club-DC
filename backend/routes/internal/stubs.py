@@ -12,12 +12,12 @@ import stubs
 import typed
 from app import Group, GroupMembership, StubPost, User, _as_int, app, db, discord_server, jsonify, on_discord, request, too_many
 from refused import Refused
-from routes.internal.common import request_group, require_internal, resolve_discord_user
+from routes.internal.common import club_only, club_people, request_group, require_internal, resolve_discord_user
 
 
 def _club(data):
     """The club connected to the server this came from. Raises Refused."""
-    group = db.session.get(Group, request_group())
+    group = db.session.get(Group, request_group() or 0)
     server = discord_server(group.id) if group else None
     if not server or server.guild_id != str(data.get('guild_id') or ''):
         raise Refused("Do that in your club's server.", 403)
@@ -55,7 +55,7 @@ def internal_stub_message():
     def whose():
         user, err = resolve_discord_user(data)
         found.append(err)
-        return user if not err and on_discord(user, group.id) else None
+        return user if not err and on_discord(user, group.id) and not club_people(group.id) else None
     now, day = places.club_now(group), 24 * 3600
     now = min(places.from_utc(stubs.posted_at(mid), places.club_city(group)), now)
     read = typed.read(str(data.get('text') or '')[:1000], group, now,
@@ -79,6 +79,7 @@ def internal_stub_message():
 
 @app.route('/api/internal/stubs/name', methods=['POST'])
 @require_internal
+@club_only
 def internal_stub_name():
     """What film a ticket was for, from whoever posted it: {message_id, title, theatre, seen_on}. {facts}."""
     data = request.json or {}
@@ -148,7 +149,7 @@ def internal_stub_tap():
     user, err = resolve_discord_user(data)
     if err:
         return err
-    if not on_discord(user, group.id):
+    if not on_discord(user, group.id) or club_people(group.id):
         return jsonify({})
     done = stubs.tap(group, user, data.get('message_id'), data.get('what'), bool(data.get('on')))
     return jsonify({**done, 'name': user.name} if done else {})
@@ -156,12 +157,13 @@ def internal_stub_tap():
 
 @app.route('/api/internal/stubs/fix', methods=['GET', 'POST'])
 @require_internal
+@club_only
 def internal_stub_fix():
     """"Fix this film" on a post, by the person it's about, or one of their own stubs in /profile
     (`stub_id`): the form, or their word on it (stubs.fix; `title`: it was another film). Both answer
     {form, facts, message_id: the club's post about it, if there is one}."""
     data = request.args if request.method == 'GET' else request.json or {}
-    group = db.session.get(Group, request_group()) if data.get('stub_id') else _club(data)
+    group = db.session.get(Group, request_group() or 0) if data.get('stub_id') else _club(data)
     user, err = resolve_discord_user(data)
     if err:
         return err

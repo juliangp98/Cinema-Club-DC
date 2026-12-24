@@ -203,7 +203,7 @@ def test_internal_api_needs_the_token(world, path):
     c = client()
     assert c.get(path).status_code == 403
     assert c.get(path, headers={'X-Internal-Token': 'wrong'}).status_code == 403
-    assert c.get(path, query_string={'group_id': 1}, headers=H).status_code == 200
+    assert c.get(path, query_string={'group_id': 1, 'public': 1}, headers=H).status_code == 200
 
 
 # ─── The same tap twice ───────────────────────────────────────────────────────

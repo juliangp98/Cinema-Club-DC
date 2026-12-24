@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from discord_phone import Phone
-from helpers import FakeInteraction, all_linked_present, client, press
+from helpers import FakeInteraction, all_linked_present, client, in_club, press
 
 ANA, BO = 9801, 9802
 
@@ -102,6 +102,7 @@ def test_home_opens_it(club):
 def test_typing_a_game_goes_right_to_it(club):
     from features import play
     club.switch(trivia_enabled=True, bingo_enabled=True)
+    in_club()
     on = asyncio.run(play.game_autocomplete(FakeInteraction(uid=ANA), ''))
     assert [c.value for c in on] == ['trivia', 'bingo', 'higher_lower', 'who_said']
     assert [c.name for c in asyncio.run(play.game_autocomplete(FakeInteraction(uid=ANA), 'low'))] == ['Higher or lower']

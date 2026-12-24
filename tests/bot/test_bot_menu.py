@@ -288,6 +288,8 @@ def test_a_public_card_knows_nobody(toys):
 
 
 def test_a_dm_has_nobody_to_post_to(toys):
+    from features import shared
+    shared._dm_clubs[500] = (float('inf'), [{'id': 1, 'name': 'Home Club', 'server': True}])
     ana = opened(Phone('ana', guild_id=None), 'one', 'channel', f='1')
     assert ana.channel.up == [] and 'Post it here' not in ana.labels and ana.embed.title == 'Film 1'
 
@@ -306,9 +308,8 @@ def test_a_card_that_cant_be_posted_says_so(toys):
 
 def test_in_a_dm_the_buttons_carry_the_club(toys):
     """Which one was picked is forgotten after a while (or a restart); the buttons know."""
-    from features import servers, shared
-    import time
-    servers._dm_clubs[71] = (time.monotonic(), [{'id': 1, 'name': 'Home Club'}, {'id': 2, 'name': 'Film Friends'}])
+    from features import shared
+    shared._dm_clubs[71] = (float('inf'), [{'id': 1, 'name': 'Home Club', 'server': True}, {'id': 2, 'name': 'Film Friends', 'server': True}])
     ana = Phone('ana', uid=71, guild_id=None)
 
     async def callback(it):

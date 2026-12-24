@@ -463,9 +463,7 @@ def test_someone_who_never_shares_presses_im_in_too(town):
 
 
 def test_in_a_dm_nothing_is_said_anywhere(town):
-    from features import servers
     share(ANA, 'always')
-    servers._dm_clubs[ANA] = (float('inf'), [{'id': 1, 'name': town.club}])
     ana = to_showing(phone(guild_id=None), town)
     assert not any('Tell' in label or 'Ask' in label for label in ana.labels)
     ana.press('Going')

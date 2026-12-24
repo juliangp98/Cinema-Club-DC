@@ -4,7 +4,7 @@ import challenges
 import sent_once
 import stakes
 from app import Challenge, Group, GroupMembership, User, _active_membership, _as_int, answer_error, app, close_due_polls, db, jsonify, request, share_prefs
-from routes.internal.common import require_internal, resolve_discord_user
+from routes.internal.common import club_or_channel, club_people, require_internal, resolve_discord_user
 from routes.internal.plans import _to_do
 
 
@@ -104,6 +104,8 @@ def internal_challenge(challenge_id):
     if err:
         return err
     ch = db.session.get(Challenge, challenge_id)
+    if ch and (err := club_people(ch.group_id)):
+        return err
     if not ch or not stakes.can_see(ch, user.id):
         return jsonify({'error': 'not_found'}), 404
     if ch.status == 'open' and ch.closes_at <= stakes.now():
@@ -119,6 +121,7 @@ def posting(x, user):
 
 @app.route('/api/internal/challenges/<int:challenge_id>/card')
 @require_internal
+@club_or_channel
 def internal_challenge_card(challenge_id):
     """One the club can see, as everyone sees it when somebody posts it (challenges.post_payload); with ?asked=1, what was asked too."""
     ch = db.session.get(Challenge, challenge_id)
@@ -239,11 +242,12 @@ def internal_roast(user_id):
 
 @app.route('/api/internal/roasts/<rid>')
 @require_internal
+@club_or_channel
 def internal_roast_card(rid):
-    """A roast again, by its id: for whoever got it, or (without a person) as everyone sees it, if it can be posted."""
+    """A roast again, by its id: for whoever got it, or (`public=1`) as everyone sees it, if it can be posted."""
     import scout
     got = scout.roast_card(rid, db.session.get(Group, _as_int(request.args.get('group_id')) or 0))
-    if got and request.args.get('discord_user_id'):
+    if got and request.args.get('public') != '1':
         user, err = resolve_discord_user(request.args)
         if err:
             return err

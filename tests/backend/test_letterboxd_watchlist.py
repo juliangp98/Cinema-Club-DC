@@ -260,7 +260,7 @@ def test_digest_counts_but_never_tags_or_emails_muted_imports(lib):
     client(lib['Ana']).put('/api/discord/prefs', json={'watchlist': 'always'})
 
     def item():
-        d = client().get('/api/internal/digest', query_string={'group_id': 1, 'days': 7}, headers=H).json
+        d = client().get('/api/internal/digest', query_string={'public': 1, 'group_id': 1, 'days': 7}, headers=H).json
         return next(i for i in d['watchlist'] if i['showtime_id'] == sid)
     client(lib['Ana']).put('/api/me/letterboxd', json={'watch_alerts': False})
     muted = item()

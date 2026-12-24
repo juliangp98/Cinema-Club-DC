@@ -86,17 +86,23 @@ def patch_bot_api():
     bot.api._send = send
     # The test server (FakeInteraction's guild 900) is the home club's, as the
     # bot registers its own server at start; other guild ids stay unconnected.
-    from features import chat, posting, schedule, servers, shared, threads
+    from features import chat, posting, schedule, shared, threads
     shared._servers.clear()
     shared._servers[900] = {'group_id': shared.DEFAULT_GROUP_ID, 'channel_id': None, 'home': True}
     # Caches the bot keeps for a run (each test is its own run)
     for cache in (threads._webhooks, threads._perm_warned, shared._dm_last, shared._theatre_cache,
-                  servers._dm_clubs, chat._quote_cache, chat._heard, chat._trigger_cooldown, schedule._find_options_cache, posting._up):
+                  shared._dm_clubs, shared._dm_asking, chat._quote_cache, chat._heard, chat._trigger_cooldown, schedule._find_options_cache, posting._up):
         cache.clear()
     shared._club.set(shared._UNSET)          # no club carried over from another test's interaction
     for name in ('get_channel', 'get_guild', 'fetch_user'):      # what another test had Discord answer with
         vars(shared.client).pop(name, None)
     return bot
+
+
+def in_club(group_id=1):
+    """What the bot runs next is for this club, as its check has it by then (features/shared.enter)."""
+    from features import shared
+    shared.use_club(group_id)
 
 
 def bot_modules():
@@ -196,7 +202,9 @@ def press(cls, custom_id, it, item=None, values=None):
         it.data = {'values': values}
 
     async def go():
-        await (await cls.from_custom_id(it, item, m)).callback(it)
+        made = await cls.from_custom_id(it, item, m)
+        if await made.interaction_check(it):
+            await made.callback(it)
     asyncio.run(go())
     return it
 

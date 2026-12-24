@@ -1,7 +1,7 @@
 """The quiz games (R15, quizzes.py): what a club has on, starting a round,
 answering it — on the site and, through the internal API, in Discord."""
 from app import Group, _as_int, answer_error, app, current_user, db, jsonify, request, require_auth, require_group_member
-from routes.internal.common import require_internal, resolve_discord_user
+from routes.internal.common import club_only, club_or_channel, require_internal, resolve_discord_user
 
 
 def _group(data):
@@ -90,6 +90,7 @@ def quiz_still(round_id, token_step):
 
 @app.route('/api/internal/quizzes', methods=['GET', 'POST'])
 @require_internal
+@club_only
 def internal_quizzes():
     """The quiz games in Discord: GET the club's games (with your rounds); POST
     {action: start, kind, mode?}, {action: answer, round_id, choice, turn} or {action: not-this, round_id, out?}."""
@@ -112,6 +113,7 @@ def internal_quizzes():
 
 @app.route('/api/internal/quizzes/<int:round_id>')
 @require_internal
+@club_only
 def internal_quiz_round(round_id):
     """One of your rounds: where it stands, or how it went (quizzes.result)."""
     import quizzes
@@ -124,6 +126,7 @@ def internal_quiz_round(round_id):
 
 @app.route('/api/internal/quizzes/<int:round_id>/card')
 @require_internal
+@club_or_channel
 def internal_quiz_card(round_id):
     """How a finished round went, as everyone sees it when its player posts it (quizzes.score_card)."""
     import quizzes
