@@ -2,7 +2,7 @@
 you should challenge and why, their movie habits next to yours — only what
 the club already sees — and the roast (never telling the AI anyone's name)."""
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from helpers import client
 from test_challenges import act, make, play
@@ -52,6 +52,25 @@ def test_who_to_challenge(club):
     assert 'Eve' not in by and 'Ana' not in by                                  # another club's; yourself
 
 
+def test_late_is_the_same_as_on_the_leaderboard(club):
+    """9:30 PM or after, not 9:00."""
+    import scout
+    from app import app, db, Attendance, Group, Showtime, User
+    with app.app_context():
+        base = Showtime.query.first()
+        for i, (h, m) in enumerate(((21, 0), (21, 29), (21, 30), (0, 15))):
+            s = Showtime(movie_id=base.movie_id, theatre_id=base.theatre_id, start_time=datetime(2025, 3, 1 + i, h, m))
+            db.session.add(s)
+            db.session.flush()
+            db.session.add(Attendance(user_id=club['Di'], showtime_id=s.id, status='went'))
+        db.session.commit()
+        h = scout.habits(db.session.get(User, club['Di']), db.session.get(Group, club['G']))
+        assert (h['went'], h['late_pct']) == (4, 50)
+        assert '50% of Di\'s screenings started at 9:30 PM or later; 0% before 5' in [text for _, text in scout._facts(h, 'Di')]
+    di = {p['user']['name']: p for p in scouting(club, 'Ana')['picks']}['Di']['habits']
+    assert ('Screenings from 9:30 PM', '50%') in {(x['label'], x['them']) for x in di}
+
+
 def test_habits_show_only_what_the_club_sees(club):
     import scout
     from app import app, db, Group, LetterboxdEntry, User, Watchlist, Movie
@@ -86,7 +105,6 @@ def test_habits_show_only_what_the_club_sees(club):
 def test_the_roast(club, monkeypatch):
     import ai
     import scout
-    scout._roasts.clear()
 
     def down(messages, **kw):
         raise ai.Unavailable('no AI in the tests')
@@ -103,7 +121,7 @@ def test_the_roast(club, monkeypatch):
         return '"THEM has a watchlist longer than YOUR attention span 🍿"'
     monkeypatch.setattr(ai, 'chat', chat)
     again = roast(again=True)
-    assert again == {'roast': 'Bo has a watchlist longer than your attention span 🍿', 'by': 'ai', 'more': True}
+    assert {**again, 'id': None} == {'roast': 'Bo has a watchlist longer than your attention span 🍿', 'by': 'ai', 'more': True, 'id': None}
     assert 'Bo' not in asked[0] and 'Ana' not in asked[0]                # the AI never hears a name
     roast(again=True)
     assert roast(again=True)['more'] is False and len(asked) == 2        # a few a day

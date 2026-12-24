@@ -6,6 +6,7 @@ import datetime
 
 import pytest
 
+import showing
 from helpers import H, client, setup_db
 
 HOME_GUILD, OTHER_GUILD = '900', '777'
@@ -130,7 +131,7 @@ def test_the_home_server_registers_itself_and_keeps_its_members(clubs):
     r = bot_post('/api/internal/servers/hello', application_id='123456',
                  home={'guild_id': HOME_GUILD, 'channel_id': '901', 'name': 'Cinema Club', 'channel_name': 'movies'})
     assert r.json == [{'guild_id': HOME_GUILD, 'group_id': 1, 'channel_id': '901', 'home': True,
-                       'city': 'dc', 'tz': 'America/New_York', 'counts': True}]
+                       'city': 'dc', 'tz': 'America/New_York', 'counts': True, 'show': showing.places_for(None)}]
     with app.app_context():
         assert db.session.get(DiscordServer, HOME_GUILD).home
         assert [m.guild_id for m in DiscordServerMember.query] == [HOME_GUILD]          # moved to it
@@ -244,8 +245,17 @@ def test_missing_permissions_reach_whoever_connected_it_once(clubs):
 def test_the_ai_models_change_only_from_home(clubs):
     connect(clubs)
     bot_post('/api/internal/servers/hello', home={'guild_id': HOME_GUILD, 'channel_id': '901'})
-    assert bot_post('/api/internal/settings', key='llm_primary', value='x', guild_id=OTHER_GUILD).status_code == 403
-    assert bot_post('/api/internal/settings', key='llm_primary', value='x', guild_id=HOME_GUILD).status_code == 200
+    pin = lambda **who: bot_post('/api/internal/settings', key='llm_primary', value='x', **who).status_code
+    assert pin(guild_id=OTHER_GUILD, can_manage=True) == pin(can_manage=True) == pin(guild_id=HOME_GUILD) == 403
+    assert pin(guild_id=HOME_GUILD, can_manage=True) == 200
+
+
+def test_a_server_as_setup_shows_it(clubs):
+    look = lambda guild: client().get(f'/api/internal/servers/{guild}', headers=H).json
+    assert look(OTHER_GUILD) == {'club': None, 'channel_id': None, 'home': False}
+    connect(clubs)
+    assert look(OTHER_GUILD) == {'club': 'Film Friends', 'channel_id': '7001', 'home': False}
+    assert client().get(f'/api/internal/servers/{OTHER_GUILD}').status_code == 403
 
 
 # ─── Quotes ───────────────────────────────────────────────────────────────────
@@ -270,7 +280,7 @@ def test_classics_everywhere_club_quotes_only_in_their_club(clubs):
 
 
 def test_who_may_change_a_quote(clubs):
-    from app import app, db, Quote
+    from app import app, db, Quote, User
     connect(clubs)
     with app.app_context():
         db.session.add(Quote(text='A classic line.', movie='Classic'))
@@ -286,6 +296,12 @@ def test_who_may_change_a_quote(clubs):
     assert edit(fay, classic).status_code == 403 and edit(fay, classic).json['error'] == 'classic'
     assert remove(fay, classic, is_admin=True).json['error'] == 'classic'           # not even an admin elsewhere
     assert remove(hal, mine).status_code == 403                                     # not Hal's
+    stranger = {**fay, 'discord_user_id': '899', 'discord_name': 'Zed', 'create': '0', 'guild_id': None}      # an account, in no club
+    with app.app_context():
+        db.session.add(User(name='Zed', discord_user_id='899', is_active=True))
+        db.session.commit()
+    for r in (bot_post('/api/internal/quotes', **stranger, text='Zed was here.', movie='X'), edit(stranger, mine), remove(stranger, mine, is_admin=True)):
+        assert r.status_code == 403 and 'members' in r.json['error']
     assert remove(hal, mine, is_admin=True).status_code == 200                      # that server's admin may
     home_admin = {'discord_user_id': '801', 'discord_name': 'Ana', 'create': '1', 'guild_id': HOME_GUILD, 'group_id': 1}
     assert remove(home_admin, classic, is_admin=True).status_code == 200            # classics: from home

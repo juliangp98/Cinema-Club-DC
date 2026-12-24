@@ -1,11 +1,21 @@
-"""Tournaments, for the bot (/play tournament start and list, the buttons on a tournament,
-invite DMs). The rules are tournaments.py's — the same as the site's; each
+"""Tournaments, for the bot (/play's screens, the buttons on a tournament, invite DMs). The rules are tournaments.py's — the same as the site's; each
 match is a challenge, played with the challenge buttons."""
 import stakes
 import tournaments
 from app import Tournament, _active_membership, _as_int, app, close_due_polls, db, jsonify, request
-from routes.internal.challenges import _who
+from routes.internal.challenges import _key, _who, for_setup, made, people_ids, posting
 from routes.internal.common import require_internal, resolve_discord_user
+
+
+@app.route('/api/internal/tournaments/setup')
+@require_internal
+def internal_tournament_setup():
+    """What the Start a tournament screen needs: what a challenge's does, and the formats with how many each takes."""
+    user, group, err = _who(request.args)
+    if err:
+        return err
+    return jsonify({**for_setup(group, user, 'cup:'), 'max_seats': tournaments.MAX_SEATS, 'formats': [
+        {'value': k, 'label': v, 'min': tournaments.PLAYERS[k][0], 'max': tournaments.PLAYERS[k][1]} for k, v in tournaments.FORMATS.items()]})
 
 
 @app.route('/api/internal/tournaments/<int:tournament_id>')
@@ -19,33 +29,35 @@ def internal_tournament(tournament_id):
         return jsonify({'error': 'not_found'}), 404
     close_due_polls(force=True)
     db.session.refresh(t)
-    return jsonify(tournaments.as_dict(t, user.id))
+    return jsonify({**tournaments.as_dict(t, user.id), **posting(t, user)})
+
+
+@app.route('/api/internal/tournaments/<int:tournament_id>/card')
+@require_internal
+def internal_tournament_card(tournament_id):
+    """One the club can see, as everyone sees it when somebody posts it (tournaments.post_payload)."""
+    t = db.session.get(Tournament, tournament_id)
+    if not t or t.group_id != _as_int(request.args.get('group_id')) or t.visibility != 'club' or t.status == 'cancelled':
+        return jsonify({'error': 'not_found'}), 404
+    return jsonify(tournaments.post_payload(t, theirs=False))
 
 
 @app.route('/api/internal/tournaments', methods=['POST'])
 @require_internal
 def internal_tournament_action():
     """{action: create | respond | join | back | start | cancel, …} — create
-    takes `players` as [{discord_user_id, discord_name}] (members of the
-    server: their account is made like any first command's)."""
+    takes `players` as a challenge takes its opponents, and `key` and `channel_id` like one."""
     data = request.json or {}
     action = data.get('action')
     if action == 'create':
         user, group, err = _who(data)
         if err:
             return err
-        invited = []
-        for o in data.get('players') or []:
-            u, err = resolve_discord_user({**o, 'create': '1', 'group_id': group.id})
-            if err:
-                return jsonify({'error': "Couldn't find one of those members."}), 400
-            invited.append(u.id)
-        db.session.commit()
-        t, err = tournaments.create(group, user, {**data, 'players': invited})
+        invited, err = people_ids(group, data.get('players'))
         if err:
-            return jsonify({'error': err}), 400
-        posted = stakes.announce(t, user, data.get('announce'))
-        return jsonify({**tournaments.as_dict(t, user.id), 'posted': posted}), 201
+            return err
+        return made(_key(user, data, 'cup:'), user, lambda: tournaments.create(group, user, {**data, 'players': invited}),
+                    lambda t: stakes.announce(t, user, data.get('announce'), data.get('channel_id')), Tournament, tournaments.as_dict)
 
     user, err = resolve_discord_user(data)
     if err:

@@ -43,7 +43,7 @@ who aren't playing can back a player. Off until an organizer turns it on (Club s
   "X backed you". "New challenges to back" is off until you turn it on. Discord DM, email and push only if
   you chose them for alerts (Settings → Notifications); invite DMs carry Accept / Decline.
 - **Discord** — a club-visible challenge is posted in the club's channel if its creator says so on the
-  spot (the site's sheet, or `post:` in `/play challenge start`); without a choice, their "Challenges I start or
+  spot (the site's sheet, or "Tell the channel" in the bot's `/play`); without a choice, their "Challenges I start or
   play" setting decides (Always posts). The post updates as people play and ends with the results; it
   names only members in the server who don't say Never — never a ping.
 
@@ -80,7 +80,7 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
 
 ## Scouting: who to challenge, and a roast
 
-`backend/scout.py`, at the top of Play's Challenges (and `/play challenge scout`):
+`backend/scout.py`, at the top of Play's Challenges (and Who to challenge in Discord's `/play`):
 
 - **Stats** — the club's (most wins, kernels won, the hottest streak, tournament titles, the biggest pot,
   the fiercest rivalry, the favorite game, how much has changed hands) and yours (record, win rate, your
@@ -95,7 +95,8 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
 - **Roasts** — the AI writes one from those habits, never told a name (it writes about THEM and YOU,
   filled in after); kept for the day, three a day per pair; without the AI, a line from the facts.
   Members can switch roasts off ("Fair game for challenge scouting", Settings → Privacy) — then only
-  their numbers show.
+  their numbers show. Whoever asked can post one, unless its subject says Never to challenges, RSVPs, the
+  watchlist or milestones: a roast is made from all of those. Kept two days, in `roast`.
 
 ## Code
 
@@ -113,13 +114,13 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
 | `frontend/src/components/Tournaments.jsx` | The tournament card, the new-tournament sheet, the bracket |
 | `frontend/src/pages/ChallengePage.jsx` | A challenge's page: actions, the ballot and clock (the quiz games' round components), backing, results |
 | `frontend/src/pages/TournamentPage.jsx` | A tournament's page: entries, your match, backing, the bracket |
-| `bot/features/challenges.py` | `/play challenge start`, `list` and `scout`'s flows (incl. roasts; the commands are in `games.py`'s `/play` tree), the buttons, the gauntlet's game picker, the channel post, invite and match DMs |
-| `bot/features/tournaments.py` | `/play tournament start`'s flow, a tournament's buttons and channel post, invite DMs |
+| `bot/features/challenges.py` | In `/play`: Challenge someone, the lists, one challenge and its rounds, backing, Who to challenge and roasts; the channel post, invite and match DMs, and the old buttons |
+| `bot/features/tournaments.py` | In `/play`: Start a tournament, the lists, one tournament, backing; the channel post, invite DMs, and the old buttons |
 
 Tables: `challenge` (its games and questions in `state_json`; `tournament_id` for a match),
 `challenge_player` (each player's status, progress, score, time, `net` once decided), `challenge_bet`;
 `tournament`, `tournament_player` (seed, place, `net`), `tournament_match` (where each side comes from,
-who's in it, its challenge, the winner), `tournament_bet`; `user.roastable`. Deadlines and entries are
+who's in it, its challenge, the winner), `tournament_bet`; `roast`; `user.roastable`. Deadlines and entries are
 swept with the polls' (`app.close_due_polls`). Tests: `tests/backend/test_challenges.py`,
 `test_tournaments.py`, `test_scout.py`, `tests/bot/test_bot_challenges.py`, `test_bot_tournaments.py`,
 `frontend/tests/challenges.test.jsx`, `tournaments.test.jsx`.

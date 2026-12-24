@@ -14,6 +14,7 @@ import NumberInput from "../ui/NumberInput";
 import AnswerCard, { AnswerGrid, AnswerStrip, AnswerWinner } from "../ui/AnswerCard";
 import SuggestInput from "../ui/SuggestInput";
 import Avatar, { ClubBadge } from "../ui/Avatar";
+import { PeopleLinks } from "../ui/PersonLink";
 import SearchField, { SearchAction } from "../ui/SearchField";
 import Select from "../ui/Select";
 import { SaveStatus, SettingRow, SettingsGroup, SettingsSection, Switch, SwitchRow } from "../ui/Settings";
@@ -34,6 +35,7 @@ import TicketRow from "../ui/TicketRow";
 import ActiveFilters, { activeFilters } from "../ui/ActiveFilters";
 import { askFirst } from "../ui/ask";
 import Sheet, { SheetTitle } from "../ui/Sheet";
+import StatStub from "../ui/StatStub";
 import ChangeList from "../ui/ChangeList";
 import TheatrePicker from "../ui/TheatrePicker";
 import TheatreMap, { MixBar, VIEWS } from "../ui/TheatreMap";
@@ -334,6 +336,13 @@ export default function StyleguidePage() {
       </ul>
       <p className="ui-hint">BigCount opens a page about one number: the number in the marquee face, what it counts, and two or three smaller ones at the far end.</p>
       <BigCount value={41} label="films in 2099" side={["4 in January", "10 at Suns", "13 at home"]} action={<button type="button" className="btn btn-primary">Add a stub</button>} />
+      <p className="ui-hint">StatStub is one true thing about what someone's been watching, a few at most and none when there's nothing worth saying: its number on
+        the stub, the film's poster or an icon, and a sentence that makes sense by itself. A button to send it goes at the end.</p>
+      <ul className="ticket-list stat-stubs">
+        <StatStub stat={{ text: "Your longest sit this year: Suspiria, 2h 32m.", number: "152", unit: "minutes", picture: { poster: ANSWERS[3].extra.poster_url }, film: { title: "Suspiria" } }}
+                  action={<button type="button" className="btn btn-sm">Share</button>} />
+        <StatStub stat={{ text: "Ana was out five weeks in a row, up to December 13.", number: "5", unit: "weeks", picture: { icon: "calendar" }, film: null }} />
+      </ul>
       <Panel title="Inside a card"><PaperStrip at="2099-01-09T19:00:00" theatre={{ ...SAMPLE_THEATRES[0], name: "Suns" }} format="35mm" /></Panel>
       <AnswerWinner option={{ ...ANSWERS[1], color: "#1c4b5f" }}>On its poster's color.</AnswerWinner>
 
@@ -419,6 +428,7 @@ export default function StyleguidePage() {
         <span className="faces">{Object.values(SAMPLE_VISITS).map(u => <Avatar key={u.id} user={u} size={32} />)}</span>
         <ClubBadge group={shell.group} size={24} /><ClubBadge group={shell.group} size={48} />
       </div>
+      <p className="ui-hint">PeopleLinks: <PeopleLinks users={Object.values(SAMPLE_VISITS)} />, or <PeopleLinks users={["Ana", "Ben", "Cam", "Dee", "Morgan"].map((name, i) => ({ id: i + 1, name }))} /></p>
     </div>
   );
 }

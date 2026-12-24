@@ -128,7 +128,7 @@ def _renew_movie(m, d, last):
         theirs |= {f for f in SHARED if d.get(f) and getattr(m, f) == d[f]}
     nobodys = {f for f in SHARED if getattr(m, f) in (None, '')} | ({'runtime_minutes'} if m.runtime_minutes == 120 else set())
     for f in SHARED:
-        if f in theirs or (f in nobodys and d.get(f)):
+        if f in theirs or (f in nobodys and (d.get(f) or f == 'runtime_minutes')):      # (a 120 nobody gave isn't its length: Movie.minutes)
             setattr(m, f, d.get(f) or None)
     note(m, {f for f in SHARED if d.get(f) and (f in theirs or f in nobodys)})
     for f in OWN:

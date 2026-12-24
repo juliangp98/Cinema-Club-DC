@@ -73,6 +73,12 @@ def games(group):
     return out
 
 
+def versus(group):
+    """[{value, label}] — what you can pick for a challenge or a tournament: those, a random one, or a gauntlet."""
+    on = [{'value': g['kind'], 'label': g['label']} for g in games(group)]
+    return on + [{'value': 'random', 'label': 'A random game'}, {'value': 'gauntlet', 'label': GAUNTLET[1]}] if on else []
+
+
 def label(kind):
     import quizzes
     if kind == 'gauntlet':
@@ -473,7 +479,9 @@ def create(group, user, data, now=None, rematch_of=None):
                    reveal='live' if data.get('reveal') == 'live' else 'sealed',
                    closes_at=_deadline(group, data.get('deadline') if data.get('deadline') in DEADLINES else 'tonight', now),
                    rematch_of=rematch_of)
-    stakes.save(ch, user, opponents)
+    err = stakes.save(ch, user, opponents)
+    if err:
+        return None, err
     if question(ch, 0, 0) is None:                              # nothing to ask about: don't leave it hanging
         db.session.delete(ch)
         db.session.commit()
@@ -589,6 +597,13 @@ def rematch(ch, user, double=False, now=None):
     return create(group, user, {'rounds': rounds(ch), 'opponents': others, 'seats': 0, 'stake': stake,
                                 'deadline': 'tonight', 'visibility': ch.visibility, 'reveal': ch.reveal},
                   now, rematch_of=ch.id)
+
+
+def rematches(ch):
+    """(the rematch of this one that's still open, or None; how many there have been)."""
+    from app import Challenge
+    all_ = Challenge.query.filter_by(rematch_of=ch.id).order_by(Challenge.id).all()
+    return next((x for x in all_ if x.status == 'open'), None), len(all_)
 
 
 # ─── Deciding ─────────────────────────────────────────────────────────────────
@@ -815,6 +830,7 @@ def as_dict(ch, viewer_id):
            'rounds': [{'kind': rd['kind'], 'emoji': label(rd['kind'])[0], 'label': label(rd['kind'])[1],
                        'questions': rd['questions']} for rd in rs],
            'questions': rs[0]['questions'] if len(rs) == 1 else None, 'stake': ch.stake,
+           'double': min(ch.stake * 2, group.challenge_max_stake or 10),           # what double or nothing would be
            'pot': ch.stake * len(in_game(ch)), 'seats': ch.seats, 'seats_left': seats_left(ch),
            'visibility': ch.visibility, 'reveal': ch.reveal, 'status': ch.status,
            'closes_at': ch.closes_at.isoformat() + 'Z', 'created_at': ch.created_at.isoformat() + 'Z',
@@ -902,11 +918,12 @@ def notify_results(ch):
 
 # ─── Discord ──────────────────────────────────────────────────────────────────
 
-def post_payload(ch):
-    """What the challenge's post in the club's Discord shows right now (names only — never pings)."""
+def post_payload(ch, theirs=True):
+    """What the challenge's post in the club's Discord shows right now (names only, never pings).
+    `theirs`: whoever started it is the one posting (stakes.post_basics)."""
     state = _state(ch)
     winners = set(state.get('winners', []))
-    basics = stakes.post_basics(ch, betting_open(ch))
+    basics = stakes.post_basics(ch, betting_open(ch), theirs)
     rs = rounds(ch)
     return {**basics, 'game': games_line(ch), 'kind': ch.kind, 'pot': ch.stake * len(in_game(ch)), 'reveal': ch.reveal,
             'questions': rs[0]['questions'] if len(rs) == 1 else None, 'games': len(rs),

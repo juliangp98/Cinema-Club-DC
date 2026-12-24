@@ -148,7 +148,7 @@ def same_film_as(a, b):
 
 
 # ─── Connecting one ───────────────────────────────────────────────────────────
-# A member connects their own, on the site or with /letterboxd. A club's admin can
+# A member connects their own, on the site or with /profile. A club's admin can
 # do it for them (member_edits.py): the same checks, but it counts in that club
 # only (User.letterboxd_club_id) until they say it's theirs.
 
@@ -271,7 +271,7 @@ def fill_details(user, now=None):
         if not m and e.year:                              # no TMDB match: the same title from that year
             m = next((x for x in Movie.query.filter(Movie.release_year.like(f'{e.year}%')) if same_film(x, entry)), None)
         if m:
-            found.append((e, m.genres or '', m.runtime_minutes))
+            found.append((e, m.genres or '', m.minutes))
         elif e.tmdb_id and looked_up < DETAILS_PER_SYNC:
             looked_up += 1
             d = enrich.tmdb_details(e.tmdb_id)

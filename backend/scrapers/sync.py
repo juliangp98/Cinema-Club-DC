@@ -213,10 +213,11 @@ def _apply_movie_fields(movie, m, enriched):
     before = tmdb_terms.before(movie)
     picture = lambda url: url if str(url or '').startswith(('http://', 'https://')) else ''     # some venues send a picture's number instead
     m, movie.poster_url = {**m, 'poster_url': picture(m.get('poster_url'))}, picture(movie.poster_url)
+    told = m.get('runtime_minutes') if m.get('runtime_minutes') != 120 else None        # (the scrapers say 120 when a venue doesn't say)
     if enriched:
         movie.director = enriched.get('director') or m.get('director') or movie.director
         movie.release_year = enriched.get('release_year') or m.get('release_year') or movie.release_year
-        movie.runtime_minutes = enriched.get('runtime_minutes') or m.get('runtime_minutes') or movie.runtime_minutes or 120
+        movie.runtime_minutes = enriched.get('runtime_minutes') or told or movie.minutes          # (none: TMDB knows the film, and not how long it is)
         movie.starring = enriched.get('starring') or m.get('starring') or movie.starring
         movie.description = enriched.get('description') or m.get('description') or movie.description
         movie.trailer_link = enriched.get('trailer_link') or m.get('trailer_link') or movie.trailer_link
@@ -247,7 +248,10 @@ def _apply_movie_fields(movie, m, enriched):
         movie.director = scraped('director', movie.director)
         if not movie.year_until:
             movie.release_year = scraped('release_year', movie.release_year)
-        movie.runtime_minutes = scraped('runtime_minutes', movie.runtime_minutes) or 120
+        if movie.tmdb_id or movie.year_until:
+            movie.runtime_minutes = movie.runtime_minutes or told
+        else:
+            movie.runtime_minutes = m.get('runtime_minutes') or movie.runtime_minutes or 120
         movie.starring = scraped('starring', movie.starring)
         movie.description = scraped('description', movie.description)
         movie.trailer_link = scraped('trailer_link', movie.trailer_link)

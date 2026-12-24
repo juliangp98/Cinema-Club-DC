@@ -1,9 +1,16 @@
 """The bot's servers: which club each connected server belongs to (the bot's
 map), /setup, the bot joining or leaving a server, what it reports about
-each, and the clubs a member can pick from in DMs (discord_servers.py)."""
-from app import BotSetting, User, app, db, discord_clubs, jsonify, request, Group
-from routes.internal.common import require_internal
+each, the clubs a member can pick from in DMs (discord_servers.py), where
+answers start (showing.py), what it posts by itself (bot_posts.py), and how often
+each command is used."""
+from datetime import timedelta
+
+from app import BotSetting, CommandUse, DiscordServer, User, app, db, discord_clubs, jsonify, request, Group
+from routes.internal.common import require_internal, runs_club
+import bot_posts
 import discord_servers
+import places
+import showing
 
 
 @app.route('/api/internal/servers')
@@ -54,6 +61,16 @@ def internal_servers_setup():
                                'group_slug': group.slug, 'channel_id': server.channel_id}})
 
 
+@app.route('/api/internal/servers/<guild_id>')
+@require_internal
+def internal_server(guild_id):
+    """One server, for /setup's screen: {club: its club's name (None: not connected), channel_id, home}."""
+    server = db.session.get(DiscordServer, guild_id)
+    group = db.session.get(Group, server.group_id) if server and server.group_id else None
+    return jsonify({'club': group.name if group else None, 'channel_id': server.channel_id if group else None,
+                    'home': bool(server and server.home)})
+
+
 @app.route('/api/internal/servers/<guild_id>/joined', methods=['POST'])
 @require_internal
 def internal_server_joined(guild_id):
@@ -93,3 +110,71 @@ def internal_clubs():
         return jsonify([])
     return jsonify([{'id': g.id, 'name': g.name} for g in
                     (db.session.get(Group, gid) for gid in discord_clubs(user)) if g])
+
+
+@app.route('/api/internal/showing', methods=['GET', 'POST'])
+@require_internal
+def internal_showing():
+    """Where answers start: {kinds: [{key, label, about, start, own}]}, and with a
+    group_id, what that club chose (`show`) and whether whoever's asking may change
+    it (`may`). POST {group_id, show: {kind: place}, …who}: change it. Organizers and
+    admins may; `is_admin`: the bot saw they manage the Discord server."""
+    data = (request.json or {}) if request.method == 'POST' else request.args
+    group = db.session.get(Group, data.get('group_id')) if data.get('group_id') else None
+    if not group:
+        return (jsonify({'error': 'Group not found'}), 404) if request.method == 'POST' else jsonify({'kinds': showing.kinds()})
+    err = runs_club(data, group)
+    if request.method == 'GET':
+        return jsonify({'kinds': showing.kinds(), 'show': showing.places_for(group), 'may': err is None})
+    if err:
+        return err
+    problem = showing.choose(group, data.get('show'))
+    if problem:
+        return jsonify({'error': problem}), 400
+    db.session.commit()
+    return jsonify({'show': showing.places_for(group)})
+
+
+@app.route('/api/internal/club-settings', methods=['GET', 'POST'])
+@require_internal
+def internal_club_settings():
+    """A club's settings, for the bot's menu: {may, posts (bot_posts.py's rows), theatres: [{slug, name, on}]: the
+    ones it follows, and any others whose new showtimes go up}. POST {posts: {key: value}} or {theatres:
+    [slugs]}, …who: change them, as Club settings on the site does. `may`, and who can: common.runs_club."""
+    data = (request.json or {}) if request.method == 'POST' else request.args
+    group = db.session.get(Group, data.get('group_id')) if data.get('group_id') else None
+    if not group:
+        return jsonify({'error': 'Group not found'}), 404
+    err = runs_club(data, group)
+    if request.method == 'POST':
+        if err:
+            return err
+        if isinstance(data.get('posts'), dict):
+            bot_posts.choose(group, data['posts'])
+        if isinstance(data.get('theatres'), list):
+            bot_posts.announce(group, data['theatres'])
+        db.session.commit()
+    on, theirs = bot_posts.announced(group), places.club_slugs(group)
+    return jsonify({'may': err is None, 'posts': bot_posts.rows(group), 'theatres': [
+        {'slug': t.slug, 'name': t.name, 'on': t.slug in on} for t in places.theatres_in() if t.slug in theirs or t.slug in on]})
+
+
+@app.route('/api/internal/commands/used', methods=['GET', 'POST'])
+@require_internal
+def internal_commands_used():
+    """How often each command is used, a number a week. POST {used: {name: times}}
+    adds to this week's; GET: [{week_of, name, uses}], newest week first."""
+    if request.method == 'POST':
+        today = places.server_now().date()
+        monday = today - timedelta(days=today.weekday())
+        for name, times in ((request.json or {}).get('used') or {}).items():
+            if not isinstance(times, int) or times < 1:
+                continue
+            row = CommandUse.query.filter_by(week_of=monday, name=str(name)[:60]).first()
+            if row is None:
+                row = CommandUse(week_of=monday, name=str(name)[:60], uses=0)
+                db.session.add(row)
+            row.uses += times
+        db.session.commit()
+    rows = CommandUse.query.order_by(CommandUse.week_of.desc(), CommandUse.uses.desc(), CommandUse.name)
+    return jsonify([{'week_of': r.week_of.isoformat(), 'name': r.name, 'uses': r.uses} for r in rows.limit(500)])

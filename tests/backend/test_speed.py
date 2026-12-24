@@ -77,9 +77,10 @@ def questions(club, path):
 
 PAGES = ('/api/groups/{g}/leaderboard', '/api/groups/{g}/leaderboard?period=month', '/api/feed?group_id={g}', '/api/bingo?group_id={g}',
          '/api/bingo/club?group_id={g}', '/api/groups/{g}/stats', '/api/groups/{slug}/members', '/api/challenges?group_id={g}',
-         '/api/feed/unread?group_id={g}&since=2020-01-01T00:00:00Z', '/api/films/{film}?group_id={g}', '/api/play?group_id={g}')
+         '/api/feed/unread?group_id={g}&since=2020-01-01T00:00:00Z', '/api/films/{film}?group_id={g}', '/api/play?group_id={g}',
+         '/api/groups/{g}/home', '/api/groups/{g}/recap')
 WEEKS = [f'/api/discover/calendar?group_id={{g}}&from={datetime.now() - timedelta(days=6):%Y-%m-%d}&to={datetime.now() + timedelta(days=30):%Y-%m-%d}',
-         '/api/feed?group_id={g}', '/api/feed/unread?group_id={g}&since=2020-01-01T00:00:00Z']
+         '/api/feed?group_id={g}', '/api/feed/unread?group_id={g}&since=2020-01-01T00:00:00Z', '/api/groups/{g}/home', '/api/groups/{g}/recap']
 
 
 def test_a_bigger_club_asks_no_more_questions():

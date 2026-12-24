@@ -17,7 +17,7 @@ from pathlib import Path
 import map_shapes
 import theatre_map
 
-VERSION = 1                      # what a picture looks like: a change here makes them all again
+VERSION = 4                      # what a picture looks like: a change here makes them all again
 TWICE = 2
 # The site's colors (index.css)
 BG, RAY, HOME, WATER, PANEL = '#270910', '#2f0e17', '#4a1723', '#28535c', '#1f070c'
@@ -122,11 +122,20 @@ def _dotted(sheet, points, gap=9, r=1.1):
         left -= long
 
 
-def _bubbles(sheet, m, view, at, k, people, size, chosen=None):
+def _bubbles(sheet, m, view, at, k, people, size, chosen=None, bottom=None):
     """Each theatre, in the color of whoever holds its key (or how many visits it's had). The ones somebody's
-    been to have their names, big enough to read in a chat, on whichever side of them is free."""
-    on = [{**t, 'r': {'who': t['r']['who']}, 'x': t['x'] - view[0], 'y': t['y'] - view[1]} for t in m['theatres'] if not t['off']]
-    theatre_map.name_sides(on, sheet.w / k, (sheet.h - at(0, view[1])[1]) / k, size * .56 / k, size * 1.25 / k, [t for t in on if t.get('visits')])
+    been to have their names, big enough to read in a chat, on whichever side of them is free. In a crowd the
+    bubbles, then the names, are smaller, until no name's covered. `bottom`: where the map stops on the sheet."""
+    tries, high = [], ((bottom or sheet.h) - at(0, view[1])[1]) / k
+    for name, small in ((size, 1), (size, .85), (size, .7), (size * .9, .7), (size * .9, .55), (size * .8, .55)):
+        on = [{**t, 'r': {'who': t['r']['who'] * small}, 'x': t['x'] - view[0], 'y': t['y'] - view[1]} for t in m['theatres'] if not t['off']]
+        covered = theatre_map.name_sides(on, sheet.w / k, high, name * 1.25 / k, [t for t in on if t.get('visits')],
+                                         lambda label: (sheet.wide(_plain(label), name) + 8) / k)
+        tries.append((covered, len(tries), name, on))
+        if not covered:
+            break
+    _, _, size, on = min(tries)
+    names = []
     for t in sorted(on, key=lambda t: -t['r']['who']):
         x, y = at(t['x'] + view[0], t['y'] + view[1])
         r, picked = t['r']['who'] * k, t['slug'] == chosen
@@ -139,7 +148,9 @@ def _bubbles(sheet, m, view, at, k, people, size, chosen=None):
         if t.get('visits'):
             gap = r + 9 + (9 if picked else 0)
             dx, dy, anchor = {'right': (gap, 0, 'lm'), 'left': (-gap, 0, 'rm'), 'under': (0, gap, 'ma'), 'over': (0, -gap, 'md')}[t['side']]
-            sheet.text(x + dx, y + dy, _plain(t['label']), size, CREAM, 'bold' if picked else 'body', anchor, 4)
+            names.append((x + dx, y + dy, _plain(t['label']), size, CREAM, 'bold' if picked else 'body', anchor, 4))
+    for name in names:                                       # (over every bubble)
+        sheet.text(*name)
 
 
 def only(m):
@@ -176,12 +187,19 @@ def _off_the_map(sheet, m, size=24):
 
 
 def _around(m, theatres, wide, shape, least=900, pad=170):
-    """The part of the map with these theatres in it: (x, y, width), `shape` its width to its height."""
+    """The part of the map with these theatres in it: (x, y, width), `shape` its width to its height. Wider than
+    the map if it's too low a strip for all of them."""
     w, h = m['size']
+    top, bottom = _rows(theatres) or (h / 2, h / 2)
     xs, ys = [t['x'] for t in theatres] or [w / 2], [t['y'] for t in theatres] or [h / 2]
-    across = min(max(max(xs) - min(xs) + 2 * pad, (max(ys) - min(ys) + 2 * pad) * shape, least), w * 1.05, wide or w * 1.05)
-    x, y = (max(xs) + min(xs)) / 2 - across / 2, (max(ys) + min(ys)) / 2 - across / shape / 2
+    across = min(max(max(xs) - min(xs) + 2 * pad, (max(ys) - min(ys) + 2 * pad) * shape, least), max(w * 1.05, (bottom - top) * shape), wide or w * 2)
+    x, y = (max(xs) + min(xs)) / 2 - across / 2, (top + bottom) / 2 - across / shape / 2
     return min(max(x, 0), max(w - across, 0)), min(max(y, 0), max(h - across / shape, 0)), across
+
+
+def _rows(theatres):
+    """How far up and down the map they go, bubbles and all."""
+    return theatres and (min(t['y'] - t['r']['who'] for t in theatres) - 20, max(t['y'] + t['r']['who'] for t in theatres) + 20)
 
 
 def key(m, slug):
@@ -203,10 +221,14 @@ def card(c):
     from PIL import Image
     edge, col, labels = 64, 300, 190
     sheet = _Sheet(1080, 1350, PANEL)
-    lines = [(what, _wrap(sheet, _plain(who), 1080 - 2 * edge - col - labels, 33)) for what, who in c['lines']]
-    tall = max(sum(24 + 40 * len(who) for _, who in lines), 260) + 100
-    seen = [t for t in c['map']['theatres'] if not t['off']]
-    m = c['map']
+    m, seen = c['map'], [t for t in c['map']['theatres'] if not t['off']]
+    top, bottom = _rows(seen) or (0, 0)
+    for size, step, gap in ((33, 40, 24), (30, 36, 15)):                   # smaller, if the map would be too low for everywhere they went
+        lines = [(what, _wrap(sheet, _plain(who), 1080 - 2 * edge - col - labels, size)) for what, who in c['lines']]
+        long = sum(gap + step * len(who) for _, who in lines)
+        tall = max(long, 260) + 100
+        if not m['size'] or (bottom - top) * 1080 / (m['size'][0] * 1.05) <= 1350 - tall - 230:
+            break
     if m['size']:
         room = 1350 - tall
         view = _around(m, seen, None, 1080 / (room - 230))
@@ -214,7 +236,7 @@ def card(c):
         shade = Image.linear_gradient('L').resize((1080 * TWICE, 150 * TWICE)).point(lambda v: 255 - v)      # the map fades in under the title
         sheet.im.paste(PANEL, (0, 0, 1080 * TWICE, 230 * TWICE))
         sheet.im.paste(PANEL, (0, 230 * TWICE), shade)
-        _bubbles(sheet, m, view, at, k, m['people'], 28)
+        _bubbles(sheet, m, view, at, k, m['people'], 28, bottom=room)
         sheet.im.paste(PANEL, (0, room * TWICE, 1080 * TWICE, 1350 * TWICE))
         for y in (room, room + 6):
             sheet.pen.line([v * TWICE for v in (0, y, 1080, y)], fill=LINE, width=TWICE)
@@ -222,17 +244,27 @@ def card(c):
     sheet.text(edge, 56, club, 34, PARCHMENT)
     sheet.text(edge, 104, c['title'], 140, GOLD, 'deco')
     top = 1350 - tall + 50
-    number, middle = str(c['films']), top + (tall - 100) / 2
-    size = 180 if len(number) < 3 else 130
-    sheet.text(edge, middle - 26, number, size, CREAM, 'deco', 'lm')
-    sheet.text(edge, middle + size * .42, f"film{'' if c['films'] == 1 else 's'}" + (f", {c['together']} together" if c['together'] else ''), 33, PARCHMENT)
-    y = top + max(0, (tall - 100 - sum(24 + 40 * len(who) for _, who in lines)) / 2) + 6
+    number, middle = str(c['films']), top + (tall - 100) / 2 - (24 if c.get('since') else 0)
+    big = 180 if len(number) < 3 else 130
+    sheet.text(edge, middle - 26, number, big, CREAM, 'deco', 'lm')
+    films = f"film{'' if c['films'] == 1 else 's'}" + (f" since {c['since']}" if c.get('since') else '')
+    together = f"{c['together']} together" if c['together'] else ''
+    under = [films, together] if c.get('since') else [', '.join(t for t in (films, together) if t)]
+    small = min(_fits(sheet, line, col - 34, 33) for line in under)
+    for i, line in enumerate(under):
+        sheet.text(edge, middle + big * .42 + 40 * i, line, small, PARCHMENT)
+    y = top + max(0, (tall - 100 - long) / 2) + 6
     for what, who in lines:
-        sheet.text(edge + col, y, what, 30, MUTED)
+        sheet.text(edge + col, y, what, size - 3, MUTED)
         for i, line in enumerate(who):
-            sheet.text(edge + col + labels, y + 40 * i - 2, line, 33, CREAM, 'bold')
-        y += 24 + 40 * len(who)
+            sheet.text(edge + col + labels, y + step * i - 2, line, size, CREAM, 'bold')
+        y += gap + step * len(who)
     return sheet.done()
+
+
+def _fits(sheet, text, wide, size):
+    """`size`, or as much smaller as it takes to go on one line."""
+    return min(size, max(1, int(size * wide / max(sheet.wide(text, size), 1))))
 
 
 def _wrap(sheet, text, wide, size):

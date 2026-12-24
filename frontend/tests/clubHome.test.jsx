@@ -31,10 +31,18 @@ test("the front: tonight, the map's news, the month and the latest films", async
   expect(screen.getByText("AFI Silver, 70mm")).toBeInTheDocument();
   expect(screen.getByText("Ana is going")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Our theatres/ })).toHaveTextContent("Ana just took AFI Silver from you");
-  const bars = screen.getByRole("list", { name: "Films in January" });
-  expect(within(bars).getAllByRole("listitem").map(li => li.textContent)).toEqual(["Ana4 films", "Bo1 film"]);
+  const bars = screen.getByRole("list", { name: "Viewings in January" });
+  expect(within(bars).getAllByRole("listitem").map(li => li.textContent)).toEqual(["Ana4 viewings", "Bo1 viewing"]);
   expect([...document.querySelectorAll(".club-facts div")].map(d => d.textContent)).toEqual(["Films5, 2 together", "OldestSunrise, 1927", "Most wantedPlaytime, on 3 watchlists"]);
   expect(screen.getByText("You and Ana")).toBeInTheDocument();                                    // the latest stub
+});
+
+test("what stood out this month, on a ticket each", async () => {
+  const night = { name: "biggest_night:club:2099-01", text: "Five of you were at Vertigo on January 9.", number: "5", unit: "of you", picture: { poster: null, icon: "users" }, film: { id: 3, title: "Vertigo" }, share: "x" };
+  front({ month: { ...HOME.month, tidbits: [night] } });
+  const list = await screen.findByRole("list", { name: "What stood out" });
+  expect(within(list).getByText(night.text)).toBeInTheDocument();
+  expect(within(list).getByRole("link", { name: "Vertigo" })).toHaveAttribute("href", "/films/3");
 });
 
 test("I'm in: saved, and the ticket opens only when there's something to ask", async () => {
@@ -83,7 +91,7 @@ test("a new club: nothing planned, nobody out, no films", async () => {
 
 test("the card: this month's picture, another's, a year's, and a month with nothing", async () => {
   const recap = { ...HOME.month };
-  front({}, { "GET /api/groups/1/recap?period=2099-01": recap, "GET /api/groups/1/recap?period=2099": { ...recap, period: "2099", title: "2099", films: 40 },
+  front({}, { "GET /api/groups/1/recap?period=2099-01": recap, "GET /api/groups/1/recap?period=2099": { ...recap, period: "2099", title: "2099", films: 40, since: "March" },
               "GET /api/groups/1/recap?period=2098-12": { ...recap, films: 0 } });
   await userEvent.click(await screen.findByRole("button", { name: "See the card" }));
   const sheet = screen.getByRole("dialog", { name: "The club's card" });
@@ -94,7 +102,7 @@ test("the card: this month's picture, another's, a year's, and a month with noth
   const which = within(sheet).getByRole("combobox", { name: "Which month or year" });
   expect(within(which).getAllByRole("option").map(o => o.textContent).filter(t => /^All|^Jan|December/.test(t))).toEqual(["January", "December 2098", "All of 2099", "All of 2098"]);
   await userEvent.selectOptions(which, "2099");
-  expect(await within(sheet).findByRole("img", { name: /^2099, Club: 40 films/ })).toHaveAttribute("src", "/api/groups/1/recap.png?period=2099");
+  expect(await within(sheet).findByRole("img", { name: /^2099, Club: 40 films since March, 2 together/ })).toHaveAttribute("src", "/api/groups/1/recap.png?period=2099");
   await userEvent.selectOptions(which, "2098-12");
   expect(await within(sheet).findByText("Nobody saw anything the club knows about then.")).toBeInTheDocument();
 });

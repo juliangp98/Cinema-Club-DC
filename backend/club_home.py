@@ -6,20 +6,22 @@ import club_stats
 import places
 import recaps
 import theatre_map
+import tidbits
 
 LATEST, LOOK_BACK = 10, timedelta(days=45)
 
 
 def of(group, viewer):
     """{tonight, map, month, wanted, latest}: `tonight` the plan to join (plan), `map` theatre_map.of_club,
-    `month` recaps.of (its own map left out), `wanted` club_stats.most_wanted, `latest` latest()."""
+    `month` recaps.of (its own map left out) with `tidbits` (tidbits.of_club), `wanted` club_stats.most_wanted, `latest` latest()."""
     from app import member_ids
     now, members = places.club_now(group), member_ids(group.id)
     new_year = club_stats.since_of('year', now)
     seen = club_stats.watched(group, members, min(new_year, now - LOOK_BACK), now)
     this_year = {uid: [s for s in ss if s.start_time >= new_year] for uid, ss in seen.items()}
-    month = recaps.of(group, now.strftime('%Y-%m'), seen=this_year)
+    month = recaps.of(group, now.strftime('%Y-%m'), card=False)
     month.pop('map')
+    month['tidbits'] = tidbits.of_club(group, month['period'])
     return {'tonight': plan(group, viewer, now), 'map': theatre_map.of_club(group, seen=this_year), 'month': month,
             'wanted': club_stats.most_wanted(group, members, now), 'latest': latest(group, seen, now)}
 

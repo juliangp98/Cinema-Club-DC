@@ -115,6 +115,15 @@ def club_admin(data):
     return admin, group, err
 
 
+def runs_club(data, group):
+    """None if they may change this club's settings from Discord, or the error: its organizers and
+    admins may, and (`is_admin`) whoever the bot saw manage the Discord server."""
+    if data.get('is_admin') in (True, '1'):
+        return None
+    user, err = resolve_discord_user(data)
+    return err or require_role(user, group.id, 'organizer')[1]
+
+
 def request_scope():
     """What a bot request is about: its club (?group_id), or — in a server
     that isn't connected — the city it names (?city=), as a places.CityScope."""

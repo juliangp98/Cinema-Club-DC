@@ -81,6 +81,8 @@ class User(db.Model):
     # Challenge scouting (scout.py): members may see your movie habits next to
     # theirs, and get a roast of them. On by default; off: only the numbers.
     roastable = db.Column(db.Boolean, default=True)
+    # Your page may say what your films add up to (tidbits.of_person), from the ones your clubs can see.
+    stats_shown = db.Column(db.Boolean, default=True)
     # R8: where your alerts reach you and which ones you get (see notify.py);
     # JSON of only what you changed — the rest follows your account's defaults.
     notify_prefs = db.Column(db.Text)
@@ -121,6 +123,7 @@ class User(db.Model):
             'tour_seen': self.tour_seen_at is not None,
             'taste_public': bool(self.taste_public),
             'roastable': self.roastable is not False,
+            'stats_shown': self.stats_shown is not False,
         }
 
     def own_dict(self):
@@ -130,7 +133,7 @@ class User(db.Model):
     # What other members see: no email (unless they're an admin of a club you
     # share), and none of your private settings.
     PRIVATE = ('email', 'share_prefs', 'discord_avatar_url', 'avatar_kind', 'tour_seen', 'taste_public',
-               'roastable')
+               'roastable', 'stats_shown')
 
     def public_dict(self, with_email=False, clubs=None):
         """`clubs`: the clubs this is being shown in. Letterboxd that one club's
@@ -213,6 +216,7 @@ class Group(db.Model):
     tonight_post = db.Column(db.Boolean, default=False)
     milestones_post = db.Column(db.Boolean, default=False)
     recap_post = db.Column(db.Boolean, default=False)
+    show_json = db.Column(db.Text)                           # {kind: me | channel}: where the bot's answers start (showing.py)
     # The Monday digest: in the Feed and the bell, and in the club's Discord
     # server. Off for new clubs; on for the home club, which always had it.
     digest_enabled = db.Column(db.Boolean, default=False)
@@ -241,12 +245,12 @@ class Group(db.Model):
             'notes': {'enabled': bool(self.notes_enabled)},
             'count_posts': bool(self.count_posts),
             'tonight_post': bool(self.tonight_post), 'milestones_post': bool(self.milestones_post), 'recap_post': bool(self.recap_post),
+            'show': __import__('showing').places_for(self),
             'digest': {'enabled': bool(self.digest_enabled)},
             'quizzes': __import__('quizzes').switches(self),
             'challenges': {'enabled': bool(self.challenges_enabled), 'max_stake': self.challenge_max_stake or 10,
                            'backing': self.challenge_backing is not False},
-            # 7g: theatres whose new showtimes the bot announces in #movies (the same as /announcements)
-            'announce_theatres': [t.strip() for t in (self.announce_enabled_theatres or '').split(',') if t.strip()],
+            'announce_theatres': __import__('bot_posts').announced(self),      # 7g: whose new showtimes the bot posts in #movies
         }
         if include_members:
             d['members'] = [m.to_dict(with_email) for m in self.memberships if m.status == 'active']
@@ -554,7 +558,7 @@ class ActivityEvent(db.Model):
 
 
 class Quote(db.Model):
-    """A line the bot drops for "what is thy wisdom", /quote random and ambient
+    """A line the bot drops for "what is thy wisdom", Quotes in /club and ambient
     triggers. Only `text` is ever shown in the channel; movie and character are
     the silent source, kept for accuracy and visible only when managing quotes.
     Removal is soft (deleted_at) so a mistaken delete can be undone."""
@@ -590,9 +594,36 @@ class Quote(db.Model):
 
 class BotSetting(db.Model):
     """Small settings the Discord bot persists here (it has no storage of its
-    own), e.g. the /llm model overrides."""
+    own), e.g. the AI model overrides (/setup)."""
     key = db.Column(db.String(50), primary_key=True)
     value = db.Column(db.Text, default='')
+
+
+class CommandUse(db.Model):
+    """How many times a Discord command was used in a week, everywhere together. Never by whom, or in which club."""
+    id = db.Column(db.Integer, primary_key=True)
+    week_of = db.Column(db.Date, nullable=False)               # that Monday
+    name = db.Column(db.String(60), nullable=False)            # as typed: 'films', 'play solo', or one that's gone
+    uses = db.Column(db.Integer, nullable=False, default=0)
+    __table_args__ = (db.UniqueConstraint('week_of', 'name'),)
+
+
+class SentOnce(db.Model):
+    """A button that makes something takes this key first, so pressing it twice makes one (sent_once.py)."""
+    key = db.Column(db.String(60), primary_key=True)
+    ref_id = db.Column(db.Integer)                              # what it made; empty while it's being made
+    created_at = db.Column(db.DateTime, nullable=False)
+
+
+class Roast(db.Model):
+    """A roast somebody asked for (scout.py), kept a couple of days: to show it again, or to everyone."""
+    id = db.Column(db.String(12), primary_key=True)
+    viewer_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    about_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False)
+    words = db.Column(db.Text, nullable=False)                  # THEM and YOU where the names go
+    by = db.Column(db.String(10), nullable=False)               # ai | facts
+    created_at = db.Column(db.DateTime, nullable=False)
 
 
 class DiscordServer(db.Model):
@@ -605,7 +636,7 @@ class DiscordServer(db.Model):
     channel_id = db.Column(db.String(30))               # drops, the digest, game posts, threads
     name = db.Column(db.String(100))
     channel_name = db.Column(db.String(100))
-    home = db.Column(db.Boolean, default=False)          # /llm and the classic quotes are managed here
+    home = db.Column(db.Boolean, default=False)          # the AI models and the classic quotes are managed here
     linked_by = db.Column(db.Integer, db.ForeignKey('user.id'))
     linked_at = db.Column(db.DateTime)
     missing_perms = db.Column(db.String(300))            # what the bot can't do in its channel (Club settings shows it)
@@ -1242,8 +1273,7 @@ class Message(db.Model):
     body = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     # Where it was written: 'site', 'discord' (typed in a screening thread), or
-    # 'discord_bot' (posted by the bot for a member via /discuss or a Discuss
-    # button). None = from before threads existed.
+    # 'discord_bot' (posted by the bot for a member via a Discuss button). None = from before threads existed.
     source = db.Column(db.String(12))
     discord_message_id = db.Column(db.String(30), index=True)   # its copy/original in the thread
     # R3d: site comments go to the screening's Discord thread only when the
@@ -1279,10 +1309,10 @@ class ShowtimeThread(db.Model):
 
 
 class DiscordPost(db.Model):
-    """Something a member chose to post in the club's #movies channel from the
-    site (R3d): their RSVPs (batched), a "who's in?" invite for a screening, a
-    poll announcement or its results, or a request to start a screening's
-    thread. The bot posts it once `post_at` passes, keeps it up to date while
+    """Something a member chose to post in Discord: their RSVPs (from the site,
+    batched, in the club's channel; from Discord, one line each, where they
+    pressed it), a "who's in?" invite for a screening, a poll announcement or
+    its results, or a request to start a screening's thread. The bot posts it once `post_at` passes, keeps it up to date while
     `dirty`, and deletes it when what it shows is gone."""
     id = db.Column(db.Integer, primary_key=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
@@ -1294,6 +1324,7 @@ class DiscordPost(db.Model):
     post_at = db.Column(db.DateTime, nullable=False)        # local time, like showtimes
     dirty = db.Column(db.Boolean, default=False)
     message_id = db.Column(db.String(30))
+    channel_id = db.Column(db.String(30))                   # said from Discord: the channel it was said in; none: the club's
     jump_url = db.Column(db.String(200))
     posted_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=datetime.now)

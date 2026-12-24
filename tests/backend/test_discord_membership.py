@@ -185,7 +185,7 @@ def test_who_is_asked_about_digest_mentions(synced):
 
 @pytest.fixture
 def watching(going):
-    """Ana, Bo, Cy and Dee ("never") watch ZETA TWO; Newbie used /rsvp."""
+    """Ana, Bo, Cy and Dee ("never") watch ZETA TWO; Newbie pressed Going."""
     g = going
     c(g, 'Dee').put('/api/discord/prefs', json={'watchlist': 'never'})
     for n in ('Ana', 'Bo', 'Cy', 'Dee'):

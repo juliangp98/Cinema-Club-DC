@@ -104,7 +104,7 @@ def test_the_numbers_agree_with_the_map_and_the_card(c, clock):
     show('WANTED', day=5), wants(c, 'Bo', 'WANTED')
     h, me = home(c), client(c['Ana'])
     card = me.get('/api/groups/1/recap').json
-    card.pop('map')
+    card.pop('map'), h['month'].pop('tidbits')
     assert h['map'] == me.get('/api/groups/1/map').json and h['month'] == card
     assert h['month']['films'] == 7 and h['wanted']['movie']['title'] == 'WANTED'
 

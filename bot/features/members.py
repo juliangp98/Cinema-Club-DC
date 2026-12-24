@@ -1,5 +1,5 @@
-"""/letterboxd, a club admin's Edit member, and telling someone privately what an
-admin changed for them.
+"""Your Letterboxd (under /profile), a club admin's Edit member, and telling someone
+privately what an admin changed for them.
 
 What an admin may change, and whether they may, is decided on the backend
 (member_edits.py). Everything here is private: only the person who asked sees it,
@@ -12,134 +12,79 @@ import discord
 from discord import app_commands
 
 import embeds
-from .shared import SITE_URL, InItsClub, api, client, discord_identity, register, reply_failure, tell
+import people_embeds
+from film_embeds import day_and_time
+from .shared import SITE_URL, InItsClub, api, client, discord_identity, reply_failure, tell
+from . import menu      # used at call time, so the order they load in doesn't matter
 
-LINK_STYLE, GREEN = discord.ButtonStyle.secondary, discord.ButtonStyle.success
+LINK_STYLE = discord.ButtonStyle.secondary
 
 
 # ─── Your Letterboxd ──────────────────────────────────────────────────────────
+# Under /profile. Never posted.
 
-def letterboxd_view(s):
-    """Under your /letterboxd card: whatever there is to do about it."""
-    view = discord.ui.View(timeout=None)
+LETTERBOXD = '/api/internal/letterboxd'
+
+
+@menu.screen('letterboxd', parent='profile')
+async def your_letterboxd(m):
+    s = await api.get(LETTERBOXD, **m.who)
     if s.get('set_by'):                                  # an admin connected it: is it yours?
-        view.add_item(LetterboxdButton('mine'))
-        view.add_item(LetterboxdButton('not'))
+        do = [menu.button("It's mine", menu.to('lb-mine', a='1'), 'yes'), menu.button('Not my account', menu.to('lb-mine', a='0'))]
     elif s['connected']:
-        view.add_item(LetterboxdButton('change'))
-        view.add_item(LetterboxdButton('off'))
+        do = [menu.button('Change', menu.to('lb-connect', username=s['username'])), menu.button('Disconnect', menu.to('lb-off'))]
     else:
-        view.add_item(LetterboxdButton('connect'))
-    if s.get('at_theatre'):
-        view.add_item(LetterboxdButton('theatre', row=1))
-    view.add_item(discord.ui.Button(label='More on the site', url=f'{SITE_URL}/me?tab=settings#settings-connections', row=1))
-    return view
+        do = [menu.button('Connect Letterboxd', menu.to('lb-connect'), 'yes')]
+    return menu.Card(people_embeds.letterboxd_embed(s), [do, [menu.button('Which were at a theatre?', menu.to('lb-seen'))] if s.get('at_theatre') else []],
+                     site=('More on the site', f'{SITE_URL}/me?tab=settings#settings-connections'))
 
 
-async def show_letterboxd(interaction, s, said=None):
-    await interaction.followup.send(content=said, embed=embeds.letterboxd_embed(s), view=letterboxd_view(s), ephemeral=True)
+@menu.form('lb-connect', 'Connect Letterboxd', [menu.Field('username', 'Letterboxd username', 'Or a link to your profile', max=200)])
+async def letterboxd_connect(m, username):
+    await api.post(LETTERBOXD, {**m.who, 'username': username})
+    return menu.to('letterboxd')
 
 
-async def connect_mine(interaction, username):
-    """Connect your own (after a defer)."""
-    try:
-        s = await api.post('/api/internal/letterboxd', {**discord_identity(interaction), 'username': username})
-    except Exception as e:
-        await reply_failure(interaction, e, '/letterboxd')
-        return
-    await show_letterboxd(interaction, s)
+@menu.action('lb-off')
+async def letterboxd_off(m):
+    await api.delete(LETTERBOXD, m.who)
+    return menu.to('letterboxd')
 
 
-class UsernameForm(InItsClub, discord.ui.Modal, title='Connect Letterboxd'):
-    """Your username, or (`save` given) one an admin types for a member."""
-    username = discord.ui.TextInput(label='Letterboxd username, or a link to the profile', max_length=200)
-
-    def __init__(self, save=None):
-        super().__init__()
-        self.save = save
-
-    async def on_submit(self, interaction: discord.Interaction):
-        if self.save:
-            await self.save(interaction, do='letterboxd', username=self.username.value)
-            return
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        await connect_mine(interaction, self.username.value)
+@menu.action('lb-mine')
+async def letterboxd_mine(m, a='0'):
+    """Whether the one an admin connected is theirs."""
+    await api.post(f'{LETTERBOXD}/owner', {**m.who, 'mine': a == '1'})
+    m.say("It's yours now, in every club you're in." if a == '1' else 'Disconnected, along with anything it added to your stubs.')
+    return menu.to('letterboxd')
 
 
-LETTERBOXD_BUTTONS = {'connect': ('Connect Letterboxd', GREEN), 'change': ('Change', LINK_STYLE), 'off': ('Disconnect', LINK_STYLE),
-                      'mine': ("It's mine", GREEN), 'not': ('Not my account', LINK_STYLE),
-                      'theatre': ('🎟️ Which did you see at a theatre?', LINK_STYLE)}
+def _asked(items):
+    """[(film, showing)] to ask about: one time for each theatre, as many as a list holds (the site has the rest)."""
+    return [(g, o) for g in items for o in g['options'] if o['usual']][:25]
 
 
-class LetterboxdButton(discord.ui.DynamicItem[discord.ui.Button], template=r'lb:(?P<what>connect|change|off|mine|not|theatre)'):
-    """The buttons about your own Letterboxd: whoever presses it, it's theirs."""
-    def __init__(self, what, row=None):
-        name, style = LETTERBOXD_BUTTONS[what]
-        super().__init__(discord.ui.Button(label=name, style=style, custom_id=f'lb:{what}', row=row))
-        self.what = what
-
-    @classmethod
-    async def from_custom_id(cls, interaction, item, match):
-        return cls(match['what'])
-
-    async def callback(self, interaction: discord.Interaction):
-        if self.what in ('connect', 'change'):
-            await interaction.response.send_modal(UsernameForm())
-            return
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        me = discord_identity(interaction)
-        try:
-            if self.what == 'theatre':
-                await send_guesses(interaction, (await api.get('/api/internal/letterboxd/theatre', **me))['items'])
-                return
-            s = (await api.delete('/api/internal/letterboxd', me) if self.what == 'off'
-                 else await api.post('/api/internal/letterboxd/owner', {**me, 'mine': self.what == 'mine'}))
-        except Exception as e:
-            await reply_failure(interaction, e, '/letterboxd')
-            return
-        await show_letterboxd(interaction, s, {'mine': "It's yours now, in every club you're in.",
-                                               'not': 'Disconnected, along with anything it added to your stubs.'}.get(self.what))
+@menu.screen('lb-seen', parent='letterboxd')
+async def letterboxd_seen(m):
+    """Films in your diary that were playing here that day. The likely ones are ticked, and nothing's saved until you say."""
+    rows = _asked((await api.get(f'{LETTERBOXD}/theatre', **m.who))['items'])
+    likely, last = [f"{g['id']}:{o['showtime_id']}" for g, o in rows if o['showtime_id'] == g['pick']], max([g['id'] for g, _ in rows], default=0)
+    return menu.Card(people_embeds.at_theatre_embed(rows), rows and [
+        menu.pick('Seen at a theatre: tick any', [(g['title'], f"{g['id']}:{o['showtime_id']}", f"{day_and_time(o['start_time'])}, {o['theatre']}") for g, o in rows],
+                  menu.to('lb-save', n=last), chosen=likely, least=0, most=len(rows)),
+        ([menu.button('Save the ticked ones', menu.to('lb-save', n=last, a='ticked'), 'yes')] if likely else [])
+        + [menu.button('None of them', menu.to('lb-save', n=last, a='none'))]])
 
 
-# ─── "Which of these did you see at the theatre?" ─────────────────────────────
-
-class GuessesView(InItsClub, discord.ui.View):
-    """Films in your diary that were playing here that day. One time per theatre fits;
-    the site has the rest."""
-    def __init__(self, items):
-        super().__init__(timeout=900)
-        rows = [(g, o) for g in items for o in g['options'] if o['usual']][:25]
-        self.chosen = [f"{g['id']}:{o['showtime_id']}" for g, o in rows if o['showtime_id'] == g['pick']]
-        self.select = discord.ui.Select(placeholder='None at a theatre', min_values=0, max_values=len(rows), options=[
-            discord.SelectOption(label=g['title'][:100], description=f"{embeds.when_short(o['start_time'])} · {o['theatre']}"[:100],
-                                 value=f"{g['id']}:{o['showtime_id']}", default=o['showtime_id'] == g['pick']) for g, o in rows])
-        self.select.callback = self.pick
-        self.add_item(self.select)
-        self.asked = list({g['id'] for g, _ in rows})
-
-    async def pick(self, interaction: discord.Interaction):
-        self.chosen = self.select.values
-        await interaction.response.defer()
-
-    @discord.ui.button(label='Save', style=GREEN, row=1)
-    async def save(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.defer()
-        try:
-            r = await api.post('/api/internal/letterboxd/theatre', {
-                **discord_identity(interaction), 'asked': self.asked, 'seen': dict(c.split(':') for c in self.chosen)})
-        except Exception as e:
-            await reply_failure(interaction, e, 'theatre list')
-            return
-        titles = ', '.join(f"**{o['title']}**" for o in r['added'])
-        await interaction.edit_original_response(content=f'Added to your stubs: {titles} 🍿'[:1900] if titles else 'Saved.', view=None)
-
-
-async def send_guesses(interaction, items):
-    if not items:
-        await tell(interaction, "Nothing in your diary was playing at your theatres that day.")
-        return
-    await interaction.followup.send("Which of these did you see at the theatre? They were playing here the day you logged them.",
-                                    view=GuessesView(items), ephemeral=True)
+@menu.action('lb-save')
+async def letterboxd_save(m, n='0', a=''):
+    """What's picked, the likely ones (`a`), or none. Only films that were on the list count as asked about: none newer than `n`."""
+    rows = _asked([g for g in (await api.get(f'{LETTERBOXD}/theatre', **m.who))['items'] if g['id'] <= int(n)])
+    seen = [p.split(':') for p in m.picked] if not a else [(g['id'], o['showtime_id']) for g, o in rows if a == 'ticked' and o['showtime_id'] == g['pick']]
+    r = await api.post(f'{LETTERBOXD}/theatre', {**m.who, 'asked': list({g['id'] for g, _ in rows}), 'seen': {str(g): str(s) for g, s in seen}})
+    titles = ', '.join(f"**{embeds.plain(o['title'])}**" for o in r['added'])
+    m.say(f'On your stubs now: {titles}'[:1900] if titles else 'Saved.')
+    return menu.to('letterboxd')
 
 
 # ─── Edit member (club admins) ────────────────────────────────────────────────
@@ -221,6 +166,18 @@ class EditView(InItsClub, discord.ui.View):
 
     async def undo(self, interaction, value):
         await self.change(interaction, do='undo', edit_id=int(value))
+
+
+class UsernameForm(InItsClub, discord.ui.Modal, title='Connect Letterboxd'):
+    """Their username, typed by an admin."""
+    username = discord.ui.TextInput(label='Letterboxd username, or a link to the profile', max_length=200)
+
+    def __init__(self, save):
+        super().__init__()
+        self.save = save
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await self.save(interaction, do='letterboxd', username=self.username.value)
 
 
 class KernelsForm(InItsClub, discord.ui.Modal, title='Give or take back kernels'):
@@ -308,7 +265,7 @@ async def edit_someone(interaction, member, **change):
 
 # In the Apps menu of a person or a message. Discord shows these to server managers;
 # the backend decides who's a club admin (one without Manage Server has the button on
-# /profile @member, and /letterboxd member:).
+# someone's /profile).
 @client.tree.context_menu(name='Edit member')
 @app_commands.default_permissions(manage_guild=True)
 @app_commands.guild_only()
@@ -321,27 +278,6 @@ async def edit_member_menu(interaction: discord.Interaction, member: discord.Mem
 @app_commands.guild_only()
 async def edit_author_menu(interaction: discord.Interaction, message: discord.Message):
     await edit_someone(interaction, message.author)
-
-
-# ─── /letterboxd ──────────────────────────────────────────────────────────────
-
-@client.tree.command(name='letterboxd', description='Connect your Letterboxd, so the films you log count here')
-@app_commands.describe(username='Your Letterboxd username, or a link to your profile (leave out to see yours)',
-                       member="Club admins: whose Letterboxd this is, if it isn't yours")
-async def letterboxd(interaction: discord.Interaction, username: str = None, member: discord.User = None):
-    if member and member.id != interaction.user.id:
-        await edit_someone(interaction, member, **({'do': 'letterboxd', 'username': username} if username else {}))
-        return
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    if username:
-        await connect_mine(interaction, username)
-        return
-    try:
-        s = await api.get('/api/internal/letterboxd', **discord_identity(interaction))
-    except Exception as e:
-        await reply_failure(interaction, e, '/letterboxd')
-        return
-    await show_letterboxd(interaction, s)
 
 
 # ─── What an admin changed for you ────────────────────────────────────────────
@@ -379,8 +315,8 @@ async def tell_news(interaction):
         return
     view = discord.ui.View(timeout=None)
     if any(i['asks'] for i in items):
-        view.add_item(LetterboxdButton('mine'))
-        view.add_item(LetterboxdButton('not'))
+        view.add_item(menu.button("It's mine", menu.to('lb-mine', a='1'), 'yes'))
+        view.add_item(menu.button('Not my account', menu.to('lb-mine', a='0')))
     await interaction.followup.send(embed=embeds.news_embed(items), view=view, ephemeral=True)
     await api.post('/api/internal/news', {**who, 'ids': [i['id'] for i in items]})
 
@@ -401,6 +337,3 @@ async def answered(interaction):
             return True
         await asyncio.sleep(1)
     return False
-
-
-register(items=(LetterboxdButton,))

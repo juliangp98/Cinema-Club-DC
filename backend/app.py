@@ -94,12 +94,12 @@ DISCORD_CLIENT_SECRET = os.environ.get('DISCORD_CLIENT_SECRET', '')
 
 
 from models import (  # noqa: E402 — the tables (models.py), re-exported
-    ActivityEvent, Announcement, Attendance, BingoCard, BotSetting, Challenge, ChallengeBet, ChallengePlayer, ClubDigest,
+    ActivityEvent, Announcement, Attendance, BingoCard, BotSetting, Challenge, ChallengeBet, ChallengePlayer, ClubDigest, CommandUse,
     DiscordDeletion, DiscordPost,
     DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, FilmFacts, GamePost, Group, GroupMembership,
     KernelGift, LetterboxdEntry, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
     PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PosterColor, PushSubscription, QuizRound, Quote, RSVP,
-    Reaction, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SharedRsvp, Showtime,
+    Reaction, Roast, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SentOnce, SharedRsvp, Showtime,
     ShowtimeThread, Stub, StubPost, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
     TriviaQuestion, User, Watchlist)
 
@@ -338,6 +338,8 @@ def _update_profile_fields(user, data):
         user.bio = (data['bio'] or '').strip()[:500]
     if 'roastable' in data:                               # challenge scouting may roast your movie habits
         user.roastable = bool(data['roastable'])
+    if 'stats_shown' in data:                             # their page may say what their films add up to
+        user.stats_shown = bool(data['stats_shown'])
     if 'genres' in data:
         taste.set_genres(user, data['genres'])
 
@@ -634,7 +636,7 @@ from migrations import migrate, prepare_db, seed_theatres  # noqa: E402,F401 —
 # ─── Routes ───────────────────────────────────────────────────────────────────
 # Each area registers its routes on `app` when imported (routes/*.py).
 from routes import (alerts, auth, challenges, clubs, discord, help, internal, people, plans, polls,  # noqa: E402,F401
-                    quizzes, schedule, social, tournaments)
+                    quizzes, schedule, social, tidbits, tournaments)
 
 
 if os.environ.get('WARM_PUBLIC_CACHE') == '1':      # the real server (not tests or scripts)

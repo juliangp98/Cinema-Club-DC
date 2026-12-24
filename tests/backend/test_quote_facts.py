@@ -163,11 +163,14 @@ def test_long_lines_and_the_paraphrase_stay_in_chat(monkeypatch):
 
 
 def test_a_quote_moved_to_another_film_loses_the_year():
-    from app import app, db, Quote, User
+    from app import app, db, GroupMembership, Quote, User
     setup_db()
     with app.app_context():
-        u = User.query.filter(User.discord_user_id.isnot(None)).first() or User.query.first()
-        u.discord_user_id = u.discord_user_id or '9777'
+        u = User(name='Ana', email='ana@quotes.test', is_active=True)
+        db.session.add(u)
+        db.session.flush()
+        db.session.add(GroupMembership(user_id=u.id, group_id=1, status='active', role='member'))
+        u.discord_user_id = '9777'
         q = Quote(text='A line of ours.', movie='Dune', character='Paul', year=2021)
         db.session.add(q)
         db.session.commit()

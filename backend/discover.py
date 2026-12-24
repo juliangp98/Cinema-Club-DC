@@ -660,14 +660,15 @@ def _person_name(films, p):
 
 # ─── Fun finders ──────────────────────────────────────────────────────────────
 
-def surprise(group, viewer, when='tonight', exclude=(), now=None, rng=random, theatres=None):
+def surprise(group, viewer, when='tonight', exclude=(), now=None, rng=random, theatres=None, only=None):
     """One pick, weighted toward rare screenings, your genres, and what the
-    club wants. Falls back to a wider window when tonight is empty."""
+    club wants. Falls back to a wider window when tonight is empty.
+    `only`: this film (one picked before), if it's still playing then."""
     now = now or places.club_now(group)
     for w in (when, 'week') if when != 'week' else ('week',):
         start, end = window(w, now)
         films = [f for f in catalog(group, start, end, viewer, theatres=theatres, tickets=SUGGEST).values()
-                 if f.movie.id not in set(exclude)]
+                 if (f.movie.id == only if only else f.movie.id not in set(exclude))]
         if films:
             break
     else:
@@ -785,14 +786,14 @@ def every_double(group, viewer, now=None, theatres=None):
             'doubles': double_features(catalog(group, start, end, viewer, theatres=theatres, tickets=SUGGEST), every=True)}
 
 
-# ─── Discord: /find and the chatbot (R3b) ────────────────────────────────────
+# ─── Discord: Find, in /films, and the chatbot (R3b) ─────────────────────────
 # The bot sends a "type" (shelf:rare, mood:laugh, genre:horror, or free text)
 # and a "where" (region:dc, theatre:afi, or free text); these turn them into
 # the same params Browse uses, so every answer can link to the matching view.
 
 BROWSE_KEYS = ('when', 'from', 'to', 'theatres', 'regions', 'genres', 'decade', 'format', 'time',
                'rarity', 'club', 'runtime', 'mood', 'shelf', 'q', 'person', 'sort')
-# /find's type list, in the order it's offered before anyone types.
+# Find's kinds of film, in the order they're offered.
 FIND_SHELVES = ('rare', 'one-night', 'on-film', 'big-screen', 'events', 'arthouse', 'classics', 'opening',
                 'last-chance', 'friends', 'most-wanted', 'for-you', 'critics', 'awards', 'blockbusters',
                 'documentaries', 'horror', 'late-night', 'short', 'epics')
@@ -834,7 +835,7 @@ def describe(params, title=None, when=True):
 
 
 def find_types(group, now=None):
-    """Everything /find's type box offers: shelves, moods, and the genres
+    """Everything Find offers: shelves, moods, and the genres
     actually playing in the next month (most common first)."""
     now = now or places.club_now(group)
     blurbs = {k: b for k, _, b in SHELVES}
@@ -850,7 +851,7 @@ def find_types(group, now=None):
     return out
 
 
-# Words people use for each filter, for free-text /find input and the chatbot.
+# Words people use for each filter, for free-text Find input and the chatbot.
 # Order matters where one message could match several shelves: the first wins.
 _SHELF_WORDS = [
     ('one-night', r"\bone[- ]night( only)?\b|\bone[- ]offs?\b|\bsingle (showing|screening)\b"),
@@ -956,7 +957,7 @@ def parse_request(text, genres=()):
 
 
 def find_params(type_value=None, where=None, when=None, q=None):
-    """Browse params for /find's (type, where, when, search) options."""
+    """Browse params for Find's (type, where, when, search) options."""
     p = {}
     tv = (type_value or '').strip()
     kind, _, key = tv.partition(':')
@@ -1005,7 +1006,7 @@ def find_params(type_value=None, where=None, when=None, q=None):
     return p
 
 
-# Genre names free-text /find input is checked against (the chatbot uses
+# Genre names free-text Find input is checked against (the chatbot uses
 # whatever's actually playing instead).
 COMMON_GENRES = {'action', 'adventure', 'animation', 'comedy', 'crime', 'documentary', 'drama', 'family',
                  'fantasy', 'history', 'horror', 'music', 'mystery', 'romance', 'science fiction', 'thriller',

@@ -5,31 +5,27 @@ milestones, and the month's card on the 1st. Each is the club's choice (Club set
 (club_news.py), handed out with the games' posts, so games_loop calls show() here. Nothing pings anyone.
 """
 import io
-from datetime import datetime, time, timedelta
 
 import discord
 
 import embeds
 import wording
-from .shared import SITE_URL, api, channel_for, client, club, club_now, counts_posts, marked, register, reply_failure, send_once, where_args
-from . import games, polls, profile, schedule, threads      # used at call time, so the order they load in doesn't matter
+from .shared import NOT_CONNECTED_MSG, SITE_URL, api, channel_for, client, club, counts_posts, marked, register, send_once
+from . import menu, threads      # used at call time, so the order they load in doesn't matter
 
 _said = {}                       # milestones sent, but not marked yet: post id → message id
 
 
 # ─── /cinemabot ───────────────────────────────────────────────────────────────
 
-DESK = {'tonight': ("What's on tonight", 0), 'foryou': ('For you', 0), 'watchlist': ('My watchlist', 0),
-        'stubs': ('My stubs', 1), 'board': ('Leaderboard', 1), 'letterboxd': ('My Letterboxd', 1),
-        'map': ('Our theatres', 2), 'play': ('Games', 2), 'polls': ('Polls', 2)}         # what each button says, and its row
+SCREENS = {'tonight': 'on?w=tonight', 'foryou': 'foryou', 'watchlist': 'watchlist', 'stubs': 'stubs', 'letterboxd': 'letterboxd',
+           'board': 'leaderboard', 'map': 'keys', 'play': 'play', 'polls': 'polls'}      # what the buttons on menus from before open
 
 
-class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P<what>{'|'.join(DESK)})"):
-    """A button on it: a command's answer, for whoever pressed it."""
+class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P<what>{'|'.join(SCREENS)})"):
+    """A button on a menu from before everything on it was a screen."""
     def __init__(self, what):
-        label, row = DESK[what]
-        super().__init__(discord.ui.Button(label=label, custom_id=f'desk:{what}', row=row,
-                                           style=discord.ButtonStyle.primary if what == 'tonight' else discord.ButtonStyle.secondary))
+        super().__init__(discord.ui.Button(label='…', custom_id=f'desk:{what}'))
         self.what = what
 
     @classmethod
@@ -37,27 +33,7 @@ class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P
         return cls(match['what'])
 
     async def callback(self, interaction: discord.Interaction):
-        if self.what == 'polls':
-            await polls.poll_vote(interaction)               # (says it's thinking by itself)
-            return
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        if self.what == 'board':
-            await games.send_leaderboard(interaction, private=True)
-            return
-        await {'tonight': send_tonight, 'foryou': schedule.send_for_you, 'watchlist': profile.send_watchlist, 'stubs': profile.send_history,
-               'letterboxd': profile.send_letterboxd, 'map': send_map, 'play': games.send_play}[self.what](interaction)
-
-
-async def send_tonight(interaction):
-    """Everything that's still to come tonight, midnight shows too."""
-    now = club_now()
-    end = datetime.combine((now - timedelta(hours=5)).date() + timedelta(days=1), time(5))
-    try:
-        week = await api.get('/api/internal/showtimes/by-day', **where_args(), start=now.isoformat(timespec='seconds'), end=end.isoformat(timespec='seconds'))
-    except Exception as e:
-        await reply_failure(interaction, e, "what's on tonight")
-        return
-    await interaction.followup.send(embed=embeds.schedule_embed(week, 'Tonight'), ephemeral=True)
+        await menu.press(interaction, SCREENS[self.what], new=True)
 
 
 def _file(picture, name, words):
@@ -65,33 +41,24 @@ def _file(picture, name, words):
     return discord.File(io.BytesIO(picture), filename=f'{name}.png', description=words[:1000]) if picture else None
 
 
-async def send_map(interaction):
-    """The club's theatres, by who goes, and who holds each one's key."""
-    try:
-        keys = await api.get('/api/internal/keys', group_id=club())
-    except Exception as e:
-        await reply_failure(interaction, e, 'the map')
-        return
-    words = embeds.keys_text(keys)
-    file = _file(await api.picture('/api/internal/pictures/map', group_id=club()), 'theatres', words)
-    embed = discord.Embed(title='Our theatres', url=f'{SITE_URL}/theatres', colour=embeds.AMBER, description=words)
-    if file:
-        embed.set_image(url=f'attachment://{file.filename}')
-    await interaction.followup.send(embed=embed, ephemeral=True, **({'file': file} if file else {}))
+@menu.screen(menu.HOME, anywhere=True)
+async def home(m):
+    """The start: a button each for the main things."""
+    tonight, films, help_ = menu.button("What's on tonight", SCREENS['tonight'], 'main'), menu.button('Films', menu.to('films')), menu.button('Help', menu.to('help'))
+    if club() is None and not m.dm:                          # a server with no club: what works there, and how to connect it
+        return menu.Card(discord.Embed(title='CinemaBot', colour=embeds.AMBER, description=NOT_CONNECTED_MSG),
+                         [[tonight, films, help_]], site=('Open the site', SITE_URL))
+    return menu.Card(embeds.desk_embed(channel_for(club()) if counts_posts() else None), [
+        [tonight, menu.button('For you', SCREENS['foryou']), films, menu.button('My plans', menu.to('plans'))],
+        [menu.button('My stubs', menu.to('stubs')), menu.button('My watchlist', menu.to('watchlist')), menu.button('My profile', menu.to('profile'))],
+        [menu.button('Leaderboard', menu.to('leaderboard')), menu.button('Our theatres', menu.to('keys')), menu.button('The club', menu.to('club')),
+         menu.button('Games', menu.to('play')), menu.button('Polls', menu.to('polls'))],
+        [help_]], site=('Open the site', SITE_URL))
 
 
-def desk_view():
-    view = discord.ui.View(timeout=None)
-    for what in DESK:
-        view.add_item(DeskButton(what))
-    view.add_item(discord.ui.Button(label='Open the site', url=SITE_URL, row=2))
-    return view
-
-
-@client.tree.command(name='cinemabot', description="Start here: tonight, picks for you, your stubs, the leaderboard, theatres, games and polls")
+@menu.command('cinemabot', "Start here: tonight, picks for you, your stubs, the leaderboard, theatres, games and polls")
 async def cinemabot(interaction: discord.Interaction):
-    channel = channel_for(club()) if counts_posts() else None
-    await interaction.response.send_message(embed=embeds.desk_embed(channel), view=desk_view(), ephemeral=True)
+    await menu.open(interaction, menu.HOME)
 
 
 # ─── Tonight, and milestones ──────────────────────────────────────────────────

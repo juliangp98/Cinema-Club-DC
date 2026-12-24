@@ -13,6 +13,7 @@ import { Segmented } from "../ui/TicketRow";
 import AddStub from "./AddStub";
 import FixFilm from "./FixFilm";
 import { ListState, ScreeningRow, useList } from "./listParts";
+import StatStubs from "./StatStubs";
 
 // Everything someone has seen, as ticket stubs, newest first: screenings (they
 // checked in, or said they'd go and never took it back) and films they watched
@@ -91,6 +92,7 @@ export default function Stubs({ userId, apiBase, own = false, groupId, onOpen, o
   const [away, setAway] = useState(() => Number(recall(AWAY)) || 0);
   const [busy, setBusy] = useState(false);
   const [fresh, setFresh] = useState(null);           // the film just added
+  const [changes, setChanges] = useState(0);          // made here: what it all adds up to may be different
   const [error, run] = useAction();
   useEffect(() => { setAnswers({}); }, [data]);
   const films = own ? data?.counts?.films : null, had = useRef(films);
@@ -102,6 +104,7 @@ export default function Stubs({ userId, apiBase, own = false, groupId, onOpen, o
 
   function again() {
     list.reload();
+    setChanges(n => n + 1);
     if (own) reloadUnplaced();
     onChange?.();
   }
@@ -150,6 +153,7 @@ export default function Stubs({ userId, apiBase, own = false, groupId, onOpen, o
       {c && <BigCount value={c.films} label={`film${c.films === 1 ? "" : "s"} in ${c.year}`}
                       side={[c.month > 0 && `${c.month} in ${monthName(now)}`, c.top && `${c.top.visits} at ${c.top.name}`, c.home > 0 && `${c.home} at home`]}
                       action={own && <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>Add a stub</button>} />}
+      {own && <StatStubs userId={userId} apiBase={apiBase} groupId={groupId} refreshKey={`${refreshKey}-${changes}`} />}
       {asking && <Unplaced list={unplaced} busy={busy} onAway={() => { keep(AWAY, newest); setAway(newest); }} onPlace={setFilm} onFix={f => setFixing({ ...f, place: "theatre", elsewhere: true })} onRest={restAtHome} />}
       {out && home && <Segmented label="Show" options={KINDS} value={kind} onChange={v => { if (v) { setKind(v); setShown(PAGE); } }} />}
       <ActionError>{error}</ActionError>

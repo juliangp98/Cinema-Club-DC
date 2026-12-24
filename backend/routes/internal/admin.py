@@ -1,4 +1,4 @@
-"""The bot's admin settings: the AI models (/llm) and the settings the bot keeps here.
+"""The bot's admin settings: the AI models (AI models, in /setup) and the settings the bot keeps here.
 """
 from app import BotSetting, DiscordServer, _ai, app, db, jsonify, request
 from routes.internal.common import require_internal
@@ -36,7 +36,7 @@ def internal_ai_status():
 @app.route('/api/internal/ai/refresh', methods=['POST'])
 @require_internal
 def internal_ai_refresh():
-    """Re-pick models now (e.g. after /llm changes an override)."""
+    """Re-pick models now (e.g. after an override was changed in /setup)."""
     return jsonify(_ai().refresh((request.json or {}).get('reason') or 'requested'))
 
 
@@ -51,14 +51,17 @@ def internal_settings():
 @app.route('/api/internal/settings', methods=['POST'])
 @require_internal
 def internal_settings_update():
+    """{key, value, guild_id, can_manage}. The AI is the whole site's: only its home server changes it
+    (AI models, in /setup), and there only somebody who can manage the server."""
     data = request.json or {}
     key, value = data.get('key'), (data.get('value') or '').strip()[:200]
     if key not in BOT_SETTING_KEYS:
         return jsonify({'error': 'Unknown setting'}), 400
-    # The AI is the whole site's: only the home server changes it (/llm).
     server = db.session.get(DiscordServer, str(data.get('guild_id') or ''))
-    if data.get('guild_id') and not (server and server.home):
-        return jsonify({'error': 'home_only'}), 403
+    if not (server and server.home):
+        return jsonify({'error': "The AI models are the whole site's. They're changed from its own server."}), 403
+    if not data.get('can_manage'):
+        return jsonify({'error': 'Only someone who can manage this server can change the AI models.'}), 403
     row = db.session.get(BotSetting, key) or BotSetting(key=key)
     row.value = value
     db.session.add(row)

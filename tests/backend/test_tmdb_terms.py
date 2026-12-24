@@ -454,6 +454,16 @@ def test_the_scraper_or_a_merge_first_doesnt_settle_whose_it_is(world):
     assert film('All theirs')['description'] == THEATRE
 
 
+def test_a_length_nobody_gave_isnt_kept_as_if_tmdb_had(world):
+    """The scrapers' 120 goes when TMDB doesn't know the length either; a theatre's own 95 stays."""
+    import tmdb_terms
+    from app import Movie
+    for was, tmdb, now in ((120, None, None), (120, 88, 88), (95, None, 95), (95, 88, 88)):
+        m = Movie(title='A', tmdb_id=9, runtime_minutes=was)
+        tmdb_terms._renew_movie(m, {'title': 'A', 'runtime_minutes': tmdb}, None)
+        assert m.minutes == now
+
+
 def test_one_from_before_that_fills_a_gap_leaves_it_open_too(world):
     from app import app, Movie
     from references import fill_gaps

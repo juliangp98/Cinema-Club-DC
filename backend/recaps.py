@@ -6,78 +6,49 @@ month that's just ended, and on January 1st the year with it, where the club has
 Club settings → Discord; on from the start only in the site's own club). It goes out with the
 club's other posts (club_news.py), 9 AM to 2 AM, and not at all for a month with next to nothing in it.
 """
+from collections import Counter
 from datetime import datetime, timedelta
 
 import club_stats
 import places
+import tidbits
+from tidbits import bounds
 
 LEAST = 3                                # films it takes for a card to be worth posting
 KEEPS, JANUARY_KEEPS = 3, 7              # days into the month it can still go up (January's has the year with it)
-OLD_ENOUGH = 10                          # years: a newer one is no "oldest"
-LONG_ENOUGH = 120                        # minutes
 SHOWN = 3                                # names in a tie; more and nobody's named
 
 
-def bounds(period):
-    """(start, end) of '2026-12' or '2026'; ValueError if it's neither."""
-    if len(period) == 4:
-        return datetime(int(period), 1, 1), datetime(int(period) + 1, 1, 1)
-    start = datetime.strptime(period, '%Y-%m')
-    return start, (start + timedelta(days=32)).replace(day=1)
-
-
-def of(group, period, people=None, seen=None):
-    """{period, title, year, club, films, together, people: [{user, films}] (most first), lines: [[what, who or
+def of(group, period, people=None, card=True):
+    """{period, title, year, club, films, together, since, people: [{user, films}] (most first), lines: [[what, who or
     which]], map: {city, size, theatres, people}}: `films` are different films, `together` the ones two or
-    more saw at the same screening. Its map is as big as the visits in that time, with whoever held each
+    more saw at the same screening, a person's `films` every viewing. `since`: the month a year's films start
+    in, if that isn't January (most clubs start counting later). Its map is as big as the visits in that time, with whoever held each
     key at the end of it (map.people). `people`: only these are named. A film from someone's diary counts,
-    but it's only named if the club knows about it (stubs.posted_in). `seen`: what everyone's watched since
-    January 1 (club_stats.watched), if it's at hand."""
+    but it's only named if the club knows about it (tidbits.Look). `card`: a month's lines are the best of them (tidbits.card, year_card);
+    without it they're the same few every time, for a page."""
     import club_news
-    import stubs
     import theatre_map
-    from app import Showtime, User, _brief_user, member_ids
-    start, end = bounds(period)
-    until, members = min(end, places.club_now(group) - club_news.IT_IS_OVER), member_ids(group.id)
-    if seen is None:                                                                         # (the keys start with the year)
-        seen = club_stats.watched(group, members, datetime(start.year, 1, 1), until)
-    ours_then = lambda s: start <= s.start_time < until if isinstance(s, Showtime) else start.date() <= stubs.day_of(s) < end.date()
-    mine = {uid: [s for s in ss if ours_then(s)] for uid, ss in seen.items()}
-    logged = [s for ss in mine.values() for s in ss if not isinstance(s, Showtime)]
-    ours, known = stubs.ours(logged), {s.id for s in stubs.posted_in(logged, [group.id])}
-    films, pairs, count = {}, set(), {uid: len(ss) for uid, ss in mine.items() if ss}
-    at_once = club_stats._together(mine)
-    for s in sorted((s for ss in mine.values() for s in ss), key=lambda s: s.start_time):
-        key, film = _film(s, ours)
-        film['known'] = isinstance(s, Showtime) or s.id in known or films.get(key, {}).get('known', False)
-        films[key] = film
-        if isinstance(s, Showtime) and len(at_once.get(s.id, ())) > 1:
-            pairs.add(key)
-
-    named = [f for f in films.values() if f['known']]
+    from app import db, User, _brief_user
+    facts, (start, end) = tidbits.facts(group), bounds(period)
+    views, until, members = facts.between(start, end), min(end, facts.until), facts.members
+    count, there = Counter(v.who for v in views), Counter(v.show for v in views if v.show)
     may = members if people is None else members & set(people)
-    out, all_year = club_stats.out_of(mine), club_stats.out_of(seen)
-    so_far = club_news.held(group, start.year) if end > places.club_now(group) else None       # (still going: a tie as the map has it)
-    before = club_stats.keys(club_stats.visits(all_year, until=start))
+    all_year = club_stats.out_of(club_stats.watched(group, members, datetime(start.year, 1, 1), until))      # (the keys start with the year)
+    so_far = club_news.held(group, start.year) if until < end else club_news.held_at(group, end)        # (a tie as the map had it then)
+    before = club_stats.keys(club_stats.visits(all_year, until=start), club_news.held_at(group, start))
     held = club_stats.keys(club_stats.visits(all_year, until=end), so_far)
     users = {u.id: u for u in User.query.filter(User.id.in_((set(count) | set(held.values())) & may))}
-    shape, theatres = theatre_map.with_visits(places.club_city(group), club_stats.visits(out), held, (), may, on=False)
+    heard = lambda uid, show: club_news.heard(group, db.session.get(User, uid), [show])
+    shape, theatres = theatre_map.with_visits(places.club_city(group), club_stats.visits(all_year, start, end), held, (), may, on=False)
     return {'period': period, 'title': period if len(period) == 4 else start.strftime('%B'), 'year': start.year, 'club': group.name,
-            'films': len(films), 'together': len(pairs),
+            'films': len({v.film.key for v in views}), 'together': len({v.film.key for v in views if there[v.show] > 1}),
+            'since': views[0].at.strftime('%B') if len(period) == 4 and views and views[0].at.month > 1 else None,
             'people': [{'user': _brief_user(users[uid]), 'films': n} for uid, n in sorted(count.items(), key=lambda c: (-c[1], c[0])) if uid in users],
-            'lines': [line for line in (_most(count, users), _keys(before, held, len(period) == 4, users), _oldest(named, start.year),
-                                        _longest(named), _low_point(group, members, out)) if line],
+            'lines': [line for line in (_most(count, users), _keys(before, held, len(period) == 4, users)) if line]
+            + ((tidbits.card if len(period) == 7 else tidbits.year_card)(group, period, may if people is not None else None, heard) if card else tidbits.lines(group, period, ('oldest', 'longest', 'low_point'))),
             'map': {'city': places.club_city(group), 'size': shape['size'] if shape else None, 'theatres': theatres,
                     'people': {t['key']: _brief_user(users[t['key']]) for t in theatres if t['key']}}}
-
-
-def _film(s, ours):
-    """(which film it is, {title, year, minutes}) for a screening or a stub."""
-    m = s.movie if not hasattr(s, 'title_key') else ours.get(s.id)
-    if m:
-        made = (m.release_year or '')[:4]
-        return m.id, {'title': m.title, 'year': int(made) if made.isdigit() else None, 'minutes': m.minutes}
-    return (s.title_key, s.year), {'title': s.title, 'year': s.year, 'minutes': None}
 
 
 def _most(count, users):
@@ -101,30 +72,6 @@ def _keys(before, after, whole_year, users):
     new = sorted((names[tid], users[uid].name) for tid, uid in after.items() if before.get(tid) != uid and uid in users and tid in names)
     said = [f'{theatre} by {who}' for theatre, who in new]
     return ['Keys taken', ', '.join(said[:2]) + (f' and {len(said) - 2} more' if len(said) > 2 else '')] if said else None
-
-
-def _oldest(films, year):
-    old = min((f for f in films if f['year']), key=lambda f: f['year'], default=None)
-    return ['Oldest', f"{old['title']}, {old['year']}"] if old and old['year'] <= year - OLD_ENOUGH else None
-
-
-def _longest(films):
-    long = max((f for f in films if f['minutes']), key=lambda f: f['minutes'], default=None)
-    return ['Longest', f"{long['title']}, {long['minutes'] // 60}h {long['minutes'] % 60:02d}m"] if long and long['minutes'] >= LONG_ENOUGH else None
-
-
-def _low_point(group, members, out):
-    """What went wrong at a screening, by its notes (notes.py), the one most people said."""
-    import notes
-    from app import Showtime
-    if not group.notes_enabled:
-        return None
-    shows = {s.id: s for ss in out.values() for s in ss if isinstance(s, Showtime)}
-    said = [(n, sid, tag) for sid, tally in notes.counts(group.id, shows, members).items() for tag, n in tally.items() if tag in notes.HEADS_UP]
-    if not said:
-        return None
-    _, sid, tag = max(said, key=lambda s: (s[0], shows[s[1]].start_time, s[2]))
-    return ['Low point', f"{notes.TAGS[tag][1]}, {shows[sid].movie.title}"]
 
 
 def _and(names):
@@ -173,8 +120,7 @@ def due(group, now):
 
 def cards(group, ref):
     """The cards in one post: the month's, and the year's with December's. [] if there's next to nothing on them."""
-    from app import User, member_ids
-    from club_news import may_name
-    may = [u.id for u in User.query.filter(User.id.in_(member_ids(group.id))) if may_name(u, group)]
+    import club_news
+    may = club_news.nameable(group)
     out = [of(group, p, may) for p in ([ref, ref[:4]] if ref.endswith('-12') else [ref])]
     return [c for c in out if c['films'] >= LEAST]

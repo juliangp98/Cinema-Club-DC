@@ -37,13 +37,13 @@ export const SETTINGS_SECTIONS = [
 const AVATAR_COLORS = ["#e8a838", "#c45c3a", "#4a7c6f", "#7b5ea7", "#3a6bb5", "#b5503a"];
 
 const SHARE_KINDS = [
-  ["rsvp", "My RSVPs", "Never: the bot doesn't post them, or name you in what's on tonight. Members still see who's going on the site and with /showtimes. Each screening keeps its Share button."],
+  ["rsvp", "My RSVPs", "Never: the bot doesn't post them, or name you in what's on tonight or any list in the channel. Members still see who's going on the site, and in menus only they see. Each screening keeps its Share button."],
   ["poll", "Polls I create", "Announcements and results (organizers and admins)."],
   ["comment", "My comments", "Only where a screening has a Discord thread. Ask = remember my last choice."],
-  ["watchlist", "My watchlist", "Whether the weekly digest names (and pings) you when a film you want is playing."],
+  ["watchlist", "My watchlist", "Whether the weekly digest names (and pings) you when a film you want is playing, and whether others can post your watchlist there. You can always post it yourself."],
   ["games", "My game wins", "Whether a bingo win posted in your club's Discord names you (if the club posts wins).", ALWAYS_NEVER],
   ["challenge", "Challenges and tournaments I start or play", "The ones you start are posted in the channel, so the people you invite see them, unless you say Never here or don't post that one. Never also keeps your name out of others' posts."],
-  ["milestones", "My milestones", "Your 25th film of the year, or the most visits to a theatre, in clubs that post them.", ALWAYS_NEVER],
+  ["milestones", "My milestones", "Your 25th film of the year, or the most visits to a theatre, in clubs that post them. Never also stops others posting your profile or stubs there.", ALWAYS_NEVER],
 ];
 // Why sharing isn't on offer: only members who've linked Discord and are in
 // the club's server ever appear there.
@@ -115,7 +115,7 @@ function DiscordRow({ user, apiBase }) {
   return (
     <SettingRow label="Discord" id="profile-discord"
                 hint={user.discord_linked ? `Linked${user.discord_username ? ` as @${user.discord_username}` : ""}. Your site and Discord activity are one.`
-                  : code ? <>In Discord, run <code>/link {code}</code> — the code expires in 10 minutes.</>
+                  : code ? <>In Discord, open <code>/profile</code>, press Site account, then Enter a code: <code>{code}</code>. It runs out in 10 minutes.</>
                   : "Link it to RSVP, vote and get DMs in the club's server."}>
       {!user.discord_linked && !code && (oauth
         ? <a className="btn btn-sm" href={`${apiBase}/api/auth/discord/start?mode=connect`}>🔗 Connect Discord</a>
@@ -325,7 +325,7 @@ export default function MeSettings({ user, apiBase }) {
     onUpdate({ ...user, letterboxd_username: d.username, letterboxd_connected: d.connected });
   }
   const setPublic = v => save(async () => setTaste(await send(`${apiBase}/api/me/taste`, "PUT", { public: v })));
-  const setRoastable = v => save(async () => onUpdate((await send(`${apiBase}/api/auth/profile`, "PUT", { roastable: v })).user));
+  const setMine = fields => save(async () => onUpdate((await send(`${apiBase}/api/auth/profile`, "PUT", fields)).user));
   const noLb = !lb?.connected;
 
   return (
@@ -335,7 +335,7 @@ export default function MeSettings({ user, apiBase }) {
         <ProfileSection user={user} apiBase={apiBase} onUpdate={onUpdate} save={save} />
 
         <SettingsSection id="settings-taste" title="Your taste"
-                         intro="What For you goes on: Discover, theatre pages and /find in Discord. Saved as you go.">
+                         intro="What For you goes on: Discover, theatre pages and For you in Discord. Saved as you go.">
           <TasteEditor apiBase={apiBase} onChange={t => { setTaste(t); shell.tasteChanged?.(); }} />
         </SettingsSection>
 
@@ -367,7 +367,7 @@ export default function MeSettings({ user, apiBase }) {
           {lb && (
             <>
               <SwitchRow label="Show my star ratings with my check-ins" checked={!!lb.ratings} disabled={noLb}
-                         hint={noLb ? "Connect Letterboxd (Connections) first." : "In the club feed, with a link to your review."}
+                         hint={noLb ? "Connect Letterboxd (Connections) first." : "In the club feed, with a link to your review, and on your page when one changes on a rewatch."}
                          onChange={v => lbCall("PUT", { ratings: v })} />
               <SwitchRow label="Let a line from my reviews be a quiz clue" checked={lb.clues !== false} disabled={noLb}
                          hint={noLb ? "Connect Letterboxd (Connections) first."
@@ -375,7 +375,9 @@ export default function MeSettings({ user, apiBase }) {
                          onChange={v => lbCall("PUT", { clues: v })} />
             </>
           )}
-          <SwitchRow label="Fair game for challenge scouting" checked={user.roastable !== false} onChange={setRoastable}
+          <SwitchRow label="Show what my films add up to" checked={user.stats_shown !== false} onChange={v => setMine({ stats_shown: v })}
+                     hint="A line or two on your page, like the kinds of film you go to most or your weeks in a row, from films your clubs can already see. Off: only you see them, over your stubs, and the club's leave your name out." />
+          <SwitchRow label="Fair game for challenge scouting" checked={user.roastable !== false} onChange={v => setMine({ roastable: v })}
                      hint="When members look for someone to challenge, they can see your movie habits next to theirs (only what your clubs already see) and get a playful roast of them. Off: only your challenge numbers show." />
           <div id="profile-sharing">
             <SettingsGroup title="Sharing to Discord">

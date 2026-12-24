@@ -397,6 +397,26 @@ def answer(group, user, question_id, choice, source='site'):
     return {**as_dict(q, user), 'earned': earned, 'anytime_on': bool(group.trivia_anytime)}, None
 
 
+def asked(group, user, question_id):
+    """One of this club's questions as `user` sees it, if it's theirs to see: with `open` (they can still
+    answer it) and, once they have, what it earned. None: it isn't."""
+    from app import db, TriviaAnswer, TriviaQuestion
+    q = db.session.get(TriviaQuestion, question_id)
+    if not q or not group or q.group_id != group.id or (q.asked_by and q.asked_by != user.id):
+        return None
+    out = {**as_dict(q, user), 'anytime_on': bool(group.trivia_anytime), 'open': False}
+    if not out.get('mine'):
+        return {**out, 'open': q.day == today(group)}
+    earned = worth(q.slot, q.difficulty) if out['mine']['correct'] else 0
+    if earned and q.slot != 'daily':                          # what was left under the day's cap when they answered
+        me = TriviaAnswer.query.filter_by(question_id=q.id, user_id=user.id).first()
+        before = (db.session.query(TriviaQuestion).join(TriviaAnswer, TriviaAnswer.question_id == TriviaQuestion.id)
+                  .filter(TriviaAnswer.user_id == user.id, TriviaAnswer.correct.is_(True), TriviaAnswer.id < me.id,
+                          TriviaQuestion.group_id == group.id, TriviaQuestion.day == q.day, TriviaQuestion.slot != 'daily'))
+        earned = max(0, min(earned, ANYTIME_DAILY_CAP - sum(worth(x.slot, x.difficulty) for x in before)))
+    return {**out, 'earned': earned}
+
+
 def kernels_for(user_ids, group_id=None, since=None):
     """{uid: trivia kernels}: a right answer to a question of the day is
     worth its difficulty (DAILY_KERNELS), anytime ones too (ANYTIME_KERNEL_TABLE)

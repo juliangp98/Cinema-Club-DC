@@ -55,6 +55,7 @@ button.club-tonight-title:hover { color: var(--amber); }
 .club-map-text .deco { font-weight: 400; font-size: var(--fs-lg); color: var(--amber-bright); }
 .club-month, .club-latest { margin-bottom: 1.75rem; }
 .club-month-body { display: grid; gap: 1.1rem 2.5rem; }
+.film-bars-what { margin-bottom: 0.7rem; }
 .film-bars { list-style: none; display: flex; flex-direction: column; gap: 0.55rem; }
 .film-bars li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; }
 .film-bars li.me .person-link { color: var(--amber-bright); }

@@ -12,6 +12,7 @@ import PersonLink from "../ui/PersonLink";
 import Poster from "../ui/Poster";
 import Select from "../ui/Select";
 import Sheet, { SheetTitle } from "../ui/Sheet";
+import StatStub from "../ui/StatStub";
 import TheatreMap from "../ui/TheatreMap";
 import { past } from "./MapCard";
 
@@ -33,6 +34,7 @@ export default function ClubHome({ group, apiBase, user, canParticipate, openSho
       <section className="club-month">
         <SectionTitle link={{ onClick: () => setCard(true), label: "See the card" }}>{data.month.title} so far</SectionTitle>
         <Month month={data.month} wanted={data.wanted} me={user.id} />
+        {data.month.tidbits?.length > 0 && <ul className="ticket-list stat-stubs" aria-label="What stood out">{data.month.tidbits.map(s => <StatStub key={s.name} stat={s} />)}</ul>}
       </section>
       <section className="club-latest">
         <SectionTitle link={{ to: "/feed", label: "See the full feed →" }}>Latest stubs</SectionTitle>
@@ -107,7 +109,7 @@ function Tonight({ plan, apiBase, groupId, user, canParticipate, openShowtime })
   );
 }
 
-// Everyone's films this month as a bar each, then what stood out.
+// Everyone's viewings this month as a bar each, then what stood out.
 function Month({ month, wanted, me }) {
   const most = month.people[0]?.films || 1;
   const facts = [["Films", month.films ? `${month.films}${month.together ? `, ${month.together} together` : ""}` : "None yet"],
@@ -116,15 +118,18 @@ function Month({ month, wanted, me }) {
   return (
     <div className="club-month-body">
       {month.people.length > 0 && (
-        <ol className="film-bars" aria-label={`Films in ${month.title}`}>
-          {month.people.map(({ user: u, films }, i) => (
-            <li key={u.id} className={u.id === me ? "me" : ""}>
-              <PersonLink user={u} />
-              <span className="film-bar" style={{ width: `${(100 * films) / most}%`, background: initialsStyle(u.avatar_color || "#dcb15c").background, "--i": i }} />
-              <strong>{films}<span className="sr-only"> {films === 1 ? "film" : "films"}</span></strong>
-            </li>
-          ))}
-        </ol>
+        <div>
+          <p className="ui-hint film-bars-what">Viewings: a film seen twice counts twice</p>
+          <ol className="film-bars" aria-label={`Viewings in ${month.title}`}>
+            {month.people.map(({ user: u, films }, i) => (
+              <li key={u.id} className={u.id === me ? "me" : ""}>
+                <PersonLink user={u} />
+                <span className="film-bar" style={{ width: `${(100 * films) / most}%`, background: initialsStyle(u.avatar_color || "#dcb15c").background, "--i": i }} />
+                <strong>{films}<span className="sr-only"> {films === 1 ? "viewing" : "viewings"}</span></strong>
+              </li>
+            ))}
+          </ol>
+        </div>
       )}
       <dl className="club-facts">{facts.map(([what, which]) => <div key={what}><dt>{what}</dt><dd>{which}</dd></div>)}</dl>
     </div>
@@ -139,7 +144,7 @@ function CardSheet({ group, apiBase, now, years, onClose }) {
   const [year, month] = now.split("-").map(Number), first = years.at(-1);
   const months = Array.from({ length: 12 }, (_, i) => new Date(year, month - 1 - i, 1)).filter(d => d.getFullYear() >= first)
     .map(d => ({ value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, label: `${monthName(d)}${d.getFullYear() === year ? "" : ` ${d.getFullYear()}`}` }));
-  const says = data && [`${data.title}, ${group.name}: ${count(data.films, "film")}, ${data.together} together.`,
+  const says = data && [`${data.title}, ${group.name}: ${count(data.films, "film")}${data.since ? ` since ${data.since}` : ""}, ${data.together} together.`,
                         ...data.people.map(p => `${p.user.name} ${p.films}.`), ...data.lines.map(l => `${l[0]}: ${l[1]}.`)].join(" ");
   const src = `${url}.png?period=${period}`;
   return (

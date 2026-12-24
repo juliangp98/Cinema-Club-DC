@@ -801,6 +801,14 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 .ticket-list.scrolls { max-height: 480px; overflow-y: auto; }
 .paper-with { font-size: var(--fs-sm); line-height: 1.35; }
 
+/* A stat on a ticket (ui/StatStub): its number is the stub. */
+.stat-stub .paper-stub { gap: 0.15rem; padding: 0 0.5rem; line-height: 1.2; text-align: center; }
+.stat-stub-icon { flex: none; width: 44px; display: grid; place-items: center; }
+.stat-stub-text { flex: 1 1 0; min-width: 0; margin: 0; font: 700 1rem / 1.3 var(--font-serif); overflow-wrap: anywhere; }
+.stat-stub a { display: flex; }
+.stat-stubs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); margin-bottom: 1.25rem; }
+.club-month-body + .stat-stubs { margin: 1.25rem 0 0; }
+
 /* Who's going, as overlapping faces (Avatar inside). */
 .faces { display: inline-flex; }
 .faces > * { border: 2px solid var(--card-bg); }

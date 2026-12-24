@@ -332,10 +332,10 @@ def test_choices_come_along(people):
     import accounts
     from app import db, User
     site, disco = db.session.get(User, people['Site']), db.session.get(User, people['Disco'])
-    disco.share_prefs, disco.roastable, disco.calendar_token = json.dumps({'challenge': 'never'}), False, 'tok'
+    disco.share_prefs, disco.roastable, disco.stats_shown, disco.calendar_token = json.dumps({'challenge': 'never'}), False, False, 'tok'
     disco.letterboxd_username, disco.letterboxd_sync, disco.letterboxd_checkin = 'disco', True, 'always'
     db.session.commit()
     accounts.merge(site, disco)
     db.session.commit()
-    assert json.loads(site.share_prefs) == {'challenge': 'never'} and site.roastable is False and site.calendar_token == 'tok'
+    assert json.loads(site.share_prefs) == {'challenge': 'never'} and site.roastable is site.stats_shown is False and site.calendar_token == 'tok'
     assert (site.letterboxd_username, site.letterboxd_sync, site.letterboxd_checkin) == ('disco', True, 'always')

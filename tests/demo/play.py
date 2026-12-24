@@ -16,6 +16,7 @@ from settings import DISCORD, GROUP as G, GUILD, TMDB, U
 
 from app import _utcnow_naive, app, db  # noqa: E402
 from helpers import FakeInteraction, client, items_of, patch_bot, patch_bot_api, press  # noqa: E402
+from discord_phone import Phone  # noqa: E402
 from test_bot_shares import Channel  # noqa: E402
 
 NAMES = {v: k.title() for k, v in U.items()}
@@ -37,6 +38,11 @@ def site(who):
 
 def discord(who):
     return FakeInteraction(DISCORD[who], who)
+
+
+def phone(who):
+    """One of them in Discord, with the menus."""
+    return Phone(who, uid=DISCORD[who], guild_id=GUILD)
 
 
 def run(coro):
@@ -134,20 +140,14 @@ def play_site(who, cid, pattern):
 
 
 def play_discord(bot, who, cid, pattern):
-    """Answer in Discord: ▶ Play, then the answer buttons, as `who`."""
-    it = press(bot.ChallengeButton, f'chal:play:{cid}', discord(who))
-    n, last = 0, it.last
-    while True:
-        view = last[2].get('view')
-        answers = [i for i in ids(view) if (i or '').startswith(f'chans:{cid}:')]
-        if not answers:
-            return n, last
-        mark = pattern[n] if n < len(pattern) else 'R'
+    """Answer in Discord: the challenge, Play, then the answer buttons, as `who`."""
+    me, n = phone(who).open('chal-play', c=cid), 0
+    while 'A' in me.labels or 'Zoom out' in me.labels or any(x.startswith('Before') for x in me.labels):
         t = truth(cid, U[who])
-        choice = t if mark == 'R' else wrong(t)
-        q = answers[0].split(':')[2]
-        last = press(bot.ChallengeAnswer, f'chans:{cid}:{q}:{choice}', discord(who)).last
+        choice = t if (pattern[n] if n < len(pattern) else 'R') == 'R' else wrong(t)
+        me.press('ABCD'[choice] if 'A' in me.labels else next(x for x in me.labels if x.startswith(str(choice).title())))
         n += 1
+    return n, me
 
 
 def backdate(cid, uid, seconds=40):
@@ -189,15 +189,16 @@ def scene_cross(bot, chan):
           post.embed and 'Dee' in post.embed.title and 'Ana' not in f'{post.content} {post.embed.title} {post.embed.description}',
           post.embed and post.embed.title)
     share_challenges('ana', anas_choice)
-    it = press(bot.ChallengeButton, f'chal:accept:{cid}', discord('ana'))
-    check('Ana accepts in Discord', "You're in" in text_of(it.last[2]), text_of(it.last[2])[:80])
+    ana = phone('ana').open('challenge', c=cid)
+    ana.press(next(x for x in ana.labels if x.startswith('Accept')))
+    check('Ana accepts in Discord', "You're in" in (ana.words or ''), ana.words)
     it = press(bot.ChallengeBet, f'chbet:{cid}:{U["ana"]}:2', discord('ben'))
-    check('Ben backs Ana with 2 🍿 in Discord', 'backing' in text_of(it.last[2]).lower() or 'backed' in (it.last[1] or '').lower(),
+    check('Ben backs Ana with 2 🍿 in Discord', '2 🍿 on Ana' in (it.last[1] or ''),
           (it.last[1] or text_of(it.last[2]))[:90])
     r = site('cam').post(f'/api/challenges/{cid}/back', json={'user_id': U['dee'], 'amount': 1})
     check('Cam tries to back Dee on the site (Cam is below zero)', r.status_code in (200, 400), r.json.get('error') or 'backed')
-    n, last = play_discord(bot, 'ana', cid, 'RWR')
-    check('Ana plays all 3 in Discord (2 right)', n == 3 and "You've played" in text_of(last[2]), text_of(last[2])[:90])
+    n, ana = play_discord(bot, 'ana', cid, 'RWR')
+    check('Ana plays all 3 in Discord (2 right)', n == 3 and "You've played" in (ana.words or ''), ana.words)
     c = challenge('dee', cid)
     check('the site shows Ana finished, live scores', any(p['user']['id'] == U['ana'] and p['status'] == 'finished'
                                                           for p in c['players']))
@@ -206,22 +207,22 @@ def scene_cross(bot, chan):
 
 
 def scene_discord_start(bot, chan):
-    say('\n▶ B. Started in Discord (/play challenge start), Dee plays on the site; a question times out in Discord')
-    from discord import app_commands
-    it = discord('ben')
-    run(bot.challenge_start.callback(it, game=app_commands.Choice(name='Higher or lower', value='higher_lower'),
-                                     opponent=type('M', (), {'id': DISCORD['dee'], 'display_name': 'Dee', 'name': 'dee', 'bot': False})(),
-                                     stake=1, questions=None))
-    kw = it.last[2]
-    check('Ben starts Higher or lower vs Dee in Discord (1 🍿)', 'Challenge sent' in text_of(kw), text_of(kw)[:90])
-    cid = int(kw['embed'].url.rsplit('/', 1)[1])
+    say('\n▶ B. Started in Discord (Challenge someone, in /play), Dee plays on the site; a question times out in Discord')
+    ben = phone('ben')
+    ben.channel.people[DISCORD['dee']] = 'Dee'
+    ben.open('play').press('Challenge someone').pick('Which game', 'Higher or lower').pick('Who, up to 3', DISCORD['dee'])
+    ben.pick('Kernels each', '@new-amount').fill(k='1')
+    costs = 'puts 1 of your' in ben.text
+    ben.press('Send it')
+    check('Ben starts Higher or lower vs Dee in Discord (1 🍿), told what it costs first', costs and 'Ben challenged Dee' in ben.text, ben.text[:90])
+    cid = int(ben.embed.url.rsplit('/', 1)[1])
     r = site('dee').post(f'/api/challenges/{cid}/respond', json={'accept': True})
     check('Dee accepts on the site', r.status_code == 200 and r.json['you']['status'] == 'accepted')
     n = play_site('dee', cid, 'RRW')
     check('Dee plays on the site: 2 right, then a miss ends her run', n == 3)
-    it = press(bot.ChallengeButton, f'chal:play:{cid}', discord('ben'))
+    ben.open('chal-play', c=cid)
     backdate(cid, U['ben'])
-    n, last = play_discord(bot, 'ben', cid, 'R')
+    play_discord(bot, 'ben', cid, 'R')
     c = challenge('ben', cid)
     me = next(p for p in c['players'] if p['user']['id'] == U['ben'])
     check("Ben's first question ran out of time in Discord: it counts as a miss", c['status'] == 'done' and me['score'] == 0,
@@ -285,16 +286,14 @@ def scene_refund(bot, chan):
 
 def scene_tournament(bot, chan):
     say('\n▶ F. A tournament started in Discord: 5 players (byes), accepted on both sides, a forfeit, a champion')
-    from discord import app_commands
-    m = lambda who: type('M', (), {'id': DISCORD[who], 'display_name': who.title(), 'name': who, 'bot': False})()
-    it = discord('ana')
-    run(bot.tournament_start.callback(it, fmt=app_commands.Choice(name='Double elimination', value='double'),
-                                      game=app_commands.Choice(name='Trivia', value='trivia'), player=m('ben'), player2=m('dee'),
-                                      player3=m('cam'), player4=m('morgan'), questions=1, entry=0,
-                                      prizes=app_commands.Choice(name='60/30/10', value='top3')))
-    kw = it.last[2]
-    check('Ana starts a double elimination in Discord', 'Tournament set up' in text_of(kw), text_of(kw)[:90])
-    tid = int(kw['embed'].url.rsplit('/', 1)[1])
+    ana, others = phone('ana'), ('ben', 'dee', 'cam', 'morgan')
+    ana.channel.people.update({DISCORD[who]: who.title() for who in others})
+    ana.open('play').press('Tournaments').press('Start a tournament').pick('Which game', 'Trivia').pick('Who, up to 15', *[DISCORD[who] for who in others])
+    ana.press('More options').press('Times and prizes').fill(p='1')
+    ana.press('More options').press('The games').fill(q='1')
+    ana.press('Set it up')
+    check('Ana starts a double elimination in Discord', ana.embed.title == 'Ana started a tournament', f'{ana.words} {ana.text[:90]}')
+    tid = int(ana.embed.url.rsplit('/', 1)[1])
     press(bot.TournamentButton, f'tour:accept:{tid}', discord('ben'))
     press(bot.TournamentButton, f'tour:accept:{tid}', discord('morgan'))
     site('dee').post(f'/api/tournaments/{tid}/respond', json={'accept': True})
@@ -376,21 +375,11 @@ def scene_poll(bot, chan):
     cats = p['categories']
     site('dee').post(f'/api/polls/{pid}/vote', json={'votes': [{'category_id': cats[0]['id'], 'option_id': cats[0]['options'][1]['id']},
                                                                {'category_id': cats[1]['id'], 'option_id': cats[1]['options'][0]['id']}]})
-    it = discord('ana')
-    run(bot.poll_vote_cmd.callback(it, poll=str(pid)))
-    view = it.last[2].get('view') if len(it.last) > 2 else None
-    sel = next((i for i in items_of(view) if isinstance(getattr(i, 'options', None), list) and (i.custom_id or '').startswith('vote:s:')), None)
-    if sel:
-        blue = next(o.value for o in sel.options if 'Blue' in o.label)
-        press(bot.VoteSelect, sel.custom_id, discord('ana'), item=sel, values=[blue])
+    phone('ana').open('play').press('Polls').pick('Which poll', pid).pick('Pick a nominee', 'Blue')
     me = site('ana').get(f'/api/polls/{pid}').json
     check('Ana votes Blue for Senate: PA in Discord (and skips the rest)',
           me['categories'][0].get('user_vote', {}) and me['categories'][0]['user_vote']['option_id'] == cats[0]['options'][1]['id'])
-    it = discord('morgan')
-    run(bot.poll_answers_cmd.callback(it, poll=str(pid)))
-    sel = next(i for i in items_of(it.last[4] if len(it.last) > 4 else it.last[2].get('view')) if (i.custom_id or '').startswith('pollans:'))
-    blue = next(o.value for o in sel.options if 'Blue' in o.label)
-    press(bot.AnswerSelect, sel.custom_id, discord('morgan'), item=sel, values=[blue])
+    phone('morgan').open('play').press('Polls').pick('Which poll', pid).press('Answers').pick('The answer', 'Blue')
     asyncio.run(bot.share_loop.coro())
     call = chan.last()
     check('Morgan calls Senate: PA in Discord: a reply goes up under the poll, no pings',
@@ -398,11 +387,7 @@ def scene_poll(bot, chan):
     a.put(f"/api/polls/{pid}/categories/{cats[1]['id']}/winner", json={'option_id': cats[1]['options'][1]['id']})
     asyncio.run(bot.share_loop.coro())
     check('Governor: VA called on the site: its reply follows', 'Governor' in (chan.last().embed.title or ''), chan.last().embed.title)
-    it = discord('morgan')
-    run(bot.poll_answers_cmd.callback(it, poll=str(pid)))
-    fin = [i for i in ids(it.last[4] if len(it.last) > 4 else it.last[2].get('view')) if (i or '').startswith('pollrun:finalize')]
-    if fin:
-        press(bot.RunButton, fin[0], discord('morgan'))
+    phone('morgan').open('answers', p=pid).press('Finalize')
     res = site('dee').get(f'/api/polls/{pid}').json
     check('finalized in Discord with House never called (it scores nothing)', res['status'] == 'scored', res['status'])
     check("Dee's score: 1 of the 2 called (Senate right, Governor wrong)",
@@ -416,20 +401,15 @@ def scene_scout(bot, chan):
     say("\n▶ I. Scouting: Cam turns roasts off; Ana scouts in Discord")
     r = site('cam').put('/api/auth/profile', json={'roastable': False})
     check('Cam switches off "Fair game for challenge scouting" on the site', r.status_code == 200, r.json.get('error') if r.status_code != 200 else '')
-    it = discord('ana')
-    run(bot.challenge_scout.callback(it))
-    view = it.last[2]['view']
-    roasts = [i for i in ids(view) if (i or '').startswith('scout:roast:')]
-    check('no 🔥 Roast for Cam', f'scout:roast:{U["cam"]}' not in roasts, str(roasts))
+    ana = phone('ana').open('scout')
+    check('no Roast for Cam', 'Roast Cam' not in ana.labels, str(ana.labels))
     r = site('ana').post(f'/api/challenges/scout/{U["cam"]}/roast', json={'group_id': G})
     check("and the site won't roast Cam either", r.status_code >= 400 or not (r.json or {}).get('roast'), str(r.json)[:80])
 
 
 def scene_solo(bot, chan):
     say('\n▶ J. Solo games in Discord show on the site\'s game pages')
-    from discord import app_commands
-    it = discord('ana')
-    run(bot.play_solo.callback(it, game=app_commands.Choice(name='Higher or lower', value='higher_lower')))
+    phone('ana').open('quiz', g='higher_lower').press('Play')
     rid = None
     from app import QuizRound
     with app.app_context():
@@ -458,35 +438,29 @@ def scene_records(bot, chan):
 
 def scene_modes(bot, chan):
     say('\n▶ L. Every solo game in Discord on the full data: a trivia level, a decade, and the rest')
-    from discord import app_commands
     from app import QuizRound, TriviaQuestion
-    solo = lambda game, **kw: run(bot.play_solo.callback(it := discord('ben'), game=app_commands.Choice(name=game, value=game), **kw)) or it
-    it = solo('trivia')                                        # today's question first, if Ben hasn't had it
-    view = it.last[2].get('view') if len(it.last) > 2 else None
-    first = [i for i in ids(view) if (i or '').startswith('trivia:') and not i.startswith('trivia:more')]
-    if first:
-        press(bot.TriviaButton, first[0], discord('ben'))
-    it = press(bot.TriviaMoreButton, 'trivia:more:hard', discord('ben'))
+    ben = phone('ben').open('trivia')                          # today's question first, if Ben hasn't had it
+    if 'A' in ben.labels:
+        ben.press('A').press('Back')
+    ben.press('Hard')
     with app.app_context():
         q = TriviaQuestion.query.filter(TriviaQuestion.asked_by == U['ben']).order_by(TriviaQuestion.id.desc()).first()
-    check('🎲 Another one, Hard: a hard anytime question (or the closest)', q and q.difficulty in ('hard', 'medium'),
+    check('Trivia, Hard: a hard anytime question (or the closest)', q and q.difficulty in ('hard', 'medium'),
           f"{q and q.difficulty}: {q and q.prompt[:60]}")
-    decades = run(bot.decade_autocomplete(discord('ben'), ''))
-    check('decade: suggests the club\'s decades', decades, ', '.join(c.name for c in decades))
-    pick = next((c for c in decades if c.value == '1970'), decades[0])
-    it = solo('higher_lower', decade=pick.value)
+    ben = phone('ben').open('quiz', g='higher_lower')
+    decades = ben.options('Which films')[1:]
+    check('Higher or lower offers the club\'s decades', decades, ', '.join(label for label, _ in decades))
+    label, decade = next((d for d in decades if d[1] == '1970'), decades[0])
+    ben.pick('Which films', decade).press('Play')
     with app.app_context():
         r = QuizRound.query.filter_by(user_id=U['ben'], kind='higher_lower', status='open').first()
         chain = json.loads(r.state_json)['chain'] if r else []
-    d = int(pick.value)
-    check(f'Higher or lower in {pick.name}: every film from it', chain and all(d <= f['year'] < d + 10 for f in chain),
+    d = int(decade)
+    check(f'Higher or lower in {label}: every film from it', chain and all(d <= f['year'] < d + 10 for f in chain),
           ', '.join(f"{f['title']} ({f['year']})" for f in chain))
     for game in ('who_said', *(('still', 'reviews') if TMDB else ())):
-        it = solo(game)
-        kw = it.last[2] if len(it.last) > 2 else {}
-        e = kw.get('embed')
-        check(f'{game}: a round to play', e and kw.get('view') and len(ids(kw['view'])) >= 4,
-              (e.description or '')[:70].replace('\n', ' ') if e else (it.last[1] or '')[:70])
+        ben = phone('ben').open('quiz-go', g=game)
+        check(f'{game}: a round to play', ben.labels[:4] == ['A', 'B', 'C', 'D'], ben.text[:70].replace('\n', ' '))
     r = site('ana').post('/api/challenges', json={'group_id': G, 'visibility': 'club', 'kind': 'gauntlet', 'games': 5,
                                                   'rounds': [{'kind': k, 'questions': 2} for k in ('who_said', 'higher_lower', 'still', 'reviews', 'emoji')],
                                                   'opponents': [U['ben']], 'stake': 0, 'deadline': 'tonight'})

@@ -1,28 +1,33 @@
-"""/play in Discord (R10): the one games hub, privately — trivia and bingo
-only when the club has them on, the quiz games (test_bot_quizzes.py), polls
-waiting for your vote (with Vote buttons), and your kernels."""
+"""/play, as someone in Discord meets it: what's waiting on you, a way to every part of it,
+the bingo card, and who to challenge. (The quiz games: test_bot_quizzes.py. Trivia: test_bot_trivia.py.)"""
 import asyncio
-import re
+from types import SimpleNamespace as NS
 
 import pytest
 
-from helpers import FakeInteraction, all_linked_present, client, items_of, patch_bot_api, setup_db
+from discord_phone import Phone
+from helpers import FakeInteraction, all_linked_present, client, press
+from wording import no_icon
+
+ANA, BO = 9801, 9802
 
 
 @pytest.fixture
-def bot():
-    """Ana (9801) in the Discord club (group 1), Adm its admin; an open poll."""
-    from app import app, db, GroupMembership, Poll, PollCategory, PollOption, User
-    setup_db()
+def club(bot):
+    """Ana, Bo and Cy in the home club (Cy isn't in Discord), Adm its admin; an open poll. Every game's off but
+    challenges and the two quiz games."""
+    from app import app, db, Group, GroupMembership, Poll, PollCategory, PollOption, User
+    from features import posting
+    asyncio.run(posting.load_kinds())
     with app.app_context():
         Poll.query.filter_by(group_id=1).delete()
-        ana = User(name='Ana', discord_user_id='9801', is_active=True)
-        adm = User(name='Adm', email='adm@play.test', is_active=True)
-        db.session.add_all([ana, adm])
+        people = {n: User(name=n, email=f'{n}@play.test', discord_user_id=u, is_active=True)
+                  for n, u in (('Ana', str(ANA)), ('Bo', str(BO)), ('Cy', None), ('Adm', None))}
+        db.session.add_all(people.values())
         db.session.flush()
-        db.session.add(GroupMembership(user_id=ana.id, group_id=1, status='active'))
-        db.session.add(GroupMembership(user_id=adm.id, group_id=1, status='active', role='admin'))
-        p = Poll(group_id=1, created_by=adm.id, title='Best of fall', status='open')
+        db.session.add_all([GroupMembership(user_id=u.id, group_id=1, status='active', role='admin' if n == 'Adm' else 'member')
+                            for n, u in people.items()])
+        p = Poll(group_id=1, created_by=people['Adm'].id, title='Best of fall', status='open')
         db.session.add(p)
         db.session.flush()
         c = PollCategory(poll_id=p.id, title='Pick')
@@ -30,71 +35,209 @@ def bot():
         db.session.flush()
         db.session.add_all([PollOption(category_id=c.id, text='x'), PollOption(category_id=c.id, text='y')])
         db.session.commit()
-        slug, admin, pid = __import__('app').db.session.get(__import__('app').Group, 1).slug, adm.id, p.id
+        ids, slug, pid = {n: u.id for n, u in people.items()}, db.session.get(Group, 1).slug, p.id
     all_linked_present()
-    b = patch_bot_api()
-    b.switch = lambda **on: client(admin).put(f'/api/groups/{slug}', json=on)
-    b.poll_id = pid
-    return b
+
+    def switch(**on):
+        assert client(ids['Adm']).put(f'/api/groups/{slug}', json=on).status_code == 200
+    return NS(bot=bot, ids=ids, poll=pid, switch=switch)
 
 
-def play(bot):
-    it = FakeInteraction(uid=9801, name='ana')
-    asyncio.run(bot.play_today.callback(it))
-    return it.last[2]
+def phone(name='ana', uid=ANA, **kw):
+    return Phone(name, uid=uid, **kw)
 
 
-def test_play_with_the_games_off(bot):
-    kw = play(bot)
-    e = kw['embed']
-    assert kw['ephemeral'] is True and e.title.startswith('🎮 Play at ')
-    assert 'Waiting for your vote: **Best of fall**' in e.description and '🍿 **0** kernels' in e.description
-    assert 'trivia' not in e.description.lower() and 'bingo' not in e.description.lower()
-    buttons = items_of(kw['view'])
-    assert [b.custom_id for b in buttons] == ['play:kernels', f'vote:b:open:{bot.poll_id}:0:0:0', None]
-    assert buttons[-1].url.endswith('/play')
+def typed(who, **options):
+    from features import play
+    return who.type(play.play, **options)
 
 
-def test_play_with_trivia_and_bingo_on(bot):
-    bot.switch(trivia_enabled=True, bingo_enabled=True)
-    kw = play(bot)
-    assert "Today's trivia question is waiting" in kw['embed'].description
-    assert '🎱 Bingo · ' in kw['embed'].description and '0/8' in kw['embed'].description
-    ids = [b.custom_id for b in items_of(kw['view'])]
-    assert ids[:2] == ['play:trivia', 'play:bingo']
+# ─── The start ────────────────────────────────────────────────────────────────
 
-    async def press(custom_id):
-        m = re.fullmatch(bot.PlayButton.__discord_ui_compiled_template__, custom_id)
-        btn = await bot.PlayButton.from_custom_id(None, None, m)
-        it = FakeInteraction(uid=9801, name='ana')
-        await btn.callback(it)
-        return it.last[2]
-    assert asyncio.run(press('play:trivia'))['embed'].title == '🧠 Question of the day'
-    assert asyncio.run(press('play:bingo'))['embed'].title.startswith('🎱 Repertory bingo')
-    assert asyncio.run(press('play:kernels'))['embed'].title == '🍿 Your kernels: 0'
+def test_the_start_says_whats_waiting_and_leads_everywhere(club):
+    ana = typed(phone())
+    assert ana.menu.private and ana.embed.title == 'Waiting on you'
+    assert ana.embed.description.splitlines()[0] == 'Your ballot for **Best of fall**.' and 'You have 0 🍿' in ana.text
+    assert ana.labels == ['Vote: Best of fall', 'Quiz games', 'Challenge someone', 'Challenges', 'Tournaments', 'Who to challenge', 'Polls', 'My kernels',
+                          'Back', 'Home', 'Play on the site']
+    club.switch(trivia_enabled=True, bingo_enabled=True)
+    ana = typed(phone())
+    assert "Today's trivia question. One try." in ana.text
+    assert ana.labels[:5] == ["Today's question", 'Vote: Best of fall', 'Trivia', 'Bingo card', 'Quiz games']
+    assert ana.press("Today's question").embed.title == 'Question of the day'
+    assert ana.press('Back').press('Bingo card').embed.title.startswith('Bingo, ')
 
 
-def test_play_with_a_challenge_and_a_tournament_waiting(bot):
-    """Someone who's been challenged can still open /play today: their
-    challenges and tournaments are buttons on it."""
-    from app import app, db, Group, GroupMembership, User
+def test_a_challenge_and_a_tournament_waiting(club):
+    from app import app, db, Group, User
     import challenges
     import tournaments
     with app.app_context():
-        g = db.session.get(Group, 1)
-        g.challenges_enabled = True
-        g.quizzes_json = '{"who_said": true, "higher_lower": true}'
-        others = [User(name=n, email=f'{n}@play.test', is_active=True) for n in ('Bo', 'Cy')]
-        db.session.add_all(others)
-        db.session.flush()
-        db.session.add_all([GroupMembership(user_id=u.id, group_id=1, status='active') for u in others])
+        g, bo = db.session.get(Group, 1), db.session.get(User, club.ids['Bo'])
+        ch, err = challenges.create(g, bo, {'kind': 'higher_lower', 'opponents': [club.ids['Ana']], 'deadline': 'tonight'})
+        assert not err, err
+        t, err = tournaments.create(g, bo, {'format': 'round_robin', 'kind': 'higher_lower', 'players': [club.ids['Ana'], club.ids['Cy']], 'deadline': 'tonight'})
+        assert not err, err
+        title = tournaments.as_dict(t, bo)['title']
+    ana = typed(phone())
+    assert '**Bo** challenged you to Higher or lower.' in ana.text and f'**Bo** invited you to a tournament: {no_icon(title)}.' in ana.text
+    assert ana.labels[:3] == ["Bo's challenge", "Bo's tournament", 'Vote: Best of fall']
+
+
+def test_nothing_waiting(club):
+    from app import app, db, Poll
+    with app.app_context():
+        db.session.get(Poll, club.poll).status = 'closed'
         db.session.commit()
-        ana = User.query.filter_by(discord_user_id='9801').one()
-        bo, cy = others
-        ch, err = challenges.create(g, bo, {'kind': 'higher_lower', 'opponents': [ana.id], 'deadline': 'tonight'})
-        assert not err, err
-        t, err = tournaments.create(g, bo, {'format': 'league', 'kind': 'higher_lower', 'players': [ana.id, cy.id], 'deadline': 'tonight'})
-        assert not err, err
-        cid, tid = ch.id, t.id
-    buttons = {b.custom_id: b for b in items_of(play(bot)['view'])}
-    assert buttons[f'chal:view:{cid}'].row == 3 and buttons[f'tour:view:{tid}'].row == 3
+    club.switch(challenges_enabled=False, quizzes={'who_said': False, 'higher_lower': False})
+    ana = typed(phone())
+    assert ana.embed.title == 'Play' and ana.embed.description.startswith("Nothing's waiting on you.")
+    assert ana.labels == ['Polls', 'My kernels', 'Back', 'Home', 'Play on the site']               # nothing the club has off
+
+
+def test_home_opens_it(club):
+    ana = phone().open('home').press('Games')
+    assert ana.at == 'play' and 'Back' in ana.labels
+
+
+def test_typing_a_game_goes_right_to_it(club):
+    from features import play
+    club.switch(trivia_enabled=True, bingo_enabled=True)
+    on = asyncio.run(play.game_autocomplete(FakeInteraction(uid=ANA), ''))
+    assert [c.value for c in on] == ['trivia', 'bingo', 'higher_lower', 'who_said']
+    assert [c.name for c in asyncio.run(play.game_autocomplete(FakeInteraction(uid=ANA), 'low'))] == ['Higher or lower']
+    assert typed(phone(), game='trivia').embed.title == 'Question of the day'
+    assert typed(phone(), game='bingo').at.startswith('bingo?')
+    assert typed(phone(), game='higher_lower').at == 'quiz?g=higher_lower'
+    assert 'said' in typed(phone(), game='who said').at                                    # typed, not picked
+    ana = typed(phone(), game='still')
+    assert ana.also[0].text == "That game isn't on in this club. There's Trivia, Bingo card, Higher or lower and Who said it."
+
+
+def test_buttons_from_before_the_menus_still_work(club):
+    """On messages already up: they open the menu on the right screen."""
+    club.switch(trivia_enabled=True, bingo_enabled=True)
+    for cid, title in (('play:trivia', 'Question of the day'), ('play:bingo', 'Bingo, '), ('play:kernels', '🍿 Your kernels')):
+        it = FakeInteraction(uid=ANA, name='ana')
+        press(club.bot.PlayButton, cid, it)
+        assert it.last[2]['embed'].title.startswith(title), cid
+
+
+# ─── Bingo ────────────────────────────────────────────────────────────────────
+
+def test_a_bingo_card_is_posted_without_whats_on_it(club):
+    club.switch(bingo_enabled=True)
+    ana = typed(phone(), game='bingo')
+    assert ana.embed.footer.text.startswith('It fills in as you see films.') and not ana.channel.up       # only yours, at first
+    ana.press('Post it here')
+    [post] = ana.channel.up
+    assert post.said['embed'].title.startswith("Ana's bingo card, ") and '0 of 8.' in post.text
+    assert post.labels[0] == 'My card'
+    bo = Phone('bo', uid=BO, channel=ana.channel)
+    bo.press('My card', on=post)
+    assert bo.menu.private and bo.at != ana.at and bo.embed.title.startswith('Bingo, ')     # Bo's own
+
+
+def test_somebody_elses_card_is_never_shown_privately(club):
+    from features import menu
+    club.switch(bingo_enabled=True)
+    ana = phone().open('bingo', u=str(BO))
+    assert menu.read(ana.at)[1]['u'] == str(ANA)
+
+
+# ─── Who to challenge ─────────────────────────────────────────────────────────
+
+def test_who_to_challenge_and_a_roast_to_post(club):
+    ana = typed(phone()).press('Who to challenge')
+    assert ana.embed.title == 'Who to challenge' and any(x.startswith('Challenge Bo: ') for x in ana.labels)
+    ana.press('Roast Bo')
+    assert ana.embed.title == 'A roast of Bo' and not ana.channel.up and 'Another one' in ana.labels
+    words = ana.embed.description
+    ana.press('Post it here')
+    [post] = ana.channel.up
+    assert post.said['embed'].title == 'A roast of Bo, for Ana' and words in post.text and post.labels[0] == 'Who to challenge'
+    for _ in range(2):
+        ana.press('Another one')
+    assert 'Another one' not in ana.labels                                                  # three a day
+
+
+def test_a_roast_of_someone_who_isnt_named_here_stays_private(club):
+    """Not in Discord, or Never to challenges: the channel can't be told. Someone who's turned roasts off has no button."""
+    from app import app, db, User
+    from sharing import set_share_pref
+    ana = typed(phone()).press('Who to challenge').press('Roast Cy')
+    assert ana.embed.title == 'A roast of Cy' and not any('Post' in x for x in ana.labels)
+    with app.app_context():
+        set_share_pref(db.session.get(User, club.ids['Bo']), 'challenge', 'never')
+        db.session.commit()
+    ana = typed(phone()).press('Who to challenge').press('Roast Bo')
+    assert not any('Post' in x for x in ana.labels)
+    at = ana.at
+    for kind in ('rsvp', 'watchlist', 'milestones'):                  # a roast is made from these: one Never keeps it private
+        with app.app_context():
+            bo = db.session.get(User, club.ids['Bo'])
+            bo.share_prefs = None
+            db.session.commit()
+            assert any('Post' in x for x in phone().open('roast', k=at.partition('=')[2]).labels)
+            set_share_pref(bo, kind, 'never')
+            db.session.commit()
+        assert not any('Post' in x for x in phone().open('roast', k=at.partition('=')[2]).labels)
+    with app.app_context():
+        db.session.get(User, club.ids['Bo']).roastable = False
+        db.session.commit()
+    ana = typed(phone()).press('Who to challenge')
+    assert 'Roast Bo' not in ana.labels
+    assert 'That roast is gone' in phone().open('roast', k=at.partition('=')[2]).text         # nor the one from before
+
+
+def test_a_roast_is_only_for_whoever_asked(club):
+    ana = typed(phone()).press('Who to challenge').press('Roast Bo')
+    bo = phone('bo', BO).open('roast', k=ana.at.partition('=')[2])
+    assert 'That roast is gone' in bo.text
+
+
+def test_the_old_roast_buttons(club):
+    it = FakeInteraction(uid=ANA, name='ana')
+    press(club.bot.ScoutButton, f"scout:roast:{club.ids['Bo']}", it)
+    assert it.last[2]['embed'].title == 'A roast of Bo'
+
+
+def test_challenging_from_there_fills_it_in_and_waits(club):
+    """From a tap that used to send one: it says what it costs first now."""
+    from app import app, Challenge
+    ana = typed(phone()).press('Who to challenge')
+    label = next(x for x in ana.labels if x.startswith('Challenge Bo: '))
+    assert ana.press(label).embed.title == 'Challenge someone' and 'Against Bo.' in ana.text and label.split(': ')[1].split(',')[0] in ana.text
+    it = FakeInteraction(uid=ANA, name='ana')
+    press(club.bot.ScoutButton, f"scout:challenge:{club.ids['Bo']}:higher_lower:0", it)
+    assert it.last[2]['embed'].title == 'Challenge someone' and 'Against Bo.' in it.last[2]['embed'].description
+    with app.app_context():
+        assert Challenge.query.count() == 0
+
+
+# ─── The cards ────────────────────────────────────────────────────────────────
+
+def test_a_finished_round_for_everyone():
+    import play_embeds
+    base = {'name': 'Ana', 'label': 'Higher or lower', 'kind': 'higher_lower', 'score': 9, 'new_best': True, 'run': True, 'decade': None, 'clues': None}
+    said = lambda **kw: play_embeds.score_card({**base, **kw}).description
+    assert said() == '**Ana** got nine in a row, a new best.'
+    assert play_embeds.score_card({**base, 'decade': '1980s'}).title == 'Higher or lower, the 1980s'
+    assert said(score=0, new_best=False) == '**Ana** went out on the first one.'
+    assert said(run=False, score=3, clues=1, label='Guess the still') == '**Ana** got it with 1 clue.'
+    assert said(run=False, score=1) == '**Ana** got one right.' and said(run=False, score=0) == '**Ana** missed one.'
+
+
+def test_a_bingo_square_filled_at_home_says_so():
+    import play_embeds
+    sq = [{'key': k, 'emoji': '🎞️', 'label': k.title(), 'hint': 'any', 'done': False, 'by': None, 'home': None} for k in 'abcdefgh']
+    sq.insert(4, {'key': 'free', 'emoji': '🍿', 'label': 'Free', 'hint': '', 'done': True})
+    sq[1].update(done=True, home={'title': 'OLD DOC', 'watched_on': '2026-10-05', 'link': ''})
+    sq[2].update(done=True, by={'title': 'VERTIGO'})
+    b = {'squares': sq, 'month_label': 'October 2026', 'full': False, 'line': False, 'filled': 2, 'kernels': 0, 'club': [],
+         'rules': {'line': 5, 'full': 15, 'home': True, 'home_line': 3, 'home_full': 10}}
+    e = play_embeds.bingo_embed(b)
+    assert e.description.splitlines()[0] == '□ ■ ■' and '**B**: OLD DOC, at home' in e.description
+    assert '**C**: VERTIGO' in e.description and 'A: any' in e.description and '(+3 and +10)' in e.footer.text
+    post = play_embeds.bingo_card({'name': 'Ana', **b})
+    assert 'Filled: B and C.' in post.description and 'VERTIGO' not in post.description

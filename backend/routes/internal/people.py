@@ -1,6 +1,7 @@
 """People, for the bot: profiles, the server's members, kernels, the
 leaderboard, comparing members, history and "did you go?".
 """
+import person_cards
 import stubs
 import your_stubs
 import taste
@@ -8,31 +9,37 @@ from app import (attended_showtime_ids, ATTENDANCE_LOOKBACK, Attendance, Group, 
     Watchlist, _active_membership, _as_int, _screening_item, _update_profile_fields, _utcnow_naive, app, build_leaderboard,
     compare_members, db, history_items, jsonify, on_discord, pending_attendance, present_user_ids, request, role_at_least,
     set_attendance, timedelta)
-from routes.internal.common import _discord_member, request_group, require_internal, resolve_discord_user
+from routes.internal.common import _discord_member, request_group, require_internal, resolve_discord_user, runs_club
 
 
 @app.route('/api/internal/club')
 @require_internal
 def internal_club():
-    """/club: the club at a glance: who's in it
-    (members in the server by name; the rest counted), its theatres, and the
-    month's numbers."""
+    """The club at a glance: who's in it (members in the server by name; the rest counted), its
+    theatres and which ones' new showtimes go up, and the month's numbers. `public=1`: for the channel,
+    where it only names who the bot may (club_news.nameable). With a discord_user_id, `may`: whether they can change
+    its settings."""
+    import bot_posts
+    import club_news
     import club_stats
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
     members = [m.user for m in group.memberships if m.status == 'active' and m.user and m.user.is_active]
-    shown = present_user_ids(group.id)
+    shown = set(club_news.nameable(group)) if request.args.get('public') else present_user_ids(group.id)
     named = sorted((u.name for u in members if u.id in shown), key=str.lower)
     import places
     slugs = places.club_slugs(group)
     theatres = [t for t in places.theatres_in() if t.slug in slugs]
+    on = bot_posts.announced(group)
     o = club_stats.overview(group)
     o.pop('members', None)
     o['top'] = [{'name': r['user']['name'], 'kernels': r['kernels'], 'place': r['place']} for r in o['top'] if r['user']['id'] in shown]
     return jsonify({'name': group.name, 'emoji': group.emoji, 'description': group.description or '',
                     'members': len(members), 'named': named, 'on_site': len(members) - len(named),
                     'theatres': [{'slug': t.slug, 'name': t.name, 'short_name': t.short_name or t.name} for t in theatres],
+                    'announced': [t.short_name or t.name for t in places.theatres_in() if t.slug in on],
+                    'may': bool(request.args.get('discord_user_id')) and runs_club(request.args, group) is None,
                     **o})
 
 
@@ -41,11 +48,13 @@ def internal_club():
 def internal_leaderboard():
     """/leaderboard: members in the club's server who have any, with their real place;
     `hidden` counts the ones on the site. ?period= month, year or all (the default); ?by=
-    kernels (the default) or films: how many they've watched, and `theatre` of them at one."""
+    kernels (the default) or films: how many they've watched, and `theatre` of them at one. `public=1`: for
+    the channel, where whoever never wants to be named there is only counted, too."""
+    import club_news
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
     if not group:
         return jsonify({'error': 'Group not found'}), 404
-    shown_ids = present_user_ids(group.id)
+    shown_ids = set(club_news.nameable(group)) if request.args.get('public') else present_user_ids(group.id)
     board = build_leaderboard(group, request.args.get('period') or 'all')
     by = 'films' if request.args.get('by') == 'films' else 'kernels'
     if by == 'films':
@@ -57,6 +66,23 @@ def internal_leaderboard():
              **{k: r[k] for k in ('place', 'kernels', 'correct', 'attendance', 'breakdown', 'films', 'theatre') if k in r}}
             for r in board if r['user']['id'] in shown_ids]
     return jsonify({'rows': rows, 'hidden': len(board) - len(rows)})
+
+
+@app.route('/api/internal/recap')
+@require_internal
+def internal_recap():
+    """A club's month or year in words (?period= 2026-12 or 2026), as on its picture: recaps.of without the map,
+    naming only who the bot may."""
+    import club_news
+    import recaps
+    group = db.session.get(Group, request_group())
+    try:
+        card = group and recaps.of(group, request.args.get('period') or '', club_news.nameable(group))
+    except ValueError:
+        card = None
+    if not card:
+        return jsonify({'error': 'There is no card for that.'}), 404
+    return jsonify({k: v for k, v in card.items() if k not in ('map', 'people')})
 
 
 def _profile_payload(user, own=True):
@@ -86,15 +112,44 @@ def internal_profile():
     other = request.args.get('member_discord_id')
     if other:
         user = User.query.filter_by(discord_user_id=str(other)).first()
-        if not user or not user.is_active or not on_discord(user, request_group()):
-            return jsonify({'error': 'unknown_member'}), 404         # ('no_account' is the caller's own)
         viewer = User.query.filter_by(discord_user_id=str(request.args.get('viewer_discord_id') or '')).first()
         may_edit = role_at_least(_active_membership(viewer, request_group()), 'admin')     # shows Edit member (checked again there)
+        if not user or not user.is_active or not on_discord(user, request_group()):
+            return jsonify({'error': 'unknown_member', 'may_edit': may_edit}), 404         # ('no_account' is the caller's own)
     else:
         user, err = resolve_discord_user(request.args)
         if err:
             return err
-    return jsonify({**_profile_payload(user, own=not other), **({'may_edit': may_edit} if other else {})})
+    return jsonify({**_profile_payload(user, own=not other), **({'may_edit': may_edit, 'may_post': _may_post(user, 'profile')} if other else {})})
+
+
+def _may_post(user, what):
+    """Whether whoever's looking at this about someone else can put it in the channel."""
+    return person_cards.may_post(user, db.session.get(Group, request_group()), what)
+
+
+@app.route('/api/internal/cards/<what>')
+@require_internal
+def internal_person_card(what):
+    """What a card about somebody says in the channel (person_cards.py): profile, stubs, watchlist, or
+    compare. ?member_discord_id= who it's about; &by= who's posting it, for compare and for their own (then it's
+    as they'd show it themselves)."""
+    group = db.session.get(Group, request_group())
+    user, by = (_discord_member(request.args.get(who), request_group()) for who in ('member_discord_id', 'by'))
+    if not user or not group:
+        return jsonify({'error': "They aren't in this club's server anymore."}), 404
+    own = by is not None and by.id == user.id
+    if what == 'profile':
+        return jsonify(person_cards.profile(user, group, _profile_payload(user, own=False), own))
+    if what == 'stubs':
+        return jsonify(person_cards.history(user, group, own))
+    if what == 'watchlist':
+        from routes.internal.schedule import watchlist_items
+        rows = person_cards.watchlist(user, group, Watchlist.query.filter_by(user_id=user.id).all(), own)
+        return jsonify({'owner': user.name, 'items': [{**i, 'source': None} for i in watchlist_items(user, rows)]})
+    if what == 'compare' and by and not own:
+        return jsonify(person_cards.compare(by, user, group))
+    return jsonify({'error': 'There is no card like that.'}), 404
 
 
 @app.route('/api/internal/kernels')
@@ -254,7 +309,8 @@ def internal_history():
     groups = {group_id} if group_id else None
     items = history_items(user, own, groups)
     return jsonify({'name': user.name, 'user_id': user.id, 'own': own, 'items': items, 'counts': your_stubs.counts(user, own, groups),
-                    'films': stubs.history(user, own, groups, at=attended_showtime_ids(user.id, groups))})
+                    'films': stubs.history(user, own, groups, at=attended_showtime_ids(user.id, groups)),
+                    **({} if own else {'may_post': _may_post(user, 'stubs')})})
 
 
 @app.route('/api/internal/compare')
@@ -270,4 +326,4 @@ def internal_compare():
     if other.id == me.id:
         return jsonify({'error': 'same_person'}), 400
     group_id = request.args.get('group_id', type=int)
-    return jsonify({**compare_members(me, other, {group_id} if group_id else set()), 'user_id': other.id})
+    return jsonify({**compare_members(me, other, {group_id} if group_id else set()), 'user_id': other.id, 'may_post': _may_post(other, 'compare')})

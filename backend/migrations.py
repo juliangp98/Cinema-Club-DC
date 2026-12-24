@@ -51,12 +51,15 @@ def migrate():
         "ALTER TABLE 'group' ADD COLUMN challenge_backing BOOLEAN DEFAULT 1",
         # Tournaments: a challenge can be one of a tournament's matches; scouting can roast you (or not)
         "ALTER TABLE user ADD COLUMN roastable BOOLEAN DEFAULT 1",
+        "ALTER TABLE user ADD COLUMN stats_shown BOOLEAN DEFAULT 1",
         "ALTER TABLE challenge ADD COLUMN tournament_id INTEGER",
         # R15: trivia difficulty and sources (film_pool.py)
         "ALTER TABLE trivia_question ADD COLUMN difficulty VARCHAR(8)",
         "ALTER TABLE trivia_question ADD COLUMN tmdb_id INTEGER",
         "ALTER TABLE 'group' ADD COLUMN trivia_source VARCHAR(8) DEFAULT 'both'",
         "ALTER TABLE 'group' ADD COLUMN quizzes_json TEXT",
+        "ALTER TABLE 'group' ADD COLUMN show_json TEXT",
+        "ALTER TABLE discord_post ADD COLUMN channel_id VARCHAR(30)",
         "ALTER TABLE user ADD COLUMN letterboxd_clues BOOLEAN DEFAULT 1",
         "ALTER TABLE letterboxd_entry ADD COLUMN review TEXT",
         "ALTER TABLE pool_film DROP COLUMN overview",        # TMDB's plots: the Emoji plot game has OMDb's (Dec 2026)

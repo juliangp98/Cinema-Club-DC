@@ -1,7 +1,7 @@
 """The bot in several servers: each command is for its server's club (an
 unconnected server gets only the public commands; in DMs, a menu when you're in
 more than one connected club), each loop posts in each club's own channel,
-/setup connects a server, and the bot keeps each server's member list."""
+and the bot keeps each server's member list. (/setup: test_bot_setup.py.)"""
 import asyncio
 import types
 from datetime import datetime
@@ -49,7 +49,7 @@ class Followup:
         self.log.append(('followup', content, embed, ephemeral))
 
 
-def interaction(uid, guild_id, command='rsvp', kind=discord.InteractionType.application_command, channel=None):
+def interaction(uid, guild_id, command='profile', kind=discord.InteractionType.application_command, channel=None):
     log = []
     user = types.SimpleNamespace(id=uid, name=f'u{uid}', display_name=f'U{uid}', display_avatar=None, mention=f'<@{uid}>')
     guild = types.SimpleNamespace(id=guild_id, name='Film Friends', member_count=3) if guild_id else None
@@ -121,10 +121,10 @@ def test_each_server_is_its_clubs(two):
 
 def test_an_unconnected_server_gets_only_the_public_commands(two):
     from features import shared
-    it = interaction(803, 4040, 'rsvp')
+    it = interaction(803, 4040, 'Edit member')
     assert run(check_then_club(it)) == (False, None)
     assert it.log[0][1] == shared.NOT_CONNECTED_MSG and it.log[0][3] is True
-    assert run(check_then_club(interaction(803, 4040, 'showtimes')))[0] is True
+    assert run(check_then_club(interaction(803, 4040, 'films')))[0] is True
     assert shared.discord_identity(interaction(803, 4040))['create'] == '0'        # never makes accounts there
 
 
@@ -186,7 +186,7 @@ def test_new_showtimes_go_out_from_nine_until_two(two, monkeypatch, hour, minute
 def test_drops_post_only_where_that_theatre_is_on(two):
     from app import app, db, ScrapeEvent, Theatre
     import json
-    client().post('/api/internal/alerts', headers=H, json={'group_id': two.G2, 'theatre_slug': 'afi', 'action': 'enable', 'is_admin': True})
+    client().post('/api/internal/club-settings', headers=H, json={'group_id': two.G2, 'theatres': ['afi'], 'is_admin': True})
     with app.app_context():
         afi = Theatre.query.filter_by(slug='afi').first()
         db.session.add(ScrapeEvent(theatre_id=afi.id, event_type='new_drop', payload_json=json.dumps(
@@ -195,28 +195,6 @@ def test_drops_post_only_where_that_theatre_is_on(two):
     run(two.bot.announce_loop.coro())
     assert len(two.other_ch.sent) == 1 and 'AFI Silver' in two.other_ch.sent[0][1].title
     assert two.home_ch.sent == []                                                  # club 1 didn't turn AFI on
-
-
-def test_setup_connects_a_server(two):
-    from app import app, db, Group, GroupMembership
-    with app.app_context():
-        g3 = Group(name='Third Club', slug='third-club', is_public=False)
-        db.session.add(g3)
-        db.session.flush()
-        db.session.add(GroupMembership(user_id=two.fay, group_id=g3.id, status='active', role='admin'))
-        db.session.commit()
-    code = client(two.fay).post('/api/groups/third-club/discord/code').json['code']
-    guild = types.SimpleNamespace(id=555, name='Third', member_count=5, me=None)
-    it = interaction(803, 555, 'setup', channel=Channel(5001, guild))
-    it.guild = guild
-    run(two.bot.setup_cmd.callback(it, code))
-    _, _, embed, ephemeral = it.log[-1]
-    assert ephemeral and embed.title == '✅ Connected to Third Club'
-    from features import shared
-    assert shared.club_for_guild(555) is not None                                   # the map knows it right away
-    bad = interaction(803, 556, 'setup', channel=Channel(5002, guild))
-    run(two.bot.setup_cmd.callback(bad, 'WRONGCODE'))
-    assert "That code doesn't work" in bad.log[-1][1]
 
 
 def test_each_servers_members_are_kept(two):
@@ -255,15 +233,6 @@ def test_the_digest_posts_only_for_clubs_that_have_it_on(two):
     shared.use_club(1)                                                               # the home club always had it
     assert run(alerts.post_digest(two.home_ch)) is True and len(two.home_ch.sent) == 1
 
-    shared.use_club(two.G2)                                                          # what interaction_check sets
-    it = interaction(803, OTHER, 'digest')
-    run(two.bot.digest_now.callback(it, False))
-    assert it.log[-1][1] == shared.DIGEST_OFF_MSG and it.channel.sent == []         # posting: off
-    it = interaction(803, OTHER, 'digest')
-    run(two.bot.digest_now.callback(it, True))
-    _, _, embed, ephemeral = it.log[-1]
-    assert ephemeral and embed.title.startswith('This week at the movies')       # a preview still works
-
 
 def test_start_up_waits_for_the_backend(monkeypatch):
     """The containers start together: the bot's first calls wait until the backend answers."""
@@ -295,7 +264,7 @@ def drop(two, clubs):
     from app import app, db, ScrapeEvent, Theatre
     import json
     for gid in clubs:
-        client().post('/api/internal/alerts', headers=H, json={'group_id': gid, 'theatre_slug': 'afi', 'action': 'enable', 'is_admin': True})
+        client().post('/api/internal/club-settings', headers=H, json={'group_id': gid, 'theatres': ['afi'], 'is_admin': True})
     with app.app_context():
         afi = Theatre.query.filter_by(slug='afi').first()
         db.session.add(ScrapeEvent(theatre_id=afi.id, event_type='new_drop', payload_json=json.dumps(
@@ -328,12 +297,11 @@ def test_a_drop_the_site_couldnt_mark_isnt_posted_again(two, site_down):
 
 
 def test_a_members_profile_is_looked_up_in_that_servers_club(two):
-    from features import shared
-    shared.use_club(two.G2)
-    it = interaction(802, OTHER, 'profile')
-    run(two.bot.profile.callback(it, types.SimpleNamespace(id=803, display_name='Fay')))      # Fay's only in Film Friends
-    _, content, embed, ephemeral = it.log[-1]
-    assert ephemeral and embed and 'Fay' in (embed.title or '') + (embed.author.name or ''), content
+    from discord_phone import Phone, Room
+    from features import profile
+    fay = types.SimpleNamespace(id=803, display_name='Fay')                                   # Fay's only in Film Friends
+    look = lambda guild: Phone('di', uid=802, guild_id=guild, channel=Room(guild_id=guild)).type(profile.profile, member=fay)
+    assert look(OTHER).embed.title == 'Fay' and "hasn't used Cinema Club yet" in look(HOME).text
 
 
 def test_every_menu_and_form_runs_in_its_servers_club(two):
@@ -344,7 +312,7 @@ def test_every_menu_and_form_runs_in_its_servers_club(two):
     def all_of(cls):
         return {c for s in cls.__subclasses__() for c in {s, *all_of(s)} if c.__module__.startswith('features.')}
     found = all_of(discord.ui.View) | all_of(discord.ui.Modal)
-    assert {c.__name__ for c in found} >= {'AskView', 'NotifyView', 'ProfileView', 'ProfileModal', 'DiscussModal', 'QuoteModal'}
+    assert {c.__name__ for c in found} >= {'AskView', 'EditView', 'KernelsForm', 'DiscussModal'}
     for cls in found - {servers.ClubPicker}:
         assert cls.interaction_check is not discord.ui.View.interaction_check \
             and cls.interaction_check is not discord.ui.Modal.interaction_check, cls

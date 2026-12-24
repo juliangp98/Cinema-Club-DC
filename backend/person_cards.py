@@ -1,0 +1,103 @@
+"""Cards about somebody, for their club's channel: their profile, stubs, watchlist, and how they
+line up with someone. Whoever is looking at one in Discord can post it, so what's on it is decided
+here, and never by who's looking.
+
+At most it's what any member already sees of them in Discord: not what they missed, a taste they
+keep to themselves, or where their kernels came from. And when it's anybody else who posts it
+(`own` False), only what they've let the channel have (Me → Settings → Privacy and sharing):
+
+    My milestones: Never     no profile or stubs with their name on
+    My watchlist: Never      no watchlist
+    My RSVPs: Never          no plans: not which, and not how many
+    a film they checked in to that the channel never heard about isn't listed
+    any of those three: Never      no roast, which is made from all of them at once
+
+Posting your own is a yes to that one card. A film they said not to share isn't named on either.
+"""
+import club_news
+import stubs
+import your_stubs
+from app import Showtime, Watchlist, attended_showtime_ids, compare_members, db, history_items, member_ids, on_discord, share_prefs
+from refused import Refused
+
+ASKS = {'profile': ('milestones',), 'stubs': ('milestones',), 'watchlist': ('watchlist',),
+        'compare': ('milestones', 'watchlist', 'rsvp')}      # any one of these is enough for something to compare
+
+
+def says_never(user, kind):
+    return share_prefs(user)[kind] == 'never'
+
+
+def may_post(user, group, what, own=False):
+    """Whether a card about them can go in the club's channel."""
+    if not user or not group or user.id not in member_ids(group.id) or not on_discord(user, group.id):
+        return False
+    return own or not all(says_never(user, kind) for kind in ASKS[what])
+
+
+def may_roast(user, group):
+    return may_post(user, group, 'compare', own=True) and not any(says_never(user, kind) for kind in ASKS['compare'])
+
+
+def _allowed(user, group, what, own=False):
+    if not may_post(user, group, what, own=True):
+        raise Refused("They aren't in this club's server anymore.", 404)
+    if not may_post(user, group, what, own):
+        raise Refused(f'{user.name} would rather not have that in the channel.', 403)
+
+
+def profile(user, group, payload, own=False):
+    """Their /profile card. `payload`: the one any member sees."""
+    _allowed(user, group, 'profile', own)
+    return {**payload, 'kernels': {'kernels': payload['kernels']['kernels']},
+            'watchlist_count': payload['watchlist_count'] if own or not says_never(user, 'watchlist') else None,
+            'upcoming_rsvps': payload['upcoming_rsvps'] if own or not says_never(user, 'rsvp') else None}
+
+
+def history(user, group, own=False):
+    """Their stubs, newest first."""
+    _allowed(user, group, 'stubs', own)
+    clubs = {group.id}
+    items, counts = history_items(user, False, clubs), your_stubs.counts(user, False, clubs)
+    films = stubs.history(user, False, clubs, at=attended_showtime_ids(user.id, clubs))       # (only ones the channel has had)
+    if not own:
+        items = heard_items(user, group, items)
+        counts = {**counts, 'top': None}
+    if not items and not films:
+        raise Refused("There's nothing on it to post yet." if own else "Nothing on it has been in the channel yet, so it can't be posted.")
+    return {'name': user.name, 'user_id': user.id, 'own': False, 'items': items, 'films': films, 'counts': counts}
+
+
+def heard_items(user, group, items):
+    """Of the screenings they were at, the ones the channel has heard about, and where only if it's heard that."""
+    shows = Showtime.query.options(db.joinedload(Showtime.movie)).filter(Showtime.id.in_([i['showtime_id'] for i in items])).all()
+    heard = club_news.heard(group, user, shows)
+    return [i if heard[i['showtime_id']]['at'] else {**i, 'theatre': None, 'format_label': None}
+            for i in items if i['showtime_id'] in heard]
+
+
+def watchlist(user, group, rows, own=False):
+    """What of their watchlist (`rows`) goes on the card."""
+    _allowed(user, group, 'watchlist', own)
+    return [w for w in rows if w.share_discord is not False]
+
+
+def compare(me, other, group):
+    """How the two of them line up. `me` is posting it, so it's `other` who has to have allowed what's on it."""
+    _allowed(me, group, 'compare', own=True)
+    _allowed(other, group, 'compare')
+    d = compare_members(me, other, {group.id})
+    quiet = {(w.user_id, w.movie_id) for w in Watchlist.query.filter(Watchlist.user_id.in_([me.id, other.id]), Watchlist.share_discord.is_(False))}
+    film = dict(Showtime.query.filter(Showtime.id.in_([i['showtime_id'] for i in d['you_go_they_want'] + d['they_go_you_want']])).with_entities(
+        Showtime.id, Showtime.movie_id))
+    d['both_want'] = [i for i in d['both_want'] if not quiet & {(me.id, i['movie']['id']), (other.id, i['movie']['id'])}]
+    d['you_go_they_want'] = [i for i in d['you_go_they_want'] if (other.id, film[i['showtime_id']]) not in quiet]
+    d['they_go_you_want'] = [i for i in d['they_go_you_want'] if (me.id, film[i['showtime_id']]) not in quiet]
+    if says_never(other, 'watchlist'):
+        d.update(both_want=[], you_go_they_want=[])
+    if says_never(other, 'rsvp'):
+        d.update(both_going=[], they_go_you_want=[])
+    d['seen_together'] = [] if says_never(other, 'milestones') else heard_items(other, group, d['seen_together'])
+    if not me.taste_public:                              # what they both love says what `me` loves
+        d['taste'] = None
+    return {**d, 'by': me.name, 'user_id': other.id}

@@ -1,0 +1,424 @@
+"""/profile, as people in Discord meet it: your card, stubs, watchlist, taste, Letterboxd,
+alerts and site account, and the same of somebody else, with what may go in the channel.
+The real bot on the real backend, one press at a time. (What two people have in common is
+tested in backend/test_compare.py, and who may post what in backend/test_person_cards.py.)"""
+import asyncio
+from datetime import datetime, timedelta
+from types import SimpleNamespace as NS
+
+import pytest
+
+from discord_phone import Phone, Room
+from helpers import client, patch_bot, patch_bot_api, seed_compare_pair
+
+ANA, BO = 7701, 7702
+
+
+@pytest.fixture
+def pair():
+    """Ana (7701) and Bo (7702), as in backend/test_compare.py: both were going to SIRÂT three days ago
+    and Ana to HAMNET the day before that, and nobody has checked in. Ana's an admin."""
+    from app import app, db, GroupMembership
+    from features import posting
+    ids = seed_compare_pair()
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=ids['ana'], group_id=1).one().role = 'admin'
+        db.session.commit()
+    bot = patch_bot_api()
+    asyncio.run(posting.load_kinds())
+    return NS(bot=bot, **ids)
+
+
+def phone(uid=BO, **kw):
+    return Phone({ANA: 'ana', BO: 'bo'}.get(uid, 'zed'), uid=uid, **kw)
+
+
+def profile(who, **options):
+    from features import profile as p
+    return who.type(p.profile, **options)
+
+
+def person(uid, name='someone'):
+    return NS(id=uid, display_name=name, name=name)
+
+
+def shares(uid, **prefs):
+    from app import app, db, User, set_share_pref
+    with app.app_context():
+        for kind, choice in prefs.items():
+            set_share_pref(User.query.filter_by(discord_user_id=str(uid)).one(), kind, choice)
+        db.session.commit()
+
+
+def went(uid, showtime_id, status='went'):
+    from app import app, db, Attendance, User
+    with app.app_context():
+        db.session.add(Attendance(user_id=User.query.filter_by(discord_user_id=str(uid)).one().id, showtime_id=showtime_id, status=status,
+                                  source='discord', answered_at=datetime.utcnow()))
+        db.session.commit()
+
+
+def film(uid, title='Paddington', post=None, **kw):
+    """One of their stubs; `post`: and the club's message about it."""
+    import stubs
+    from app import app, db, Stub, StubPost, User
+    with app.app_context():
+        s = Stub(user_id=User.query.filter_by(discord_user_id=str(uid)).one().id, title=title, title_key=stubs.title_key(title), seen_on=datetime.now().date() - timedelta(days=1), **kw)
+        db.session.add(s)
+        db.session.flush()
+        if post:
+            db.session.add(StubPost(message_id=str(post), group_id=1, stub_id=s.id))
+        db.session.commit()
+        return s.id
+
+
+# ─── You ──────────────────────────────────────────────────────────────────────
+
+def test_yours_has_a_way_to_everything(pair):
+    bo = profile(phone())
+    assert bo.menu.private and bo.channel.up == [] and bo.embed.title == 'Bo'
+    assert bo.labels == ['Stubs', 'Watchlist', 'Taste', 'Letterboxd', 'Alerts', 'Site account', 'Someone else', 'Back', 'Home', 'Post it here', 'Your page']
+    assert {f.name: f.value for f in bo.embed.fields}['Watchlist'] == '2 films'
+    assert profile(phone(), member=person(BO)).labels == bo.labels                      # yourself, typed out
+    dm = profile(phone(guild_id=None, channel=Room(guild_id=None)))
+    assert 'Someone else' not in dm.labels and 'Post it here' not in dm.labels
+
+
+def test_someone_new_gets_an_account_from_it(pair):
+    """In a connected server. In a DM there has to be one already."""
+    zed = profile(phone(7777))
+    assert zed.embed.title == 'Zed' and 'Nothing picked yet' in zed.text
+    from features import shared
+    assert shared.NO_ACCOUNT_MSG in profile(phone(8888, guild_id=None, channel=Room(guild_id=None))).text
+
+
+def test_the_name_follows_the_server_nickname(pair):
+    who = Phone('Zoe K.', uid=7777)
+    assert profile(who).embed.title == 'Zoe K.'
+    who.name = 'Zoe'
+    assert profile(who).embed.title == 'Zoe'
+
+
+def test_posting_yours(pair):
+    """Posted, it has less on it than your own screen, and its buttons open a menu for whoever presses."""
+    shares(BO, milestones='never', watchlist='never')                                   # (posting it yourself is a yes to this one)
+    bo = profile(phone())
+    [card] = bo.press('Post it here').channel.up
+    assert card.said['embed'].title == 'Bo' and 'Watchlist\n2 films' in card.text and card.labels == ['Stubs', 'Watchlist', 'Compare']
+    kernels = lambda post: next(f.value for f in post.said['embed'].fields if f.name == 'Kernels')
+    assert 'polls' in kernels(bo.menu) and 'polls' not in kernels(card)                  # what they were for isn't said in the channel
+    ana = phone(ANA, channel=bo.channel).press('Compare', on=card)
+    assert ana.menu.private and ana.embed.title == 'You and Bo' and len(bo.channel.up) == 1
+    assert 'Take it down' in bo.labels
+
+
+def test_only_you_can_post_what_your_own_screen_shows(pair):
+    """An address with somebody else's id in it opens the screen about them, with their rules."""
+    shares(ANA, milestones='never', watchlist='never')
+    for screen, title in (('profile', 'Ana'), ('stubs', "Ana's stubs"), ('watchlist', "Ana's watchlist")):
+        bo = phone().open(screen, u=str(ANA))
+        assert bo.embed.title == title and 'Post it here' not in bo.labels and 'Ana keeps this out of the channel' in bo.text
+
+
+# ─── Stubs ────────────────────────────────────────────────────────────────────
+
+def test_checking_in_from_your_stubs(pair):
+    ana = phone(ANA).open('stubs')
+    assert ana.embed.title == 'My stubs' and ana.text.count('did you make it?') == 2
+    assert ana.labels[:4] == ['Went: SIRÂT', "Didn't go: SIRÂT", 'Went: HAMNET', "Didn't go: HAMNET"]
+    ana.press('Went: SIRÂT')
+    assert '**SIRÂT** is on your stubs.' in ana.words and ana.labels[0] == 'Went: HAMNET'
+    ana.press("Didn't go: HAMNET")
+    assert "(didn't go)" in ana.text and ana.labels[0] == '[Fix one]'
+    assert '**1 film in' in ana.text                                                    # the year's number first
+    ana.pick('Fix one', f's{pair.ana_only}')
+    assert ana.embed.title == 'HAMNET' and "doesn't count" in ana.text
+    ana.press('Went')                                                                   # a change of mind: the same screen, as it is now
+    assert 'You went.' in ana.text and ana.embed.title == 'HAMNET'
+
+
+def test_putting_a_film_right(pair, monkeypatch):
+    """Where it was, the format, another day, another film, off and back: all from Fix one. The bot's reactions
+    on the club's post about it follow."""
+    from app import app, Stub
+    from features import stubs
+    room, faces = Room(), []
+    asyncio.run(room.send('saw paddington at home'))
+    sid = film(BO, post=room.up[0].id, place='home', source='message')
+
+    async def react(message, facts):
+        faces.append((message.id, facts and facts['place']))
+    monkeypatch.setattr(stubs, 'react', react)
+    patch_bot(channel_for=lambda gid: room)
+    bo = phone(channel=room).open('stubs').pick('Fix one', f'f{sid}')
+    assert bo.embed.title.startswith('Paddington') and bo.chosen('Where was it?') == ['At home']
+    day = (datetime.now() - timedelta(days=2)).date().isoformat()
+    bo.press('Another theatre or day').fill(theatre='The Biograph', day=day)
+    assert 'Saved.' in bo.words and 'The Biograph' in bo.text and bo.chosen('Where was it?') == ['The Biograph']
+    fmt = bo.options('Format')[1][0]
+    assert fmt in bo.pick('Format', fmt).text and bo.chosen('Format') == [fmt]
+    bo.press('Another film').fill(title='Vertigo')
+    assert 'vertigo' in bo.embed.title.lower() and 'Saved.' in bo.words
+    bo.press('Take it off')
+    assert 'Put it back' in bo.labels and 'Another film' not in bo.labels
+    bo.press('Put it back').pick('Where was it?', 'home')
+    assert bo.chosen('Where was it?') == ['At home']
+    assert [x[1] for x in faces] == ['theatre', 'theatre', 'theatre', None, 'theatre', 'home'] and {x[0] for x in faces} == {room.up[0].id}
+    with app.app_context():
+        assert [s.title[:7].lower() for s in Stub.query.filter_by(undone_at=None)] == ['vertigo']
+
+
+def test_nobody_puts_somebody_elses_right(pair):
+    sid = film(ANA, place='home', source='site')
+    assert "isn't on your list" in phone().open('stub', i=f'f{sid}').text
+    assert "isn't on your stubs" in phone().open('stub', i=f's{pair.ana_only}').text
+
+
+def test_stubs_someone_can_post(pair):
+    """Theirs in the channel: only what it's heard about, and never what they missed."""
+    went(ANA, pair.ana_only, 'missed'), went(ANA, pair.together)
+    bo = phone().open('their-stubs', u=str(ANA))
+    assert bo.embed.title == "Ana's stubs" and 'SIRÂT' in bo.text and 'HAMNET' not in bo.text
+    assert bo.press('Post it here').channel.up == [] and "Nothing on it has been in the channel yet" in bo.text
+    film(ANA, post=555, place='home', source='post')
+    bo = phone().open('their-stubs', u=str(ANA))
+    [card] = bo.press('Post it here').channel.up
+    assert 'Paddington' in card.text and 'SIRÂT' not in card.text and 'SIRÂT' in bo.text
+    assert card.said['embed'].title == "Ana's stubs" and 'HAMNET' not in card.text and card.labels == ['Their profile']
+
+
+# ─── Watchlist ────────────────────────────────────────────────────────────────
+
+def test_taking_a_film_off_your_watchlist(pair):
+    bo = phone().open('watchlist')
+    assert bo.embed.title == 'My watchlist' and '**SINNERS**' in bo.text and '**HAMNET**' in bo.text
+    name = next(label for label, _ in bo.options('Take one off') if label.startswith('SINNERS'))
+    bo.pick('Take one off', name)
+    assert 'is off your watchlist' in bo.words and '**SINNERS**' not in bo.embed.description and len(bo.options('Take one off')) == 1
+    bo.pick('Take one off', bo.options('Take one off')[0][0])
+    assert 'Nothing on it yet' in bo.text and bo.labels[0] == 'Find a film'
+
+
+def test_picking_a_film_from_a_watchlist(pair):
+    ana = phone(ANA).open('their-list', u=str(BO))
+    assert ana.embed.title == "Bo's watchlist"
+    title = ana.options('Pick a film')[0][0]
+    assert ana.pick('Pick a film', title).at.startswith('film?')
+
+
+def test_what_came_from_letterboxd_is_said_once():
+    import people_embeds
+    films = [{'title': 'STALKER', 'year': '1979', 'source': 'letterboxd', 'next_showtime': None}, {'title': 'VERTIGO', 'year': '1958', 'source': None, 'next_showtime': None}]
+    e = people_embeds.watchlist_embed(films)
+    assert e.description == '**STALKER** (1979)\n**VERTIGO** (1958)' and e.footer.text == '1 film came from your Letterboxd watchlist'
+    assert not people_embeds.watchlist_embed(films, 'Ana').footer.text
+
+
+# ─── Taste, alerts, site account ──────────────────────────────────────────────
+
+def test_genres_and_a_bio(pair):
+    bo = profile(phone()).press('Taste')
+    assert len(bo.options('Genres you like')) == 22 and 'Post it here' not in bo.labels
+    bo.pick('Genres you like', 'horror', 'science fiction')
+    assert bo.words == 'Saved.' and 'Horror, Sci-fi' in bo.text and bo.chosen('Genres you like') == ['Horror', 'Sci-fi']
+    bo.pick('Genres you like')
+    assert bo.chosen('Genres you like') == [] and 'None picked yet' in bo.text
+    bo.press('Edit your bio').fill(bio='midnight movie goblin')
+    assert 'midnight movie goblin' in bo.text
+    assert profile(phone()).embed.description == 'midnight movie goblin'
+
+
+def test_alerts_are_off_until_you_say(pair):
+    bo = profile(phone()).press('Alerts')
+    assert 'Only the bell on the site.' in bo.text and bo.chosen('Where') == [] and 'Post it here' not in bo.labels
+    bo.pick('Where', 'discord')
+    assert bo.words == 'Saved.' and bo.chosen('Where') == ['Discord DMs'] and '\nDiscord DMs' in bo.text
+    was = bo.chosen('Which')
+    bo.pick('Which', 'showings')
+    assert was != ['showings'] and bo.chosen('Which') == ['A film on your watchlist is booked or announced']
+    bo.pick('Where')
+    assert bo.chosen('Where') == []
+
+
+def test_whether_milestones_name_you(pair):
+    from app import app, User, share_prefs
+    bo = phone().open('alerts')
+    bo.press('Milestones: never name me')
+    assert 'Milestones never name you.' in bo.text and 'Milestones: you can name me' in bo.labels
+    with app.app_context():
+        assert share_prefs(User.query.filter_by(discord_user_id=str(BO)).one())['milestones'] == 'never'
+    assert 'Milestones can name you' in bo.press('Milestones: you can name me').text
+
+
+def test_stopping_a_saved_search(pair):
+    for params in ({'format': 'film'}, {'genres': 'horror'}):
+        assert client(pair.bo).post('/api/searches', json={'params': params}).status_code < 300
+    bo = phone().open('alerts')
+    assert 'Saved searches (2)' in bo.text and '/browse?' in bo.text
+    bo.pick('Stop a saved search', 'On film')
+    assert 'Saved searches (1)' in bo.text and [x['label'] for x in client(pair.bo).get('/api/searches').json] == ['Horror']
+
+
+def test_joining_a_site_account_with_its_code(pair):
+    """A Discord-only member enters the code from the site, and it's one account."""
+    from app import app, db, User
+    with app.app_context():
+        site = User(name='Zed From The Site', email='zed@x.test', is_active=True)
+        db.session.add(site)
+        db.session.commit()
+        site_id = site.id
+    zed = profile(phone(7777)).press('Site account')
+    assert "You don't need one" in zed.text and 'Post it here' not in zed.labels
+    assert "isn't right" in zed.press('Enter a code').fill(code='NOPE12').text
+    code = client(site_id).post('/api/me/discord-link-code').json['code']
+    zed = phone(7777).open('account').press('Enter a code').fill(code=code)
+    assert 'Zed From The Site' in zed.words and "You're **Zed From The Site**" in zed.text
+    with app.app_context():
+        assert User.query.filter_by(discord_user_id='7777').one().id == site_id
+
+
+# ─── Someone else ─────────────────────────────────────────────────────────────
+
+def test_anyone_elses_profile(pair):
+    bo = profile(phone(), member=person(ANA))
+    assert bo.menu.private and bo.embed.title == 'Ana'
+    assert bo.labels == ['Stubs', 'Watchlist', 'Compare', 'Give kernels', 'Back', 'Home', 'Post it here', 'On the site']      # nothing of theirs to change
+    [card] = bo.press('Post it here').channel.up
+    assert card.said['embed'].title == 'Ana' and card.labels == ['Stubs', 'Watchlist', 'Compare']
+    who = profile(phone()).press('Someone else').pick('Who?', ANA)
+    assert who.embed.title == 'Ana' and who.press('Watchlist').embed.title == "Ana's watchlist"
+
+
+def test_an_admin_can_edit_from_there(pair):
+    ana = profile(phone(ANA), member=person(BO))
+    assert 'Edit member' in ana.labels
+    before = ana.embed.title
+    ana.press('Edit member')
+    assert ana.embed.title == before and [p.said['embed'].title for p in ana.also] == ['Edit Bo']
+    # …and the backend is who says so, not the missing button
+    bo = phone().open('someone')
+    from features import menu
+    it = bo._interaction(bo.menu)
+    asyncio.run(menu.press(it, menu.to('edit', u=str(ANA))))
+    assert 'Admin access required' in ' '.join(p.text for p in bo.also)
+
+
+def test_someone_who_hasnt_used_it(pair):
+    from app import app, db, DiscordServerMember
+    with app.app_context():
+        db.session.add(DiscordServerMember(guild_id='900', discord_user_id='9999'))
+        db.session.commit()
+    room = Room()
+    room.members[9999] = person(9999, 'Zed')
+    bo = profile(phone(channel=room), member=person(9999, 'Zed'))
+    assert bo.embed.title == 'Zed' and "hasn't used Cinema Club yet" in bo.text and 'Edit member' not in bo.labels and 'Post it here' not in bo.labels
+    assert 'Edit member' in profile(phone(ANA), member=person(9999, 'Zed')).labels       # an admin can still set them up
+
+
+def test_never_means_nobody_else_can_post_it(pair):
+    """The screen is still there for whoever looks, says why, and has no Post button. An old one's Post says no too."""
+    screens = {'person': 'milestones', 'their-stubs': 'milestones', 'their-list': 'watchlist'}
+    film(ANA, 'Paddington', place='home', source='site')
+    for screen, kind in screens.items():
+        open_before = phone().open(screen, u=str(ANA))
+        assert 'Post it here' in open_before.labels, screen
+        shares(ANA, **{kind: 'never'})
+        assert open_before.press('Post it here').channel.up == [] and 'would rather not' in open_before.text, screen
+        bo = phone().open(screen, u=str(ANA))
+        assert 'Post it here' not in bo.labels and 'Only for you. Ana keeps this out of the channel.' in bo.text, screen
+        typed = phone().open(screen, show='channel', u=str(ANA))
+        assert typed.channel.up == [], screen
+        shares(ANA, **{kind: 'always'})
+
+
+def test_compare(pair):
+    from app import app, db, Attendance
+    with app.app_context():
+        db.session.add(Attendance(user_id=pair.bo, showtime_id=pair.together, status='missed', source='site'))
+        db.session.commit()
+    bo = profile(phone(), member=person(ANA)).press('Compare')
+    fields = {f.name: f.value for f in bo.embed.fields}
+    assert bo.embed.title == 'You and Ana'
+    assert 'SINNERS' in fields['Both want to see'] and ' at ' in fields['Both want to see'] and 'SIRÂT' in fields['Both going']
+    assert 'HAMNET' in fields["Ana's going, and it's on your watchlist"] and 'VERTIGO' in fields["You're going, and it's on Ana's watchlist"]
+    assert 'KHARTOUM' not in bo.text and 'Seen together' not in fields                   # her private club's; and Bo missed SIRÂT
+    [card] = bo.press('Post it here').channel.up
+    assert card.said['embed'].title == 'Bo and Ana' and 'You' not in card.text and 'KHARTOUM' not in card.text
+    assert "Ana's going, and it's on Bo's watchlist" in card.text and card.labels == ['Compare with me']
+    ana = phone(ANA, channel=bo.channel).press('Compare with me', on=card)
+    assert "That's you" in ana.words and ana.embed.title == 'Someone else'
+
+
+def test_compare_leaves_out_what_they_keep_to_themselves(pair):
+    shares(ANA, rsvp='never')
+    bo = phone().open('compare', u=str(ANA))
+    assert 'Both going' in bo.text and "Ana's going" in bo.text                          # yours to see
+    [card] = bo.press('Post it here').channel.up
+    assert 'SINNERS' in card.text and 'Both going' not in card.text and "Ana's going" not in card.text
+    shares(ANA, watchlist='never', milestones='never')
+    assert 'Post it here' not in phone().open('compare', u=str(ANA)).labels
+
+
+def test_comparing_with_nobody(pair):
+    assert "aren't in this club's server anymore" in phone().open('compare', u='9999').text
+    assert 'Nothing lines up yet' in phone(7777).open('compare', u=str(ANA)).text
+    from features import shared
+    dm = phone(5555, guild_id=None, channel=Room(guild_id=None)).open('compare', u=str(ANA))      # it's you who has no account
+    assert shared.NO_ACCOUNT_MSG in dm.text
+
+
+def test_the_taste_match(pair):
+    import taste
+    from app import app, User
+    with app.app_context():
+        for uid, genres, public in ((ANA, ['horror'], True), (BO, ['horror', 'comedy'], False)):
+            taste.update(User.query.filter_by(discord_user_id=str(uid)).first(), {'genres': genres, 'public': public})
+    bo = phone().open('compare', u=str(ANA))
+    assert 'Taste match: 50%\nBoth love Horror.' in bo.text
+    [card] = bo.press('Post it here').channel.up
+    assert 'Taste match' not in card.text                                                # Bo keeps theirs to themselves, so it isn't said
+
+
+def test_giving_kernels(pair):
+    """Pick a showing, give up to 3, take one back. It's never posted."""
+    went(ANA, pair.together)
+    bo = profile(phone(), member=person(ANA)).press('Give kernels')
+    assert bo.embed.title == 'Give Ana kernels' and 'Post it here' not in bo.labels and 'Give 1 🍿' not in bo.labels
+    label = next(x for x, v in bo.options('Pick a showing') if v == str(pair.together))
+    bo.pick('Pick a showing', label)
+    for n in (1, 2, 3):
+        assert f'you gave {n} 🍿' in bo.press('Give 1 🍿').text
+    assert 'Up to 3 kernels per person per screening.' in bo.press('Give 1 🍿').text
+    bo = phone().open('give', u=str(ANA), s=str(pair.together))
+    assert 'you gave 2 🍿' in bo.press('Take 1 back').text
+    me = phone().open('give', u=str(BO))
+    assert "That's you" in me.words
+    assert "aren't in this club's server anymore" in phone().open('give', u='9999').text
+
+
+def test_the_site_never_sends_the_bot_an_email(pair):
+    for who in ({'member_discord_id': str(ANA)}, {'discord_user_id': str(ANA)}):
+        got = asyncio.run(pair.bot.api.get('/api/internal/profile', **who))
+        assert got['user']['name'] == 'Ana' and 'email' not in got['user']
+
+
+# ─── Nothing lost ─────────────────────────────────────────────────────────────
+
+def test_everything_the_old_commands_did_is_still_here(pair):
+    """/letterboxd (username, member), /link (code), /notifications, and /profile's own buttons: where each one is now."""
+    from features import commands, profile as p
+    names = {c.name for c in pair.bot.client.tree.get_commands()}
+    for old in ('letterboxd', 'link', 'notifications'):
+        assert old not in names and commands.MOVED[old][0] == '/profile', old
+    assert [x.name for x in p.profile.parameters] == ['member', 'show']
+    bo = profile(phone())
+    ways = {'Letterboxd': ['Connect Letterboxd'], 'Alerts': ['[Where: tick any]', '[Which: tick any]', 'Milestones: never name me'], 'Site account': ['Enter a code'],
+            'Taste': ['[Genres you like: tick any]', 'Edit your bio'], 'Watchlist': ['[Pick a film]', '[Take one off]'], 'Stubs': ['Went: SIRÂT', '[Fix one]']}
+    for button, there in ways.items():
+        bo = profile(phone()).press(button)
+        for what in there:
+            assert any(x.startswith(what.rstrip(']')) for x in bo.labels), (button, what, bo.labels)
+    from features import menu
+    assert menu._places['lb-connect'].fields[0].key == 'username'                         # /letterboxd username:
+    assert {'lb-off', 'lb-mine', 'lb-seen', 'al-stop', 'code'} <= set(menu._places)
+    assert 'Edit member' in profile(phone(ANA), member=person(BO)).labels                 # /letterboxd member:, whose Letterboxd is on that card

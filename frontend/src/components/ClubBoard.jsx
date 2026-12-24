@@ -1,7 +1,7 @@
 import { useState } from "react";
 import Avatar from "../ui/Avatar";
 import { CardState } from "../ui/Loading";
-import PersonLink from "../ui/PersonLink";
+import PersonLink, { PeopleLinks } from "../ui/PersonLink";
 import { Segmented } from "../ui/TicketRow";
 import { useJson } from "../api";
 import { KERNEL_PARTS, medal } from "../kernels";
@@ -65,7 +65,7 @@ export default function ClubBoard({ group, apiBase, viewerId }) {
           {data.superlatives.map(s => (
             <li key={s.key} className="club-superlative" title={`Most ${s.what}`}>
               <span className="club-superlative-emoji" aria-hidden="true">{s.emoji}</span>
-              <span><strong>{s.title}</strong> <PersonLink user={s.user} />
+              <span><strong>{s.title}</strong> <PeopleLinks users={s.users} />
                 <span className="ui-hint"> {s.key === "sharpshooter" ? `${s.value}% right` : `${s.value} ${s.what}`}</span></span>
             </li>
           ))}

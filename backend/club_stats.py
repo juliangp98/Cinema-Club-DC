@@ -15,23 +15,15 @@ import re
 from datetime import timedelta
 
 import places
+from once import once
 
 PERIODS = ('week', 'month', 'year', 'all')     # week: Play's "this week's movers"
 FILM_PRINT = re.compile(r'\b(16|35|70)\s*mm\b|nitrate', re.I)
-SHARPSHOOTER_MIN = 10            # trivia answers before accuracy can win anything
 CREW_MIN = 3                     # members at one screening for a crew night (as kernels.CREW_MIN)
 KEY_MIN = 3                      # visits in a year it takes to hold a theatre's key
+BUSIEST_MIN = 3                  # visits in a month before a theatre is its busiest
 
-# (key, emoji, title, what it counts, stat, the least that can win)
-SUPERLATIVES = (
-    ('night_owl', '🦉', 'Night owl', 'screenings at 9:30 PM or later', 'late', 2),
-    ('purist', '🎞️', 'Purist', 'film-print screenings', 'film_prints', 2),
-    ('explorer', '🧭', 'Explorer', 'different theatres', 'theatres', 3),
-    ('early_bird', '🐦', 'Early bird', "times first to say they're going", 'first_going', 2),
-    ('critic', '✍️', 'Critic', 'comments on screenings', 'comments', 3),
-    ('sharpshooter', '🎯', 'Sharpshooter', 'trivia accuracy', 'trivia_accuracy', 1),
-    ('regular', '🔥', 'Regular', 'weeks in a row with a screening', 'week_streak', 2),
-)
+MARKS = {'night_owl': '🦉', 'purist': '🎞️', 'explorer': '🧭', 'early_bird': '🐦', 'critic': '✍️', 'sharpshooter': '🎯', 'regular': '🔥'}      # the titles' (tidbits.TITLES)
 
 
 def since_of(period, now=None):
@@ -62,14 +54,22 @@ def _longest_run(weeks):
 def watched(group, user_ids, since, now):
     """{uid: [Showtime or Stub]}: every film each member saw in the period, wherever that was, in order."""
     import stubs
+    from app import Showtime
+    first, last = since and since.date(), now.date()
+    then = lambda s: ((not since or s.start_time >= since) and s.start_time < now if isinstance(s, Showtime) else
+                      (not since or stubs.day_of(s) >= first) and stubs.day_of(s) <= last)
+    ever = once(('watched', group.id, frozenset(user_ids)), lambda: _watched(group, user_ids))
+    return {uid: [s for s in ss if then(s)] for uid, ss in ever.items()}
+
+
+def _watched(group, user_ids):
+    """The same, ever: worked out once a request, however many periods it's asked for."""
+    import stubs
     from app import Showtime, attended_by
     saw = attended_by(user_ids, {group.id})
-    q = Showtime.query.filter(Showtime.id.in_(set().union(*saw.values())), Showtime.start_time < now)
-    if since:
-        q = q.filter(Showtime.start_time >= since)
-    shows = q.order_by(Showtime.start_time, Showtime.id).all()
+    shows = Showtime.query.filter(Showtime.id.in_(set().union(*saw.values()))).order_by(Showtime.start_time, Showtime.id).all()
     out = {uid: [s for s in shows if s.id in ids] for uid, ids in saw.items()}
-    for s in stubs.seen(user_ids, group.id, since, now, at={(uid, sid) for uid, ids in saw.items() for sid in ids}):
+    for s in stubs.seen(user_ids, group.id, at={(uid, sid) for uid, ids in saw.items() for sid in ids}):
         out[s.user_id].append(s)
     return {uid: sorted(ss, key=lambda s: s.start_time) for uid, ss in out.items()}
 
@@ -240,32 +240,12 @@ def member_stats(group, user_ids, since=None, now=None):
     return out
 
 
-def superlatives(rows):
-    """The period's titles: who leads each (rows are in leaderboard order, so a
-    tie goes to the higher place), if anyone reached the least it takes."""
-    out = []
-    for key, emoji, title, what, stat, least in SUPERLATIVES:
-        def value(r):
-            if stat == 'trivia_accuracy':
-                t = r['stats']['trivia']
-                return t['accuracy'] if t['answered'] >= SHARPSHOOTER_MIN else None
-            return r['stats'][stat]
-        best = None
-        for r in rows:
-            v = value(r)
-            if v is not None and v >= least and (best is None or v > best[1]):
-                best = (r, v)
-        if best:
-            out.append({'key': key, 'emoji': emoji, 'title': title, 'what': what, 'value': best[1],
-                        'user': best[0]['user']})
-    return out
-
-
 def leaderboard(group, period='all', now=None):
     """{period, since, rows, superlatives}: the standings for a period — kernels
     (and where they came from), correct poll picks, screenings, and stats.
     Each row's `place` is shared by everyone on the same kernels."""
     import kernels
+    import tidbits
     from app import active_members
     since = since_of(period, now or places.club_now(group))
     members = active_members(group.id)
@@ -280,7 +260,7 @@ def leaderboard(group, period='all', now=None):
     for r in rows:                     # ties share a place: 1, 1, 3
         r['place'] = 1 + sum(1 for x in rows if x['kernels'] > r['kernels'])
     return {'period': period, 'since': since.isoformat() if since else None, 'rows': rows,
-            'superlatives': superlatives(rows)}
+            'superlatives': [{**t, 'emoji': MARKS[t['key']]} for t in tidbits.titles(rows)]}
 
 
 def most_wanted(group, members, now):
@@ -301,7 +281,7 @@ def most_wanted(group, members, now):
 
 def overview(group, now=None):
     """This month in numbers, for the Members tab and the bot's /club: {month_label, screenings_together, member_screenings,
-    most_wanted, busiest_theatre, top, members: {uid: {screenings, last_out}}}."""
+    most_wanted, busiest_theatre (None: hardly anyone's been out, or two are level), top, members: {uid: {screenings, last_out}}}."""
     from app import db, Theatre, member_ids
     now = now or places.club_now(group)
     since = since_of('month', now)
@@ -312,10 +292,10 @@ def overview(group, now=None):
     for s in (s for ss in month.values() for s in ss if s.theatre_id):
         by_theatre[s.theatre_id] = by_theatre.get(s.theatre_id, 0) + 1
 
-    busiest = None
-    if by_theatre:
-        tid, n = max(by_theatre.items(), key=lambda kv: kv[1])
-        t = db.session.get(Theatre, tid)
+    busiest, n = None, max(by_theatre.values(), default=0)
+    first = [tid for tid, visits in by_theatre.items() if visits == n]
+    if n >= BUSIEST_MIN and len(first) == 1:
+        t = db.session.get(Theatre, first[0])
         busiest = {'theatre': {'slug': t.slug, 'name': t.name, 'short_name': t.short_name, 'color': t.color},
                    'screenings': n}
     board = leaderboard(group, 'month', now)

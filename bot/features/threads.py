@@ -1,5 +1,5 @@
-"""Screening discussions (threads mirrored with the site, /discuss) and what
-members share from the site.
+"""Screening discussions (threads mirrored with the site), and what members share:
+from the site, or from Discord (going, who's in), where it's posted there and then.
 """
 
 import asyncio
@@ -9,14 +9,12 @@ import time
 import types
 from datetime import datetime
 import discord
-from discord import app_commands
 from discord.ext import tasks
 from api import ApiError
 import embeds
 from .shared import (DEFAULT_GROUP_ID, GONE_MSG, SITE_URL, InItsClub, api, api_failure, channel_for, client, club, club_of, club_zone,
-                     connected_clubs, discord_identity, dm_owner, marked, register, reply_failure, rsvp_date_autocomplete,
-                     rsvp_end_autocomplete, rsvp_showtime_autocomplete, rsvp_theatre_autocomplete, send_once, use_club)
-from . import alerts, challenges, polls, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
+                     connected_clubs, discord_identity, dm_owner, marked, register, reply_failure, send_once, use_club)
+from . import alerts, challenges, menu, polls, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
 
 
 # ─── Screening discussion threads ─────────────────────────────────────────────
@@ -91,14 +89,17 @@ async def refresh_thread_ids(force=False):
 
 
 def plans_view(plans):
-    """Going buttons for the digest's "make plans" picks (private RSVPs)."""
+    """Going buttons for the digest's "make plans" picks."""
     if not plans:
         return discord.utils.MISSING
-    view = discord.ui.View(timeout=None)
-    for p in plans[:5]:
-        when = datetime.fromisoformat(p['start_time']).strftime('%a %-I:%M %p').replace(':00 ', ' ')
-        view.add_item(ThreadRsvpButton('going', p['showtime_id'], label=f"Going · {p['title']} {when}"))
-    return view
+    label = lambda p: f"Going · {p['title']} {datetime.fromisoformat(p['start_time']).strftime('%a %-I:%M %p').replace(':00 ', ' ')}"
+    return menu.view_of([[im_in(p['showtime_id'], label(p)) for p in plans[:5]]], public=True)
+
+
+def im_in(showtime_id, label):
+    """Going, on a post in the channel. Opens the showing for whoever pressed, only for them, with a button to
+    post it (it's posted at once only if that's what they or the club chose: films.go)."""
+    return menu.button(label[:80], menu.to('go', s=showtime_id, a='g'), 'yes')
 
 
 def thread_card_view(card):
@@ -326,10 +327,9 @@ async def on_raw_thread_delete(payload):
             print(f'thread unlink failed: {e}')
 
 
-async def open_discussion(interaction, showtime_id, comment=None):
-    """Open (creating if needed) a screening's thread and optionally post the
-    member's comment there — for /discuss and the Discuss buttons. The
-    interaction must already be deferred (ephemeral)."""
+async def discussed(interaction, showtime_id, comment=None):
+    """Open (creating if needed) a screening's thread, and post the member's comment there if they
+    wrote one. Returns what to say about it. The interaction must be answered (deferred) already."""
     comment = (comment or '').strip()
     try:
         thread, info, created = await ensure_thread(showtime_id, club_of(interaction))
@@ -345,29 +345,21 @@ async def open_discussion(interaction, showtime_id, comment=None):
                     'discord_message_id': str(sent.id), 'body': comment, 'source': 'discord_bot'})
             except ApiError as e:
                 await (await get_webhook(_channel_of(thread))).delete_message(sent.id, thread=thread)
-                await interaction.followup.send(api_failure(e, "Couldn't save your comment ({status})."), ephemeral=True)
-                return
+                return api_failure(e, "Couldn't save your comment ({status}).")
     except ApiError as e:
-        msg = GONE_MSG if e.status == 404 else f"Couldn't open the discussion ({e.status})."
-        await interaction.followup.send(msg, ephemeral=True)
-        return
+        return GONE_MSG if e.status == 404 else f"Couldn't open the discussion ({e.status})."
     except discord.Forbidden as e:
         await warn_permissions(e, club_of(interaction))
-        await interaction.followup.send("Screening threads aren't set up yet: the bot is missing permissions "
-                                        "(whoever connected this server has been told).", ephemeral=True)
-        return
+        return "Screening threads aren't set up yet: the bot is missing permissions (whoever connected this server has been told)."
     except Exception as e:
-        print(f'open_discussion failed: {e}')
-        await interaction.followup.send("Couldn't open the discussion. Try again in a bit.", ephemeral=True)
-        return
+        print(f'discussed failed: {e!r}')
+        return "Couldn't open the discussion. Try again in a bit."
     title = info['card']['title']
     if comment:
-        text = f"💬 Posted in the **{title}** thread → {thread.jump_url}"
-    elif created:
-        text = f"💬 Started the **{title}** thread → {thread.jump_url}\nComments there show up on the site too."
-    else:
-        text = f"💬 **{title}** discussion → {thread.jump_url}"
-    await interaction.followup.send(text, ephemeral=True)
+        return f"Posted in the **{title}** thread: {thread.jump_url}"
+    if created:
+        return f"Started the **{title}** thread: {thread.jump_url}\nComments there show up on the site too."
+    return f"The **{title}** thread: {thread.jump_url}"
 
 
 class DiscussModal(InItsClub, discord.ui.Modal, title='Discuss this screening'):
@@ -381,13 +373,13 @@ class DiscussModal(InItsClub, discord.ui.Modal, title='Discuss this screening'):
 
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)
-        await open_discussion(interaction, self.showtime_id, self.comment.value)
+        await interaction.followup.send(await discussed(interaction, self.showtime_id, self.comment.value), ephemeral=True)
 
 
 class DiscussButton(discord.ui.DynamicItem[discord.ui.Button], template=r'disc:open:(?P<sid>[0-9]+)'):
-    """💬 Discuss — on /rsvp confirmations and the "did you go?" follow-up."""
+    """Discuss: on shared plans, "who's in?" and the "did you go?" follow-up."""
     def __init__(self, showtime_id, row=None):
-        super().__init__(discord.ui.Button(label='💬 Discuss', style=discord.ButtonStyle.secondary,
+        super().__init__(discord.ui.Button(label='Discuss', style=discord.ButtonStyle.secondary,
                                            custom_id=f'disc:open:{showtime_id}', row=row))
         self.showtime_id = showtime_id
 
@@ -407,8 +399,8 @@ def discuss_view(showtime_id):
 
 class ThreadRsvpButton(discord.ui.DynamicItem[discord.ui.Button],
                        template=r'disc:rsvp:(?P<status>going|maybe):(?P<sid>[0-9]+)'):
-    """Going / Maybe on a thread's card: RSVPs privately (the card's list
-    refreshes within a few minutes)."""
+    """Going / Maybe on a post that lists who's going itself (tonight, a thread's card, "who's in?"):
+    only you see the answer, and the list catches up within a few minutes."""
     def __init__(self, status, showtime_id, label=None):
         super().__init__(discord.ui.Button(
             label=(label or ('Going' if status == 'going' else 'Maybe'))[:80],
@@ -431,38 +423,16 @@ class ThreadRsvpButton(discord.ui.DynamicItem[discord.ui.Button],
         dt = datetime.fromisoformat(result['start_time'])
         verb = "You're going to" if self.status == 'going' else 'You might go to'
         await interaction.followup.send(
-            f"🎟️ {verb} **{result['movie']['title']}** on {dt.strftime('%a %-m/%-d at %-I:%M %p')}. "
-            "Change it any time here or with `/rsvp`.", ephemeral=True)
+            f"{verb} **{result['movie']['title']}** on {dt.strftime('%a %-m/%-d at %-I:%M %p')}. "
+            "Everything you're going to is in `/films`, under My plans.", ephemeral=True,
+            view=menu.view_of([[menu.button('Change it', menu.to('show', s=self.showtime_id))]]))
         await alerts.ask_after_going(interaction, result)
 
 
-@client.tree.command(name='discuss', description="Open a screening's discussion thread (and add a comment)")
-@app_commands.describe(
-    date='Optional: narrow the screening list to a date (or start of a range)',
-    end='Optional: end of a date range (use with date)',
-    theatre='Optional: narrow the screening list to a theatre',
-    showtime='The screening (narrows as you set date/theatre, or type a movie)',
-    comment='Optional: your comment, posted as the thread\'s next message',
-)
-async def discuss(interaction: discord.Interaction, showtime: str, date: str = None, end: str = None,
-                  theatre: str = None, comment: app_commands.Range[str, 1, 2000] = None):
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    if not showtime.isdigit():
-        await interaction.followup.send('Pick a screening from the **showtime** list.', ephemeral=True)
-        return
-    await open_discussion(interaction, int(showtime), comment)
-
-
-discuss.autocomplete('date')(rsvp_date_autocomplete)
-discuss.autocomplete('end')(rsvp_end_autocomplete)
-discuss.autocomplete('theatre')(rsvp_theatre_autocomplete)
-discuss.autocomplete('showtime')(rsvp_showtime_autocomplete)
-
-
-# ─── Shared from the site (R3d) ───────────────────────────────────────────────
-# Members choose what reaches #movies (their RSVPs, "who's in?" invites, poll
+# ─── What members share (R3d) ─────────────────────────────────────────────────
+# Members choose what reaches the channel (their RSVPs, "who's in?" invites, poll
 # announcements and results, or starting a screening's thread). The backend
-# keeps the queue; this posts what's due, edits posts whose content changed
+# keeps the queue; from the site, this posts what's due, edits posts whose content changed
 # (an RSVP cancelled, more people going, a poll closed) and deletes ones with
 # nothing left to show. Shared posts never @-ping anyone.
 
@@ -472,14 +442,12 @@ NO_PINGS = discord.AllowedMentions.none()
 def share_content(kind, data):
     """(content, embed, view) for a shared post."""
     if kind == 'rsvp':
-        view = discord.ui.View(timeout=None)
-        items = data['items'][:4]
+        buttons, items = [], data['items'][:4]
         for i in items:
-            label = "I'm in too" if len(items) == 1 else i['title']
-            view.add_item(ThreadRsvpButton('going', i['showtime_id'], label=label))
+            buttons.append(im_in(i['showtime_id'], "I'm in too" if len(items) == 1 else i['title']))
         if len(items) == 1:
-            view.add_item(DiscussButton(items[0]['showtime_id']))
-        return embeds.rsvp_share_message(data), None, view
+            buttons.append(DiscussButton(items[0]['showtime_id']))
+        return embeds.rsvp_share_message(data), None, menu.view_of([buttons], public=True)
     if kind == 'invite':
         card = data['card']
         view = discord.ui.View(timeout=None)
@@ -530,7 +498,7 @@ async def handle_share(channel, item):
             content=content, embed=embed, view=view or discord.utils.MISSING,
             allowed_mentions=NO_PINGS, reference=ref or discord.utils.MISSING))
         await done(action='posted', message_id=str(msg.id), jump_url=msg.jump_url)
-        marked(('share', pid))
+        marked(('share', pid), keep=300)
         return
     try:
         await channel.get_partial_message(int(item['message_id'])).edit(
@@ -541,9 +509,40 @@ async def handle_share(channel, item):
     await done(action='edited')
 
 
+async def handle_said(item, here=None):
+    """handle_share for something said from Discord, in the channel it was said in (`here`, if that's it). False if Discord won't have
+    it there (no permission, the channel's gone, a thread that's closed): then that's the end of it."""
+    try:
+        await handle_share(here if str(getattr(here, 'id', None)) == item['channel_id'] else await _fetch_thread(item['channel_id']), item)
+    except discord.HTTPException as e:
+        if e.status >= 500 or e.status == 429:
+            raise
+        print(f"said in {item['channel_id']}: {item['action']} {item['kind']} {item['id']}: {e!r}")
+        kept = item['action'] == 'edit' and e.status == 400
+        await api.post(f"/api/internal/discord/posts/{item['id']}/done", {'action': 'edited' if kept else 'deleted'})
+        return False
+    return True
+
+
+async def do_now(interaction, items):
+    """Post, change or take down what a press just changed (`posts` in the backend's answer), without waiting for
+    share_loop, which has the same list if this can't. What went wrong, in words, or None."""
+    wrong = None
+    for item in items or []:
+        try:
+            if item.get('channel_id'):
+                if not await handle_said(item, interaction.channel) and item['action'] == 'post':
+                    wrong = "I can't post in this channel, so nobody was told."
+            elif channel_for(club_of(interaction)):
+                await handle_share(channel_for(club_of(interaction)), item)
+        except Exception as e:
+            print(f"do_now: {item['action']} {item['kind']} {item['id']} failed: {e!r}")
+    return wrong
+
+
 @tasks.loop(seconds=10)
 async def share_loop():
-    """What members shared from the site, posted (and kept in step) in each club's server."""
+    """What members shared from the site, posted (and everything shared kept in step), in each club's server."""
     for group_id, _ in connected_clubs():
         channel = channel_for(group_id)
         if channel is None:
@@ -556,7 +555,10 @@ async def share_loop():
             continue
         for item in due:
             try:
-                await handle_share(channel, item)
+                if item.get('channel_id'):    # said from Discord: where it was said
+                    await handle_said(item)
+                else:
+                    await handle_share(channel, item)
             except discord.Forbidden as e:    # say so once; retried next round
                 await warn_permissions(e, group_id)
                 break

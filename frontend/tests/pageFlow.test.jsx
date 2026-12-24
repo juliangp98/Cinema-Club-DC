@@ -59,6 +59,17 @@ test("a member's page: who they are, kernels, taste, and Compare first", async (
   expect(await screen.findByText(/Nothing lines up yet/)).toBeInTheDocument();
 });
 
+test("what a member's films add up to, over their lists, if there's anything", async () => {
+  const one = { name: "weeks:2:2026", text: "Bo has been out five weeks in a row.", number: "5", unit: "weeks", picture: { poster: null, icon: "calendar" }, film: null, share: null };
+  const routes = { "GET /api/users/2/profile": { id: 2, name: "Bo" }, "GET /api/users/2/tidbits?group_id=1": [one] };
+  const { unmount } = page("/people/2", routes);
+  expect(within(await screen.findByRole("list", { name: "At the movies" })).getByText(one.text)).toBeInTheDocument();
+  unmount();
+  page("/people/2", { ...routes, "GET /api/users/2/tidbits?group_id=1": [] });
+  await screen.findByRole("heading", { name: "Lists" });
+  expect(screen.queryByRole("heading", { name: "At the movies" })).toBeNull();
+});
+
 test("your own page is the Me page", async () => {
   page("/people/1");
   expect(await screen.findByText("my page")).toBeInTheDocument();

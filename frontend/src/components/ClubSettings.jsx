@@ -299,7 +299,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
           {discord && followed.length > 0 && (
             <SettingsGroup title="New showtimes in Discord">
               <p className="ui-hint">A theatre that's on posts its new showtimes in the club's Discord channel as they're booked{group.digest?.enabled
-                ? "; the rest are in the Monday digest" : ""}. The same setting as /announcements, which your Discord server's admins have.</p>
+                ? "; the rest are in the Monday digest" : ""}. The same setting as New showtimes in the bot's Club settings (/club), which your Discord server's admins have too.</p>
               {followed.map(t => <SwitchRow key={t.slug} label={t.name} checked={announced.has(t.slug)} onChange={() => announce(t.slug)} />)}
             </SettingsGroup>
           )}
@@ -323,7 +323,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
               <p className="ui-hint">One question a day, the same for everyone, about films and classic quotes. A right answer is worth
                 1, 2 or 3 kernels (easy, medium or hard).</p>
               <SwitchRow label="Play anytime" checked={!!group.trivia?.anytime} onChange={set("trivia_anytime")}
-                         hint="Extra questions whenever members like (on Play, or /play solo in Discord): +1 kernel (+2 if hard), up to 5 a day." />
+                         hint="Extra questions whenever members like (on Play, or /play in Discord): +1 kernel (+2 if hard), up to 5 a day." />
               {(group.trivia?.enabled || group.trivia?.anytime) && (
                 <SettingRow stack label="Trivia's films" hint="Our showings: films that have played at the club's theatres. Well-known films: TMDB's 5,000 most-voted.">
                   <Segmented label="Trivia's films" options={TRIVIA_SOURCES} value={group.trivia?.source || "both"}

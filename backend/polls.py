@@ -8,10 +8,11 @@ from flask import jsonify
 
 import places
 import poll_rules
+import sent_once
 from app import (_active_membership, _as_int, _utcnow_naive, db, DiscordPost, Group, Notification, Poll, PollCategory,
                  PollDraft, PollOption, PollVote, role_at_least, User, utc_iso)
 from ai_shared import _ai
-from sharing import _live_post, _parse_post_at, can_share, on_discord, share_prefs
+from sharing import _live_post, _parse_post_at, can_share, due, on_discord, share_prefs
 
 
 def poll_payload(poll, results=False):
@@ -110,11 +111,11 @@ def set_poll_answer(poll, cat, opt_id):
     return None
 
 
-def finalize_poll(poll, user, winners=None, post_results=None):
+def finalize_poll(poll, user, winners=None, post_results=None, channel_id=None):
     """Finalize (score) a poll: any answers given in `winners` ({category id:
     option id}) are set first; kernels reach everyone's totals and results go
-    to the bell — and to Discord when asked, or right away for "always"
-    sharers the first time. Returns an error or None."""
+    to the bell — and to Discord when asked (in `channel_id`; none: the club's channel), or right
+    away for "always" sharers the first time. Returns an error or None."""
     cats = {c.id: c for c in poll.categories}
     for cat_id, opt_id in (winners or {}).items():
         cat = cats.get(_as_int(cat_id))
@@ -132,7 +133,7 @@ def finalize_poll(poll, user, winners=None, post_results=None):
     db.session.commit()
     if can_share(user, poll.group_id) and (post_results is True or (
             first_scoring and post_results is None and share_prefs(user)['poll'] == 'always')):
-        queue_poll_post(poll, user, 'poll_results', places.server_now())
+        queue_poll_post(poll, user, 'poll_results', due(channel_id), channel_id)
     return None
 
 
@@ -168,25 +169,27 @@ def queue_poll_call(poll, cat, changed=False):
         return None
     post = DiscordPost(group_id=poll.group_id, kind='poll_call', user_id=announcement.user_id, ref_id=poll.id,
                        note=json.dumps({'category_id': cat.id, 'option_id': cat.correct_option_id, 'changed': changed}),
-                       post_at=places.server_now())
+                       post_at=places.server_now(), channel_id=announcement.channel_id)
     db.session.add(post)
     return post
 
 
-def queue_poll_post(poll, user, kind, post_at):
+def queue_poll_post(poll, user, kind, post_at, channel_id=None):
     existing = _live_post(kind, poll.id, poll.group_id)
     if existing:
         return existing
-    post = DiscordPost(group_id=poll.group_id, kind=kind, user_id=user.id, ref_id=poll.id, post_at=post_at)
+    post = DiscordPost(group_id=poll.group_id, kind=kind, user_id=user.id, ref_id=poll.id, post_at=post_at,
+                       channel_id=str(channel_id) if channel_id else None)
     db.session.add(post)
     db.session.commit()
     return post
 
 
-def announce_new_poll(poll, user, data):
+def announce_new_poll(poll, user, data, channel_id=None):
     """A new poll's announcement: now, later, or not yet, as the creator chose
     on the form ("announce": now | later | none, "announce_at"). Without a
-    choice, their poll preference decides ("ask" means not yet)."""
+    choice, their poll preference decides ("ask" means not yet). `channel_id`: where it was made in Discord
+    (none: the club's channel)."""
     if not can_share(user, poll.group_id):
         return
     choice = data.get('announce')
@@ -196,7 +199,7 @@ def announce_new_poll(poll, user, data):
         return
     now = places.server_now()                        # the post queue's clock
     at = _parse_post_at(data.get('announce_at'), now, places.club_city(poll.group)) if choice == 'later' else now
-    queue_poll_post(poll, user, 'poll', at or now)
+    queue_poll_post(poll, user, 'poll', at if at and at > now else due(channel_id), channel_id)
 
 
 def build_poll(group_id, user, data):
@@ -232,6 +235,7 @@ def build_poll(group_id, user, data):
         for j, opt_data in enumerate(options):
             db.session.add(PollOption(category_id=cat.id, text=opt_data['text'].strip()[:200], sort_order=j,
                                       extra_data=_option_extra(opt_data)))
+    sent_once.saving(poll.id)
     db.session.commit()
     return poll, None
 
@@ -325,7 +329,7 @@ DRAFTS_PER_HOUR = 12        # per person: drafts use the shared AI's daily budge
 
 
 def _draft_poll(user, group, prompt, scope='playing'):
-    """(response, status) — shared by the site and the bot's /poll. `scope`:
+    """(response, status) — shared by the site and the bot. `scope`:
     "playing" (local showings) or "all" (films in general)."""
     import poll_ai
     ai = _ai()

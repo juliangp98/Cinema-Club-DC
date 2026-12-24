@@ -362,7 +362,7 @@ def test_whoever_made_a_poll_runs_it(club):
 
 
 def test_making_a_live_poll_from_discord(club, monkeypatch):
-    """/poll make's own choices win over the AI's: scored as predictions,
+    """What was picked in Discord's New poll wins over the AI's: scored as predictions,
     answers live, and in Discord each answer as a reply."""
     import poll_ai
     drafted = {'title': 'Senate night', 'description': '', 'poll_type': 'standard', 'scoring_mode': 'none', 'notes': '',
