@@ -359,3 +359,17 @@ def test_the_same_film_twice_in_a_week(channel):
     assert [attendance(channel['Bo'], sid)[0] for sid in (last, tonight)] == ['went', 'went'] and earned(channel, 'Bo') == (10, 0)
     at_noon(1, n=2)
     assert earned(channel, 'Bo') == (10, 0)
+
+
+def test_one_thats_only_just_begun_isnt_the_one_they_saw(channel):
+    """Heat starts again at 11:30, and at noon somebody says they saw it: that's last week's, still."""
+    last = showing('HEAT', 1995, days=6, hour=10)
+    at_noon = lambda days: bot().post('/api/internal/stubs/message', json={**who('Bo'), 'message_id': message_id(1, days=days), 'text': 'saw Heat at AFI'})
+    at_noon(6)
+    from app import app, db, Showtime
+    with app.app_context():
+        again = db.session.get(Showtime, showing('HEAT', 1995, days=1, hour=11))
+        again.start_time += timedelta(minutes=30)
+        db.session.commit()
+    at_noon(1)
+    assert attendance(channel['Bo'], last)[0] == 'went' and earned(channel, 'Bo') == (5, 0)

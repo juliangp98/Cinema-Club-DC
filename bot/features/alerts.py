@@ -55,7 +55,7 @@ async def announce_loop():
                         await send_once((*key, gid), lambda: channel.send(embed=embeds.drop_embed(event), nonce=known_as(*key, gid)))
                     except Exception as e:    # one club's channel can't stop the others', or have theirs posted again
                         print(f"announce_loop: event {event.get('id')} for club {gid} failed: {e}")
-                        again = again or not isinstance(e, (discord.Forbidden, discord.NotFound))      # (those won't be better in a minute)
+                        again = again or not (isinstance(e, discord.HTTPException) and 400 <= e.status < 500)      # (a no from Discord is still one in a minute)
             elif event['event_type'] == 'scrape_error':
                 await send_once(key, lambda: dm_owner(embeds.error_embed(event)))   # not channel news
             if again:                         # Discord's own trouble: that club's next time (the rest have theirs)

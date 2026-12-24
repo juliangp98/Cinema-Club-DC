@@ -56,6 +56,7 @@ FORMATS = ('70mm', '35mm', '16mm', '3D')  # what a stub's `format` can be
 TYPED_A_DAY = 10                          # films one person can have counted from what they type and photograph, in a day
 ON_THE_WAY = timedelta(hours=3)           # of several films on a marquee, theirs is the one that starts this soon…
 JUST_BEEN = timedelta(hours=5)            # …or started this recently
+AN_HOUR_IN = timedelta(hours=1)           # nobody's seen one yet that began later than this ago
 AHEAD = timedelta(days=92)                # a ticket can be for a film this far off
 SHOWN = 200                               # of someone's films, in a list
 TMDB_IS_DOWN = 3                          # films in a row it doesn't answer about: the rest wait for the next time
@@ -820,7 +821,7 @@ def from_message(group, user, message_id, read, source='message', kept=None, old
     film = {k: read[k] for k in ('title', 'year', 'tmdb_id')}
     day, shows = _which_day(user, film, read)
     now = places.from_utc(sent, places.club_city(group))
-    just_out = read['slugs'] and any(now - JUST_BEEN <= s.start_time <= now for s in shows)      # "saw Heat at AFI", as it lets out: tonight's, whatever they saw last week
+    just_out = read['slugs'] and any(now - JUST_BEEN <= s.start_time <= now - AN_HOUR_IN for s in shows)      # "saw Heat at AFI", as it lets out: tonight's, whatever they saw last week
     guess = not (read['day_said'] or read.get('again') or read.get('on') or just_out or _going(user, shows))      # the day is only when they posted it
     then = _lately(user, film, day, read, older) if guess else None
     if then:                                                # they've this viewing already: it's that one

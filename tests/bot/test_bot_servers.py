@@ -329,6 +329,19 @@ def test_every_menu_and_form_runs_in_its_servers_club(two):
     assert asked == [two.G2, 1]
 
 
+def test_one_discord_wont_have_isnt_tried_forever(two):
+    drop(two, (1, two.G2))
+    tries = []
+
+    async def refused(*a, **k):
+        tries.append(1)
+        raise discord.HTTPException(types.SimpleNamespace(status=400, reason='Bad Request'), 'Invalid Form Body')
+    two.other_ch.send = refused
+    for _ in range(3):
+        run(two.bot.announce_loop.coro())
+    assert len(tries) == 1 == len(two.home_ch.sent)
+
+
 def test_discords_own_trouble_isnt_the_end_of_it(two):
     """One club's post failed for a moment. It has it a minute later, and the other hasn't got it twice."""
     drop(two, (1, two.G2))
