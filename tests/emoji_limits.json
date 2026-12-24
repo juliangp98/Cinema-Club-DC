@@ -4,7 +4,8 @@
   "backend/notes.py": "the tags people pick for a note on a screening",
   "bot/stub_emoji.py": "the bot's reactions to a posted ticket",
   "frontend/src/jsx/roomy.js": "finds emoji, to give them room",
-  "frontend/src/ui/ScreeningNotes.jsx": "the tags people pick for a note on a screening"
+  "frontend/src/ui/ScreeningNotes.jsx": "the tags people pick for a note on a screening",
+  "bot/icon_set.py": "plain signs, for while Discord doesn't have the bot's own"
  },
  "limits": {
   "backend/ai.py": 1,

@@ -28,6 +28,7 @@ for candidate in (_here / '.env',
 import discord                                   # noqa: E402 — after the env is loaded
 from discord import app_commands                 # noqa: E402
 from api import InternalApi, ApiError, quick as api_quick   # noqa: E402
+import icon_set                                  # noqa: E402
 import llm                                       # noqa: E402
 
 DISCORD_BOT_TOKEN = os.environ.get('DISCORD_BOT_TOKEN', '')
@@ -124,6 +125,7 @@ class CinemaClubBot(discord.Client):
                   f'(every server the bot is in; up to ~1h to first appear)')
         except Exception as e:
             print(f'Command sync FAILED: {e!r}')
+        await icon_set.start(self)
         # In the background so a slow Groq never delays the bot coming online.
         _startup['backend'] = asyncio.create_task(wait_for_backend())
         asyncio.create_task(_after_backend(setup_llm))

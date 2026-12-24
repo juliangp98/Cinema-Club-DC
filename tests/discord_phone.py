@@ -33,8 +33,24 @@ def parts(view):
     return [rows[n] for n in sorted(rows)]
 
 
+OWN_ICON = re.compile(r'<a?:\w+:\d+>')
+
+
+def words_only(embed):
+    """The parts of an embed that show an icon's code instead of the icon, or might."""
+    if embed is None:
+        return []
+    return [w for w in (embed.title, embed.footer.text, embed.author.name, *(f.name for f in embed.fields)) if w]
+
+
+def said_on(item):
+    """Everything on a button or a list, its emoji too: one Discord doesn't know gets the whole message refused."""
+    on = [item, *getattr(item, 'options', ())]
+    return [str(w) for x in on for w in (getattr(x, k, None) for k in ('label', 'emoji', 'placeholder', 'description')) if w]
+
+
 def check(content=None, embed=None, view=None, **_):
-    """Everything Discord would refuse this message for."""
+    """Everything Discord would refuse this message for, or show as raw code."""
     assert content or embed, 'an empty message'
     assert len(content or '') <= 2000
     if embed is not None:
@@ -43,6 +59,8 @@ def check(content=None, embed=None, view=None, **_):
         assert all(0 < len(f.name) <= 256 and 0 < len(f.value) <= 1024 for f in embed.fields), [(f.name, len(f.value)) for f in embed.fields]
         assert embed.title or embed.description or embed.fields or embed.image, 'an empty embed'
     rows, seen = parts(view), []
+    for words in (*words_only(embed), *(w for row in rows for i in row for w in said_on(getattr(i, 'item', i)))):
+        assert not OWN_ICON.search(words), f"the bot's own icon where it doesn't belong (icon_set.py): {words}"
     assert len(rows) <= 5
     for row in rows:
         inner = [getattr(i, 'item', i) for i in row]
@@ -341,7 +359,7 @@ class Phone:
 
             async def send_modal(self, modal):
                 answer('form')
-                assert 1 <= len(modal.children) <= 5 and len(modal.title) <= 45
+                assert 1 <= len(modal.children) <= 5 and len(modal.title) <= 45 and not OWN_ICON.search(modal.title)
                 for box in modal.walk_children():
                     if isinstance(box, discord.ui.Label):
                         assert len(box.text) <= 45 and len(box.description or '') <= 100

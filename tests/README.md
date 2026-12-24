@@ -29,6 +29,7 @@ first time.
 | `conftest.py` | per-test setup: a fresh database copy, a private uploads folder, cleared caches, module settings put back afterwards |
 | `helpers.py` | `client(uid)` (signed-in test client), `H` (internal API header), `setup_db()`, `all_linked_present()`, `film_id()`, `patch_bot_api()`, `FakeInteraction`, `items_of()`, `seed_compare_pair()` |
 | `fake_groq.py` | a stand-in for the AI provider (scripted replies, real error types) |
+| `fake_discord.py` | a stand-in for Discord's API on this machine, for what the bot does as it starts (its icons) |
 | `demo/` | a whole made-up club to click around in, and a script that acts out every game (below) |
 | `../frontend/tests/` | component tests (Vitest + React Testing Library): a component renders, gets clicked like a person would, and what's on screen is checked. `support.jsx` has `mockApi(routes)` (a fake server; returns the calls made), `reply(status, json)` and `renderPage(ui, {route, shell})` |
 

@@ -9,8 +9,9 @@ from helpers import patch_bot_api, setup_db
 @pytest.fixture(autouse=True)
 def nothing_sent_yet():
     """What the bot remembers sending or answering is per process: each test starts without it."""
+    import icon_set
     from features import alerts, shared
-    for memory in (shared._unmarked, shared._sending, shared._forget_at, alerts._digest_owed):
+    for memory in (shared._unmarked, shared._sending, shared._forget_at, alerts._digest_owed, icon_set._have):
         memory.clear()
 
 
