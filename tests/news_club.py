@@ -35,7 +35,7 @@ def c(clock):
         for n, u in us.items():
             db.session.add(GroupMembership(user_id=u.id, group_id=1, status='active', role='admin' if n == 'Ana' else 'member'))
         g = db.session.get(Group, 1)
-        assert g.tonight_post and g.milestones_post and g.recap_post          # on from the start in the site's own club
+        assert g.tonight_post and g.milestones_post and g.stats_post and g.recap_post          # on from the start in the site's own club
         db.session.commit()
         ids = {**{n: u.id for n, u in us.items()}, 'slug': g.slug}
     all_linked_present()
@@ -98,3 +98,27 @@ def saw(c, who, n=1, day=-1, theatre=None, title=None):
                 t = f'home {have + i}'
                 db.session.add(Stub(user_id=c[who], title=t, title_key=t, seen_on=(NOON + timedelta(days=day)).date(), place='home', source='letterboxd'))
         db.session.commit()
+
+
+def heard(c, who, *sids):
+    """The channel had them going to these."""
+    from app import app, db, DiscordPost, SharedRsvp
+    from places import server_now
+    with app.app_context():
+        db.session.add_all(DiscordPost(group_id=1, kind='rsvp', user_id=c[who], status='posted', post_at=server_now(),
+                                       rsvps=[SharedRsvp(user_id=c[who], showtime_id=sid)]) for sid in sids)
+        db.session.commit()
+
+
+def seen(c, title, *who, day=-1, hour=19, theatre='afi', label=None, year='2031', **movie):
+    """They saw it, and the channel's heard that they did. The film's `genres`, `runtime_minutes`, `poster_url`…"""
+    from app import app, db, Attendance, Showtime
+    sid = show(title, day=day, hour=hour, theatre=theatre, year=year, format_label=label)
+    with app.app_context():
+        for k, v in movie.items():
+            setattr(db.session.get(Showtime, sid).movie, k, v)
+        db.session.add_all(Attendance(user_id=c[n], showtime_id=sid, status='went', source='site') for n in who)
+        db.session.commit()
+    for n in who:
+        heard(c, n, sid)
+    return sid

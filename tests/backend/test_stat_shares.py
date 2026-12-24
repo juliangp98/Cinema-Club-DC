@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 
 from helpers import H, client
-from news_club import c, clock, shares  # noqa: F401 — fixtures
+from news_club import c, clock, heard, shares  # noqa: F401 — fixtures
 from test_second_looks import rated, shares_ratings
 from test_tidbits import THIS_YEAR, JUNE, member, out
 
@@ -25,16 +25,6 @@ def due():
 
 def went_out(pid):
     client().post(f'/api/internal/discord/posts/{pid}/done', json={'action': 'posted', 'message_id': '9', 'jump_url': 'https://discord.test/9'}, headers=H)
-
-
-def heard(c, who, *sids):
-    """The channel had them going to these."""
-    from app import app, db, DiscordPost, SharedRsvp
-    from places import server_now
-    with app.app_context():
-        db.session.add_all(DiscordPost(group_id=1, kind='rsvp', user_id=c[who], status='posted', post_at=server_now(),
-                                       rsvps=[SharedRsvp(user_id=c[who], showtime_id=sid)]) for sid in sids)
-        db.session.commit()
 
 
 def quiet(c, who):

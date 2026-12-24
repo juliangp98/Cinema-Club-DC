@@ -60,7 +60,7 @@ test("a member's page: who they are, kernels, taste, and Compare first", async (
 });
 
 test("what a member's films add up to, over their lists, if there's anything", async () => {
-  const one = { name: "weeks:2:2026", text: "Bo has been out five weeks in a row.", number: "5", unit: "weeks", picture: { poster: null, icon: "calendar" }, film: null, share: null };
+  const one = { name: "weeks:2:2026", text: "Bo has been to the movies five weeks in a row.", number: "5", unit: "weeks", picture: { poster: null, icon: "calendar" }, film: null, share: null };
   const routes = { "GET /api/users/2/profile": { id: 2, name: "Bo" }, "GET /api/users/2/tidbits?group_id=1": [one] };
   const { unmount } = page("/people/2", routes);
   expect(within(await screen.findByRole("list", { name: "At the movies" })).getByText(one.text)).toBeInTheDocument();

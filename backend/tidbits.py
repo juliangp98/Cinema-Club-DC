@@ -17,6 +17,7 @@ said why someone isn't.
 """
 from bisect import bisect_left
 from collections import Counter
+from copy import copy
 from datetime import datetime, timedelta
 from functools import cached_property
 from typing import Callable, NamedTuple
@@ -75,16 +76,17 @@ def facts(group):
 
 class Facts:
     """Everything `group`'s members have watched, up to what's still running now. (`only`: one of them, for a page that's about them,
-    with what they brought in from before the club counts, stubs.counts_from: they alone see that. `movie`: only that film.)"""
+    with what they brought in from before the club counts, stubs.counts_from: they alone see that. `movie`: only that film. `until`: up
+    to then, for a film somebody has only just said they saw.)"""
 
-    def __init__(self, group, only=None, movie=None):
+    def __init__(self, group, only=None, movie=None, until=None):
         import check_ins
         import club_news
         import stubs
         from app import Showtime, member_ids
         self.group, self.now, self.members, self.own = group, places.club_now(group), {only} if only else member_ids(group.id), bool(only)
         self.movie = movie
-        self.until = self.now - club_news.IT_IS_OVER
+        self.until = until or self.now - club_news.IT_IS_OVER
         rows = [(uid, s) for uid, ss in club_stats.watched(group, self.members, None, self.until, old=self.own, movie=movie).items() for s in ss]
         logged = [s for _, s in rows if not isinstance(s, Showtime)]
         went = check_ins.went(self.members, group.id)
@@ -101,6 +103,14 @@ class Facts:
     def between(self, start, end):
         """Every view in that time, by when: for totals, and to be ahead of. What's said of one comes from a Look."""
         return self.views[bisect_left(self._at, start) if start else 0:bisect_left(self._at, end)]
+
+    def without(self, views):
+        """The same, had nobody seen these: what was so before them."""
+        out, gone = copy(self), {id(v) for v in views}
+        out.views = [v for v in self.views if id(v) not in gone]
+        out._at = [v.at for v in out.views]
+        out.viewings = {k: [x for x in seen if id(x.view) not in gone] for k, seen in self.viewings.items()}
+        return out
 
     def theirs(self, uid):
         """The same for one of them, looking at their own: with the older films only they know about."""
@@ -271,6 +281,11 @@ class Look:
         """'You go', or 'Ana goes'."""
         return f'You {you}' if self.mine else f'{self.facts.names[self.who]} {them or you}'
 
+    @property
+    def their(self):
+        """'Your', or "Ana's"."""
+        return 'Your' if self.mine else f"{self.facts.names[self.who]}'s"
+
     def have(self, seen, saw):
         """'You've seen' and 'Ana has seen'; 'You saw' once it's over."""
         return self.they(saw) if self.over else f"You've {seen}" if self.mine else f'{self.facts.names[self.who]} has {seen}'
@@ -417,9 +432,7 @@ def _age(look):
 
 
 def _say_age(look, f):
-    who, sees = ('you', 'see') if look.mine else (look.facts.names[look.who], 'sees')
-    text = f'The films {who} saw {look.when} were' if look.over else f'The films {who} {sees} are'
-    text += f' {f.value} years old on average.'
+    text = f"{look.their} films {look.when} {'were' if look.over else 'are'} {f.value} years old on average."
     return Words(text, 'Average age', f'{f.value} years', str(f.value), 'years old')
 
 
@@ -450,8 +463,8 @@ def _weeks(look):
 
 def _say_weeks(look, f):
     n, still = number(f.value), f.more
-    text = (f"{look.have('been', 'were')} out {n} weeks in a row." if still else
-            f"{look.they('were', 'was')} out {n} weeks in a row, up to {look.day(f.view.at)}.")
+    text = (f"{look.have('been', 'went')} to the movies {n} weeks in a row." if still else
+            f"{look.they('went')} to the movies {n} weeks in a row, up to {look.day(f.view.at)}.")
     return Words(text, 'Weeks in a row', f'{f.value} weeks', str(f.value), 'weeks')
 
 
@@ -461,8 +474,7 @@ def _longest_sit(look):
 
 
 def _say_longest_sit(look, f):
-    whose = 'Your' if look.mine else f"{look.facts.names[look.who]}'s"
-    return Words(f"{whose} longest sit {f'of {look.title}' if look.over else look.when}: {f.view.film.title}, {hours(f.value)}.",
+    return Words(f"{look.their} longest sit {f'of {look.title}' if look.over else look.when}: {f.view.film.title}, {hours(f.value)}.",
                  'Longest sit', f'{f.view.film.title}, {hours(f.value)}', str(f.value), 'minutes')
 
 
@@ -481,9 +493,10 @@ def _time_of_day(look):
 
 def _say_time_of_day(look, f):
     when, k, n = f.more
-    whose = 'your' if look.mine else f"{look.facts.names[look.who]}'s"
-    some = f'All {number(n)} of {whose}' if k == n else f'{start(number(k))} of {whose} {number(n)}'
-    return Words(f'{some} screenings {look.when} started {when}.', 'Late shows' if 'later' in when else 'Matinees', f'{k} of {n}', str(k), f'of {n}')
+    late = 'later' in when
+    some = f"all {number(n)}{' of your' if look.mine else ''}" if k == n else f"{number(k)} of {'your ' if look.mine else ''}{number(n)}"
+    text = f"{look.they('liked') if look.over else look.they('like', 'likes')} {'the late show' if late else 'a matinee'}: {some} screenings {look.when} started {when}."
+    return Words(text, 'Late shows' if late else 'Matinees', f'{k} of {n}', str(k), f'of {n}')
 
 
 def _on_film(look):
@@ -555,9 +568,8 @@ def _second_time(look):
 
 
 def _say_second_time(look, f):
-    up, who = f.more > 0, 'you go' if look.mine else f'{look.facts.names[look.who]} goes'
-    move = a_star(f.value)
-    return Words(f"Films {'gain' if up else 'lose'} {move} on average when {who} back to them.", 'Rewatches', f"{'Up' if up else 'Down'} {move}",
+    up, move = f.more > 0, a_star(f.value)
+    return Words(f"{look.they('like', 'likes')} a film {'more' if up else 'less'} on a rewatch, by {move} on average.", 'Rewatches', f"{'Up' if up else 'Down'} {move}",
                  moved(f.more), 'on average')
 
 
@@ -795,6 +807,24 @@ YEARS = ('grew', 'changed'), ('oldest', 'longest', 'low_point')      # the year'
 
 
 NOT_A_FILM = {'age', 'weeks', 'time_of_day', 'nights', 'second_time'}   # one film's poster beside these would say it's about that film
+
+# When one of somebody's is news again, once it's been said (stat_news.py: the bot says it in the channel by itself). One that counts
+# has steps, (the first ones, and then every so many); a record is news when it's beaten; one that drifts with every film is said once a year.
+# (Not `changed`: a post about that film gets a short reply there and then.)
+RECORD, ONCE = 'record', 'once a year'
+STEPS = {'weeks': ((4,), 4), 'on_film': ((3, 5, 10), 10), 'again': ((2, 3, 4, 5), 5), 'holds_up': ((3, 4, 5), 5), 'longest_sit': RECORD,
+         'genre': ONCE, 'age': ONCE, 'time_of_day': ONCE, 'second_time': ONCE}
+
+
+def step(key, value):
+    """How far one of these has got, by its number (Found.value, or a tidbit's `number`): the last step it's reached, 0 before the first."""
+    if STEPS[key] == ONCE:
+        return 1
+    if STEPS[key] == RECORD:
+        return int(value)
+    first, then = STEPS[key]
+    beyond = int(value - first[-1]) // then * then
+    return first[-1] + beyond if beyond > 0 else max((n for n in first if n <= value), default=0)
 
 
 def find(look, key):

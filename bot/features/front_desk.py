@@ -1,7 +1,7 @@
 """/cinemabot: the main things the bot does, a button each, for whoever asks (only they see it).
 
 And what the bot says in a club's channel by itself, besides the games: what's on tonight,
-milestones, and the month's card on the 1st. Each is the club's choice (Club settings → Discord). What and when is the backend's
+milestones, somebody's new stats, and the month's card on the 1st. Each is the club's choice (Club settings → Discord). What and when is the backend's
 (club_news.py), handed out with the games' posts, so games_loop calls show() here. Nothing pings anyone.
 """
 import io
@@ -9,6 +9,7 @@ import io
 import discord
 
 import embeds
+import people_embeds
 import wording
 from .shared import PUBLIC, SITE_URL, api, channel_for, client, club, counts_posts, marked, no_club_words, register, send_once
 from . import menu, threads      # used at call time, so the order they load in doesn't matter
@@ -97,25 +98,28 @@ async def send_pictures(channel, files, words, over):
     return await channel.send(words, allowed_mentions=threads.NO_PINGS)
 
 
-async def _send_card(channel, embed, file=None):
-    """Send a card, with a picture of ours in it. Where Discord won't take that (the bot may not attach files there), without."""
+async def _send_card(channel, cards, file=None):
+    """Send a card or two in one message, the first with a picture of ours in it. Where Discord won't take that (the bot may not attach
+    files there), without."""
+    said = lambda *all_: {'embed': all_[0]} if len(all_) == 1 else {'embeds': list(all_)}
     if file:
         try:
-            return await channel.send(embed=embed.copy().set_image(url=f'attachment://{file.filename}'), file=file, allowed_mentions=threads.NO_PINGS)
+            return await channel.send(**said(cards[0].copy().set_image(url=f'attachment://{file.filename}'), *cards[1:]), file=file, allowed_mentions=threads.NO_PINGS)
         except discord.HTTPException as e:
             if e.status >= 500:                                       # Discord's own trouble: it may have gone up
                 raise
             print(f"front_desk: Discord wouldn't take a picture (club {club()}): {e!r}")
-    return await channel.send(embed=embed, allowed_mentions=threads.NO_PINGS)
+    return await channel.send(**said(*cards), allowed_mentions=threads.NO_PINGS)
 
 
 async def show_news(channel, news):
-    """Milestones and keys, all in one message; a key brings the map around its theatre."""
+    """Milestones and keys, and somebody's new stat, all in one message; a key brings the map around its theatre."""
     fresh = [p for p in news if p['id'] not in _said]
     if fresh:
-        embed, key = embeds.milestones_embed(fresh), next((p['slug'] for p in fresh if p['what'] == 'key'), None)
-        file = key and _file(await api.picture('/api/internal/pictures/map', **PUBLIC, group_id=club(), key=key), 'map', '\n'.join(map(wording.milestone, fresh)))
-        msg = await _send_card(channel, embed, file)
+        stats, marks = [p for p in fresh if p['what'] == 'stat'], [p for p in fresh if p['what'] != 'stat']
+        cards, key = [embeds.milestones_embed(marks)] if marks else [], next((p['slug'] for p in marks if p['what'] == 'key'), None)
+        file = key and _file(await api.picture('/api/internal/pictures/map', **PUBLIC, group_id=club(), key=key), 'map', '\n'.join(map(wording.milestone, marks)))
+        msg = await _send_card(channel, cards + [people_embeds.stat_embed(p) for p in stats], file)
         _said.update({p['id']: msg.id for p in fresh})
     for p in news:
         await api.post('/api/internal/games/posted', {'post_id': p['id'], 'message_id': str(_said[p['id']])})

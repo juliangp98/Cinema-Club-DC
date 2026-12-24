@@ -46,7 +46,7 @@ def ids(monkeypatch):
             db.session.add(GroupMembership(user_id=u.id, group_id=1, status='active', role='organizer' if name == 'Oz' else 'member'))
         set_share_pref(people['Cy'], 'milestones', 'never')
         g = db.session.get(Group, 1)
-        g.tonight_post = g.milestones_post = g.recap_post = False
+        g.tonight_post = g.milestones_post = g.stats_post = g.recap_post = False
         got = {name: u.id for name, u in people.items()}
         seen('CLUB NIGHT', [got['Ana'], got['Bo']], day=18)
         for n, day in enumerate((19, 20)):
@@ -230,11 +230,11 @@ def test_what_the_bot_posts(bot):
     group = lambda: db.session.get(Group, 1)
     oz = Phone('oz', uid=9204).open('bot-posts')
     assert oz.chosen('Posts by itself') == ['Monday digest', 'Quotes in the talk'] and not [l for l in oz.labels if 'Question' in l]      # trivia's off here
-    oz.pick('Posts by itself', 'Milestones', "The month's card")
-    assert oz.words == 'Saved.' and "**On:** Milestones, The month's card\n**Off:** What's on tonight, Monday digest, Quotes in the talk" in oz.text
+    oz.pick('Posts by itself', 'Milestones', 'New stats', "The month's card")
+    assert oz.words == 'Saved.' and "**On:** Milestones, New stats, The month's card\n**Off:** What's on tonight, Monday digest, Quotes in the talk" in oz.text
     with app.app_context():
         assert (group().tonight_post, group().milestones_post, group().recap_post, group().digest_enabled) == (False, True, True, False)
-        assert group().quote_replies is False
+        assert group().quote_replies is False and group().stats_post is True
         group().trivia_enabled = group().bingo_enabled = True
         db.session.commit()
     oz.open('bot-posts')

@@ -18,7 +18,7 @@ import embeds
 import film_embeds
 import people_embeds
 from wording import plain
-from .shared import PUBLIC, SITE_NAME, SITE_URL, api, channel_for, club, counts_posts, no_account
+from .shared import PUBLIC, SITE_NAME, SITE_URL, api, channel_for, club, counts_posts, discord_identity, no_account
 from . import films, members, menu, stubs      # used at call time, so the order they load in doesn't matter
 
 MOST = 25                          # what a Discord list holds
@@ -130,6 +130,14 @@ async def stat_of(n, asker, by=None):
     return people_embeds.stat_embed(await api.get('/api/internal/cards/stat', **{'group_id': club(), **asker}, name=n, by=by))
 
 
+def said_here(n):
+    """For once a stat has been posted: in the club's own channel it's been said, so the bot doesn't say it by itself."""
+    async def say_so(press):
+        if getattr(channel_for(club()), 'id', None) == press.channel_id:
+            await api.post('/api/internal/stats', {**discord_identity(press), 'name': n})
+    return say_so
+
+
 @menu.screen('stats', parent='profile')
 async def my_stats(m, u=''):
     if u != m.uid:
@@ -150,7 +158,7 @@ async def my_stat(m, n='', u=''):
 
 @my_stat.public
 async def my_stat_card(_, n='', u=''):
-    return menu.Card(await stat_of(n, PUBLIC, by=u), [[menu.button('Their stats', menu.to('their-stats', u=u))]])
+    return menu.Card(await stat_of(n, PUBLIC, by=u), [[menu.button('Their stats', menu.to('their-stats', u=u))]], posted=said_here(n))
 
 
 async def _form(m, i):
@@ -380,7 +388,7 @@ async def their_stat(m, n='', u=''):
 
 @their_stat.public
 async def their_stat_card(_, n='', u=''):
-    return menu.Card(await stat_of(n, PUBLIC), [[menu.button('Their stats', menu.to('their-stats', u=u))]])
+    return menu.Card(await stat_of(n, PUBLIC), [[menu.button('Their stats', menu.to('their-stats', u=u))]], posted=said_here(n))
 
 
 @menu.screen('their-list', parent='someone', kind=OWN)

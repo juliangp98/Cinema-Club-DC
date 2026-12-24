@@ -215,6 +215,21 @@ def test_one_of_your_stats_in_the_channel(pair):
     assert bo.menu.private and bo.embed.title == "Ana's stats" and len(ana.channel.up) == 1
 
 
+def test_a_stat_posted_in_the_clubs_channel_has_been_said(pair):
+    """So the bot doesn't put it up by itself (backend/stat_news.py). In another channel or a thread it hasn't."""
+    from app import app, GamePost
+    patch_bot(channel_for=lambda gid: NS(id=77) if gid == 1 else None)
+
+    def said():
+        with app.app_context():
+            return [(p.ref, p.status) for p in GamePost.query.filter(GamePost.ref.like('stat:%'))]
+    long(pair, pair.together), went(ANA, pair.together)
+    for room, has in ((Room(78), []), (Room(77), [(f'stat:{(datetime.now() - timedelta(days=3)).year}:longest_sit:{pair.ana}:200', 'posted')])):
+        ana = phone(ANA, channel=room).open('stats')
+        ana.pick('Show one', longest(ana)).press('Post it here')
+        assert len(room.up) == 1 and said() == has
+
+
 def test_a_stat_only_you_know_about(pair):
     for title, stars, days in (('Ran', 1, 30), ('Ran', 5, 2)):
         film(ANA, title, place='home', source='letterboxd', rating=stars, year=1985)

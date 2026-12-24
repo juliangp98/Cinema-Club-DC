@@ -11,6 +11,7 @@ from app import (attended_showtime_ids, ATTENDANCE_LOOKBACK, Attendance, Group, 
     Watchlist, _active_membership, _as_int, _screening_item, _update_profile_fields, _utcnow_naive, app, build_leaderboard,
     compare_members, db, history_items, jsonify, member_ids, on_discord, pending_attendance, present_user_ids, request, role_at_least,
     set_attendance, timedelta)
+from refused import Refused
 from routes.internal.common import _discord_member, club_only, club_or_channel, club_people, request_group, require_internal, resolve_discord_user, runs_club
 
 
@@ -180,6 +181,23 @@ def internal_stats():
         return jsonify({'error': 'unknown_member'}), 404
     stats = person_cards.with_share(group, tidbits.of_person(group, user, me, every=True), me)
     return jsonify({'name': user.name, 'user_id': user.id, 'own': user.id == me.id, 'items': stats})
+
+
+@app.route('/api/internal/stats', methods=['POST'])
+@require_internal
+@club_only
+def internal_stat_posted():
+    """Whoever's asking has just posted one of these ({name}) in the club's channel, so it doesn't go up again by itself (stat_news.py)."""
+    import stat_news
+    user, err = resolve_discord_user(request.json or {})
+    if err:
+        return err
+    try:
+        stat_news.by_hand(group := db.session.get(Group, request_group()), person_cards.stat(group, str(request.json.get('name') or ''), user))
+    except Refused:                                          # (it stood when they pressed: nothing to keep out anymore)
+        pass
+    db.session.commit()
+    return jsonify({'ok': True})
 
 
 @app.route('/api/internal/kernels')

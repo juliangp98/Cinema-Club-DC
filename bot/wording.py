@@ -11,11 +11,12 @@ The rules, for every one of them:
 - Plain and short. No exclamation marks, no em dashes, and no emoji but the popcorn beside an amount.
 """
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from discord.utils import escape_markdown
 
 NUMBERS = ('no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten')
+NTHS = ('', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth')
 SOMEONE = 'someone'                       # who isn't named here
 
 _said = {}                                # channel id → the last line on a leaderboard there (until the bot restarts)
@@ -217,6 +218,16 @@ def milestone(p):
         return f"First key of the year: {plain(first)}, {p['theatre']}, {number(n)} visits."
     near = others and 0 < n - others[0][1] <= CLOSE
     return f"{plain(first)} has the {p['theatre']} key now, " + (f"{n} visits to {plain(others[0][0])}'s {others[0][1]}." if near else f'with {n} visits.')
+
+
+def stars_moved(d, n=0):
+    """Under somebody's post about a film, when they'd given it a star more or less the last time. `n`: which way to put it (any number)."""
+    then, now, way = date.fromisoformat(d['since']), date.fromisoformat(d['on']), 'up' if d['up'] else 'down'
+    this_month = (then.year, then.month) == (now.year, now.month)
+    when = then.strftime('%B %-d' if this_month else '%B' if then.year == now.year else '%B %Y')
+    if d.get('times'):
+        return f"{start(NTHS[d['times']] if d['times'] < len(NTHS) else nth(d['times']))} time, and {way} {d['by']} since {when}."
+    return (f"{start(way)} {d['by']} since {when}.", f"{start(d['by'])} {'higher' if d['up'] else 'lower'} than {'on' if this_month else 'in'} {when}.")[n % 2]
 
 
 def month(card):

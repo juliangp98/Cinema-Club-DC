@@ -28,6 +28,13 @@ joins it to a site account later.
 - **Milestones** — someone's 10th, 25th, 50th, 100th film of the year (then every 50), and who's been to a theatre the most
   this year (`backend/club_news.py`). 9 AM to 2 AM too, several in one message, and only for a film seen in the last two days: old
   posts, newly connected diaries and what an admin adds are counted without a word. Members can keep their name out ("My milestones": Never).
+- **New stats** — when a film someone has just seen makes one of their stats new (`backend/stat_news.py`): the fourth, eighth, twelfth week in a
+  row, a longest sit that's beaten, a film they've now seen three times. The steps are in one table, `STEPS` in `backend/tidbits.py`. The same card as one
+  somebody shares, told only from what the channel has heard. One a day in a club (the best, and the next best a day later if it's still news),
+  one a week about anyone, never one that's been shared by hand, and never because of old films, by Milestones' own count. In one message
+  with a milestone when both are due. Members keep out with "My milestones": Never, or by turning their stats off.
+- **A word when a rating moves** — "Up a star and a half since October.", as a reply under a Filmlinkd post that has just gone up, when its stars are one or more away from
+  the last ones the channel saw from them for that film. Twice a day in a club, once to anyone, and only on the spot: if it can't be sent it's dropped. Same switch as New stats.
 - **Game posts** — the question of the day and bingo cards and wins, as each club
   chooses (Never / Ask first, where an admin approves each by DM / Always; in the site's own club they start at Always). A win goes up with a
   picture of the card, unless that member's "My game wins" is Never; what it shows is only what the channel has heard. Posters to pick from are one picture, lettered
@@ -148,8 +155,8 @@ For a club on this site (a club admin and a server admin — often the same pers
 2. **Make a code** in the same place (it works once, for 30 minutes), and in the channel the bot should post
    in, run `/setup code:…`. The page updates when it's connected.
 3. **Choose what it posts** in Club settings: the Monday digest and which theatres' new showtimes
-   (Theatres), what's on tonight and milestones (Discord), and each game's posts (Games). Members choose what they share themselves.
-   Everything starts off (in the site's own club, what's on tonight and milestones start on).
+   (Theatres), what's on tonight, milestones and new stats (Discord), and each game's posts (Games). Members choose what they share themselves.
+   Everything starts off (in the site's own club, what's on tonight, milestones and new stats start on).
 
 Move the bot to another channel: run `/setup` there and press Move me (no code needed; it asks before it moves). Disconnect: Club settings → Discord
 (the bot stays in the server, unconnected; your choices are kept). Removing the bot from the server also
@@ -297,7 +304,7 @@ bot/
 │   ├── commands.py  # where a command that's gone went (MOVED), and how often each is used
 │   ├── menu.py      # the menus' frame: a message that redraws in place, Back, Home, Post it here, forms
 │   ├── posting.py   # where each kind of answer starts, and the one way to post a card in the channel
-│   ├── front_desk.py # /cinemabot (the menus' Home), what's on tonight, milestones
+│   ├── front_desk.py # /cinemabot (the menus' Home), what's on tonight, milestones, new stats
 │   ├── challenges.py # in /play: Challenge someone, the lists, one challenge, backing, Who to challenge and roasts; its channel post, invite and match DMs
 │   ├── tournaments.py # in /play: Start a tournament, the lists, one tournament, backing; its channel post, invite DMs
 │   ├── club.py      # /club, /leaderboard, Club settings, /help, who's in the server

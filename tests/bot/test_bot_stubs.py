@@ -9,7 +9,7 @@ import discord
 import pytest
 
 from helpers import FakeInteraction, items_of, patch_bot, patch_bot_api
-from letterboxd_club import DISCORD, TODAY, attendance, channel, club, filmlinkd, message_id, showing  # noqa: F401 — fixtures
+from letterboxd_club import DISCORD, STAR, TODAY, attendance, channel, club, filmlinkd, message_id, showing  # noqa: F401 — fixtures
 
 ME, HERE = 4242, 77
 IDS = [int(message_id(n)) for n in range(10)]                               # post n's message id
@@ -26,11 +26,14 @@ class Post:
         self.author = SimpleNamespace(id=author, bot=True)
         self.embeds = [SimpleNamespace(author=SimpleNamespace(name=embed['author_name'], url=embed['author_url']),
                                        title=embed['title'], url=embed['url'], description=embed['description'])] if embed else []
-        self.mine, self.theirs = [], list(reactions)
+        self.mine, self.theirs, self.replies = [], list(reactions), []
 
     @property
     def reactions(self):
         return [SimpleNamespace(emoji=e, me=True) for e in self.mine] + [SimpleNamespace(emoji=e, me=False) for e in self.theirs]
+
+    async def reply(self, text, **how):
+        self.replies.append((text, how))
 
     async def add_reaction(self, emoji):
         assert emoji not in self.mine
@@ -260,6 +263,39 @@ def test_talk_never_reaches_the_backend(room, monkeypatch):
     assert called == []
     types(room, 'saw you at the thing', mid=2)
     assert called == ['/api/internal/stubs/message']
+
+
+def test_a_word_when_their_stars_have_moved(room, monkeypatch):
+    """Under the post itself, once, pinging nobody. The reactions are as ever, and no quote is ever rolled for one of Filmlinkd's."""
+    from features import chat
+    monkeypatch.setattr(chat.random, 'random', lambda: pytest.fail('a quote'))
+    monkeypatch.setattr('test_bot_stubs.IDS', [int(message_id(0)), int(message_id(1, 70)), *(int(message_id(n)) for n in range(2, 10))])
+    then, now = TODAY - timedelta(days=70), TODAY - timedelta(days=1)
+    first = says(room, 1, title='Paddington', year=2014, day=then, marks=STAR * 3)
+    assert first.replies == [] and first.mine == ['🏠']
+    again = says(room, 2, title='Paddington', year=2014, day=now, marks=STAR * 5)
+    [(text, how)] = again.replies
+    month = then.strftime('%B' if then.year == now.year else '%B %Y')
+    assert text in (f'Up two stars since {month}.', f'Two stars higher than in {month}.') and again.mine == ['🏠'] and room.room.sent == []
+    assert how['mention_author'] is False and how['allowed_mentions'].to_dict() == {'parse': []}
+
+
+@pytest.mark.parametrize('trouble', ['the reply', 'the reaction'])
+def test_a_word_that_cant_be_said_is_dropped(room, monkeypatch, capsys, trouble):
+    """It isn't tried again; and it doesn't wait for a reaction Discord wouldn't take."""
+    monkeypatch.setattr('test_bot_stubs.IDS', [int(message_id(0)), int(message_id(1, 70)), *(int(message_id(n)) for n in range(2, 10))])
+
+    async def refused(self, *a, **kw):
+        raise discord.Forbidden(SimpleNamespace(status=403, reason=''), 'Missing Permissions')
+    says(room, 1, title='Paddington', year=2014, day=TODAY - timedelta(days=70), marks=STAR * 3)
+    with monkeypatch.context() as m:
+        m.setattr(Post, 'reply' if trouble == 'the reply' else 'add_reaction', refused)
+        again = says(room, 2, title='Paddington', year=2014, day=TODAY - timedelta(days=1), marks=STAR * 5)
+    assert 'Missing Permissions' in capsys.readouterr().out
+    assert (again.mine, len(again.replies)) == ((['🏠'], 0) if trouble == 'the reply' else ([], 1))
+    from features import chat
+    run(chat.on_message(again))
+    assert len(again.replies) == (0 if trouble == 'the reply' else 1)
 
 
 def test_a_counted_film_never_sets_off_a_quote(room, monkeypatch):

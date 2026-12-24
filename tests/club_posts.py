@@ -85,7 +85,7 @@ def _turn_it_all_on(stage):
     i = stage.ids
     with app.app_context():
         g = db.session.get(Group, 1)
-        g.digest_enabled = g.tonight_post = g.milestones_post = g.recap_post = True
+        g.digest_enabled = g.tonight_post = g.milestones_post = g.stats_post = g.recap_post = True
         game_switches.choose(g, {row['key']: True for row in game_switches.rows(g)})
         assert all(row['on'] for row in game_switches.rows(g))
         g.trivia_post, g.bingo_card_post, g.bingo_wins_post = 'always', 'ask', 'always'

@@ -371,7 +371,7 @@ export default function StyleguidePage() {
       <ul className="ticket-list stat-stubs">
         <StatStub stat={{ text: "Your longest sit this year: Suspiria, 2h 32m.", number: "152", unit: "minutes", picture: { poster: ANSWERS[3].extra.poster_url }, film: { title: "Suspiria" } }}
                   action={<button type="button" className="btn btn-sm">Share</button>} />
-        <StatStub stat={{ text: "Ana was out five weeks in a row, up to December 13.", number: "5", unit: "weeks", picture: { icon: "calendar" }, film: null }} />
+        <StatStub stat={{ text: "Ana went to the movies five weeks in a row, up to December 13.", number: "5", unit: "weeks", picture: { icon: "calendar" }, film: null }} />
       </ul>
       <Panel title="Inside a card"><PaperStrip at="2099-01-09T19:00:00" theatre={{ ...SAMPLE_THEATRES[0], name: "Suns" }} format="35mm" /></Panel>
       <AnswerWinner option={{ ...ANSWERS[1], color: "#1c4b5f" }}>On its poster's color.</AnswerWinner>

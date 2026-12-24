@@ -43,7 +43,7 @@ const SHARE_KINDS = [
   ["watchlist", "My watchlist", "Whether the weekly digest names (and pings) you when a film you want is playing, and whether others can post your watchlist there. You can always post it yourself."],
   ["games", "My game wins", "Getting bingo, or filling the card: your club's Discord hears about it by itself, with a picture of your card (if the club posts wins). You can always post your card yourself.", ALWAYS_NEVER],
   ["challenge", "Challenges and tournaments I start or play", "The ones you start are posted in the channel, so the people you invite see them, unless you say Never here or don't post that one. Never also keeps your name out of others' posts."],
-  ["milestones", "My milestones", "Your 25th film of the year, or the most visits to a theatre, in clubs that post them. Never also stops others posting your profile or stubs there.", ALWAYS_NEVER],
+  ["milestones", "My milestones", "In clubs that post them: your 25th film of the year, the most visits to a theatre, what your films add up to (eight weeks in a row), and a reply when your stars for a film change on a rewatch. Never also stops others posting your profile, stubs or stats there.", ALWAYS_NEVER],
 ];
 // Why sharing isn't on offer: only members who've linked Discord and are in
 // the club's server ever appear there.
@@ -309,7 +309,7 @@ function SharingRows({ user, apiBase, onUpdate, save }) {
   });
   return (
     <>
-      <p className="ui-hint">What you do here posts to your clubs' Discord servers only if you choose to. Milestones, where a club has them on, name you unless you say Never. None of it pings anyone else.</p>
+      <p className="ui-hint">What you do here posts to your clubs' Discord servers only if you choose to. Milestones and new stats, where a club has them on, name you unless you say Never. None of it pings anyone else.</p>
       {SHARE_KINDS.map(([kind, label, hint, options = ASK_ALWAYS_NEVER]) => (
         <SettingRow key={kind} label={label} hint={hint}>
           <Segmented label={label} options={options} value={state.prefs[kind]} onChange={v => choose(kind, v)} />
@@ -388,7 +388,7 @@ export default function MeSettings({ user, apiBase }) {
             </>
           )}
           <SwitchRow label="Show what my films add up to" checked={user.stats_shown !== false} onChange={v => setMine({ stats_shown: v })}
-                     hint="A line or two on your page, like the kinds of film you go to most or your weeks in a row, from films your clubs can already see. Off: only you see them, over your stubs, and the club's leave your name out." />
+                     hint="A line or two on your page, like the kinds of film you go to most or your weeks in a row, from films your clubs can already see. The bot may post a new one in the club's Discord, if the club has that on. Off: only you see them, over your stubs, nobody can post yours but you, and the club's leave your name out." />
           <SwitchRow label="Fair game for challenge scouting" checked={user.roastable !== false} onChange={v => setMine({ roastable: v })}
                      hint="When members look for someone to challenge, they can see your movie habits next to theirs (only what your clubs already see) and get a playful roast of them. Off: only your challenge numbers show." />
           <div id="profile-sharing">

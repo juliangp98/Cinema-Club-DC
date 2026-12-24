@@ -11,6 +11,7 @@ import embeds
 import wording
 from embeds import SITE_URL, kernel_parts, plural
 from film_embeds import _card, day_and_time
+from icon_set import lead
 from wording import number, plain, start
 
 
@@ -83,9 +84,10 @@ def stats_embed(d):
 
 
 def stat_embed(t, alone=False):
-    """One of them by itself: its number, the sentence, and the film's poster if it's about one. `alone`: only they know
+    """One of them by itself: its number, the sentence, and the film's poster if it's about one, or its icon. `alone`: only they know
     about a film it counts."""
-    embed = _picture(_card(f"{t['number']} {t['unit']}", f"{plain(t['text'])}"), t['picture'].get('poster'))
+    says = plain(t['text'])
+    embed = _picture(_card(f"{t['number']} {t['unit']}", says if t.get('film') else lead(t['picture'].get('icon'), says)), t['picture'].get('poster'))
     if alone:
         embed.set_footer(text="Only for you. It counts a film the club doesn't know you saw.")
     return embed
@@ -255,7 +257,7 @@ CHANNELS = (('discord', 'Discord DMs'), ('email', 'Email'), ('push', 'Push'))
 # What of yours can go in the club's channel without you pressing anything (the site has the same, and more, in Privacy and sharing).
 BY_ITSELF = [('rsvp', 'My RSVPs', 'Going and Maybe, as you say so. Not ticked: only you see it, with a button to post it.'),
              ('games', 'My game wins', "Getting bingo, or filling the card, with a picture of it."),
-             ('milestones', 'My milestones', "Your 25th film of the year, or the most visits to a theatre.")]
+             ('milestones', 'My milestones', "Your 25th film, a theatre's key, eight weeks in a row, or a film you rate differently the next time.")]
 
 
 def alert_settings_embed(s):
