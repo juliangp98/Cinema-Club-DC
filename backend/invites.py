@@ -122,7 +122,7 @@ def accept(token, viewer, name=None):
     guest = viewer if viewer and viewer.is_guest else None
     if viewer and not guest:
         mine = GroupMembership.query.filter_by(user_id=viewer.id, group_id=group.id).first()
-        if mine and mine.removed_at and viewer.id != invited.id:      # someone else's invite isn't a way back in
+        if mine and mine.is_out and viewer.id != invited.id:      # someone else's invite isn't a way back in
             return None, ('This invite was sent to someone else. To come back, ask one of the club\'s admins.', 'removed', 403)
         if viewer.id == invited.id or not mine:
             member.user_id = viewer.id

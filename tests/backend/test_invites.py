@@ -155,6 +155,22 @@ def test_opened_where_someone_is_signed_in(club, mail):
         assert User.query.filter_by(email='vic.other@inv.test').first() is None
 
 
+@pytest.mark.parametrize('by', ['Vic', 'Mallory'])
+def test_somebody_elses_link_isnt_a_way_back_in(club, mail, by):
+    """For somebody who left, or was taken out. Their own invite is."""
+    vic = client(club['Vic'])
+    invite(club, 'vic@inv.test')
+    vic.post('/api/groups/mallorys/invite', json={'accept': True})
+    assert client(club[by]).delete(f"/api/groups/mallorys/members/{club['Vic']}").status_code == 200
+    invite(club, 'vic.other@inv.test')
+    r = vic.post('/api/auth/accept-invite', json={'token': link(mail)})
+    assert r.status_code == 403 and 'sent to someone else' in r.json['error'] and status(club, club['Vic']) == 'removed'
+    assert client().post('/api/auth/accept-invite', json={'token': link(mail), 'name': 'Newt'}).status_code == 200       # still good for who it's for
+    invite(club, 'vic@inv.test')
+    vic.post('/api/groups/mallorys/invite', json={'accept': True})
+    assert status(club, club['Vic']) == 'active'
+
+
 def test_a_guest_brings_their_plans(club, mail):
     from app import app, db, Showtime, Theatre, Movie, Watchlist
     with app.app_context():
