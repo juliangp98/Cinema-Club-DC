@@ -90,6 +90,20 @@ class Post:
         self.flags = NS(ephemeral=private)
         self.jump_url = f'https://discord.com/channels/900/{getattr(channel, "id", 0)}/{self.id}'
         self.said = {'content': None, 'embed': None, 'view': None, 'files': [], **said}
+        self.reactions = []
+
+    async def add_reaction(self, emoji):
+        self.reactions.append(NS(emoji=emoji, me=True))
+
+    async def remove_reaction(self, emoji, _):
+        self.reactions = [r for r in self.reactions if r.emoji != emoji]
+
+    async def create_thread(self, name, **_):
+        """A thread under it: a room of its own, kept with its channel's."""
+        thread = Room(next(ids), guild_id=self.channel.guild.id)
+        thread.name, thread.jump_url, thread.archived = name, self.jump_url, False
+        self.channel.threads[thread.id] = thread
+        return thread
 
     def change(self, content='', embed='', view='', attachments=None, **_):
         for k, v in (('content', content), ('embed', embed), ('view', view)):
@@ -109,7 +123,8 @@ class Post:
 
     @property
     def components(self):
-        return [NS(children=[NS(custom_id=getattr(i, 'custom_id', None)) for i in row]) for row in parts(self.said['view'])]
+        on = lambda i: NS(custom_id=getattr(i, 'custom_id', None), **{k: getattr(getattr(i, 'item', i), k, None) for k in ('label', 'style', 'url', 'disabled')})
+        return [NS(children=[on(i) for i in row]) for row in parts(self.said['view'])]
 
     @property
     def items(self):
@@ -133,6 +148,7 @@ class Room:
     def __init__(self, cid=1, guild_id=900):
         self.id, self.name, self.mention, self.up, self.closed = cid, 'movies', f'<#{cid}>', [], False
         self.people, self.members = {}, {}                       # who's in the server: {id: name}, or {id: a member} for one with more to them
+        self.threads, self.hooks = {}, []                         # {id: Room}, and the webhooks (whose words go up as somebody else's)
         self.guild = NS(id=guild_id, name='Club', me=object(), get_member=self._member, fetch_member=self._fetch_member) if guild_id else None
 
     def permissions_for(self, _):
@@ -154,6 +170,16 @@ class Room:
         check(**post.said)
         self.up.append(post)
         return post
+
+    async def edit(self, **changes):
+        self.__dict__.update(changes)
+
+    async def webhooks(self):
+        return self.hooks
+
+    async def create_webhook(self, name, **_):
+        self.hooks.append(Hook(name))
+        return self.hooks[-1]
 
     def _find(self, mid):
         post = next((p for p in self.up if p.id == mid), None)
@@ -180,6 +206,15 @@ class Room:
         return NS(id=mid, delete=delete, edit=edit)
 
 
+class Hook:
+    """A webhook of the bot's: it says things in a thread under somebody's name."""
+    def __init__(self, name):
+        self.name, self.user = name, NS(id=4242)
+
+    async def send(self, content, username=None, avatar_url=None, thread=None, wait=False, allowed_mentions=None):
+        return await thread.send(content, allowed_mentions=allowed_mentions)
+
+
 class Phone:
     def __init__(self, name='ana', uid=500, guild_id=900, channel=None, manages=False):
         self.name, self.uid, self.guild_id, self.manages = name, uid, guild_id, manages
@@ -198,6 +233,19 @@ class Phone:
             if await servers.interaction_check(it):
                 await command.callback(it, **options)
         return self._run(go())
+
+    def suggest(self, command, option, said='', **filled):
+        """What Discord lists while they're typing an option: [(what it says, what it types)]."""
+        from features import servers
+        it = self._interaction()
+        it.type, it.data, it.command = discord.InteractionType.autocomplete, {'name': command.name}, command
+        it.namespace = NS(**{**dict.fromkeys(command._params), **filled})
+
+        async def go():
+            return await command._params[option].autocomplete(it, said) if await servers.interaction_check(it) else []
+        listed = [(c.name, c.value) for c in asyncio.run(go())]
+        assert len(listed) <= 25 and all(1 <= len(str(x)) <= 100 for c in listed for x in c), f'Discord would refuse: {listed}'
+        return listed
 
     def open(self, name, show=None, **args):
         """Type a command that opens this screen (features/menu.py), which any screen's can."""
@@ -382,7 +430,11 @@ class Phone:
             assert state['post'] not in phone.also, 'drawn over a message of its own'
             state['post'].change(**kw)
             phone.log.append('drawn')
-        it.response, it.followup, it.edit_original_response = Response(), Followup(), edit_original_response
+
+        async def delete_original_response():
+            (state['post'].channel.up if not state['post'].private else phone.also).remove(state['post'])
+            phone.log.append('taken away')
+        it.response, it.followup, it.edit_original_response, it.delete_original_response = Response(), Followup(), edit_original_response, delete_original_response
         return it
 
     async def _new(self, private, content=None, file=None, **said):

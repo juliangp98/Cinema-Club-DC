@@ -73,7 +73,7 @@ def buttons(i):
         'FindPickSelect': [f'find:pick|{i.film}', f'find:pick:dc|{i.film}'], 'FindAlertButton': ['find:alert'], 'SpinButton': ['sur:tonight::', 'sur:month:afi:1:dc'],
         'WatchlistButton': [f'film:{a}:{i.film}' for a in ('add', 'remove')],
         'VoteButton': [f'vote:b:{a}:{i.poll}:0:{n}:0' for a in ('open', 'pick', 'nav', 'clear', 'page') for n in (0, i.option)],
-        'VoteSelect': [f'vote:s:{a}:{i.poll}:0:0:0|{i.option}' for a in ('pick', 'rank', 'conf')],
+        'VoteSelect': [f'vote:s:pick:{i.poll}:0:0:0|{i.option}', f'vote:s:rank:{i.poll}:0:1:0|{i.option}', f'vote:s:conf:{i.poll}:0:0:0|5'],
         'DraftCreateButton': [f'polldraft:create:{i.draft}'], 'AnswerSelect': [f'pollans:{i.poll}:0|{i.option}'],
         'RunButton': [f'pollrun:{a}:{i.poll}:0' for a in ('open', 'nav', 'close', 'reopen', 'finalize', 'post')],
         'TournamentButton': [f'tour:{a}:{i.cup}' for a in ('view', 'accept', 'decline', 'join', 'back', 'start', 'cancel')],
