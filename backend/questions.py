@@ -72,9 +72,9 @@ def view(q, done=False, choice=None, still=lambda: None):
            'shape': q.get('shape') or 'pick', 'difficulty': q.get('difficulty') or film_pool.MEDIUM}
     above, beside = question_pictures.show(show.get('above'), big=True), question_pictures.show(show.get('beside'))
     if above:
-        out['above'] = [{'url': p['url'], 'alt': (kind and kind.alt) or f"The poster of {p['of']}"} for p in above]
+        out['above'] = [{'url': p['url'], 'alt': (kind and kind.alt) or f"The poster of {p['of']}", 'asked': bool(kind and kind.alt)} for p in above]
     if show.get('still') and (url := still()):
-        out['above'] = [{'url': url, 'alt': 'A still from a film'}]
+        out['above'] = [{'url': url, 'alt': 'A still from a film', 'asked': True}]          # asked: it's what the question's about
     if show.get('instead') and 'above' not in out:             # a hint: nobody gets it beside the picture
         out['instead'] = show['instead']
     if beside:

@@ -1,6 +1,7 @@
 """Picture sheets for polls in Discord, where a message shows one picture, not
 a row of them: a question's posters and photos in a grid, numbered like its
-list of answers, or the winners of a finished poll side by side.
+list of answers, or the winners of a finished poll side by side. A trivia
+question's posters too, lettered like its buttons.
 
 Discord fetches a sheet from the site's public address, so its link is signed
 (nobody can walk through other clubs' polls) and names what's in it: change a
@@ -15,14 +16,15 @@ from io import BytesIO
 import poll_pictures
 
 CELL, GAP = (180, 270), 8
-MOST = {'q': 15, 'd': 15, 'p': 6, 'w': 24}     # pictures on a sheet: a question's, a draft's, a poll's, its winners'
+MOST = {'q': 15, 'd': 15, 'p': 6, 'w': 24, 't': 4, 'c': 4}     # pictures on a sheet: a question's, a draft's, a poll's, its winners'; trivia's, a challenge's
+LETTERS = 'ABCD'                 # what a trivia question's are marked with, instead of numbers
 MAX_BYTES = 6 * 1024 * 1024
 KEEP_DAYS = 45
 RETRY_AFTER = 600                # seconds before a sheet with a picture missing is tried again
 INK, GOLD, SHADE = (16, 14, 12), (232, 178, 72), (38, 34, 30)      # the site's dark, amber and card colors
 
 
-def sign(text):
+def _sign(text):
     from app import app
     return hmac.new(app.secret_key.encode(), f'poll-sheet:{text}'.encode(), hashlib.sha256).hexdigest()[:20]
 
@@ -41,7 +43,7 @@ def _path(what, urls, numbered):
     if not urls or sum(1 for u in urls if u) * 2 < len(urls):
         return None
     name = f'{what}-{_digest(urls, numbered)}'
-    return f'/api/poll-sheets/{name}-{sign(name)}.jpg'
+    return f'/api/poll-sheets/{name}-{_sign(name)}.jpg'
 
 
 def of_question(cat):
@@ -71,10 +73,37 @@ def of_winners(poll):
     return _path(f'w{poll.id}', _pictures('w', _winners(poll)), False)
 
 
+def of_trivia(what, seen):
+    """A trivia question's posters in a row, from how it's shown (questions.view): its answers', or the two films it's
+    about. `what`: t<question>, or c<challenge>.<game>.<which question>. None for one with fewer."""
+    return _path(what, *_side_by_side(what[0], seen))
+
+
+def _side_by_side(kind, seen):
+    """(pictures, how they're marked) for of_trivia: every one, or none and it's asked in words."""
+    beside, above = seen.get('beside') or [], [p['url'] for p in seen.get('above') or ()]
+    urls = _pictures(kind, [{'extra': {'poster_url': u}} for u in beside or above])
+    return urls if len(urls) > 1 and all(urls) else [], LETTERS if beside else False
+
+
+def _trivia(what):
+    """What a trivia question's sheet has on it, as things stand now."""
+    import challenges
+    import questions
+    import trivia
+    from app import Challenge, TriviaQuestion, db
+    which, *at = (int(n) for n in what[1:].split('.'))
+    row = db.session.get(Challenge if at else TriviaQuestion, which)
+    q = row and (challenges.made(row, *at) if at else trivia.made_of(row))
+    return _side_by_side(what[0], questions.view(q)) if q else (None, None)
+
+
 def _asked(what):
-    """(pictures, numbered) for a sheet's name, as things stand now."""
+    """(pictures, how they're marked) for a sheet's name, as things stand now."""
     import json
     from app import Poll, PollCategory, PollDraft, db
+    if what[0] in 'tc':
+        return _trivia(what)
     kind, _, index = what[1:].partition('.')
     row = db.session.get({'q': PollCategory, 'p': PollCategory, 'd': PollDraft, 'w': Poll}[what[0]], int(kind))
     if not row:
@@ -92,15 +121,16 @@ def render(what, digest, sig):
     of ours, or what it showed has changed."""
     from app import app
     import media
-    if not hmac.compare_digest(sign(f'{what}-{digest}'), sig):
+    if not hmac.compare_digest(_sign(f'{what}-{digest}'), sig):
         return None
     folder = os.path.join(media.media_dir(app.instance_path), 'sheets')
     path = os.path.join(folder, f'{digest}.jpg')
+    whole_only = lambda half: None if what[0] in 'tc' else half        # one poster missing among four would stand out
     if os.path.exists(path):
         return path
     part = f'{path}.part'
     if os.path.exists(part) and time.time() - os.path.getmtime(part) < RETRY_AFTER:
-        return part
+        return whole_only(part)
     urls, numbered = _asked(what)
     if urls is None or _digest(urls, numbered) != digest:
         return None
@@ -111,7 +141,7 @@ def render(what, digest, sig):
     img.save(tmp, 'JPEG', quality=86, optimize=True)
     if not whole:                    # a picture didn't load: good enough for a while, then tried again
         os.replace(tmp, part)
-        return part
+        return whole_only(part)
     os.replace(tmp, path)
     return path
 
@@ -161,7 +191,7 @@ def _draw(urls, numbered):
     from PIL import Image, ImageDraw, ImageFont
     found = poll_pictures._gather({u: (_fetch, u) for u in set(urls) if u}, time.monotonic() + 20)
     n = len(urls)
-    across = min(n, 3 if n <= 6 else 4 if n <= 8 else 5 if n <= 15 else 6)
+    across = min(n, 4 if numbered == LETTERS else 3 if n <= 6 else 4 if n <= 8 else 5 if n <= 15 else 6)
     down = -(-n // across)
     w, h = CELL
     sheet = Image.new('RGB', (across * (w + GAP) - GAP, down * (h + GAP) - GAP), INK)
@@ -177,5 +207,5 @@ def _draw(urls, numbered):
             r = 24
             cx, cy = x + r + 6, y + r + 6
             pen.ellipse((cx - r, cy - r, cx + r, cy + r), fill=GOLD, outline=INK, width=3)
-            pen.text((cx, cy), str(i + 1), fill=INK, font=ImageFont.load_default(size=30), anchor='mm')
+            pen.text((cx, cy), numbered[i] if numbered == LETTERS else str(i + 1), fill=INK, font=ImageFont.load_default(size=30), anchor='mm')
     return all(found.get(u) for u in urls if u), sheet

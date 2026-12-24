@@ -115,7 +115,7 @@ function InOrder({ q, off, onAnswer, keys }) {
 function Above({ q }) {
   const [lost, setLost] = useState(false);
   if (!q.above) return q.instead ? <p className="ui-hint">{q.instead}.</p> : null;
-  if (lost) return ["still", "face"].includes(q.kind) ? <p className="ui-hint">The picture won't load. Reload the page to try again.</p> : null;
+  if (lost) return q.above[0].asked ? <p className="ui-hint">The picture won't load. Reload the page to try again.</p> : null;
   return (
     <div className={`trivia-above${q.kind === "still" ? " still" : ""}`}>
       {q.above.map(p => <Poster key={p.url} movie={{ poster_url: p.url }} alt={p.alt} wide={q.kind === "still" ? 560 : 180} loading="eager" onLost={() => setLost(true)} />)}

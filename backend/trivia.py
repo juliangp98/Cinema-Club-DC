@@ -244,7 +244,7 @@ def _still(q, step):
     one. Discord fetches them too, without a session."""
     import poll_sheets
     name = f'{q.id}-{step}'
-    return f"/api/trivia/still/{name}-{poll_sheets.sign(f'still:{name}')}.jpg"
+    return f"/api/trivia/still/{name}-{poll_sheets._sign(f'still:{name}')}.jpg"
 
 
 def still_image(question_id, step, signed):
@@ -255,7 +255,7 @@ def still_image(question_id, step, signed):
     import question_pictures
     import quizzes
     from app import db, TriviaQuestion
-    if not hmac.compare_digest(poll_sheets.sign(f'still:{question_id}-{step}'), signed):
+    if not hmac.compare_digest(poll_sheets._sign(f'still:{question_id}-{step}'), signed):
         return None
     q = db.session.get(TriviaQuestion, question_id)
     show = (q and made_of(q)['show']) or {}
@@ -269,12 +269,14 @@ def as_dict(q, user=None, reveal=False):
     """A question for showing: how hard it is and what it's worth; the right
     answer, the tally and the film only once you've answered (or it's an
     earlier day's)."""
+    import poll_sheets
     from app import db, Movie, PoolFilm, TriviaAnswer
     anytime = q.slot != 'daily'
     mine = TriviaAnswer.query.filter_by(question_id=q.id, user_id=user.id).first() if user else None
     done = bool(mine or reveal)
     out = {'id': q.id, 'day': q.day.isoformat(), 'anytime': anytime, 'kernels': worth(q.slot, q.difficulty),
            **questions.view(made_of(q), done, choice=mine and mine.choice, still=lambda: _still(q, WHOLE if done else CLOSE))}
+    out['sheet'] = poll_sheets.of_trivia(f't{q.id}', out)      # for Discord, where they're one picture
     if anytime and user:
         out['kernels_left_today'] = max(0, ANYTIME_DAILY_CAP - _anytime_today(user.id, q.group_id))
     if mine:

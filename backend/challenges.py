@@ -141,6 +141,11 @@ def _made(state, r):
     return state.get('sets', {}).get(str(r), [])
 
 
+def made(ch, r, i):
+    """Question `i` of game `r`, if somebody's got to it."""
+    return next(iter(_made(_state(ch), r)[i:]), None)
+
+
 def _make(ch, group, r, i):
     """Question `i` of round `r`, made fresh (not yet saved) — nothing the
     challenge has already asked in that game, and no quote it has asked in any."""
@@ -211,6 +216,7 @@ def round_points(p):
 def _view(ch, p, r, i, q, step, answered, last):
     """Question `i` of round `r`, shaped like a solo round (quizzes.as_dict), so
     the site's and the bot's round displays show it as they are."""
+    import poll_sheets
     import questions
     import quizzes
     kind = rounds(ch)[r]['kind']
@@ -226,7 +232,8 @@ def _view(ch, p, r, i, q, step, answered, last):
         return {**out, 'current': chain[i], 'next': {**nxt, 'year': nxt['year'] if answered else None},
                 'history': chain[:i]}
     if kind == 'trivia':
-        return {**out, **questions.view(q, answered, out['picked']), 'kind': kind, 'worth': _points(kind, q, 1)}
+        asked = questions.view(q, answered, out['picked'])
+        return {**out, **asked, 'kind': kind, 'worth': _points(kind, q, 1), 'sheet': poll_sheets.of_trivia(f'c{ch.id}.{r}.{i}', asked)}
     view = quizzes.RULES[kind][2]
     shown = {**q, 'step': step}
     out.update(view(shown, answered, None) if kind in quizzes.BY_STEP else view(shown, answered))

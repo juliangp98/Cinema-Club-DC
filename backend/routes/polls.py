@@ -103,10 +103,10 @@ def suggest_poll_answers(group_id):
 
 @app.route('/api/poll-sheets/<string:name>.jpg')
 def poll_sheet(name):
-    """A question's pictures as one, for Discord (poll_sheets.py). Public, by signed link."""
+    """A question's pictures as one, a poll's or trivia's, for Discord (poll_sheets.py). Public, by signed link."""
     import re
     import poll_sheets
-    m = re.fullmatch(r'([qpw]\d{1,9}|d\d{1,9}\.\d{1,3})-([0-9a-f]{16})-([0-9a-f]{20})', name)
+    m = re.fullmatch(r'([qpwt]\d{1,9}|d\d{1,9}\.\d{1,3}|c\d{1,9}\.\d\.\d{1,2})-([0-9a-f]{16})-([0-9a-f]{20})', name)
     path = poll_sheets.render(*m.groups()) if m else None
     if not path:
         return jsonify({'error': 'Not found'}), 404

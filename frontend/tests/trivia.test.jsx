@@ -142,7 +142,7 @@ test("arrow keys go from choice to choice", async () => {
 });
 
 test("a picture above: what it is, not who; and what's said when there's none, or it won't load", async () => {
-  const above = [{ url: POSTERS[0], alt: "Photo of an actor" }];
+  const above = [{ url: POSTERS[0], alt: "Photo of an actor", asked: true }];
   const { container } = await asked({ kind: "face", above }, { above, after: [], answer: 1, missed: "It was Lang.", movie: { id: 2, title: "M", poster_url: POSTERS[1] } });
   fireEvent.error(screen.getByRole("img", { name: "Photo of an actor" }));
   expect(screen.getByText(/The picture won't load/)).toBeInTheDocument();

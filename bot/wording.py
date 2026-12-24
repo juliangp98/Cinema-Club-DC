@@ -46,6 +46,11 @@ def number(n):
     return NUMBERS[n] if 0 <= n < len(NUMBERS) else str(n)
 
 
+def nth(n):
+    """'1st', '2nd', '11th'."""
+    return f"{n}{'th' if 10 < n % 100 < 14 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
 def start(text):
     """With a capital, to start a sentence."""
     return text[:1].upper() + text[1:]
@@ -277,7 +282,8 @@ def yesterday(q):
     got, of = st.get('correct', 0), st.get('answered', 0)
     how = (None if not of else 'Nobody got it.' if not got else 'One answer, and it was right.' if of == 1 else
            f"{'Both' if of == 2 else f'All {number(of)}'} got it." if got == of else f'{start(number(got))} of {number(of)} got it.')
-    return f"It was **{plain(q['options'][q['answer']])}**." + (f' {how}' if how else '')
+    was = 'The lie: ' if q.get('kind') == 'lie' else 'In order: ' if q.get('shape') == 'order' else 'It was '
+    return f"{was}**{plain(q['right'])}**." + (f' {how}' if how else '')
 
 
 def bingo_win(post):

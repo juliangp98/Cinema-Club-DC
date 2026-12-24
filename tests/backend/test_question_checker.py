@@ -2,6 +2,7 @@
 set of films that's all traps (sequels, remakes with one title, co-directors, short titles, lines that name
 their film, two people with one name, a cast we don't know all of), each checked against what we know to be
 true here, not against the rules that made it. Then a year of a club's daily questions, for how they take turns."""
+import asyncio
 import hashlib
 import json
 import random
@@ -145,7 +146,7 @@ def films(monkeypatch):
                       director=directors[0], crew_json=json.dumps([{'name': d, 'job': 'Director'} for d in directors]),
                       tagline=tagline and tagline.lstrip('!'), description='A plot.',
                       cast_json=json.dumps([{'name': name, 'character': c} for _, name, _, c in cast]),
-                      poster_url=None if title in NO_POSTER else f'https://pictures.test/{hashed(i)}.jpg')
+                      poster_url=None if title in NO_POSTER else f'https://image.tmdb.org/t/p/w342/{hashed(i)}.jpg')
             db.session.add(m)
             db.session.add(FilmFacts(
                 tmdb_id=5000 + i, asked_at=_utcnow_naive(), runtime=RUNTIMES[title, year], series_id=1 + sorted({r[2] for r in FILMS}).index(series),
@@ -425,7 +426,7 @@ def test_one_right_answer(films, kind):
 
 # ── What's sent before it's answered ──
 
-BEFORE = {'id', 'day', 'anytime', 'kernels', 'kind', 'what', 'prompt', 'options', 'shape', 'difficulty', 'above', 'beside', 'instead'}
+BEFORE = {'id', 'day', 'sheet', 'anytime', 'kernels', 'kind', 'what', 'prompt', 'options', 'shape', 'difficulty', 'above', 'beside', 'instead'}
 
 
 def given_away(q, sent):
@@ -443,6 +444,34 @@ def given_away(q, sent):
     film_ = FILMS[q['movie_id'] - 5000] if q['movie_id'] else None
     if film_ and film_[0] not in q['prompt'] and (person(film_[0]) in person(rest).split() or str(film_[1]) in rest):
         return 'the film it’s about'
+    return None
+
+
+def in_discord(sent):
+    """What Discord would refuse of a question the bot was sent, or what its message has besides the question, or None: the
+    words are all in `sent`, and a button's address says only which question it's for and which answer it is."""
+    import embeds
+    from discord_phone import check
+    from features import games, play
+
+    async def drawn():
+        card = play._question(sent, 'Question of the day')
+        return card.embed, [b.item.custom_id for row in card.rows for b in row], [b.item.custom_id for b in games.trivia_view(sent).children]
+    embed, menu, posted = asyncio.run(drawn())
+    check(embed=embed)
+    if sent['prompt'].split('\n')[0][:20] not in embed.description.replace('\\', ''):
+        return 'not what it asks'
+    ids = [re.sub(r'^m:\d*:', '', x) for x in menu]
+    way = r'asked\?q=(\d+)&o=(\d)' if sent['shape'] == 'order' else r'trivia-say\?q=(\d+)&c=(\d)'
+    each = [(str(sent['id']), str(i)) for i in range(len(sent['options']))]
+    if [re.fullmatch(way, x).groups() for x in ids] != each or [re.fullmatch(r'trivia:(\d+):(\d)o?', x).groups() for x in posted] != each:
+        return f'buttons {ids}, {posted}'
+    ours = [*(p['url'] for p in sent.get('above', ())), sent['sheet']]
+    shown = [u.replace(embeds.SITE_URL, '') for u in (embed.image.url, embed.thumbnail.url) if u]
+    if not set(shown) <= set(ours) or sent['sheet'] and not re.fullmatch(r'/api/poll-sheets/t\d+-[0-9a-f]{16}-[0-9a-f]{20}\.jpg', sent['sheet']):
+        return f'a picture of something else: {shown}'
+    if any(k in sent for k in ('above', 'beside')) and not shown:
+        return 'no picture'
     return None
 
 
@@ -467,6 +496,7 @@ def test_what_is_sent_doesnt_give_it_away(films, kind):
         bot = client().get('/api/internal/trivia/today', query_string={'discord_user_id': '9700', 'group_id': gid}, headers=H).json['question']
         for sent in (page, bot):
             assert sent['options'] == q['options'] and given_away(q, sent) is None, (given_away(q, sent), q, sent)
+        assert in_discord(bot) is None, (in_discord(bot), q)
         told += 1
     assert told >= 5
 
@@ -486,7 +516,7 @@ def a_year_of_films():
         who, (did, boss) = rng.sample(stars, 9), directors[i % 110]
         cast = [[pid, name, f'/{pid}.jpg', f'{words[(i * 9 + n) % 343].title()} Role'] for n, (pid, name) in enumerate(who)]
         db.session.add(PoolFilm(tmdb_id=i + 1, title=title, year=year, genres=('drama', 'comedy', 'horror')[i % 3], vote_count=(9000, 2000, 1600)[i % 3 if not remake else 0],
-                                poster_url=f'https://pictures.test/{i}.jpg', director=boss, tagline=f'It all ends on day {i} of the long rain.', details_at=_utcnow_naive(),
+                                poster_url=f'https://image.tmdb.org/t/p/w342/{i}.jpg', director=boss, tagline=f'It all ends on day {i} of the long rain.', details_at=_utcnow_naive(),
                                 cast_json=json.dumps([{'name': name, 'character': c} for _, name, _, c in cast])))
         db.session.add(FilmFacts(tmdb_id=i + 1, asked_at=_utcnow_naive(), runtime=80 + i * 11 % 100, cast_json=json.dumps(cast), cast_names='\n'.join(n for _, n in who),
                                  directors_json=json.dumps([[did, boss, None]])))

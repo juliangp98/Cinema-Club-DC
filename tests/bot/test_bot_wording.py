@@ -230,7 +230,14 @@ def test_it_doesnt_say_where_anyones_kernels_came_from():
     (2, 2, ' Both got it.'), (1, 1, ' One answer, and it was right.'), (0, 1, ' Nobody got it.'), (0, 0, ''), (12, 30, ' 12 of 30 got it.')])
 def test_yesterdays_question(got, of, says):
     import wording
-    assert wording.yesterday({'options': ['Ida Lupino', 'b'], 'answer': 0, 'stats': {'correct': got, 'answered': of}}) == f'It was **Ida Lupino**.{says}'
+    assert wording.yesterday({'right': 'Ida Lupino', 'stats': {'correct': got, 'answered': of}}) == f'It was **Ida Lupino**.{says}'
+
+
+def test_yesterdays_lie_and_yesterdays_order():
+    import wording
+    says = lambda **q: wording.yesterday({'stats': {}, **q})
+    assert says(kind='lie', right='It runs 1h 55m') == 'The lie: **It runs 1h 55m**.'
+    assert says(kind='order', shape='order', right='Heat, Alien') == 'In order: **Heat, Alien**.'
 
 
 def test_a_bingo_win():

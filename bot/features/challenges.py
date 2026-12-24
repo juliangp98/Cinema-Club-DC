@@ -367,22 +367,25 @@ async def chal_games(m, c='', n=''):
 # ─── Playing it ───────────────────────────────────────────────────────────────
 
 @menu.screen('chal-play', parent='challenge')
-async def chal_play(m, c=''):
-    """The question you're on, whose clock starts when you first see it. None left: how it stands."""
+async def chal_play(m, c='', t='', o=''):
+    """The question you're on, whose clock starts when you first see it. None left: how it stands. `o`: what's put in
+    order so far, for the question `t`."""
     r = await _act(m, c, action='play')
     if not r or not r['question']:
         return menu.to('challenge', c=c)
     if m.dm:
         use_club(r['challenge']['group_id'])
     q = r['question']
-    return menu.Card(embeds.challenge_question_embed(q), play.answers(q, lambda a: menu.to('chal-say', c=c, t=q.get('turn'), a=a)))
+    order = play.placed(q, o if t == q['turn'] else '')
+    return menu.Card(embeds.challenge_question_embed(q, order), play.answers(
+        q, lambda a: menu.to('chal-say', c=c, t=q['turn'], a=a), lambda o: menu.to('chal-play', c=c, t=q['turn'], o=o), order))
 
 
 @menu.action('chal-say')
 async def chal_say(m, c='', t='', a=''):
     """An answer (or `more`: see more of it). `t` is what they were looking at, so a double press can't answer the next one too."""
     try:
-        r = await api.post('/api/internal/challenges', {**m.who, 'action': 'answer', 'challenge_id': int(c), 'choice': int(a) if a.isdigit() else a,
+        r = await api.post('/api/internal/challenges', {**m.who, 'action': 'answer', 'challenge_id': int(c), 'choice': play.said(a),
                                                         **({'turn': t} if t else {})})
     except ApiError as e:
         if e.status not in (400, 409):

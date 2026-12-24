@@ -1,10 +1,13 @@
 """What a trivia question can be besides four texts (questions.py): something to put in order, and pictures, which are kept
 as what they're of and found when it's shown."""
+import io
 import json
 
 import pytest
+from PIL import Image
 
 from helpers import client
+from test_poll_pictures import pictures      # noqa: F401 (a fixture)
 from test_trivia import answer, club, page, today, turn_on      # noqa: F401 (club is a fixture)
 
 TMDB = 'https://image.tmdb.org/t/p/'
@@ -87,6 +90,47 @@ def test_pictures_are_found_when_shown_and_all_or_none(known):
     assert 'beside' not in today(known)['question']                              # one missing would stand out
 
 
+def sheet(url):
+    """What Discord gets for a sheet's address, without a session: its size, or the status."""
+    r = client().get(url)
+    return Image.open(io.BytesIO(r.data)).size if r.status_code == 200 else r.status_code
+
+
+def test_discords_sheet_has_every_poster_or_there_is_none(known, pictures):      # noqa: F811
+    """Four in a row, in the buttons' order. One that won't load: no picture, and the question stands in words."""
+    refs = [known['film'][t] for t in ('VERTIGO', 'HEAT', 'ALIEN', 'STALKER')]
+    qid = ask(known, show={'beside': refs})
+    url = today(known)['question']['sheet']
+    assert url.startswith(f'/api/poll-sheets/t{qid}-')
+    pictures['broken'].add(f'{TMDB}w500/alien.jpg')
+    assert sheet(url) == 404 and len(pictures['got']) == 4 and sheet(url) == 404 and len(pictures['got']) == 4       # not on every visit
+    pictures['broken'].clear()
+    import poll_sheets
+    was, poll_sheets.RETRY_AFTER = poll_sheets.RETRY_AFTER, 0
+    try:
+        assert sheet(url) == (4 * 188 - 8, 270)
+    finally:
+        poll_sheets.RETRY_AFTER = was
+    assert sheet(url.replace(f'/t{qid}-', f'/t{qid + 1}-')) == 404 and sheet(url.replace(f'/t{qid}-', '/c1.0.0-')) == 404
+    assert answer(known, 'Bo', {'id': qid}, 0).json['sheet'] == url
+
+
+def test_the_two_films_a_question_names_are_one_picture(known, pictures):      # noqa: F811
+    ask(known, kind='higher_lower', options=['Before', 'After'], show={'above': [known['film']['HEAT'], known['film']['ALIEN']]})
+    assert sheet(today(known)['question']['sheet']) == (2 * 188 - 8, 270)
+
+
+def test_a_poster_from_somewhere_else_isnt_fetched(known, pictures):      # noqa: F811
+    """Only from where polls' pictures come from (poll_pictures.HOSTS)."""
+    from app import app, db, Movie
+    with app.app_context():
+        Movie.query.filter_by(title='HEAT').one().poster_url = 'https://10.0.0.1/x.jpg'
+        db.session.commit()
+    ask(known, show={'beside': [known['film'][t] for t in ('VERTIGO', 'HEAT', 'ALIEN', 'STALKER')]})
+    q = today(known)['question']
+    assert q['sheet'] is None and pictures['got'] == []
+
+
 def test_a_photo_doesnt_say_whose_it_is_until_its_answered(known):
     import question_pictures
     from app import app, db, FilmFacts
@@ -146,9 +190,7 @@ def test_a_still_shows_whole_only_once_its_answered(stilled):
 
 
 def test_a_still_that_wont_load_says_something_to_go_by(stilled, monkeypatch):
-    import io
     import map_pictures
-    from PIL import Image
     said = []
     real = map_pictures._Sheet.text
     monkeypatch.setattr(map_pictures._Sheet, 'text', lambda self, x, y, text, *a, **k: (said.append(text), real(self, x, y, text, *a, **k)))

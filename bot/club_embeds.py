@@ -10,7 +10,7 @@ import embeds
 import wording
 from embeds import AMBER, SITE_URL, plural
 from film_embeds import _card, day_and_time
-from wording import plain
+from wording import nth, plain
 
 ORGANIZERS = "The club's organizers and admins change this, and whoever runs the server."
 SETTINGS_URL = f'{SITE_URL}/club?tab=settings'
@@ -30,9 +30,6 @@ def _names(names, on_site, room, none=''):
 
 # ─── The club ─────────────────────────────────────────────────────────────────
 
-NTH = {1: '1st', 2: '2nd', 3: '3rd'}
-
-
 def club_embed(c):
     """The club at a glance: its theatres, and the month's numbers."""
     embed = _card(f"{c['emoji']} {plain(c['name'])}" if c.get('emoji') else plain(c['name']), plain((c.get('description') or '')[:1000]), f'{SITE_URL}/club')
@@ -46,7 +43,7 @@ def club_embed(c):
         w = c['most_wanted']
         month.append(f"Most wanted: **{plain(w['movie']['title'])}**, on {plural(w['wanters'], 'watchlist', 'watchlists')}, next {day_and_time(w['next'])}")
     if c.get('top'):                                        # (by their real places: somebody who isn't named can be ahead of them)
-        month.append('Kernels: ' + ', '.join(f"{NTH.get(t['place'], t['place'])} {plain(t['name'])} {t['kernels']}" for t in c['top']))
+        month.append('Kernels: ' + ', '.join(f"{nth(t['place'])} {plain(t['name'])} {t['kernels']}" for t in c['top']))
     embed.add_field(name=f"{c['month_label']} so far", value='\n'.join(month)[:1024], inline=False)
     embed.add_field(name=plural(len(c['theatres']), 'theatre', 'theatres'), inline=False,
                     value=embeds._short(', '.join(plain(t['short_name']) for t in c['theatres']), 1024) or 'All of them')
