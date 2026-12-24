@@ -34,7 +34,8 @@ class Tmdb:
             raise requests.ConnectionError('no answer')
         r = requests.Response()
         r.status_code = 404 if what in self.missing else 200
-        r._content = json.dumps({'results': self.found.get(what, [])} if params.get('query') else details(what)).encode()
+        r._content = json.dumps({'success': False, 'status_code': 34, 'status_message': 'Not found.'} if what in self.missing else
+                                {'results': self.found.get(what, [])} if params.get('query') else details(what)).encode()
         return r
 
 
@@ -57,6 +58,7 @@ def tmdb(monkeypatch):
     monkeypatch.setattr(enrich._http, 'get', fake.get)
     monkeypatch.setattr(film_facts.time, 'sleep', fake.slept.append)
     monkeypatch.setattr(film_facts, '_last', set())
+    monkeypatch.setattr(film_facts, '_odd', set())
     monkeypatch.setattr(film_facts, '_swept', None)
     monkeypatch.setattr(tmdb_terms, '_off', {})
     monkeypatch.setenv('TMDB_API_TOKEN', 'x')
@@ -174,20 +176,40 @@ def test_three_bad_films_in_a_row_dont_stop_the_rest(tmdb):
             assert FilmFacts.query.count() == already
 
 
-def test_a_film_with_nothing_on_it_is_asked_three_times_at_most(tmdb):
+def test_a_film_with_nothing_on_it_is_asked_in_three_months_at_most(tmdb):
+    """Each time twice, a day apart, the second time with a film TMDB does have."""
     from app import app, db, FilmFacts, PoolFilm
+
+    def age(**of):
+        with app.app_context():
+            f = db.session.get(FilmFacts, 13)
+            for col, days in of.items():
+                setattr(f, col, getattr(f, col) - timedelta(days=days))
+            db.session.commit()
+            return f.tries
     tmdb.missing = {13}
     fill()
+    assert fill() == 0
+    assert age(missing_at=1) == 0 and fill() == 2 and sorted(tmdb.asked[-2:]) == [11, 13]
     with app.app_context():
         assert db.session.get(FilmFacts, 13).cast_names == '' and PoolFilm.query.filter_by(tmdb_id=13).one().details_at
     assert fill() == 0
-    for tries in (1, 1, 0, 0):
+    for month in (2, 3):
         tmdb.asked.clear()
-        with app.app_context():
-            f = db.session.get(FilmFacts, 13)
-            f.asked_at -= timedelta(days=31)
-            db.session.commit()
-        assert fill() == tries and tmdb.asked == [13] * tries
+        age(asked_at=31)
+        assert fill() == 1 and tmdb.asked == [13]
+        age(missing_at=1)
+        assert fill() == 2 and age() == month and fill() == 0
+    age(asked_at=31)
+    assert fill() == 0
+
+
+def test_a_database_that_cant_be_written_to_stops_it(tmdb, monkeypatch):
+    """Three films in a row that can't be saved: that's not the films, and it doesn't cost them a day."""
+    import film_facts
+    monkeypatch.setattr(film_facts, '_save', lambda *a: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        fill()
 
 
 def test_a_turn_never_breaks_and_waits_longer_each_time(tmdb, capsys):

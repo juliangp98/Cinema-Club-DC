@@ -8,6 +8,7 @@ later one, not a change of mind.
   Viewing    one of them: who, which film, when, the stars, and who may be told
   viewings   everyone's in a club, by person and film (tidbits.Facts.viewings has it, once a request)
   looks      from those, what one reader may put side by side: [Second], a film each
+  yours      your own stars for one film, for its page
 """
 import json
 from typing import NamedTuple
@@ -102,6 +103,18 @@ def _in_channel(rows, group):
         if p.username:
             out.setdefault(s.id, set()).add(json.loads(p.read_json).get('rating') if p.read_json else s.rating if s.source == 'post' else None)
     return out
+
+
+def yours(group, uid, movie):
+    """The stars `uid` gave our `movie`, a viewing each, in order: [3.0, 4.5]. For them alone: it has what nobody else may see."""
+    import stubs
+    import tidbits
+    from app import db, LetterboxdEntry, Stub
+    name, same = stubs.title_key(movie.title), ('tmdb', movie.tmdb_id) if movie.tmdb_id else movie.id
+    rated = [db.session.query(x.title, x.tmdb_id).filter(x.user_id == uid, x.rating.isnot(None)) for x in (Stub, LetterboxdEntry)]
+    if not any(stubs.title_key(title or '') == name or (tid and tid == movie.tmdb_id) for q in rated for title, tid in q):
+        return []                                                     # most films' pages: no need to read everything they've seen
+    return [v.stars for v in tidbits.Facts(group, only=uid).viewings.get((uid, same), ()) if v.stars is not None]
 
 
 def looks(facts, start, end, who=None, mine=False, posted=False):

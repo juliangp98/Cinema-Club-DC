@@ -5,13 +5,17 @@ language and its series.
 One TMDB call a film, and another every five months, which renews everything we keep of TMDB's about it (tmdb_terms.py):
 ours first, then the pool's known ones (film_pool), best known first. The server does it in the background (start), a
 few films at a time with a pause after each few. What's kept says what's left, so a restart picks up where it stopped,
-and films that arrive later are found the same way. If TMDB is down it waits, longer each time. A film TMDB has nothing
-on is asked about again a month later, and then once more: a new one may just be early.
+and films that arrive later are found the same way. If TMDB is down it waits, longer each time, and after a day the
+owner hears of it.
+
+One answer that TMDB has no such film changes nothing: it's asked again a day later, along with a film it does have, and
+only then is ours unlinked from it (tmdb_terms.forget). A few of those at once is trouble at TMDB, not that many films
+gone. One it has nothing on is asked about again a month later, and then once more: a new one may just be early.
 """
 import json
 import os
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import enrich
 import film_pool
@@ -25,9 +29,14 @@ WAIT, LONGEST_WAIT = 300, 6 * 3600  # seconds to leave TMDB alone then, doubled 
 TOP = 12                            # of the cast, with their photos and who they play
 STILLS = 5
 AGAIN, TRIES = timedelta(days=30), 3
+NO_SUCH_FILM = 34                   # TMDB's own code for it: a 404 without that is something else's
+TOO_MANY = 3                        # films it says it hasn't got, in one batch: that's not the films
+SURE_AFTER = timedelta(days=1)      # between the two times it has to say so
+DOUBTED = 2                         # films asked that second time at a look
 SWEEP_EVERY = 86400                 # seconds between sweeps for what's too old (tmdb_terms.let_go)
 
 _last = set()                       # films it failed on as it went down: after the rest, in case it's them
+_odd = set()                        # films it said it hasn't got, too many at once: a couple at a time from then on
 _swept = None                       # when the last sweep was (time.monotonic)
 
 
@@ -41,7 +50,7 @@ def _ask(path, **params):
     """One TMDB call's JSON, or None when it has no such film. Unreachable if it fails."""
     try:
         r = enrich._http.get(f'{enrich.TMDB_BASE}{path}', headers=enrich._tmdb_headers(), params=params, timeout=10)
-        if r.status_code == 404:
+        if r.status_code == 404 and r.json().get('status_code') == NO_SUCH_FILM:
             return None
         r.raise_for_status()
         return r.json()
@@ -74,24 +83,29 @@ def _look_up(tmdb_id):
 
 
 def _save(tmdb_id, facts):
-    """Keep a film's facts (None: TMDB hasn't got it), give its pool film the people and tagline questions use, and
-    renew what else we keep about it."""
+    """Keep a film's facts (None: TMDB says it hasn't got it, which counts the second time), give its pool film the people
+    and tagline questions use, and renew what else we keep about it."""
     from app import db, FilmFacts, PoolFilm, _utcnow_naive
-    f = facts or {}
+    f, now = facts or {}, _utcnow_naive()
     row = db.session.get(FilmFacts, tmdb_id)
     if not row:
-        row = FilmFacts(tmdb_id=tmdb_id, cast_names='', asked_at=_utcnow_naive(), tries=0)
+        row = FilmFacts(tmdb_id=tmdb_id, cast_names='', asked_at=now if facts else tmdb_terms.kept().get(tmdb_id, now), tries=0)
         db.session.add(row)
     if facts:
         tmdb_terms.renew(tmdb_id, f['film'], row.genres)
+    elif not row.missing_at or row.missing_at > now - SURE_AFTER:
+        row.missing_at = row.missing_at or now
+        return
     else:
-        tmdb_terms.forget(tmdb_id, row.genres, removed=True)
+        title = tmdb_terms.forget(tmdb_id, row.genres, dropped=row.asked_at)
+        if title:
+            print(f'Film facts: TMDB no longer has "{title}" ({tmdb_id}): what it told us about it is gone', flush=True)
     keep = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':')) if x else None
     row.directors_json, row.cast_json, row.stills_json = keep(f.get('directors')), keep(f.get('cast')), keep(f.get('stills'))
     row.cast_names = '\n'.join(f.get('names') or [])
     row.runtime, row.language, row.series_id = f.get('runtime'), f.get('language'), f.get('series')
     row.genres, row.imdb_id = (f['film']['genres'], f['film']['imdb_id'] or None) if facts else (None, None)
-    row.asked_at, row.tries = _utcnow_naive(), row.tries + 1
+    row.asked_at, row.missing_at, row.tries = now, None, row.tries + 1
     p = PoolFilm.query.filter_by(tmdb_id=tmdb_id).first()
     if not p:
         return
@@ -117,18 +131,28 @@ def everyone_in(f):
 # ─── All of them ──────────────────────────────────────────────────────────────
 
 def due():
-    """The films to look up, in order: all TMDB hasn't answered about yet, as tmdb_terms.kept has them, then the few whose
-    five months are up."""
+    """The films to look up, in order: a couple it said it hasn't got, with one it does have to compare (if we know of
+    any), then all TMDB hasn't answered about yet, as tmdb_terms.kept has them, then the few whose five months are up."""
     from app import db, FilmFacts, _utcnow_naive
-    known = {tid: rest for tid, *rest in db.session.query(FilmFacts.tmdb_id, FilmFacts.tries, FilmFacts.asked_at, FilmFacts.cast_names != '')}
-    new, again = [], {}
+    known = {tid: rest for tid, *rest in db.session.query(FilmFacts.tmdb_id, FilmFacts.tries, FilmFacts.asked_at, FilmFacts.cast_names != '',
+                                                         FilmFacts.missing_at)}
+    now, new, again, doubted, have = _utcnow_naive(), [], {}, [], {}
     for tid in tmdb_terms.kept():
-        tries, asked, found = known.get(tid, (0, None, False))
-        if not tries or (not found and tries < TRIES and asked < _utcnow_naive() - AGAIN):
+        tries, asked, found, missing = known.get(tid, (0, None, False, None))
+        if missing or tid in _odd:
+            if not missing or missing <= now - SURE_AFTER:
+                doubted.append(tid)
+        elif not tries or (not found and tries < TRIES and asked < now - AGAIN):
             new.append(tid)
         else:
             again[tid] = asked
-    return sorted((tid for tid in new if not tmdb_terms.waiting(tid)), key=lambda tid: tid in _last) + tmdb_terms.turn(again)
+            if found:
+                have[tid] = asked
+    first = [tid for tid in doubted if not tmdb_terms.waiting(tid)][:DOUBTED]
+    if first and have:
+        first.append(min(have, key=have.get))
+    rest = sorted((tid for tid in new if not tmdb_terms.waiting(tid)), key=lambda tid: tid in _last) + tmdb_terms.turn(again)
+    return first + [tid for tid in rest if tid not in first]
 
 
 def _add_quoted_films():
@@ -158,6 +182,24 @@ def _add_quoted_films():
         print(f'Film facts: {len(found)} of {len(missing)} films from quotes added to the pool', flush=True)
 
 
+def _not_the_films(got):
+    """The films TMDB says it hasn't got, if that can't be right: too many at once, or it had none of the others either
+    when it was asked the second time."""
+    from app import FilmFacts
+    gone = [tid for tid, facts in got.items() if facts is None]
+    if len(gone) >= TOO_MANY:
+        return gone
+    if gone and len(gone) == len(got) and FilmFacts.query.filter(FilmFacts.tmdb_id.in_(gone), FilmFacts.missing_at.isnot(None)).count():
+        return gone
+    return []
+
+
+def _skip(tid, e):
+    """Something went wrong with this one film: the rest go on, and it's tried again tomorrow."""
+    print(f'Film facts: film {tid} skipped for now: {type(e).__name__}: {e}', flush=True)
+    tmdb_terms.put_off([tid])
+
+
 def fill():
     """Look up every film that's due, a few at a time. How many it did; Unreachable, with what came first kept, when
     TMDB stops answering."""
@@ -180,10 +222,27 @@ def fill():
                 if len(failed) == DOWN_AFTER:
                     down = e
                     break
-        for tid, facts in got.items():
-            _save(tid, facts)
-        db.session.commit()
-        done += len(got)
+            except Exception as e:
+                _skip(tid, e)
+        wrong = _not_the_films(got)
+        if wrong:
+            _odd.update(wrong)
+            down = down or Unreachable(f'TMDB says it has none of {len(wrong)} films')
+        broken = 0
+        for tid in [tid for tid in got if tid not in wrong]:
+            try:
+                _save(tid, got[tid])
+                db.session.commit()
+                if tid in _odd and got[tid]:                 # it has it after all: so it was TMDB, and the others are asked as usual
+                    _odd.clear()
+                _odd.discard(tid)
+                done, broken = done + 1, 0
+            except Exception as e:
+                db.session.rollback()
+                broken += 1
+                if broken == DOWN_AFTER:                     # it's the database, not the film
+                    raise
+                _skip(tid, e)
         if down:
             _last.update(failed)
             raise down
@@ -210,22 +269,47 @@ def _only_one():
         return None
 
 
+def _mind_silence(silent):
+    """The owner hears it once when TMDB hasn't answered for a day (`silent`: it didn't just now). Commits."""
+    from app import db, BotSetting, FilmFacts, _utcnow_naive
+    row, now = db.session.get(BotSetting, 'tmdb_silent'), _utcnow_naive()          # since when, and 'told'
+    if row and not silent:
+        db.session.delete(row)
+    elif silent and not row:
+        db.session.add(BotSetting(key='tmdb_silent', value=now.isoformat()))
+    elif silent and 'told' not in row.value and datetime.fromisoformat(row.value) <= now - timedelta(days=1):
+        row.value += ' told'
+        oldest = db.session.query(db.func.min(FilmFacts.asked_at)).scalar()
+        goes = max(now, oldest + tmdb_terms.GONE) if oldest else None
+        tmdb_terms.tell_owner(
+            "TMDB, where film details and posters come from, hasn't answered for a day. The site keeps showing what it has. TMDB's terms let us "
+            "keep that for six months" + (f", so if it stays like this, the first of it goes around {goes:%B} {goes.day}" if goes else '')
+            + ". If its key was changed, TMDB_API_TOKEN on the server needs the new one.")
+    db.session.commit()
+
+
 def _look():
-    """Everything there is to do now. What TMDB doesn't answer about in time goes, whether it's down or we have no token."""
+    """Everything there is to do now. What TMDB doesn't answer about in time goes, whether it's down or we have no token,
+    and whatever else went wrong."""
     global _swept
     import poll_pictures
-    trouble = None
+    from app import db
+    silent = trouble = None
     if enrich._tmdb_token():
         for ask in (fill, lambda: poll_pictures.renew(_ask)):
             try:
                 ask()
             except Unreachable as e:
+                silent = silent or e
+            except Exception as e:
+                db.session.rollback()
                 trouble = trouble or e
+        _mind_silence(silent)
     if _swept is None or time.monotonic() - _swept >= SWEEP_EVERY:
         tmdb_terms.let_go()
         _swept = time.monotonic()
-    if trouble:
-        raise trouble
+    if silent or trouble:
+        raise silent or trouble
 
 
 def _run(lock=None, wait=WAIT):

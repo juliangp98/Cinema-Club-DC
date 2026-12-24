@@ -77,14 +77,18 @@ FILLS = ('director', 'release_year', 'runtime_minutes', 'starring', 'description
 
 
 def fill_gaps(keep, dup):
-    """`keep` takes any details it's missing from `dup`, TMDB's as TMDB's."""
+    """`keep` takes any details it's missing from `dup`, TMDB's as TMDB's. If it isn't known whose they are (one was saved
+    before we kept that), it stays so until TMDB answers about the film."""
     import tmdb_terms
-    theirs, more = tmdb_terms.whose(keep), tmdb_terms.whose(dup)
-    theirs |= {col for col in more if getattr(keep, col) in (None, '')}
-    for col in FILLS:
-        if getattr(keep, col) in (None, '') and getattr(dup, col) not in (None, ''):
-            setattr(keep, col, getattr(dup, col))
-    tmdb_terms.note(keep, theirs)
+    missing = {col for col in FILLS if getattr(keep, col) in (None, '') and getattr(dup, col) not in (None, '')}
+    theirs = tmdb_terms.known(keep) | (tmdb_terms.known(dup) & missing)
+    unsure = lambda m: bool(m.tmdb_id) and m.tmdb_fields is None
+    if unsure(keep) or (unsure(dup) and 'description' in missing):
+        keep.tmdb_fields = None
+    else:
+        tmdb_terms.note(keep, theirs)
+    for col in missing:
+        setattr(keep, col, getattr(dup, col))
 
 
 # ─── Clubs ────────────────────────────────────────────────────────────────────

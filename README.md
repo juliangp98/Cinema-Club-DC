@@ -88,6 +88,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 │   ├── trivia.py, bingo.py, quizzes.py, play.py, kernels.py, club_stats.py, tidbits.py, second_looks.py   # Games and standings
 │   ├── challenges.py, tournaments.py, stakes.py   # Playing each other, and what both share: stakes, seats, backing
 │   ├── poll_ai.py, awards.py, poll_rules.py, poll_pictures.py, poll_sheets.py   # Polls: drafts, awards ballots, scoring, posters and photos
+│   ├── bracket_pictures.py # A tournament's bracket as a picture for Discord
 │   ├── game_pages.py   # Play's Trivia, Higher or lower and Bingo pages: your numbers, history, the club's board
 │   ├── letterboxd.py, taste.py, help_ai.py, ai.py, …
 │   ├── scraper.py + scrapers/ # One scraper per theatre chain, and the sync into the database

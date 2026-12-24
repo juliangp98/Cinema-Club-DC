@@ -46,6 +46,13 @@ test("a watchlist change that didn't save says so on the film's page", async () 
   expect(screen.getByRole("button", { name: "＋ Watchlist" })).toBeInTheDocument();
 });
 
+test("a film's page has the stars you gave it, each time", async () => {
+  mockApi({ "GET /api/films/5": { ...FILM, club: { wanters: [], going: [], seen: [] }, your_stars: [3, 4.5] } });
+  renderPage(<Routes><Route path="/films/:id" element={<FilmPage user={{ id: 1 }} apiBase="" groupId={1} />} /></Routes>,
+             { route: "/films/5", shell: { user: { id: 1 } } });
+  expect(await screen.findByRole("img", { name: "You gave it 3, then 4½ out of 5" })).toHaveTextContent("★★★, then ★★★★½");
+});
+
 test("▶ Trailer goes down the page without adding a step to Back", async () => {
   mockApi({ "GET /api/films/5": { ...FILM, movie: { ...FILM.movie, trailer_key: "abc" } } });
   Element.prototype.scrollIntoView = vi.fn();

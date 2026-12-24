@@ -721,6 +721,7 @@ def needs_playing(user_id, payload):
 def post_payload(t, theirs=True):
     """The tournament's post in the club's Discord: the bracket so far and
     each open match — names only, never pings. `theirs`: stakes.post_basics."""
+    import bracket_pictures
     from app import User, db
     basics = stakes.post_basics(t, betting_open(t), theirs)
     name = lambda uid: (basics['by'] if uid == t.created_by else stakes.named(db.session.get(User, uid), t.group_id)) if uid else None
@@ -736,7 +737,8 @@ def post_payload(t, theirs=True):
             'payout': PAYOUT_LABELS[t.payout],
             'players': [{'name': name(p.user_id), 'status': p.status, 'seed': p.seed, 'place': p.place}
                         for p in t.players if p.status not in ('declined', 'expired')],
-            'matches': matches, 'places': [name(uid) for uid in top], 'came_back': _came_back(t, top[1])}
+            'matches': matches, 'places': [name(uid) for uid in top], 'came_back': _came_back(t, top[1]),
+            'sheet': bracket_pictures.link(t, 'p' if theirs else 's')}
 
 
 def _came_back(t, uid):

@@ -1,5 +1,6 @@
 """Tournaments, for the bot (/play's screens, the buttons on a tournament, invite DMs). The rules are tournaments.py's — the same as the site's; each
 match is a challenge, played with the challenge buttons."""
+import bracket_pictures
 import stakes
 import tournaments
 from app import Tournament, _active_membership, _as_int, app, close_due_polls, db, jsonify, request
@@ -29,7 +30,7 @@ def internal_tournament(tournament_id):
         return jsonify({'error': 'not_found'}), 404
     close_due_polls(force=True)
     db.session.refresh(t)
-    return jsonify({**tournaments.as_dict(t, user.id), **posting(t, user)})
+    return jsonify({**tournaments.as_dict(t, user.id), **posting(t, user), 'sheet': bracket_pictures.link(t)})
 
 
 @app.route('/api/internal/tournaments/<int:tournament_id>/card')

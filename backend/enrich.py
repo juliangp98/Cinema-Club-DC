@@ -206,13 +206,17 @@ def _tmdb_title(x, kind=None):
             'poster_url': f"{TMDB_IMG_CARD}{x['poster_path']}" if x.get('poster_path') else None}
 
 
-def tmdb_title(name, years=None, kind='film'):
+def tmdb_title(name, years=None, kind='film', sure=False):
     """The film (kind 'film') or show ('tv') called `name`, or None. `years`:
-    it must have come out in one of these; the first is the likeliest."""
+    it must have come out in one of these; the first is the likeliest. `sure`:
+    None only if TMDB said so; ConnectionError if it didn't answer."""
     path = '/search/tv' if kind == 'tv' else '/search/movie'
     asks = [{'year' if kind == 'film' else 'first_air_date_year': years[0]}] if years and kind == 'film' else []
     for more in [*asks, {}]:
-        found = [_tmdb_title(x, kind) for x in _tmdb_get(path, query=name, include_adult='false', **more).get('results', [])]
+        said = _tmdb_get(path, query=name, include_adult='false', **more)
+        if sure and 'results' not in said:
+            raise ConnectionError('TMDB did not answer')
+        found = [_tmdb_title(x, kind) for x in said.get('results', [])]
         ok = [f for f in found if (not years or f['year'] in years)
               and (_title_ok(name, f['title']) or _title_ok(name, f['original']))]
         exact = [f for f in ok if _norm(name) in (_norm(f['title']), _norm(f['original']))]

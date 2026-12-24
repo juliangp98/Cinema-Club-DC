@@ -107,13 +107,15 @@ def _wanted():
 
 
 def let_go():
-    """TMDB's posters nothing shows anymore, and any that couldn't be read again in time. Caller commits."""
+    """TMDB's posters nothing shows anymore, and any that couldn't be read again in time. How many. Caller commits."""
     from app import PosterColor, db, _utcnow_naive
     import tmdb_terms
-    now, shown = _utcnow_naive(), set(_in_use())
+    now, shown, went = _utcnow_naive(), set(_in_use()), 0
     for p in PosterColor.query.filter(PosterColor.url.startswith(tmdb_terms.PICTURES), PosterColor.read_at < now - tmdb_terms.COPIES):
         if p.url not in shown or p.read_at < now - tmdb_terms.GONE:
             db.session.delete(p)
+            went += 1
+    return went
 
 
 def fill(limit=PER_RUN):

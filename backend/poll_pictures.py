@@ -199,17 +199,21 @@ def _keep(o, x):
 
 
 def films():
-    """[(TMDB's id, since when)] for the films whose posters are in polls."""
-    return [(_film(x), since) for _, x, since in _shown() if _film(x)]
+    """[(TMDB's id, since when)] for the films whose posters are in polls. The poll's date is only a guess at that."""
+    import tmdb_terms
+    return [(_film(x), max(since, tmdb_terms.undated())) for _, x, since in _shown() if _film(x)]
 
 
 def of_film(tid, poster):
-    """A film's poster in every poll, as TMDB has it now (None: it has to go)."""
+    """A film's poster in every poll, as TMDB has it now (None: it has to go). What those polls call the film."""
     from app import PollOption
+    names = []
     for o, x, _ in _shown(PollOption.extra_data.contains(f'"tmdb_id": {tid}')):
         if _film(x) == tid:
             size = re.search(r'/t/p/(\w+)/', x['poster_url'])
             _keep(o, {**x, 'poster_url': poster and size and re.sub(r'/t/p/\w+/', f'/t/p/{size[1]}/', poster)})
+            names.append(x.get('detail') or o.text if x.get('kind') == 'person' else o.text)
+    return names
 
 
 def _own():
@@ -231,14 +235,16 @@ def _own():
 
 def _now_has(ask, what, before):
     """The picture TMDB has for one of those today, or None. `before`: the one we show, which is right if it's still
-    among the film's people."""
+    among the film's people. LookupError if it says there's no such person or show: once isn't enough to believe that."""
     import enrich
     kind, film, tid, name = what
-    if kind != 'person':
-        found = ask(f'/tv/{tid}') if tid and kind == 'tv' else None
-        return found and found.get('poster_path') and f"{enrich.TMDB_IMG_POSTER}{found['poster_path']}"
+    if kind == 'film' or (kind == 'tv' and not tid):
+        return None
     if tid:
-        return enrich._tmdb_photo(ask(f'/person/{tid}') or {})
+        found = ask(f'/{kind}/{tid}')
+        if found is None:
+            raise LookupError('TMDB says it has none')
+        return enrich._tmdb_photo(found) if kind == 'person' else found.get('poster_path') and f"{enrich.TMDB_IMG_POSTER}{found['poster_path']}"
     for path, asked in ((film and f'/movie/{film}/credits', {}), ('/search/person', {'query': name, 'include_adult': 'false'})):
         d = path and ask(path, **asked) or {}
         people = [x for x in (*(d.get('cast') or []), *(d.get('crew') or []), *(d.get('results') or [])) if enrich._tmdb_photo(x)]
@@ -251,7 +257,7 @@ def _now_has(ask, what, before):
 
 def renew(ask, give_up=3):
     """Ask TMDB again for the shows and people in polls whose turn it is (`ask`: film_facts._ask). Commits after each.
-    Returns how many it answered about."""
+    One it has trouble with keeps its picture and waits a day. Returns how many it answered about."""
     import tmdb_terms
     from app import db, PollOption
     due, done, failed = _own(), 0, []
@@ -268,6 +274,10 @@ def renew(ask, give_up=3):
                 raise
             print(f'Poll pictures: {e}', flush=True)
             continue
+        except Exception as e:
+            print(f'Poll pictures: {what[0]} "{what[3]}" ({what[2]}): {type(e).__name__}: {e}', flush=True)
+            tmdb_terms.put_off([what])
+            continue
         for oid, was in due[what][1]:
             o = db.session.get(PollOption, oid)
             x = json.loads(o.extra_data) if o and o.extra_data else {}
@@ -281,10 +291,17 @@ def renew(ask, give_up=3):
 
 
 def let_go(gone):
-    """Those TMDB hasn't answered about in time go: the answer's text stays. Caller commits."""
+    """Those TMDB hasn't answered about in time go: the answer's text stays. One that never said when it was asked about
+    gets its month first, like a film. Returns how many went. Caller commits."""
+    import tmdb_terms
     from app import db, PollOption
+    went, undated = 0, tmdb_terms.undated()
     for since, answers in _own().values():
-        if since < gone:
-            for oid, x in answers:
-                key = 'photo_url' if _theirs(x.get('photo_url')) else 'poster_url'
-                _keep(db.session.get(PollOption, oid), {k: v for k, v in x.items() if k not in (key, 'asked')})
+        for oid, x in answers:
+            o, key = db.session.get(PollOption, oid), 'photo_url' if _theirs(x.get('photo_url')) else 'poster_url'
+            if x.get('asked') and datetime.fromisoformat(x['asked']) < gone:
+                _keep(o, {k: v for k, v in x.items() if k not in (key, 'asked')})
+                went += 1
+            elif not x.get('asked') and since < undated:
+                _keep(o, {**x, 'asked': undated.date().isoformat()})
+    return went

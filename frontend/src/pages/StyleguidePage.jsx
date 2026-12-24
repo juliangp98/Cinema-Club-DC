@@ -11,7 +11,7 @@ import { Segmented, ASK_ALWAYS_NEVER, POST_MODES } from "../ui/TicketRow";
 import ActionError, { useAction } from "../ui/ActionError";
 import { CardState } from "../ui/Loading";
 import NumberInput from "../ui/NumberInput";
-import AnswerCard, { AnswerGrid, AnswerStrip, AnswerWinner } from "../ui/AnswerCard";
+import AnswerCard, { AnswerGrid, AnswerStrip, AnswerWinner, AnswerWinners } from "../ui/AnswerCard";
 import SuggestInput from "../ui/SuggestInput";
 import Avatar, { ClubBadge } from "../ui/Avatar";
 import { PeopleLinks } from "../ui/PersonLink";
@@ -209,6 +209,7 @@ export default function StyleguidePage() {
       </AnswerGrid>
       <AnswerStrip options={ANSWERS} />
       <AnswerWinner option={ANSWERS[0]}>You got it (+4 🍿).</AnswerWinner>
+      <AnswerWinners label="Sample winners" winners={[["Best Director", 0], ["Best Horror", 1], ["Best Picture", 2]].map(([question, i]) => ({ ...ANSWERS[i], question }))} />
       <SuggestInput value={typed} onChange={setTyped} onPick={r => setTyped(r.text)} label="Sample answer" placeholder="An answer: a film, a person or anything"
                     search={async q => ANSWERS.filter(a => a.text.toLowerCase().includes(q.toLowerCase())).map(a => ({ ...a, sub: a.extra.detail }))} />
 

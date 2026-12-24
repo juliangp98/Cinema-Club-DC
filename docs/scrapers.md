@@ -46,7 +46,8 @@ amc-empire: area 'brooklyn' isn't one of nyc's (manhattan, new-jersey)".
 - **Every film is looked up once by the scraper.** TMDB and OMDb are asked about a film the first time it appears;
   films TMDB can't identify (shorts programs, trivia nights) are retried at most weekly. After that the backend asks
   TMDB again every five months, a few films at a time and without OMDb, because its terms allow six
-  (`backend/tmdb_terms.py`). A theatre's own text and poster stay as they are.
+  (`backend/tmdb_terms.py`). A theatre's own text and poster stay as they are. A film TMDB has dropped is looked up by its
+  title again, and only one from the same year is taken for it: a later film with that title gets its own page.
 
 ## What sync does with a run
 

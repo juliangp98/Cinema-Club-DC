@@ -104,6 +104,7 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
 |---|---|
 | `backend/stakes.py` | What both have in common: who's in, stakes and what's on the line, invites and seats, backing and its payout, telling people, the Discord post's basics |
 | `backend/challenges.py` | A challenge's own rules: games and rounds, questions, the clock, deciding, records, what each viewer sees; `open_match` for a tournament's match |
+| `backend/bracket_pictures.py` | The bracket as a picture for Discord, by signed link: byes left out, a round robin as a table, names as each view may have them |
 | `backend/tournaments.py` | Brackets (`double_bracket`, `league`), seeds, advancing (byes, opening matches, one winner each), prizes, titles won, what each viewer sees |
 | `backend/scout.py` | The stats, the picks, the habits and the roast |
 | `backend/routes/challenges.py` | The site's API: `/api/challenges` (list, create), `/api/challenges/<id>` and its actions (respond, join, back, cancel, end, games, rematch), `/play`, the still images, `/rivals`, `/scout` and `/scout/<user>/roast` |

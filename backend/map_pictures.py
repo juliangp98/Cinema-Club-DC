@@ -1,6 +1,7 @@
 """The theatre map as pictures, for where the site's own can't go: in Discord (a key changing hands, the
 whole map, the month's card), and the card on the site, to save or send on. Everything on them comes from
 theatre_map.py and recaps.py; this only draws, at twice the size and scaled down, so edges are smooth.
+A tournament's bracket is drawn with the same pen (bracket_pictures.py).
 
 A picture is made the first time it's asked for and kept with the uploaded ones, under what's on
 it: when that changes, it's a new picture. Lettering is the site's (backend/fonts); without those
@@ -286,21 +287,29 @@ def _wrap(sheet, text, wide, size):
 
 # ─── Kept ─────────────────────────────────────────────────────────────────────
 
-def kept(draw, *what):
-    """The path of a picture's file, drawn if need be (None: there's nothing to draw)."""
+def folder():
     import media
     from app import app
-    import poll_sheets
+    return os.path.join(media.media_dir(app.instance_path), 'pictures')
+
+
+def where(draw, *what):
+    """The path of a picture's file, drawn already or not: its name is what's on it."""
     lettering = sorted(name for name, _ in FONTS.values() if (Path(__file__).resolve().parent / 'fonts' / name).exists())
     name = hashlib.sha256(json.dumps([VERSION, lettering, draw.__name__, what], sort_keys=True, default=str).encode()).hexdigest()[:24]
-    folder = os.path.join(media.media_dir(app.instance_path), 'pictures')
-    path = os.path.join(folder, f'{name}.png')
+    return os.path.join(folder(), f'{name}.png')
+
+
+def kept(draw, *what):
+    """The path of a picture's file, drawn if need be (None: there's nothing to draw)."""
+    import poll_sheets
+    path = where(draw, *what)
     if not os.path.exists(path):
         picture = draw(*what)
         if picture is None:
             return None
-        os.makedirs(folder, exist_ok=True)
-        poll_sheets._tidy(folder)
+        os.makedirs(folder(), exist_ok=True)
+        poll_sheets._tidy(folder())
         tmp = f'{path}.{os.getpid()}.tmp'
         picture.save(tmp, 'PNG', optimize=True)
         os.replace(tmp, path)

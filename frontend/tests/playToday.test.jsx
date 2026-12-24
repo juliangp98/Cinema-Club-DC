@@ -53,6 +53,22 @@ test("Today: what's waiting on you first, then a tile for each part", async () =
   expect(tabs.getByRole("link", { name: "Today" })).toHaveClass("active");
 });
 
+const WINNER = (id, question, text, extra = {}) => ({ id, question, text, extra });
+
+test("a poll that just finished: Today says so, and Polls shows who won and who called it", async () => {
+  const done = { id: 6, title: "Golden Globes", status: "scored", poll_type: "prediction", scoring_mode: "simple", category_count: 9, voters: 4 };
+  const results = { total: 9, correct: 7, best: ["Ana", "Bo"], tied: 2, winners: [
+    WINNER(1, "Best Picture, Drama", "The Slow Harbor", { poster_url: "/a.jpg" }), WINNER(2, "Best Director", "Nora Vane", { photo_url: "/b.jpg" })] };
+  mockApi({ "GET /api/play": { ...SUMMARY, polls: [], poll_results: { id: 6, title: "Golden Globes" } }, "GET /api/kernels": null,
+            "GET /api/groups/1/leaderboard": { rows: [] }, "GET /api/groups/1/polls": [{ ...done, results }, { ...done, id: 3, title: "Last year", results: null }] });
+  play("/play");
+  await userEvent.click(await screen.findByRole("link", { name: /The results are in: Golden Globes/ }));
+  const won = within(await screen.findByRole("list", { name: "Golden Globes: the winners" }));
+  expect(won.getAllByRole("listitem").map(li => li.textContent)).toEqual(["Best Picture, DramaThe Slow Harbor", "Best DirectorNora Vane"]);
+  expect(screen.getByText("Ana and Bo did best, 7 of 9 right each. 7 more winners in the results.")).toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: /Last year/ })).toBeNull();
+});
+
 test("caught up: a line saying so", async () => {
   mockApi({ "GET /api/play": { ...SUMMARY, trivia: null, polls: [], challenges: null }, "GET /api/kernels": null,
             "GET /api/groups/1/leaderboard": { rows: [] } });
