@@ -1,6 +1,6 @@
 """New stats in a club's channel by themselves: somebody's eighth week in a row, their longest sit of the year, a film they've
 now seen three times. And one short reply under a post, when they rate a film differently from the last time. Both are the club's
-choice (Club settings → Discord: Group.stats_post), and neither pings anyone.
+choice (Club settings → What the bot posts: Group.stats_post), and neither pings anyone.
 
 The stats are tidbits.py's, told as anybody else could put them in the channel (person_cards.py): only from what it has heard,
 and nothing about whoever said Never to "My milestones" or turned their stats off.

@@ -184,7 +184,7 @@ def give_embed(data, showtime_id=None):
 
 def taste_embed(p):
     embed = _card('My taste', 'For you, recommendations and the chatbot go by this. The rest of it (films, directors, what to leave out, who sees it) is on the site.',
-                  f'{SITE_URL}/me?tab=settings#settings-taste')
+                  f'{SITE_URL}/me?tab=settings&page=taste')
     embed.add_field(name='Genres', inline=False, value=', '.join(g['label'] for g in p.get('genres') or []) or 'None picked yet.')
     embed.add_field(name='Bio', inline=False, value=(p['user'].get('bio') or 'Nothing yet.')[:1024])
     return embed
@@ -263,7 +263,7 @@ BY_ITSELF = [('rsvp', 'My RSVPs', "As you say Going or Maybe. Not ticked: What's
 
 def alert_settings_embed(s):
     """Where your alerts reach you, and which you get."""
-    embed = _card('My alerts', 'The same settings as on the site. Every alert also shows in the bell there.', f'{SITE_URL}/me?tab=settings#settings-notify')
+    embed = _card('My alerts', 'The same settings as on the site. Every alert also shows in the bell there.', f'{SITE_URL}/me?tab=settings&page=alerts')
     where = [label for key, label in CHANNELS if s['available'].get(key) and s['channels'][key]]
     embed.add_field(name='Where', inline=False, value=', '.join(where) or 'Only the bell on the site.')
     embed.add_field(name='Which', inline=False, value='\n'.join(t['label'] for t in s['types_info'] if s['types'][t['key']])[:1024] or 'None.')

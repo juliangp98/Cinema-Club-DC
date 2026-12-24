@@ -19,7 +19,7 @@ const onSite = Object.entries(PLACES).filter(([, p]) => !isOutside(p.to));
 test("every place's #anchor is drawn by some page", () => {
   for (const [id, p] of onSite) {
     const anchor = p.to.split("#")[1];
-    if (!anchor) continue;
+    if (!anchor || p.to.includes("tab=settings")) continue;                          // (settingsPages.test.jsx opens every one of those)
     const literal = code.includes(`id="${anchor}"`);
     const shelf = anchor.startsWith("shelf-") && code.includes("id={`shelf-${");     // Discover's shelves
     expect(literal || shelf, `${id}: #${anchor}`).toBe(true);

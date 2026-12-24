@@ -1,6 +1,6 @@
 """Where the bot's answers start: just for whoever asked, or in the channel.
 
-A club chooses for eight kinds of answer (Club settings → Discord, or the bot's
+A club chooses for eight kinds of answer (Club settings → Who sees answers, or the bot's
 own menu); Group.show_json holds only what it changed. What wins, in order:
 what the person picks this time, their own Always or Never for that kind
 (share_prefs, where the kind has one), the club's choice, the one here.

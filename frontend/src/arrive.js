@@ -66,7 +66,8 @@ function onUserScroll(stop) {
 
 // In the app shell, on every navigation.
 export default function useArrival() {
-  const { pathname, hash, key, state } = useLocation();
+  const { pathname: path, search, hash, key, state } = useLocation();
+  const pathname = `${path}?${new URLSearchParams(search).get("page") || ""}`;      // (a page of settings is a page, though only its ?page= is different)
   const quiet = state?.arrive === "quiet";
   const action = useNavigationType();
   const positions = useRef({});                          // location key -> where you'd scrolled

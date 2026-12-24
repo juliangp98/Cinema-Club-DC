@@ -8,7 +8,6 @@ import ClubBoard from "../src/components/ClubBoard";
 import ClubDiscord from "../src/components/ClubDiscord";
 import { RecordsTab } from "../src/components/GameRecords";
 import GamePostsWaiting from "../src/components/GamePostsWaiting";
-import MeSettings from "../src/components/MeSettings";
 import { GamesRunPanel } from "../src/components/PlaySide";
 import TasteEditor from "../src/components/TasteEditor";
 import NotifySettings from "../src/components/NotifySettings";
@@ -21,7 +20,7 @@ import { ActivityPanel } from "../src/shell/Activity";
 import { AttendanceAsk, WatchAlertPrompt } from "../src/ui/AlertPrompts";
 import BingoCard from "../src/ui/BingoCard";
 import TriviaCard from "../src/ui/TriviaCard";
-import { mockApi, renderPage, reply } from "./support";
+import { clubPage, mockApi, myPage, renderPage, reply } from "./support";
 
 // When something doesn't load or doesn't save, it says so where you are, and
 // gives you another go (ui/Loading CardState, ui/ActionError).
@@ -33,7 +32,7 @@ test.each([
   ["the bingo card", "/api/bingo", <BingoCard apiBase="" groupId={1} role="member" />],
   ["trivia", "/api/trivia/today", <TriviaCard apiBase="" groupId={1} role="member" />],
   ["your challenge stats", "/api/challenges/scout", <ChallengeStats apiBase="" groupId={1} />],
-  ["the Discord connection", "/api/groups/club/discord", <ClubDiscord apiBase="" group={group} />],
+  ["the Discord connection", "/api/groups/club/discord", <ClubDiscord apiBase="" group={group} club={{}} />],
   ["your calendar links", "/api/me/calendar", <CalendarLinks apiBase="" />],
   ["your notification settings", "/api/me/notifications", <NotifySettings apiBase="" />],
   ["the leaderboard", "/api/groups/1/leaderboard", <ClubBoard apiBase="" group={group} />],
@@ -79,9 +78,15 @@ test("your stubs: marking one keeps the list where it is; one that didn't save s
 
 test("your settings: each part that didn't load says so", async () => {
   mockApi({});
-  renderPage(<MeSettings user={{ id: 1, name: "Ana", is_guest: false }} apiBase="" />, { shell: {} });
-  for (const what of ["your notification settings", "Letterboxd", "your calendar links", "your sharing choices", "your taste settings"]) {
+  for (const [page, ...parts] of [["taste", "your taste"], ["alerts", "your notification settings"], ["letterboxd", "Letterboxd"], ["account", "your calendar links"], ["privacy", "your sharing choices", "your taste settings"]]) {
+    const { unmount } = myPage(page, { id: 1, name: "Ana", is_guest: false }, { shell: {} });
+    for (const what of parts) expect(await screen.findByText(`Couldn't load ${what}.`)).toBeInTheDocument();
+    unmount();
+  }
+  for (const [page, what] of [["theatres", "the theatres"], ["posts", "what the bot posts"], ["answers", "who sees answers"], ["server", "the Discord connection"]]) {
+    const { unmount } = clubPage(page, group);
     expect(await screen.findByText(`Couldn't load ${what}.`)).toBeInTheDocument();
+    unmount();
   }
 });
 

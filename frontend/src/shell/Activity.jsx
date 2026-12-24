@@ -117,7 +117,7 @@ function ForYou({ apiBase, onSeen, onClose }) {
     <div className="alerts">
       <div className="alerts-bar">
         {items?.some(n => !n.needs_answer) && <button type="button" className="btn btn-sm btn-ghost" onClick={clear}>Clear</button>}
-        <Link className="btn btn-sm btn-ghost" to="/me?tab=settings#settings-notify" onClick={onClose}>Notification settings</Link>
+        <Link className="btn btn-sm btn-ghost" to="/me?tab=settings&page=alerts" onClick={onClose}>Alert settings</Link>
       </div>
       {note && <p className="ui-hint alerts-note" role="status">{note}</p>}
       <ActionError>{unsaved}</ActionError>

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { clearCache } from "../src/api";
-import ClubSettings from "../src/components/ClubSettings";
+import MembersTools from "../src/components/MembersTools";
 import GroupDiscovery from "../src/pages/GroupDiscovery";
 import InvitePage from "../src/pages/InvitePage";
 import { mockApi, renderPage, reply } from "./support";
@@ -83,7 +83,7 @@ test("an admin sees who's been invited, by address, and can take it back", async
     "GET /api/theatres": [], "GET /api/groups/club/members": () => members, "GET /api/groups/club/game-posts": { waiting: [], skipped: [] },
     "DELETE /api/groups/club/invites/31": () => { members = []; return { ok: true }; },
   });
-  renderPage(<ClubSettings group={{ id: 1, slug: "club", name: "Club" }} viewerId={1} apiBase="" />);
+  renderPage(<MembersTools group={{ id: 1, slug: "club", name: "Club" }} viewerId={1} apiBase="" isAdmin />);
   expect(await screen.findByText("new@x.test")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
   await waitFor(() => expect(screen.queryByText("new@x.test")).toBeNull());

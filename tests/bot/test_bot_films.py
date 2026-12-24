@@ -283,7 +283,7 @@ def taste(uid, genres):
 
 def test_for_you_says_why(town):
     ana = films(phone()).press('Find').press('For you')
-    assert 'Your taste' in ana.text and '/me?tab=settings#settings-taste' in ana.text                   # nothing to go on yet: how to say
+    assert 'in Settings on the site' in ana.text and '/me?tab=settings&page=taste' in ana.text                   # nothing to go on yet: how to say
     assert 'genres under Taste' in ana.text and ana.press('Taste').at == 'taste' and ana.press('Back').at == 'foryou'
     taste(ANA, ['horror'])
     ana = films(phone()).press('Find').press('For you')

@@ -105,7 +105,7 @@ def connect(code, guild_id, guild_name, channel_id, channel_name, can_manage):
     row = db.session.get(DiscordSetupCode, clean_code(code))
     if not row or row.used_at or row.expires_at < _now():
         return None, ("That code doesn't work. It may have expired (codes last 30 minutes). "
-                      "Make a new one in Club settings → Discord on the site.")
+                      "Make a new one in Club settings → Discord server on the site.")
     group = db.session.get(Group, row.group_id)
     guild_id = str(guild_id)
     server = db.session.get(DiscordServer, guild_id)
@@ -229,7 +229,7 @@ def invite_url():
 
 
 def status(group):
-    """Club settings → Discord: connected?, where, what's missing, how to connect, and the
+    """Club settings → Discord server: connected?, where, what's missing, how to connect, and the
     kinds of answer the club chooses a start for (the values are the club's `show`)."""
     import showing
     from app import HOME_GROUP_ID, DiscordServer, present_user_ids

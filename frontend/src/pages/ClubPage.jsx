@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import PageHeader from "../ui/PageHeader";
 import { CardState } from "../ui/Loading";
 import Avatar, { ClubBadge } from "../ui/Avatar";
 import ClubBoard from "../components/ClubBoard";
 import ClubHome from "../components/ClubHome";
 import ClubSettings from "../components/ClubSettings";
+import MembersTools from "../components/MembersTools";
 import ClubTabs, { CLUB_TABS } from "../components/SectionTabs";
 import { useShell } from "../shell/AppShell";
 import useShowtimeSheet from "../shell/useShowtimeSheet";
@@ -13,23 +14,24 @@ import { roleLabel, runsClub } from "../roles";
 import { personPath } from "../ui/PersonLink";
 import { count } from "../names";
 import { monthDay } from "../dates";
+import { MOVED } from "../settingsPages";
 import { useJson, send } from "../api";
 import { askFirst } from "../ui/ask";
 import "./Club.css";
 
 const ROLE_ORDER = { admin: 0, organizer: 1, member: 2, viewer: 3 };
-const TITLES = { members: "Members", leaderboard: "Leaderboard", settings: "Club settings" };
+const TITLES = { members: "Members", leaderboard: "Leaderboard" };       // (Settings has its own, by page)
 
 // The club's page (R6b): its front (ClubHome: tonight, the map, the month and
 // the latest films); members as tiles; the leaderboard by period; and settings
-// for organizers (theatres, join requests, games) and admins (everything).
+// for organizers and admins, a page for each part of them (ClubSettings).
 // ?tab= picks which, so the old /members and /leaderboard links land on
 // theirs. The row at the top (ClubTabs) has the Feed and Theatres in it too.
 export default function ClubPage({ user, apiBase }) {
   const shell = useShell();
   const navigate = useNavigate();
   const group = shell?.group;
-  const [params] = useSearchParams();
+  const [params] = useSearchParams(), { hash } = useLocation();
   const isAdmin = shell?.role === "admin";
   const asked = params.get("tab");
   const tab = CLUB_TABS.includes(asked) && (asked !== "settings" || runsClub(shell?.role)) ? asked : null;
@@ -43,10 +45,11 @@ export default function ClubPage({ user, apiBase }) {
     );
   }
 
+  if (asked === "settings" && MOVED[hash.slice(1)]) return <Navigate to={MOVED[hash.slice(1)]} replace />;
   return (
     <div className="page club-page">
       <ClubTabs />
-      {tab ? <PageHeader title={TITLES[tab]} /> : (
+      {tab ? TITLES[tab] && <PageHeader title={TITLES[tab]} /> : (
         <>
           <header className="club-hero">
             <ClubBadge group={group} size={56} />
@@ -64,13 +67,14 @@ export default function ClubPage({ user, apiBase }) {
       {tab === "members" && (
         <>
           <Members group={group} apiBase={apiBase} viewerId={user.id} />
+          {runsClub(shell.role) && <MembersTools group={group} apiBase={apiBase} viewerId={user.id} isAdmin={isAdmin} onChanged={() => shell.refreshGroups?.()} />}
           <LeaveClub group={group} apiBase={apiBase} userId={user.id}
                      onLeft={async () => { await shell.refreshGroups?.(); navigate("/", { replace: true }); }} />
         </>
       )}
       {tab === "leaderboard" && <ClubBoard group={group} apiBase={apiBase} viewerId={user.id} />}
       {tab === "settings" && (
-        <ClubSettings group={group} apiBase={apiBase} viewerId={user.id} isAdmin={isAdmin}
+        <ClubSettings group={group} apiBase={apiBase} isAdmin={isAdmin}
                       onChanged={() => shell.refreshGroups?.()}
                       onDeleted={async () => { await shell.refreshGroups?.(); navigate("/groups"); }} />
       )}

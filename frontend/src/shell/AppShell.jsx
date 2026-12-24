@@ -136,7 +136,7 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
   // Links that open something the address can't show (7f): ?alerts=1 the
   // bell (a push about several alerts). Older links to the Edit profile and
   // Your taste sheets (?profile=1, ?taste=1 — Discord's /profile has them) go
-  // to Me → Settings since 7g, keeping any #anchor for the arrival glow.
+  // to that page of Me → Settings, or to wherever their #anchor is now.
   useEffect(() => {
     const q = new URLSearchParams(search);
     const opener = ["alerts", "taste", "profile"].find(k => q.has(k));
@@ -148,7 +148,7 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
       navigate(`${pathname}${rest ? `?${rest}` : ""}${window.location.hash}`, { replace: true });
       return;
     }
-    navigate(`/me?tab=settings${window.location.hash || (opener === "taste" ? "#settings-taste" : "#settings-profile")}`, { replace: true });
+    navigate(window.location.hash ? `/me?tab=settings${window.location.hash}` : `/me?tab=settings&page=${opener}`, { replace: true });
   }, [user, search]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Your role in the club you're viewing (R5c): read-only members see, but don't post.
   const role = group?.role || null;
@@ -157,7 +157,7 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
                   city, cityName, cities: cityList, multiCity: !!cityData?.multi, pickCity,
                   editProfile: () => navigate("/me?tab=settings"), startTour: () => setTouring(true),
                   startPageTour,
-                  editTaste: () => navigate("/me?tab=settings#settings-taste"), tasteVersion,
+                  editTaste: () => navigate("/me?tab=settings&page=taste"), tasteVersion,
                   tasteChanged: () => setTasteVersion(v => v + 1),
                   openActivity: () => activity.open("club") };
 
@@ -218,7 +218,7 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
           <PageTour tour={PAGE_TOURS[pageTour]} onFinish={() => setPageTour(null)} /></Suspense>}
 
         {touring && <Suspense fallback={null}>
-          <Tour inClub={!!groupId} onFinish={finishTour} onTaste={() => navigate("/me?tab=settings#settings-taste")} /></Suspense>}
+          <Tour inClub={!!groupId} onFinish={finishTour} onTaste={() => navigate("/me?tab=settings&page=taste")} /></Suspense>}
 
         {activity.isOpen && (
           <ActivityPanel user={user} apiBase={apiBase} groupId={groupId} activity={activity} />

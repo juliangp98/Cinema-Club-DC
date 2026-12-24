@@ -1,6 +1,6 @@
 """What the bot says in a club's channel on its own, and nothing else: what's on tonight,
 milestones, somebody's new stats (stat_news.py), and the month's card on the 1st (recaps.py). Each is the club's choice
-(Club settings → Discord: Group.tonight_post, Group.milestones_post, Group.stats_post, Group.recap_post; on from the start
+(Club settings → What the bot posts: Group.tonight_post, Group.milestones_post, Group.stats_post, Group.recap_post; on from the start
 only in the site's own club). They go out with the games' posts (game_posts.py: a GamePost each, kinds 'tonight',
 'news' and 'recap'), never ping anyone, and name only people in the club's server.
 
@@ -12,7 +12,7 @@ weeks: that's not news). Later answers change the same post.
 
 Milestones: someone's 10th, 25th, 50th… film of the year (as the leaderboard counts them), and
 who holds the "key" to a theatre: the most visits this year, three or more; a tie leaves
-it where it is. Nobody's named who said Never to "My milestones" (Settings → Privacy and sharing).
+it where it is. Nobody's named who said Never to "My milestones" (Settings → Privacy).
 
 Only what's just happened is news: the film (or the visit) that got someone there was in the last
 two days, however it came in. What each club has counted so far is kept (a BotSetting, `news:<club>`),

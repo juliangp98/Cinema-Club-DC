@@ -230,13 +230,13 @@ async def club_settings(m):
 
 @menu.screen('starts', parent='club-settings')
 async def starts(m):
-    """The club's choice for each kind of answer; the same eight as Club settings → Discord."""
+    """The club's choice for each kind of answer; the same eight as Club settings → Who sees answers."""
     _in_a_server(m)
     now = await api.get('/api/internal/showing', **m.who, is_admin='1' if m.manages else None)
     channel = [k['key'] for k in now['kinds'] if now['show'][k['key']] == 'channel']
     rows = [menu.pick('Starts in the channel: tick any', [(k['label'], k['key'], k['about']) for k in now['kinds']],
                       menu.to('start'), chosen=channel, least=0, most=len(now['kinds']))] if now['may'] else []
-    return menu.Card(club_embeds.starts_embed(now), rows, site=('The same on the site', f'{SITE_URL}/club?tab=settings#club-settings-answers')
+    return menu.Card(club_embeds.starts_embed(now), rows, site=('The same on the site', f'{club_embeds.SETTINGS_URL}&page=answers')
                      if now['may'] else None)
 
 
@@ -260,7 +260,7 @@ async def bot_posts(m):
                       chosen=[r['key'] for r in switches if r['value'] == r['modes'][1][0]], least=0, most=len(switches)),
             *(menu.pick(r['label'], [(f"{r['label']}: {name}", v) for v, name in r['modes']], menu.to('post-mode', k=r['key'], v=menu.PICK), chosen=r['value'])
               for r in others)] if s['may'] else []
-    return menu.Card(club_embeds.posts_embed(s, where_it_posts()), rows, site=('On the site', f'{club_embeds.SETTINGS_URL}#settings-discord') if s['may'] else None)
+    return menu.Card(club_embeds.posts_embed(s, where_it_posts()), rows, site=('On the site', f'{club_embeds.SETTINGS_URL}&page=posts') if s['may'] else None)
 
 
 @menu.action('posts-on')
@@ -283,7 +283,7 @@ async def club_games(m):
     rows = [menu.pick('Games: tick any', [(g['label'], g['key'], g['about']) for g in s['games']], menu.to('games-on'),
                       chosen=[g['key'] for g in s['games'] if g['on']], least=0, most=len(s['games'])),
             *([[menu.button('Emoji puzzles', menu.to('puzzles'))]] if s['puzzles'] else [])] if s['may'] else []
-    return menu.Card(club_embeds.games_embed(s), rows, site=('More on the site', f'{club_embeds.SETTINGS_URL}#settings-games') if s['may'] else None)
+    return menu.Card(club_embeds.games_embed(s), rows, site=('More on the site', f'{club_embeds.SETTINGS_URL}&page=games') if s['may'] else None)
 
 
 @menu.action('games-on')
@@ -302,7 +302,7 @@ async def puzzles(m):
     return menu.Card(club_embeds.puzzle_embed(p), [
         p['waiting'] and [say('Use it', '1', 'main'), say('Leave it out', '0')],
         p['in_game'] and menu.pick('Leave out one in the game', [club_embeds.puzzle_option(x) for x in p['in_game'][:25]], menu.to('puzzle-out', p=menu.PICK))],
-                     site=('All of them, on the site', f'{club_embeds.SETTINGS_URL}#emoji-puzzles'))
+                     site=('All of them, on the site', f'{club_embeds.SETTINGS_URL}&page=games#emoji-puzzles'))
 
 
 async def _decide(m, p, ok):

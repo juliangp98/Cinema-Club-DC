@@ -49,7 +49,7 @@ const STEPS = [
   { target: ".topbar-bell", title: "The bell",
     body: "Club activity and your alerts. Alerts are opt-in: watchlist a film, or tap Alert me on a Browse search, to hear when a theatre books it." },
   { target: "account", page: "/me", title: "You",
-    body: "Your lists, and your Settings: profile, taste, notifications, Discord and Letterboxd. Replay this tour, or find Help, here any time." },
+    body: "Your lists, and your Settings: profile, taste, Letterboxd, alerts and privacy. Replay this tour, or find Help, here any time." },
   { target: ".topbar-tour", page: "/me", title: "A tour of any page",
     body: "On any page, tap ? up here for a quick tour of what that page does, and where its Help is." },
 ];

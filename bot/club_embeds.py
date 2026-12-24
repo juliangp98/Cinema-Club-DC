@@ -130,7 +130,7 @@ def starts_embed(now):
     for place, words in (('channel', 'In the channel'), ('me', 'Only them')):
         kinds = [k['label'] for k in now['kinds'] if now['show'][k['key']] == place]
         lines.append(f"**{words}:** {', '.join(kinds) or 'nothing'}")
-    return _card('Where answers start', '\n'.join([*lines, *([] if now['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}#club-settings-answers')
+    return _card('Where answers start', '\n'.join([*lines, *([] if now['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}&page=answers')
 
 
 def posts_embed(s, there=None):
@@ -140,7 +140,7 @@ def posts_embed(s, there=None):
              f"**Off:** {', '.join(off) or 'nothing'}"]
     if any(['ask', 'Ask first'] in r['modes'] for r in s['posts']):
         lines += ['', 'Ask first: an organizer or admin has a look before it goes up.']
-    return _card('What the bot posts', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}#settings-discord')
+    return _card('What the bot posts', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}&page=posts')
 
 
 def games_embed(s):
@@ -148,12 +148,12 @@ def games_embed(s):
     named = lambda on: ', '.join(g['label'] for g in s['games'] if g['on'] is on) or 'nothing'
     lines = [f'**On:** {named(True)}', f'**Off:** {named(False)}', '',
              "A game that's off isn't in the question of the day or in challenges. What a game posts here is under What the bot posts."]
-    return _card('Games', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}#settings-games')
+    return _card('Games', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}&page=games')
 
 
 def puzzle_embed(p):
     """The next emoji puzzle to say yes or no to, with the film it's of, and how many of the members' are in the game."""
-    url, n = f'{SETTINGS_URL}#emoji-puzzles', len(p['in_game'])
+    url, n = f'{SETTINGS_URL}&page=games#emoji-puzzles', len(p['in_game'])
     theirs = ['', f"Members' puzzles in the game: {n}. Pick one below to leave it out." + (' The rest are on the site.' if n > 25 else '')] if n else []
     if not p['waiting']:
         return _card('Emoji puzzles', '\n'.join(['Nothing to check. ' + ('A few new ones are made every day.' if p['on'] else
@@ -183,12 +183,12 @@ def announced_embed(s, there=None):
     if digest:
         lines.append("The rest are in Monday's digest." if on else "They're in Monday's digest.")
     lines += ['', 'Alerts for a film or a search of your own are in `/profile`.']
-    return _card('New showtimes', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}#settings-theatres')
+    return _card('New showtimes', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}&page=posts#post-announce_theatres')
 
 
 # ─── /setup ───────────────────────────────────────────────────────────────────
 
-SERVER_URL = f'{SETTINGS_URL}#club-settings-discord-server'
+SERVER_URL = f'{SETTINGS_URL}&page=server'
 # What doesn't happen without them (Discord's names, features/servers.NEEDED), the worst first.
 WITHOUT = ((('View Channel', 'Send Messages'), "I can't post there at all."),
            (('Embed Links',), "Most of what I post won't go up."),
@@ -201,7 +201,7 @@ def connection_embed(club, there, missing, new=False):
     """Which club this server's connected to, where the bot posts, and what it can't do there.
     `there`: that channel (None: it's gone, or the bot can't see it). `new`: it was connected just now."""
     if not club:
-        return _card('Not connected yet', f'A club admin makes a code on {SITE_URL} (Club settings, Discord). '
+        return _card('Not connected yet', f'A club admin makes a code on {SITE_URL} (Club settings, Discord server). '
                      'Enter it here, in the channel I should post in.', SERVER_URL)
     lines = [f'I post in {there}. What goes up is in Club settings.' if there else "I can't find the channel I was posting in. Move me to this one, or another."]
     if missing and there:

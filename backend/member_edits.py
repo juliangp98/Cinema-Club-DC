@@ -1,5 +1,5 @@
-"""What a club's admin can change for a member, on the site (Club settings →
-Members → Edit) and in Discord (Edit member on a profile, or the Apps menu):
+"""What a club's admin can change for a member, on the site (Members →
+Edit) and in Discord (Edit member on a profile, or the Apps menu):
 
   letterboxd      connect their Letterboxd diary. It counts in this club only,
                   until they say it's theirs; they can say it isn't at any time.
@@ -505,7 +505,7 @@ def mine(user):
 
 # ─── Telling them ─────────────────────────────────────────────────────────────
 
-LINK = '/me?tab=settings#settings-changes'
+LINK = '/me?tab=settings&page=account#settings-changes'
 
 
 def _tell(e, who, undone=False):

@@ -44,7 +44,7 @@ who aren't playing can back a player. Off until an organizer turns it on (Club s
 - **Who sees it** — the creator picks: the club (Play, the Feed, backing) or just the players.
 - **Bell** — invites (they wait for an answer, and Clear leaves them), results for players and backers,
   "X backed you". "New challenges to back" is off until you turn it on. Discord DM, email and push only if
-  you chose them for alerts (Settings → Notifications); invite DMs carry Accept / Decline.
+  you chose them for alerts (Settings → Alerts); invite DMs carry Accept / Decline.
 - **Discord** — a club-visible challenge is posted in the club's channel if its creator says so on the
   spot (the site's sheet, or "Tell the channel" in the bot's `/play`); without a choice, their "Challenges I start or
   play" setting decides (Always posts). The post updates as people play and ends with the results; it

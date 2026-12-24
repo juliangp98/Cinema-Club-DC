@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { useEffect } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Route, Routes, useLocation } from "react-router-dom";
 import App from "../src/App";
 import AppShell from "../src/shell/AppShell";
 import { mockApi, renderPage, reply } from "./support";
@@ -95,4 +95,16 @@ test("on phones, whatever comes first on the right of the top bar sits at the ri
   // Signed out that's Sign in; with no club, the bell. The spacer that does it on wide screens is gone there.
   const phone = fs.readFileSync("src/ui/ui.css", "utf8").match(/@media \(max-width: 767px\) \{\s*:root[\s\S]*?\n\}/)[0];
   expect(phone).toMatch(/\.topbar-spacer \+ \* \{ margin-left: auto; \}/);
+});
+
+test("?taste=1 and ?profile=1, from Discord's old links, open those settings", async () => {
+  mockApi({});
+  function Where() { const { pathname, search, hash } = useLocation(); return <p>{pathname + search + hash}</p>; }
+  for (const [from, to] of [["/me?taste=1", "/me?tab=settings&page=taste"], ["/me?profile=1", "/me?tab=settings&page=profile"], ["/me?profile=1#profile-letterboxd", "/me?tab=settings#profile-letterboxd"]]) {
+    const [path, hash] = from.split("#");
+    window.history.replaceState(null, "", hash ? `/#${hash}` : "/");
+    const { unmount } = renderPage(<Routes><Route element={<AppShell {...shellProps} user={ME.user} />}><Route path="*" element={<Where />} /></Route></Routes>, { route: path });
+    expect(await screen.findByText(to)).toBeInTheDocument();
+    unmount();
+  }
 });

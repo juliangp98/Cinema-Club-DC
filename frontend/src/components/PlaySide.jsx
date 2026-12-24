@@ -143,15 +143,15 @@ export function GamesRunPanel({ apiBase, slug }) {
   return (
     <Panel as="div" tone="plain" title="Running the games" kicker className="play-run">
       {waiting > 0 ? (
-        <Link to="/club?tab=settings#game-posts" className="chip gold">{waiting} waiting for your OK →</Link>
+        <Link to="/club?tab=settings&page=posts#game-posts" className="chip gold">{waiting} waiting for your OK →</Link>
       ) : posts && !puzzles && <span className="ui-hint">Nothing waiting for an OK.</span>}
-      {puzzles > 0 && <Link to="/club?tab=settings#emoji-puzzles" className="chip gold">{puzzles} emoji {puzzles === 1 ? "puzzle" : "puzzles"} to check →</Link>}
+      {puzzles > 0 && <Link to="/club?tab=settings&page=games#emoji-puzzles" className="chip gold">{puzzles} emoji {puzzles === 1 ? "puzzle" : "puzzles"} to check →</Link>}
       {lost && <CardState what="what's waiting for your OK" error={lost} onRetry={reload} />}
       <ActionError>{error}</ActionError>
       <SkippedPosts skipped={posts?.skipped} busy={busy} act={act} />
       <span className="play-run-links">
-        <Link to="/club?tab=settings#settings-games">Game switches</Link> ·{" "}
-        <Link to="/club?tab=settings#settings-discord">Discord posts</Link>
+        <Link to="/club?tab=settings&page=games">Game switches</Link> ·{" "}
+        <Link to="/club?tab=settings&page=posts">Discord posts</Link>
       </span>
     </Panel>
   );

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import MeSettings from "../src/components/MeSettings";
 import ClubSettings from "../src/components/ClubSettings";
-import ClubDiscord from "../src/components/ClubDiscord";
+import ClubDiscord, { ClubAnswers } from "../src/components/ClubDiscord";
+import MembersTools from "../src/components/MembersTools";
 import { SwitchRow } from "../src/ui/Settings";
-import { mockApi, renderPage, reply, answerAsk } from "./support";
+import { answerAsk, botPosts, clubPage, mockApi, myPage, renderPage, reply } from "./support";
 
 // Settings (7g): one standard (ui/Settings — sections, rows, switches, one
 // "Saved"), your Settings by category on Me, and a club's by category.
@@ -44,31 +44,28 @@ test("a switch row is a labelled switch", async () => {
   expect(onChange).toHaveBeenCalledWith(true);
 });
 
-test("your settings: a section menu, alerts by category, privacy in one place, saved as you go", async () => {
+test("your settings: alerts by category, privacy, and your name, saved as you go", async () => {
   const calls = server();
   const setUser = vi.fn();
-  renderPage(<MeSettings user={user} apiBase="" />, { shell: { setUser } });
-  const menu = screen.getByRole("navigation", { name: "Settings sections" });
-  expect(within(menu).getAllByRole("link").map(a => a.textContent))
-    .toEqual(["Profile", "Your taste", "Notifications", "Connections", "Privacy and sharing", "Account"]);
-  expect(within(menu).getByRole("link", { name: "Notifications" })).toHaveAttribute("href", "/#settings-notify");
-
+  let page = myPage("alerts", user, { shell: { setUser } });
   for (const g of ["Where alerts reach you", "Your films", "Going out", "Games", "Saved searches"]) {
     expect(await screen.findByRole("group", { name: g })).toBeInTheDocument();
   }
   await userEvent.click(screen.getByRole("switch", { name: "The question of the day is up" }));
   expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/me/notifications", body: { types: { trivia_daily: true } } });
   expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+  page.unmount();
 
-  const privacy = screen.getByRole("region", { name: "Privacy and sharing" });
-  await userEvent.click(within(privacy).getByRole("switch", { name: "Show my taste on my profile" }));
+  page = myPage("privacy", user, { shell: { setUser } });
+  await userEvent.click(await screen.findByRole("switch", { name: "Show my taste on my profile" }));
   expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/me/taste", body: { public: true } });
-
-  const adds = within(privacy).getByRole("switch", { name: "Show what my films add up to" });
+  const adds = screen.getByRole("switch", { name: "Show what my films add up to" });
   expect(adds).toBeChecked();
   await userEvent.click(adds);
   expect(calls.at(-1)).toEqual({ method: "PUT", path: "/api/auth/profile", body: { stats_shown: false } });
+  page.unmount();
 
+  myPage("profile", user, { shell: { setUser } });
   const name = screen.getByRole("textbox", { name: "Name" });
   await userEvent.clear(name);
   await userEvent.type(name, "Ana B.{Enter}");                                 // saved when you leave the box
@@ -78,7 +75,7 @@ test("your settings: a section menu, alerts by category, privacy in one place, s
 
 test("an account with no email isn't offered email, nor told to add one: there's no way to", async () => {
   mockApi({ ...settingsRoutes, "GET /api/me/letterboxd": noLists, "GET /api/me/notifications": { ...notify, available: { discord: true, email: false, push: false } } });
-  renderPage(<MeSettings user={{ ...user, email: null, discord_linked: true }} apiBase="" />);
+  myPage("alerts", { ...user, email: null, discord_linked: true });
   expect(await screen.findByRole("switch", { name: "Discord DMs" })).toBeEnabled();
   expect(screen.queryByRole("switch", { name: "Email" })).toBeNull();
   expect(screen.queryByText(/[Aa]dd an (email )?address/)).toBeNull();
@@ -86,58 +83,62 @@ test("an account with no email isn't offered email, nor told to add one: there's
 
 test("linking Discord: signing in there, or the code the bot asks for", async () => {
   mockApi({ ...settingsRoutes, "GET /api/me/letterboxd": noLists, "GET /api/auth/providers": { discord: true }, "POST /api/me/discord-link-code": { code: "ABC234" } });
-  renderPage(<MeSettings user={user} apiBase="" />);
+  myPage("account", user);
   expect(await screen.findByRole("link", { name: "Connect Discord" })).toHaveAttribute("href", "/api/auth/discord/start?mode=connect");
   await userEvent.click(screen.getByRole("button", { name: "Get a code" }));
   expect(await screen.findByText("ABC234")).toBeInTheDocument();
 });
 
+const TWO = [{ slug: "afi", name: "AFI Silver", short_name: "AFI" }, { slug: "suns", name: "Suns Cinema", short_name: "SUNS" }];
+const SHOWTIMES = botPosts([["announce_theatres", "New showtimes", "theatres"]]);
+
 test("a club's theatres: follow them, and choose which announce new showtimes in Discord", async () => {
-  const group = { id: 1, slug: "club", name: "Club", discord: true, theatres: ["afi", "suns"], announce_theatres: ["suns"],
-                  trivia: { enabled: false }, bingo: { enabled: false }, notes: { enabled: false }, quizzes: {} };
-  const calls = mockApi({ "GET /api/theatres": [{ slug: "afi", name: "AFI Silver", short_name: "AFI" }, { slug: "suns", name: "Suns Cinema", short_name: "SUNS" }],
-                          "GET /api/groups/club/members": [], "GET /api/groups/club/game-posts": { waiting: [], skipped: [] },
+  const group = { id: 1, slug: "club", name: "Club", discord: true, theatres: ["afi", "suns"], announce_theatres: ["suns"] };
+  const calls = mockApi({ "GET /api/theatres": TWO, "GET /api/groups/club/bot-posts": SHOWTIMES, "GET /api/groups/club/game-posts": { waiting: [], skipped: [] },
                           "PUT /api/groups/club": body => ({ ...group, ...body }) });
-  renderPage(<ClubSettings group={group} apiBase="" viewerId={1} isAdmin={false} onChanged={() => {}} />);
-  const posts = await screen.findByRole("group", { name: "New showtimes in Discord" });
-  expect(within(posts).getByRole("switch", { name: "Suns Cinema" })).toBeChecked();
-  await userEvent.click(within(posts).getByRole("switch", { name: "AFI Silver" }));
+  const { unmount } = clubPage("posts", group, { isAdmin: false });
+  const posts = within(await screen.findByRole("group", { name: "New showtimes" }));
+  expect(await posts.findByRole("button", { name: "SUNS" })).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(posts.getByRole("button", { name: "AFI" }));
   expect(calls.at(-1).body).toEqual({ announce_theatres: ["suns", "afi"] });
-  await userEvent.click(within(screen.getByRole("group", { name: "Followed theatres" })).getByRole("button", { name: "AFI" }));
+  unmount();
+  clubPage("theatres", group, { isAdmin: false });
+  const followed = within(await screen.findByRole("group", { name: "Followed theatres" }));
+  await userEvent.click(followed.getByRole("button", { name: "AFI" }));
   expect(calls.at(-1).body).toEqual({ theatres: ["suns"] });                   // saved as you pick (no Save button)
+  const before = calls.length;
+  await userEvent.click(followed.getByRole("button", { name: "SUNS" }));       // the last one stays
+  expect(calls).toHaveLength(before);
 });
 
 // A club whose page refreshes after every save, as it does in the app.
-function clubAt(put) {
-  let group = { id: 1, slug: "club", name: "Club", description: "", discord: true, theatres: ["afi", "suns"], announce_theatres: [],
-                trivia: { enabled: false }, bingo: { enabled: false }, notes: { enabled: false }, quizzes: {} };
-  const calls = mockApi({ "GET /api/theatres": [{ slug: "afi", name: "AFI Silver", short_name: "AFI" }, { slug: "suns", name: "Suns Cinema", short_name: "SUNS" }],
-                          "GET /api/groups/club/members": [], "GET /api/groups/club/game-posts": { waiting: [], skipped: [] },
+function clubAt(page, put) {
+  const group = { id: 1, slug: "club", name: "Club", description: "", discord: true, theatres: ["afi", "suns"], announce_theatres: [] };
+  const calls = mockApi({ "GET /api/theatres": TWO, "GET /api/groups/club/bot-posts": SHOWTIMES, "GET /api/groups/club/game-posts": { waiting: [], skipped: [] },
                           "PUT /api/groups/club": put || (body => ({ ...body })) });
   function Club() {
     const [g, setG] = useState(group);
-    return <ClubSettings group={g} apiBase="" viewerId={1} isAdmin onChanged={d => setG(prev => ({ ...prev, ...d }))} />;
+    return <ClubSettings group={g} apiBase="" isAdmin onChanged={d => setG(prev => ({ ...prev, ...d }))} />;
   }
-  renderPage(<Club />);
+  renderPage(<Club />, { route: `/club?tab=settings&page=${page}` });
   return calls;
 }
 
 test("a club's settings: saving one doesn't wipe what you're typing in another", async () => {
   let go;
-  clubAt(async body => { await new Promise(r => { go = r; }); return body; });
-  await userEvent.click(screen.getByRole("switch", { name: "Listed on the Clubs page" }));
+  clubAt("about", async body => { await new Promise(r => { go = r; }); return body; });
+  await userEvent.click(screen.getByRole("switch", { name: "Anyone can find it" }));
   await userEvent.type(screen.getByRole("textbox", { name: "Description" }), "Noir on Tuesdays");
   await act(async () => go());
-  expect(await screen.findByText("Saved")).toBeInTheDocument();
+  expect(await screen.findByRole("status")).toHaveTextContent("Saved");
   expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("Noir on Tuesdays");
 });
 
 test("the site's home club has no Delete button; any other club does", async () => {
-  clubAt();
+  clubAt("about");
   expect(await screen.findByRole("button", { name: "Delete club" })).toBeInTheDocument();
   cleanup();
-  renderPage(<ClubSettings group={{ id: 1, slug: "club", name: "Club", is_home: true, theatres: [], announce_theatres: [], trivia: {}, bingo: {}, notes: {}, quizzes: {} }}
-                           apiBase="" viewerId={1} isAdmin onChanged={() => {}} />);
+  clubPage("about", { id: 1, slug: "club", name: "Club", is_home: true });
   expect(await screen.findByText("This is the site's home club, so it stays.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Delete club" })).toBeNull();
 });
@@ -148,7 +149,7 @@ test("someone an admin removed: an admin lets them back in; an organizer can't",
   const group = { id: 1, slug: "club", name: "Club", theatres: [], announce_theatres: [], trivia: {}, bingo: {}, notes: {}, quizzes: {} };
   const calls = mockApi({ "GET /api/theatres": [], "GET /api/groups/club/members": members, "GET /api/groups/club/game-posts": { waiting: [], skipped: [] },
                           "POST /api/groups/club/members/5/approve": {} });
-  const page = admin => renderPage(<ClubSettings group={group} apiBase="" viewerId={1} isAdmin={admin} onChanged={() => {}} />);
+  const page = admin => renderPage(<MembersTools group={group} apiBase="" viewerId={1} isAdmin={admin} onChanged={() => {}} />);
   page(true);
   await userEvent.click(await screen.findByRole("button", { name: "Let back in" }));
   expect(calls.some(c => c.path.endsWith("/members/5/approve"))).toBe(true);
@@ -165,7 +166,7 @@ test("someone who left: an admin can let them back in, and an organizer can once
                    { id: 2, user: { id: 6, name: "Sol" }, status: "pending", role: "member", left_before: true }];
   const group = { id: 1, slug: "club", name: "Club", theatres: [], announce_theatres: [], trivia: {}, bingo: {}, notes: {}, quizzes: {} };
   mockApi({ "GET /api/theatres": [], "GET /api/groups/club/members": members, "GET /api/groups/club/game-posts": { waiting: [], skipped: [] } });
-  const page = admin => renderPage(<ClubSettings group={group} apiBase="" viewerId={1} isAdmin={admin} onChanged={() => {}} />);
+  const page = admin => renderPage(<MembersTools group={group} apiBase="" viewerId={1} isAdmin={admin} onChanged={() => {}} />);
   page(true);
   expect(await screen.findByText("Left or removed (1)")).toBeInTheDocument();
   expect(screen.getByText("Left")).toBeInTheDocument();
@@ -179,25 +180,26 @@ test("someone who left: an admin can let them back in, and an organizer can once
 
 test("a club's settings: two quick switches both stick, one save after the other", async () => {
   const waiting = [];
-  const calls = clubAt(async body => { await new Promise(r => waiting.push(r)); return body; });
+  const calls = clubAt("posts", async body => { await new Promise(r => waiting.push(r)); return body; });
   const saves = () => calls.filter(c => c.method === "PUT").map(c => c.body);
-  const posts = within(await screen.findByRole("group", { name: "New showtimes in Discord" }));
-  await userEvent.click(posts.getByRole("switch", { name: "AFI Silver" }));
-  await userEvent.click(posts.getByRole("switch", { name: "Suns Cinema" }));
+  const posts = within(await screen.findByRole("group", { name: "New showtimes" }));
+  const on = name => posts.getByRole("button", { name }).getAttribute("aria-pressed");
+  await userEvent.click(await posts.findByRole("button", { name: "AFI" }));
+  await userEvent.click(posts.getByRole("button", { name: "SUNS" }));
   expect(saves()).toEqual([{ announce_theatres: ["afi"] }]);
   await act(async () => waiting[0]());
   await waitFor(() => expect(saves()).toEqual([{ announce_theatres: ["afi"] }, { announce_theatres: ["afi", "suns"] }]));
-  expect(posts.getByRole("switch", { name: "Suns Cinema" })).toBeChecked();         // the first answer didn't undo it
+  expect(on("SUNS")).toBe("true");                                             // the first answer didn't undo it
   await act(async () => waiting[1]());
-  expect(posts.getByRole("switch", { name: "AFI Silver" })).toBeChecked();
-  expect(posts.getByRole("switch", { name: "Suns Cinema" })).toBeChecked();
+  expect([on("AFI"), on("SUNS")]).toEqual(["true", "true"]);
 });
 
 test("a club's settings: a theatre that didn't save goes back", async () => {
-  clubAt(() => reply(400, { error: "Pick at least one theatre." }));
+  clubAt("theatres", () => reply(400, { error: "Pick at least one theatre." }));
   const followed = within(await screen.findByRole("group", { name: "Followed theatres" }));
   await userEvent.click(followed.getByRole("button", { name: "AFI" }));
-  expect(await screen.findByText("Pick at least one theatre.")).toBeInTheDocument();
+  expect(await screen.findByRole("status")).toHaveTextContent("Pick at least one theatre.");
+  expect(document.querySelector(".ui-saved.err")).toHaveTextContent("Pick at least one theatre.");          // and in sight, under them
   expect(followed.getByRole("button", { name: "AFI" })).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -219,8 +221,9 @@ test("Letterboxd's file: the history and the watchlist, the alerts question, and
     "DELETE /api/me/letterboxd/watchlist": () => ({ ...withFile(false), watchlist: noLists.watchlist }),
     "DELETE /api/me/letterboxd/export": noLists,
   });
-  renderPage(<MeSettings user={user} apiBase="" />);
-  const group = await screen.findByRole("group", { name: "Letterboxd" });
+  myPage("letterboxd", user);
+  const group = document.body;
+  await screen.findByText("Your whole history");
   expect(within(group).getByText("Diary")).toBeInTheDocument();
   expect(within(group).getByRole("link", { name: "Settings → Import & Export" })).toHaveAttribute("href", expect.stringContaining("letterboxd.com/settings/data"));
   expect(within(group).getByText(/only you can see it, and nothing gets posted/)).toBeInTheDocument();
@@ -254,13 +257,13 @@ test("Letterboxd's file: the history and the watchlist, the alerts question, and
 test("a file that isn't Letterboxd's: said in the server's words, and nothing changes", async () => {
   mockApi({ ...settingsRoutes, "GET /api/me/letterboxd": noLists,
     "POST /api/me/letterboxd/export": () => reply(400, { error: "That isn't Letterboxd's export." }) });
-  renderPage(<MeSettings user={user} apiBase="" />);
+  myPage("letterboxd", user);
   await userEvent.upload(await screen.findByLabelText("Letterboxd export file"), new File(["x"], "notes.zip", { type: "application/zip" }));
-  expect(await screen.findByText("That isn't Letterboxd's export.")).toBeInTheDocument();
+  expect(await screen.findByRole("status")).toHaveTextContent("That isn't Letterboxd's export.");
   expect(screen.getByRole("button", { name: "Choose the file" })).toBeEnabled();
 });
 
-// Club settings → Discord: connect the club's server in two steps (add the
+// Club settings → Discord server: connect the club's server in two steps (add the
 // bot; a one-time code for /setup), see it once it's connected, disconnect.
 test("connecting a club's Discord server", async () => {
   const group = { id: 2, slug: "film-friends", name: "Film Friends" };
@@ -274,8 +277,8 @@ test("connecting a club's Discord server", async () => {
     "POST /api/groups/film-friends/discord/code": { code: "ABCD2345", minutes: 30 },
     "DELETE /api/groups/film-friends/discord": () => { connected = false; return status(); },
   });
-  const run = (fn) => fn();
-  const { unmount } = renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={run} onSwitch={() => () => {}} />);
+  const club = { run: fn => fn(), set: () => () => {} };
+  const { unmount } = renderPage(<ClubDiscord group={group} apiBase="" isAdmin club={club} />);
   const add = await screen.findByRole("link", { name: "Add to Discord" });
   expect(add).toHaveAttribute("href", "https://discord.com/oauth2/authorize?client_id=1");
   await userEvent.click(screen.getByRole("button", { name: "Make a code" }));
@@ -284,8 +287,8 @@ test("connecting a club's Discord server", async () => {
   unmount();
 
   connected = true;
-  const second = renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={run} onSwitch={() => () => {}} />);
-  expect(await screen.findByText(/Posts in #films · 3 members here are in the server/)).toBeInTheDocument();
+  const second = renderPage(<ClubDiscord group={group} apiBase="" isAdmin club={club} />);
+  expect(await screen.findByText(/Posts in #films. 3 members here are in the server/)).toBeInTheDocument();
   expect(screen.getByRole("note")).toHaveTextContent("Give it: Manage Webhooks");
   await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
   await answerAsk("Disconnect Film Friends?", "Disconnect");
@@ -293,13 +296,13 @@ test("connecting a club's Discord server", async () => {
   expect(await screen.findByRole("button", { name: "Make a code" })).toBeInTheDocument();
   second.unmount();
 
-  const third = renderPage(<ClubDiscord group={group} apiBase="" isAdmin={false} run={run} onSwitch={() => () => {}} />);   // organizers: where things stand
+  const third = renderPage(<ClubDiscord group={group} apiBase="" isAdmin={false} club={club} />);   // organizers: where things stand
   expect(await screen.findByText(/A club admin can connect one here/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Make a code" })).toBeNull();
   third.unmount();
 
   mockApi({ "GET /api/groups/film-friends/discord": { connected: true, home: true, invite_url: null } });
-  renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={run} onSwitch={() => () => {}} />);                     // home, not registered yet
+  renderPage(<ClubDiscord group={group} apiBase="" isAdmin club={club} />);                     // home, not registered yet
   expect(await screen.findByText(/The bot registers it when it starts/)).toBeInTheDocument();
 });
 
@@ -308,33 +311,49 @@ test("whether films people post in Discord count is a club admin's choice", asyn
   const onCount = vi.fn();
   const group = { id: 2, slug: "film-friends", name: "Film Friends", count_posts: false };
   const onSwitch = field => v => onCount(field, v);
-  const { unmount } = renderPage(<ClubDiscord group={group} apiBase="" isAdmin run={fn => fn()} onSwitch={onSwitch} />);
+  const { unmount } = renderPage(<ClubDiscord group={group} apiBase="" isAdmin club={{ run: fn => fn(), set: onSwitch }} />);
   const films = await screen.findByRole("switch", { name: "Count films people post" });
   expect(films).not.toBeChecked();
   expect(screen.getByText(/read by an AI service \(Groq\)/)).toBeInTheDocument();
   await userEvent.click(films);
   expect(onCount).toHaveBeenCalledWith("count_posts", true);
   unmount();
-  renderPage(<ClubDiscord group={{ ...group, count_posts: true }} apiBase="" isAdmin={false} run={fn => fn()} onSwitch={onSwitch} />);
+  renderPage(<ClubDiscord group={{ ...group, count_posts: true }} apiBase="" isAdmin={false} club={{ run: fn => fn(), set: onSwitch }} />);
   expect(await screen.findByRole("switch", { name: "Count films people post" })).toBeDisabled();
-  expect(screen.getByText(/is for the club's admins to turn on or off/)).toBeInTheDocument();                // and an organizer's told why
+  expect(screen.getByText(/It's for the club's admins to turn on or off/)).toBeInTheDocument();                // and an organizer's told why
 });
 
-test("organizers choose what the bot posts by itself", async () => {
-  mockApi({ "GET /api/groups/film-friends/discord": { connected: true, home: false, server: { name: "Film Friends", channel: "films", missing: [], members: 12, linked: 3 } } });
-  const saved = vi.fn();
-  const group = { id: 2, slug: "film-friends", name: "Film Friends", tonight_post: true };
-  renderPage(<ClubDiscord group={group} apiBase="" isAdmin={false} run={fn => fn()} onSwitch={field => v => saved(field, v)} />);
-  expect(await screen.findByRole("switch", { name: "What's on tonight" })).toBeChecked();
-  expect(screen.getAllByRole("switch")).toHaveLength(6);                 // films people post, and these five
+test("organizers choose what the bot posts by itself, in the backend's words and groups", async () => {
+  const group = { id: 1, slug: "club", name: "Club", discord: true, tonight_post: true, digest: { enabled: false }, trivia: { enabled: true }, bingo: { enabled: true } };
+  const ON = [[false, "Off"], [true, "On"]];
+  const calls = mockApi({ "GET /api/groups/club/game-posts": { waiting: [], skipped: [] }, "PUT /api/groups/club": body => ({ ...group, ...body }),
+    "GET /api/groups/club/bot-posts": { connected: true, channel: "films", groups: [{ key: "day", title: "Every day", rows: [{ key: "tonight_post", label: "What's on tonight", hint: "If someone's going out.", modes: ON }] },
+      { key: "happens", title: "When something happens", rows: [{ key: "quote_replies", label: "Quotes in the talk", hint: "h", modes: ON }] },
+      { key: "month", title: "Every week and month", rows: [{ key: "digest_enabled", label: "Monday digest", hint: "h", modes: ON }] }] } });
+  clubPage("posts", group, { isAdmin: false });
+  const day = await screen.findByRole("group", { name: "Every day" });
+  expect(within(day).getByText("If someone's going out.")).toBeInTheDocument();
+  expect(screen.getByText(/^These go up in #films without anyone asking/)).toBeInTheDocument();
+  expect(within(day).getByRole("switch", { name: "What's on tonight" })).toBeChecked();
   const quotes = screen.getByRole("switch", { name: "Quotes in the talk" });
   expect(quotes).toBeChecked();                                          // on until somebody turns it off
-  await userEvent.click(screen.getByRole("switch", { name: "What's on tonight" }));
-  await userEvent.click(screen.getByRole("switch", { name: "Milestones" }));
-  await userEvent.click(screen.getByRole("switch", { name: "New stats" }));
-  await userEvent.click(screen.getByRole("switch", { name: "The month's card" }));
+  await userEvent.click(within(day).getByRole("switch"));
   await userEvent.click(quotes);
-  expect(saved.mock.calls).toEqual([["tonight_post", false], ["milestones_post", true], ["stats_post", true], ["recap_post", true], ["quote_replies", false]]);
+  await userEvent.click(screen.getByRole("switch", { name: "Monday digest" }));
+  expect(calls.filter(c => c.method === "PUT").map(c => c.body)).toEqual([{ tonight_post: false }, { quote_replies: false }, { digest_enabled: true }]);
+});
+
+test("with no Discord server there's the digest, and where to connect one", async () => {
+  mockApi({ "GET /api/groups/club/game-posts": { waiting: [], skipped: [] }, "GET /api/groups/club/bot-posts": { ...botPosts([["digest_enabled", "Monday digest"]]), connected: false, channel: null },
+            "GET /api/groups/club/discord": { connected: false, home: false, show_kinds: [] } });
+  const group = { id: 1, slug: "club", name: "Club", discord: false };
+  const { unmount } = clubPage("posts", group);
+  expect(await screen.findByRole("switch", { name: "Monday digest" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "connect one" })).toHaveAttribute("href", "/club?tab=settings&page=server");
+  expect(screen.queryByText(/has posts of its own/)).toBeNull();
+  unmount();
+  clubPage("answers", group);
+  expect(await screen.findByRole("link", { name: "connect one" })).toBeInTheDocument();
 });
 
 test("organizers choose where the bot's answers start", async () => {
@@ -343,7 +362,7 @@ test("organizers choose where the bot's answers start", async () => {
   mockApi({ "GET /api/groups/film-friends/discord": { connected: true, home: false, show_kinds: kinds, server: { name: "Film Friends", channel: "films", missing: [], members: 12, linked: 3 } } });
   const saved = vi.fn();
   const group = { id: 2, slug: "film-friends", name: "Film Friends", show: { films: "me", lists: "me" } };
-  renderPage(<ClubDiscord group={group} apiBase="" isAdmin={false} run={fn => fn()} onSwitch={field => v => saved(field, v)} />);
+  renderPage(<ClubAnswers group={group} base="/api/groups/film-friends" club={{ set: field => v => saved(field, v) }} />);
   const films = await screen.findByRole("group", { name: "Film cards" });
   expect(within(films).getByRole("button", { name: "Only them" })).toHaveAttribute("aria-pressed", "true");       // the club's choice, not where it starts
   await userEvent.click(within(films).getByRole("button", { name: "Only them" }));                                // already that: nothing to save

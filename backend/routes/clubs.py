@@ -406,6 +406,15 @@ def club_discord(slug):
     return jsonify(discord_servers.status(group))
 
 
+@app.route('/api/groups/<slug>/bot-posts')
+@require_auth
+def club_bot_posts(slug):
+    """What the bot posts by itself, for that page of Club settings (bot_posts.page). They're changed with the rest: PUT the club."""
+    import bot_posts
+    group, err = _club_for(slug, 'organizer')
+    return err or jsonify(bot_posts.page(group))
+
+
 @app.route('/api/groups/<slug>/discord/code', methods=['POST'])
 @require_auth
 def club_discord_code(slug):

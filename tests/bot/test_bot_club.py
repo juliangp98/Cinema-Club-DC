@@ -240,7 +240,7 @@ def test_club_settings_are_the_organizers_and_whoever_runs_the_server(bot):
     for phone in (Phone('oz', uid=9204), Phone('sam', uid=9299, manages=True)):
         phone.open('club').press('Club settings')
         assert phone.labels == ['Where answers start', 'What the bot posts', 'New showtimes', 'Monday digest', 'Games', 'Back', 'Home', 'All of them, on the site']
-        assert fields(phone.embed)['What I post by myself'] == 'Monday digest, Quotes in the talk' and fields(phone.embed)['New showtimes'] == 'None'
+        assert fields(phone.embed)['What I post by myself'] == 'Quotes in the talk, Monday digest' and fields(phone.embed)['New showtimes'] == 'None'
     assert 'each server\'s own' in Phone('oz', uid=9204, guild_id=None).open('club-settings').text
 
 
@@ -248,9 +248,9 @@ def test_what_the_bot_posts(bot):
     from app import app, db, Group
     group = lambda: db.session.get(Group, 1)
     oz = Phone('oz', uid=9204).open('bot-posts')
-    assert oz.chosen('Posts by itself') == ['Monday digest', 'Quotes in the talk'] and not [l for l in oz.labels if 'Question' in l]      # trivia's off here
+    assert oz.chosen('Posts by itself') == ['Quotes in the talk', 'Monday digest'] and not [l for l in oz.labels if 'Question' in l]      # trivia's off here
     oz.pick('Posts by itself', 'Milestones', 'New stats', "The month's card")
-    assert oz.words == 'Saved.' and "**On:** Milestones, New stats, The month's card\n**Off:** What's on tonight, Monday digest, Quotes in the talk" in oz.text
+    assert oz.words == 'Saved.' and "**On:** Milestones, New stats, The month's card\n**Off:** What's on tonight, Quotes in the talk, Monday digest" in oz.text
     with app.app_context():
         assert (group().tonight_post, group().milestones_post, group().recap_post, group().digest_enabled) == (False, True, True, False)
         assert group().quote_replies is False and group().stats_post is True
@@ -259,7 +259,7 @@ def test_what_the_bot_posts(bot):
     oz.open('bot-posts')
     assert oz.options('Question of the day')[1] == ('Question of the day: Ask first', 'ask')
     oz.pick('Question of the day', 'ask').pick("The month's bingo card", 'always').pick('Posts by itself', 'Bingo wins')
-    assert "**On:** Question of the day (Ask first), The month's bingo card, Bingo wins" in oz.text
+    assert "**On:** Question of the day (Ask first), Bingo wins, The month's bingo card" in oz.text
     with app.app_context():
         assert (group().trivia_post, group().bingo_card_post, group().bingo_wins_post, group().milestones_post) == ('ask', 'always', 'always', False)
 
@@ -313,6 +313,28 @@ def test_the_site_and_the_bot_change_the_same_ones(ids):
         assert set(now) == {*bot_posts.SWITCHES, *game_posts.SETTINGS.values()}
         assert now['recap_post'] is True and now['milestones_post'] is False and now['trivia_post'] == now['bingo_wins_post'] == 'never'
         assert g.name != 'Mine now'                                                                   # only what's listed
+
+
+def test_the_sites_page_of_them(ids):
+    """GET /api/groups/<club>/bot-posts: the same rows, in three groups, for whoever runs the club. A game's are only there while it's on."""
+    import bot_posts
+    from app import app, db, Group
+    with app.app_context():
+        g = db.session.get(Group, 1)
+        slug, g.trivia_enabled, g.bingo_enabled = g.slug, True, False
+        db.session.commit()
+        assert all(r['hint'] and len(r['about']) <= 100 and r['when'] in dict(bot_posts.WHENS) for r in bot_posts.rows(g))
+    url = f'/api/groups/{slug}/bot-posts'
+    page = client(ids['Oz']).get(url).json
+    assert [(g['title'], [r['label'] for r in g['rows']]) for g in page['groups']] == [
+        ('Every day', ["What's on tonight", 'Question of the day']), ('When something happens', ['New showtimes', 'Milestones', 'New stats', 'Quotes in the talk']),
+        ('Every week and month', ['Monday digest', "The month's card"])]
+    assert page['connected'] and client(ids['Ana']).get(url).status_code == 403
+    with app.app_context():
+        db.session.add(Group(name='No server', slug='no-server', bingo_enabled=True))
+        db.session.commit()
+        only = bot_posts.page(Group.query.filter_by(slug='no-server').one())
+    assert not only['connected'] and [r['key'] for g in only['groups'] for r in g['rows']] == ['digest_enabled']
 
 
 def test_new_showtimes(bot):

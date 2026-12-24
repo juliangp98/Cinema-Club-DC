@@ -37,7 +37,7 @@ async def your_letterboxd(m):
         do = [menu.button('Connect Letterboxd', menu.to('lb-connect'), 'yes')]
     return menu.Card(people_embeds.letterboxd_embed(s), [do, [menu.button('Which were at a theatre?', menu.to('lb-seen'))] if s.get('at_theatre') else [],
                                                          diary_file.buttons(s)],
-                     site=('More on the site', f'{SITE_URL}/me?tab=settings#settings-connections'))
+                     site=('More on the site', f'{SITE_URL}/me?tab=settings&page=letterboxd'))
 
 
 @menu.form('lb-connect', 'Connect Letterboxd', [menu.Field('username', 'Letterboxd username', 'Or a link to your profile', max=200)])
@@ -121,7 +121,7 @@ async def everyones_letterboxd(m, p=''):
          menu.button('Put a Connect button in the channel', menu.to('lb-ask'))],
         s['names'] and missing and menu.pick("Whose is this one?", [(f"@{x['username']}", x['username'], f"{x['posts']} film{'' if x['posts'] == 1 else 's'} posted by Filmlinkd")
                                                                     for x in s['names'][:25]], menu.to('lb-whose', n=menu.PICK))),
-        site=('Members on the site', f'{SITE_URL}/club?tab=settings#settings-members'))
+        site=('Members on the site', f'{SITE_URL}/club?tab=members'))
 
 
 async def _boxes(m, p=''):

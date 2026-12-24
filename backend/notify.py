@@ -35,7 +35,7 @@ TYPES = {
     # Running a club (R15): an email per join request (admins always get one)
     'join_requests': ('Someone asks to join your club', 'Club organizers: an email when someone asks to join, to approve or deny it. (Admins always get one.)'),
 }
-# How Settings → Notifications groups them (7g), in this order.
+# How Settings → Alerts groups them (7g), in this order.
 TYPE_GROUPS = (('films', 'Your films', ('showings', 'on_sale', 'searches', 'favorites')),
                ('going', 'Going out', ('attendance',)),
                ('club', 'Your club', ('digest', 'digest_out')),
@@ -501,7 +501,7 @@ def _describe_game(kind, p):
                 'link': '/play/bingo'}
     what = 'The question of the day' if p.get('post_kind') == 'trivia' else f"{p.get('month_label', 'This month')}’s bingo card"
     return {'headline': f'{what} is waiting for your OK', 'detail': 'Look it over, then post it in Discord, skip it or change it.',
-            'link': '/club?tab=settings#game-posts'}
+            'link': '/club?tab=settings&page=posts#game-posts'}
 
 
 WATCHLIST_KINDS = ('showings', 'on_sale', 'announced')
@@ -688,7 +688,7 @@ def send_emails(now=None):
                             'poster_url': item(n)['poster_url']} for n, d in ((n, describe(n)) for n in ns)])
         subject = describe(ns[0])['headline'] if len(ns) == 1 else bundle_title(ns)
         return send_email(user.email, subject, email_page(rows + email_small(
-            f'Change what you get, and where, in <a href="{FRONTEND_URL}/me?tab=settings#settings-notify" style="color:inherit;">your settings</a>.')))
+            f'Change what you get, and where, in <a href="{FRONTEND_URL}/me?tab=settings&amp;page=alerts" style="color:inherit;">your settings</a>.')))
     return _each_person(pending, 'email_at', now, send)
 
 

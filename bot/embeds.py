@@ -356,7 +356,7 @@ def edit_member_embed(d):
     embed.add_field(name='Kernels here', value=str(d['kernels']))
     watched = all_watched(d['watches'], d['films'])
     seen = [w for w in watched if not w.get('taken_off')][:5]
-    more = (f"\n-# The list below has the latest 25. More are on the site: {SITE_URL}/club?tab=settings#settings-members"
+    more = (f"\n-# The list below has the latest 25. More are on the site: {SITE_URL}/club?tab=members"
             if len(watched) > 25 else '')                    # what a Discord list holds
     embed.add_field(name='Last seen', inline=False, value='\n'.join(
         f"{w['title']} · {watched_when(w)}" for w in seen)[:1024 - len(more)] + more or 'Nothing yet')
@@ -369,7 +369,7 @@ def edit_member_embed(d):
 
 def news_embed(items):
     """What club admins changed for you since you were last told. Only you see it."""
-    return discord.Embed(title='Changed for you', colour=AMBER, url=f'{SITE_URL}/me?tab=settings#settings-changes',
+    return discord.Embed(title='Changed for you', colour=AMBER, url=f'{SITE_URL}/me?tab=settings&page=account#settings-changes',
                          description='\n\n'.join(f"**{i['headline']}**" + (f"\n{i['detail']}" if i['detail'] else '')
                                                  for i in items)[:4000])
 
@@ -707,7 +707,7 @@ def foryou_embed(result):
         embed.description = (f"Nothing for you {when} yet. Theatres add films every week."
                              if result.get('taste_set') else
                              "Tell us what you like and this fills with films for you: pick genres under Taste, "
-                             f"or set favorite films, people and theatres in Your taste on the site: {SITE_URL}/me?tab=settings#settings-taste")
+                             f"or set favorite films, people and theatres in Settings on the site: {SITE_URL}/me?tab=settings&page=taste")
         return embed
     lines = []
     for c in films:
@@ -1351,7 +1351,7 @@ def joined_server_embed():
     """Posted once when the bot is added to a server."""
     embed = discord.Embed(title="I'm CinemaBot", colour=AMBER, url=f'{SITE_URL}/help')
     embed.description = ("I keep track of what's playing and what your club has seen.\n\n"
-                         f"To connect me, a club admin makes a code on {SITE_URL} (Club settings, Discord), "
+                         f"To connect me, a club admin makes a code on {SITE_URL} (Club settings, Discord server), "
                          "then a server admin runs `/setup code:…` in the channel I should use. "
                          "Until then, `/films` works for anyone.")
     return embed

@@ -1,23 +1,54 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { getJson, send, useEditable } from "../api";
 import Icon from "../ui/Icon";
 import { CardState } from "../ui/Loading";
 import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
 import { askFirst } from "../ui/ask";
 import { Segmented } from "../ui/TicketRow";
+import { count } from "../names";
+import { CLUB_SETTINGS, settingsPath } from "../settingsPages";
 
-// Club settings → Discord: the club's Discord server. Admins connect one in
+// Club settings → Discord server: the club's own. Admins connect one in
 // two steps — add the bot (Discord's invite), then run /setup with a one-time
 // code in the channel it should use (we check back every few seconds until it
 // connects) — or disconnect it, and say whether films people post there count.
-// Organizers see where things stand. Both choose what the bot posts there by
-// itself, and whether what people ask it for starts private or in the channel
-// (the kinds come from the backend: backend/showing.py). `onSwitch(field)`:
-// what saves one of the club's choices.
+// Organizers see where things stand. And → Who sees answers: whether what people
+// ask the bot for starts private or in the channel, which both of them choose
+// (the kinds come from the backend: backend/showing.py). `club`: what saves them (useClubSaves).
 const WATCH_EVERY = 5000;
 const STARTS = [{ status: "me", label: "Only them" }, { status: "channel", label: "The channel" }];
 
-export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected, onSwitch }) {
+const startOf = (group, kind) => group.show?.[kind.key] || kind.start;
+
+// For the front: "The channel sees 5 kinds, 3 are just for whoever asked".
+export function answersNow(group, info) {
+  if (!info?.show_kinds?.length) return "Whether the bot answers in the channel, or just whoever asked";
+  if (!info.connected) return "Nothing to choose until there's a Discord server";
+  const all = info.show_kinds.length, open = info.show_kinds.filter(k => startOf(group, k) === "channel").length;
+  if (!open) return "Every answer is just for whoever asked";
+  if (open === all) return "The channel sees every kind";
+  return `The channel sees ${count(open, "kind")}, ${all - open} ${all - open === 1 ? "is" : "are"} just for whoever asked`;
+}
+
+export function ClubAnswers({ group, base, club }) {
+  const [info, , lost, reload] = useEditable(`${base}/discord`);
+  if (!info) return <CardState what="who sees answers" error={lost} onRetry={reload} />;
+  if (!info.connected) return <p className="ui-hint">There's no Discord server yet. An admin can <Link to={settingsPath(CLUB_SETTINGS, "server")}>connect one</Link>.</p>;
+  return (
+    <>
+      <p className="ui-hint ui-settings-intro">What people type a command for goes to only them, with a button to post it, or straight in the channel where they typed it. They can
+        pick each time, and their own Always or Never comes first.</p>
+      {(info.show_kinds || []).map(k => (
+        <SettingRow key={k.key} stack label={k.label} hint={k.about}>
+          <Segmented label={k.label} options={STARTS} value={startOf(group, k)} onChange={v => v && club.set("show")({ [k.key]: v })} />
+        </SettingRow>
+      ))}
+    </>
+  );
+}
+
+export default function ClubDiscord({ group, apiBase, isAdmin, club: { run, set }, onChanged }) {
   const base = `${apiBase}/api/groups/${group.slug}/discord`;
   const [info, setInfo, lost, reload] = useEditable(base);
   const [code, setCode] = useState(null);
@@ -32,7 +63,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
       if (next?.server) {
         setInfo(next);
         setCode(null);
-        onConnected?.();
+        onChanged?.();
       }
     }, WATCH_EVERY);
     return () => clearInterval(t);
@@ -48,47 +79,25 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
   const disconnect = async () => {
     if (!(await askFirst(`Disconnect ${info.server.name || "the server"}?`, { yes: "Disconnect", danger: true,
       detail: "The bot stops posting there and members' commands there no longer use this club. Your Discord settings here are kept." }))) return;
-    run(async () => { setInfo(await send(base, "DELETE")); onConnected?.(); }, "Disconnected");
+    run(async () => { setInfo(await send(base, "DELETE")); onChanged?.(); }, "Disconnected");
   };
 
-  const channel = (
-    <>
-      <SwitchRow label="Count films people post" checked={!!group.count_posts} onChange={onSwitch("count_posts")} disabled={!isAdmin}
-                 hint="“Saw Heat at AFI last night”, or a photo of the ticket or the marquee, goes in their stubs, and the bot answers with emojis.
-                       Photos in the channel, and titles it doesn't know, are read by an AI service (Groq). The site doesn't keep the pictures. What was posted before counts too: it's read a bit each day, with no emojis." />
-      {!isAdmin && <p className="ui-hint">Counting films people post is for the club's admins to turn on or off, since the photos go to that service.</p>}
-      <SettingsGroup title="What the bot posts by itself">
-        <SwitchRow label="What's on tonight" checked={!!group.tonight_post} onChange={onSwitch("tonight_post")}
-                   hint="Once a day, between 9 AM and 2 AM, and only when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left." />
-        <SwitchRow label="Milestones" checked={!!group.milestones_post} onChange={onSwitch("milestones_post")}
-                   hint="Someone's 10th, 25th or 50th film of the year, and anyone taking a theatre's keys. Between 9 AM and 2 AM. Members can keep their name out of these in their own settings." />
-        <SwitchRow label="New stats" checked={!!group.stats_post} onChange={onSwitch("stats_post")}
-                   hint="When someone's films add up to something new: eight weeks in a row, the longest sit of the year, a third time at the same film. At most three a day, and one a day about anyone. Between 9 AM and 2 AM. Now and then, a short reply when someone's stars for a film move by one or more the next time they post it. Members can keep out of these in their own settings." />
-        <SwitchRow label="The month's card" checked={!!group.recap_post} onChange={onSwitch("recap_post")}
-                   hint="On the 1st, last month in one picture: how many films, who saw the most, whose keys are new. In January, the year's too. Only when there's enough to show." />
-        <SwitchRow label="Quotes in the talk" checked={group.quote_replies !== false} onChange={onSwitch("quote_replies")}
-                   hint="Now and then, a line when someone names a film, a character, an actor or a director, or is just talking movies, in any channel or thread the bot can write in. At most one every 90 seconds in each. An AI service (Groq) may read the message, to choose one that fits or to say something about a film with no quotes." />
-      </SettingsGroup>
-      {info.show_kinds?.length > 0 && (
-        <SettingsGroup title="Where answers start">
-          <p className="ui-hint" id="club-settings-answers">What people ask the bot for is just for them until they post it, or goes in the channel where they typed the
-            command. They can pick each time, and anyone's own Always or Never in their settings comes first.</p>
-          {info.show_kinds.map(k => (
-            <SettingRow key={k.key} label={k.label} hint={k.about}>
-              <Segmented label={k.label} options={STARTS} value={group.show?.[k.key] || k.start}
-                         onChange={v => v && onSwitch("show")({ [k.key]: v })} />
-            </SettingRow>
-          ))}
-        </SettingsGroup>
-      )}
-    </>
+  const counts = (
+    <SettingsGroup title="In the channel">
+      <SwitchRow label="Count films people post" checked={!!group.count_posts} onChange={set("count_posts")} disabled={!isAdmin}
+                 hint={<>“Saw Heat at AFI last night”, or a photo of the ticket or the marquee, goes in their stubs, and the bot answers with emojis.
+                   Photos in the channel, and titles it doesn't know, are read by an AI service (Groq). The site doesn't keep the pictures. What was posted
+                   before counts too: it's read a bit each day, with no emojis.{!isAdmin && " It's for the club's admins to turn on or off, since the photos go to that service."}</>} />
+    </SettingsGroup>
   );
+  const intro = <p className="ui-hint ui-settings-intro">The bot posts there, and members use its commands. Anyone who does joins the club, unless they've left it or been removed.</p>;
   if (info.server) {
     const s = info.server;
     return (
       <>
+        {intro}
         <SettingRow label={s.name || "Your server"} id="club-settings-discord-server"
-                    hint={`Posts in #${s.channel || "its channel"} · ${s.linked} member${s.linked === 1 ? "" : "s"} here ${s.linked === 1 ? "is" : "are"} in the server. Move it: run /setup in another channel, then press Move me (server admins).`}>
+                    hint={`Posts in #${s.channel || "its channel"}. ${count(s.linked, "member")} here ${s.linked === 1 ? "is" : "are"} in the server. To move it, whoever runs the server types /setup in another channel and presses Move me here.`}>
           {isAdmin && !info.home && <button type="button" className="btn btn-sm btn-ghost" onClick={disconnect}>Disconnect</button>}
         </SettingRow>
         {s.missing?.length > 0 && (
@@ -98,15 +107,16 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
           </p>
         )}
         {info.home && <p className="ui-hint">This is the site's own server: the bot's home, set in its settings.</p>}
-        {channel}
+        {counts}
       </>
     );
   }
   if (info.connected) {                 // the home club, before the bot has registered its server
     return (
       <>
+        {intro}
         <p className="ui-hint" id="club-settings-discord-server">Connected to the site's own server. The bot registers it when it starts.</p>
-        {channel}
+        {counts}
       </>
     );
   }
@@ -114,7 +124,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
     return <p className="ui-hint" id="club-settings-discord-server">No Discord server is connected. A club admin can connect one here.</p>;
   }
   return (
-    <SettingsGroup title="Connect your server">
+    <>{intro}<SettingsGroup title="Connect your server">
       <SettingRow label="1. Add the bot" id="club-settings-discord-server"
                   hint="Opens Discord: pick your club's server (you need Manage Server there).">
         {info.invite_url
@@ -133,6 +143,6 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
           </div>
         ) : <button type="button" className="btn btn-sm" onClick={makeCode}>Make a code</button>}
       </SettingRow>
-    </SettingsGroup>
+    </SettingsGroup></>
   );
 }

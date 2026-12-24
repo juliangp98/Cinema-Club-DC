@@ -53,7 +53,7 @@ test("the tour is offered to signed-in members", async () => {
 test("answers link straight to the place, which glows when you land", () => {
   renderPage(<HelpPage />);
   const [link] = screen.getAllByRole("link", { name: "Club settings → Games" });     // in "Where are the games?"
-  expect(link).toHaveAttribute("href", "/club?tab=settings#settings-games");
+  expect(link).toHaveAttribute("href", "/club?tab=settings&page=games");
   expect(screen.getAllByRole("link", { name: "earns kernels" })[0]).toHaveAttribute("href", "/help#earn-kernels");   // another topic
   expect(document.getElementById("earn-kernels").tagName).toBe("DETAILS");          // each topic has its own address
 });

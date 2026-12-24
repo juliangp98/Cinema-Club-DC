@@ -1,11 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import ClubSettings from "../src/components/ClubSettings";
-import MeSettings from "../src/components/MeSettings";
+import MembersTools from "../src/components/MembersTools";
 import Stubs from "../src/components/Stubs";
 import { kernelParts } from "../src/kernels";
 import { ActivityPanel } from "../src/shell/Activity";
-import { mockApi, renderPage, reply, answerAsk } from "./support";
+import { answerAsk, mockApi, myPage, renderPage, reply } from "./support";
 
 // A club admin editing a member (Club settings → Members → Edit), and what the
 // member sees of it: "is this yours?" in Settings and the bell, the list of
@@ -27,7 +26,7 @@ async function openEdit(view = ana, answer) {
     "GET /api/groups/club/screenings": [show(9, "HIGH NOON"), show(7, "VERTIGO")],
     "DELETE /api/groups/club/members/2": {},
   });
-  renderPage(<ClubSettings group={group} apiBase="" viewerId={1} isAdmin onChanged={() => {}} />);
+  renderPage(<MembersTools group={group} apiBase="" viewerId={1} isAdmin onChanged={() => {}} />);
   await userEvent.click(await screen.findByRole("button", { name: "Edit Ana" }));
   const sheet = await screen.findByRole("dialog", { name: "Edit Ana" });
   await within(sheet).findByRole("combobox", { name: "Role" });
@@ -97,10 +96,10 @@ test("removing someone is in Edit too, after asking", async () => {
 // ── The member's side ──
 const user = { id: 2, name: "Ana", email: "ana@x.test", is_guest: false, avatar_kind: "initials", discord_linked: false };
 const lb = { connected: true, username: "ana", checkin: "ask", set_by: null, at_theatre: 0, watchlist: {} };
-function me(letterboxd, more = {}) {
+function me(letterboxd, more = {}, page = "letterboxd") {
   const calls = mockApi({ "GET /api/me/letterboxd": letterboxd, "GET /api/me/taste": null, "GET /api/me/notifications": null, "GET /api/me/calendar": null,
                           "GET /api/auth/providers": {}, "GET /api/me/share-prefs": { available: false }, "GET /api/me/changes": { items: [] }, ...more });
-  renderPage(<MeSettings user={user} apiBase="" />, { shell: { setUser: () => {} } });
+  myPage(page, user, { shell: { setUser: () => {} } });
   return calls;
 }
 
@@ -121,7 +120,7 @@ test("films in your diary that were playing here: Settings points at Your stubs"
 
 test("what admins changed for you, with Undo for what's yours to undo", async () => {
   const item = { id: 5, kind: "name", headline: "Adm changed your name in Club to Nana", detail: "", club: "Club", at: "2026-12-20T12:00:00Z", undone: null, can_undo: true };
-  const calls = me(lb, { "GET /api/me/changes": { items: [item] }, "POST /api/me/changes/5/undo": { items: [{ ...item, can_undo: false, undone: "You undid it" }] } });
+  const calls = me(lb, { "GET /api/me/changes": { items: [item] }, "POST /api/me/changes/5/undo": { items: [{ ...item, can_undo: false, undone: "You undid it" }] } }, "account");
   const list = within(await screen.findByRole("group", { name: "Changes by club admins" }));
   await userEvent.click(list.getByRole("button", { name: /^Undo/ }));
   expect(await list.findByText(/You undid it/)).toBeInTheDocument();

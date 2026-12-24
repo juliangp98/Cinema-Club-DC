@@ -1,4 +1,4 @@
-"""The Monday digest on the site: a club with it on (Club settings → Theatres)
+"""The Monday digest on the site: a club with it on (Club settings → What the bot posts)
 gets the week's picks published Monday at 10 AM — a card in the Feed and an
 item in members' bells — the same morning the bot posts it in the club's
 Discord server. Each club's digest is published once a week and kept

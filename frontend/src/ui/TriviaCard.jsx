@@ -68,7 +68,7 @@ export default function TriviaCard({ apiBase, groupId, role, offNote = false }) 
   if (!data) return <CardState what="trivia" error={lost} onRetry={reload} />;
   if (!data.enabled) {
     return runsClub(role) ? (
-      <p className="ui-note">Movie trivia is off for the club. <Link to="/club?tab=settings#settings-games">Turn it on in Club settings</Link></p>
+      <p className="ui-note">Movie trivia is off for the club. <Link to="/club?tab=settings&page=games">Turn it on in Club settings</Link></p>
     ) : offNote ? <p className="ui-note">Movie trivia isn't on in this club yet. A club organizer or admin can turn it on.</p> : null;
   }
   const daily = data.question;

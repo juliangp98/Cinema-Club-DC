@@ -28,7 +28,7 @@ Older posts are read too, once, and any missed while the bot was off (`look_back
 count the same, kernels included, and nothing is posted, reacted to or sent about them.
 
 What people type and post photos of counts only where the club has that on (Club settings →
-Discord: Group.count_posts). What they posted before that is read too, just as silently, newest
+Discord server: Group.count_posts). What they posted before that is read too, just as silently, newest
 first and a bit each day (`read_older`).
 
 Where it was, best answer first: they said so themselves (a tap, the form, or in the message

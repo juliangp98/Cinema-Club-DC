@@ -2,7 +2,7 @@
 they went. stubs.from_photo
 decides what one is worth; this gets the picture and has it read.
 
-Only the club's own Discord channel, only when the club has it on (Club settings → Discord),
+Only the club's own Discord channel, only when the club has it on (Club settings → Discord server),
 and only so many a day. The picture is fetched from Discord, made smaller and re-saved, which
 drops where it was taken, and goes to Groq (ai.look). It isn't kept: what stays is the few
 printed facts below, and a fingerprint so one picture isn't counted for two people. They go

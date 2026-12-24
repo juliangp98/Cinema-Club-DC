@@ -4,9 +4,9 @@ import { Link, useNavigate } from "react-router-dom";
 // `back` ({to, label}) adds a small link above the title for sub-pages;
 // `meta` puts the page's at-a-glance facts under it as chips (PageMeta).
 
-export default function PageHeader({ title, meta, actions, back, children }) {
+export default function PageHeader({ title, meta, actions, back, children, id }) {
   return (
-    <header className="ui-page-header">
+    <header className="ui-page-header" id={id}>
       {back && <Link className="ui-page-back" to={back.to}>‹ {back.label}</Link>}
       <div className="ui-page-header-row">
         <h1 className="ui-page-title"><span className="deco">{title}</span></h1>

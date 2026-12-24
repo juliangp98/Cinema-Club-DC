@@ -1,8 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import QuizGames from "../src/components/QuizGames";
-import ClubSettings from "../src/components/ClubSettings";
-import { mockApi, renderPage, reply } from "./support";
+import { clubPage, mockApi, renderPage, reply } from "./support";
 
 // Quiz games on Play (R15): each one the club has on, played in place.
 
@@ -34,7 +33,7 @@ test("higher or lower: start, call it, and the run goes on", async () => {
 test("none on: organizers see where to turn them on", async () => {
   mockApi({ "GET /api/quizzes": { games: [] } });
   renderPage(<QuizGames apiBase="" groupId={1} canRun />);
-  expect(await screen.findByRole("link", { name: "Turn them on in Club settings" })).toHaveAttribute("href", "/club?tab=settings#settings-games");
+  expect(await screen.findByRole("link", { name: "Turn them on in Club settings" })).toHaveAttribute("href", "/club?tab=settings&page=games");
 });
 
 test("each game is its own switch in Club settings", async () => {
@@ -42,7 +41,7 @@ test("each game is its own switch in Club settings", async () => {
                   notes: { enabled: false }, quizzes: { higher_lower: false, who_said: true } };
   const calls = mockApi({ "GET /api/theatres": [], "GET /api/groups/club/members": [], "GET /api/groups/club/game-posts": { waiting: [], skipped: [] },
                           "PUT /api/groups/club": body => ({ ...group, ...body }) });
-  renderPage(<ClubSettings group={group} apiBase="" viewerId={1} isAdmin onChanged={() => {}} />, { route: "/club?tab=settings" });
+  clubPage("games", group);
   const hl = await screen.findByRole("switch", { name: /Higher or lower/ });
   expect(hl).not.toBeChecked();
   expect(screen.getByRole("switch", { name: /Who said it/ })).toBeChecked();

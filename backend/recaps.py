@@ -4,7 +4,7 @@ lines of its own, and a second picture with one for everybody (years.py).
 
 The site's Club page shows any month's (/api/groups/<id>/recap). On the 1st the bot posts the
 month that's just ended, and on January 1st the year with it, where the club has that on (Group.recap_post,
-Club settings → Discord; on from the start only in the site's own club). It goes out with the
+Club settings → What the bot posts; on from the start only in the site's own club). It goes out with the
 club's other posts (club_news.py), 9 AM to 2 AM, and not at all for a month with next to nothing in it.
 """
 from collections import Counter

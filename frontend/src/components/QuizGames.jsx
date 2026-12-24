@@ -260,7 +260,7 @@ export default function QuizGames({ apiBase, groupId, canRun }) {
   if (!data) return error ? <LoadError what="the games" onRetry={reload} /> : <Loading context="games" compact />;
   if (!data.games.length) {
     return canRun ? (
-      <p className="ui-note">No quiz games are on yet. <Link to="/club?tab=settings#settings-games">Turn them on in Club settings</Link></p>
+      <p className="ui-note">No quiz games are on yet. <Link to="/club?tab=settings&page=games">Turn them on in Club settings</Link></p>
     ) : <p className="ui-note">No quiz games are on in this club yet.</p>;
   }
   return (

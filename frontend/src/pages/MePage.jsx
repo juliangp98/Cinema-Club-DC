@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import Avatar from "../ui/Avatar";
 import Panel from "../ui/Panel";
@@ -10,17 +10,18 @@ import Stubs from "../components/Stubs";
 import { useShell } from "../shell/AppShell";
 import useShowtimeSheet from "../shell/useShowtimeSheet";
 import { accountLabel } from "../accountLabel";
-import MeSettings from "../components/MeSettings";
+import MeSettings, { MeSettingsFront } from "../components/MeSettings";
 import Tabs from "../ui/Tabs";
+import { MY_SETTINGS, settingsPage, settingsPath } from "../settingsPages";
 
 // "Me": your profile, your lists, and your group's pages — one place to find
 // what used to hide in the avatar and group dropdowns — and (7g) your
-// Settings, as its last tab (?tab=settings). Between them, your stubs (?tab=stubs).
+// Settings, as its last tab (?tab=settings: a list of its pages, each a page by itself). Between them, your stubs (?tab=stubs).
 const TABS = [{ key: "profile", label: "Profile" }, { key: "stubs", label: "Your stubs" }, { key: "settings", label: "Settings" }];
 export default function MePage({ user, apiBase, groupId }) {
   const { logout, group, startTour } = useShell();
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useSearchParams(), { search, hash } = useLocation();
   const tab = TABS.find(t => t.key === params.get("tab"))?.key || "profile";
   const setTab = key => setParams(key === "profile" ? {} : { tab: key }, { replace: true });
   const [listKey, setListKey] = useState(0);   // refresh lists after RSVP / check-in changes
@@ -28,11 +29,13 @@ export default function MePage({ user, apiBase, groupId }) {
     user, apiBase, groupId, onChange: () => setListKey(k => k + 1),
   });
 
+  const page = tab === "settings" ? settingsPage(MY_SETTINGS, search, hash) : null;
+  if (page) return <div className="page me-page"><MeSettings user={user} apiBase={apiBase} page={page} /></div>;
   return (
     <div className="page me-page">
       <PageHeader title="Me" />
       <Tabs tabs={TABS} value={tab} onChange={setTab} label="Me" />
-      {tab === "settings" ? <MeSettings user={user} apiBase={apiBase} /> : tab === "stubs" ? (
+      {tab === "settings" ? <MeSettingsFront user={user} apiBase={apiBase} /> : tab === "stubs" ? (
         <Stubs userId={user.id} apiBase={apiBase} own groupId={groupId} onOpen={openShowtime} refreshKey={listKey} />
       ) : <>
 
@@ -69,8 +72,8 @@ export default function MePage({ user, apiBase, groupId }) {
       {!user.is_guest && (
         <div className="me-block">
           <SectionTitle>In your calendar</SectionTitle>
-          <p className="ui-hint">Your plans in Google, Apple or Outlook Calendar: <Link to="/me?tab=settings#me-calendar">subscribe in
-            Settings → Connections</Link>.</p>
+          <p className="ui-hint">Your plans in Google, Apple or Outlook Calendar: <Link to={settingsPath(MY_SETTINGS, "account", "me-calendar")}>subscribe in
+            Settings → Account</Link>.</p>
         </div>
       )}
 

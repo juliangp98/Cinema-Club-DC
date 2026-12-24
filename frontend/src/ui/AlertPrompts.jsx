@@ -8,7 +8,7 @@ import { SettingRow, SwitchRow } from "./Settings";
 
 // Notifications are opt-in: these ask once, at the first moment they matter.
 // Nothing leaves the site unless the person picks something here (or in the
-// Settings → Notifications, which can change it all later).
+// Settings → Alerts, which can change it all later).
 
 const put = (apiBase, path, body) => send(`${apiBase}${path}`, "PUT", body);
 
@@ -55,7 +55,7 @@ export function WatchAlertPrompt({ apiBase, movieId, digest, onDone,
         {digest && <SwitchRow label="Mention me in the Monday digest on Discord" checked={pick.mention}
                               onChange={v => setPick(p => ({ ...p, mention: v }))} />}
         {s.push_ready && <SettingRow label="Push on this device"><PushDevice apiBase={apiBase} onSettings={setS} /></SettingRow>}
-        <p className="ui-hint">Change it any time in <Link to="/me?tab=settings#settings-notify">Settings → Notifications</Link>.</p>
+        <p className="ui-hint">Change it any time in <Link to="/me?tab=settings&page=alerts">Settings → Alerts</Link>.</p>
         <ActionError>{error}</ActionError>
       </div>
     </Prompt>

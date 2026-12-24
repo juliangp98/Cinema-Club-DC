@@ -286,9 +286,9 @@ def test_a_full_card_fits_discord():
             'log': [{'id': i, 'kind': 'name', 'text': 'X' * 260, 'by': 'B' * 100, 'undone': None, 'can_undo': True} for i in range(30)]}
     e = embeds.edit_member_embed(data)
     assert len(e) <= 6000 and all(len(f.value) <= 1024 for f in e.fields)
-    assert e.fields[3].value.endswith('/club?tab=settings#settings-members')          # the list holds 25 of these 80: where the rest are
+    assert e.fields[3].value.endswith('/club?tab=members')          # the list holds 25 of these 80: where the rest are
     few = embeds.edit_member_embed({**data, 'watches': [], 'films': data['films'][:25]})
-    assert few.fields[3].name == 'Last seen' and 'settings-members' not in few.fields[3].value
+    assert few.fields[3].name == 'Last seen' and '/club?tab=members' not in few.fields[3].value
 
     async def make():
         return members.EditView({'member_discord_id': '1'}, data).to_components()

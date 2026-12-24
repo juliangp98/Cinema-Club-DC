@@ -50,7 +50,7 @@ test("the setting is there once Emoji plot is on, and off until someone turns it
     const [g, setG] = useState(group);
     return <ClubSettings group={g} apiBase="" viewerId={1} onChanged={setG} />;
   }
-  renderPage(<Page />);
+  renderPage(<Page />, { route: "/club?tab=settings&page=games" });
   const emoji = await screen.findByRole("switch", { name: /Emoji plot/ });
   expect(screen.queryByRole("switch", { name: "Puzzles need approval" })).toBeNull();
   await userEvent.click(emoji);
@@ -135,7 +135,7 @@ test("someone who's read-only isn't offered it", async () => {
 test("Play tells organizers how many are waiting", async () => {
   mockApi({ "GET /api/groups/club/game-posts": { waiting: [], skipped: [], puzzles: 7 } });
   renderPage(<GamesRunPanel apiBase="" slug="club" />);
-  expect(await screen.findByRole("link", { name: "7 emoji puzzles to check →" })).toHaveAttribute("href", "/club?tab=settings#emoji-puzzles");
+  expect(await screen.findByRole("link", { name: "7 emoji puzzles to check →" })).toHaveAttribute("href", "/club?tab=settings&page=games#emoji-puzzles");
   expect(screen.queryByText("Nothing waiting for an OK.")).toBeNull();
 });
 

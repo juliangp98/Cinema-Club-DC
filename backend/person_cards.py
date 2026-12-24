@@ -4,7 +4,7 @@ here, and never by who's looking.
 
 At most it's what any member already sees of them in Discord: not what they missed, a taste they
 keep to themselves, or where their kernels came from. And when it's anybody else who posts it
-(`own` False), only what they've let the channel have (Me → Settings → Privacy and sharing):
+(`own` False), only what they've let the channel have (Me → Settings → Privacy):
 
     My milestones: Never     no profile or stubs with their name on
     My watchlist: Never      no watchlist

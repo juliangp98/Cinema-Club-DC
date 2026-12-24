@@ -14,7 +14,7 @@ test("off: organizers and admins get the switch, others a note only where asked"
   for (const role of ["admin", "organizer"]) {
     const { unmount } = renderPage(<TriviaCard apiBase="" groupId={1} role={role} />);
     expect(await screen.findByRole("link", { name: "Turn it on in Club settings" }))
-      .toHaveAttribute("href", "/club?tab=settings#settings-games");
+      .toHaveAttribute("href", "/club?tab=settings&page=games");
     unmount();
   }
   const { container, unmount: u2 } = renderPage(<TriviaCard apiBase="" groupId={1} role="member" />);

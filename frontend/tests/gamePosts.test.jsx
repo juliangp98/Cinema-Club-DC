@@ -1,8 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import ClubSettings from "../src/components/ClubSettings";
 import GamePostsWaiting from "../src/components/GamePostsWaiting";
-import { mockApi, renderPage, reply } from "./support";
+import { botPosts, clubPage, mockApi, renderPage, reply } from "./support";
 
 // The games' Discord posts (R14): Never / Ask first / Always in Club
 // settings, and posts waiting for an admin's OK, shown as they'll look.
@@ -48,19 +47,18 @@ test("nothing waiting: nothing shown", async () => {
   expect(container).toBeEmptyDOMElement();
 });
 
-test("Club settings: each game post is Never / Ask first / Always (wins Never / Always)", async () => {
+test("What the bot posts: a game's post is Never / Ask first / Always, and wins a switch; what's waiting is on top", async () => {
   const group = { id: 1, slug: "club", name: "Club", discord: true, theatres: [],
-    trivia: { enabled: true, anytime: false, post: "never" }, bingo: { enabled: true, card_post: "never", wins_post: "never" },
-    notes: { enabled: false } };
-  const calls = mockApi({ "GET /api/theatres": [], "GET /api/groups/club/members": [], "GET /api/groups/club/game-posts": { waiting: [] },
-                          "PUT /api/groups/club": body => ({ ...group, ...body }) });
-  renderPage(<ClubSettings group={group} apiBase="" viewerId={1} onChanged={() => {}} />);
-  const triviaCard = (await screen.findByText("Question of the day and trivia")).closest(".game-setting");   // on the game's own card (7g)
-  const trivia = within(triviaCard).getByRole("group", { name: "Post it in Discord" });
+    trivia: { enabled: true, anytime: false, post: "never" }, bingo: { enabled: false, card_post: "always", wins_post: "never" } };
+  const calls = mockApi({ "GET /api/groups/club/game-posts": { waiting: [QUESTION] }, "PUT /api/groups/club": body => ({ ...group, ...body }),
+                          "GET /api/groups/club/bot-posts": botPosts([["trivia_post", "Question of the day", ["never", "ask", "always"]], ["bingo_wins_post", "Bingo wins", ["never", "always"]]]) });
+  clubPage("posts", group);
+  const trivia = await screen.findByRole("group", { name: "Question of the day" });
+  expect(within(trivia).getAllByRole("button").map(b => b.textContent)).toEqual(["Never", "Ask first", "Always"]);
   expect(within(trivia).getByRole("button", { name: "Never" })).toHaveAttribute("aria-pressed", "true");
   await userEvent.click(within(trivia).getByRole("button", { name: "Ask first" }));
-  expect(calls.find(c => c.method === "PUT").body).toEqual({ trivia_post: "ask" });
-  const wins = screen.getByRole("group", { name: "Post wins" });
-  expect(within(wins).getAllByRole("button").map(b => b.textContent)).toEqual(["Never", "Always"]);
-  expect(screen.getByRole("group", { name: "Post each month's card" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("switch", { name: "Bingo wins" }));
+  expect(calls.filter(c => c.method === "PUT").map(c => c.body)).toEqual([{ trivia_post: "ask" }, { bingo_wins_post: "always" }]);
+  expect(await screen.findByRole("button", { name: "Post it" })).toBeInTheDocument();
+  expect(screen.getByText(/bingo has posts of its own once it's on/i)).toBeInTheDocument();                  // (that game's off)
 });

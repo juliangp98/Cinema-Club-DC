@@ -76,5 +76,5 @@ You don't set these; they're listed so nothing in the code is a mystery.
 
 Most choices aren't environment settings at all: each club's admins and organizers set its theatres,
 games (each off until switched on), Discord posts (Never / Ask first / Always), theatre announcements and
-whether the club is listed or invite-only in **Club → Settings**; each member sets their alerts, sharing
-and connections in **Me → Settings**.
+whether the club is listed or invite-only in **Club → Settings**; each member sets their alerts, privacy
+and Letterboxd in **Me → Settings**. Both are a list of pages, and `frontend/src/settingsPages.js` has every page's address, old ones included.

@@ -276,7 +276,7 @@ async def taste(m):
     genres = [(g['label'], g['key']) for g in p['genre_options'][:MOST]]
     return menu.Card(people_embeds.taste_embed(p), [
         menu.pick('Genres you like: tick any', genres, menu.to('genres'), chosen=[g['key'] for g in p['genres']], least=0, most=len(genres)),
-        [menu.button('Edit your bio', menu.to('bio'))]], site=('The rest of it', f'{SITE_URL}/me?tab=settings#settings-taste'))
+        [menu.button('Edit your bio', menu.to('bio'))]], site=('The rest of it', f'{SITE_URL}/me?tab=settings&page=taste'))
 
 
 @menu.action('genres')

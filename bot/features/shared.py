@@ -449,7 +449,7 @@ AI_WAIT = 110      # seconds for a request the site's AI answers: awards nominee
 NO_ACCOUNT_MSG = ("Use this in your club's Discord server first. That sets up your account "
                   "(no site sign-up needed).")
 NOT_CONNECTED_MSG = ("This server isn't connected to a club yet. A server admin can connect it: make a code in "
-                     "Club settings → Discord on the site, then run /setup here. (/films works meanwhile.)")
+                     "Club settings → Discord server on the site, then run /setup here. (/films works meanwhile.)")
 NO_CLUB_MSG = ("I don't know of a club you're in that has its own Discord server. If you're in one, open /profile there "
                "once, or link Discord to your account in Settings on the site. (/films works here meanwhile.)")
 HOW_ON = "An organizer can turn {} on: `/club`, Club settings, Games."             # said where a game's off

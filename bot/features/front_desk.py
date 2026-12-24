@@ -1,7 +1,7 @@
 """/cinemabot: the main things the bot does, a button each, for whoever asks (only they see it).
 
 And what the bot says in a club's channel by itself, besides the games: what's on tonight,
-milestones, somebody's new stats, and the month's card on the 1st. Each is the club's choice (Club settings → Discord). What and when is the backend's
+milestones, somebody's new stats, and the month's card on the 1st. Each is the club's choice (Club settings → What the bot posts). What and when is the backend's
 (club_news.py), handed out with the games' posts, so games_loop calls show() here. Nothing pings anyone.
 """
 import io

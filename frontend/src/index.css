@@ -421,6 +421,14 @@ input { font-family: inherit; }
 .profile-tab:hover { color: var(--cream); }
 .profile-tab.active { color: var(--amber); border-bottom-color: var(--amber); }
 .profile-tab-panel { min-height: 120px; }
+/* A row of tabs with one pinned at its end (the club's Settings), which never scrolls away. */
+.route-tabs-wrap { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); margin-bottom: 0.75rem; }
+.route-tabs-wrap .route-tabs { flex: 1; min-width: 0; border-bottom: 0; margin-bottom: 0; }
+.route-tabs-pin { flex: none; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.35rem 0.3rem 0.7rem; color: var(--muted); text-decoration: none;
+                  border-left: 1px solid var(--border); font-size: var(--fs-sm); letter-spacing: 0.06em; text-transform: uppercase; }
+.route-tabs-pin:hover { color: var(--cream); }
+.route-tabs-pin.active { color: var(--amber); }
+@media (max-width: 767px) { .route-tabs-pin { min-width: 44px; justify-content: center; } .route-tabs-pin span { display: none; } }
 
 .list-empty { color: var(--muted); font-size: var(--fs-sm); padding: 0.5rem 0; }
 .list-count { font-size: var(--fs-sm); color: var(--muted); margin-bottom: 0.25rem; }

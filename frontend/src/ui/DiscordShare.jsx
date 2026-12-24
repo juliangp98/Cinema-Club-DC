@@ -215,7 +215,7 @@ export function TicketDiscord({ showtime: s, apiBase, groupId }) {
             <button type="button" className="linkish" onClick={() => share(true)}>Always share</button>
             {" · "}
             <button type="button" className="linkish" onClick={() => notNow(true)}>Never ask</button>
-            {" · "}<Link to="/me?tab=settings#profile-sharing">Settings</Link>
+            {" · "}<Link to="/me?tab=settings&page=privacy#profile-sharing">Settings</Link>
           </p>
         </Prompt>
       ) : d.my_share ? (
@@ -281,7 +281,7 @@ export function WatchDiscordPrompt({ apiBase, movieId, onDone }) {
         <button type="button" className="linkish" onClick={() => answer(true, true)}>Always</button>
         {" · "}
         <button type="button" className="linkish" onClick={() => answer(false, true)}>Never ask</button>
-        {" · "}<Link to="/me?tab=settings#profile-sharing">Settings</Link>
+        {" · "}<Link to="/me?tab=settings&page=privacy#profile-sharing">Settings</Link>
       </p>
       <ActionError>{error}</ActionError>
     </Prompt>

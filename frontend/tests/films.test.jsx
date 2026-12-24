@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import ClubSettings from "../src/components/ClubSettings";
+import MembersTools from "../src/components/MembersTools";
 import Stubs from "../src/components/Stubs";
 import { Awards } from "../src/components/film/FilmInfo";
 import FeedPage from "../src/pages/FeedPage";
@@ -147,7 +147,7 @@ test("an admin says whose Letterboxd one is", async () => {
                                      { id: 13, status: "active", role: "member", user: { id: 3, name: "Bo" } }, { id: 14, status: "active", role: "member", user: { id: 4, name: "Cy", ...cy } }],
     "POST /api/groups/club/members/3/edit": () => { names = []; return {}; }, "POST /api/groups/club/members/4/edit": () => { cy = { letterboxd_username: "cy", letterboxd_connected: true }; return {}; },
   });
-  renderPage(<ClubSettings group={{ id: 1, slug: "club", name: "Club", theatres: [], trivia: {}, bingo: {}, notes: {}, quizzes: {} }} apiBase="" viewerId={1} isAdmin onChanged={() => {}} />);
+  renderPage(<MembersTools group={{ id: 1, slug: "club", name: "Club" }} apiBase="" viewerId={1} isAdmin onChanged={() => {}} />);
   const pick = await screen.findByRole("combobox", { name: "Whose Letterboxd is cine_bo?" });
   expect(within(pick).queryByRole("option", { name: "Ana" })).toBeNull();                              // has one
   await userEvent.selectOptions(pick, "Bo");

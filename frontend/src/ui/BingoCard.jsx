@@ -14,7 +14,7 @@ export default function BingoCard({ apiBase, groupId, role, me, offNote = false 
   if (!data) return <CardState what="the bingo card" error={error} onRetry={reload} />;
   if (!data.enabled) {
     return runsClub(role) ? (
-      <p className="ui-note">Repertory bingo is off for the club. <Link to="/club?tab=settings#settings-games">Turn it on in Club settings</Link></p>
+      <p className="ui-note">Repertory bingo is off for the club. <Link to="/club?tab=settings&page=games">Turn it on in Club settings</Link></p>
     ) : offNote ? <p className="ui-note">Repertory bingo isn't on in this club yet. A club organizer or admin can turn it on.</p> : null;
   }
   const status = data.full ? "Full card!" : data.line ? "Bingo! Now fill the whole card" : `${data.filled} of 8. Any line of 3 is bingo`;

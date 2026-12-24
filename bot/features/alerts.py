@@ -455,7 +455,7 @@ async def your_alerts(m):
         searches and menu.pick('Stop a saved search', [(x['label'], x['id']) for x in searches[:25]], menu.to('al-stop', x=menu.PICK)),
         menu.pick('Goes in the channel by itself: tick any', [(label, key, about) for key, label, about in people_embeds.BY_ITSELF], menu.to('al-posts'),
                   chosen=[key for key, _, _ in people_embeds.BY_ITSELF if key in s['posts']], least=0, most=len(people_embeds.BY_ITSELF))],
-        site=('On the site', f'{SITE_URL}/me?tab=settings#settings-notify'))
+        site=('On the site', f'{SITE_URL}/me?tab=settings&page=alerts'))
 
 
 async def _change(m, **what):
@@ -515,7 +515,7 @@ async def new_showtimes(m):
     return menu.Card(club_embeds.announced_embed(s, club_screens.where_it_posts()), [
         s['may'] and listed and menu.pick('Post new showtimes at: tick any', [(t['name'], t['slug']) for t in listed], menu.to('new-shows-on'),
                                           chosen=[t['slug'] for t in listed if t['on']], least=0, most=len(listed))],
-        site=('On the site', f'{club_embeds.SETTINGS_URL}#settings-theatres') if s['may'] else None)
+        site=('On the site', f'{club_embeds.SETTINGS_URL}&page=posts#post-announce_theatres') if s['may'] else None)
 
 
 LISTED = 25                      # what a list holds: a club that follows more has the rest on the site

@@ -301,7 +301,7 @@ export default function ChallengesSection({ apiBase, groupId, viewerId, canRun }
       <>
         <p className="ui-note">
           {shown.length ? "Challenges are off now. The ones that had started can still be finished." : canRun ? "Challenges are off." : "Challenges aren't on in this club yet."}
-          {canRun && <> <Link to="/club?tab=settings#settings-games">Turn them on in Club settings</Link></>}
+          {canRun && <> <Link to="/club?tab=settings&page=games">Turn them on in Club settings</Link></>}
         </p>
         {cards}
       </>

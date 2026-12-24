@@ -1,9 +1,8 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import ClubSettings from "../src/components/ClubSettings";
 import NotifySettings from "../src/components/NotifySettings";
 import { DigestCard } from "../src/pages/Feed";
-import { mockApi, renderPage } from "./support";
+import { botPosts, clubPage, mockApi, renderPage } from "./support";
 
 // The Monday digest: a club setting (Club settings → Theatres), a card in the
 // Feed with your own watchlist first, and its alerts in Settings → Notifications.
@@ -41,16 +40,15 @@ test("a quiet week says so", () => {
   expect(screen.getByText(/A quiet week/)).toBeInTheDocument();
 });
 
-test("organizers turn the Monday digest on at the top of Theatres", async () => {
+test("organizers turn the Monday digest on, on What the bot posts", async () => {
   const group = { id: 1, slug: "club", name: "Club", discord: true, theatres: ["afi"], announce_theatres: [],
                   digest: { enabled: false }, trivia: { enabled: false }, bingo: { enabled: false }, notes: { enabled: false }, quizzes: {} };
   const calls = mockApi({ "GET /api/theatres": [{ slug: "afi", name: "AFI Silver", short_name: "AFI" }],
-                          "GET /api/groups/club/members": [], "GET /api/groups/club/game-posts": { waiting: [], skipped: [] },
+                          "GET /api/groups/club/bot-posts": botPosts([["digest_enabled", "Monday digest"]]), "GET /api/groups/club/game-posts": { waiting: [], skipped: [] },
                           "PUT /api/groups/club": body => ({ ...group, ...body }) });
-  renderPage(<ClubSettings group={group} apiBase="" viewerId={1} isAdmin={false} onChanged={() => {}} />);
+  clubPage("posts", group, { isAdmin: false });
   const sw = await screen.findByRole("switch", { name: "Monday digest" });
   expect(sw).not.toBeChecked();
-  expect(screen.getByText(/a post in the club's Discord channel/)).toBeInTheDocument();
   await userEvent.click(sw);
   expect(calls.at(-1).body).toEqual({ digest_enabled: true });
 });

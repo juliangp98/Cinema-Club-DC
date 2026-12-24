@@ -18,7 +18,8 @@ import Avatar, { ClubBadge } from "../ui/Avatar";
 import { PeopleLinks } from "../ui/PersonLink";
 import SearchField, { SearchAction } from "../ui/SearchField";
 import Select from "../ui/Select";
-import { SaveStatus, SettingRow, SettingsGroup, SettingsSection, Switch, SwitchRow } from "../ui/Settings";
+import { SaveStatus, SettingRow, SettingsGroup, SettingsSection, SwitchRow } from "../ui/Settings";
+import { SettingsFront } from "../ui/SettingsPages";
 import SectionMenu from "../ui/SectionMenu";
 import StatTiles from "../ui/StatTiles";
 import Facts, { MetaRow } from "../ui/Facts";
@@ -102,6 +103,8 @@ const QUESTIONS = [
   [{ prompt: "The Thing: two of these are true. Which is the lie?", options: ["Kurt Russell is in it", "It came out in 1982", "It runs 2h 40m"],
      above: [{ url: FOUR.beside[0], alt: "The poster of The Thing" }] }, () => ({ answer: 2, notes: [null, null, "The lie. It runs 1h 49m."] })],
 ];
+
+const SAMPLE_SET = { path: "/styleguide?tab=settings", pages: [{ key: "a", label: "A page of settings", icon: "edit" }, { key: "b", label: "Theatres", icon: "theatre" }] };
 
 function SampleQuestion({ q, told }) {
   const [mine, setMine] = useState(null);
@@ -251,10 +254,12 @@ export default function StyleguidePage() {
       </div>
 
       <SectionTitle>Settings</SectionTitle>
-      <p className="ui-hint">Every setting on the site (ui/Settings): a section with a line on what it covers, small group headings,
-        rows with the label and hint on the left and the control on the right (a switch for on / off, a segmented choice for three
-        ways), saved as they change, with one status line. A whole thing with its own switch (a club's game) is a panel with the
-        switch at its head. A page of sections has a section menu (ui/SectionMenu) beside it.</p>
+      <p className="ui-hint">Every setting on the site (ui/Settings): small group headings, rows with the label and a plain sentence on the
+        left and the control on the right (a switch for on / off, which stays beside its words on phones; a segmented choice for three
+        ways, under them). They save as they change, and say so beside the one you changed (SavedBeside). The club's settings and yours are a
+        front with a row for each page, saying what it's set to now, and the pages (ui/SettingsPages). A long page of sections, like Help, has a
+        section menu (ui/SectionMenu) beside it.</p>
+      <div className="styleguide-stack" aria-label="Sample front"><SettingsFront set={SAMPLE_SET} items={SAMPLE_SET.pages.map((page, i) => ({ page, now: ["What it's set to now", "9 followed"][i] }))} /></div>
       <div className="ui-split side-top" style={{ "--split-side": "200px" }}>
         <div className="styleguide-stack">
           <SaveStatus status={{ ok: true, text: "Saved" }} />
@@ -269,9 +274,6 @@ export default function StyleguidePage() {
           </SettingsSection>
           <p className="ui-hint">ChangeList: what changed and who by, with Undo while it can still be undone.</p>
           <ChangeList onUndo={() => {}} items={SAMPLE_CHANGES} />
-          <Panel as="div" className="game-setting" title="A game" aside={<Switch label="A game (sample)" checked={sw} onChange={setSw} />}>
-            <p className="ui-hint">A setting that's a whole thing: its switch at the head, its options under it.</p>
-          </Panel>
         </div>
         <div className="ui-split-side"><SectionMenu label="Sample sections" items={[{ id: "sg-settings", label: "A section" }, { id: "sg-other", label: "Another" }]} /></div>
       </div>

@@ -135,7 +135,7 @@ export function HigherLowerPage({ apiBase, groupId, viewerId, canRun }) {
   const g = games?.games.find(x => x.kind === "higher_lower");
   if (data && !data.enabled) {
     return canRun ? (
-      <p className="ui-note">Higher or lower is off for the club. <Link to="/club?tab=settings#settings-games">Turn it on in Club settings</Link></p>
+      <p className="ui-note">Higher or lower is off for the club. <Link to="/club?tab=settings&page=games">Turn it on in Club settings</Link></p>
     ) : <p className="ui-note">Higher or lower isn't on in this club yet.</p>;
   }
   const you = data?.you;

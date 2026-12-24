@@ -1,8 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import ClubSettings from "../src/components/ClubSettings";
 import ClubBoard from "../src/components/ClubBoard";
-import { mockApi, renderPage } from "./support";
+import { clubPage, mockApi, renderPage } from "./support";
 
 // The Club page (R15): settings by role, and the leaderboard by period. Its
 // front is in clubHome.test.jsx.
@@ -17,28 +16,17 @@ const settingsApi = () => mockApi({
   "PUT /api/groups/club": body => ({ ...group, ...body }),
 });
 
-test("organizers get join requests, theatres and games — not the club's details", async () => {
+test("organizers pick the club's theatres; its name and picture are admins'", async () => {
   const calls = settingsApi();
-  renderPage(<ClubSettings group={group} apiBase="" viewerId={3} isAdmin={false} onChanged={() => {}} />, { route: "/club?tab=settings" });
-  const jump = screen.getByRole("navigation", { name: "Settings sections" });
-  expect(within(jump).getAllByRole("link").map(a => a.textContent)).toEqual(["Members", "Theatres", "Discord", "Games"]);
-  expect(await screen.findByText("Newt")).toBeInTheDocument();                         // join requests
-  expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
-  expect(screen.queryByLabelText("Name")).toBeNull();                                 // admins'
-  expect(screen.queryByText("In the club (1)")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Delete club" })).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "Suns" }));             // saved as you pick
+  const { unmount } = clubPage("theatres", group, { isAdmin: false });
+  const list = screen.getByRole("navigation", { name: "Club settings pages" });
+  expect(within(list).getAllByRole("link").map(a => a.textContent)).toEqual(["Theatres", "Games", "What the bot posts", "Who sees answers", "Discord server"]);
+  await userEvent.click(await screen.findByRole("button", { name: "Suns" }));             // saved as you pick
   expect(calls.find(c => c.method === "PUT").body).toEqual({ theatres: ["afi", "suns"] });
-});
-
-test("admins get every section", async () => {
-  settingsApi();
-  renderPage(<ClubSettings group={group} apiBase="" viewerId={1} isAdmin onChanged={() => {}} />, { route: "/club?tab=settings" });
-  const jump = screen.getByRole("navigation", { name: "Settings sections" });
-  expect(within(jump).getAllByRole("link").map(a => a.textContent))
-    .toEqual(["Club", "Members", "Theatres", "Discord", "Games", "Admin"]);
-  expect(within(jump).getByRole("link", { name: "Games" })).toHaveAttribute("href", "/club?tab=settings#settings-games");
-  expect(await screen.findByText("In the club (1)")).toBeInTheDocument();
+  unmount();
+  clubPage("about", group);
+  expect(screen.getByRole("textbox", { name: "Club name" })).toHaveValue("Club");
+  expect(screen.getByRole("button", { name: "Delete club" })).toBeInTheDocument();
 });
 
 const stats = { screenings: 3, film_prints: 1, theatres: 2, late: 1, crew_nights: 0, week_streak: 2, first_going: 1,
@@ -85,7 +73,7 @@ test("the leaderboard: ties share a place, in gold for the top three, and nobody
 
 test("where trivia's films come from: ours, well-known ones, or both", async () => {
   const calls = settingsApi();
-  renderPage(<ClubSettings group={group} apiBase="" viewerId={3} isAdmin={false} onChanged={() => {}} />, { route: "/club?tab=settings" });
+  clubPage("games", group, { isAdmin: false });
   const choice = await screen.findByRole("group", { name: "Trivia's films" });
   expect(within(choice).getByRole("button", { name: "Both" })).toHaveAttribute("aria-pressed", "true");
   await userEvent.click(within(choice).getByRole("button", { name: "Well-known films" }));

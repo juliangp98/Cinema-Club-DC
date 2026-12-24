@@ -112,7 +112,7 @@ def missing_permissions(channel):
 # models (admin.py) from the same place. Changing any of it takes Manage Server: the backend checks.
 
 @menu.command('setup', 'Connect this server to your club, or see where I post and move me (server admins)')
-@app_commands.describe(code='The code from Club settings → Discord on the site (only to connect it)')
+@app_commands.describe(code='The code from Club settings → Discord server on the site (only to connect it)')
 @app_commands.default_permissions(manage_guild=True)
 @app_commands.guild_only()
 async def setup_cmd(interaction: discord.Interaction, code: str = None):
@@ -149,7 +149,7 @@ async def connection(m, new=''):
         site=('Disconnect it, on the site', club_embeds.SERVER_URL))
 
 
-@menu.form('setup-code', 'Connect this server', [menu.Field('code', 'The code from Club settings, Discord', 'It works once, for 30 minutes.', max=20)], anywhere=True)
+@menu.form('setup-code', 'Connect this server', [menu.Field('code', 'The code from Club settings, Discord server', 'It works once, for 30 minutes.', max=20)], anywhere=True)
 async def setup_code(m, code):
     return await _connect(m, code)
 

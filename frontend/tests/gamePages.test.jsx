@@ -72,7 +72,7 @@ test("higher or lower: pick a decade, play it, and your runs by decade", async (
 test("higher or lower off: a note, and the switch for those who run the club", async () => {
   mockApi({ "GET /api/play/higher-lower": { ...HL, enabled: false }, "GET /api/quizzes": { games: [] } });
   renderPage(<HigherLowerPage apiBase="" groupId={1} viewerId={1} canRun />);
-  expect(await screen.findByRole("link", { name: "Turn it on in Club settings" })).toHaveAttribute("href", "/club?tab=settings#settings-games");
+  expect(await screen.findByRole("link", { name: "Turn it on in Club settings" })).toHaveAttribute("href", "/club?tab=settings&page=games");
 });
 
 test("bingo: your numbers, your best, your past cards and the club", async () => {

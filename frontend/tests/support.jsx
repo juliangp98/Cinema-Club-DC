@@ -2,6 +2,9 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { ShellContext } from "../src/shell/AppShell";
+import ClubSettings from "../src/components/ClubSettings";
+import MeSettings from "../src/components/MeSettings";
+import { MY_SETTINGS } from "../src/settingsPages";
 import { AskHost } from "../src/ui/ask";
 import { PopHost } from "../src/ui/motion";
 
@@ -31,6 +34,15 @@ export function renderPage(ui, { route = "/", shell } = {}) {
   const tree = <MemoryRouter useTransitions={false} initialEntries={[route]}>{ui}<AskHost /><PopHost /></MemoryRouter>;
   return render(shell ? <ShellContext.Provider value={shell}>{tree}</ShellContext.Provider> : tree);
 }
+
+// A page of settings, as its address opens it: a club's (`page` as in settingsPages.js), or yours.
+export const clubPage = (page, group, props = {}, options = {}) => renderPage(
+  <ClubSettings group={group} apiBase="" isAdmin onChanged={() => {}} {...props} />, { route: `/club?tab=settings${page ? `&page=${page}` : ""}`, ...options });
+export const myPage = (page, user, options = {}) => renderPage(
+  <MeSettings user={user} apiBase="" page={MY_SETTINGS.pages.find(p => p.key === page)} />, { route: `/me?tab=settings&page=${page}`, ...options });
+export const botPosts = (rows, more = {}) => ({ connected: true, channel: "movies", ...more,         // GET …/bot-posts, with every row in one group
+  groups: [{ key: "day", title: "Every day", rows: rows.map(([key, label, modes = "switch"]) => ({ key, label, hint: "h",
+    ...(modes === "theatres" ? { theatres: [] } : { modes: modes === "switch" ? [[false, "Off"], [true, "On"]] : modes.map(m => [m, { never: "Never", ask: "Ask first", always: "Always" }[m]]) }) })) }] });
 
 // Answer the site's "are you sure?" (ui/ask.jsx): press one of its buttons.
 export async function answerAsk(question, button) {

@@ -1,5 +1,6 @@
-import { useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useShell } from "../shell/AppShell";
+import Icon from "../ui/Icon";
 import RouteTabs from "../ui/RouteTabs";
 import { runsClub } from "../roles";
 
@@ -24,6 +25,12 @@ export default function ClubTabs() {
   const tab = CLUB_TABS.includes(asked) && (asked !== "settings" || runs) ? asked : null;
   const page = (to, label) => ({ to, label, on: pathname === to && (to !== "/club" || !tab) });
   const own = (key, label) => ({ to: `/club?tab=${key}`, label, on: pathname === "/club" && tab === key });
-  return <RouteTabs label="Club" tabs={[page("/club", "Home"), page("/feed", "Feed"), page("/theatres", "Theatres"), own("members", "Members"),
-                                        own("leaderboard", "Leaderboard"), ...(runs ? [own("settings", "Settings")] : [])]} />;
+  // Settings is pinned at the end, so it's never off the side of a phone.
+  return (
+    <div className="route-tabs-wrap">
+      <RouteTabs label="Club" tabs={[page("/club", "Home"), page("/feed", "Feed"), own("members", "Members"), own("leaderboard", "Leaderboard"), page("/theatres", "Theatres")]} />
+      {runs && <Link to="/club?tab=settings" className={`route-tabs-pin${pathname === "/club" && tab === "settings" ? " active" : ""}`}
+                     aria-label="Club settings" aria-current={pathname === "/club" && tab === "settings" ? "page" : undefined}><Icon name="filter" size={20} /><span>Settings</span></Link>}
+    </div>
+  );
 }

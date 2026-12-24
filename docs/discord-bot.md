@@ -15,7 +15,7 @@ joins it to a site account later.
 - **Slash commands** — below; `/help` lists them in Discord.
 - **The Monday digest** (Mondays at 10, the club's city's time) — who's going where, what's rare, new and about to go,
   two more sections that take turns (from what the club has watched, or what's on: `backend/digest_sections.py`), what each theatre added, open polls, and members whose watchlisted films are playing (only those who said yes to being tagged). Only
-  for clubs that have it on (Club settings → Theatres: on for the home club, off for new ones); the site
+  for clubs that have it on (Club settings → What the bot posts: on for the home club, off for new ones); the site
   publishes the same picks in the Feed and the bell at the same time. With it off, `/club` → Club settings → Monday digest
   shows it but can't post it.
 - **Schedule drops** — "AFI Silver put up 23 new showtimes, January 2 to 18", only for theatres the club turned on
@@ -121,7 +121,7 @@ and shows "One second…" when an answer takes a while. The frame is `bot/featur
 how a feature adds a screen.
 
 **Where answers start:** some kinds of answer start private, some in the channel they were asked in. Each club
-chooses, for eight kinds, in Club settings → Discord or `/cinemabot` → Where answers start (organizers and admins; there, Manage Server too). The
+chooses, for eight kinds, in Club settings → Who sees answers or `/cinemabot` → Where answers start (organizers and admins; there, Manage Server too). The
 kinds and where they start are one table, `backend/showing.py`; the club's changes are `Group.show_json`, and
 the bot has them within two minutes (they ride on its server map). What wins: this time's pick (`show:`), the
 person's own Always or Never for that kind, the club's choice, the table. Ballots, For you, alerts, Letterboxd,
@@ -159,17 +159,17 @@ and it sometimes answers with a line (`backend/quote_replies.py` says what a mes
 
 For a club on this site (a club admin and a server admin — often the same person):
 
-1. **Club → Settings → Discord → Add to Discord.** Discord asks which server; you need Manage Server there.
+1. **Club → Settings → Discord server → Add to Discord.** Discord asks which server; you need Manage Server there.
    The invite asks for what the bot needs: View Channel, Send Messages, Embed Links, Attach Files, Add
    Reactions, Read Message History, Manage Webhooks, Create Public Threads and Send Messages in Threads.
 2. **Make a code** in the same place (it works once, for 30 minutes), and in the channel the bot should post
    in, run `/setup code:…`. The page updates when it's connected.
-3. **Choose what it posts** in Club settings: the Monday digest and which theatres' new showtimes
-   (Theatres), what's on tonight, milestones and new stats (Discord), and each game's posts (Games). Members choose what they share themselves.
+3. **Choose what it posts** in Club settings → What the bot posts: what's on tonight, new showtimes (which theatres'), milestones, new stats, the Monday digest, the
+   month's card, and each game's posts while that game is on. Members choose what they share themselves.
    Everything starts off, except in the site's own club, where what's on tonight, milestones, new stats, the month's card, the question of
    the day, and the bingo card and wins start on.
 
-Move the bot to another channel: run `/setup` there and press Move me (no code needed; it asks before it moves). Disconnect: Club settings → Discord
+Move the bot to another channel: run `/setup` there and press Move me (no code needed; it asks before it moves). Disconnect: Club settings → Discord server
 (the bot stays in the server, unconnected; your choices are kept). Removing the bot from the server also
 disconnects it. If the bot loses a permission it needs, whoever connected the server gets a DM, and Club
 settings and `/setup` show what's missing (`/setup` also says what doesn't work without it).
@@ -183,7 +183,7 @@ layout (`backend/filmlinkd.py`, `backend/stubs.py`).
 - **Whose it is:** the member with that Letterboxd connected. If nobody has it and exactly one member has its name
   (its username or the name shown on it, against their Discord username, site name and name in the club), it's
   connected for them, in that club only, until they say "It's mine"; "Not my account" undoes it for good. The
-  others are listed in Club settings → Members, for an admin to say whose they are.
+  others are listed on the Members tab, for an admin to say whose they are.
 - **Where it was:** a screening they'd said they were going to, or a theatre named in the review; else home if no
   theatre was showing it that day. If one was, the bot adds both 🎟️ and 🏠; ignoring them is fine, and it counts
   as home.
@@ -195,13 +195,13 @@ layout (`backend/filmlinkd.py`, `backend/stubs.py`).
 - **Older posts:** read once, from the start of the channel, and again each day for any missed while the bot was off.
   They count the same, kernels included, with no emojis and nothing posted or sent.
 
-The bot needs **Add Reactions** in the channel for this (Club settings → Discord says if it's missing).
+The bot needs **Add Reactions** in the channel for this (Club settings → Discord server says if it's missing).
 
 ## Somebody's whole Letterboxd history
 
 The feed only has a member's last 50 films or so. Letterboxd gives each of its members everything in one file (Settings →
 Import & Export → Export your data): they send that zip to the bot in a DM, just as it is, or upload it on the site
-(Settings → Connections → Letterboxd). Letterboxd in `/profile` says how, with a link. No site account is needed, and
+(Settings → Letterboxd). Letterboxd in `/profile` says how, with a link. No site account is needed, and
 somebody who's in the club's server but has never used the bot gets their account that way.
 
 - **What's read:** `diary.csv`, `reviews.csv`, `ratings.csv`, `watched.csv`, `likes/films.csv` and `watchlist.csv`
@@ -221,7 +221,7 @@ Reading an attachment in a DM needs no permission or intent of its own.
 
 ## Films people post themselves
 
-With **Count films people post** on (Club settings → Discord; admins; on from the start only in the site's own club), what
+With **Count films people post** on (Club settings → Discord server; admins; on from the start only in the site's own club), what
 members write or photograph in the bot's channel counts the same way:
 
 - **Typed:** "saw Heat at AFI last night", "watched Heat at home" (`backend/typed.py`). Read by rules, against our listings
@@ -261,7 +261,7 @@ when it starts; other clubs on your site then add the bot to their servers as ab
    it to your home server** (OAuth2 → URL Generator): scopes `bot` and `applications.commands`; permissions
    — at least in its channel — View Channel, Send Messages, Embed Links, Attach Files, Add Reactions, Read Message History, **Manage
    Webhooks**, **Create Public Threads** and **Send Messages in Threads** (those three are for screening
-   threads; without them the bot DMs its owner once to say what's missing). Once the bot has started, Club settings → Discord
+   threads; without them the bot DMs its owner once to say what's missing). Once the bot has started, Club settings → Discord server
    shows the same invite for everyone else.
 4. **Settings** in `.env.production`: `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` (Developer Mode on, then
    right-click the channel → Copy Channel ID), `INTERNAL_API_TOKEN` (the same file feeds the backend),
