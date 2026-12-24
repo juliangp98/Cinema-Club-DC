@@ -18,7 +18,7 @@ function TriviaPreview({ post }) {
 function CardPreview({ post }) {
   return (
     <ul className="filter-chips">
-      {(post.squares || []).map(s => <li key={s.key}><span className="chip" title={s.hint}>{s.emoji} {s.label}</span></li>)}
+      {(post.squares || []).map(s => <li key={s.key}><span className="chip" title={s.hint}>{s.label}</span></li>)}
     </ul>
   );
 }

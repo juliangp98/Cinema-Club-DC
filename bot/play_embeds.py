@@ -118,13 +118,15 @@ def _so_far(b):
 
 
 def bingo_embed(b):
-    """Your card for the month: the grid, what each square asks for or what filled it, and the club's."""
+    """Your card for the month: the grid (or, with posters on it, the card as a picture), what each square asks for or what
+    filled it, and the club's."""
     lines = []
     for s in b['squares']:
         if s['key'] != 'free':
             by = plain(s['by']['title']) if s.get('by') else f"{plain(s['home']['title'])}, at home" if s.get('home') else None
             lines.append(f"**{s['label']}**: {by}" if by else f"{s['label']}: {s['hint']}")
-    embed = card(f"Bingo, {b['month_label']}", '\n'.join([_grid(b['squares']), '', _so_far(b), '', *lines]), f'{SITE_URL}/play/bingo')
+    grid = [] if b.get('sheet') else [_grid(b['squares']), '']
+    embed = embeds._sheet(card(f"Bingo, {b['month_label']}", '\n'.join([*grid, _so_far(b), '', *lines]), f'{SITE_URL}/play/bingo'), b.get('sheet'))
     club = [f"{plain(r['user']['name'])} {r['filled']}" + (', bingo' if r['line'] else '') for r in b.get('club', [])[:6]]
     if club:
         embed.add_field(name='The club, out of 8', value='\n'.join(club)[:1024], inline=False)

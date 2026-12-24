@@ -1,7 +1,8 @@
 """Repertory bingo (R10e): off until a club admin turns it on; one 3×3 card a
 month for the whole club (free middle), made only from squares this month's
 calendar makes possible and kept once made; filled in from check-ins; a
-first line +5, the full card +15 more."""
+first line +5, the full card +15 more. Each card has a square about you and one
+about the club, and none a third month running."""
 import json
 from datetime import datetime, timedelta
 
@@ -27,10 +28,10 @@ def club():
         return {**{n: u.id for n, u in us.items()}, 'G': g.id, 'slug': g.slug}
 
 
-def show(title, when, fmt=None, year='1950', genres='horror', runtime=160, theatre='afi'):
+def show(title, when, fmt=None, year='1950', genres='horror', runtime=160, theatre='afi', **more):
     from app import app, db, Movie, Showtime, Theatre
     with app.app_context():
-        m = Movie(title=title, release_year=year, genres=genres, runtime_minutes=runtime)
+        m = Movie(title=title, release_year=year, genres=genres, runtime_minutes=runtime, **more)
         db.session.add(m)
         db.session.flush()
         s = Showtime(movie_id=m.id, theatre_id=Theatre.query.filter_by(slug=theatre).first().id, start_time=when,
@@ -91,6 +92,142 @@ def test_a_card_only_has_squares_this_month_can_fill_and_stays_put(club):
         show('LATE NEW COMEDY', datetime(2099, 1, 20, 22), year='2099', genres='comedy', runtime=90)
         show('LATE NEW COMEDY 2', datetime(2099, 1, 21, 22), year='2099', genres='comedy', runtime=90)
         assert json.loads(bingo.card_for(g, '2099-01').squares_json) == keys       # kept, even as the calendar changes
+
+
+def deal(c, *months):
+    """The club's cards for these months, dealt in that order."""
+    import bingo
+    from app import app, db, Group
+    with app.app_context():
+        return [json.loads(bingo.card_for(db.session.get(Group, c['G']), m).squares_json) for m in months]
+
+
+def kinds(keys):
+    import bingo
+    return [bingo.SQUARES[k][1] for k in keys]
+
+
+def busy(year, months):
+    """Months with something for every square a showing decides."""
+    for m in months:
+        for day in (10, 20):
+            show(f'OLD {m}.{day}', datetime(year, m, day, 14), fmt='35mm', genres='documentary,horror', original_language='sv', director='Vera Example')
+            show(f'BIG {m}.{day}', datetime(year, m, day, 22), fmt='70mm', year='1975', genres='comedy')
+            show(f'NEW {m}.{day}', datetime(year, m, day, 19), fmt='IMAX', year=str(year), genres='drama', runtime=90)
+
+
+def test_every_card_has_one_about_you_and_one_about_the_club(club):
+    busy(2098, range(1, 13))
+    for keys in deal(club, *[f'2098-{m:02}' for m in range(1, 13)]):
+        assert len(set(keys)) == 8 and 1 <= kinds(keys).count('you') <= 2 and kinds(keys).count('club') == 1
+        assert all(kinds(keys).count(k) <= 2 for k in kinds(keys))
+
+
+def test_no_square_three_months_running(club):
+    busy(2098, range(1, 13))
+    busy(2099, range(1, 13))
+    cards = [set(k) for k in deal(club, *[f'{y}-{m:02}' for y in (2098, 2099) for m in range(1, 13)])]
+    assert [a & b & c for a, b, c in zip(cards, cards[1:], cards[2:])] == [set()] * 22
+    assert any(a & b for a, b in zip(cards, cards[1:]))                           # (two in a row is fine)
+
+
+def test_cards_from_before_count_as_months_too(club):
+    """The first one dealt this way looks back at two that weren't. Those stay as they are."""
+    from app import app, db, BingoCard
+    old = ['matinee', 'new', 'film', 'horror', 'crew', 'trailblazer', 'late', 'comedy']
+    with app.app_context():
+        db.session.add_all([BingoCard(group_id=club['G'], month=m, squares_json=json.dumps(old)) for m in ('2098-11', '2098-12')])
+        db.session.commit()
+    busy(2098, (11, 12))
+    busy(2099, (1,))
+    november, december, january = deal(club, '2098-11', '2098-12', '2099-01')
+    assert (november, december) == (old, old)
+    assert not {'matinee', 'new', 'film', 'horror', 'late', 'comedy'} & set(january) and len(set(january)) == 8
+
+
+def test_a_reshuffle_deals_by_the_same_rules(club):
+    import bingo
+    from app import app, db, BingoCard
+    busy(2099, (1, 2, 3))
+    deal(club, '2099-01', '2099-02')
+    with app.app_context():
+        two = [set(json.loads(c.squares_json)) for c in BingoCard.query.filter(BingoCard.month.startswith('2099'))]
+    deal(club, '2099-03')
+    for _ in range(12):
+        with app.app_context():
+            card = BingoCard.query.filter_by(month='2099-03').one()
+            bingo.reshuffle(card)
+            keys = json.loads(card.squares_json)
+            assert not set(keys) & two[0] & two[1] and 'you' in kinds(keys) and kinds(keys).count('club') == 1
+
+
+def test_a_square_nobody_there_can_fill_isnt_dealt(club):
+    """Crew night takes three members and Trailblazer two. A director's second film takes two of theirs on the calendar."""
+    import bingo
+    from app import app, db, Group, GroupMembership
+    show('ONE', datetime(2099, 1, 10, 19), director='Vera Example')
+    show('BY SOMEONE ELSE', datetime(2099, 1, 11, 19), director='Cole Sample')
+
+    def possible():
+        with app.app_context():
+            return {'crew', 'trailblazer', 'director'} & set(bingo._possible(db.session.get(Group, club['G']), '2099-01'))
+
+    def leave(who):
+        with app.app_context():
+            GroupMembership.query.filter_by(user_id=club[who]).delete()
+            db.session.commit()
+    assert possible() == {'crew', 'trailblazer'}
+    leave('Cy')
+    assert possible() == {'trailblazer'}
+    leave('Bo')
+    assert possible() == set()
+    show('TWO', datetime(2099, 1, 12, 19), director='Lena Test, Vera Example')
+    assert possible() == {'director'}
+    assert 'club' not in kinds(deal(club, '2099-01')[0])
+
+
+def test_a_directors_second_film(club):
+    turn_on(club)
+    set_card(club, ['director', 'film', 'horror', 'matinee', 'long', 'late', 'comedy', 'crew'])
+    by = lambda who: next(s for s in card(club, who)['squares'] if s['key'] == 'director')
+    first, _ = show('ONE', this_month(1, 19), director='Vera Example', genres='drama', runtime=90)
+    second, _ = show('TWO', this_month(2, 19), director='Cole Sample', genres='drama', runtime=90,
+                     crew_json=json.dumps([{'name': 'Cole Sample', 'job': 'Director'}, {'name': 'VERA EXAMPLE', 'job': 'Director'}, {'name': 'Pat Writer', 'job': 'Writer'}]))
+    other, _ = show('OTHER', this_month(3, 19), director='Pat Writer', genres='drama', runtime=90)
+    nobody, _ = show('NOBODY SAYS', this_month(4, 19), genres='drama', runtime=90)
+    went(club['Bo'], first)
+    went(club['Bo'], other, minutes=1)
+    went(club['Bo'], nobody, minutes=2)
+    assert not by('Bo')['done']
+    went(club['Bo'], second, minutes=3)                                      # directed with someone: still hers
+    assert by('Bo')['done'] and by('Bo')['by']['title'] == 'TWO'
+    went(club['Cy'], second)
+    assert not by('Cy')['done']                                              # everyone needs two of their own
+
+
+def test_the_same_film_twice_isnt_a_second_film(club):
+    from app import app, db, Showtime
+    turn_on(club)
+    set_card(club, ['director', 'film', 'horror', 'matinee', 'long', 'late', 'comedy', 'crew'])
+    sid, mid = show('ONE', this_month(1, 19), director='Vera Example', genres='drama', runtime=90)
+    with app.app_context():
+        again = Showtime(movie_id=mid, theatre_id=db.session.get(Showtime, sid).theatre_id, start_time=this_month(2, 19))
+        db.session.add(again)
+        db.session.commit()
+        again = again.id
+    went(club['Bo'], sid)
+    went(club['Bo'], again, minutes=1)
+    assert not next(s for s in card(club, 'Bo')['squares'] if s['key'] == 'director')['done']
+
+
+@pytest.mark.parametrize('title, language, fits', [
+    ('In Swedish', 'sv', True), ('In English', 'en', False), ('Nobody talks', 'xx', False), ('Nobody knows', None, False),
+    ('In Japanese (Dubbed)', 'ja', False)])
+def test_a_subtitled_film(club, title, language, fits):
+    turn_on(club)
+    set_card(club, ['subtitled', 'film', 'horror', 'matinee', 'long', 'late', 'comedy', 'crew'])
+    went(club['Bo'], show(title, this_month(1, 19), original_language=language, genres='drama', runtime=90)[0])
+    assert next(s for s in card(club, 'Bo')['squares'] if s['key'] == 'subtitled')['done'] is fits
 
 
 def test_one_screening_fills_every_square_it_fits(club):

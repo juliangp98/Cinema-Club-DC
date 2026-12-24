@@ -188,7 +188,7 @@ def kept():
 
 
 def _diaries(tid, movies):
-    """The diary entries that took a film's genres and length, by its id or (without one) by our film's title and year."""
+    """The diary entries that took a film's genres, length and language, by its id or (without one) by our film's title and year."""
     import letterboxd
     from app import db, LetterboxdEntry
     has = LetterboxdEntry.query.filter(LetterboxdEntry.details_at.isnot(None))
@@ -214,7 +214,7 @@ def renew(tid, d, last=None):
         _renew_movie(m, d, last)
     genres, runtime = (movies[0].genres, movies[0].runtime_minutes) if movies else (d.get('genres') or '', d.get('runtime_minutes') or None)
     for e in _diaries(tid, movies):
-        e.genres, e.runtime, e.details_at = genres, runtime, _now()
+        e.genres, e.runtime, e.language, e.details_at = genres, runtime, d.get('original_language') or None, _now()
     _stubs(tid).update({'poster_url': d.get('poster_url') or ''}, synchronize_session=False)
     poll_pictures.of_film(tid, d.get('poster_url'))
 
@@ -229,8 +229,8 @@ def forget(tid, last=None, dropped=None):
     movies, stub = Movie.query.filter_by(tmdb_id=tid).all(), _stubs(tid).first()
     title, had = next((x.title for x in (*movies, stub) if x), None), bool(stub or (dropped and movies))
     for e in _diaries(tid, movies):
-        title, had = title or e.title, bool(had or e.genres or e.runtime)
-        e.genres = e.runtime = None
+        title, had = title or e.title, bool(had or e.genres or e.runtime or e.language)
+        e.genres = e.runtime = e.language = None
     for m in movies:
         theirs, genres = known(m), _genres(None, m.genres, last)
         year = theirs & {'release_year'} if dropped else set()
@@ -316,11 +316,11 @@ def _unclaimed(gone):
     import letterboxd
     from app import db, LetterboxdEntry, Movie, Stub
     left = LetterboxdEntry.query.filter(LetterboxdEntry.tmdb_id.is_(None), LetterboxdEntry.details_at < gone, db.or_(
-        LetterboxdEntry.genres != '', LetterboxdEntry.runtime.isnot(None))).all()
+        LetterboxdEntry.genres != '', LetterboxdEntry.runtime.isnot(None), LetterboxdEntry.language.isnot(None))).all()
     others = Movie.query.filter(Movie.tmdb_id.is_(None)).all() if left else []
     left = [e for e in left if not any(letterboxd.same_film(m, {'tmdb_id': None, 'title': e.title, 'year': e.year}) for m in others)]    # (a theatre's or OMDb's)
     for e in left:
-        e.genres = e.runtime = None
+        e.genres = e.runtime = e.language = None
     years = Movie.query.filter(Movie.tmdb_id.is_(None), Movie.year_until < _now(), Movie.tmdb_fields == 'release_year').all()
     for m in years:                                          # (one by one: bingo writes down what the year filled first)
         m.release_year, m.tmdb_fields = None, ''

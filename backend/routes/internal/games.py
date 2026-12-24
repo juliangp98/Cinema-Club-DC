@@ -473,7 +473,8 @@ def internal_bingo():
     user, err = resolve_discord_user(request.args)
     if err:
         return err
-    return jsonify(bingo.view(db.session.get(Group, request.args.get('group_id', type=int) or 0), user))
+    b = bingo.view(db.session.get(Group, request.args.get('group_id', type=int) or 0), user)
+    return jsonify({**b, 'sheet': poll_sheets.of_bingo(b['id'], user.id, b['squares'])} if b['enabled'] else b)
 
 
 # ─── Game posts in #movies (R14, game_posts.py) ────────────────────────────────

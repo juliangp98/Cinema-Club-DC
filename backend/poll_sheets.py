@@ -1,8 +1,9 @@
 """Picture sheets for Discord, where a message shows one picture, not a row of
 them: a poll question's posters and photos in a grid, numbered like its list of
 answers, or the winners of a finished poll side by side. A trivia question's
-too, lettered like its buttons, and a quiz round's (the actors behind Who said
-it's answers, once it's over).
+too, lettered like its buttons, a quiz round's (the actors behind Who said
+it's answers, once it's over), and somebody's bingo card, with the poster of the
+film that filled each square.
 
 Discord fetches a sheet from the site's public address, so its link is signed
 (nobody can walk through other clubs' polls) and names what's in it: change a
@@ -30,8 +31,8 @@ def _sign(text):
     return hmac.new(app.secret_key.encode(), f'poll-sheet:{text}'.encode(), hashlib.sha256).hexdigest()[:20]
 
 
-def _digest(urls, numbered):
-    return hashlib.sha256('\n'.join([str(numbered), *(u or '' for u in urls)]).encode()).hexdigest()[:16]
+def _digest(urls, numbered, names=()):
+    return hashlib.sha256('\n'.join([str(numbered), *(u or '' for u in urls), *map(str, names)]).encode()).hexdigest()[:16]
 
 
 def _pictures(kind, options):
@@ -39,11 +40,13 @@ def _pictures(kind, options):
     return [poll_pictures.picture(poll_pictures.clean(o.get('extra'))) for o in options[:MOST[kind]]]
 
 
-def _path(what, urls, numbered):
+def _path(what, urls, numbered, names=()):
     """A sheet's address, or None when there's too little to show: fewer than half have pictures."""
-    if not urls or sum(1 for u in urls if u) * 2 < len(urls):
-        return None
-    name = f'{what}-{_digest(urls, numbered)}'
+    return _address(what, urls, numbered, names) if urls and sum(1 for u in urls if u) * 2 >= len(urls) else None
+
+
+def _address(what, *shown):
+    name = f'{what}-{_digest(*shown)}'
     return f'/api/poll-sheets/{name}-{_sign(name)}.jpg'
 
 
@@ -104,8 +107,8 @@ def of_round(r, view):
     theirs once the run has gone on (r12.3: up to the third)."""
     films = [view['current'], view['next']] if view.get('next') else []
     if not films:
-        return _path(f'r{r.id}', *_actors(view)[:2])
-    return _path(f"r{r.id}.{len(view['history']) + 2}", *_pair(films)[:2]) if all(f['poster_url'] for f in films) else None
+        return _path(f'r{r.id}', *_actors(view))
+    return _path(f"r{r.id}.{len(view['history']) + 2}", *_pair(films)) if all(f['poster_url'] for f in films) else None
 
 
 def _actors(view):
@@ -118,16 +121,32 @@ def _pair(films):
     return [f['poster_url'] for f in films], False, [f['title'] for f in films]
 
 
+def of_bingo(card_id, user_id, squares):
+    """Somebody's bingo card, from its squares (bingo.squares_of). None until there's a poster on it: the words do."""
+    shown = _bingo(squares)
+    return _address(f'b{card_id}.{user_id}', *shown) if any(shown[0]) else None
+
+
+def _bingo(squares):
+    """(the posters, not marked, what each square says: its label, whether it's filled, and with what: said where no poster loads)"""
+    film = [s.get('by') or s.get('home') or {} for s in squares]
+    return ([f.get('poster_url') for f in film], False,
+            [(s['label'], s['done'], f.get('title') or '') for s, f in zip(squares, film)])
+
+
 def _asked(what):
     """(pictures, how they're marked, and the names to write where one doesn't load) for a sheet's name, as things stand now."""
     import json
-    from app import Poll, PollCategory, PollDraft, QuizRound, db
+    from app import BingoCard, Poll, PollCategory, PollDraft, QuizRound, db
     if what[0] in 'tc':
         return _trivia(what)
     kind, _, index = what[1:].partition('.')
-    row = db.session.get({'q': PollCategory, 'p': PollCategory, 'd': PollDraft, 'w': Poll, 'r': QuizRound}[what[0]], int(kind))
+    row = db.session.get({'q': PollCategory, 'p': PollCategory, 'd': PollDraft, 'w': Poll, 'r': QuizRound, 'b': BingoCard}[what[0]], int(kind))
     if not row:
         return None, None
+    if what[0] == 'b':
+        import bingo
+        return _bingo(bingo.squares_of(bingo.progress(row, int(index)), posters=True))
     if what[0] in 'qp':
         return _question(row, what[0]), what[0] == 'q'
     if what[0] == 'r':
@@ -157,11 +176,11 @@ def render(what, digest, sig):
     if os.path.exists(part) and time.time() - os.path.getmtime(part) < RETRY_AFTER:
         return whole_only(part)
     urls, numbered, *names = _asked(what)
-    if urls is None or _digest(urls, numbered) != digest:
+    if urls is None or _digest(urls, numbered, *names) != digest:
         return None
     os.makedirs(folder, exist_ok=True)
     _tidy(folder)
-    whole, img = _draw(urls, numbered, *names)
+    whole, img = _card(urls, *names) if what[0] == 'b' else _draw(urls, numbered, *names)
     tmp = f'{path}.{os.getpid()}.tmp'
     img.save(tmp, 'JPEG', quality=86, optimize=True)
     if not whole:                    # a picture didn't load: good enough for a while, then tried again
@@ -211,10 +230,47 @@ def _fetch(url):
         return None
 
 
+def _fetched(urls):
+    return poll_pictures._gather({u: (_fetch, u) for u in set(urls) if u}, time.monotonic() + 20)
+
+
+SQUARE, EDGE = (300, 162), 14                                  # a bingo card's
+
+
+def _card(urls, squares):
+    """(every poster loaded, a bingo card): a filled square has a gold edge and its film's poster beside what it asks for."""
+    import map_pictures as m
+    from PIL import Image
+    found, (w, h), t = _fetched(urls), SQUARE, m.TWICE
+    sheet = m._Sheet(3 * (w + GAP) - GAP + 2 * EDGE, 3 * (h + GAP) - GAP + 2 * EDGE, m.PANEL)
+    for i, (url, (label, done, title)) in enumerate(zip(urls, squares)):
+        x, y, wide = EDGE + (i % 3) * (w + GAP), EDGE + (i // 3) * (h + GAP), h * CELL[0] // CELL[1]
+        sheet.pen.rectangle([v * t for v in (x, y, x + w, y + h)], fill=m.HOME if done else m.PANEL)
+        if found.get(url):
+            sheet.im.paste(found[url].resize((wide * t, h * t), Image.LANCZOS), (x * t, y * t))
+        sheet.pen.rectangle([v * t for v in (x, y, x + w, y + h)], outline=m.GOLD if done else m.LINE, width=(3 if done else 1) * t)
+        left, title = (wide, '') if found.get(url) else (0, title)
+        lines = [(line, m.CREAM if done else m.MUTED, 'bold') for line in _wrap(sheet, label, w - left - 24, 25, 'bold')[:4]]
+        lines += [(line, m.GOLD, 'body') for line in _wrap(sheet, m._plain(title), w - 24, 25, 'body')[:4 - len(lines)]]
+        for n, (line, color, kind) in enumerate(lines):
+            sheet.text(x + left + (w - left) / 2, y + h / 2 + (n - (len(lines) - 1) / 2) * 32, line, 25, color, kind, 'mm')
+    return all(found.get(u) for u in urls if u), sheet.done()
+
+
+def _wrap(sheet, text, wide, size, kind):
+    lines = []
+    for word in text.split():
+        if lines and sheet.wide(f'{lines[-1]} {word}', size, kind) <= wide:
+            lines[-1] += f' {word}'
+        else:
+            lines.append(word)
+    return lines
+
+
 def _draw(urls, numbered, names=()):
     """(every picture loaded, the sheet)."""
     from PIL import Image, ImageDraw, ImageFont
-    found = poll_pictures._gather({u: (_fetch, u) for u in set(urls) if u}, time.monotonic() + 20)
+    found = _fetched(urls)
     n = len(urls)
     across = n if n <= 4 else min(n, 3 if n <= 6 else 4 if n <= 8 else 5 if n <= 15 else 6)
     down = -(-n // across)

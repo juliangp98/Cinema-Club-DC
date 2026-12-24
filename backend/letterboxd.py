@@ -262,7 +262,7 @@ def match(user, entry):
 
 
 def fill_details(user, now=None):
-    """Genres and runtime for `user`'s recent diary entries (home bingo, R15):
+    """Genres, runtime and language for `user`'s recent diary entries (home bingo, R15):
     from the film when it's one of ours (same TMDB id, or same title and
     year), else TMDB by id. Entries without either keep None (only the era
     squares, from the diary's year, can use them). Caller commits."""
@@ -274,27 +274,41 @@ def fill_details(user, now=None):
             .order_by(LetterboxdEntry.watched_on.desc()).all())
     looked_up, found, posters = 0, [], {}                              # look up first, write after: nobody waits on TMDB
     for e in todo:
-        entry = {'tmdb_id': e.tmdb_id, 'title': e.title, 'year': e.year}
         m = Movie.query.filter_by(tmdb_id=e.tmdb_id).first() if e.tmdb_id else None
         if not m and e.year:                              # no TMDB match: the same title from that year
-            m = next((x for x in Movie.query.filter(Movie.release_year.like(f'{e.year}%')) if same_film(x, entry)), None)
+            m = next((x for x in Movie.query.filter(Movie.release_year.like(f'{e.year}%')) if same_film(x, e.film)), None)
         if m:
-            found.append((e, m.genres or '', m.minutes))
+            found.append((e, m.genres or '', m.minutes, m.original_language))
         elif e.tmdb_id and looked_up < DETAILS_PER_SYNC:
             looked_up += 1
             d = enrich.tmdb_details(e.tmdb_id)
             if d is None:
                 continue                                  # TMDB didn't answer: try again next sync
-            found.append((e, d.get('genres') or '', d.get('runtime_minutes')))
+            found.append((e, d.get('genres') or '', d.get('runtime_minutes'), d.get('original_language')))
             posters[e.tmdb_id] = d.get('poster_url')
         elif e.tmdb_id:
             continue                                      # over this sync's lookups: next time
         else:
-            found.append((e, e.genres, e.runtime))
-    for e, genres, runtime in found:
-        e.genres, e.runtime, e.details_at = genres, runtime, _utcnow_naive()
+            found.append((e, e.genres, e.runtime, e.language))
+    for e, genres, runtime, language in found:
+        e.genres, e.runtime, e.language, e.details_at = genres, runtime, language, _utcnow_naive()
     for s in Stub.query.filter(Stub.user_id == user.id, Stub.tmdb_id.in_(posters)) if posters else ():
         s.poster_url = s.poster_url or posters[s.tmdb_id]
+
+
+def posters(entries):
+    """{a diary entry's id: its film's poster}: our film's, the one their stub has (stubs.py), or the pool's."""
+    import stubs
+    from app import PoolFilm, Stub
+    if not entries:
+        return {}
+    ours = stubs.ours(entries)
+    of = lambda s: (s.user_id, s.title_key)
+    logged = {of(s): s.poster_url for s in Stub.query.filter(Stub.user_id.in_({e.user_id for e in entries}), Stub.title_key.in_(
+        {stubs.title_key(e.title) for e in entries})) if s.poster_url}
+    pool = {p.tmdb_id: p.poster_url for p in PoolFilm.query.filter(PoolFilm.tmdb_id.in_({e.tmdb_id for e in entries if e.tmdb_id}))}
+    return {e.id: (ours[e.id].poster_url if e.id in ours else None) or logged.get((e.user_id, stubs.title_key(e.title))) or pool.get(e.tmdb_id)
+            for e in entries}
 
 
 def sync(user, entries=None, now=None):
@@ -481,8 +495,7 @@ def theatre_guesses(user):
     entries = [e for e in entries if (stubs.title_key(e.title), e.watched_on) not in told]      # they've said, on Your stubs
     said = {a.showtime_id: a.status for a in check_ins.answers([user.id])} if entries else {}
     out = []
-    for e, those in zip(entries, playing(user, [{'tmdb_id': e.tmdb_id, 'title': e.title, 'year': e.year, 'watched_on': e.watched_on}
-                                                for e in entries])):
+    for e, those in zip(entries, playing(user, [e.film for e in entries])):
         if not those or any(said.get(s.id) == 'went' for s in those):
             continue                                      # not playing here, or it's in their history already
         those = [s for s in those if s.id not in said]

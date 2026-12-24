@@ -230,8 +230,8 @@ def test_a_finished_round_for_everyone():
 
 def test_a_bingo_square_filled_at_home_says_so():
     import play_embeds
-    sq = [{'key': k, 'emoji': '🎞️', 'label': k.title(), 'hint': 'any', 'done': False, 'by': None, 'home': None} for k in 'abcdefgh']
-    sq.insert(4, {'key': 'free', 'emoji': '🍿', 'label': 'Free', 'hint': '', 'done': True})
+    sq = [{'key': k, 'label': k.title(), 'hint': 'any', 'done': False, 'by': None, 'home': None} for k in 'abcdefgh']
+    sq.insert(4, {'key': 'free', 'label': 'Free', 'hint': '', 'done': True})
     sq[1].update(done=True, home={'title': 'OLD DOC', 'watched_on': '2026-10-05', 'link': ''})
     sq[2].update(done=True, by={'title': 'VERTIGO'})
     b = {'squares': sq, 'month_label': 'October 2026', 'full': False, 'line': False, 'filled': 2, 'kernels': 0, 'club': [],

@@ -601,12 +601,12 @@
     {
      "id": "bingo",
      "q": "How does repertory bingo work?",
-     "a": "[One card a month](play-bingo) for the club, filled in by itself from your check-ins: on film, before 1960, a late show, a theatre you'd never been to… The middle is free. A first line is +5 kernels, the full card +15 more. If the club counts Letterboxd diaries ([Club settings → Games](club-settings-games)), films you log that month fill the film squares too (era, genre, length, your watchlist), marked 🏠. A line that needs one is +3, the full card +10. Anything seen in person counts first. Below the club's cards, the bingo page has your numbers (cards played, lines, full cards, kernels, your best month and the square you fill most), your past cards and the club's board."
+     "a": "[One card a month](play-bingo) for the club, filled in by itself from your check-ins: on film, before 1960, a subtitled film, a late show, a theatre you'd never been to… The middle is free, and a filled square shows the poster of the film that filled it. Every card has at least one square about you (like a second film by the same director that month) and, in a club of three or more, one about the club. No square comes up three months in a row. A first line is +5 kernels, the full card +15 more. If the club counts Letterboxd diaries ([Club settings → Games](club-settings-games)), films you log that month fill the film squares too (era, genre, length, language, your watchlist), marked 🏠. A line that needs one is +3, the full card +10. Anything seen in person counts first. Below the club's cards, the bingo page has your numbers (cards played, lines, full cards, kernels, your best month and the square you fill most), your past cards and the club's board."
     },
     {
      "id": "others-bingo",
      "q": "Can I see other members' bingo cards?",
-     "a": "Yes. Under your card on [Play](play-bingo), the club's cards this month sit in one row (a gold edge is a line). Tap one to see its squares and the films that filled them. Each member's page has their card too, and their last six months; your own past cards are on the bingo page."
+     "a": "Yes. Under your card on [Play](play-bingo), the club's cards this month sit in one row (a gold edge is a line). Tap one to see its squares and the posters of the films that filled them. Each member's page has their card too, and their last six months; your own past cards are on the bingo page."
     },
     {
      "id": "records",

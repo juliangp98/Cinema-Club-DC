@@ -1,5 +1,5 @@
 """Home bingo (R15): with the club's switch on, the month's Letterboxd diary
-entries fill the squares the film alone decides (era, genre, length) and "Off
+entries fill the squares the film alone decides (era, genre, length, language) and "Off
 your watchlist" — after anything seen in person — and a line or full card
 that needs one is worth less."""
 import json
@@ -138,19 +138,36 @@ def test_diary_films_get_their_details(card, monkeypatch):
     from app import app, db, LetterboxdEntry, Movie, User
     looked = []
     monkeypatch.setattr(enrich, 'tmdb_details', lambda tid: looked.append(tid) or
-                        ({'genres': 'horror', 'runtime_minutes': 95} if tid == 501 else None))
+                        ({'genres': 'horror', 'runtime_minutes': 95, 'original_language': 'ko'} if tid == 501 else None))
     with app.app_context():
-        db.session.add(Movie(title='OURS', tmdb_id=500, genres='comedy', runtime_minutes=170))
+        db.session.add(Movie(title='OURS', tmdb_id=500, genres='comedy', runtime_minutes=170, original_language='sv'))
         for i, tid in enumerate((500, 501, 502)):
             db.session.add(LetterboxdEntry(user_id=card['ana'], guid=f'd{i}', watched_on=TODAY, title=f'T{i}', tmdb_id=tid))
         db.session.commit()
         letterboxd.fill_details(db.session.get(User, card['ana']))
         db.session.commit()
-        got = {e.tmdb_id: (e.genres, e.runtime, e.details_at is not None) for e in LetterboxdEntry.query.filter_by(user_id=card['ana'])}
-    assert got[500] == ('comedy', 170, True)                                # ours: no TMDB call
-    assert got[501] == ('horror', 95, True)
-    assert got[502] == (None, None, False)                                  # TMDB didn't answer: next sync
+        got = {e.tmdb_id: (e.genres, e.runtime, e.language, e.details_at is not None) for e in LetterboxdEntry.query.filter_by(user_id=card['ana'])}
+    assert got[500] == ('comedy', 170, 'sv', True)                          # ours: no TMDB call
+    assert got[501] == ('horror', 95, 'ko', True)
+    assert got[502] == (None, None, None, False)                            # TMDB didn't answer: next sync
     assert looked == [501, 502]
+
+
+def test_a_films_poster_wherever_it_was_seen(card):
+    """Ours, the one their own list of films has, or the pool's. None: the card shows its title."""
+    import bingo
+    from app import app, db, Group, Movie, PoolFilm, Stub, User
+    with app.app_context():
+        db.session.get(Group, 1).bingo_home = db.session.get(Group, 1).bingo_enabled = True
+        Movie.query.filter_by(tmdb_id=77).one().poster_url = 'https://p.test/ours.jpg'
+        db.session.add_all([PoolFilm(tmdb_id=78, title='Known', year=1950, poster_url='https://p.test/pool.jpg'),
+                            Stub(user_id=card['ana'], title='Logged', title_key='logged', seen_on=TODAY, source='letterboxd', poster_url='https://p.test/stub.jpg')])
+        diary(card['ana'], 'Wanted', 2001, tmdb_id=77)
+        diary(card['ana'], 'Known', 1950, tmdb_id=78)
+        diary(card['ana'], 'Logged', 1990, 'horror')
+        diary(card['ana'], 'Nobody has it', 1990, 'comedy')
+        shown = {s['key']: s['home']['poster_url'] for s in bingo.view(db.session.get(Group, 1), db.session.get(User, card['ana']))['squares'] if s.get('home')}
+    assert shown == {'watchlist': 'https://p.test/ours.jpg', 'pre1960': 'https://p.test/pool.jpg', 'horror': 'https://p.test/stub.jpg', 'comedy': None}
 
 
 def test_the_switch_is_a_club_setting(card):

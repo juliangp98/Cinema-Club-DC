@@ -37,7 +37,7 @@ test("everyone's card this month, and a tap opens theirs", async () => {
     "GET /api/bingo/club": { enabled: true, month_label: "October", cards: [{ user: { id: 2, name: "Bo" }, ...card(5, true) },
                                                                              { user: { id: 1, name: "Ana" }, ...card(2, false) }] },
     "GET /api/bingo/people/2": { enabled: true, month_label: "October 2026", filled: 5, line: true, full: false, cells: card(5).cells,
-      squares: [{ key: "film", emoji: "🎞️", label: "On film", hint: "h", done: true, by: { title: "VERTIGO", start_time: "2026-10-03T19:00:00", theatre: "AFI" } }],
+      squares: [{ key: "film", label: "On film", hint: "h", done: true, by: { title: "VERTIGO", start_time: "2026-10-03T19:00:00", theatre: "AFI" } }],
       history: [{ month: "2026-09", month_label: "Sep", filled: 8, line: true, full: true, cells: Array(9).fill(true) }] },
   });
   renderPage(<ClubBingo apiBase="" groupId={1} viewerId={1} />);

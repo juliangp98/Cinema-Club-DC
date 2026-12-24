@@ -10,7 +10,7 @@ import { mockApi, renderPage, reply } from "./support";
 const QUESTION = { kind: "trivia", id: 3, status: "waiting", can_swap: true,
   checked: { id: 9, prompt: "Who directed VERTIGO?", options: ["Lang", "Hitchcock", "Wilder", "Ford"], answer: 1, right: "Hitchcock" } };
 const CARD = { kind: "bingo_card", id: 4, status: "waiting", month_label: "October 2026",
-  squares: [{ key: "film", emoji: "🎞️", label: "On film", hint: "35mm, 16mm or 70mm" }] };
+  squares: [{ key: "film", label: "On film", hint: "35mm, 16mm or 70mm" }] };
 
 test("a waiting question: the answer shown for checking; post, swap or skip", async () => {
   const calls = mockApi({
