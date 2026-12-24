@@ -12,7 +12,8 @@ EVERY = 3600
 def jobs():
     """[(what it's called in the log, what it does)]"""
     import emoji_plots
-    return [('emoji puzzles', emoji_plots.stock)]
+    import film_plots
+    return [('emoji puzzles', emoji_plots.stock), ('plots for trivia', film_plots.stock)]
 
 
 def turn():

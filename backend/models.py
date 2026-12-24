@@ -1207,7 +1207,7 @@ class StillOut(db.Model):
 
 
 class FilmPlot(db.Model):
-    """How OMDb's plot of a film begins, for trivia (film_plots.py). text '': it has none worth asking about."""
+    """How OMDb's plot of a film begins (film_plots.py). text '': it has none worth telling."""
     tmdb_id = db.Column(db.Integer, primary_key=True, autoincrement=False)
     text = db.Column(db.Text, nullable=False)
     asked_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())

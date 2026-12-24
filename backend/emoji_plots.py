@@ -1,12 +1,11 @@
 """The Emoji plot game's puzzles (quizzes.py plays them): made ahead of time, kept, and whose turn they are.
 
-A film's plot comes from OMDb, never TMDB: none of TMDB's text goes to the AI from here. OMDb has it under the film's
-IMDb id, which TMDB gives us (our own films' Movie.imdb_id, the pool's FilmFacts.imdb_id). A puzzle is made once and
-kept, and so is that a film has no story to tell.
+A film's plot comes from OMDb (film_plots.py), never TMDB: none of TMDB's text goes to the AI from here. A puzzle is made
+once and kept, and so is that a film has no story to tell.
 
 stock() makes a few a day in the background (made_ahead.py), so nobody waits for one and the game goes on when OMDb or
-the AI doesn't answer. Both have a daily limit, for all the server processes together: the scraper needs OMDb for new
-films, and everything else the AI does is on the same Groq account.
+the AI doesn't answer. There's a daily limit, for all the server processes together: everything else the AI does is on
+the same Groq account.
 
 The puzzles are every club's. Which of them one club may use is for_club(): a club with "Puzzles need approval" on uses
 only those its own organizers and admins said yes to.
@@ -15,20 +14,15 @@ import random
 import re
 import time
 
-import enrich
+import film_plots
+from film_plots import Unanswered       # the AI too: another film would do no better now
 
-A_DAY = 60                          # plots asked of OMDb
 FEW, AT_FIRST, STEADY = 60, 20, 5   # films tried a day: AT_FIRST until there are this FEW puzzles, then STEADY
 AGAIN = 30 * 86400                  # seconds before a film the AI made nothing usable of is tried again
 PAUSE = 8                           # seconds between them (Groq counts by the minute too)
-ENOUGH, SENT = 100, 700             # characters: less is no story to tell, and the AI gets no more than this
 SYSTEM = ("You turn film plots into emoji puzzles. Reply with 4 to 7 emojis and nothing else: no words, "
           "letters, numbers or flags that spell out the title. Hint at the story (its people, places and "
           "what happens), not the title itself.")
-
-
-class Unanswered(Exception):
-    """OMDb or the AI didn't answer, or today's plots are used up: another film would do no better now."""
 
 
 # ─── The ones there are ───────────────────────────────────────────────────────
@@ -131,25 +125,6 @@ def _keep(f, emojis):
     db.session.commit()
 
 
-def _plot(f):
-    """How OMDb's plot of a film begins, or None if it has none long enough, which is kept. Raises Unanswered."""
-    from ai_shared import spend_today
-    from app import db, FilmFacts
-    facts = db.session.get(FilmFacts, f.tmdb_id) if f.tmdb_id else None
-    imdb_id, sure = f.imdb_id or (facts and facts.imdb_id), bool(facts and facts.tries)
-    db.session.commit()                                      # nothing's held open while they're asked
-    if not enrich.omdb_ready() or not spend_today('omdb_plots', A_DAY):
-        raise Unanswered()
-    text = enrich.omdb_plot(f.title, f.year, imdb_id)
-    if text is enrich.OMDB_FAILED:
-        raise Unanswered()
-    if len(text or '') >= ENOUGH:
-        return text[:SENT]
-    if imdb_id or sure:                                      # (else its id is still to come, and may find it)
-        _keep(f, '')
-    return None
-
-
 def _tried():
     """The films (their keys) the AI made nothing usable of lately: they'd use up another day's few."""
     from app import BotSetting
@@ -160,8 +135,10 @@ def _tried():
 def make(f):
     """A film's puzzle, made and kept. None when there's no plot to tell or the AI's answer won't do. Raises Unanswered."""
     from ai_shared import _ai, claim
-    plot = _plot(f)
+    plot = film_plots.of(f)
     if not plot:
+        if plot == '':
+            _keep(f, '')
         return None
     try:
         raw = _ai().chat([{'role': 'system', 'content': SYSTEM},

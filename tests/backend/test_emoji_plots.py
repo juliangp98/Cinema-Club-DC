@@ -158,9 +158,9 @@ def test_a_pool_films_puzzle_stays_its_own_once_we_list_it(game):
 
 def test_a_days_plots_are_counted_for_every_server_process(game, monkeypatch):
     import app as core
-    import emoji_plots
+    import film_plots
     from datetime import timedelta
-    monkeypatch.setattr(emoji_plots, 'A_DAY', 2)
+    monkeypatch.setattr(film_plots, 'A_DAY', 2)
     assert [game.film(f'film:{i}') for i in (901, 902, 903)] == [EMOJIS, EMOJIS, 'unanswered'] and len(game.asked) == 2
     with core.app.app_context():
         assert core.db.session.get(core.BotSetting, 'omdb_plots').value.endswith(' 2')     # in the database
