@@ -44,7 +44,10 @@ class Post:
 class Room:
     def __init__(self, cid=HERE):
         self.id, self.posts, self.sent, self.forwards = cid, {}, [], True
-        self.guild = SimpleNamespace(id=900, get_member=lambda i: next((p for p in PEOPLE if p.id == i), None))
+        self.guild = SimpleNamespace(id=900, me=None, get_member=lambda i: next((p for p in PEOPLE if p.id == i), None))
+
+    def permissions_for(self, who):
+        return discord.Permissions.all()
 
     async def fetch_message(self, mid):
         return self.posts[mid]
