@@ -19,6 +19,7 @@ import enrich
 
 A_DAY = 60                          # plots asked of OMDb
 FEW, AT_FIRST, STEADY = 60, 20, 5   # films tried a day: AT_FIRST until there are this FEW puzzles, then STEADY
+AGAIN = 30 * 86400                  # seconds before a film the AI made nothing usable of is tried again
 PAUSE = 8                           # seconds between them (Groq counts by the minute too)
 ENOUGH, SENT = 100, 700             # characters: less is no story to tell, and the AI gets no more than this
 SYSTEM = ("You turn film plots into emoji puzzles. Reply with 4 to 7 emojis and nothing else: no words, "
@@ -149,9 +150,16 @@ def _plot(f):
     return None
 
 
+def _tried():
+    """The films (their keys) the AI made nothing usable of lately: they'd use up another day's few."""
+    from app import BotSetting
+    rows = BotSetting.query.filter(BotSetting.key.startswith('emoji_tried:'))
+    return {r.key.partition(':')[2] for r in rows if float(r.value or 0) > time.time() - AGAIN}
+
+
 def make(f):
     """A film's puzzle, made and kept. None when there's no plot to tell or the AI's answer won't do. Raises Unanswered."""
-    from ai_shared import _ai
+    from ai_shared import _ai, claim
     plot = _plot(f)
     if not plot:
         return None
@@ -164,6 +172,8 @@ def make(f):
     emojis = clean(raw)
     if emojis:
         _keep(f, emojis)
+    else:
+        claim(f'emoji_tried:{f.key}', AGAIN)
     return emojis
 
 
@@ -176,10 +186,11 @@ def wanted(rng=random):
     clubs = [g for g in Group.query if quizzes.on(g, 'emoji') or g.trivia_enabled]
     if not clubs:
         return []
-    puzzles, looked_up = kept(), {tid for (tid,) in db.session.query(FilmFacts.tmdb_id).filter(FilmFacts.tries > 0)}
+    puzzles, tried, looked_up = kept(), _tried(), {tid for (tid,) in db.session.query(FilmFacts.tmdb_id).filter(FilmFacts.tries > 0)}
     turns = []
     for source in sorted({g.trivia_source or 'both' for g in clubs}):
-        films = [f for f in film_pool.films(source)[0] if kept_for(f, puzzles) is None and (f.imdb_id or f.tmdb_id in looked_up)]
+        films = [f for f in film_pool.films(source)[0] if kept_for(f, puzzles) is None and f.key not in tried
+                 and (f.imdb_id or f.tmdb_id in looked_up)]
         rng.shuffle(films)
         turns.append(sorted(films, key=lambda f: f.votes < film_pool.KNOWN))
     out = {}

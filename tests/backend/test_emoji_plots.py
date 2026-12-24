@@ -182,6 +182,21 @@ def test_a_few_a_day_and_more_at_first(game, monkeypatch):
     assert game.stock() == 1 and len(game.puzzles()) == 4
 
 
+def test_a_film_the_ai_makes_nothing_of_waits_a_month(game, monkeypatch):
+    """It'd use up another day's few, and another of OMDb's plots."""
+    import emoji_plots
+    from app import app, db, BotSetting
+    game.says = 'Sorry, no emojis'
+    assert game.stock() == 0 and len(game.asked) == 4 and not game.puzzles()     # all four of ours
+    game.says = EMOJIS
+    assert game.stock() == 0 and len(game.asked) == 4
+    with app.app_context():
+        for row in BotSetting.query.filter(BotSetting.key.startswith('emoji_tried:')):
+            row.value = str(float(row.value) - emoji_plots.AGAIN - 1)
+        db.session.commit()
+    assert game.stock() == 4 and len(game.puzzles()) == 4
+
+
 def test_only_films_the_clubs_that_play_it_play_with(game):
     """Ours for a club on its own showings, the pool's for one on TMDB's, once TMDB has said what their IMDb id is; and
     nothing while no club has a use for them."""
