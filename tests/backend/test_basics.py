@@ -310,7 +310,10 @@ def test_someone_elses_kernels_need_a_club_in_common(world):
 
 def bot_use(world, discord_id):
     """They use the bot in the club's Discord server."""
-    from app import app, INTERNAL_API_TOKEN
+    from app import app, db, DiscordServer, INTERNAL_API_TOKEN
+    with app.app_context():
+        db.session.merge(DiscordServer(guild_id='77', group_id=world['group']))
+        db.session.commit()
     return client().get(f"/api/internal/profile?discord_user_id={discord_id}&create=1&group_id={world['group']}&guild_id=77",
                         headers={'X-Internal-Token': INTERNAL_API_TOKEN})
 

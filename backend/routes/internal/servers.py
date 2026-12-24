@@ -6,7 +6,7 @@ each command is used."""
 from datetime import timedelta
 
 from app import BotSetting, CommandUse, DiscordServer, GroupMembership, User, app, db, discord_group, jsonify, request, Group
-from routes.internal.common import club_only, require_internal, runs_club
+from routes.internal.common import club_only, is_read_only, require_internal, runs_club
 import bot_posts
 import discord_servers
 import emoji_plots
@@ -119,8 +119,9 @@ def internal_clubs():
 @club_only
 def internal_club_is_mine():
     """Whether whoever's asking is one of this club's people (common.club_people): asked before a card they were
-    looking at goes in its channel."""
-    return jsonify({'ok': True})
+    looking at goes in its channel. `writes`: and not a read-only one."""
+    user = User.query.filter_by(discord_user_id=str(request.args.get('discord_user_id') or '')).first()
+    return jsonify({'ok': True, 'writes': not is_read_only(user, request.args.get('group_id', type=int))})
 
 
 @app.route('/api/internal/showing', methods=['GET', 'POST'])

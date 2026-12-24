@@ -57,7 +57,7 @@ def internal_tournament_action():
         user, group, err = _who(data)
         if err:
             return err
-        invited, err = people_ids(group, data.get('players'))
+        invited, err = people_ids(group, data.get('players'), data)
         if err:
             return err
         return made(_key(user, data, 'cup:'), user, lambda: tournaments.create(group, user, {**data, 'players': invited}),

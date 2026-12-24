@@ -110,9 +110,9 @@ the account and settings are never posted, so they have no button. Whatever is p
 `bot/features/posting.py`: in the channel or thread it was asked in, signed with who it's from, no pings, the same
 card once per half hour, and whoever posted it can take it down.
 
-**Quotes:** every server gets the classic quotes; ones a club adds show only in its server. Members
-correct and remove their club's quotes (removing someone else's takes Manage Server); the classics are
-looked after from the home server.
+**Quotes:** every server gets the classic quotes; ones a club adds show only in its server. Members add,
+correct and remove their club's quotes (removing someone else's takes Manage Server; read-only members
+only look); the classics are looked after from the home server.
 
 ### Quotes in the talk
 
@@ -291,9 +291,10 @@ and `backend/discord_servers.py` (codes, connecting, the home server, status).
 
 **Every route says who it's for.** The internal token says the bot is asking, not who for. A route that names a club's
 people, or says what they did, plan, own or wrote, is `@club_only` (or asks `club_people`, both in `routes/internal/common.py`):
-the bot sends who pressed (`m.who`, `discord_identity(interaction)`), and a request with nobody in it is refused. Where the
+the bot sends who pressed (`m.who`, `discord_identity(interaction)`), and a request with nobody in it is refused. "In the
+club's server right now" counts only when the server it names is that club's own (`pressed_there`). Where the
 bot also makes a post for the club's channel from the answer, the route is `@club_or_channel`, and the bot says
-so with `public=1` (`shared.PUBLIC`), never by leaving the person out. `tests/backend/test_internal_access.py` has every
+so with `public=1` (`shared.PUBLIC`) and the club, never by leaving either out. `tests/backend/test_internal_access.py` has every
 route in a table and fails on one that isn't there; `tests/bot/test_bot_strangers.py` presses everything as somebody outside the club.
 
 **Every Discord question is about one club.** In the backend, `on_discord(user, group_id)`,

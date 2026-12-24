@@ -12,7 +12,7 @@ import discover as D
 def club():
     """A club at AFI + Alamo Crystal City with a rare 35mm one-off, a horror
     double, and a new release in Virginia."""
-    from app import app, db, Group, Movie, Showtime, Theatre
+    from app import app, db, DiscordServer, Group, Movie, Showtime, Theatre
     setup_db()
     with app.app_context():
         th = {t.slug: t for t in Theatre.query.filter(Theatre.slug.in_(['afi', 'alamo-crystal']))}
@@ -29,12 +29,13 @@ def club():
         ids = {'conv': film('THE CONVERSATION', 1974, 'drama,thriller', 'afi', [19], fmt='35mm'),
                'psycho': film('PSYCHO', 1960, 'horror,thriller', 'afi', [20, 44]),
                'new': film('NEW RELEASE', datetime.now().year, 'comedy', 'alamo-crystal', [13, 37, 61, 85])}
+        db.session.add(DiscordServer(guild_id='4141', group_id=g.id))
         db.session.commit()
         return {'group': g.id, **ids}
 
 
 def get(path, **params):
-    asker = {'create': '1'} if 'discord_user_id' in params else {'public': '1'}          # somebody in the club's server, or for a post
+    asker = {'create': '1', 'guild_id': '4141'} if 'discord_user_id' in params else {'public': '1'}          # somebody in the club's server, or for a post
     return client().get(path, query_string={**asker, **params}, headers=H)
 
 

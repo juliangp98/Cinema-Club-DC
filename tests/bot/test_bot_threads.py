@@ -397,6 +397,22 @@ def test_somebody_outside_the_club_cant_start_one(world):
     assert [m[0] for m in site_comments(world.s1)][-1] == 'Who is in for 70mm?'
 
 
+def test_a_read_only_member_opens_one_but_starts_none(world):
+    """As on the site: a thread somebody started is theirs to read, and nothing they press starts one or adds to it."""
+    from app import app, db, GroupMembership
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=world.ana, group_id=1).update({'role': 'viewer'})
+        db.session.commit()
+    ana = member(1101, 'Ana')
+    for comment_ in ('Me too', None):
+        assert 'read-only' in discuss(world, world.s2, comment_, ana) and world.ch.posts == [] and thread_for(world.s2) is None
+    discuss(world, world.s2, 'First!')
+    sent = list(thread_for(world.s2).sent)
+    assert 'read-only' in discuss(world, world.s2, 'Me too', ana)
+    assert discuss(world, world.s2, user=ana).startswith('The **Hamnet** thread: ')
+    assert thread_for(world.s2).sent == sent and len(world.ch.posts) == 1
+
+
 def view_ids(it):
     """Custom ids of the components on everything the bot sent back."""
     return [getattr(c, 'item', c).custom_id for x in it.log if len(x) > 3 and x[3] for c in x[3].children]

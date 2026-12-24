@@ -25,15 +25,15 @@ def _key(user, data, what=''):
     return f'{user.id}:{what}{said[:20]}' if said else None
 
 
-def people_ids(group, said):
-    """(user ids, error) for the people a new one names: [{discord_user_id, discord_name}] (members of the server:
-    their account is made like any first command's) or [{user_id}]."""
+def people_ids(group, said, data):
+    """(user ids, error) for the people a new one names: [{discord_user_id, discord_name}] (picked in the club's
+    server, which `data` says: their account is made like any first command's) or [{user_id}]."""
     out = []
     for o in said or []:
         if o.get('user_id'):
             out.append(_as_int(o['user_id']))
             continue
-        u, err = resolve_discord_user({**o, 'create': '1', 'group_id': group.id})
+        u, err = resolve_discord_user({**o, 'group_id': group.id, **{k: data.get(k) for k in ('create', 'guild_id')}})
         if err:
             return None, (jsonify({'error': "Couldn't find one of those members."}), 400)
         out.append(u.id)
@@ -144,7 +144,7 @@ def internal_challenge_action():
         user, group, err = _who(data)
         if err:
             return err
-        opponents, err = people_ids(group, data.get('opponents'))
+        opponents, err = people_ids(group, data.get('opponents'), data)
         if err:
             return err
         return made(_key(user, data), user, lambda: challenges.create(group, user, {**data, 'opponents': opponents}),

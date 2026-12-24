@@ -2,6 +2,7 @@
 chatbot with its rate limits.
 """
 
+import asyncio
 import json
 import random
 import re
@@ -661,8 +662,8 @@ async def on_message(message: discord.Message):
 
 
 # ─── Quotes in /club ──────────────────────────────────────────────────────────
-# A random line for anyone. Anyone in the club adds quotes and fixes them; whoever added one, or a
-# server admin, takes it off. Where a line's from is only ever shown to whoever's looking: in the
+# A random line for anyone. The club's members (not its read-only ones) add quotes and fix them; whoever
+# added one, or a server admin, takes it off. Where a line's from is only ever shown to whoever's looking: in the
 # channel it's the line, and nothing else.
 
 # The classics are every server's, so they're corrected and removed only from the home server.
@@ -693,7 +694,8 @@ async def a_quote(m, i=''):
     """One line, and where it's from."""
     q = await _quote(i, m)
     return menu.Card(club_embeds.quote_embed(q), [
-        [menu.button('Another', menu.to('quotes'), 'main'), menu.button('Find', menu.to('quote-find')), menu.button('Add one', menu.to('quote-add'))],
+        [menu.button('Another', menu.to('quotes'), 'main'), menu.button('Find', menu.to('quote-find'))]
+        + [menu.button('Add one', menu.to('quote-add'))] * bool(q.get('may_add', True)),
         [menu.button('Fix this one', menu.to('quote-fix', i=i))] * bool(q.get('may_fix'))
         + [menu.button('Take it off the list', menu.to('quote-off', i=i))] * bool(q.get('may_remove'))])
 
@@ -719,11 +721,12 @@ async def find_quotes(m, q):
 
 @menu.screen('quotes-found', parent='quotes')
 async def quotes_found(m, q=''):
-    rows = await api.get('/api/internal/quotes', **m.who, q=q or None, limit=FOUND + 1, newest=1)
+    rows, me = await asyncio.gather(api.get('/api/internal/quotes', **m.who, q=q or None, limit=FOUND + 1, newest=1),
+                                    api.get('/api/internal/clubs/mine', **m.who))
     found = rows[:FOUND]
     return menu.Card(club_embeds.quotes_embed(found, q, SHOWN, len(rows) > FOUND), [
         found and menu.pick('Pick one', [(r['text'], r['id'], club_embeds.source(r)) for r in found], menu.to('quote', i=menu.PICK)),
-        [menu.button('Search again', menu.to('quote-find', q=q)), menu.button('Add one', menu.to('quote-add'))]])
+        [menu.button('Search again', menu.to('quote-find', q=q))] + [menu.button('Add one', menu.to('quote-add'))] * bool(me.get('writes'))])
 
 
 def _quote_fields(q):

@@ -13,7 +13,7 @@ import poll_rules
 import poll_sheets
 import quote_facts
 import sent_once
-from routes.internal.common import club_only, club_or_channel, club_people, require_internal, resolve_discord_user
+from routes.internal.common import club_only, club_or_channel, club_people, is_read_only, require_internal, resolve_discord_user
 from routes.internal.plans import _to_do
 
 
@@ -593,9 +593,10 @@ def internal_game_review(post_id):
 
 # ─── Quotes (/club, Quotes) ───────────────────────────────────────────────────
 # The classics (the bot's original list, group None) show in every server;
-# quotes a club adds show only in its server. Any member corrects their club's
-# quotes; whoever added one, or that server's admins, remove it. The classics
-# change everywhere, so they're corrected and removed only from the home server.
+# quotes a club adds show only in its server. Any member (not a read-only one) adds
+# to their club's and corrects them; whoever added one, or that server's admins,
+# remove it. The classics change everywhere, so they're corrected and removed only
+# from the home server.
 
 def _quote_fields(data):
     """Validated text/movie/character from a request. Returns (fields, error)."""
@@ -624,9 +625,12 @@ def _quote_group():
     return _as_int((body or {}).get('group_id')) or request.args.get('group_id', type=int)
 
 
-def _not_a_member(user, group_id):
-    """The answer for somebody who isn't in the club whose quotes these are (in a message to the bot, that can be anyone)."""
-    return None if _active_membership(user, group_id) else (jsonify({'error': "Only the club's members can change its quotes."}), 403)
+def _not_a_member(user, group_id, to_write=False):
+    """The answer for somebody who isn't in the club whose quotes these are (in a message to the bot, that can be anyone).
+    `to_write`: nor for somebody who's read-only in it. (They may still take off one of their own, as with a comment.)"""
+    if not _active_membership(user, group_id):
+        return jsonify({'error': "Only the club's members can change its quotes."}), 403
+    return require_role(user, group_id, 'member')[1] if to_write else None
 
 
 def _may_change(quote, group_id):
@@ -675,8 +679,8 @@ def internal_quote_named():
 @app.route('/api/internal/quotes/<int:quote_id>')
 @require_internal
 def internal_quote(quote_id):
-    """One quote; with a discord_user_id (and `is_admin`), whether they may fix it (`may_fix`)
-    and take it off (`may_remove`). Both are checked again when they do."""
+    """One quote; with a discord_user_id (and `is_admin`), whether they may add one (`may_add`), fix this one
+    (`may_fix`) and take it off (`may_remove`). Each is checked again when they do."""
     quote = Quote.seen_by(_quote_group()).filter(Quote.id == quote_id).first()
     if not quote:
         return jsonify({'error': 'Quote not found'}), 404
@@ -685,7 +689,8 @@ def internal_quote(quote_id):
     who = User.query.filter_by(discord_user_id=str(request.args.get('discord_user_id') or '')).first()
     may = _may_change(quote, _quote_group())
     mine = quote.added_by is not None and who is not None and quote.added_by == who.id
-    return jsonify({**quote.to_dict(), 'may_fix': may, 'may_remove': may and (mine or request.args.get('is_admin') == '1')})
+    writes = not is_read_only(who, _quote_group())
+    return jsonify({**quote.to_dict(), 'may_add': writes, 'may_fix': may and writes, 'may_remove': may and (mine or request.args.get('is_admin') == '1')})
 
 
 @app.route('/api/internal/quotes', methods=['POST'])
@@ -701,7 +706,7 @@ def internal_quote_add():
     group_id = _quote_group()
     if not group_id or not discord_group(group_id):
         return jsonify({'error': 'no_club'}), 400            # quotes are added in a club's server
-    if err := _not_a_member(user, group_id):
+    if err := _not_a_member(user, group_id, to_write=True):
         return err
     dupe = _duplicate_quote(fields['text'], group_id)
     if dupe:
@@ -725,7 +730,7 @@ def internal_quote_edit(quote_id):
     quote = Quote.seen_by(group_id).filter(Quote.id == quote_id).first()
     if not quote:
         return jsonify({'error': 'Quote not found'}), 404
-    if err := _not_a_member(user, group_id):
+    if err := _not_a_member(user, group_id, to_write=True):
         return err
     if not _may_change(quote, group_id):
         return jsonify({'error': 'classic'}), 403

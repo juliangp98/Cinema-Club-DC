@@ -10,25 +10,37 @@ import random
 
 import app as core
 import club_names
-from app import (AVATAR_COLORS, DiscordServerMember, Group, GroupMembership, HOME_GROUP_ID, INTERNAL_API_TOKEN,
-    IntegrityError, User, _as_int, db, follow_discord_avatar, jsonify, on_discord, request, require_role, secrets, wraps, REMOVED)
+from app import (AVATAR_COLORS, DiscordServer, DiscordServerMember, Group, GroupMembership, HOME_GROUP_ID, INTERNAL_API_TOKEN,
+    IntegrityError, User, _as_int, db, follow_discord_avatar, jsonify, on_discord, request, require_role, role_at_least, secrets, wraps, REMOVED)
 from refused import Refused
+
+
+def pressed_there(data, group_id):
+    """Whether they're using the bot in this club's own server right now: the bot says so (`create`), for this
+    club, and the server it names (`guild_id`) is the club's. The home club's isn't known until its first use
+    registers it (discord_servers.adopt_home): till then, any that isn't another club's."""
+    if str(data.get('create', '')).lower() not in ('1', 'true') or not group_id or _as_int(data.get('group_id')) != group_id:
+        return False
+    guild, server = str(data.get('guild_id') or ''), core.discord_server(group_id)
+    if server or group_id != HOME_GROUP_ID:
+        return bool(server) and server.guild_id == guild
+    claimed = db.session.get(DiscordServer, guild) if guild else None
+    return not (claimed and claimed.group_id)
 
 
 def resolve_discord_user(data):
     """The account behind a Discord user, for the bot's internal endpoints.
 
     Discord members don't need a site account: the first time someone uses a
-    personal command in a connected club's server (the bot sends create=True
-    only there, with that club and server), they get a Discord-only account —
-    no email, no site login unless they "Sign in with Discord" — and join that
-    server's club. Discord-only accounts follow the member's current Discord
-    name. Returns (user, error).
+    personal command in a connected club's server (pressed_there), they get a
+    Discord-only account — no email, no site login unless they "Sign in with
+    Discord" — and join that server's club. Discord-only accounts follow the
+    member's current Discord name. Returns (user, error).
     """
     discord_id = str(data.get('discord_user_id') or '').strip()
     if not discord_id.isdigit():
         return None, (jsonify({'error': 'discord_user_id required'}), 400)
-    create = str(data.get('create', '')).lower() in ('1', 'true')
+    create = pressed_there(data, _as_int(data.get('group_id')))
     name = (data.get('discord_name') or '').strip()[:100]
 
     user = User.query.filter_by(discord_user_id=discord_id).first()
@@ -97,21 +109,22 @@ def _asked():
 
 def club_people(group_id, channel=False):
     """None if whoever's asking is one of this club's people, or the error. They are when they're an active
-    member, or in its Discord server (`create`: the bot says they're pressing it there now) and nobody took
+    member, or in its Discord server (or pressing it there now: pressed_there) and nobody took
     them out of the club. A request that names nobody is refused. `channel`: except one that says `public=1`,
-    where a post in the club's channel is made of the answer."""
+    where a post in the club's channel is made of the answer: that has to name a club."""
     asked = _asked()
     discord_id = str(asked.get('discord_user_id') or '')
     if not discord_id:
-        return None if channel and str(asked.get('public') or '') == '1' else (jsonify({'error': 'discord_user_id required'}), 400)
+        if not channel or str(asked.get('public') or '') != '1':
+            return jsonify({'error': 'discord_user_id required'}), 400
+        return None if group_id and db.session.get(Group, group_id) else (jsonify({'error': 'Group not found'}), 404)
     user = User.query.filter_by(discord_user_id=discord_id).first()
     if user and not user.is_active:
         return jsonify({'error': 'no_account'}), 404
     row = GroupMembership.query.filter_by(user_id=user.id, group_id=group_id).first() if user and group_id else None
     if row and row.status == 'active':
         return None
-    here = str(asked.get('create', '')).lower() in ('1', 'true') and _as_int(asked.get('group_id')) == group_id
-    if group_id and not (row and (row.status == REMOVED or row.removed_at)) and (here or discord_id in in_server(group_id)):
+    if group_id and not (row and (row.status == REMOVED or row.removed_at)) and (pressed_there(asked, group_id) or discord_id in in_server(group_id)):
         return None
     return (jsonify({'error': 'not_member'}), 403) if user else (jsonify({'error': 'no_account'}), 404)
 
@@ -132,7 +145,13 @@ def club_or_channel(f):
 def _present_changed():
     from flask import g, has_request_context
     if has_request_context():
-        g.discord_present = None
+        g.discord_present = g.discord_servers = None
+
+
+def is_read_only(user, group_id):
+    """In the club, and only to look. (Somebody new in its server isn't: their first press makes them a member.)"""
+    row = GroupMembership.query.filter_by(user_id=user.id, group_id=group_id, status='active').first() if user and group_id else None
+    return row is not None and not role_at_least(row, 'member')
 
 
 def _discord_member(discord_id, group_id):

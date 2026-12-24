@@ -345,6 +345,112 @@ def test_a_viewer_looks_and_changes_nothing(club):
     assert not changed(before)
 
 
+# What a read-only member may change that's the club's: what the site lets them do too (kernels.toss, the roast on Challenges),
+# their own stubs, and what they type in a showing's thread (Discord says who may, and it's on the site as they said it).
+A_VIEWER_MAY = {'discussion/messages', 'kernels/toss', 'challenges/scout/<int:user_id>/roast', 'stubs/name', 'stubs/fix', 'stubs/tap', 'stubs/message'}
+
+
+@pytest.mark.parametrize('here', [False, True])
+def test_a_viewer_changes_only_what_the_site_lets_them(club, here):
+    them, wrong = person(club.d['Ingrith'], here=here), []
+    for (method, rule), (kind, said) in club.table.items():
+        if kind != PEOPLE or method == 'GET':
+            continue
+        before = kept()
+        r = ask(method, rule, said, them)
+        if (different := changed(before)) and rule.removeprefix('/api/internal/') not in A_VIEWER_MAY:
+            wrong.append((method, rule, r.status_code, different[:4]))
+    assert not wrong, '\n'.join(map(str, wrong))
+
+
+def test_a_viewer_only_looks_at_the_quotes(club):
+    """They aren't offered a change either; one they added as a member they may still take off."""
+    from app import app, db, Quote
+    quotes, me = '/api/internal/quotes', person(club.d['Ingrith'])
+    one = f'{quotes}/<int:quote_id>'
+    for method, rule in (('POST', quotes), ('PUT', one)):
+        r = ask(method, rule, club.table[method, rule][1], me)
+        assert (r.status_code, r.json['code']) == (403, 'read_only')
+    asks = {'quote_id': club.quote}
+    assert {k: ask('GET', one, asks, me).json[k] for k in ('may_add', 'may_fix', 'may_remove')} == {'may_add': False, 'may_fix': False, 'may_remove': False}
+    assert ask('GET', '/api/internal/clubs/mine', {}, me).json == {'ok': True, 'writes': False}
+    for who in (person(club.d['Thaddeus']), person(NEWCOMER, here=True)):
+        assert ask('GET', one, asks, who).json['may_fix'] and ask('GET', one, asks, who).json['may_add']
+        assert ask('GET', '/api/internal/clubs/mine', {}, who).json['writes']
+    with app.app_context():
+        db.session.get(Quote, club.quote).added_by = club.u['Ingrith']
+        db.session.commit()
+    assert ask('GET', one, asks, me).json['may_remove'] and ask('DELETE', one, asks, me).status_code == 200
+
+
+ELSEWHERE = {'a server with no club': str(full_club.OTHER_GUILD), "another club's server": '4141', 'no server': None}
+
+
+@pytest.mark.parametrize('where', ELSEWHERE)
+def test_only_the_clubs_own_server_counts_as_being_there(club, where):
+    """`create` says they're pressing it in the club's server. The server it names has to be that one."""
+    from app import app, db, DiscordServer, User
+    with app.app_context():
+        db.session.add(DiscordServer(guild_id='4141', group_id=club.other))
+        db.session.commit()
+    wrong = []
+    for (method, rule), (kind, said) in club.table.items():
+        if kind == BOT:
+            continue
+        before = kept()
+        r = ask(method, rule, said, person(STRANGER, create='1', guild_id=ELSEWHERE[where]))
+        if (words := told(r.get_data(as_text=True))) or (kind == PEOPLE and not said.get('quiet') and r.status_code not in (403, 404)):
+            wrong.append((method, rule, r.status_code, words))
+        wrong += [(method, rule, 'changed', c) for c in changed(before)[:3]]
+    assert not wrong, '\n'.join(map(str, wrong))
+    with app.app_context():
+        assert not User.query.filter_by(discord_user_id=str(STRANGER)).count()
+    assert ask('GET', '/api/internal/profile', W, person(STRANGER, here=True)).status_code == 200              # in its own, they're set up as ever
+
+
+@pytest.mark.parametrize('what, whom', [('challenges', 'opponents'), ('tournaments', 'players')])
+def test_naming_somebody_lets_them_in_only_from_the_clubs_server(club, what, whom):
+    """Somebody new who's challenged gets their account, picked in the server. A number sent from anywhere else gets nobody in."""
+    from app import app, User
+    def asked(**where):
+        said = {'action': 'create', 'kind': 'higher_lower', 'format': 'round_robin', 'stake': 0, 'visibility': 'club',
+                'deadline': 'tonight', 'announce': 'none', whom: [{'discord_user_id': str(d), 'discord_name': 'New'} for d in (NEWCOMER, club.d['Thaddeus'], club.d['Benedek'])]}
+        r = ask('POST', f'/api/internal/{what}', {}, {**person(club.d['Wilhelmina'], **where), **said})
+        with app.app_context():
+            return r.status_code, User.query.filter_by(discord_user_id=str(NEWCOMER)).count()
+    assert asked() == asked(create='1', guild_id='4141') == (400, 0)
+    status, made = asked(here=True)
+    assert status in (200, 201) and made == 1
+
+
+def test_the_home_clubs_server_is_known_from_its_first_use(club):
+    """Before the bot has said which server is the home club's, the first press there does. Another club's server never does."""
+    from app import app, db, DiscordServer
+    with app.app_context():
+        DiscordServer.query.delete()
+        db.session.add(DiscordServer(guild_id='4141', group_id=club.other))
+        db.session.commit()
+    assert ask('GET', '/api/internal/profile', {}, person(STRANGER, create='1', guild_id='4141')).status_code == 404
+    assert ask('GET', '/api/internal/profile', {}, person(NEWCOMER, here=True)).status_code == 200
+    with app.app_context():
+        assert {s.guild_id: s.group_id for s in DiscordServer.query} == {'4141': club.other, str(GUILD): 1}
+    assert ask('GET', '/api/internal/profile', {}, person(STRANGER, create='1', guild_id=str(full_club.OTHER_GUILD))).status_code == 404
+
+
+@pytest.mark.parametrize('club_id', [None, 0, 'x', 98765])
+def test_a_post_for_no_club_is_refused(club, club_id):
+    """`public=1` makes a post for a club's channel, so it says which club: never the home club for want of one."""
+    wrong = []
+    for (method, rule), (kind, said) in club.table.items():
+        if method != 'GET' or kind == BOT:
+            continue
+        r = ask(method, rule, said, {'group_id': club_id, 'public': '1'})
+        fine = r.status_code in (400, 403, 404) or kind in (CITY, ANYONE) or rule.endswith(('/quotes', '/clubs', '/news'))        # (the classics, and nobody's)
+        if not fine or told(r.get_data(as_text=True)):
+            wrong.append((rule, r.status_code, r.get_data(as_text=True)[:160]))
+    assert not wrong, '\n'.join(map(str, wrong))
+
+
 def test_a_site_only_member_sees_their_club_from_a_dm(club):
     """An active member who's left the server is still one of the club's people."""
     from app import app, db, DiscordServerMember
