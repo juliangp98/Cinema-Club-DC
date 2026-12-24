@@ -52,7 +52,7 @@ async def warn_permissions(err, group_id=None):
         return
     _perm_warned.add(group_id)
     if group_id == DEFAULT_GROUP_ID:
-        await dm_owner(f"⚠️ Screening threads can't work in #movies yet. The bot needs: {NEEDED_PERMS}. "
+        await dm_owner(f"Screening threads can't work in #movies yet. The bot needs: {NEEDED_PERMS}. "
                        "Grant them in the channel's permissions; I'll pick up where I left off.")
     else:
         await servers.report_club(group_id)

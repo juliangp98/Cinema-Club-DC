@@ -333,7 +333,7 @@ def test_one_at_random_until_there_are_none(town):
         db.session.commit()
     ana = films(phone()).press('Find').press('Surprise me').pick('When', 'week')
     had = {ana.embed.title, ana.press('Spin again').embed.title}
-    assert had == {'🎲 PSYCHO (1960)', '🎲 DUNE (2021)'} and ana.words == ''                           # never one already shown (HEAT's sold out)
+    assert had == {'PSYCHO (1960)', 'DUNE (2021)'} and ana.words == ''                           # never one already shown (HEAT's sold out)
     title = ana.embed.title
     ana.press('Spin again')
     assert 'No more' in ana.words and ana.embed.title == title and 'Spin again' in ana.labels
@@ -685,7 +685,7 @@ def test_buttons_from_before_films_open_its_screens(town):
     assert ana.menu.private and ana.embed.title == 'PSYCHO' and ana.channel.up == []
     had = [town.PSYCHO, town.HEAT]
     ana.press('Spin again', on=old(ana, schedule.SpinButton('week', 't.afi', had)))
-    assert ana.at.startswith('spin?w=week&p=t.afi') and not ana.embed.title.startswith(('🎲 PSYCHO', '🎲 HEAT'))
+    assert ana.at.startswith('spin?w=week&p=t.afi') and not ana.embed.title.startswith(('PSYCHO', 'HEAT'))
     listed = old(ana, schedule.FindAlertButton())
     listed.said['embed'] = discord.Embed(title='Horror', url='https://cinemaclubdc.com/browse?genres=horror&theatres=afi')
     ana.press('Alert me', on=listed)

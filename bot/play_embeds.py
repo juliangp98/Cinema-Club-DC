@@ -11,6 +11,7 @@ import discord
 import embeds
 import wording
 from embeds import AMBER, SITE_URL, plural
+from icon_set import place
 from wording import both, no_icon, number, plain, start
 
 
@@ -431,7 +432,7 @@ def cup_embed(t, note=None):
         lines += ['', *(_match(x) for x in shown[:10])]
     if t.get('standings'):                                       # in words too: a picture here can't be read aloud
         lines += ['', 'Won, lost and scored so far:' if t['status'] == 'running' else 'Won, lost and scored:',
-                  *(f"{n}. {plain(r['user']['name'])}: {r['won']}, {r['lost']}, {r['score']}" for n, r in enumerate(t['standings'], 1) if r.get('user'))]
+                  *(f"{place(n)} {plain(r['user']['name'])}: {r['won']}, {r['lost']}, {r['score']}" for n, r in enumerate(t['standings'], 1) if r.get('user'))]
     lines += backing(t['backing'], t['players'], 'the first match is decided')
     return embeds._sheet(card(cup_title(t), '\n'.join(lines), f"{SITE_URL}/tournaments/{t['id']}"), sheet)
 

@@ -57,7 +57,7 @@ BOT_SETTINGS = (
 def report_settings(env=os.environ, out=print):
     gaps = [(name, why) for name, why in BOT_SETTINGS if not env.get(name, '').strip()]
     if gaps:
-        out('\n'.join(['⚠️  Settings not set (see docs/discord-bot.md):']
+        out('\n'.join(['Settings not set (see docs/discord-bot.md):']
                       + [f'   {name:<20} {why}' for name, why in gaps]))
     return gaps
 

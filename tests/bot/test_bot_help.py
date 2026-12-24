@@ -25,7 +25,7 @@ def commands():
 
 
 def test_help_is_a_private_guide(ana):
-    assert ana.menu.private and ana.channel.up == [] and ana.embed.title.startswith('🍿 CinemaBot')
+    assert ana.menu.private and ana.channel.up == [] and ana.embed.title == 'CinemaBot quick guide'
     assert ana.embed.url.endswith('/help') and 'Full guide' in ana.embed.description   # the site's guide
     assert 'TMDB' in ana.embed.footer.text and '/help#credits' in ana.embed.footer.text
     assert ana.press('Home').at == 'home'                                              # and a way into the rest
@@ -41,7 +41,7 @@ def test_help_lists_exactly_the_member_commands():
 
 def test_help_starts_with_cinemabot_and_what_counts_and_shows_admins_theirs(ana):
     import bot
-    assert '/cinemabot' in ana.embed.fields[0].value and ana.embed.fields[1].name == '🎟️ Seen something?'
+    assert '/cinemabot' in ana.embed.fields[0].value and ana.embed.fields[1].name == 'Seen something?'
     assert not any('/setup' in f.value for f in ana.embed.fields)
     assert '/setup' in Phone('oz', manages=True).type(bot.help_cmd).embed.fields[-1].value
 

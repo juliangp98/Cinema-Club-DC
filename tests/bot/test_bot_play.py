@@ -117,7 +117,7 @@ def test_typing_a_game_goes_right_to_it(club):
 def test_buttons_from_before_the_menus_still_work(club):
     """On messages already up: they open the menu on the right screen."""
     club.switch(trivia_enabled=True, bingo_enabled=True)
-    for cid, title in (('play:trivia', 'Question of the day'), ('play:bingo', 'Bingo, '), ('play:kernels', '🍿 Your kernels')):
+    for cid, title in (('play:trivia', 'Question of the day'), ('play:bingo', 'Bingo, '), ('play:kernels', 'Your kernels')):
         it = FakeInteraction(uid=ANA, name='ana')
         press(club.bot.PlayButton, cid, it)
         assert it.last[2]['embed'].title.startswith(title), cid

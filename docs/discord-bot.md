@@ -296,6 +296,8 @@ again in 10 minutes, in 2 hours, and at the next start. Until then messages go o
 (✅ ❌ 🔒 ⬜ 🟩, and 1. 2. 3. for places). Use one through `icon_set` (`lead`, `sign`, `place`, `square`), in a message's words, an embed's
 description or a field's value, and nowhere else: titles aren't sure to show it, footers and lists don't, and a button with an icon Discord
 doesn't know gets the whole message refused. `tests/discord_phone.py` checks every message for that. Most messages need none.
+What has one: the question of the day, polls, challenges and tournaments start with theirs, so you can tell them apart in
+the channel, and the first three on a leaderboard or in a tournament's standings are numbers in gold. Everything else is words, with 🍿 next to an amount.
 
 **Adding to a menu:** a thing with something to show is a screen (`@menu.screen`), a thing that changes something is
 an action (`@menu.action`), and words to type are a form (`@menu.form`). Whoever adds a screen that can be posted

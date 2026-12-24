@@ -146,4 +146,4 @@ def test_buttons_from_before_keep_their_city(testville):
 
 def test_find_works_where_no_club_is_connected(testville):
     who = Phone(guild_id=4040).open('found')
-    assert who.embed.title.startswith('🔎')
+    assert who.embed.title == 'Next 7 days'

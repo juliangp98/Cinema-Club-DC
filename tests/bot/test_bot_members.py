@@ -246,6 +246,22 @@ def test_not_your_own_kernels(server):
     assert 'Kernels' not in labels(panel(server, person(ADM, 'Adm'))[1])
 
 
+def test_saying_yes_to_dms_shows_on_the_button(server):
+    import notify
+    from app import app, db, User
+    from features.alerts import AskView
+
+    async def yes():
+        it = FakeInteraction(uid=ANA, name='Ana')
+        view = AskView({'discord_user_id': str(ANA), 'discord_name': 'Ana'}, [('DM me', {'channels': {'discord': True}})])
+        await button(view, 'DM me').callback(it)
+        return it.last[2]['view']
+    view = run(yes())
+    assert labels(view) == ['DM me: on', 'No thanks'] and button(view, 'DM me: on').disabled
+    with app.app_context():
+        assert notify.prefs(db.session.get(User, server['Ana']))['channels']['discord'] is True
+
+
 def test_the_card_for_someone_who_never_used_the_bot(server):
     it, view = panel(server, person(77, 'Cam'))
     e = it.last[2]['embed']
@@ -254,7 +270,7 @@ def test_the_card_for_someone_who_never_used_the_bot(server):
     run(button(view, 'Kernels').callback(f))
     done = FakeInteraction(uid=ADM, name='Adm')
     run(fill(f.last[1], amount='5', note='Welcome').on_submit(done))
-    assert done.last[2]['embed'].fields[2].value == '🍿 5'
+    assert done.last[2]['embed'].fields[2].value == '5'
 
 
 def test_a_full_card_fits_discord():

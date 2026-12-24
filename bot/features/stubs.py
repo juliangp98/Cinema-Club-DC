@@ -253,7 +253,7 @@ ELSEWHERE, REMOVE = 'theatre', 'off'
 def showing(s, chosen=None):
     fmt = f" · {s['format_label']}" if s.get('format_label') else ''
     return discord.SelectOption(label=f"{s['theatre']} · {embeds.when_short(s['start_time'])}{fmt}"[:100], value=str(s['showtime_id']),
-                                emoji='🎟️', default=s['showtime_id'] == chosen)
+                                default=s['showtime_id'] == chosen)
 
 
 class WhereForm(InItsClub, discord.ui.Modal, title='Which theatre?'):
@@ -304,7 +304,7 @@ class WhatView(InItsClub, discord.ui.View):
             return False
         return await super().interaction_check(interaction)
 
-    @discord.ui.button(label='Tell the bot', style=discord.ButtonStyle.primary, emoji='🎟️')
+    @discord.ui.button(label='Tell the bot', style=discord.ButtonStyle.primary)
     async def tell(self, interaction: discord.Interaction, button):
         async def after(done):
             await done.delete_original_response()
@@ -327,7 +327,7 @@ class WhichView(InItsClub, discord.ui.View):
         super().__init__(timeout=QUESTION_FOR)
         self.user_id, self.post = user_id, message
         self.pick = discord.ui.Select(placeholder='Which one?', options=[
-            *(showing(s) for s in which[:23]), discord.SelectOption(label='Another theatre…', value=ELSEWHERE, emoji='✏️')])
+            *(showing(s) for s in which[:23]), discord.SelectOption(label='Another theatre…', value=ELSEWHERE)])
         self.pick.callback = self.picked
         self.add_item(self.pick)
 
@@ -360,11 +360,11 @@ class FixView(InItsClub, discord.ui.View):
         self.post, self.form = message, form
         at, elsewhere = form['showtime_id'], form['place'] == 'theatre' and not form['showtime_id'] and not form['off']
         self._select('Where was it?', self.where, [
-            discord.SelectOption(label='At home', value='home', emoji='🏠', default=form['place'] == 'home' and not form['off']),
+            discord.SelectOption(label='At home', value='home', default=form['place'] == 'home' and not form['off']),
             *(showing(s, at) for s in form['options'][:21]),
-            discord.SelectOption(label=(form['theatre'] or 'At a theatre') if elsewhere else 'Another theatre…', value=ELSEWHERE, emoji='✏️',
+            discord.SelectOption(label=(form['theatre'] or 'At a theatre') if elsewhere else 'Another theatre…', value=ELSEWHERE,
                                  default=elsewhere),
-            *([] if form['off'] else [discord.SelectOption(label='Take it off my stubs', value=REMOVE, emoji='✖️')])])
+            *([] if form['off'] else [discord.SelectOption(label='Take it off my stubs', value=REMOVE)])])
         if elsewhere:
             self._select('Format', self.format, [discord.SelectOption(label='No special format', value='none', default=not form['format_label']),
                                                  *(discord.SelectOption(label=f, value=f, default=f == form['format_label']) for f in form['formats'])])

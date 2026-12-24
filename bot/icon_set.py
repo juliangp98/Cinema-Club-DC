@@ -52,7 +52,7 @@ def place(n):
 
 def lead(name, words):
     """A post in the channel, where every game's posts are mixed: its icon before the first line."""
-    return f'{icon(name)} {words}'.strip()
+    return f'{icon(name)} {words}' if icon(name) else words
 
 
 # ─── Uploading them ───────────────────────────────────────────────────────────
