@@ -1,10 +1,11 @@
 """How a trivia question looks on the site and in Discord, and what counts as an answer to it. The kinds there are, and what
 one of them makes: question_kinds.py. When they're asked, one answer each, and what it pays: trivia.py."""
+import json
 from itertools import permutations
 
 import film_pool
 import question_pictures
-from question_kinds import KINDS, ORDER, number_of, order_of
+from question_kinds import KINDS, ORDER, length, number_of, order_of
 
 
 def read_choice(q, choice):
@@ -38,6 +39,31 @@ def pictured(q):
     return bool(show.get('above') or show.get('beside') or show.get('still'))
 
 
+def _missed(q):
+    """What to say to someone who got it wrong, where the choices themselves don't."""
+    if q.get('shape') == ORDER or q['options'] == ['Before', 'After']:
+        return 'Not quite.'
+    return 'That one’s true.' if q['kind'] == 'lie' else f"It was {in_words(q, q['answer'])}."
+
+
+def _fact(q, notes):
+    """A thing or two about its film that the question hasn't said. None for one that isn't about a film we know."""
+    from app import db, FilmFacts, Movie, PoolFilm
+    film = (db.session.get(Movie, q['movie_id']) if q.get('movie_id') else
+            PoolFilm.query.filter_by(tmdb_id=q['tmdb_id']).first() if q.get('tmdb_id') else None)
+    if not film:
+        return None
+    facts = db.session.get(FilmFacts, film.tmdb_id) if film.tmdb_id else None
+    year = str((film.release_year if q.get('movie_id') else film.year) or '')[:4]
+    directors = [d[1] for d in json.loads(facts and facts.directors_json or '[]')][:2]
+    runs = facts and facts.runtime and length(facts.runtime)
+    told = ' '.join([q['prompt'], *q['options'], *(n for n in notes or () if n)])
+    new = [(directors, lambda it: f"{' and '.join(directors)} directed {it}."), (year and [year], lambda it: f'{it} came out in {year}.'),
+           (runs and [runs], lambda it: f'{it} runs {runs}.')]
+    said = [say for words, say in new if words and not any(w in told for w in words)][:2]
+    return ' '.join(say(film.title if n == 0 else 'it' if say is new[0][1] else 'It') for n, say in enumerate(said)) or None
+
+
 def view(q, done=False, choice=None, still=lambda: None):
     """A question for showing, on the site and in Discord. The right answer, and all that tells it, only when it's
     `done`; `choice`: what they answered; `still`: where its still is, as much of it as they may see."""
@@ -55,7 +81,8 @@ def view(q, done=False, choice=None, still=lambda: None):
         out['beside'] = [p['url'] for p in beside]
     if not done:
         return out
-    out.update(answer=q['answer'], right=in_words(q, q['answer']), notes=show.get('notes'), more=show.get('more'),
+    out.update(answer=q['answer'], right=in_words(q, q['answer']), missed=_missed(q), notes=show.get('notes'),
+               more=show.get('more') or _fact(q, show.get('notes')),
                after=[{'url': p['url'], 'alt': p['of']} for p in question_pictures.show(show.get('after'), big=True) or ()])
     if q.get('shape') == ORDER:
         out['order'] = order_of(q['answer'], len(q['options']))

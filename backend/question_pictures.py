@@ -4,7 +4,6 @@ A question keeps what each one is of, never its address: TMDB's pictures are the
 address is looked up each time the question's shown.
   film:<movie id>, tmdb:<TMDB's id>           a film's poster (film_pool's keys)
   person:<TMDB's id>:<a film's TMDB id>       someone's photo, from that film's cast or directors
-  still:<a film's TMDB id>:<n>:<x>:<y>        that film's nth still, and where to look at it up close
 
 All of a question's pictures or none: with one missing the others would stand out, so it's asked in words."""
 import json

@@ -120,8 +120,6 @@ a.chip { text-decoration: none; }
 .taste-editor section > .seg { align-self: flex-start; }   /* Directors / Actors / Writers: as wide as its words */
 .taste-editor .ui-settings-group-title { margin: 0; }
 /* Club settings: a game's Discord post (R14) */
-.game-preview-options { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; font-size: var(--fs-sm); }
-.game-preview-options li.right strong { color: var(--green); }
 .taste-match { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin: 0 0 0.6rem; }
 a.chip:hover { border-color: var(--amber); color: var(--amber); }
 
@@ -1113,6 +1111,15 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
   display: grid; place-items: center; background: var(--amber); color: var(--ink); font-weight: 700; font-size: var(--fs-sm);
   animation: answer-pop var(--quick) ease-out;
 }
+.answer-card:disabled { cursor: default; }
+.answer-card:disabled:hover .answer-card-frame { transform: none; }
+.answer-card.right .answer-card-frame { box-shadow: 0 0 0 3px var(--green); }
+.answer-card.wrong .answer-card-frame { box-shadow: 0 0 0 3px var(--red); }
+.answer-card.right .answer-card-badge { background: var(--green); }
+.answer-card.wrong .answer-card-badge { background: var(--red); }
+.answer-card:is(.right, .wrong) .answer-card-name { color: var(--cream); }
+.answer-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 480px) { .answer-grid.four { grid-template-columns: repeat(4, minmax(0, 160px)); } }
 .answer-strip { display: flex; flex-shrink: 0; }
 .answer-strip .answer-pic { width: 26px; height: 39px; border-radius: 3px; box-shadow: 0 0 0 2px var(--card-bg); }
 .answer-strip .answer-pic + .answer-pic { margin-left: -8px; }

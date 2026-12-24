@@ -258,7 +258,7 @@ def _photos(*people):
     return [question_pictures.of_person(p[0], p[-1]) for p in people] if all(p[2] for p in people) else None
 
 
-def _length(minutes):
+def length(minutes):
     return f'{minutes // 60}h {minutes % 60}m' if minutes >= 60 else f'{minutes}m'
 
 
@@ -310,7 +310,7 @@ def _order(rng, c):
     gap = min(value(films[b]) - value(films[a]) for a, b in zip(right, right[1:]))
     return _asked('order', prompt, [x.title for x in films], number_of(right), ref=f.key, shape=ORDER,
                   difficulty=film_pool.difficulty(f, others, _known(f, c) + (1 if gap <= close else -1 if gap >= far else 0)),
-                  beside=_posters(*films), notes=[str(x.year) if by == 'year' else _length(value(x)) for x in films])
+                  beside=_posters(*films), notes=[str(x.year) if by == 'year' else length(value(x)) for x in films])
 
 
 def _lie(rng, c):
@@ -319,7 +319,7 @@ def _lie(rng, c):
     if not f:
         return None
     says = {'cast': lambda x, who: f'{who} is in it', 'director': lambda x, who: f"{' and '.join(who)} directed it",
-            'year': lambda x, y: f'It came out in {y}', 'runtime': lambda x, m: f'It runs {_length(m)}'}
+            'year': lambda x, y: f'It came out in {y}', 'runtime': lambda x, m: f'It runs {length(m)}'}
     true = {'cast': rng.choice(f.cast[:3]), 'director': f.directors[:2], 'year': f.year, 'runtime': _runtime(f, c)}
     names = _facts(f, c).names
     what, *others = rng.sample(sorted(says), 3)
@@ -340,7 +340,7 @@ def _lie(rng, c):
     lines = rng.sample([(says[what](x, false(x)), True), *((says[k](f, true[k]), False) for k in others)], 3)
     after = f'{false(x)} is in {x.title}' if what == 'cast' else says[what](f, true[what])
     return _asked('lie', f'{f.title}: two of these are true. Which is the lie?', [t for t, _ in lines], [lie for _, lie in lines].index(True), f,
-                  difficulty=film_pool.difficulty(f, like, _known(f, c)), above=_posters(f), notes=[after if lie else None for _, lie in lines])
+                  difficulty=film_pool.difficulty(f, like, _known(f, c)), above=_posters(f), notes=[f'The lie. {after}.' if lie else None for _, lie in lines])
 
 
 def _one_face(person, c):

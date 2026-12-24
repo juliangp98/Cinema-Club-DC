@@ -83,7 +83,7 @@ export const PAGE_TOURS = {
     { target: ".ch-scout", title: "Who to challenge", body: "Picked by your record, theirs and the kernels, with a game to try. Compare habits, or ask for a roast 🔥." },
   ] },
   "play-trivia": { title: "Trivia", help: "trivia", steps: [
-    { target: ".trivia-card", title: "Today's question", body: "The club's question of the day. One try; the harder it is, the more it pays." },
+    { target: ".trivia-card", title: "Today's question", body: "The club's question of the day: posters to pick, films to put in order, a face to name, and more. One try; the harder it is, the more it pays." },
     { target: ".trivia-another", title: "Anytime questions", body: "More whenever you like, if your club has them on. Pick a level, or leave it on Any." },
     { target: "#trivia-you", title: "Your numbers", body: "Right answers, accuracy and your streak of daily questions, by difficulty, for this month, this year or all time." },
     { target: "#trivia-club", title: "The club", body: "Who's answered the most right. Your row is in gold." },

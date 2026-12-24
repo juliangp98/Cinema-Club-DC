@@ -276,8 +276,8 @@ def tick_if_due(now=None):
 
 def preview(post):
     """A post as it'll look (for the bot to post, and for admins to check):
-    {id, kind, status, ...}. Trivia carries its question and — for admins —
-    the right answer; the card its squares; a win who and which."""
+    {id, kind, status, ...}. Trivia carries its question, and for admins
+    the same `checked`, with the right answer; the card its squares; a win who and which."""
     import bingo
     import trivia
     from app import db, Group, TriviaAnswer, TriviaQuestion, User
@@ -291,7 +291,7 @@ def preview(post):
         q = TriviaQuestion.query.filter_by(group_id=group.id, slot='daily', day=datetime.fromisoformat(post.ref).date()).first()
         if q:
             prev = TriviaQuestion.query.filter_by(group_id=group.id, slot='daily', day=q.day - timedelta(days=1)).first()
-            out.update(question=trivia.as_dict(q), answer=q.answer,
+            out.update(question=trivia.as_dict(q), checked=trivia.as_dict(q, reveal=True),
                        yesterday=trivia.as_dict(prev, reveal=True) if prev else None,
                        can_swap=not TriviaAnswer.query.filter_by(question_id=q.id).first())
     elif post.kind == 'bingo_card':

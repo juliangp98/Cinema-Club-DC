@@ -3,27 +3,16 @@ import { send, useEditable } from "../api";
 import ActionError from "../ui/ActionError";
 import { CardState } from "../ui/Loading";
 import Panel from "../ui/Panel";
+import Question from "../ui/Question";
 
 // Game posts waiting for an organizer's or admin's OK (R14): each exactly as it'll look in
 // the club's Discord — the question of the day (with its answer, for checking) or the
 // month's bingo card — with Post it / Try another or Reshuffle / Skip. The
 // same buttons come in a Discord DM for those who take DMs.
-const LETTERS = "ABCD";
 
 function TriviaPreview({ post }) {
-  const q = post.question;
-  if (!q) return null;
-  return (
-    <>
-      <p className="trivia-q">{q.prompt}</p>
-      <ol className="game-preview-options">
-        {q.options.map((o, i) => (
-          <li key={o} className={i === post.answer ? "right" : ""}><strong>{LETTERS[i]}.</strong> {o}
-            {i === post.answer && <span className="ui-hint"> — the answer</span>}</li>
-        ))}
-      </ol>
-    </>
-  );
+  const q = post.checked;
+  return q ? <Question q={q} off /> : null;
 }
 
 function CardPreview({ post }) {
@@ -87,7 +76,8 @@ export default function GamePostsWaiting({ apiBase, slug }) {
       {posts.waiting.length > 0 && <h3 className="club-settings-sub" id="game-posts-title">Waiting for your OK</h3>}
       {posts.waiting.map(post => (
         <Panel key={post.id} tone="gold" className="game-preview" titleId={`game-post-${post.id}`}
-               aria-labelledby={`game-post-${post.id}`} title={postTitle(post)} hint="As it'll look in Discord"
+               aria-labelledby={`game-post-${post.id}`} title={postTitle(post)}
+               hint={post.kind === "trivia" ? "As it'll look in Discord, with the answer, which only you see here" : "As it'll look in Discord"}
                actions={<>
                  <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => act(post, "post")}>Post it</button>
                  {post.kind === "trivia" && (

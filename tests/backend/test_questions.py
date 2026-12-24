@@ -200,3 +200,31 @@ def test_the_question_is_made_before_anyones_up(club, monkeypatch):
         assert TriviaQuestion.query.filter_by(group_id=club['G'], slot='daily').count() == 1
         from app import GamePost
         assert GamePost.query.filter_by(group_id=club['G'], kind='trivia').count() == 0                # and goes up at its own time
+
+
+# ── Once it's answered ──
+
+def test_the_reveal_says_something_the_question_hasnt(known):
+    from app import app, db, FilmFacts, Movie, TriviaAnswer, TriviaQuestion
+    with app.app_context():
+        m = Movie.query.filter_by(title='HEAT').one()
+        m.release_year = '1995'
+        f = db.session.get(FilmFacts, m.tmdb_id)
+        f.directors_json, f.runtime = json.dumps([[9, 'Dee Rector', None]]), 170
+        db.session.commit()
+        mid = m.id
+
+    def said(choice=0, **q):
+        with app.app_context():
+            TriviaAnswer.query.delete()
+            TriviaQuestion.query.delete()
+            db.session.commit()
+        ask(known, **{'movie_id': mid, 'options': ['Alien', 'Heat', 'Vertigo', 'Stalker'], 'answer': 1, **q})
+        out = answer(known, 'Bo', today(known)['question'], choice).json
+        return out['more'], out['missed']
+    assert said(prompt='Which film is this line from?') == ('Dee Rector directed HEAT. It came out in 1995.', 'It was Heat.')
+    assert said(prompt='Which of these did Dee Rector direct?') == ('HEAT came out in 1995. It runs 2h 50m.', 'It was Heat.')
+    assert said(prompt='Heat (1995): two of these are true.', kind='lie', options=['Dee Rector directed it', 'It runs 1h 9m', 'Al is in it'],
+                show={'notes': [None, 'The lie. It runs 2h 50m.', None]}) == (None, 'That one’s true.')
+    assert said(prompt='Who’s this?', show={'more': 'Ada Reel is in HEAT.'})[0] == 'Ada Reel is in HEAT.'
+    assert said(prompt='Put these in order.', shape='order', movie_id=None, choice=[0, 1, 2, 3], answer=5) == (None, 'Not quite.')

@@ -4,7 +4,8 @@ import Poster from "./Poster";
 // shape of the site's posters, with the name and one line under it (a
 // nominee's film, a film's year). An answer with no picture of its own shows
 // its name in the frame, like a film with no poster.
-//   AnswerGrid + AnswerCard   answers to pick from (`badge`: ✓, #1…)
+//   AnswerGrid + AnswerCard   answers to pick from (`badge`: ✓, #1…; `mark`: "right" or "wrong", once it's known).
+//                             `four`: a row of four, two by two on a phone
 //   AnswerPic                 just the picture, for rows and lists
 //   AnswerStrip               a question's pictures in one short row
 //   AnswerWinner              the answer, once it's in, on its film's color (`option.color`); `fresh`: just called
@@ -26,17 +27,17 @@ export function AnswerStrip({ options, most = 5 }) {
   return shown.length > 0 && <span className="answer-strip" aria-hidden="true">{shown.map((o, i) => <AnswerPic key={i} option={o} />)}</span>;
 }
 
-export function AnswerGrid({ children, label }) {
-  return <div className="answer-grid" role="group" aria-label={label}>{children}</div>;
+export function AnswerGrid({ children, label, four = false, ...rest }) {
+  return <div className={`answer-grid${four ? " four" : ""}`} role="group" aria-label={label} {...rest}>{children}</div>;
 }
 
-export default function AnswerCard({ option, on, badge, onClick }) {
+export default function AnswerCard({ option, on, mark, badge, disabled = false, onClick }) {
   const line = answerLine(option.extra);
   return (
-    <button type="button" className={`answer-card${on ? " on" : ""}`} aria-pressed={!!on} onClick={onClick}>
+    <button type="button" className={`answer-card${on ? " on" : ""}${mark ? ` ${mark}` : ""}`} aria-pressed={!!on} disabled={disabled} onClick={onClick}>
       <span className="answer-card-frame">
         <AnswerPic option={option} big />
-        {on && badge && <span className="answer-card-badge">{badge}</span>}
+        {(on || mark) && badge && <span className="answer-card-badge">{badge}</span>}
       </span>
       <span className="answer-card-name">{option.text}</span>
       {line && <span className="answer-card-line">{line}</span>}
