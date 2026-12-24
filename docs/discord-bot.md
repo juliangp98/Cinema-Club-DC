@@ -30,8 +30,8 @@ joins it to a site account later.
   posts, newly connected diaries and what an admin adds are counted without a word. Members can keep their name out ("My milestones": Never).
 - **New stats** — when a film someone has just seen makes one of their stats new (`backend/stat_news.py`): the fourth, eighth, twelfth week in a
   row, a longest sit that's beaten, a film they've now seen three times. The steps are in one table, `STEPS` in `backend/tidbits.py`. The same card as one
-  somebody shares, told only from what the channel has heard. One a day in a club (the best, and the next best a day later if it's still news),
-  one a week about anyone, never one that's been shared by hand, and never because of old films, by Milestones' own count. In one message
+  somebody shares, told only from what the channel has heard. Three a day in a club (the best, and the next best a day later if they're still news),
+  one a day about anyone, never one that's been shared by hand, and never because of old films, by Milestones' own count. In one message
   with a milestone when both are due. Members keep out with "My milestones": Never, or by turning their stats off.
 - **A word when a rating moves** — "Up a star and a half since October.", as a reply under a Filmlinkd post that has just gone up, when its stars are one or more away from
   the last ones the channel saw from them for that film. Twice a day in a club, once to anyone, and only on the spot: if it can't be sent it's dropped. Same switch as New stats.

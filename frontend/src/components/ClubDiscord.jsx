@@ -62,7 +62,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
         <SwitchRow label="Milestones" checked={!!group.milestones_post} onChange={onSwitch("milestones_post")}
                    hint="Someone's 10th, 25th or 50th film of the year, and anyone taking a theatre's keys. Between 9 AM and 2 AM. Members can keep their name out of these in their own settings." />
         <SwitchRow label="New stats" checked={!!group.stats_post} onChange={onSwitch("stats_post")}
-                   hint="When someone's films add up to something new: eight weeks in a row, the longest sit of the year, a third time at the same film. At most one a day, and one a week about anyone. Between 9 AM and 2 AM. Now and then, a short reply when someone's stars for a film move by one or more the next time they post it. Members can keep out of these in their own settings." />
+                   hint="When someone's films add up to something new: eight weeks in a row, the longest sit of the year, a third time at the same film. At most three a day, and one a day about anyone. Between 9 AM and 2 AM. Now and then, a short reply when someone's stars for a film move by one or more the next time they post it. Members can keep out of these in their own settings." />
         <SwitchRow label="The month's card" checked={!!group.recap_post} onChange={onSwitch("recap_post")}
                    hint="On the 1st, last month in one picture: how many films, who saw the most, whose keys are new. In January, the year's too. Only when there's enough to show." />
         <SwitchRow label="Quotes in the talk" checked={group.quote_replies !== false} onChange={onSwitch("quote_replies")}

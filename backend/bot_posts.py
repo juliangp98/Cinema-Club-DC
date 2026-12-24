@@ -6,7 +6,7 @@ club (migrations.py), and off to start with in any other, but for the quotes it'
 SWITCHES = {                                    # Group's column: (its name, what it is)
     'tonight_post': ("What's on tonight", "Once a day, if someone's going or a film on a watchlist has a few showings left."),
     'milestones_post': ('Milestones', "Someone's 10th, 25th or 50th film of the year, and anyone taking a theatre's keys."),
-    'stats_post': ('New stats', "When someone's films add up to something new, one a day at most, and a word when a rating moves."),
+    'stats_post': ('New stats', "When someone's films add up to something new, three a day at most, and a word when a rating moves."),
     'recap_post': ("The month's card", 'On the 1st: how many films, who saw the most, whose keys are new.'),
     'digest_enabled': ('Monday digest', "The week's picks, Mondays at 10 AM. In the Feed on the site, too."),
     'quote_replies': ('Quotes in the talk', "In any channel: now and then, a line when someone names a film or who's in it, or talks movies."),

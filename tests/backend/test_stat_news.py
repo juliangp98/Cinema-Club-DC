@@ -407,42 +407,61 @@ def test_what_the_channel_hasnt_heard_of(begun):
 
 # ─── How seldom ───────────────────────────────────────────────────────────────
 
-def test_one_a_day_the_best_and_the_next_best_the_day_after(begun, clock):
-    c = begun
-    long(c, 'Bo', 160), long(c, 'Cy', 300), long(c, 'Ana', 200)
-    assert goes_up() == [sit('Cy', 300)] and goes_up() == []
+def and_di(c):
+    """A fourth, who's seen one of 110 minutes too."""
+    from helpers import all_linked_present
+    member(c, 'Di', discord_user_id='74')
+    all_linked_present()
+    long(c, 'Di', 110, day=-20)
+    assert waiting() == []
+    return c
+
+
+def test_three_a_day_the_best_and_the_next_best_the_day_after(begun, clock):
+    c = and_di(begun)
+    long(c, 'Bo', 160), long(c, 'Cy', 300), long(c, 'Ana', 200), long(c, 'Di', 250)
+    assert goes_up() == [sit('Cy', 300), sit('Di', 250), sit('Ana', 200)] and goes_up() == []      # (at once: that's one message)
     clock(hour=23)
     assert goes_up() == []
     clock(day=1, hour=1)                                                                   # still the same night
     assert goes_up() == []
     clock(day=1, hour=9, minute=0)
-    assert goes_up() == [sit('Ana', 200)]
+    assert goes_up() == [sit('Bo', 160)]
     clock(day=2, hour=9)
-    assert goes_up() == [] and kept('due') == []                                           # never later
+    assert goes_up() == [] and kept('due') == []
+
+
+def test_room_that_is_left_later_in_the_day(begun, clock):
+    c = and_di(begun)
+    long(c, 'Cy', 300)
+    assert goes_up() == [sit('Cy', 300)]
+    clock(hour=22)
+    long(c, 'Bo', 160), long(c, 'Ana', 200), long(c, 'Di', 250)
+    assert goes_up() == [sit('Di', 250), sit('Ana', 200)]
+    clock(day=2, hour=9)
+    assert goes_up() == [] and kept('due') == []                                           # Bo's lost out, and the day after went by: never later
 
 
 def test_the_day_after_and_no_later(begun, clock):
-    """The bot comes for the second best late the next evening, and doesn't get it up before the day's over."""
-    c = begun
-    long(c, 'Cy', 300), long(c, 'Ana', 200)
-    assert goes_up() == [sit('Cy', 300)]
+    """The bot comes for the fourth best late the next evening, and doesn't get it up before the day's over."""
+    c = and_di(begun)
+    long(c, 'Bo', 160), long(c, 'Cy', 300), long(c, 'Ana', 200), long(c, 'Di', 250)
+    assert len(goes_up()) == 3
     clock(day=1, hour=23)
-    assert [p['text'] for p in waiting()] == [sit('Ana', 200)]
+    assert [p['text'] for p in waiting()] == [sit('Bo', 160)]
     clock(day=2, hour=1)
-    assert [p['text'] for p in waiting()] == [sit('Ana', 200)]
+    assert [p['text'] for p in waiting()] == [sit('Bo', 160)]
     clock(day=2, hour=9)
     assert waiting() == []
 
 
-def test_one_a_week_about_anybody(begun, clock):
+def test_one_a_day_about_anybody(begun, clock):
     c = begun
     long(c, 'Bo', 160)
     assert goes_up() == [sit('Bo', 160)]
-    for day in (2, 4, 6):
-        clock(day=day)
-        long(c, 'Bo', 160 + 5 * day, day=day - 1)
-        assert goes_up() == []
-    clock(day=7)                                                                           # Wednesday's again: Tuesday's is news still
+    long(c, 'Bo', 190)
+    assert goes_up() == []
+    clock(day=1, hour=9, minute=0)
     assert goes_up() == [sit('Bo', 190)]
 
 
@@ -471,9 +490,17 @@ def test_when_it_goes_up(begun, clock):
     assert waiting() == []
     long(c, 'Cy', 200, day=0)                                                              # a better one overnight
     clock(day=1, hour=9, minute=0)
-    assert goes_up() == [sit('Cy', 200)]
+    assert goes_up() == [sit('Cy', 200), sit('Bo', 160)]
+
+
+def test_one_found_overnight_that_loses_out(begun, clock):
+    c = and_di(begun)
+    clock(day=1, hour=3)
+    long(c, 'Bo', 160, day=0), long(c, 'Cy', 300, day=0), long(c, 'Ana', 200, day=0), long(c, 'Di', 250, day=0)
+    clock(day=1, hour=9, minute=0)
+    assert len(goes_up()) == 3
     clock(day=2, hour=9, minute=0)
-    assert goes_up() == [sit('Bo', 160)]                                                   # found before 9 the day before: it still lost out
+    assert goes_up() == [sit('Bo', 160)]                                                   # over a day ago, and it's had no turn yet
 
 
 def test_it_lapses_after_a_day(begun, clock):
@@ -567,7 +594,8 @@ def test_two_asks_at_the_same_moment(begun, monkeypatch):
     with app.app_context():
         g = db.session.get(Group, 1)
         stat_news.pick(g, places.club_now(g))
-        assert [p.ref for p in GamePost.query.filter(GamePost.ref.like('stat:%'))] == [f"stat:2031:longest_sit:{c['Cy']}:200"]
+        assert [p.ref for p in GamePost.query.filter(GamePost.ref.like('stat:%'))] == [
+            f"stat:2031:longest_sit:{c['Cy']}:200", f"stat:2031:longest_sit:{c['Bo']}:160"]          # each once
 
 
 @pytest.mark.parametrize('when', ['before', 'on its way'])
@@ -618,8 +646,7 @@ def test_two_accounts_that_were_one_person(begun, clock):
     c = begun
     long(c, 'Bo', 160)
     assert goes_up() == [sit('Bo', 160)]
-    clock(day=1, hour=3)
-    long(c, 'Bo', 180, day=0)
+    long(c, 'Bo', 180)
     tick()
     member(c, 'Di', discord_user_id='74')
     from helpers import all_linked_present
@@ -630,8 +657,9 @@ def test_two_accounts_that_were_one_person(begun, clock):
         db.session.commit()
         assert [p.ref for p in GamePost.query.filter(GamePost.ref.like('stat:%'))] == [f"stat:2031:longest_sit:{c['Di']}:160"]
     assert kept()[str(c['Di'])] == {'longest_sit': 180} and str(c['Bo']) not in kept() and [d['user_id'] for d in kept('due')] == [c['Di']]
+    assert waiting() == []                                                               # one a day, whichever account it was
     clock(day=1, hour=9)
-    assert waiting() == []                                                               # one a week, whichever account it was
+    assert [p['text'] for p in waiting()] == ["Di's longest sit this year: Bo 180, 3h 00m."]
 
 
 # ─── What it costs ────────────────────────────────────────────────────────────

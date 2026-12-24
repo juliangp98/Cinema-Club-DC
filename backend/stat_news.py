@@ -10,13 +10,13 @@ channel has heard about. Without that film it wasn't there yet: that's worked ou
 add up to is ever news. What each person's stats had got to is written down with the milestones' count (club_news.py), and brought up to date
 without a word whenever that is. All of it is read only when the channel has heard of a film it hadn't, since it takes a while.
 
-How much: one stat a day in a club, the best there is (tidbits.ranked), and one a week about anybody. One that loses out may go up the
-next day, if it's still news then. One somebody has shared themselves has been said (`by_hand`). They go out with the milestones,
-in the same message if there's one of those.
+How much: three stats a day in a club, the best there are (tidbits.ranked), and one of them about anybody. One that loses out may go up
+the next day, if it's still news then. One somebody has shared themselves has been said (`by_hand`). What's due together, milestones
+too, goes out in one message.
 
   lately    what everyone's just seen that the channel has heard about
   look      what's new since the last look, for club_news.look to keep: {heard, stats, due, behind} (KEPT)
-  pick      the day's one, as the bot comes for it
+  pick      the day's best, as the bot comes for them
   told      what it says by then, if it still stands
   reply     what to say under a post that has just gone up
 """
@@ -29,6 +29,7 @@ import tidbits
 
 KEPT = ('heard', 'stats', 'due', 'behind')
 A_DAY, A_WEEK = timedelta(days=1), timedelta(days=7)
+STATS, ABOUT_ONE = 3, 1                  # that go up in a club in a day, and about anybody
 FILMS_COUNTED = ('on_film', 'genre')     # their number is of films, as a milestone's is
 JUST_POSTED = timedelta(minutes=10)      # a post older than this gets no reply: the bot was away, or somebody's reading old ones
 MOVED = 1                                # stars, before it's worth a word
@@ -146,10 +147,10 @@ def _most(*steps):
     return {key: max(s.get(key, 0) for s in steps) for key in set().union(*steps)}
 
 
-# ─── The day's one ────────────────────────────────────────────────────────────
+# ─── The day's best ───────────────────────────────────────────────────────────
 
 def pick(group, now):
-    """Of the ones that are due, the best goes up, if none has today. Commits."""
+    """Of the ones that are due, the best go up, as many as there's still room for today. Commits."""
     import game_posts
     from app import db
     raw = club_news._raw(group)
@@ -157,20 +158,21 @@ def pick(group, now):
     if not was.get('due'):
         return
     today, went = places.post_day(now), _went_up(group)
-    if today in went:
+    if _full(went, today):
         return
-    recent = {uid for day, uid in went.items() if today - day < A_WEEK}
-    fits = [d for d in was['due'] if d['user_id'] not in recent and _may_wait(d, now, went)]
-    gone = [d for d in was['due'] if not _may_wait(d, now, went)]
+    fits = [d for d in was['due'] if _may_wait(d, now, went)]
+    gone, up = [d for d in was['due'] if d not in fits], []
     for d in sorted(fits, key=lambda d: d['score'], reverse=True):
-        shown = told(group, d, now)
-        if shown and _said(group, d) < d['step'] and not _said_by_a_milestone(group, d, shown):
+        so_far = went + [(today, x['user_id']) for x in up]
+        if _full(so_far, today):
             break
-        gone.append(d)
-    else:
-        d = None
-    if (d or gone) and club_news._swap(group, raw, {**was, 'due': [x for x in was['due'] if x is not d and x not in gone]}) and d:        # (another ask may have)
-        game_posts.put(group, 'news', _ref(d['year'], d['key'], d['user_id'], d['step']), {'what': 'stat', **d, 'up': today.isoformat()}, 'approved')
+        if _full(so_far, today, d['user_id']):
+            continue
+        shown = told(group, d, now)
+        (up if shown and _said(group, d) < d['step'] and not _said_by_a_milestone(group, d, shown) else gone).append(d)
+    if (up or gone) and club_news._swap(group, raw, {**was, 'due': [x for x in was['due'] if x not in up and x not in gone]}):        # (another ask may have)
+        for d in up:
+            game_posts.put(group, 'news', _ref(d['year'], d['key'], d['user_id'], d['step']), {'what': 'stat', **d, 'up': today.isoformat()}, 'approved')
     db.session.commit()
 
 
@@ -220,9 +222,15 @@ def _said(group, d):
 
 
 def _went_up(group):
-    """{day: whose went up}, by itself. (One that was on its way and didn't make it had its turn.)"""
+    """[(day, whose)] of the ones that went up by themselves. (One that was on its way and didn't make it had its turn.)"""
     said = [json.loads(p.payload_json or '{}') for p in _posts(group, 'stat:%')]
-    return {date.fromisoformat(p['up']): p['user_id'] for p in said if p.get('up')}
+    return [(date.fromisoformat(p['up']), p['user_id']) for p in said if p.get('up')]
+
+
+def _full(went, day, uid=None):
+    """Whether that day has had all it can: of anybody's, or of this one's."""
+    that_day = [who for on, who in went if on == day]
+    return len(that_day) >= STATS if uid is None else that_day.count(uid) >= ABOUT_ONE
 
 
 def _days(d, now):
@@ -231,7 +239,8 @@ def _days(d, now):
 
 def _may_wait(d, now, went):
     """It was found today; or yesterday, and it lost out to another, or that's not a day ago."""
-    return _days(d, now) < 1 or _days(d, now) == 1 and (date.fromisoformat(d['day']) in went or now - datetime.fromisoformat(d['at']) <= A_DAY)
+    day = date.fromisoformat(d['day'])
+    return _days(d, now) < 1 or _days(d, now) == 1 and (_full(went, day) or _full(went, day, d['user_id']) or now - datetime.fromisoformat(d['at']) <= A_DAY)
 
 
 def _said_by_a_milestone(group, d, t):
