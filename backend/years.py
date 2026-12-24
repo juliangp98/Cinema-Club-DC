@@ -283,7 +283,7 @@ def _on_film(f):
 
 def _time_of_day(f):
     when, k, n = f.more
-    return f"{'all ' if k == n else f'{number(k)} of '}{number(n)} screenings {when}"
+    return f"{number(k) if n is None else f'all {number(n)}' if k == n else f'{number(k)} of {number(n)}'} screenings {when}"
 
 
 def _again(f):
@@ -297,7 +297,7 @@ def _double_said(f):
 
 # What each says after somebody's name: "Cam: at the movies seven weeks in a row". It reads the same whether the year's over or not.
 LINES = {
-    'genre': lambda f: f'more {KINDS[f.more[0]]} than anyone, {number(f.more[1])} of {number(f.more[2])}',
+    'genre': lambda f: f'more {KINDS[f.more[0]]} than anyone, {number(f.more[1])}' + (f' of {number(f.more[2])}' if f.more[2] else ''),
     'age': lambda f: f'films {f.value} years old on average',
     'weeks': lambda f: f'at the movies {number(f.value)} weeks in a row',
     'time_of_day': _time_of_day,

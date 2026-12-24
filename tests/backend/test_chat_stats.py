@@ -194,3 +194,13 @@ def test_in_january_its_last_years(c, clock):
 def test_an_empty_club_and_somebody_new(c, clock):
     said = told(c, "who's seen the most movies")
     assert 'Ana: no films this year yet.' in said and 'Seen the most' not in said and 'The club: no different films this month; no different films this year.' in said
+
+
+def test_a_place_doesnt_give_away_who_is_ahead(c, clock):
+    """Cy has seen the most and would rather not be named. "Second in the club" would say that somebody is."""
+    saw(c, 'Ana', 6, theatre='afi'), saw(c, 'Bo', 4), saw(c, 'Cy', 8), told_all(c, 'Ana', 'Bo', 'Cy')
+    assert 'Ana: six films this year, 2nd in the club, and' in told(c, 'how many films have I seen this year?')
+    shares(c, 'Cy', 'milestones', 'never')
+    for dm in (False, True):
+        said = told(c, 'how many films have I seen this year?', dm=dm)
+        assert 'Ana: six films this year, and' in said and 'in the club' not in said and 'the most films' not in said

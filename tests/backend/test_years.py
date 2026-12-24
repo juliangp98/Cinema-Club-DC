@@ -506,3 +506,18 @@ def test_other_months_have_no_list(c, clock):
     saw(c, 'Bo', 6, theatre='afi'), clock(day=13)
     [post] = due('recap')
     assert 'everyone' not in post and 'everyone' not in recap(c)
+
+
+
+def test_a_year_that_cant_be_worked_out_doesnt_take_december_with_it(c, clock, monkeypatch):
+    """Without its best lines it has the few that every page has. Without anything, December's goes up by itself."""
+    import recaps
+    import years
+    saw(c, 'Ana', 6, theatre='afi', day=DECEMBER), clock(day=NEW_YEAR)
+    real = recaps.of
+    monkeypatch.setattr(years, 'lines', lambda *a, **k: 1 / 0)
+    [post] = due('recap')
+    assert [x['title'] for x in post['cards']] == ['December', YEAR] and ['Most films', 'Ana, 6'] in post['cards'][1]['lines']
+    monkeypatch.setattr(recaps, 'of', lambda group, period, *a, **k: 1 / 0 if len(period) == 4 else real(group, period, *a, **k))
+    [post] = due('recap')
+    assert [x['title'] for x in post['cards']] == ['December']

@@ -96,9 +96,9 @@ def test_every_one_of_them_goes_up_when_it_begins_to_stand(c, clock):
         'second_time': lambda: [rated(c, 'Bo', t, day, n) for t in ('A', 'B', 'C') for day, n in ((-40, 3), (-9, 4)) if (t, day) != ('C', -9)],
         'holds_up': lambda: [rated(c, 'Bo', 'Ran', day, 5) for day in (-40, -20)]}
     then = {
-        'genre': (lambda: seen(c, 'g9', 'Bo', genres='comedy'), 'Bo goes to more comedies than anyone: 4 of 9 films this year.'),
+        'genre': (lambda: seen(c, 'g9', 'Bo', genres='comedy'), 'Bo goes to more comedies than anyone: 4 this year.'),
         'age': (lambda: seen(c, 'old9', 'Bo', year='1961'), "Bo's films this year are 61 years old on average."),
-        'time_of_day': (lambda: seen(c, 'late9', 'Bo', hour=22), 'Bo likes the late show: all eight screenings this year started at 9:30 PM or later.'),
+        'time_of_day': (lambda: seen(c, 'late9', 'Bo', hour=22), 'Bo likes the late show: eight screenings this year started at 9:30 PM or later.'),
         'on_film': (lambda: seen(c, 'print9', 'Bo', label='70mm'), 'Bo has seen three films on 35mm or 70mm this year.'),
         'again': (lambda: seen(c, 'Heat', 'Bo'), 'Bo saw Heat on May 19, then again on June 17.'),
         'second_time': (lambda: rated(c, 'Bo', 'C', -1, 4), 'Bo likes a film more on a rewatch, by a star on average.'),
@@ -397,12 +397,50 @@ def test_saying_yes_overnight(begun, clock):
 
 
 def test_what_the_channel_hasnt_heard_of(begun):
-    """On the site everyone can see that Bo went. A diary film nobody else can: neither is hinted at."""
+    """A diary film nobody else can see isn't hinted at, not even by saying nothing."""
     c = begun
-    out(c, 'Unsaid', 'Bo', runtime_minutes=300), logged(c, 'Bo', 'Private', place='theatre')
+    logged(c, 'Bo', 'Private', place='theatre')
     assert waiting() == []
     long(c, 'Bo', 160)
     assert goes_up() == [sit('Bo', 160)]
+
+
+def test_nothing_the_site_shows_isnt_so(begun):
+    """Everyone can see there that Bo sat through a longer one, which the channel hasn't heard of."""
+    c = begun
+    out(c, 'Unsaid', 'Bo', runtime_minutes=300)
+    assert waiting() == []
+    long(c, 'Bo', 160)
+    assert goes_up() == []
+
+
+def test_more_than_the_channel_has_heard_of(begun):
+    """Late, by what it's heard; mostly matinees, by the site. And three times at one, when it's four."""
+    c = begun
+    for i in range(8):
+        seen(c, f'late{i}', 'Bo', day=-30 - i, hour=22)
+    for i in range(9):
+        out(c, f'early{i}', 'Bo', day=-50 - i, hour=13)
+    seen(c, 'Heat', 'Bo', day=-15), out(c, 'Heat', 'Bo', day=-12)
+    assert waiting() == []
+    seen(c, 'late9', 'Bo', hour=22), seen(c, 'Heat', 'Bo')
+    assert goes_up() == []
+
+
+@pytest.mark.parametrize('what', ['look', 'pick', 'told', 'lately'])
+def test_the_rest_goes_up_whatever_goes_wrong_here(c, clock, monkeypatch, capsys, what):
+    import stat_news
+    for i in range(8):
+        out(c, f'f{i}', 'Bo', day=-20 - i)
+    long(c, 'Bo', 110, day=-19)
+    assert waiting() == []
+
+    def broken(*a, **how):
+        raise RuntimeError('broken')
+    monkeypatch.setattr(stat_news, what, broken)
+    long(c, 'Bo', 160)
+    assert [(p['what'], p['n']) for p in due('news') if p['what'] != 'key'] == [('films', 10)]
+    assert "RuntimeError('broken')" in capsys.readouterr().out
 
 
 # ─── How seldom ───────────────────────────────────────────────────────────────
@@ -472,7 +510,7 @@ def test_one_about_a_drift_is_said_once_a_year(c, clock):
         out(c, f'c{i}', 'Cy', day=-30 - i, genres='western')
     assert waiting() == []
     seen(c, 'b8', 'Bo', genres='comedy')
-    assert goes_up() == ['Bo goes to more comedies than anyone: 4 of 9 films this year.']
+    assert goes_up() == ['Bo goes to more comedies than anyone: 4 this year.']
     for i in range(4):
         out(c, f'cc{i}', 'Cy', day=-3, genres='comedy')
     clock(day=20)

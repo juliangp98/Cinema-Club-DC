@@ -170,8 +170,18 @@ def cards(group, ref):
     """The cards in one post: the month's, and the year's with December's. [] if there's next to nothing on them."""
     import club_news
     may = club_news.nameable(group)
-    out = [of(group, p, may) for p in ([ref, ref[:4]] if ref.endswith('-12') else [ref])]
-    return [c for c in out if c['films'] >= LEAST]
+    out = [_sure(group, p, may) for p in ([ref, ref[:4]] if ref.endswith('-12') else [ref])]
+    return [c for c in out if c and c['films'] >= LEAST]
+
+
+def _sure(group, period, may):
+    """The card, whatever goes wrong with its lines (then it has the few that every page has), and None if there can't be one: a year's
+    mustn't take December's with it, on the one day they go up."""
+    for best in (True, False):
+        try:
+            return of(group, period, may, card=best)
+        except Exception as e:
+            print(f"recaps: {period}'s card{'' if best else ', even a plain one,'} (club {group.id}) failed: {e!r}")
 
 
 def in_words(group, ref):

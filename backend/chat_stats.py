@@ -204,7 +204,9 @@ def _person(p, low):
     start, end = bounds(year)
     count = Counter(v.who for v in f.between(start, end))
     month = sum(v.who == uid for v in f.between(*bounds(f.now.strftime('%Y-%m'))))
-    out = [f'{p.name}: {years.films(count[uid])} this year, {_nth(1 + sum(n > count[uid] for n in count.values()))} in the club, and {years.films(month)} this month.' if count[uid] else
+    ahead = {who for who, n in count.items() if n > count[uid]}
+    place = f', {_nth(1 + len(ahead))} in the club' if ahead <= set(club_news.nameable(p.group)) else ''          # (else it says somebody is)
+    out = [f'{p.name}: {years.films(count[uid])} this year{place}, and {years.films(month)} this month.' if count[uid] else
            f'{p.name}: no films this year yet.']
     if p.quiet:
         return out

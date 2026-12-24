@@ -241,6 +241,17 @@ class Look:
         return self.may_say(self.about.between(self.start, self.end))
 
     @cached_property
+    def whole(self):
+        """What the club can see of theirs on the site. Its channel may have heard of less (`said`), and what isn't true of all of this isn't
+        said there. Nor is out of how many: that would be of the ones it's heard about. (A film only they know of changes nothing here:
+        silence about that would be a hint.)"""
+        return [v for v in self.ever_whole if v.at >= self.start]
+
+    @cached_property
+    def ever_whole(self):
+        return [v for v in self.about.between(None, self.end) if v.who == self.who and v.known]
+
+    @cached_property
     def seconds(self):
         """The films rated again in that time (second_looks.Second). A line about the club has only stars its channel has seen."""
         import second_looks
@@ -422,13 +433,13 @@ def _genre(look):
     if not found:
         return None
     ratio, k, g = max(found)
-    return Found(ratio, [v for v in look.views if v.out and g in v.film.genres][-1], (g, k, n), subject=g, ahead=True)
+    return Found(ratio, [v for v in look.views if v.out and g in v.film.genres][-1], (g, k, None if look.said is not None else n), subject=g, ahead=True)
 
 
 def _say_genre(look, f):
     g, k, n = f.more
-    text = f"{look.they('went to') if look.over else look.they('go to', 'goes to')} more {KINDS[g]} than anyone{f' {look.when}' if look.over else ''}: {k} of {n} films"
-    return Words(text + ('.' if look.over else f' {look.when}.'), start(KINDS[g]), f'{k} of {n}', str(k), f'of {n}')
+    text = f"{look.they('went to') if look.over else look.they('go to', 'goes to')} more {KINDS[g]} than anyone{f' {look.when}' if look.over else ''}: {k if n is None else f'{k} of {n} films'}"
+    return Words(text + ('.' if look.over else f' {look.when}.'), start(KINDS[g]), str(k) if n is None else f'{k} of {n}', str(k), KINDS[g] if n is None else f'of {n}')
 
 
 AGE_FILMS = 10
@@ -479,7 +490,10 @@ def _say_weeks(look, f):
 
 
 def _longest_sit(look):
-    v = max((v for v in look.views if v.out and v.film.minutes), key=lambda v: (v.film.minutes, v.at), default=None)
+    longest = lambda views: max((v for v in views if v.out and v.film.minutes), key=lambda v: (v.film.minutes, v.at), default=None)
+    v = longest(look.views)
+    if v and look.said is not None and longest(look.whole).film.minutes > v.film.minutes:
+        return None
     return v and Found(v.film.minutes, v)
 
 
@@ -498,15 +512,22 @@ def _time_of_day(look):
     most = max(late, early, key=len)
     if len(shows) < SCREENINGS or 2 * len(most) <= len(shows):
         return None
-    return Found(len(most) / len(shows), most[-1], ('at 9:30 PM or later' if most is late else 'before 5 PM', len(most), len(shows)), subject='time of day')
+    if look.said is not None:
+        them_all = [v for v in look.whole if v.show]
+        if 2 * sum((places.is_late if most is late else places.is_matinee)(v.at) for v in them_all) <= len(them_all):
+            return None
+    return Found(len(most) / len(shows), most[-1], ('at 9:30 PM or later' if most is late else 'before 5 PM', len(most), None if look.said is not None else len(shows)),
+                 subject='time of day')
 
 
 def _say_time_of_day(look, f):
     when, k, n = f.more
     late = 'later' in when
-    some = f"all {number(n)}{' of your' if look.mine else ''}" if k == n else f"{number(k)} of {'your ' if look.mine else ''}{number(n)}"
+    some = (number(k) if n is None else f"all {number(n)}{' of your' if look.mine else ''}" if k == n else
+            f"{number(k)} of {'your ' if look.mine else ''}{number(n)}")
     text = f"{look.they('liked') if look.over else look.they('like', 'likes')} {'the late show' if late else 'a matinee'}: {some} screenings {look.when} started {when}."
-    return Words(text, 'Late shows' if late else 'Matinees', f'{k} of {n}', str(k), f'of {n}')
+    kind = 'late shows' if late else 'matinees'
+    return Words(text, start(kind), str(k) if n is None else f'{k} of {n}', str(k), kind if n is None else f'of {n}')
 
 
 def _on_film(look):
@@ -525,13 +546,18 @@ def _say_on_film(look, f):
 
 def _again(look):
     """The same film on different days. A film they logged the day after is the same viewing."""
-    by = {}
-    for v in look.ever:
-        if v.sure:
-            days = by.setdefault(v.film.same, [])
-            if not days or (v.at.date() - days[-1].at.date()).days >= (1 if v.show and days[-1].show else 2):
-                days.append(v)
-    seen = [vs for vs in by.values() if len(vs) > 1 and vs[-1].at >= look.start]
+    def by_film(views):
+        by = {}
+        for v in views:
+            if v.sure:
+                days = by.setdefault(v.film.same, [])
+                if not days or (v.at.date() - days[-1].at.date()).days >= (1 if v.show and days[-1].show else 2):
+                    days.append(v)
+        return by
+    seen = [vs for vs in by_film(look.ever).values() if len(vs) > 1 and vs[-1].at >= look.start]
+    if seen and look.said is not None:                       # (one more time that the channel hasn't heard of: then it isn't three times)
+        times_in_all = by_film(look.ever_whole)
+        seen = [vs for vs in seen if len(times_in_all[vs[-1].film.same]) == len(vs)]
     if not seen:
         return None
     vs = max(seen, key=lambda vs: (len(vs), vs[-1].at))

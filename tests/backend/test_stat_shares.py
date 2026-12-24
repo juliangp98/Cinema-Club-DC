@@ -54,7 +54,7 @@ def test_somebody_elses_is_only_what_the_channel_has_heard(c, clock):
     assert 'Longer' in bos['text'] and bos['share'] is None and post(c, 'Bo', 'longest_sit').status_code == 404
     heard(c, 'Ana', a)
     bos = stats(c, 'Bo', 'Ana')['longest_sit']
-    assert 'Longer' in bos['text'] and bos['share']['text'] == "Ana's longest sit this year: Long, 3h 20m."
+    assert 'Longer' in bos['text'] and bos['share'] is None                               # the channel's only heard of the other, and it isn't that one
     heard(c, 'Ana', b)
     assert 'Longer' in stats(c, 'Bo', 'Ana')['longest_sit']['share']['text']
 

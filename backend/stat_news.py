@@ -36,6 +36,20 @@ MOVED = 1                                # stars, before it's worth a word
 REPLIES = 2                              # in a club in a day, and one to anybody
 
 
+def alone(group, do, *args, **how):
+    """do(group, …), or None if anything goes wrong in it: the stats go without, and milestones, tonight, the games' posts and the month's
+    card still go out."""
+    from sqlalchemy.exc import SQLAlchemyError
+    from app import db
+    try:
+        return do(group, *args, **how)
+    except Exception as e:
+        print(f'stat_news: {do.__name__} (club {group.id}) failed: {e!r}')
+        if do is pick or isinstance(e, SQLAlchemyError):     # (what it had begun; nothing else is waiting to be saved when it's asked)
+            db.session.rollback()
+        return None
+
+
 # ─── What the channel has just heard ──────────────────────────────────────────
 
 def lately(group, at):
@@ -173,15 +187,17 @@ def pick(group, now):
     if (up or gone) and club_news._swap(group, raw, {**was, 'due': [x for x in was['due'] if x not in up and x not in gone]}):        # (another ask may have)
         for d in up:
             game_posts.put(group, 'news', _ref(d['year'], d['key'], d['user_id'], d['step']), {'what': 'stat', **d, 'up': today.isoformat()}, 'approved')
-    db.session.commit()
+    db.session.commit()                                      # (whoever swaps holds the write lock from there, so none of these is made twice)
 
 
 def told(group, d, now):
     """The stat as the channel would be told it now (tidbits.tidbit), or None: it isn't theirs to be told about, it doesn't stand
-    anymore, the film that did it was taken back, or it's old news."""
+    anymore, the film that did it was taken back, or it's old news. (One that was picked for a day goes up that day, or not at all.)"""
     import person_cards
     from refused import Refused
-    if _days(d, now) > 1 or not _still(d['films'], lately(group, now - club_news.IT_IS_OVER).get(d['user_id'], ())):
+    if _days(d, now) > 1 or d.get('up') not in (None, places.post_day(now).isoformat()):
+        return None
+    if not _still(d['films'], lately(group, now - club_news.IT_IS_OVER).get(d['user_id'], ())):
         return None
     try:
         t = person_cards.stat(group, f"{d['key']}:{d['user_id']}:{d['year']}", None)

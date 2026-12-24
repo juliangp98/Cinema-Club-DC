@@ -76,7 +76,7 @@ def to_post(group, now):
     from app import GamePost, db
     out, on = [], {'tonight': group.tonight_post, 'news': group.milestones_post, 'recap': group.recap_post, 'stat': group.stats_post}
     if group.stats_post and places.posting(now):
-        stat_news.pick(group, now)                           # (now, so that it's in one message with a milestone that's due)
+        stat_news.alone(group, stat_news.pick, now)          # (now, so that it's in one message with a milestone that's due)
     q = GamePost.query.filter(GamePost.group_id == group.id, GamePost.kind.in_(tuple(on))).order_by(GamePost.id)
     for post in q.filter(GamePost.status == 'approved'):
         stat = post.ref.startswith('stat:')
@@ -219,7 +219,7 @@ def look(group, now=None, catch_up=False):
     films, visits = _counts(group, at)
     same_year = was.get('year') == at.year
     keys = club_stats.keys(visits, was.get('keys') if same_year else None)
-    stats = stat_news.look(group, was, films, at, now, catch_up) if group.stats_post else {}
+    stats = group.stats_post and stat_news.alone(group, stat_news.look, was, films, at, now, catch_up) or {}      # ({}: what stands is written down again, without a word)
     if not _swap(group, raw, {**_state(at, films, keys, was), **stats}):      # another check got there first
         return
     if not same_year or was.get('hold') or not group.milestones_post:
@@ -254,7 +254,7 @@ def settle(group):
     if _holds(was):
         return
     films, visits = _counts(group, at)
-    heard = stat_news.lately(group, at) if group.stats_post else None
+    heard = stat_news.alone(group, stat_news.lately, at) if group.stats_post else None
     _change(group, lambda now: now if _holds(now) else {**_state(at, films, club_stats.keys(visits, was.get('keys') if was.get('year') == at.year else None), now),
                                                         **(stat_news.settled(now, at, heard) if heard is not None else {})})
 
@@ -293,7 +293,7 @@ def news(post, group, now):
     from app import Theatre, User, db
     p = json.loads(post.payload_json or '{}')
     if p['what'] == 'stat':
-        told = stat_news.told(group, p, now)
+        told = stat_news.alone(group, stat_news.told, p, now)
         return told and {'what': 'stat', **told}
     who = db.session.get(User, p.get('user_id') or 0)
     if not may_name(who, group):
