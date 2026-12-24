@@ -367,6 +367,7 @@ def test_a_rematch_is_told_like_the_first_and_made_once(club, kernels):
         played(c, club.ana, club.bea)
         up, made = posts(), challenges_made()
         ana, bea = club.ana.open('challenge', c=c), club.bea.open('challenge', c=c)
+        assert ('A rematch goes up in the channel' in ana.text) is tell
         assert 'Double or nothing (6 🍿)' in ana.labels and ana.embed.title == 'Ana beat Bea 1 to 0 and takes the 6 🍿'
         double = button(ana, 'Double or nothing (6 🍿)')
         new = cid(ana.press('Double or nothing (6 🍿)'))

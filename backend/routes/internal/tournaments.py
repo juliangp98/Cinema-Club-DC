@@ -37,7 +37,7 @@ def internal_tournament(tournament_id):
 def internal_tournament_card(tournament_id):
     """One the club can see, as everyone sees it when somebody posts it (tournaments.post_payload)."""
     t = db.session.get(Tournament, tournament_id)
-    if not t or t.group_id != _as_int(request.args.get('group_id')) or t.visibility != 'club':
+    if not t or t.group_id != _as_int(request.args.get('group_id')) or t.visibility != 'club' or t.status == 'cancelled':
         return jsonify({'error': 'not_found'}), 404
     return jsonify(tournaments.post_payload(t, theirs=False))
 

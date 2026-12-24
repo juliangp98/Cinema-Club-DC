@@ -186,6 +186,11 @@ def say_rsvp(user, showtime_id, group_id, channel_id=None, now=None):
     return post
 
 
+def due(channel_id):
+    """When the queue may post something that goes up now. Said in a Discord channel, the press posts it, so the queue waits."""
+    return places.server_now() + (SAID_WAIT if channel_id else timedelta(0))
+
+
 def ask_whos_in(user, showtime, group_id, post_at, note=None, channel_id=None):
     """A "who's in?" for a screening: (post, whether it's new). A club has one at a time for each."""
     if up := _live_post('invite', showtime.id, group_id):

@@ -479,7 +479,9 @@ def create(group, user, data, now=None, rematch_of=None):
                    reveal='live' if data.get('reveal') == 'live' else 'sealed',
                    closes_at=_deadline(group, data.get('deadline') if data.get('deadline') in DEADLINES else 'tonight', now),
                    rematch_of=rematch_of)
-    stakes.save(ch, user, opponents)
+    err = stakes.save(ch, user, opponents)
+    if err:
+        return None, err
     if question(ch, 0, 0) is None:                              # nothing to ask about: don't leave it hanging
         db.session.delete(ch)
         db.session.commit()

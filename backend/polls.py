@@ -8,10 +8,11 @@ from flask import jsonify
 
 import places
 import poll_rules
+import sent_once
 from app import (_active_membership, _as_int, _utcnow_naive, db, DiscordPost, Group, Notification, Poll, PollCategory,
                  PollDraft, PollOption, PollVote, role_at_least, User, utc_iso)
 from ai_shared import _ai
-from sharing import _live_post, _parse_post_at, can_share, on_discord, share_prefs
+from sharing import _live_post, _parse_post_at, can_share, due, on_discord, share_prefs
 
 
 def poll_payload(poll, results=False):
@@ -132,7 +133,7 @@ def finalize_poll(poll, user, winners=None, post_results=None, channel_id=None):
     db.session.commit()
     if can_share(user, poll.group_id) and (post_results is True or (
             first_scoring and post_results is None and share_prefs(user)['poll'] == 'always')):
-        queue_poll_post(poll, user, 'poll_results', places.server_now(), channel_id)
+        queue_poll_post(poll, user, 'poll_results', due(channel_id), channel_id)
     return None
 
 
@@ -198,7 +199,7 @@ def announce_new_poll(poll, user, data, channel_id=None):
         return
     now = places.server_now()                        # the post queue's clock
     at = _parse_post_at(data.get('announce_at'), now, places.club_city(poll.group)) if choice == 'later' else now
-    queue_poll_post(poll, user, 'poll', at or now, channel_id)
+    queue_poll_post(poll, user, 'poll', at if at and at > now else due(channel_id), channel_id)
 
 
 def build_poll(group_id, user, data):
@@ -234,6 +235,7 @@ def build_poll(group_id, user, data):
         for j, opt_data in enumerate(options):
             db.session.add(PollOption(category_id=cat.id, text=opt_data['text'].strip()[:200], sort_order=j,
                                       extra_data=_option_extra(opt_data)))
+    sent_once.saving(poll.id)
     db.session.commit()
     return poll, None
 

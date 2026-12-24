@@ -105,9 +105,91 @@ def test_what_the_screen_is_told(two):
     assert s['used'] is True and {'key': '502', 'name': 'Bea'} in s['members'] and len(s['members']) <= 25
 
 
+def at_once(*presses):
+    """Those presses, all at the same moment: the status codes, sorted."""
+    got, start = [], threading.Barrier(len(presses))
+
+    def press(p):
+        start.wait()
+        got.append(p().status_code)
+    threads = [threading.Thread(target=press, args=(p,)) for p in presses]
+    [t.start() for t in threads], [t.join() for t in threads]
+    return sorted(got)
+
+
+def on_the_line(discord_id):
+    from app import app, User
+    import stakes
+    with app.app_context():
+        return stakes.on_the_line(User.query.filter_by(discord_user_id=discord_id).one().id, 1)
+
+
+def test_two_menus_cant_both_put_in_the_same_kernels(two, monkeypatch):
+    """Sent from different menus at the same moment, so under different keys: still no more than they have."""
+    import kernels
+    import stakes
+    monkeypatch.undo()                                                # what they have less what's on the line, for real
+    monkeypatch.setattr(kernels, 'breakdown', lambda user_id, group_id=None: {'kernels': 5})
+    assert stakes.available.__name__ == 'available'
+    assert at_once(*(lambda k=k: send(key=k, visibility='players', announce='none') for k in 'abcd')) == [201, 400, 400, 400]
+    assert on_the_line('501') == 5
+    assert 'You have 0 🍿' in send(key='e').json['error'] and send(key='e', stake=0).status_code == 201      # that button isn't used up
+    # Bea has 5 too, and two invites for 5 each.
+    monkeypatch.setattr(kernels, 'breakdown', lambda user_id, group_id=None: {'kernels': 10 if user_id == user('501') else 5})
+    from app import Challenge, app
+    with app.app_context():
+        first = Challenge.query.filter_by(stake=5).one().id
+    invites = first, send(key='f').json['id']
+    assert at_once(*(lambda i=i: send(action='respond', discord_user_id='502', challenge_id=i, accept=True) for i in invites)) == [200, 400]
+    assert on_the_line('502') == 5
+
+
+def user(discord_id):
+    from app import app, User
+    with app.app_context():
+        return User.query.filter_by(discord_user_id=discord_id).one().id
+
+
+def test_a_post_said_in_a_channel_is_the_press_to_make(two):
+    """The press posts it. The queue has it too, but only for when that didn't work."""
+    from datetime import timedelta
+    from app import app, db, DiscordPost
+    from sharing import SAID_WAIT
+    c = app.test_client()
+    due = lambda: [p['id'] for p in c.get('/api/internal/discord/posts/due', headers=H, query_string={'group_id': 1}).json]
+    [post] = send(key='k', channel_id='77').json['posts']
+    assert post['action'] == 'post' and due() == []
+    with app.app_context():
+        p = db.session.get(DiscordPost, post['id'])
+        p.post_at -= SAID_WAIT + timedelta(seconds=1)
+        db.session.commit()
+    assert due() == [post['id']]
+    from_the_site = send(key='l').json['posts'][0]['id']              # no channel: the club's, by the queue
+    assert from_the_site in due()
+
+
+def test_a_rematch_goes_up_by_the_rule_of_whoever_asks(two):
+    """Posted like the first one, unless they keep their challenges out of the channel."""
+    from app import app, db, Challenge, User, _utcnow_naive
+    from sharing import set_share_pref
+    for says, posted in (('ask', True), ('never', False)):
+        cid = send(channel_id='77').json['id']
+        with app.app_context():
+            set_share_pref(User.query.filter_by(discord_user_id='502').one(), 'challenge', says)
+            ch = db.session.get(Challenge, cid)
+            for p in ch.players:
+                p.status = 'finished'
+            ch.status, ch.decided_at = 'done', _utcnow_naive()
+            db.session.commit()
+        r = send(action='rematch', discord_user_id='502', challenge_id=cid).json
+        assert r['posted'] is posted and [p['data']['by'] for p in r['posts']] == ['Bea'] * posted
+
+
 def test_a_card_for_everyone_is_only_of_one_the_club_can_see(two):
     from app import app
     c = app.test_client()
     get = lambda i, group=1: c.get(f'/api/internal/challenges/{i}/card', headers=H, query_string={'group_id': group})
     shown, hidden = send(visibility='club').json['id'], send(visibility='players').json['id']
     assert get(shown).json['by'] == 'Ana' and get(hidden).status_code == 404 and get(shown, 2).status_code == 404
+    send(action='cancel', challenge_id=shown)
+    assert get(shown).status_code == 404                               # called off since that menu was drawn

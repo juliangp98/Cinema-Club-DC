@@ -498,7 +498,7 @@ async def handle_share(channel, item):
             content=content, embed=embed, view=view or discord.utils.MISSING,
             allowed_mentions=NO_PINGS, reference=ref or discord.utils.MISSING))
         await done(action='posted', message_id=str(msg.id), jump_url=msg.jump_url)
-        marked(('share', pid))
+        marked(('share', pid), keep=300)
         return
     try:
         await channel.get_partial_message(int(item['message_id'])).edit(

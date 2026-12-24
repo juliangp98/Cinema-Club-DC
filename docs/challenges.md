@@ -95,7 +95,8 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
 - **Roasts** — the AI writes one from those habits, never told a name (it writes about THEM and YOU,
   filled in after); kept for the day, three a day per pair; without the AI, a line from the facts.
   Members can switch roasts off ("Fair game for challenge scouting", Settings → Privacy) — then only
-  their numbers show.
+  their numbers show. Whoever asked can post one, unless its subject says Never to challenges, RSVPs, the
+  watchlist or milestones: a roast is made from all of those. Kept two days, in `roast`.
 
 ## Code
 
@@ -119,7 +120,7 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
 Tables: `challenge` (its games and questions in `state_json`; `tournament_id` for a match),
 `challenge_player` (each player's status, progress, score, time, `net` once decided), `challenge_bet`;
 `tournament`, `tournament_player` (seed, place, `net`), `tournament_match` (where each side comes from,
-who's in it, its challenge, the winner), `tournament_bet`; `user.roastable`. Deadlines and entries are
+who's in it, its challenge, the winner), `tournament_bet`; `roast`; `user.roastable`. Deadlines and entries are
 swept with the polls' (`app.close_due_polls`). Tests: `tests/backend/test_challenges.py`,
 `test_tournaments.py`, `test_scout.py`, `tests/bot/test_bot_challenges.py`, `test_bot_tournaments.py`,
 `frontend/tests/challenges.test.jsx`, `tournaments.test.jsx`.

@@ -196,7 +196,9 @@ def create(group, user, data, now=None):
                    reveal='live' if data.get('reveal') == 'live' else 'sealed',
                    closes_at=challenges._deadline(group, data.get('deadline') if data.get('deadline') in challenges.DEADLINES
                                                   else 'tonight', now))
-    stakes.save(t, user, invitees)
+    err = stakes.save(t, user, invitees)
+    if err:
+        return None, err
     stakes.tell_invited(t, invitees, _about(t))
     if t.visibility == 'club':
         stakes.tell_club(t, _about(t))

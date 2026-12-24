@@ -86,7 +86,6 @@ def test_habits_show_only_what_the_club_sees(club):
 def test_the_roast(club, monkeypatch):
     import ai
     import scout
-    scout._roasts.clear()
 
     def down(messages, **kw):
         raise ai.Unavailable('no AI in the tests')

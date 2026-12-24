@@ -609,6 +609,11 @@ def _quote_group():
     return _as_int((body or {}).get('group_id')) or request.args.get('group_id', type=int)
 
 
+def _not_a_member(user, group_id):
+    """The answer for somebody who isn't in the club whose quotes these are (in a message to the bot, that can be anyone)."""
+    return None if _active_membership(user, group_id) else (jsonify({'error': "Only the club's members can change its quotes."}), 403)
+
+
 def _may_change(quote, group_id):
     """A club's quote from its own server; a classic only from the home server."""
     return quote.group_id == group_id if quote.group_id else group_id == HOME_GROUP_ID
@@ -659,6 +664,8 @@ def internal_quote_add():
     group_id = _quote_group()
     if not group_id or not discord_group(group_id):
         return jsonify({'error': 'no_club'}), 400            # quotes are added in a club's server
+    if err := _not_a_member(user, group_id):
+        return err
     dupe = _duplicate_quote(fields['text'], group_id)
     if dupe:
         return jsonify({'error': 'duplicate', 'id': dupe.id}), 409
@@ -681,6 +688,8 @@ def internal_quote_edit(quote_id):
     quote = Quote.seen_by(group_id).filter(Quote.id == quote_id).first()
     if not quote:
         return jsonify({'error': 'Quote not found'}), 404
+    if err := _not_a_member(user, group_id):
+        return err
     if not _may_change(quote, group_id):
         return jsonify({'error': 'classic'}), 403
     fields, err = _quote_fields(data)
@@ -711,6 +720,8 @@ def internal_quote_remove(quote_id):
     quote = Quote.seen_by(group_id).filter(Quote.id == quote_id).first()
     if not quote:
         return jsonify({'error': 'Quote not found'}), 404
+    if err := _not_a_member(user, group_id):
+        return err
     if not _may_change(quote, group_id):
         return jsonify({'error': 'classic'}), 403
     if quote.added_by != user.id and not data.get('is_admin'):

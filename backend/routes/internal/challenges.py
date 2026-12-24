@@ -122,7 +122,7 @@ def posting(x, user):
 def internal_challenge_card(challenge_id):
     """One the club can see, as everyone sees it when somebody posts it (challenges.post_payload)."""
     ch = db.session.get(Challenge, challenge_id)
-    if not ch or ch.group_id != _as_int(request.args.get('group_id')) or ch.visibility != 'club':
+    if not ch or ch.group_id != _as_int(request.args.get('group_id')) or ch.visibility != 'club' or ch.status == 'cancelled':
         return jsonify({'error': 'not_found'}), 404
     return jsonify(challenges.post_payload(ch, theirs=False))
 
@@ -174,9 +174,9 @@ def internal_challenge_action():
         open_, n = challenges.rematches(ch)
         if open_:                                                    # there's one on: that one, not another
             return jsonify({**challenges.as_dict(open_, user.id), 'posted': bool(stakes.its_post(open_)), 'again': True, 'posts': []})
-        old = stakes.its_post(ch)                                    # posted like the first one was, and where
+        old = stakes.its_post(ch)                                    # posted like the first one was, and where (not for somebody who says Never)
         return made(f'rematch:{ch.id}:{n}', user, lambda: challenges.rematch(ch, user, bool(data.get('double'))),
-                     lambda new: stakes.announce(new, user, 'now' if old else 'none', old and old.channel_id))
+                     lambda new: stakes.announce(new, user, None if old else 'none', old and old.channel_id))
     err = {'respond': lambda: challenges.respond(ch, user, bool(data.get('accept'))),
            'join': lambda: stakes.join(ch, user),
            'back': lambda: challenges.back(ch, user, _as_int(data.get('user_id')), data.get('amount')),

@@ -10,6 +10,7 @@ keep to themselves, or where their kernels came from. And when it's anybody else
     My watchlist: Never      no watchlist
     My RSVPs: Never          no plans: not which, and not how many
     a film they checked in to that the channel never heard about isn't listed
+    any of those three: Never      no roast, which is made from all of them at once
 
 Posting your own is a yes to that one card. A film they said not to share isn't named on either.
 """
@@ -32,6 +33,10 @@ def may_post(user, group, what, own=False):
     if not user or not group or user.id not in member_ids(group.id) or not on_discord(user, group.id):
         return False
     return own or not all(says_never(user, kind) for kind in ASKS[what])
+
+
+def may_roast(user, group):
+    return may_post(user, group, 'compare', own=True) and not any(says_never(user, kind) for kind in ASKS['compare'])
 
 
 def _allowed(user, group, what, own=False):

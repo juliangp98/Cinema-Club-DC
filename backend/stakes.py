@@ -97,6 +97,19 @@ def cant_afford(user_id, group_id, amount):
     return f'You have {have} 🍿 to put in right now.' if have < amount else None
 
 
+def hold(user_id, group_id, amount):
+    """cant_afford, asked just before it's saved, with nobody else able to save until this is (or isn't): of two
+    presses at once, the second sees what the first put in."""
+    from app import db
+    if not amount:
+        return None
+    db.session.execute(db.text('UPDATE bot_setting SET value = value WHERE 0'))        # changes nothing: it takes the database's one write lock
+    err = cant_afford(user_id, group_id, amount)
+    if err:
+        db.session.rollback()
+    return err
+
+
 def kernels_for(user_ids, group_id=None, since=None):
     """{uid: net kernels from decided ones, playing and backing} (decided since `since`)."""
     from app import db
@@ -146,8 +159,11 @@ def stake(group, user, data, what):
 
 
 def save(x, creator, people):
-    """A new one, its creator in and everyone named invited."""
+    """A new one, its creator in and everyone named invited. An error, and nothing's saved, if what they had has gone into another since."""
     from app import db
+    err = hold(creator.id, x.group_id, x.stake)
+    if err:
+        return err
     db.session.add(x)
     db.session.flush()
     model, _, ref = _of(x)
@@ -155,6 +171,7 @@ def save(x, creator, people):
         db.session.add(model(user_id=u.id, status=status, **ref))
     sent_once.saving(x.id)
     db.session.commit()
+    return None
 
 
 def respond(x, user, accept, full=False):
@@ -164,7 +181,7 @@ def respond(x, user, accept, full=False):
     if x.status != 'open' or not p or p.status != 'invited':
         return "That invite isn't open anymore."
     if accept:
-        err = cant_afford(user.id, x.group_id, x.stake) or ("It's full." if full else None)
+        err = "It's full." if full else hold(user.id, x.group_id, x.stake)
         if err:
             return err
     p.status = 'accepted' if accept else 'declined'
@@ -187,7 +204,7 @@ def join(x, user, full=False):
         return 'Only club members can join.'
     if any(b.user_id == user.id for b in x.bets):
         return "You've backed a player in this one, so you can't play in it too."
-    err = "It's full." if full else cant_afford(user.id, x.group_id, x.stake)
+    err = "It's full." if full else hold(user.id, x.group_id, x.stake)
     if err:
         return err
     model, _, ref = _of(x)
@@ -222,7 +239,7 @@ def back(x, user, backing_id, amount, still_open, backable, about):
         return f'Back a player with 1 to {MAX_BET} 🍿.'
     if any(b.user_id == user.id for b in x.bets):
         return "You've backed a player in this one already."
-    err = cant_afford(user.id, x.group_id, amount)
+    err = hold(user.id, x.group_id, amount)
     if err:
         return err
     _, model, ref = _of(x)
@@ -364,13 +381,14 @@ def announce(x, user, choice=None, channel_id=None):
     setting; without one it posts unless the setting is Never. (Nothing pings
     an invitee, so unposted means nobody knows.) `channel_id`: where it was started (none: the club's channel)."""
     from app import DiscordPost, can_share, db, share_prefs
+    from sharing import due
     if x.visibility != 'club' or not can_share(user, x.group_id):
         return None
     if choice not in ('now', 'none'):
         choice = 'none' if share_prefs(user)['challenge'] == 'never' else 'now'
     if choice == 'none':
         return None
-    post = DiscordPost(group_id=x.group_id, kind=kind(x), user_id=user.id, ref_id=x.id, post_at=places.server_now(),
+    post = DiscordPost(group_id=x.group_id, kind=kind(x), user_id=user.id, ref_id=x.id, post_at=due(channel_id),
                        channel_id=str(channel_id) if channel_id else None)
     db.session.add(post)
     db.session.commit()

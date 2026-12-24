@@ -284,6 +284,8 @@ def challenge_embed(c, note=None):
         lines.append('Nothing changed hands.')
     who = sorted(c['players'], key=lambda p: -(p['score'] if p.get('score') is not None else -1)) if c['status'] == 'done' else c['players']
     lines += ['', *(_player(c, p) for p in who), *backing(c['backing'], c['players'], 'the first one finishes')]
+    if c['you']['can_rematch'] and not c.get('rematch') and c.get('posted') and c.get('share') != 'never':
+        lines += ['', 'A rematch goes up in the channel, like this one did.']
     return card(challenge_title(c), '\n'.join(x for x in lines if x is not None), f"{SITE_URL}/challenges/{c['id']}")
 
 

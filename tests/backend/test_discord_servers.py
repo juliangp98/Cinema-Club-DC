@@ -280,7 +280,7 @@ def test_classics_everywhere_club_quotes_only_in_their_club(clubs):
 
 
 def test_who_may_change_a_quote(clubs):
-    from app import app, db, Quote
+    from app import app, db, Quote, User
     connect(clubs)
     with app.app_context():
         db.session.add(Quote(text='A classic line.', movie='Classic'))
@@ -296,6 +296,12 @@ def test_who_may_change_a_quote(clubs):
     assert edit(fay, classic).status_code == 403 and edit(fay, classic).json['error'] == 'classic'
     assert remove(fay, classic, is_admin=True).json['error'] == 'classic'           # not even an admin elsewhere
     assert remove(hal, mine).status_code == 403                                     # not Hal's
+    stranger = {**fay, 'discord_user_id': '899', 'discord_name': 'Zed', 'create': '0', 'guild_id': None}      # an account, in no club
+    with app.app_context():
+        db.session.add(User(name='Zed', discord_user_id='899', is_active=True))
+        db.session.commit()
+    for r in (bot_post('/api/internal/quotes', **stranger, text='Zed was here.', movie='X'), edit(stranger, mine), remove(stranger, mine, is_admin=True)):
+        assert r.status_code == 403 and 'members' in r.json['error']
     assert remove(hal, mine, is_admin=True).status_code == 200                      # that server's admin may
     home_admin = {'discord_user_id': '801', 'discord_name': 'Ana', 'create': '1', 'guild_id': HOME_GUILD, 'group_id': 1}
     assert remove(home_admin, classic, is_admin=True).status_code == 200            # classics: from home

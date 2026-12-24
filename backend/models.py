@@ -609,6 +609,17 @@ class SentOnce(db.Model):
     created_at = db.Column(db.DateTime, nullable=False)
 
 
+class Roast(db.Model):
+    """A roast somebody asked for (scout.py), kept a couple of days: to show it again, or to everyone."""
+    id = db.Column(db.String(12), primary_key=True)
+    viewer_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    about_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False)
+    words = db.Column(db.Text, nullable=False)                  # THEM and YOU where the names go
+    by = db.Column(db.String(10), nullable=False)               # ai | facts
+    created_at = db.Column(db.DateTime, nullable=False)
+
+
 class DiscordServer(db.Model):
     """A Discord server the bot is in, and the club it's connected to (one
     server, one club). A club admin connects it with /setup and a code from

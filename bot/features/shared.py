@@ -482,21 +482,39 @@ async def reply_failure(interaction, e, what, fallback=None, missing=None, ephem
 # ─── Sent, but not marked yet ─────────────────────────────────────────────────
 # The loops send something, then tell the site it's sent. When that second call
 # fails the site hands it out again on the next pass, seconds later: this
-# remembers what this process already sent, so it's only marked again.
+# remembers what this process already sent, so it's only marked again. Two can
+# want the same one out at the same moment, too (a press and a loop, or a press
+# made twice): the second waits for the first's.
 
 _unmarked = {}                   # what it was → what sending it returned; gone once it's marked
+_sending = {}                    # what it is → its send, on its way
+_forget_at = {}                  # marked, but kept a while: what it was → when it can go
 
 
 async def send_once(key, send):
-    """`await send()`, unless `key` already went out: then what it returned before."""
-    if key not in _unmarked:
-        _unmarked[key] = await send()
-    return _unmarked[key]
+    """`await send()`, unless `key` already went out or is on its way: then what that returned."""
+    for old in [k for k, at in _forget_at.items() if at < time.monotonic()]:
+        _forget_at.pop(old), _unmarked.pop(old, None)
+    if key in _unmarked:
+        return _unmarked[key]
+    if key not in _sending:
+        async def going():
+            try:
+                _unmarked[key] = await send()
+                return _unmarked[key]
+            finally:
+                _sending.pop(key, None)
+        _sending[key] = asyncio.ensure_future(going())
+    return await asyncio.shield(_sending[key])
 
 
-def marked(*keys):
+def marked(*keys, keep=0):
+    """The site knows it's out. `keep`: seconds to remember it still, for whoever was handed it before that."""
     for key in keys:
-        _unmarked.pop(key, None)
+        if keep and key in _unmarked:
+            _forget_at[key] = time.monotonic() + keep
+        else:
+            _unmarked.pop(key, None)
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────

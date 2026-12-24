@@ -173,6 +173,15 @@ def test_a_roast_of_someone_who_isnt_named_here_stays_private(club):
     ana = typed(phone()).press('Who to challenge').press('Roast Bo')
     assert not any('Post' in x for x in ana.labels)
     at = ana.at
+    for kind in ('rsvp', 'watchlist', 'milestones'):                  # a roast is made from these: one Never keeps it private
+        with app.app_context():
+            bo = db.session.get(User, club.ids['Bo'])
+            bo.share_prefs = None
+            db.session.commit()
+            assert any('Post' in x for x in phone().open('roast', k=at.partition('=')[2]).labels)
+            set_share_pref(bo, kind, 'never')
+            db.session.commit()
+        assert not any('Post' in x for x in phone().open('roast', k=at.partition('=')[2]).labels)
     with app.app_context():
         db.session.get(User, club.ids['Bo']).roastable = False
         db.session.commit()
