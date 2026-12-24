@@ -627,6 +627,7 @@ a.share-state { color: var(--green); }
 .share-when-at:focus, .share-input:focus { outline: none; border-color: var(--amber); }
 .ui-sheet.share-sheet { width: 420px; }
 .share-sheet-body { padding: 1.2rem 1.2rem 1.5rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.share-sheet-body > form { display: contents; }
 .ui-sheet-title .deco { font-size: var(--fs-xl); color: var(--amber); }
 .share-sheet-lead { color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
 .share-sheet-lead strong { color: var(--cream); }

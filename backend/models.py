@@ -1211,6 +1211,22 @@ class EmojiPlotChoice(db.Model):
     __table_args__ = (db.UniqueConstraint('group_id', 'key'),)
 
 
+class EmojiSuggestion(db.Model):
+    """A member's own puzzle for a film (key: as EmojiPlot's), for that club alone. ok None: no organizer or admin has said yes
+    or no yet. It goes with its writer's account. An id is never used again: a yes is to the emojis somebody was looking at."""
+    id = db.Column(db.Integer, primary_key=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    key = db.Column(db.String(40), nullable=False)
+    emojis = db.Column(db.String(80), nullable=False)
+    ok = db.Column(db.Boolean)
+    decided_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    decided_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    user = db.relationship('User', lazy=True, foreign_keys=[user_id])
+    __table_args__ = (db.UniqueConstraint('group_id', 'user_id', 'key'), {'sqlite_autoincrement': True})
+
+
 class StillOut(db.Model):
     """A film's still that Guess the still never asks about again, in any club: the title's in it, say (stills.py, whose
     name for it this is; TMDB's address for it isn't kept)."""

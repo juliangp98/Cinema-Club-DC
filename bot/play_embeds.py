@@ -83,6 +83,16 @@ def game_embed(g):
     return card(g['label'], '\n'.join([g['blurb'], '', *best, _pay(g)]), f'{SITE_URL}/play/games')
 
 
+def suggested_embed(mine):
+    """The emoji puzzles you've suggested, and how to suggest one."""
+    lines = ["Tell a film's story in 3 to 10 emojis. An organizer or admin says if it goes in the game here, and you'll never be asked your own.",
+             *([] if mine['left'] else ['', "You have as many waiting as you can. Until one's been looked at, you can only write one of those again."])]
+    for p in mine['puzzles']:
+        film = p['film']
+        lines += ['', f"{p['emojis']}  **{plain(film['title'])}**{' (' + str(film['year']) + ')' if film['year'] else ''}", f"-# {p['says']}"]
+    return card('Suggest a puzzle', '\n'.join(lines), f'{SITE_URL}/play/games')
+
+
 def over_embed(r):
     """A round that's over (quizzes.result): the answer, and how it went."""
     embed = embeds.quiz_round_embed(r)

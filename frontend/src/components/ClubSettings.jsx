@@ -357,8 +357,8 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
               ))}
               {group.quizzes?.emoji && (<>
                 <SwitchRow label="Puzzles need approval" checked={!!group.emoji_approval} onChange={set("emoji_approval")}
-                           hint="Emoji plot's puzzles are written by AI. On: only the ones an organizer or admin says yes to come up here. Whoever checks them sees the answers." />
-                {group.emoji_approval && <EmojiPuzzles apiBase={apiBase} slug={group.slug} />}
+                           hint="Emoji plot's puzzles are written by AI. On: only the ones an organizer or admin says yes to come up here. The ones members suggest always wait for a yes. Whoever checks them sees the answers." />
+                <EmojiPuzzles key={group.emoji_approval ? "on" : "off"} apiBase={apiBase} slug={group.slug} />
               </>)}
             </Panel>
 

@@ -9,6 +9,7 @@ from app import BotSetting, CommandUse, DiscordServer, User, app, db, discord_cl
 from routes.internal.common import require_internal, runs_club
 import bot_posts
 import discord_servers
+import emoji_plots
 import places
 import showing
 
@@ -139,7 +140,7 @@ def internal_showing():
 @require_internal
 def internal_club_settings():
     """A club's settings, for the bot's menu: {may, posts (bot_posts.py's rows), puzzles: whether it approves its emoji
-    puzzles, theatres: [{slug, name, on}]: the ones it follows, and any others whose new showtimes go up}. POST {posts: {key: value}} or {theatres:
+    puzzles, or one a member suggested waits, theatres: [{slug, name, on}]: the ones it follows, and any others whose new showtimes go up}. POST {posts: {key: value}} or {theatres:
     [slugs]}, …who: change them, as Club settings on the site does. `may`, and who can: common.runs_club."""
     data = (request.json or {}) if request.method == 'POST' else request.args
     group = db.session.get(Group, data.get('group_id')) if data.get('group_id') else None
@@ -155,7 +156,8 @@ def internal_club_settings():
             bot_posts.announce(group, data['theatres'])
         db.session.commit()
     on, theirs = bot_posts.announced(group), places.club_slugs(group)
-    return jsonify({'may': err is None, 'posts': bot_posts.rows(group), 'puzzles': bool(group.emoji_approval), 'theatres': [
+    puzzles = bool(group.emoji_approval or emoji_plots.to_check(group)['waiting'])
+    return jsonify({'may': err is None, 'posts': bot_posts.rows(group), 'puzzles': puzzles, 'theatres': [
         {'slug': t.slug, 'name': t.name, 'on': t.slug in on} for t in places.theatres_in() if t.slug in theirs or t.slug in on]})
 
 

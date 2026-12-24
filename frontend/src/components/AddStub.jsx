@@ -8,6 +8,17 @@ import useWhereWhen, { today } from "./WhereWhen";
 
 const named = f => (f.year ? `${f.title} (${f.year})` : f.title);
 
+// The film a sheet is about, once it's picked, and the way back to the search.
+export function PickedFilm({ film, onChange }) {
+  return (
+    <div className="add-stub-film">
+      <Poster movie={film} className="add-stub-poster" wide={44} />
+      <strong>{named(film)}</strong>
+      <button type="button" className="btn btn-sm btn-ghost" onClick={onChange}>Change</button>
+    </div>
+  );
+}
+
 // A film you saw, added by hand: which one (any film TMDB knows), then when and
 // where. `onDone({ stub_id, had })`; `had`: it was on your list, so it's been updated.
 export default function AddStub({ apiBase, groupId, onClose, onDone }) {
@@ -42,11 +53,7 @@ function Details({ film, apiBase, groupId, onChange, onDone }) {
   }
   return (
     <>
-      <div className="add-stub-film">
-        <Poster movie={film} className="add-stub-poster" wide={44} />
-        <strong>{named(film)}</strong>
-        <button type="button" className="btn btn-sm btn-ghost" onClick={onChange}>Change</button>
-      </div>
+      <PickedFilm film={film} onChange={onChange} />
       {fields}
       <ActionError>{error}</ActionError>
       <div className="share-sheet-foot">

@@ -359,7 +359,7 @@ def club_game_posts(slug):
     if err:
         return err
     import emoji_plots
-    check = emoji_plots.to_check(group) if group.emoji_approval else {'waiting': [], 'more': 0}
+    check = emoji_plots.to_check(group)
     return jsonify({'waiting': game_posts.waiting(group), 'skipped': game_posts.skipped(group), 'puzzles': len(check['waiting']) + check['more']})
 
 

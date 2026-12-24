@@ -134,6 +134,70 @@ def internal_quiz_card(round_id):
     return jsonify(quizzes.score_card(r))
 
 
+# ─── A member's own emoji puzzle (emoji_plots.suggest) ───────────────────────
+
+def _suggested(user, group, film, why, emojis):
+    """Suggest it, then yours as they stand. `why`: what's wrong with the film, if anything is."""
+    import emoji_plots
+    why = why or emoji_plots.suggest(group, user, film, emojis)
+    return (jsonify({'error': why}), 400) if why else jsonify(emoji_plots.yours(group, user))
+
+
+def _may_suggest(user, group):
+    """An error response unless they play here and Emoji plot is on."""
+    import quizzes
+    from app import require_role
+    _, err = require_role(user, group.id if group else None, 'member')
+    return err or (None if quizzes.on(group, 'emoji') else (jsonify({'error': 'Emoji plot is off for this club.'}), 400))
+
+
+@app.route('/api/quizzes/suggested', methods=['GET', 'POST'])
+@require_auth
+def suggested_puzzles():
+    """?group_id=: the emoji puzzles you wrote for the club (emoji_plots.yours). POST {group_id, film: a key from suggested/films, emojis}: one more."""
+    import emoji_plots
+    data = (request.json or {}) if request.method == 'POST' else request.args
+    group, user = _group(data), current_user()
+    err = _may_suggest(user, group)
+    if err:
+        return err
+    if request.method == 'GET':
+        return jsonify(emoji_plots.yours(group, user))
+    film = emoji_plots.by_key(group).get(str(data.get('film')))
+    return _suggested(user, group, film, None if film else 'Pick a film first.', data.get('emojis'))
+
+
+@app.route('/api/quizzes/suggested/films')
+@require_auth
+def suggested_puzzle_films():
+    """?group_id=&q=: {films: [{key, title, year, poster_url}]}, of the ones the club plays with, for a puzzle to be of."""
+    import emoji_plots
+    group = _group(request.args)
+    err = _may_suggest(current_user(), group)
+    if err:
+        return err
+    return jsonify({'films': [{'key': f.key, 'title': f.title, 'year': f.year, 'poster_url': f.poster_url}
+                              for f in emoji_plots.look_up(group, request.args.get('q', '')[:100])]})
+
+
+@app.route('/api/internal/quizzes/suggested', methods=['GET', 'POST'])
+@require_internal
+def internal_suggested_puzzles():
+    """The same in Discord. POST {title, emojis}: the film is typed there."""
+    import emoji_plots
+    data = (request.json or {}) if request.method == 'POST' else request.args
+    user, err = resolve_discord_user(data)
+    if err:
+        return err
+    group = _group(data)
+    err = _may_suggest(user, group)
+    if err:
+        return err
+    if request.method == 'GET':
+        return jsonify(emoji_plots.yours(group, user))
+    return _suggested(user, group, *emoji_plots.film_named(group, str(data.get('title') or '')[:200]), data.get('emojis'))
+
+
 @app.route('/api/internal/quizzes/puzzles', methods=['GET', 'POST'])
 @require_internal
 def internal_emoji_plots():

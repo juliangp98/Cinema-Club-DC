@@ -314,6 +314,54 @@ def test_only_the_clubs_own_organizers_check_them(puzzles):
     assert 'Organizer access required' in bo.text and '🎩🐇🪄' not in bo.text
 
 
+def test_a_member_suggests_one_and_an_organizer_says_yes(puzzles):
+    """From Quiz games to Club settings, with who wrote it. Nothing's posted, and nobody's sent anything."""
+    make_organizer(BO)
+    ana = games().press('Quiz games').press('Suggest a puzzle')
+    assert ana.menu.private and ana.labels[0] == 'Write one'
+    ana.press('Write one').fill(f=first_film(), e='👽🚀 & 😱?')
+    assert 'An organizer or admin will have a look.' in ana.text and '👽🚀😱' in ana.text and 'Waiting for a yes' in ana.text
+    bo = Phone('bo', uid=BO).open('club-settings').press('Emoji puzzles')                  # there with approval off, since one waits
+    assert '👽🚀😱' in bo.text and 'Suggested by Ana' in bo.text and "the last one" in bo.text and bo.menu.private
+    bo.press('Use it')
+    assert "The AI's don't need approval" in bo.text and 'Use it' not in bo.labels
+    assert 'Emoji puzzles' not in Phone('bo', uid=BO).open('club-settings').labels
+    assert not ana.channel.up and not bo.channel.up
+    assert 'In the game' in Phone('ana', uid=ANA).open('suggest').text
+    puzzles.switch(quizzes={'emoji': False})
+    assert 'Suggest a puzzle' not in games().press('Quiz games').labels
+
+
+def first_film():
+    from app import app, Movie
+    with app.app_context():
+        m = Movie.query.filter(Movie.tmdb_id.isnot(None)).order_by(Movie.id).first()
+        return f'{m.title} ({m.release_year})' if m.release_year else m.title
+
+
+def test_with_three_waiting_you_can_still_change_one(puzzles):
+    from app import app, Movie
+    with app.app_context():
+        films = [f'{m.title} ({m.release_year})' for m in Movie.query.filter(Movie.tmdb_id.isnot(None), Movie.release_year.isnot(None)).order_by(Movie.id).limit(4)]
+    ana = Phone('ana', uid=ANA).open('suggest')
+    for f in films[:3]:
+        ana.press('Write one').fill(f=f, e='👽🚀😱')
+    assert 'as many waiting as you can' in ana.text
+    ana.press('Write one').fill(f=films[3], e='🎩🐇🪄')
+    assert 'You have 3 waiting for a yes.' in ana.text and '🎩🐇🪄' not in ana.text
+    ana.press('Write it again').fill(f=films[0])
+    assert '🎩🐇🪄' in ana.text and ana.text.count('Waiting for a yes') == 3
+
+
+def test_what_you_typed_is_still_there_when_it_cant_go_in(puzzles):
+    ana = Phone('ana', uid=ANA).open('suggest').press('Write one').fill(f='No Such Film', e='👽🚀😱')
+    assert "isn't one of the films" in ana.text and ana.labels[0] == 'Write it again'
+    ana.press('Write it again').fill(f=first_film())
+    assert '👽🚀😱' in ana.text and 'Waiting for a yes' in ana.text
+    ana = Phone('ana', uid=ANA).open('suggest').press('Write one').fill(f='x' * 200, e='&' * 60)          # too long for a button
+    assert "isn't one of the films" in ana.text and ana.labels[0] == 'Write it again'
+
+
 def test_with_none_approved_the_game_says_so(puzzles):
     puzzles.switch(emoji_approval=True)
     ana = games().press('Quiz games')

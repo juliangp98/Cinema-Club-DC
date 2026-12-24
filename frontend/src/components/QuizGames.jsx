@@ -8,6 +8,7 @@ import { Segmented } from "../ui/TicketRow";
 import Loading, { LoadError } from "../ui/Loading";
 import Question, { Choices as Answers } from "../ui/Question";
 import { changed, getJson, send, useJson } from "../api";
+import SuggestPuzzle from "./SuggestPuzzle";
 
 // The quiz games (R15, quizzes.py): each its own switch in Club settings.
 // QUIZ_GAMES mirrors quizzes.GAMES for the settings switches; Play shows the
@@ -252,6 +253,7 @@ export function Game({ g, apiBase, groupId, modes = g.modes || [], more = null }
 
 export default function QuizGames({ apiBase, groupId, canRun }) {
   const { data, error, reload } = useJson(groupId ? `${apiBase}/api/quizzes?group_id=${groupId}` : null);
+  const [writing, setWriting] = useState(false);     // an emoji puzzle of your own
   if (!data) return error ? <LoadError what="the games" onRetry={reload} /> : <Loading context="games" compact />;
   if (!data.games.length) {
     return canRun ? (
@@ -262,8 +264,10 @@ export default function QuizGames({ apiBase, groupId, canRun }) {
     <div className="quiz-games">
       {data.games.map(g => (
         <Game key={g.kind} g={g} apiBase={apiBase} groupId={groupId}
-              more={g.kind === "higher_lower" && <Link to="/play/games/higher-lower">More ways to play, your runs and the club's best →</Link>} />
+              more={g.kind === "higher_lower" ? <Link to="/play/games/higher-lower">More ways to play, your runs and the club's best →</Link>
+                : g.suggest && <button type="button" className="linkish" onClick={() => setWriting(true)}>Suggest a puzzle</button>} />
       ))}
+      {writing && <SuggestPuzzle apiBase={apiBase} groupId={groupId} onClose={() => setWriting(false)} />}
     </div>
   );
 }

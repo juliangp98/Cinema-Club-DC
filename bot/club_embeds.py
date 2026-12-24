@@ -143,13 +143,13 @@ def posts_embed(s, there=None):
 def puzzle_embed(p):
     """The next emoji puzzle to say yes or no to, with the film it's of."""
     url = f'{SETTINGS_URL}#emoji-puzzles'
-    if not p['on']:
-        return _card('Emoji puzzles', "They don't need approval in this club. That's in Club settings on the site.", url)
     if not p['waiting']:
-        return _card('Emoji puzzles', 'Nothing to check. A few new ones are made every day.', url)
+        return _card('Emoji puzzles', 'Nothing to check. ' + ('A few new ones are made every day.' if p['on'] else
+                                                              "Ones members suggest wait here. The AI's don't need approval in this club."), url)
     now, left = p['waiting'][0], len(p['waiting']) - 1 + p['more']
     film, year = now['film'], now['film']['year']
-    lines = [f"**{plain(film['title'])}**" + (f' ({year})' if year else ''), '', 'May it come up in Emoji plot here?',
+    lines = [f"**{plain(film['title'])}**" + (f' ({year})' if year else ''), *([f"Suggested by {plain(now['by'])}"] if now.get('by') else []),
+             '', 'May it come up in Emoji plot here?',
              f'{left} more to check after it.' if left else "It's the last one for now."]
     embed = _card(now['emojis'], '\n'.join(lines), url)
     poster = embeds._image_url(film['poster_url'])
