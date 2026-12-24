@@ -9,6 +9,7 @@ from flask import abort, make_response
 import cities
 import places
 import poster_colors
+import second_looks
 import stubs
 from app import (FRONTEND_URL, Group, GroupMembership, Movie, RARE_MIN_SCORE, RSVP, SITE_NAME, Showtime,
     Theatre, User, Watchlist, _active_membership, _ai, _ai_searches, _as_int, _brief_user,
@@ -172,7 +173,7 @@ def film_detail(movie_id):
     """A film's page: its details, every upcoming screening at the group's
     theatres (with the viewer's RSVPs and who's going), where the club stands
     on it (want to see / going / seen), and whether this week's screenings
-    are rare. Public mode (no ?group_id): every city's theatres (the page
+    are rare, and the viewer's own stars for it, each time they rated it. Public mode (no ?group_id): every city's theatres (the page
     groups them by city, the viewer's first), anonymous interest only, no club section."""
     import discover
     user, group, err = view_scope()
@@ -230,6 +231,7 @@ def film_detail(movie_id):
         'showtimes': showtimes,
         'club': {'wanters': people(watchers), 'going': people(going), 'seen': people(seen)},
         'viewer_wants': user.id in watchers,
+        'your_stars': second_looks.yours(group, user.id, movie),
         'rare': rare,
         'announced': discover.announced(movie_id=movie_id),
     })

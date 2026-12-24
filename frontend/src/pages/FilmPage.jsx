@@ -21,6 +21,7 @@ import usePageMeta, { filmLd } from "../seo";
 import { soldOutLabel } from "../ui/TicketRow";
 import ToggleChip from "../ui/ToggleChip";
 import { cityOf } from "../places";
+import { stars } from "../ui/stars";
 
 const dayLabel = longDayDate, timeLabel = time, shortDay = monthDay;
 const dateRange = (a, b) => (!a ? "" : shortDay(a) === shortDay(b) ? shortDay(a) : `${shortDay(a)} – ${shortDay(b)}`);
@@ -37,6 +38,18 @@ function People({ label, people }) {
           {people.length > 3 ? ` +${people.length - 3}` : ""}
         </span>
       </div>
+    </div>
+  );
+}
+
+// The stars you gave it each time: "You ★★★, then ★★★★½". Only you see this.
+function YourStars({ given }) {
+  if (!given?.length) return null;
+  const inWords = given.map(n => `${Math.floor(n) || ""}${n % 1 ? "½" : ""}`).join(", then ");
+  return (
+    <div className="film-club-group">
+      <span className="film-club-label">You</span>
+      <span className="film-stars" role="img" aria-label={`You gave it ${inWords} out of 5`}>{given.map(stars).join(", then ")}</span>
     </div>
   );
 }
@@ -158,7 +171,7 @@ export default function FilmPage({ user, apiBase, groupId }) {
 
   const { movie, club, rare, interest } = data;           // club is null in public mode (R5a)
   const genres = (movie.genres || "").split(",").map(g => g.trim()).filter(Boolean);
-  const hasClub = club ? club.wanters.length || club.going.length || club.seen.length : 0;
+  const hasClub = club ? club.wanters.length || club.going.length || club.seen.length || data.your_stars?.length : 0;
 
   return (
     <div className="film-page">
@@ -207,6 +220,7 @@ export default function FilmPage({ user, apiBase, groupId }) {
             <People label="Going" people={club.going} />
             <People label="Want to see it" people={club.wanters} />
             <People label="Seen it" people={club.seen} />
+            <YourStars given={data.your_stars} />
           </section>
         )}
 

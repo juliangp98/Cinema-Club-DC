@@ -160,6 +160,21 @@ def test_showing_your_ratings_doesnt_show_your_diary(c, clock):
     assert told(c, 'changed', 'Ana', to='Ana') and told(c, 'changed', 'Ana', to='Bo') is None is told(c, 'changed')
 
 
+def test_your_own_stars_on_a_films_page(c, clock):
+    """All of yours, diary and all, and nobody else's to anybody."""
+    from app import app, db, Movie
+    with app.app_context():
+        heat, new = Movie(title='Heat', release_year='1995', tmdb_id=949), Movie(title='Heat', release_year='2031')
+        db.session.add_all([heat, new])
+        db.session.commit()
+        heat, new = heat.id, new.id
+    rated(c, 'Ana', 'Heat', -60, 3, year=1995, tmdb=949, posted=False), rated(c, 'Ana', 'Heat', -30, None, year=1995, tmdb=949), rated(c, 'Ana', 'Heat', -2, 4.5, year=1995, tmdb=949)
+    rated(c, 'Bo', 'Heat', -5, 2, year=1995, tmdb=949, posted=False)
+    stars = lambda who, film: client(c[who]).get(f'/api/films/{film}?group_id=1').json['your_stars']
+    assert stars('Ana', heat) == [3, 4.5] and stars('Bo', heat) == [2] and stars('Ana', new) == []
+    assert 'your_stars' not in client(c['Ana']).get(f'/api/films/{heat}').json                                  # the public page
+
+
 # ─── The habits, and the club's ───────────────────────────────────────────────
 
 def test_better_the_second_time(c, clock):

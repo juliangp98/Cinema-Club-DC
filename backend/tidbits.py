@@ -74,14 +74,14 @@ def facts(group):
 
 
 class Facts:
-    """Everything `group`'s members have watched, up to what's still running now."""
+    """Everything `group`'s members have watched, up to what's still running now. (`only`: one of them, for a page that's about them.)"""
 
-    def __init__(self, group):
+    def __init__(self, group, only=None):
         import check_ins
         import club_news
         import stubs
         from app import Showtime, member_ids
-        self.group, self.now, self.members = group, places.club_now(group), member_ids(group.id)
+        self.group, self.now, self.members = group, places.club_now(group), {only} if only else member_ids(group.id)
         self.until = self.now - club_news.IT_IS_OVER
         rows = [(uid, s) for uid, ss in club_stats.watched(group, self.members, None, self.until).items() for s in ss]
         logged = [s for _, s in rows if not isinstance(s, Showtime)]
