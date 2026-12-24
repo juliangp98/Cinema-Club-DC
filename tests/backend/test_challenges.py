@@ -564,9 +564,9 @@ def add_quotes(texts, character='Rick'):
 LINES = ['We’ll always have Paris.', 'Round up the usual suspects.', 'I stick my neck out for nobody.']
 
 
-def test_no_quote_comes_up_twice_while_others_are_left(club):
+def test_no_quote_comes_up_twice_while_others_are_left(club, monkeypatch):
     """E15: across a challenge's games, and trivia and Who said it draw from the same quotes."""
-    import trivia
+    import questions
     from app import app, db, Challenge, Group
     add_quotes(LINES)                                                            # four in all, with the fixture's
     for _ in range(3):
@@ -575,16 +575,13 @@ def test_no_quote_comes_up_twice_while_others_are_left(club):
     with app.app_context():
         db.session.get(Group, club['G']).trivia_enabled = True
         db.session.commit()
-    builders, trivia.BUILDERS = trivia.BUILDERS, (trivia._quote,)
-    try:
-        for _ in range(3):
-            cid = make(club, opponents=[club['Bo']], rounds=[{'kind': 'trivia', 'questions': 2}, {'kind': 'who_said', 'questions': 2}]).json['id']
-            assert len(play(club, 'Ana', cid, [True] * 4)) == 4
-            with app.app_context():
-                sets = json.loads(db.session.get(Challenge, cid).state_json)['sets']
-            assert len({q['ref'] for qs in sets.values() for q in qs}) == 4
-    finally:
-        trivia.BUILDERS = builders
+    monkeypatch.setattr(questions, 'KINDS', {'quote': questions.KINDS['quote']})
+    for _ in range(3):
+        cid = make(club, opponents=[club['Bo']], rounds=[{'kind': 'trivia', 'questions': 2}, {'kind': 'who_said', 'questions': 2}]).json['id']
+        assert len(play(club, 'Ana', cid, [True] * 4)) == 4
+        with app.app_context():
+            sets = json.loads(db.session.get(Challenge, cid).state_json)['sets']
+        assert len({q['ref'] for qs in sets.values() for q in qs}) == 4
 
 
 def test_a_game_that_runs_dry_ends_there_for_everyone(club, monkeypatch):

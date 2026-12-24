@@ -131,13 +131,12 @@ def _trivia(group, now):
     if prev:
         answers = {a.user_id: a for a in TriviaAnswer.query.filter_by(question_id=prev.id)}
         told = _told('trivia_result', since, {'day': prev.day.isoformat(), 'group': group.slug})
-        options = json.loads(prev.options_json)
         for u in players:
             if u.id in told:
                 continue
             a = answers.get(u.id)
             _notify([u], 'trivia_result', {'day': prev.day.isoformat(), 'group': group.slug, 'prompt': prev.prompt,
-                                           'answer': options[prev.answer],
+                                           'answer': trivia.in_words(prev, prev.answer),
                                            'you': None if not a else 'right' if a.correct else 'wrong',
                                            'answered': len(answers), 'correct': sum(x.correct for x in answers.values())})
 

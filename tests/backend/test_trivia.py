@@ -141,7 +141,7 @@ def test_yesterdays_question_is_revealed_and_closed(club):
 
 def test_every_kind_asks_something_true(club):
     import film_pool
-    import trivia
+    import questions
     from app import app, Movie, Quote
     with app.app_context():
         films = [film_pool.from_movie(m) for m in Movie.query.filter(Movie.tmdb_id >= 900000)]
@@ -149,10 +149,10 @@ def test_every_kind_asks_something_true(club):
              'quotes': Quote.query.all()}
         directors = {f.title: f.director for f in films}
         years = {f.title: f.year for f in films}
-        for build in trivia.BUILDERS:
+        for kind in questions.KINDS:
             for seed in range(25):
-                q = build(random.Random(seed), c)
-                assert q, build.__name__
+                q = questions.KINDS[kind].make(random.Random(seed), c)
+                assert q and q['kind'] == kind, kind
                 assert q['difficulty'] in ('easy', 'medium', 'hard')
                 right = q['options'][q['answer']]
                 assert len(set(q['options'])) == 4

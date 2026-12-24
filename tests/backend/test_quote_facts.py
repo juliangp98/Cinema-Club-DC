@@ -149,13 +149,13 @@ def test_long_lines_and_the_paraphrase_stay_in_chat(monkeypatch):
     import quote_facts as Q
     import quotes
     import quizzes
-    import trivia
+    import questions
     from app import app, Group, Quote
     setup_db()
     out = [e['text'] for e in quotes.seed_entries() if not Q.for_games(Quote(**e))]
     assert len(out) == 6 and sum(len(t) > 300 for t in out) == 5
     c = {'quotes': [Quote(id=i, text=t, movie='Dune', character='Paul', year=2021) for i, t in enumerate(out)], 'recent': set(), 'everyone': []}
-    assert trivia._quote(random.Random(1), c) is None
+    assert questions.KINDS['quote'].make(random.Random(1), c) is None
     monkeypatch.setattr(Quote, 'seen_by', classmethod(lambda cls, group_id: c['quotes']))
     monkeypatch.setattr(quizzes, '_films', lambda group: 1 / 0)                              # it never gets as far as a film
     with app.app_context():

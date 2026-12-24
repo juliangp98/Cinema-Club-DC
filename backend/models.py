@@ -939,13 +939,13 @@ class TriviaQuestion(db.Model):
     """A trivia question (R10d), made from the films and quotes we have (see
     trivia.py): the club's question of the day (slot 'daily'), or one a member
     asked for (asked_by; slot '<user id>:<n>'). `answer` is the right option's
-    index."""
+    index, or to put in order, the right order as one number (questions.py)."""
     id = db.Column(db.Integer, primary_key=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False)
     day = db.Column(db.Date, nullable=False)
     slot = db.Column(db.String(30), nullable=False, default='daily')
     asked_by = db.Column(db.Integer, db.ForeignKey('user.id'))
-    kind = db.Column(db.String(20), nullable=False)           # director | first | cast | tagline | quote
+    kind = db.Column(db.String(20), nullable=False)           # one of questions.KINDS
     prompt = db.Column(db.Text, nullable=False)
     options_json = db.Column(db.Text, nullable=False)
     answer = db.Column(db.Integer, nullable=False)
@@ -955,6 +955,8 @@ class TriviaQuestion(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     difficulty = db.Column(db.String(8))                      # easy | medium | hard (R15; None: before, = medium)
     tmdb_id = db.Column(db.Integer)                           # about a film from the TMDB pool, not one of ours
+    shape = db.Column(db.String(10))                          # 'order'; None: pick one
+    show_json = db.Column(db.Text)                            # its pictures (what they're of, never where) and what's said after
     __table_args__ = (db.UniqueConstraint('group_id', 'day', 'slot'),)
 
 

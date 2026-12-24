@@ -451,15 +451,15 @@ def trivia_another():
 @app.route('/api/trivia/answer', methods=['POST'])
 @require_auth
 def trivia_answer():
-    """{group_id, question_id, choice}: your one answer to a question."""
+    """{group_id, question_id, choice}: your one answer to a question: a choice's index, or to put in order, all
+    of them in yours."""
     import trivia
     data = request.json or {}
     group_id = _as_int(data.get('group_id'))
     err = require_group_member(group_id)
     if err:
         return err
-    result, error = trivia.answer(db.session.get(Group, group_id), current_user(), _as_int(data.get('question_id')),
-                                  data.get('choice') if isinstance(data.get('choice'), int) else None)
+    result, error = trivia.answer(db.session.get(Group, group_id), current_user(), _as_int(data.get('question_id')), data.get('choice'))
     if error:
         return jsonify({'error': error}), 400
     return jsonify(result)

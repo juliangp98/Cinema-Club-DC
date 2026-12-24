@@ -239,14 +239,14 @@ def test_the_quotes_films_join_the_pool_once(tmdb):
 
 def test_nobody_in_the_film_is_a_wrong_answer(tmdb):
     """The nineteenth name in the cast is in it too."""
-    import trivia
+    import questions
     from app import app, db, FilmFacts, _utcnow_naive
     from film_pool import Film
     film = lambda i, cast: Film(key=f'tmdb:{i}', title=f'Film {i}', year=1990, genres=frozenset({'drama'}), votes=5000, tmdb_id=i, cast=cast)
     asked = film(1, ['Ann', 'Ben', 'Cat'])
     others = [film(2, ['Dee', 'Eli', 'Fay']), film(3, ['Gus']), film(4, ['Hal']), film(5, ['Ivy'])]
     c = {'subjects': [asked], 'everyone': [asked, *others], 'recent': set(), 'on_calendar': set(), 'source': 'tmdb'}
-    offered = lambda: {o for seed in range(30) for o in trivia._cast_q(random.Random(seed), c)['options']} - set(asked.cast)
+    offered = lambda: {o for seed in range(30) for o in questions.KINDS['cast'].make(random.Random(seed), c)['options']} - set(asked.cast)
     with app.app_context():
         assert 'Dee' in offered()
         db.session.add(FilmFacts(tmdb_id=1, cast_names='Ann\nBen\nCat\nZed\nDee', asked_at=_utcnow_naive()))

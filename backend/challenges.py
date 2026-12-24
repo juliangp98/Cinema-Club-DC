@@ -208,6 +208,7 @@ def round_points(p):
 def _view(ch, p, r, i, q, step, answered, last):
     """Question `i` of round `r`, shaped like a solo round (quizzes.as_dict), so
     the site's and the bot's round displays show it as they are."""
+    import questions
     import quizzes
     kind = rounds(ch)[r]['kind']
     emoji, name = label(kind)
@@ -222,10 +223,7 @@ def _view(ch, p, r, i, q, step, answered, last):
         return {**out, 'current': chain[i], 'next': {**nxt, 'year': nxt['year'] if answered else None},
                 'history': chain[:i]}
     if kind == 'trivia':
-        out.update(prompt=q['prompt'], options=q['options'], difficulty=q.get('difficulty'), worth=_points(kind, q, 1))
-        if answered:
-            out['answer'] = q['answer']
-        return out
+        return {**out, **questions.view(q, answered, out['picked']), 'kind': kind, 'worth': _points(kind, q, 1)}
     view = quizzes.RULES[kind][2]
     shown = {**q, 'step': step}
     out.update(view(shown, answered, None) if kind in quizzes.BY_STEP else view(shown, answered))
@@ -318,6 +316,7 @@ def answer(ch, p, choice, now=None, on_turn=None):
     """Answer the current question ('more': see more of a still or the
     reviews). `on_turn` is the turn the player was looking at: an answer to one
     they've moved on from is refused. Returns (view of the answered question, error)."""
+    import questions
     import quizzes
     from app import db
     now = now or _now()
@@ -338,7 +337,11 @@ def answer(ch, p, choice, now=None, on_turn=None):
         p.progress_json = json.dumps(prog)
         db.session.commit()
         return current(ch, p, now), None
-    err = quizzes.refuse(kind, choice, q.get('options', ()))
+    if kind == 'trivia':
+        choice = questions.read_choice(q, choice)
+        err = questions.refused(q) if choice is None else None
+    else:
+        err = quizzes.refuse(kind, choice, q.get('options', ()))
     if err:
         return None, err
     step = prog.get('step', 1)
@@ -797,12 +800,13 @@ def games_line(ch):
 
 def _summary(ch, r, q, i):
     """One question in a line, for the results ("Casablanca (1942)")."""
+    import questions
     kind = rounds(ch)[r]['kind']
     if kind == 'higher_lower':
         f = _state(ch)['chains'][str(r)][i + 1]
         return f"{f['title']} ({f['year']})"
     if kind == 'trivia':
-        return f"{q['prompt']} — {q['options'][q['answer']]}"
+        return f"{q['prompt']} — {questions.in_words(q, q['answer'])}"
     f = q.get('film') or {}
     year = f" ({f['year']})" if f.get('year') else ''
     return f"{f.get('title', '?')}{year}"

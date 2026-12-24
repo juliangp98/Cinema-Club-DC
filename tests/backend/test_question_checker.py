@@ -74,8 +74,8 @@ person = lambda n: re.sub(r'\W+', ' ', n).lower()
 def films(monkeypatch):
     """The set above as the site's own films, for the club `group` below; nothing's looked up."""
     import film_pool
+    import questions
     import quizzes
-    import trivia
     from app import app, db, EmojiPlot, Group, Movie, Quote
     setup_db()
     with app.app_context():
@@ -100,7 +100,7 @@ def films(monkeypatch):
         db.session.commit()
         c = {'subjects': everyone, 'everyone': everyone, 'on_calendar': set(), 'recent': set(), 'source': 'local',
              'quotes': Quote.query.order_by(Quote.id).all()}
-        yield lambda kind, n: (getattr(trivia, f'_{kind}')(random.Random(n), c) if hasattr(trivia, f'_{kind}')
+        yield lambda kind, n: (questions.KINDS[kind].make(random.Random(n), c) if kind in questions.KINDS
                                else quizzes.RULES[kind][0](group, random.Random(n)))
 
 
@@ -124,7 +124,7 @@ def wrong_with(kind, q):
     if kind == 'director':
         credited = {person(d) for d in BY_LABEL[q['prompt'][len('Who directed '):-1]][3]}
         return None if [person(o) in credited for o in options].count(True) == 1 and person(right) in credited else 'a second right answer'
-    if kind == 'cast_q':
+    if kind == 'cast':
         n = FILMS.index(BY_LABEL[q['prompt'][len('Who’s in '):-1]])
         return None if [o for o in options if o.startswith(f'Actor {n}-')] == [right] else 'a second right answer'
     if kind == 'first':
@@ -153,7 +153,7 @@ def wrong_with(kind, q):
     return None
 
 
-@pytest.mark.parametrize('kind', ['director', 'cast_q', 'first', 'tagline', 'quote', 'who_said', 'higher_lower', 'still', 'reviews', 'emoji'])
+@pytest.mark.parametrize('kind', ['director', 'cast', 'first', 'tagline', 'quote', 'who_said', 'higher_lower', 'still', 'reviews', 'emoji'])
 def test_one_right_answer(films, kind):
     made = [q for q in (films(kind, n) for n in range(EACH)) if q]
     assert len(made) >= EACH * 0.6                                 # the rules leave plenty to ask
