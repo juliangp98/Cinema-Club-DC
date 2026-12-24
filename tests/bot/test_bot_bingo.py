@@ -131,4 +131,4 @@ def test_kernels_explains_bingo_when_its_on(bot):
     tap(bot.PlayButton, 'play:kernels', it)
     e = it.last[2]['embed']
     assert 'bingo 5' in e.description
-    assert 'Repertory bingo: **+5** for a line, **+15** for the full card' in {f.name: f.value for f in e.fields}['How to earn']
+    assert 'Repertory bingo: **+5** for a line, **+15** for the full card' in {f.name: f.value for f in e.fields}['The games in /play']

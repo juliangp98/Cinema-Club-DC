@@ -939,15 +939,17 @@ def kernels_embed(k):
         f"• Be first going to a screening: **+1** for each member who joins (up to {r['trailblazer_max']})",
         f"• Crew night, when {r['crew_min']}+ members check in to the same screening: **+{r['crew']}** each",
         '• Right picks in scored polls',
-        *([f"• Trivia question of the day: {by_level(r['trivia'])} for a right answer (`/play`)"] if r.get('trivia') else []),
+        f"• Members can give you up to {r['give']} a week for what you do (and take a few back)"]))
+    games = [
+        *([f"• Trivia question of the day: {by_level(r['trivia'])} for a right answer"] if r.get('trivia') else []),
         *([f"• Anytime trivia: {by_level(r['trivia_anytime']['each'])} each, up to {r['trivia_anytime']['per_day']} a day"]
           if r.get('trivia_anytime') else []),
-        *([f"• Repertory bingo: **+{r['bingo']['line']}** for a line, **+{r['bingo']['full']}** for the full card (`/play`)"]
+        *([f"• Repertory bingo: **+{r['bingo']['line']}** for a line, **+{r['bingo']['full']}** for the full card"]
           if r.get('bingo') else []),
         *[f"• {g['label']}: " + ('**3 / 2 / 1** by how much you needed to see' if g.get('by_step') else f"**+{g['each']}** a right call")
-          + f", up to {g['per_day']} a day (`/play`)" for g in r.get('games') or []],
-        f"• Members can give you up to {r['give']} a week for what you do (and take a few back)",
-    ]))
+          + f", up to {g['per_day']} a day" for g in r.get('games') or []]]
+    if games:                                                    # a field of their own: with every game on, the two are longer than Discord takes in one
+        embed.add_field(name='The games in /play', inline=False, value='\n'.join(games))
     return embed
 
 

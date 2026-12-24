@@ -158,11 +158,19 @@ def test_my_kernels_explains_trivia_when_its_on(bot):
     def how():
         it = FakeInteraction(uid=ANA, name='ana')
         press(bot.PlayButton, 'play:kernels', it)
-        return {f.name: f.value for f in it.last[2]['embed'].fields}['How to earn']
+        return {f.name: f.value for f in it.last[2]['embed'].fields}['The games in /play']
     bot.switch(trivia_enabled=True)
     assert 'Trivia question of the day: **+1** easy · **+2** medium · **+3** hard' in how() and 'Anytime' not in how()
     bot.switch(trivia_anytime=True)
     assert 'Anytime trivia: **+1** easy · **+1** medium · **+2** hard each, up to 5 a day' in how()
+
+
+def test_my_kernels_opens_with_every_game_on(bot):
+    """Discord takes 1024 characters in a field, and the list of what pays is longer than that."""
+    import quizzes
+    bot.switch(trivia_enabled=True, trivia_anytime=True, bingo_enabled=True, quizzes=dict.fromkeys(quizzes.GAMES, True))
+    ana = Phone('ana', uid=ANA).open('my-kernels')
+    assert all(name in ana.text for name in ('Check in after a screening', 'Anytime trivia', *(g[0] for g in quizzes.GAMES.values())))
 
 
 def test_a_question_someone_asked_for_is_only_theirs(bot):
