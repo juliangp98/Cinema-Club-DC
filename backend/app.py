@@ -100,7 +100,7 @@ from models import (  # noqa: E402 — the tables (models.py), re-exported
     KernelGift, LetterboxdEntry, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
     PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PosterColor, PushSubscription, QuizRound, Quote, RSVP,
     Reaction, Roast, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SentOnce, SharedRsvp, Showtime,
-    ShowtimeThread, Stub, StubPost, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
+    ShowtimeThread, StillOut, Stub, StubPost, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
     TriviaQuestion, User, Watchlist)
 
 

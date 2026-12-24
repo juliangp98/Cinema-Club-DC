@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from helpers import setup_db
+from helpers import keep_stills, setup_db
 
 EACH = 300
 NOBODY = None
@@ -87,8 +87,6 @@ def films(monkeypatch):
                       cast_json=json.dumps([{'name': f'Actor {i}-{n}', 'character': c} for n, c in enumerate(characters)]))
             everyone.append(film_pool.from_movie(m))
         monkeypatch.setattr(film_pool, 'films', lambda source='both': (everyone, everyone))
-        monkeypatch.setattr(quizzes, '_backdrops', lambda tid: [f'/{tid}.jpg'])
-        monkeypatch.setattr(quizzes, '_picture', lambda path: b'jpeg', raising=False)
         monkeypatch.setattr(quizzes, '_tmdb_reviews', lambda tid: [r.format(title=FILMS[tid - 5000][0], year=FILMS[tid - 5000][1],
                                                                         who=FILMS[tid - 5000][3][0]) for r in REVIEWS])
         monkeypatch.setattr(quizzes, '_too_few', set())
@@ -98,6 +96,7 @@ def films(monkeypatch):
         group = Group(name='Checkers', slug='checkers', trivia_source='local')
         db.session.add(group)
         db.session.commit()
+        keep_stills(monkeypatch)
         c = {'subjects': everyone, 'everyone': everyone, 'on_calendar': set(), 'recent': set(), 'source': 'local',
              'quotes': Quote.query.order_by(Quote.id).all()}
         yield lambda kind, n: (getattr(trivia, f'_{kind}')(random.Random(n), c) if hasattr(trivia, f'_{kind}')

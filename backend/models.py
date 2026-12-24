@@ -1172,6 +1172,17 @@ class EmojiPlotChoice(db.Model):
     __table_args__ = (db.UniqueConstraint('group_id', 'key'),)
 
 
+class StillOut(db.Model):
+    """A film's still that Guess the still never asks about again, in any club: the title's in it, say (stills.py, whose
+    name for it this is; TMDB's address for it isn't kept)."""
+    id = db.Column(db.Integer, primary_key=True)
+    tmdb_id = db.Column(db.Integer, nullable=False)
+    still = db.Column(db.String(12), nullable=False)
+    decided_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    decided_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    __table_args__ = (db.UniqueConstraint('tmdb_id', 'still'),)
+
+
 class TriviaAnswer(db.Model):
     """One member's answer to a question of the day — one try each."""
     id = db.Column(db.Integer, primary_key=True)

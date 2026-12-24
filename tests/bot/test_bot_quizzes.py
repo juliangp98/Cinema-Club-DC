@@ -259,3 +259,22 @@ def test_with_none_approved_the_game_says_so(puzzles):
     ana = games().press('Quiz games')
     assert 'No puzzles are approved yet.' in ana.text and 'Emoji plot' not in ana.labels
     assert 'No puzzles are approved yet.' in games(game='emoji').text
+
+
+# ─── Guess the still ──────────────────────────────────────────────────────────
+
+def test_an_organizer_says_not_this_one(bot, monkeypatch):
+    """After a still with the title in it. Members don't see it."""
+    from helpers import keep_stills
+    keep_stills(monkeypatch)
+    bot.switch(quizzes={'still': True})
+    ana = games(game='still')
+    assert 'Which film is this still from?' in ana.text and ana.menu.embeds[0].image.url.endswith('-1.jpg') and not ana.menu.embeds[0].thumbnail.url
+    assert 'Not this one' not in ana.press('A').labels
+    make_organizer(ANA)
+    ana = games(game='still').press('A')
+    assert ana.menu.embeds[0].image.url.endswith('-3.jpg') and ana.menu.embeds[0].thumbnail.url and "It's **" in ana.text     # all of it, and the poster
+    ana.press('Not this one')
+    assert "won't come up again" in ana.text and ana.labels[:3] == ['Play again', 'Another game', 'Let it back in']
+    ana.press('Let it back in')
+    assert 'Not this one' in ana.labels

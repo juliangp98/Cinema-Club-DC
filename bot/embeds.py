@@ -1032,6 +1032,9 @@ def quiz_round_embed(r):
     embed = discord.Embed(title=r['label'], colour=AMBER, url=f'{SITE_URL}/play/games', description=body)
     if r.get('image'):
         embed.set_image(url=f"{SITE_URL}{r['image']}")
+    poster = r['done'] and _image_url((r.get('film') or {}).get('poster_url'))
+    if poster:
+        embed.set_thumbnail(url=poster)
     worth = ('' if r['done'] else f"Worth {r['worth']} 🍿 now, " if r.get('by_step') else f"{r['each']} 🍿 a right call, ")
     embed.set_footer(text=wording.start(f"{worth}{r['left_today']} left to earn today. Only you see this."))
     return embed

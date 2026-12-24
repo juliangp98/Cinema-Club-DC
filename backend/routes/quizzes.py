@@ -65,6 +65,15 @@ def quiz_answer():
                                   on_turn=data.get('turn')))
 
 
+@app.route('/api/quizzes/not-this', methods=['POST'])
+@require_auth
+def quiz_not_this():
+    """{group_id, round_id, out?}: an organizer or admin says a finished round's still gives the film away (quizzes.not_this)."""
+    import quizzes
+    data = request.json or {}
+    return _round(*quizzes.not_this(_group(data), current_user(), _as_int(data.get('round_id')) or 0, data.get('out') is not False))
+
+
 @app.route('/api/quizzes/still/<int:round_id>/<token_step>.jpg')
 def quiz_still(round_id, token_step):
     """A round's still at a step, cropped (quizzes.still_image). The round's
@@ -83,7 +92,7 @@ def quiz_still(round_id, token_step):
 @require_internal
 def internal_quizzes():
     """The quiz games in Discord: GET the club's games (with your rounds); POST
-    {action: start, kind, decade?} or {action: answer, round_id, choice, turn}."""
+    {action: start, kind, decade?}, {action: answer, round_id, choice, turn} or {action: not-this, round_id, out?}."""
     import quizzes
     data = (request.json or {}) if request.method == 'POST' else request.args
     user, err = resolve_discord_user(data)
@@ -96,6 +105,8 @@ def internal_quizzes():
         return jsonify({'games': quizzes.summary(group, user)})
     if data.get('action') == 'start':
         return _round(*quizzes.start(group, user, data.get('kind'), source='discord', decade=_as_int(data.get('decade'))))
+    if data.get('action') == 'not-this':
+        return _round(*quizzes.not_this(group, user, _as_int(data.get('round_id')) or 0, data.get('out') is not False))
     return _round(*quizzes.answer(group, user, _as_int(data.get('round_id')), data.get('choice'), on_turn=data.get('turn')))
 
 

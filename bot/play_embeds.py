@@ -104,6 +104,9 @@ def over_embed(r):
     embed = embeds.quiz_round_embed(r)
     if r['kind'] == 'higher_lower':
         embed.description += ', your best yet.' if r['new_best'] else f". Your best is {r['best']}." if r['best'] else '.'
+    if r.get('not_this'):
+        embed.description += ("\n-# This one won't come up again, for anyone." if r['not_this']['out']
+                              else "\n-# Is the title in the picture? Not this one keeps it from coming up again.")
     return embed
 
 

@@ -1152,6 +1152,9 @@ a.profile-tab { text-decoration: none; }
 .quiz-result { margin: 0; font-weight: 600; animation: answer-pop var(--move) var(--spring); }
 .quiz-still { width: 100%; max-width: 560px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg2); }
 .quiz-still.poster-ph { aspect-ratio: 16 / 9; }      /* one that won't load keeps the still's shape */
+.quiz-reveal { display: flex; align-items: center; gap: 0.75rem; }
+.quiz-reveal p { margin: 0; font-size: var(--fs-md); }
+.quiz-not { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; }
 .quiz-emojis { margin: 0; font-size: 2.2rem; letter-spacing: 0.12em; text-align: center; line-height: 1.3; }
 .puzzle-emojis { font-size: 1.5rem; letter-spacing: 0.08em; line-height: 1.3; }
 .puzzle-all { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.6rem 0; }

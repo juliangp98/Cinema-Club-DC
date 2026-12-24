@@ -245,7 +245,17 @@ async def over(m, r=''):
     if not got['done']:
         return menu.to('quiz', g=got['kind'])
     again = menu.to('quiz-go', g=got['kind'], d=got.get('decade_from'))
-    return menu.Card(play_embeds.over_embed(got), [[menu.button('Play again', again, 'main'), menu.button('Another game', menu.to('games'))]])
+    rows = [[menu.button('Play again', again, 'main'), menu.button('Another game', menu.to('games'))]]
+    if said := got.get('not_this'):                              # an organizer or admin, after a still
+        rows.append([menu.button('Let it back in' if said['out'] else 'Not this one', menu.to('quiz-not', r=r, out='' if said['out'] else '1'))])
+    return menu.Card(play_embeds.over_embed(got), rows)
+
+
+@menu.action('quiz-not')
+async def quiz_not(m, r='', out=''):
+    """Never ask about that still again: the title's in it, say."""
+    await api.post('/api/internal/quizzes', {**m.who, 'action': 'not-this', 'round_id': int(r), 'out': bool(out)})
+    return menu.to('over', r=r)
 
 
 @over.public

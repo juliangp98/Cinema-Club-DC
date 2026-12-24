@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from helpers import client
+from helpers import client, keep_stills
 
 
 def make(c, who='Ana', **body):
@@ -361,8 +361,7 @@ def test_posting_in_discord_is_the_creators_call_on_the_spot(club):
 
 def test_a_challenge_still_is_each_players_own(club, monkeypatch):
     import quizzes
-    monkeypatch.setattr(quizzes, '_backdrops', lambda tid: ['/still.jpg'])
-    monkeypatch.setattr(quizzes, '_picture', lambda path: b'jpeg')
+    keep_stills(monkeypatch)
     monkeypatch.setattr(quizzes, 'crop_still', lambda state, step: b'jpeg-' + str(step).encode())
     cid = make(club, kind='still', opponents=[club['Bo']]).json['id']
     act(club, 'Bo', cid, 'respond', accept=True)
@@ -404,9 +403,7 @@ def test_a_gauntlet_is_won_on_games_then_points(club):
 
 
 def test_games_can_be_random_and_any_length(club, monkeypatch):
-    import quizzes
-    monkeypatch.setattr(quizzes, '_backdrops', lambda tid: ['/still.jpg'])
-    monkeypatch.setattr(quizzes, '_picture', lambda path: b'jpeg')
+    keep_stills(monkeypatch)
     c = make(club, kind='gauntlet', games=3, questions=12).json
     kinds = [x['kind'] for x in c['rounds']]
     assert sorted(kinds) == ['higher_lower', 'still', 'who_said']    # random: each of the club's games once
@@ -417,9 +414,7 @@ def test_games_can_be_random_and_any_length(club, monkeypatch):
 
 
 def test_the_games_can_be_picked_again_until_someone_plays(club, monkeypatch):
-    import quizzes
-    monkeypatch.setattr(quizzes, '_backdrops', lambda tid: ['/still.jpg'])          # if Guess the still comes up
-    monkeypatch.setattr(quizzes, '_picture', lambda path: b'jpeg')
+    keep_stills(monkeypatch)                                        # if Guess the still comes up
     cid = make(club, kind='gauntlet', games=2).json['id']
     r = act(club, 'Ana', cid, 'games', rounds=[{'kind': 'who_said', 'questions': 4}])
     assert r.status_code == 200 and [x['kind'] for x in r.json['rounds']] == ['who_said'] and not r.json['gauntlet']
@@ -589,10 +584,8 @@ def test_no_quote_comes_up_twice_while_others_are_left(club):
 
 def test_a_game_that_runs_dry_ends_there_for_everyone(club, monkeypatch):
     """E11: TMDB went down for Ana after one still and was back for Bo, who got more questions (and won)."""
-    import quizzes
     up = [True]
-    monkeypatch.setattr(quizzes, '_backdrops', lambda tid: ['/still.jpg'] if up[0] else [])
-    monkeypatch.setattr(quizzes, '_picture', lambda path: b'jpeg')
+    keep_stills(monkeypatch, lambda path: b'jpeg' if up[0] else None)
     cid = make(club, opponents=[club['Bo']], rounds=[{'kind': 'still', 'questions': 4}, {'kind': 'who_said', 'questions': 1}]).json['id']
     act(club, 'Bo', cid, 'respond', accept=True)
     first = client(club['Ana']).get(f'/api/challenges/{cid}/play').json['question']
@@ -606,9 +599,7 @@ def test_a_game_that_runs_dry_ends_there_for_everyone(club, monkeypatch):
     assert done['status'] == 'done' and {p['score'] for p in done['players']} == {4} and [len(r['questions']) for r in done['results']] == [1, 1]
 
 
-def test_games_there_is_nothing_for_leave_the_old_ones_in_place(club, monkeypatch):
-    import quizzes
-    monkeypatch.setattr(quizzes, '_backdrops', lambda tid: [])
+def test_games_there_is_nothing_for_leave_the_old_ones_in_place(club):
     cid = make(club, opponents=[club['Bo']]).json['id']
     r = act(club, 'Ana', cid, 'games', rounds=[{'kind': 'still', 'questions': 3}])
     assert r.status_code == 400 and 'nothing to play that with' in r.json['error']

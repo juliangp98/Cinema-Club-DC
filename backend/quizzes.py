@@ -7,8 +7,8 @@ and it's done — or, for a streak game, it goes on until a miss.
                 +1 for each right call, a miss ends the run
   who_said      a line from a film, and four of its characters: who says it?
                 +1 for a right answer
-  still         a still from a film, close up, then wider, then whole:
-                3 / 2 / 1 kernels by how much you needed to see
+  still         a still from a film (stills.py), close up, then wider, then
+                whole: 3 / 2 / 1 kernels by how much you needed to see
   reviews       a line from three reviews (club members' diaries first —
                 never named — then TMDB's), revealed one at a time: 3 / 2 / 1
   emoji         a film's plot told in emojis (the AI's, from OMDb's plot, a few
@@ -26,6 +26,7 @@ from datetime import datetime
 import emoji_plots
 import film_pool
 import quote_facts
+import stills
 from once import once
 
 # key: (emoji, label, what it is, kernels per right answer)
@@ -41,7 +42,7 @@ GAMES = {
 }
 STEP_PAY = {1: 3, 2: 2, 3: 1}       # still / reviews: kernels for a right answer at each reveal
 BY_STEP = ('still', 'reviews')      # the games that pay by how much you needed to see
-STILL_ZOOM = {1: 4, 2: 2, 3: 1}     # how close the still is at each step
+STILL_SECONDS = 8                   # no more films tried after this long: TMDB's pictures are having a bad day
 DAILY_CAP = 5                       # kernels a day from each game
 SPREAD = 30                         # higher or lower: the next film is within this many years
 RECENT_ROUNDS = 30                  # a new round skips the films (and quotes) of your last this-many of that game
@@ -281,20 +282,6 @@ def _ws_view(state, done):
 
 # ─── Guess the still ──────────────────────────────────────────────────────────
 
-def _backdrops(tmdb_id):
-    """TMDB's stills for a film (no text on them first), best voted first."""
-    import enrich
-    try:
-        r = enrich._http.get(f'{enrich.TMDB_BASE}/movie/{tmdb_id}/images', headers=enrich._tmdb_headers(), timeout=10,
-                             params={'include_image_language': 'null'})
-        r.raise_for_status()
-        rows = r.json().get('backdrops') or []
-    except Exception as e:
-        print(f'  still: TMDB images for {tmdb_id} failed: {e}')
-        return []
-    return [b['file_path'] for b in sorted(rows, key=lambda b: -(b.get('vote_count') or 0)) if b.get('file_path')]
-
-
 def _options(rng, f, everyone):
     others = film_pool.lookalikes(f, everyone, rng)
     if not others:
@@ -307,20 +294,16 @@ def _options(rng, f, everyone):
 def _still_start(group, rng, avoid=frozenset(), tries=4):
     import secrets
     subjects, everyone = _films(group)
-    films = _fresh([f for f in subjects if f.tmdb_id], avoid)
+    have = stills.films()
+    films = _fresh([f for f in subjects if f.tmdb_id in have], avoid)
     until = time.monotonic() + STILL_SECONDS
     for f in rng.sample(films, min(tries, len(films))):
         if time.monotonic() > until:
             break
-        stills = _backdrops(f.tmdb_id)[:5]
-        options = stills and _options(rng, f, everyone)
-        if not options:
-            continue
-        rng.shuffle(stills)
-        good = next((p for p in stills[:STILL_TRIES] if _picture(p)), None)
-        if good:
-            return {'path': good, 'spare': [p for p in stills if p != good],
-                    'focus': [rng.uniform(0.3, 0.7), rng.uniform(0.3, 0.7)],
+        options = _options(rng, f, everyone)
+        still = options and stills.pick(f.tmdb_id, rng)
+        if still:
+            return {'tmdb_id': f.tmdb_id, 'still': still, 'focus': [rng.uniform(0.3, 0.7), rng.uniform(0.3, 0.7)],
                     'token': secrets.token_hex(8), 'step': 1, 'film': _brief(f), 'options': options,
                     'answer': options.index(f.label)}
     return None
@@ -353,53 +336,31 @@ def still_image(r, token_step):
     return crop_still(state, step)
 
 
-STILL_TRIES = 2                     # stills of one film tried before going on to another film
-STILL_SECONDS = 10                  # no more films after this long: TMDB is having a bad day
+crop_still = stills.crop            # what challenges call
 
 
-def _picture(path):
-    """A still's bytes (kept for the process: the next step needs them too), or None if it won't load."""
-    import io
-    import enrich
-    from PIL import Image
-    raw = _image_cache.get(path)
-    if raw is None:
-        try:
-            resp = enrich._http.get(f'https://image.tmdb.org/t/p/w1280{path}', timeout=6)
-            resp.raise_for_status()
-            raw = resp.content
-            Image.open(io.BytesIO(raw)).load()
-        except Exception as e:
-            print(f'  still: {path} failed: {e}')
-            return None
-        _image_cache[path] = raw
-        while len(_image_cache) > 40:
-            _image_cache.pop(next(iter(_image_cache)))
-    return raw
-
-
-def crop_still(state, step):
-    """A still ({path, focus}) at a step's zoom, as JPEG bytes, or None when neither it nor
-    a couple of the film's others (`spare`) will load. Shared with challenges, which check their own token and step first."""
-    import io
-    from PIL import Image
-    raw = next((r for r in map(_picture, [state['path'], *state.get('spare', [])[:STILL_TRIES]]) if r), None)
-    if not raw:
+def _not_this(r, state):
+    """Whether its player can say "Not this one" of a finished round's still: {out: they or someone has}, or None."""
+    from app import db, require_role, User
+    if 'still' not in state or require_role(db.session.get(User, r.user_id), r.group_id, 'organizer')[1]:
         return None
-    img = Image.open(io.BytesIO(raw)).convert('RGB')
-    zoom = STILL_ZOOM[step]
-    w, h = img.size
-    cw, ch = w / zoom, h / zoom
-    fx, fy = state['focus']
-    left = min(max(0, fx * w - cw / 2), w - cw)
-    top = min(max(0, fy * h - ch / 2), h - ch)
-    img = img.crop((int(left), int(top), int(left + cw), int(top + ch))).resize((768, int(768 * h / w)))
-    out = io.BytesIO()
-    img.save(out, 'JPEG', quality=82)
-    return out.getvalue()
+    return {'out': stills.is_out(state)}
 
 
-_image_cache = {}
+def not_this(group, user, round_id, out=True):
+    """An organizer or admin, once a round's over: its still gives the film away, so it's never asked about again
+    (`out` False: after all, it may be). Returns (round, error)."""
+    from app import require_role
+    r = yours(group, user, round_id)
+    if not r or r.kind != 'still' or r.status != 'done':
+        return None, "That round isn't yours."
+    if require_role(user, group.id, 'organizer')[1]:
+        return None, 'Only organizers and admins can do that.'
+    state = json.loads(r.state_json)
+    if 'still' not in state:
+        return None, 'That one is from too long ago.'
+    stills.say(user, state, out)
+    return r, None
 
 
 # ─── Guess from the reviews ───────────────────────────────────────────────────
@@ -620,7 +581,8 @@ def as_dict(r):
     done = r.status == 'done'
     return {'id': r.id, 'turn': turn(state), 'kind': r.kind, 'label': label, 'emoji': emoji, 'done': done, 'score': r.score,
             'earned': r.earned, 'each': each, 'by_step': r.kind in BY_STEP, 'left_today': left_today(r),
-            'last': state.get('last'), 'picked': state.get('picked') if done else None, **_view(r.kind, state, done, r.id)}
+            'last': state.get('last'), 'picked': state.get('picked') if done else None, **_view(r.kind, state, done, r.id),
+            **({'not_this': _not_this(r, state)} if r.kind == 'still' and done else {})}
 
 
 def yours(group, user, round_id):

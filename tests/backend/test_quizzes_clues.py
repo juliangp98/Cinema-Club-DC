@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from helpers import client, setup_db
+from helpers import client, keep_stills, setup_db
 
 REVIEWS = [
     "A gorgeous, haunting fever dream. The score alone will follow you home. Stewart has never been better.",
@@ -110,19 +110,43 @@ def make_jpeg():
     return out.getvalue()
 
 
-def test_a_still_close_up_then_wider(club, monkeypatch):
+def at_tmdb(monkeypatch, loads=lambda path: True, each=2):
+    """Each film's stills, `each` of them ("/426-0.jpg"), of whose pictures only the ones `loads` says yes to come back.
+    Returns what TMDB was asked for: nothing but those."""
     import enrich
-    import quizzes
-    monkeypatch.setattr(quizzes, '_backdrops', lambda tid: ['/still.jpg'])
+    import stills
+    asked = []
 
     class R:
         content = make_jpeg()
 
         def raise_for_status(self):
             pass
-    monkeypatch.setattr(enrich._http, 'get', lambda url, **k: R())
+
+    def get(url, **_):
+        asked.append(url)
+        if not loads('/' + url.rsplit('/', 1)[1]):
+            raise OSError('timed out')
+        return R()
+    keep_stills(monkeypatch, stills.picture, each)
+    monkeypatch.setattr(stills, '_pictures', {})
+    monkeypatch.setattr(enrich._http, 'get', get)
+    return asked
+
+
+def finish(c, right=True, who='Bo'):
+    """A still round, answered at once."""
+    from app import app, db, QuizRound
+    r = client(c[who]).post('/api/quizzes/start', json={'group_id': c['G'], 'kind': 'still'}).json
+    with app.app_context():
+        at = json.loads(db.session.get(QuizRound, r['id']).state_json)['answer']
+    return client(c[who]).post('/api/quizzes/answer', json={'group_id': c['G'], 'round_id': r['id'], 'choice': at if right else (at + 1) % 4}).json
+
+
+def test_a_still_close_up_then_wider(club, monkeypatch):
+    asked = at_tmdb(monkeypatch)
     r = play(club, 'still').json
-    assert r['step'] == 1 and r['worth'] == 3 and r['image'].endswith('-1.jpg') and 'film' not in r
+    assert r['step'] == 1 and r['worth'] == 3 and r['image'].endswith('-1.jpg') and 'film' not in r and 'not_this' not in r
     img = client().get(r['image'])
     assert img.status_code == 200 and img.mimetype == 'image/jpeg'
     from PIL import Image
@@ -135,9 +159,59 @@ def test_a_still_close_up_then_wider(club, monkeypatch):
     assert "everything" in answer(club, r['id'], 'more').json['error']
     from app import app, db, QuizRound
     with app.app_context():
-        wrong = (json.loads(db.session.get(QuizRound, r['id']).state_json)['answer'] + 1) % 4
+        raw = db.session.get(QuizRound, r['id']).state_json
+        wrong = (json.loads(raw)['answer'] + 1) % 4
     r = answer(club, r['id'], wrong).json
     assert r['done'] and r['last']['right'] is False and r['film']['title'] and r['image'].endswith('-3.jpg')
+    assert client().get(r['image']).status_code == 200                                    # all of it, once it's over
+    assert len(asked) == 1 and asked[0].startswith('https://image.tmdb.org/')              # the picture, and no lookup
+    assert asked[0].rsplit('/', 1)[1] not in raw                                           # a round never keeps TMDB's address
+
+
+def test_no_stills_kept_no_round(club):
+    r = play(club, 'still')
+    assert r.status_code == 400 and 'Try again later' in r.json['error']
+
+
+def test_not_this_one(club, monkeypatch):
+    """The title's in the still: an organizer says so once the round's over, and it's never asked about again, anywhere."""
+    import stills
+    from app import app, db, GroupMembership, StillOut
+    keep_stills(monkeypatch, each=2)
+    say = lambda rid, who='Bo', **more: client(club[who]).post('/api/quizzes/not-this', json={'group_id': club['G'], 'round_id': rid, **more})
+    r = finish(club)
+    assert r['not_this'] is None and say(r['id']).status_code == 400                      # a member can't
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=club['Bo']).update({'role': 'organizer'})
+        db.session.commit()
+    going = play(club, 'still').json
+    assert say(going['id']).status_code == 400 and say(r['id'], who='Cy').status_code == 400          # over, and yours
+    r = finish(club)
+    assert r['not_this'] == {'out': False}
+    assert say(r['id']).json['not_this'] == {'out': True} == say(r['id']).json['not_this']              # twice is once
+    with app.app_context():
+        from app import QuizRound
+        state = json.loads(db.session.get(QuizRound, r['id']).state_json)
+        rng = __import__('random').Random(3)
+        assert state['still'] not in {stills.pick(state['tmdb_id'], rng) for _ in range(20)}
+        assert state['tmdb_id'] in stills.films()
+        db.session.add(StillOut(tmdb_id=state['tmdb_id'], still=stills.pick(state['tmdb_id'], rng)))
+        db.session.commit()
+        assert state['tmdb_id'] not in stills.films()                                     # none of the film's are left
+    assert say(r['id'], out=False).json['not_this'] == {'out': False}
+    with app.app_context():
+        assert stills.pick(state['tmdb_id'], rng) == state['still']
+
+
+def test_a_round_from_before_stills_had_names(club, monkeypatch):
+    import stills
+    seen = []
+    monkeypatch.setattr(stills, 'picture', lambda path: seen.append(path) or make_jpeg())
+    from app import app
+    with app.app_context():
+        assert stills.crop({'path': '/old.jpg', 'spare': ['/b.jpg'], 'focus': [.5, .5]}, 2) and seen[0] == '/old.jpg'
+        monkeypatch.setattr(stills, 'picture', lambda path: None)
+        assert stills.crop({'path': None, 'spare': [], 'focus': [.5, .5]}, 2) is None      # cleared since (tmdb_terms.py)
 
 
 def test_an_emoji_round(club):
@@ -210,42 +284,20 @@ def test_play_again_brings_a_different_film(club, monkeypatch):
     assert [f.key for f in quizzes._fresh(films, {'a', 'b'})] == ['a', 'b']          # had them all: a repeat beats nothing
 
 
-def stills(monkeypatch, loads, paths=('/a.jpg', '/b.jpg', '/c.jpg')):
-    """Each film's stills at TMDB, of which only the ones `loads` says yes to come back. Returns the ones asked for."""
-    import enrich
-    import quizzes
-    asked = []
-
-    class R:
-        content = make_jpeg()
-
-        def raise_for_status(self):
-            pass
-
-    def get(url, **_):
-        asked.append(url.rsplit('w1280', 1)[1])
-        if not loads(asked[-1]):
-            raise OSError('timed out')
-        return R()
-    monkeypatch.setattr(quizzes, '_image_cache', {})
-    monkeypatch.setattr(quizzes, '_backdrops', lambda tid: [f'/{tid}{p}' for p in paths])
-    monkeypatch.setattr(enrich._http, 'get', get)
-    return asked
-
-
 def test_a_still_that_wont_load_makes_way_for_another(club, monkeypatch):
     """E18: another still of the film, then another film; and none of it is ever a server error."""
-    import quizzes
-    asked = stills(monkeypatch, lambda path: path.endswith('/b.jpg'), paths=('/a.jpg', '/b.jpg'))
+    import stills
+    at_tmdb(monkeypatch, lambda path: path.endswith('-1.jpg'))
     r = play(club, 'still').json
-    assert client().get(r['image']).status_code == 200                          # whichever came first, /b.jpg is up
-    quizzes._image_cache.clear()                                                # a restart, and that one's gone too by now
-    monkeypatch.setattr(quizzes, '_picture', lambda path: None)
-    assert client().get(r['image']).status_code == 404
-    monkeypatch.undo()
+    assert client().get(r['image']).status_code == 200                          # whichever came first, that one's up
+    stills._pictures.clear()                                                    # a restart, and that one's gone too by now
+    with monkeypatch.context() as m:
+        m.setattr(stills, 'picture', lambda path: None)
+        assert client().get(r['image']).status_code == 404
 
     from app import app, db, QuizRound
-    asked = stills(monkeypatch, lambda path: int(path.split('/')[1]) % 2 == 0)       # one film in two has none that load
+    odd = lambda path: int(path[1:].split('-')[0]) % 2
+    asked = at_tmdb(monkeypatch, lambda path: not odd(path))                    # one film in two has none that load
     made = []
     for _ in range(12):
         with app.app_context():
@@ -255,18 +307,15 @@ def test_a_still_that_wont_load_makes_way_for_another(club, monkeypatch):
         assert r.status_code in (200, 400)                                      # (four films tried, all of them without: rare)
         made += [client().get(r.json['image']).status_code] if r.status_code == 200 else []
     assert set(made) == {200} and len(made) > 5
-    assert any(int(path.split('/')[1]) % 2 for path in asked)                   # some were tried, and passed over
+    assert any(odd('/' + url.rsplit('/', 1)[1]) for url in asked)               # some were tried, and passed over
 
 
 def test_a_still_that_stops_loading_partway_is_another_of_the_same_film(club, monkeypatch):
-    import quizzes
-    from app import app, QuizRound
-    stills(monkeypatch, lambda path: True)
+    first = at_tmdb(monkeypatch, each=3)
     r = play(club, 'still').json
-    with app.app_context():
-        first = json.loads(QuizRound.query.one().state_json)['path']
-    stills(monkeypatch, lambda path: path != first)
+    asked = at_tmdb(monkeypatch, lambda path: not first[0].endswith(path), each=3)
     assert client().get(r['image']).status_code == 200
+    assert asked[0] == first[0] and asked[1] != first[0] and asked[1].rsplit('-', 1)[0] == first[0].rsplit('-', 1)[0]
 
 
 def test_a_clue_has_no_markdown_left(club):
