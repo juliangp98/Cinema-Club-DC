@@ -16,6 +16,7 @@ class Tmdb:
     """Answers with this round's version of everything ('v1', then what `round` says), and remembers what it was asked."""
     def __init__(self):
         self.asked, self.gone, self.bad, self.down, self.round = [], set(), set(), False, 'v1'
+        self.lost, self.no_plot = set(), set()                                      # a 404 that isn't TMDB's own; films without an overview
 
     def get(self, url, headers=None, params=None, timeout=None):
         import requests
@@ -24,11 +25,14 @@ class Tmdb:
         if self.down or path in self.bad:
             raise requests.ConnectionError('no answer')
         r, v = requests.Response(), self.round
-        r.status_code = 404 if path in self.gone else 200
+        r.status_code = 404 if path in self.gone | self.lost else 200
+        if r.status_code == 404:
+            r._content = json.dumps({'success': False, 'status_code': 34, 'status_message': 'Not found.'} if path in self.gone else {'error': 'no route'}).encode()
+            return r
         kind, tid = path.strip('/').split('/')[:2]
         person = lambda name, **k: {'id': 5, 'name': name, 'profile_path': f'/{name[:3]}-{v}.jpg', **k}
         r._content = json.dumps({
-            'movie': {'id': tid, 'title': f'Film {tid}', 'imdb_id': f'tt{tid}', 'overview': f'Plot {v}', 'runtime': 90 + int(v[1:]), 'release_date': '1990-02-03',
+            'movie': {'id': tid, 'title': f'Film {tid}', 'imdb_id': f'tt{tid}', 'overview': '' if path in self.no_plot else f'Plot {v}', 'runtime': 90 + int(v[1:]), 'release_date': '1990-02-03',
                       'poster_path': f'/{tid}-{v}.jpg', 'backdrop_path': f'/b-{v}.jpg', 'tagline': f'Tagline {v}', 'vote_average': 7.5, 'vote_count': 10,
                       'popularity': 3, 'original_language': 'fr', 'genres': [{'id': 18, 'name': 'Drama' if v == 'v1' else 'Comedy'}],
                       'credits': {'cast': [person('Ann Actor', character='Ann')], 'crew': [person('Dee Director', job='Director')]},
@@ -50,17 +54,21 @@ def world(monkeypatch):
     fake, start = Tmdb(), datetime(2027, 1, 1, 12)
     fake.now = start
     fake.later = lambda **k: setattr(fake, 'now', fake.now + timedelta(**k))
+    fake.days = lambda n: [(fake.later(days=1), look()) for _ in range(n)]          # that many, with a sweep each
     monkeypatch.setattr(core, '_utcnow_naive', lambda: fake.now)
     monkeypatch.setattr(enrich._http, 'get', fake.get)
     monkeypatch.setattr(enrich, 'enrich_from_omdb', lambda *a, **k: pytest.fail('OMDb was asked'))
     monkeypatch.setattr(film_facts.time, 'sleep', lambda s: None)
     monkeypatch.setattr(film_facts, '_last', set())
+    monkeypatch.setattr(film_facts, '_odd', set())
+    monkeypatch.delenv('BACKUP_DIR', raising=False)
     monkeypatch.setattr(tmdb_terms, '_off', {})
     monkeypatch.setenv('TMDB_API_TOKEN', 'x')
     with core.app.app_context():
         db = core.db
-        for model in (core.PoolFilm, core.FilmFacts, core.LetterboxdEntry, core.Stub, core.PollOption, core.PosterColor):
+        for model in (core.PoolFilm, core.FilmFacts, core.LetterboxdEntry, core.Stub, core.PollOption, core.PosterColor, core.ActivityEvent):
             model.query.delete()
+        core.BotSetting.query.filter(core.BotSetting.key.like('tmdb_%')).delete(synchronize_session=False)
         core.Movie.query.update({'tmdb_id': None})
         old = {'tmdb_id': 1, 'director': 'Dee Director', 'starring': 'Ann Actor', 'description': 'Plot v0', 'release_year': '1990', 'runtime_minutes': 88,
                'poster_url': f'{IMG}w500/1-v0.jpg', 'crew_json': json.dumps([{'name': 'Dee Director', 'job': 'Director'}]),
@@ -86,6 +94,10 @@ def look(sweep=True):
         except film_facts.Unreachable:
             return False
         return True
+
+
+def notes():
+    return [json.loads(e['payload_json'])['message'] for e in rows('ActivityEvent', kind='owner_note')]
 
 
 def weekly():
@@ -152,9 +164,9 @@ def test_a_first_hours_films_come_round_spread_over_days(monkeypatch):
 
 def test_after_a_long_outage_they_still_make_it_a_day_at_a_time(monkeypatch):
     start = datetime(2027, 1, 1)
-    asked = {n: start - timedelta(days=174) + timedelta(seconds=n) for n in range(4550)}
+    asked = {n: start - timedelta(days=172) + timedelta(seconds=n) for n in range(4550)}
     by_day, ages = play(monkeypatch, asked, start, 7, down=lambda day: day < 1)
-    assert len(ages) == 4550 and max(ages) < timedelta(days=180) and max(by_day.values()) < 1300
+    assert len(ages) == 4550 and max(ages) < timedelta(days=178) and max(by_day.values()) < 1300
 
 
 def test_one_it_fails_on_waits_a_day_and_holds_nothing_up(world):
@@ -254,10 +266,9 @@ def test_six_months_without_an_answer_and_it_all_goes_then_comes_back(world):
     assert rows('LetterboxdEntry')[0]['runtime'] == 91 and [s['poster_url'][-6:] for s in rows('Stub')] == ['v1.jpg', 'v1.jpg']
     mine = {k: film('All theirs')[k] for k in MINE}
     world.down = True
-    world.later(days=179)
+    world.later(days=177)
     assert not look() and film('All theirs')['description'] == 'Plot v1' and rows('PoolFilm', tmdb_id=3)[0]['tagline']
-    world.later(days=2)
-    assert not look()
+    world.days(3)                                                                   # over on the 179th, all at once: one day more
     m, v = film('All theirs'), film('Venue poster')
     assert not any(m[k] for k in ('description', 'poster_url', 'tagline', 'cast_json', 'director', 'release_year', 'runtime_minutes', 'trailer_link', 'imdb_id'))
     assert m['genres'] == 'musical' and m['tmdb_id'] == 1 and {k: m[k] for k in MINE} == mine
@@ -275,22 +286,270 @@ def test_without_a_token_the_time_still_runs_out(world, monkeypatch):
     monkeypatch.delenv('TMDB_API_TOKEN')
     monkeypatch.setattr('enrich._tmdb_token', lambda: '')
     world.asked.clear()
-    world.later(days=181)
-    assert look() and not world.asked and not film('All theirs')['description']
+    world.later(days=179)
+    look(), world.days(1)
+    assert not world.asked and not film('All theirs')['description']
+    assert len(notes()) == 1 and "hasn't answered in time" in notes()[0]            # nobody asked, so it isn't TMDB that's silent
 
 
-def test_a_film_tmdb_dropped_goes_at_once(world):
+# ─── TMDB says it hasn't got a film ───────────────────────────────────────────
+
+def test_a_film_tmdb_dropped_goes_the_second_time_it_says_so(world, capsys):
     theirs()
     look()
-    words = own_words()
+    words, was = own_words(), film('All theirs')
     world.later(days=151)
     weekly()
-    world.gone = {'/movie/1', '/movie/3', '/movie/7'}
+    world.gone = {'/movie/1', '/movie/7'}
     look()
-    m, p = film('All theirs'), rows('PoolFilm', tmdb_id=3)[0]
+    assert film('All theirs') == was and rows('LetterboxdEntry')[0]['genres'] == 'drama'      # once isn't enough
+    f, = rows('FilmFacts', tmdb_id=1)
+    assert f['missing_at'] == world.now and f['asked_at'] == datetime(2027, 1, 1, 12) and f['cast_names']
+    world.asked.clear()
+    world.later(hours=23)
+    look()
+    assert '/movie/1' not in world.asked
+    world.later(hours=2)
+    look()
+    m = film('All theirs')
     assert (m['tmdb_id'], m['enrich_attempted_at'], m['description'], m['poster_url']) == (None, None, None, None) and m['awards'] == 'Won 2 Oscars'
-    assert (p['title'], p['tagline'], p['cast_json']) == ('Known', None, None)
     assert own_words() == words and rows('LetterboxdEntry')[0]['genres'] is None and film('Venue poster')['tagline'] == 'Tagline v1'
+    said = capsys.readouterr().out
+    assert 'TMDB no longer has "All theirs" (1)' in said and 'TMDB no longer has "Film 7" (7)' in said and not notes()
+
+
+def test_one_wrong_404_changes_nothing(world):
+    look()
+    world.later(days=151)
+    weekly()
+    world.gone, world.round = {'/movie/1'}, 'v2'
+    look()
+    world.gone = set()
+    world.days(2)
+    f, = rows('FilmFacts', tmdb_id=1)
+    assert film('All theirs')['description'] == 'Plot v2' and film('All theirs')['tmdb_id'] == 1 and f['missing_at'] is None
+    world.gone = {'/movie/1'}                                                       # months later: the first time again
+    world.later(days=151)
+    weekly()
+    look()
+    assert film('All theirs')['tmdb_id'] == 1
+
+
+def test_a_404_that_isnt_tmdbs_own_is_no_answer(world):
+    look()
+    world.later(days=151)
+    weekly()
+    world.lost = {'/movie/1', '/movie/2', '/movie/3'}
+    assert not look()
+    world.days(3)
+    assert film('All theirs')['tmdb_id'] == 1 and not any(f['missing_at'] for f in rows('FilmFacts'))
+
+
+def test_when_every_film_is_gone_its_tmdb_not_the_films(world):
+    """Even with its own code, and on the second day."""
+    from app import Stub
+    add(Stub(user_id=1, title='Film 77', title_key='film 77', tmdb_id=77, seen_on=date(2026, 1, 1), source='site', poster_url=f'{IMG}w500/x.jpg'))
+    look()
+    was = film('All theirs'), film('Venue poster'), rows('Stub'), [p['tagline'] for p in rows('PoolFilm')]
+    world.later(days=151)
+    weekly()
+    world.gone = {f'/movie/{n}' for n in (1, 2, 3, 4, 77)}
+    assert not look()
+    for _ in range(4):
+        world.later(days=1)
+        weekly()
+        look()
+    assert (film('All theirs'), film('Venue poster'), rows('Stub'), [p['tagline'] for p in rows('PoolFilm')]) == was
+    world.gone, world.round = set(), 'v2'
+    world.days(2)
+    assert film('All theirs')['description'] == 'Plot v2' and not any(f['missing_at'] for f in rows('FilmFacts'))
+
+
+def test_several_really_gone_get_their_turn_a_couple_at_a_time(world):
+    from app import PoolFilm
+    add(*[PoolFilm(tmdb_id=n, title=f'Pool {n}', year=1990, vote_count=9000, refreshed_at=world.now) for n in range(20, 26)])
+    world.gone = {f'/movie/{n}' for n in range(20, 26)}
+    assert not look()                                                               # six of nine at once
+    assert film('All theirs')['description'] == 'Plot v1'                           # what it did answer is kept
+    for _ in range(4):
+        assert look()
+    seen = lambda: [f['tmdb_id'] for f in rows('FilmFacts') if f['missing_at']]
+    assert seen() == [20, 21, 22, 23, 24, 25]
+    world.later(days=1, minutes=1)
+    for _ in range(3):
+        assert look()
+    assert not seen() and [f['tries'] for f in rows('FilmFacts') if f['tmdb_id'] > 19] == [1] * 6
+
+
+# ─── A film from before we kept whose is whose ────────────────────────────────
+
+THEATRE = 'The theatre wrote this one, TMDB had no overview.'
+
+
+def from_before(**more):
+    from app import app, db, Movie
+    with app.app_context():
+        m = Movie.query.filter_by(title='All theirs').one()
+        assert m.tmdb_fields is None
+        for k, v in {'description': THEATRE, **more}.items():
+            setattr(m, k, v)
+        db.session.commit()
+
+
+unsure = lambda: [film('All theirs')[k] for k in ('description', 'release_year', 'runtime_minutes')]
+
+
+def test_an_outage_leaves_what_a_theatre_may_have_written(world):
+    from_before(details_refreshed_at=None)
+    world.down = True
+    look()
+    world.days(29)
+    assert film('All theirs')['poster_url'] and film('All theirs')['cast_json']     # a month to answer, not five days
+    world.days(2)
+    m = film('All theirs')
+    assert unsure() == [THEATRE, '1990', 88] and not any(m[k] for k in ('poster_url', 'director', 'cast_json', 'tagline', 'starring'))
+    assert m['tmdb_fields'] is None and film('Venue poster')['cast_json']           # that one says when it was fetched
+    world.down, world.no_plot = False, {'/movie/1'}
+    look()
+    m = film('All theirs')
+    assert unsure() == [THEATRE, '1990', 91] and m['poster_url'] and 'description' not in m['tmdb_fields'].split(',')
+
+
+def test_what_says_when_it_was_fetched_goes_six_months_after_that(world):
+    from_before(details_refreshed_at=world.now - timedelta(days=170))
+    world.down = True
+    look()
+    world.days(7)
+    assert film('All theirs')['poster_url']
+    world.days(3)
+    assert not film('All theirs')['poster_url'] and unsure() == [THEATRE, '1990', 88]
+
+
+def test_two_404s_leave_what_a_theatre_may_have_written(world):
+    from_before()
+    world.gone = {'/movie/1'}
+    look()
+    assert film('All theirs')['tmdb_id'] == 1
+    world.days(1)
+    m = film('All theirs')
+    assert m['tmdb_id'] is None and unsure() == [THEATRE, '1990', 88] and not m['poster_url'] and not m['cast_json']
+
+
+def test_the_scraper_or_a_merge_first_doesnt_settle_whose_it_is(world):
+    from app import app, db, Movie
+    from references import fill_gaps
+    from scrapers import sync
+    from_before()
+    world.no_plot = {'/movie/1'}
+    with app.app_context():
+        m = Movie.query.filter_by(title='All theirs').one()
+        fill_gaps(m, Movie(title='ALL THEIRS in 35mm'))
+        assert m.tmdb_fields is None                                                # still for TMDB to say
+        sync._apply_movie_fields(m, {'title': 'All theirs', 'description': THEATRE}, {
+            'tmdb_id': 1, 'director': 'Dee Director', 'starring': 'Ann Actor', 'description': '', 'release_year': '1990', 'runtime_minutes': 91,
+            'poster_url': f'{IMG}w500/1-v1.jpg', 'crew_json': m.crew_json, 'cast_json': m.cast_json, 'genres': 'drama'})
+        assert 'description' not in m.tmdb_fields.split(',') and 'release_year' in m.tmdb_fields.split(',')
+        db.session.commit()
+    look()
+    assert film('All theirs')['description'] == THEATRE
+
+
+def test_a_length_nobody_gave_isnt_kept_as_if_tmdb_had(world):
+    """The scrapers' 120 goes when TMDB doesn't know the length either; a theatre's own 95 stays."""
+    import tmdb_terms
+    from app import Movie
+    for was, tmdb, now in ((120, None, None), (120, 88, 88), (95, None, 95), (95, 88, 88)):
+        m = Movie(title='A', tmdb_id=9, runtime_minutes=was)
+        tmdb_terms._renew_movie(m, {'title': 'A', 'runtime_minutes': tmdb}, None)
+        assert m.minutes == now
+
+
+def test_one_from_before_that_fills_a_gap_leaves_it_open_too(world):
+    from app import app, Movie
+    from references import fill_gaps
+    with app.app_context():
+        keep = Movie(title='A', tmdb_id=9, tmdb_fields='release_year', release_year='1990')
+        fill_gaps(keep, Movie(title='A', tmdb_id=9, description='Whose?'))
+        assert keep.description == 'Whose?' and keep.tmdb_fields is None
+
+
+# ─── What goes, and who hears of it ───────────────────────────────────────────
+
+def test_the_first_time_theres_a_copy_from_before_or_nothing_goes(world, monkeypatch, tmp_path):
+    import backup
+    made, works = [], [False]
+    monkeypatch.setenv('BACKUP_DIR', str(tmp_path))
+    monkeypatch.setattr(backup, 'save', lambda kind: made.append((kind, bool(film('All theirs')['poster_url']))) or (works[0] and 'copy.db.gz'))
+    look()
+    assert not made                                                                 # nothing to remove yet
+    world.down = True
+    world.later(days=179)
+    look(), world.days(1)
+    assert made == [('before-update', True)] and film('All theirs')['poster_url'] and not any('in time' in n for n in notes())
+    works[0] = True
+    world.days(1)
+    assert made == [('before-update', True)] * 2 and not film('All theirs')['poster_url']
+    world.down = False
+    look()
+    world.down = True
+    world.later(days=179)
+    look(), world.days(1)
+    assert len(made) == 2 and not film('All theirs')['poster_url']
+
+
+def test_a_clock_that_was_wrong_takes_nothing(world):
+    look()
+    was, right = film('All theirs'), world.now
+    world.down = True
+    world.later(days=3650)
+    look()
+    assert film('All theirs') == was and rows('PoolFilm', tmdb_id=3)[0]['tagline'] and not any('in time' in n for n in notes())
+    world.now = right + timedelta(hours=2)
+    look(), world.days(3)
+    assert film('All theirs') == was
+
+
+def test_the_owner_hears_once_that_tmdb_is_silent_and_once_what_went(world):
+    look()
+    world.later(days=151)
+    weekly()
+    world.down = True
+    look()
+    world.later(hours=20)
+    look()
+    assert not notes()
+    world.days(3)
+    assert len(notes()) == 1 and "hasn't answered for a day" in notes()[0] and 'June 28' in notes()[0]
+    world.days(26)
+    said = notes()
+    assert len(said) == 2 and 'All theirs' in said[1] and 'Venue poster' in said[1] and 'Known' in said[1]
+    world.days(5)
+    assert notes() == said
+    world.down = False
+    look()
+    world.later(days=151)
+    weekly()
+    world.down = True
+    look(), world.days(2)
+    assert len(notes()) == 3                                                        # another time, another note
+
+
+def test_trouble_with_one_film_holds_nothing_up(world, monkeypatch, capsys):
+    import film_facts
+    import tmdb_terms
+    read, renew, swept = film_facts.enrich.read_details, tmdb_terms.renew, []
+    monkeypatch.setattr(film_facts.enrich, 'read_details', lambda tid, d: int('x') if tid == 1 else read(tid, d))
+    monkeypatch.setattr(tmdb_terms, 'renew', lambda tid, *a: int('y') if tid == 2 else renew(tid, *a))
+    monkeypatch.setattr(tmdb_terms, 'let_go', lambda: swept.append(1))
+    assert look() and swept and [f['tmdb_id'] for f in rows('FilmFacts')] == [3]
+    said = capsys.readouterr().out
+    assert 'film 1 skipped for now: ValueError' in said and 'film 2 skipped for now: ValueError' in said
+    world.asked.clear()
+    assert look() and not world.asked                                               # tomorrow
+    monkeypatch.setattr(film_facts.enrich, 'read_details', read)
+    monkeypatch.setattr(tmdb_terms, 'renew', renew)
+    world.days(2)
+    assert film('All theirs')['description'] == film('Venue poster')['tagline'].replace('Tagline', 'Plot') == 'Plot v1'
 
 
 def test_a_film_that_drops_off_the_weekly_list_is_kept_up_then_goes(world):
@@ -306,27 +565,26 @@ def test_a_film_that_drops_off_the_weekly_list_is_kept_up_then_goes(world):
     assert '/movie/4' in world.asked and (p['title'], p['poster_url'], p['genres']) == ('Film 4', f'{IMG}w500/4-v1.jpg', 'drama')
     world.gone = {'/movie/4'}
     world.later(days=151)
-    look()
+    look(), world.days(1)
     assert not rows('PoolFilm', tmdb_id=4)
 
 
 def test_one_with_no_clock_starts_from_when_it_was_last_asked(world):
-    import tmdb_terms
     world.down = True
     world.later(days=100)
     look()
     started = {f['tmdb_id']: f['asked_at'] for f in rows('FilmFacts')}
     assert started[1] == datetime(2027, 1, 1, 12)                                   # not from today
     world.later(days=300)
-    assert not look()
-    assert min(f['asked_at'] for f in rows('FilmFacts')) >= world.now - tmdb_terms.GONE      # and one far too old has a few days to answer
+    look(), world.days(1)
+    assert {f['asked_at'] for f in rows('FilmFacts')} == {world.now} and not film('All theirs')['poster_url']      # nothing left: nothing to go again
 
 
 # ─── Polls ────────────────────────────────────────────────────────────────────
 
-def poll(*answers):
+def poll(*answers, made=datetime(2027, 1, 1)):
     from app import Poll, PollCategory, PollOption
-    p, = add(Poll(title='Best', group_id=1, created_by=1, created_at=datetime(2027, 1, 1)))
+    p, = add(Poll(title='Best', group_id=1, created_by=1, created_at=made))
     c, = add(PollCategory(poll_id=p, title='Best'))
     return add(*[PollOption(category_id=c, text=t, extra_data=json.dumps(x)) for t, x in answers])
 
@@ -342,7 +600,7 @@ def test_a_polls_pictures_are_renewed_too(world):
     x = extras()
     assert x['Film 1'] == {'kind': 'film', 'tmdb_id': 1, 'poster_url': f'{IMG}w342/1-v1.jpg', 'year': 1990}      # with its film, at the size it had
     assert x['A show']['poster_url'].endswith('tv-v0.jpg') and not {p for p in world.asked if '/movie' not in p}
-    world.later(days=91)                                                            # the pictures may have waited in a draft
+    world.later(days=95)                                                            # the pictures may have waited in a draft
     look(), look()
     x = extras()
     assert x['Ann Actor (Film 1)']['photo_url'].endswith('Ann-v1.jpg') and x['Sam Solo']['photo_url'].endswith('Sam-v1.jpg')
@@ -352,9 +610,36 @@ def test_a_polls_pictures_are_renewed_too(world):
     assert not world.asked
     world.down = True
     world.later(days=181)
-    look()
+    look(), world.days(1)
     assert not any('image.tmdb.org' in json.dumps(x) for x in extras().values())
     assert extras()['Ann Actor (Film 1)']['detail'] == 'Film 1' and extras()['OMDb had it']['poster_url'] == omdb
+
+
+def test_an_old_polls_people_and_shows_get_a_month_too(world, monkeypatch):
+    """Nobody wrote down when TMDB was asked for these, so the poll's age isn't held against them."""
+    poll(('Pat', {'kind': 'person', 'tmdb_id': 5, 'photo_url': f'{IMG}w185/pat.jpg'}), ('A show', {'kind': 'tv', 'tmdb_id': 1, 'poster_url': f'{IMG}w342/tv.jpg'}),
+         ('Film 9', {'kind': 'film', 'tmdb_id': 9, 'poster_url': f'{IMG}w342/9.jpg'}), made=world.now - timedelta(days=300))
+    shown = lambda: [o['text'] for o in rows('PollOption') if 'image.tmdb.org' in o['extra_data']]
+    monkeypatch.setattr('enrich._tmdb_token', lambda: '')
+    look(), world.days(28)
+    assert shown() == ['Pat', 'A show', 'Film 9']
+    world.days(3)
+    assert not shown() and [o['text'] for o in rows('PollOption')] == ['Pat', 'A show', 'Film 9']
+    assert 'Film 9' in ' '.join(notes()) and '2 pictures of people and shows in polls' in ' '.join(notes())
+
+
+def test_one_404_doesnt_take_someones_photo_out_of_a_poll(world, capsys):
+    poll(('Pat', {'kind': 'person', 'tmdb_id': 5, 'photo_url': f'{IMG}w185/pat.jpg'}), ('A show', {'kind': 'tv', 'tmdb_id': 1, 'poster_url': f'{IMG}w342/tv.jpg'}))
+    pictures = lambda: [json.loads(o['extra_data']).get('photo_url') or json.loads(o['extra_data']).get('poster_url') for o in rows('PollOption')]
+    world.later(days=95)
+    world.gone = {'/person/5', '/tv/1'}
+    assert look() and pictures() == [f'{IMG}w185/pat.jpg', f'{IMG}w342/tv.jpg'] and 'person "Pat" (5)' in capsys.readouterr().out
+    world.asked.clear()
+    look()
+    assert '/person/5' not in world.asked                                           # tomorrow
+    world.gone = set()
+    world.days(2)
+    assert [p[-6:] for p in pictures()] == ['v1.jpg', 'v1.jpg']
 
 
 # ─── What can't be renewed ────────────────────────────────────────────────────

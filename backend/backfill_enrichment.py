@@ -27,7 +27,7 @@ import enrich
 from enrich import enrich_by_tmdb_id, enrich_movie
 from scrapers.base import event_label, parse_movie_title
 from scrapers.sync import (_apply_movie_fields, adopt_matched_title, consolidate_catalog,
-                           enrichment_due, lookup_film)
+                           enrichment_due, found_again, lookup_film)
 
 
 def _report(stats):
@@ -47,7 +47,7 @@ def lookup_unmatched(force=False):
             labels.sort(key=lambda t: parse_movie_title(t)[1] is None)  # "(YYYY)" labels first
             data = label = None
             for label in labels:
-                data = lookup_film(enrich_movie, label, movie.release_year)
+                data = found_again(movie, lookup_film(enrich_movie, label, movie.release_year))
                 if data:
                     break
             movie.enrich_attempted_at = datetime.datetime.utcnow()
