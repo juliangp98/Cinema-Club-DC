@@ -126,7 +126,8 @@ def test_no_dms_at_night(bot):
 
 def test_one_private_dm_listing_both_screenings(asked):
     [(content, view)] = asked.users[6601].sent
-    assert content == 'Did you make it to these?\n• **Sirât**, Mon 12/21, AFI, 70mm\n• **Hamnet**, Tue 12/22, AFI'
+    day = lambda ago: (real_datetime.now() - timedelta(days=ago)).strftime('%a %-m/%-d')
+    assert content == f'Did you make it to these?\n• **Sirât**, {day(2)}, AFI, 70mm\n• **Hamnet**, {day(1)}, AFI'
     ids = [c.custom_id for c in view.children]
     assert len(view.children) == 4 and all(asked.ATTENDANCE_ID_RE.fullmatch(i) for i in ids)   # a pair per screening
     assert {c.row for c in view.children} == {0, 1}
