@@ -74,7 +74,7 @@ def _look_up(tmdb_id):
 
 
 def _save(tmdb_id, facts):
-    """Keep a film's facts (None: TMDB hasn't got it), give its pool film the people, tagline and plot questions use, and
+    """Keep a film's facts (None: TMDB hasn't got it), give its pool film the people and tagline questions use, and
     renew what else we keep about it."""
     from app import db, FilmFacts, PoolFilm, _utcnow_naive
     f = facts or {}
@@ -90,7 +90,7 @@ def _save(tmdb_id, facts):
     row.directors_json, row.cast_json, row.stills_json = keep(f.get('directors')), keep(f.get('cast')), keep(f.get('stills'))
     row.cast_names = '\n'.join(f.get('names') or [])
     row.runtime, row.language, row.series_id = f.get('runtime'), f.get('language'), f.get('series')
-    row.genres = f['film']['genres'] if facts else None
+    row.genres, row.imdb_id = (f['film']['genres'], f['film']['imdb_id'] or None) if facts else (None, None)
     row.asked_at, row.tries = _utcnow_naive(), row.tries + 1
     p = PoolFilm.query.filter_by(tmdb_id=tmdb_id).first()
     if not p:
@@ -98,7 +98,7 @@ def _save(tmdb_id, facts):
     p.details_at = row.asked_at                              # looked up, whatever came of it: no question asks again
     if facts:
         p.director = ', '.join(dict.fromkeys(d[1] for d in f['directors'])) or None
-        p.tagline, p.overview = f['film']['tagline'], f['film']['description'] or None
+        p.tagline = f['film']['tagline']
         p.cast_json = json.dumps([{'name': c[1], 'character': c[3]} for c in f['cast']])
         p.genres = p.genres or f['film']['genres']
         if tmdb_terms.off_the_list(p):

@@ -197,7 +197,7 @@ def test_every_copy_is_renewed_and_nobody_elses_words_are(world):
     assert (m['description'], m['poster_url'], m['genres']) == ('Plot v2', f'{IMG}w500/1-v2.jpg', 'comedy,musical')     # OMDb's genre stays
     assert (v['poster_url'], v['description'], v['awards']) == ('https://afisilver.test/p.jpg', 'The theatre wrote this.', 'Won 2 Oscars')
     p, = rows('PoolFilm', tmdb_id=3)
-    assert (p['tagline'], p['overview'], p['title']) == ('Tagline v2', 'Plot v2', 'Known')
+    assert (p['tagline'], p['title']) == ('Tagline v2', 'Known')
     f, = rows('FilmFacts', tmdb_id=3)
     assert json.loads(f['stills_json']) == ['/s-v2.jpg'] and f['asked_at'] == world.now and f['genres'] == 'comedy'
 
@@ -289,7 +289,7 @@ def test_a_film_tmdb_dropped_goes_at_once(world):
     look()
     m, p = film('All theirs'), rows('PoolFilm', tmdb_id=3)[0]
     assert (m['tmdb_id'], m['enrich_attempted_at'], m['description'], m['poster_url']) == (None, None, None, None) and m['awards'] == 'Won 2 Oscars'
-    assert (p['title'], p['tagline'], p['overview'], p['cast_json']) == ('Known', None, None, None)
+    assert (p['title'], p['tagline'], p['cast_json']) == ('Known', None, None)
     assert own_words() == words and rows('LetterboxdEntry')[0]['genres'] is None and film('Venue poster')['tagline'] == 'Tagline v1'
 
 

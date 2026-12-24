@@ -59,11 +59,12 @@ def migrate():
         "ALTER TABLE 'group' ADD COLUMN quizzes_json TEXT",
         "ALTER TABLE user ADD COLUMN letterboxd_clues BOOLEAN DEFAULT 1",
         "ALTER TABLE letterboxd_entry ADD COLUMN review TEXT",
-        "ALTER TABLE pool_film ADD COLUMN overview TEXT",
+        "ALTER TABLE pool_film DROP COLUMN overview",        # TMDB's plots: the Emoji plot game has OMDb's (Dec 2026)
         "ALTER TABLE quote ADD COLUMN year INTEGER",
         "ALTER TABLE movie ADD COLUMN tmdb_fields TEXT",
         "ALTER TABLE stub ADD COLUMN poster_of INTEGER",
         "ALTER TABLE film_facts ADD COLUMN genres TEXT",
+        "ALTER TABLE film_facts ADD COLUMN imdb_id VARCHAR(20)",
         "ALTER TABLE user ADD COLUMN avatar_url TEXT",
         "ALTER TABLE movie ADD COLUMN genres TEXT DEFAULT ''",
         "ALTER TABLE rsvp ADD COLUMN group_id INTEGER REFERENCES 'group'(id)",

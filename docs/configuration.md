@@ -25,7 +25,7 @@ templates in step with the code (`tests/backend/test_config.py`).
 | Setting | Needed | What it's for | Where to get it |
 |---|---|---|---|
 | `TMDB_API_TOKEN` | recommended | Posters, cast, crew, genres, trailers and runtimes; the games' films, people and stills. | themoviedb.org → Settings → API → **API Read Access Token** (the long one) |
-| `OMDB_API_KEY` | recommended | IMDb, Rotten Tomatoes and Metacritic ratings, awards, original language. The free key allows 1,000 requests a day. | omdbapi.com → API Key |
+| `OMDB_API_KEY` | recommended | IMDb, Rotten Tomatoes and Metacritic ratings, awards, and the plots behind the Emoji plot game (at most 200 a day of them). The free key allows 1,000 requests a day. | omdbapi.com → API Key |
 
 ## The Discord bot
 
@@ -44,7 +44,7 @@ See [discord-bot.md](discord-bot.md) for setting the bot up.
 
 | Setting | Needed | What it's for | Where to get it |
 |---|---|---|---|
-| `GROQ_API_KEY` | optional | Help's ✨ Ask, ✨ search, AI poll drafts, the Emoji plot game, the bot's chat, and reading photos of tickets in the club's channel ([how](discord-bot.md#films-people-post-themselves)). Only club members can use them. Poll drafts may also search the web (Groq's own search) for things like awards nominees, up to 20 times a day; which features may, and how often, is `SEARCHES_PER_DAY` in `backend/ai.py`. | console.groq.com → API Keys (free tier) |
+| `GROQ_API_KEY` | optional | Help's ✨ Ask, ✨ search, AI poll drafts, the Emoji plot game (with `OMDB_API_KEY`), the bot's chat, and reading photos of tickets in the club's channel ([how](discord-bot.md#films-people-post-themselves)). Only club members can use them. Poll drafts may also search the web (Groq's own search) for things like awards nominees, up to 20 times a day; which features may, and how often, is `SEARCHES_PER_DAY` in `backend/ai.py`. | console.groq.com → API Keys (free tier) |
 | `GROQ_MODEL`, `GROQ_FALLBACK_MODEL` | optional | Pin the models. Blank: chosen automatically from Groq's catalogue (checked daily, test-called before use). `none` turns the fallback off. A server admin can also change them with `/llm`. | |
 
 ## Push alerts

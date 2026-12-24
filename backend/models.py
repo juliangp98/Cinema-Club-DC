@@ -1097,7 +1097,6 @@ class PoolFilm(db.Model):
     director = db.Column(db.String(200))
     tagline = db.Column(db.String(500))
     cast_json = db.Column(db.Text)                            # JSON: [{name, character}, …] (top billed)
-    overview = db.Column(db.Text)                             # TMDB's plot summary (emoji plot, R15)
     details_at = db.Column(db.DateTime)
 
 
@@ -1114,13 +1113,15 @@ class FilmFacts(db.Model):
     language = db.Column(db.String(8))
     series_id = db.Column(db.Integer)                         # TMDB's collection
     genres = db.Column(db.Text)                               # TMDB's alone (a film of ours has OMDb's too)
+    imdb_id = db.Column(db.String(20))                        # what OMDb has its plot under (emoji_plots.py)
     asked_at = db.Column(db.DateTime, nullable=False)
     tries = db.Column(db.Integer, nullable=False, default=1)
 
 
 class EmojiPlot(db.Model):
     """A film's plot as emojis (R15, the Emoji plot game): asked of the AI once
-    per film and kept. key: film_pool's ('film:<id>' / 'tmdb:<id>')."""
+    per film and kept (emoji_plots.py). key: film_pool's ('film:<id>' / 'tmdb:<id>').
+    emojis '': OMDb has no plot of it worth telling, so it isn't asked about again."""
     id = db.Column(db.Integer, primary_key=True)
     key = db.Column(db.String(40), unique=True, nullable=False)
     emojis = db.Column(db.String(80), nullable=False)

@@ -90,7 +90,7 @@ def test_each_film_is_looked_up_once_ours_first(tmdb):
         assert json.loads(f.stills_json) == ['/b7.jpg', '/b6.jpg', '/b5.jpg', '/b4.jpg', '/b3.jpg']
         assert (f.runtime, f.language, f.series_id) == (101, 'fr', 77)
         p = PoolFilm.query.filter_by(tmdb_id=12).one()
-        assert (p.director, p.tagline, p.overview, p.genres) == ('Actor 12-90, Actor 12-92', 'See it.', 'A plot.', 'drama')
+        assert (p.director, p.tagline, p.genres) == ('Actor 12-90, Actor 12-92', 'See it.', 'drama')
         assert p.details_at and len(json.loads(p.cast_json)) == 12
     assert fill() == 0 and len(tmdb.asked) == 4
 

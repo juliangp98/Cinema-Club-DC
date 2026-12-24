@@ -46,7 +46,7 @@ class Film:
     tagline: str | None = None
     cast: list = field(default_factory=list)
     characters: list = field(default_factory=list)            # who the top billed play (who said it, R15)
-    overview: str | None = None                               # the plot (emoji plot, R15)
+    imdb_id: str | None = None                                # what OMDb has its plot under (emoji plot, R15)
     poster_url: str | None = None
     pool: object = None                       # its PoolFilm row, if it has one
 
@@ -96,7 +96,7 @@ def from_pool(p):
     cast = _rows(p.cast_json)
     return Film(key=f'tmdb:{p.tmdb_id}', title=p.title, year=p.year, genres=_genres(p.genres), votes=p.vote_count or 0,
                 tmdb_id=p.tmdb_id, directors=_directors(p.director), tagline=p.tagline, cast=_cast(cast),
-                characters=_characters(cast), overview=p.overview, poster_url=p.poster_url, pool=p)
+                characters=_characters(cast), poster_url=p.poster_url, pool=p)
 
 
 def from_movie(m, pool_row=None):
@@ -105,7 +105,7 @@ def from_movie(m, pool_row=None):
     return Film(key=f'film:{m.id}', title=pool_row.title if pool_row else m.title,
                 year=_year(m.release_year) or (pool_row and pool_row.year), genres=_genres(m.genres), votes=(pool_row.vote_count or 0) if pool_row else 0,
                 movie_id=m.id, tmdb_id=m.tmdb_id, directors=_directors(m.director, m.crew_json), tagline=m.tagline,
-                cast=_cast(cast), characters=_characters(cast), overview=m.description, poster_url=m.poster_url, pool=pool_row)
+                cast=_cast(cast), characters=_characters(cast), imdb_id=m.imdb_id, poster_url=m.poster_url, pool=pool_row)
 
 
 def films(source='both'):
@@ -281,14 +281,14 @@ def ensure_details(f):
         return f
     p = f.pool
     p.director = ', '.join(_directors(d.get('director'), d.get('crew_json'))) or None
-    p.tagline, p.overview = d.get('tagline'), d.get('description')
+    p.tagline = d.get('tagline')
     p.cast_json = json.dumps([{'name': c['name'], 'character': c.get('character') or ''}
                               for c in json.loads(d.get('cast_json') or '[]') if c.get('name')])
     p.details_at = _utcnow_naive()
     db.session.commit()
     f.directors, f.tagline = _directors(p.director), p.tagline
     f.cast, f.characters = _cast(_rows(p.cast_json)), _characters(_rows(p.cast_json))
-    f.overview = p.overview
+    f.imdb_id = d.get('imdb_id')
     return f
 
 

@@ -201,7 +201,7 @@ def forget(tid, last=None, removed=False):
     if p and off_the_list(p):
         db.session.delete(p)                                 # all it has is TMDB's
     elif p:                                                  # still on this week's list
-        p.director = p.tagline = p.overview = p.cast_json = p.details_at = None
+        p.director = p.tagline = p.cast_json = p.details_at = None
 
 
 # ─── When time's up ───────────────────────────────────────────────────────────
