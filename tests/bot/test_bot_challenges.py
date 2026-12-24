@@ -80,11 +80,11 @@ def test_the_channel_post_names_and_buttons():
     async def render():
         return challenges.post_content(p)
     embed, view = asyncio.run(render())
-    assert embed.title == '⚔️ 🗣️ Who said it challenge' and '**Ana**' in embed.description and '*a member*' in embed.description
+    assert embed.title == 'Ana started a challenge: Who said it' and '**Ana**' in embed.description and 'A member: in' in embed.description
     assert '<@' not in embed.description and '3 🍿 each, pot 6 🍿' in embed.description
     assert ids(view)[:3] == ['chal:view:7', 'chal:join:7', 'chal:back:7']
     done = embeds.challenge_post_embed({**p, 'status': 'done', 'players': [{**p['players'][0], 'score': 4, 'winner': True, 'net': 3}]})
-    assert done.title == '🏆 🗣️ Who said it: results' and '🏆 **Ana**' in done.description and '(+3 🍿)' in done.description
+    assert done.title == 'Ana wins with 4 and takes the 6 🍿' and '**Ana**: 4 (+3 🍿)' in done.description
 
 
 def test_invites_by_dm_and_your_list(bot):

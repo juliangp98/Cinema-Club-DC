@@ -10,6 +10,7 @@ from datetime import datetime, time, timedelta
 import discord
 
 import embeds
+import wording
 from .shared import SITE_URL, api, channel_for, client, club, club_now, counts_posts, marked, register, reply_failure, send_once, where_args
 from . import games, polls, profile, schedule, threads      # used at call time, so the order they load in doesn't matter
 
@@ -116,12 +117,12 @@ async def show(channel, posts):
             print(f'front_desk: {put_up.__name__} (club {club()}) failed: {e!r}')
 
 
-async def send_pictures(channel, files, words, beside=False):
-    """Send pictures (`beside`: with their words). Without any, or where Discord won't take
+async def send_pictures(channel, files, words, over):
+    """Send pictures, with a line `over` them. Without any, or where Discord won't take
     them (the bot may not attach files there), just the words."""
     if files:
         try:
-            return await channel.send(words if beside else None, files=files, allowed_mentions=threads.NO_PINGS)
+            return await channel.send(over, files=files, allowed_mentions=threads.NO_PINGS)
         except discord.HTTPException as e:
             if e.status >= 500:                                       # Discord's own trouble: it may have gone up
                 raise
@@ -135,7 +136,7 @@ async def show_news(channel, news):
     if fresh:
         words, key = embeds.news_message(fresh), next((p['slug'] for p in fresh if p['what'] == 'key'), None)
         file = key and _file(await api.picture('/api/internal/pictures/map', group_id=club(), key=key), 'map', words)
-        msg = await send_pictures(channel, [file] if file else [], words, beside=True)
+        msg = await send_pictures(channel, [file] if file else [], words, words)
         _said.update({p['id']: msg.id for p in fresh})
     for p in news:
         await api.post('/api/internal/games/posted', {'post_id': p['id'], 'message_id': str(_said[p['id']])})
@@ -143,12 +144,13 @@ async def show_news(channel, news):
 
 
 async def show_recap(channel, post):
-    """The month's card, and the year's with December's: the pictures, or their words if one can't be had."""
+    """The month's card, and the year's with December's: the pictures, under a sentence each, or their words if one can't be had."""
     async def send():
         cards = post['cards']
         pictures = [await api.picture('/api/internal/pictures/card', group_id=club(), period=c['period']) for c in cards]
         files = [_file(p, c['period'], embeds.recap_text(c)) for p, c in zip(pictures, cards)] if all(pictures) else []
-        return await send_pictures(channel, files, '\n\n'.join(embeds.recap_text(c) for c in cards)[:2000])
+        return await send_pictures(channel, files, '\n\n'.join(embeds.recap_text(c) for c in cards)[:2000],
+                                   '\n'.join(wording.month(c) for c in cards)[:2000])
     key = ('game', post['id'])
     msg = await send_once(key, send)
     await api.post('/api/internal/games/posted', {'post_id': post['id'], 'message_id': str(msg.id)})
@@ -156,17 +158,19 @@ async def show_recap(channel, post):
 
 
 async def show_tonight(channel, post):
-    embed, view, key = embeds.tonight_embed(post['shows']), tonight_view(post['shows']), ('game', post['id'])
+    said, line = wording.tonight(post['shows'], post.get('said'))
+    embed, view, key = embeds.tonight_embed(post['shows'], line), tonight_view(post['shows']), ('game', post['id'])
+    now_up = {**post['shown'], 'line': said}
     if post.get('edit'):
         channel = client.get_channel(int(post['channel_id'] or 0)) or channel        # where it went up: the bot may have moved since
         try:
             await channel.get_partial_message(int(post['edit'])).edit(embed=embed, view=view)
-            up, shown = post['edit'], post['shown']
+            up, shown = post['edit'], now_up
         except discord.NotFound:
-            up, shown = None, post['shown']                  # someone deleted it: leave it at that
+            up, shown = None, now_up                         # someone deleted it: leave it at that
     else:
         async def send():
-            return (await channel.send(embed=embed, view=view, allowed_mentions=threads.NO_PINGS)).id, post['shown']
+            return (await channel.send(embed=embed, view=view, allowed_mentions=threads.NO_PINGS)).id, now_up
         up, shown = await send_once(key, send)
     await api.post('/api/internal/games/posted', {'post_id': post['id'], 'message_id': up and str(up), 'shown': shown, 'channel_id': str(channel.id)})
     marked(key)

@@ -23,6 +23,7 @@ from datetime import datetime, timedelta
 # Where a theatre is (its city and area) and what kind it is (arthouse, big
 # screen) live in the scraper registry; places.py reads them.
 FILM_PRINTS = ('35mm', '16mm', '70mm')
+REPERTORY_AGE = 5                         # years old, to be repertory
 BIG_FORMATS = ('IMAX', '70mm', 'Dolby')
 
 MOODS = {
@@ -553,7 +554,7 @@ def select(group, viewer, params, now=None, past_days=0):
         tier = p.get('rarity')
         if tier == 'rare' and f.rare_score < ctx['rare_min']:
             continue
-        if tier == 'repertory' and not (f.year and f.year <= now.year - 5):
+        if tier == 'repertory' and not (f.year and f.year <= now.year - REPERTORY_AGE):
             continue
         if tier == 'wide' and not (len(f.venues) >= 3 and len(f.shows) >= 10):
             continue

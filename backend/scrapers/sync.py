@@ -531,6 +531,7 @@ def _emit_events(db, ScrapeEvent, cfg, theatre, run, new_future, prev_max_date, 
     else:
         return
 
+    import club_stats
     # Summarize the new showtimes per movie for the announcement embed
     by_movie = {}
     for s in new_future:
@@ -557,6 +558,7 @@ def _emit_events(db, ScrapeEvent, cfg, theatre, run, new_future, prev_max_date, 
         'date_max': max(s.start_time for s in new_future).isoformat(),
         'movie_ids': list(by_movie.keys()),
         'movie_summaries': summaries[:10],
+        'on_film': sum(1 for s in new_future if club_stats.FILM_PRINT.search(f'{s.format_label or ""} {s.event_label or ""}')),
         'first_scrape': prev_max_date is None,
     }
     db.session.add(ScrapeEvent(

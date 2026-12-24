@@ -17,14 +17,14 @@ joins it to a site account later.
   polls, and members whose watchlisted films are playing (only those who said yes to being tagged). Only
   for clubs that have it on (Club settings → Theatres: on for the home club, off for new ones); the site
   publishes the same picks in the Feed and the bell at the same time. With it off, `/digest` only previews.
-- **Schedule drops** — "AFI just added 23 showtimes", only for theatres the club turned on
-  (Club → Settings, or `/announcements` for the server's admins). All start off.
+- **Schedule drops** — "AFI Silver put up 23 new showtimes, January 2 to 18", only for theatres the club turned on
+  (Club → Settings, or `/announcements` for the server's admins). All start off. 9 AM to 2 AM: what's found overnight goes up at 9.
 - **Screening threads** — a card in the channel (poster, time, who's going, Going / Maybe buttons) with a
   thread mirrored both ways with the site's discussion: site comments appear under the commenter's name
   through a webhook, messages in the thread become site comments, edits and deletions follow.
 - **What's on tonight** — once a day between 9 AM and 2 AM on the club's clock, as soon as someone's Going or Maybe, or a watchlisted film has just a few
   showings left (`FEW_LEFT`). "I'm in" buttons; later answers change the same post. Nothing to say: no post.
-- **Milestones** — someone's 10th, 25th, 50th, 100th film of the year (then every 50), and 🔑 who's been to a theatre the most
+- **Milestones** — someone's 10th, 25th, 50th, 100th film of the year (then every 50), and who's been to a theatre the most
   this year (`backend/club_news.py`). 9 AM to 2 AM too, several in one message, and only for a film seen in the last two days: old
   posts, newly connected diaries and what an admin adds are counted without a word. Members can keep their name out ("My milestones": Never).
 - **Game posts** — the question of the day and bingo cards and wins, as each club
@@ -33,7 +33,7 @@ joins it to a site account later.
   creator announces it (now, later or not; "Create now" in Discord follows their Never) and posts the results;
   a live poll's announcement keeps its standings as answers come in, and shows the voting deadline. A question
   whose answers have pictures (posters, photos) shows them as one numbered sheet, drawn by `backend/poll_sheets.py`
-  and served at `/api/poll-sheets/…`; each live answer is a reply with the winner, ✅ who got it and ❌ who missed.
+  and served at `/api/poll-sheets/…`; each live answer is a reply with the winner, who called it and who missed.
 - **"Did you go?"** — after a screening someone was going to, a private DM (10 AM–9 PM their time, at most one a day)
   with Went / Didn't go. Closed DMs: it asks after their next command instead.
 - **Alerts by DM** — for members who chose Discord for their alerts (watchlist, saved searches, favorites).
@@ -199,6 +199,7 @@ bot/
 │   └── admin.py     # /llm
 ├── api.py           # the backend's internal API client (autocompletes answer from its cache; one retry; slow calls logged)
 ├── embeds.py        # every message and embed the bot builds (and HELP_SECTIONS for /help)
+├── wording.py       # the sentences in the posts it makes by itself, when there's something to say, and the rules for them
 ├── llm.py           # the chatbot's model choice (lives in the backend; shared with the site)
 └── quotes.py        # the original quote list (seeds an empty database)
 ```

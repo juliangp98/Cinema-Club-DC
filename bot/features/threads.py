@@ -475,7 +475,7 @@ def share_content(kind, data):
         view = discord.ui.View(timeout=None)
         items = data['items'][:4]
         for i in items:
-            label = "🎟️ I'm in too" if len(items) == 1 else f"🎟️ {i['title']}"
+            label = "I'm in too" if len(items) == 1 else i['title']
             view.add_item(ThreadRsvpButton('going', i['showtime_id'], label=label))
         if len(items) == 1:
             view.add_item(DiscussButton(items[0]['showtime_id']))

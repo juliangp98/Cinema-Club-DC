@@ -307,9 +307,8 @@ def digest_recap(group, members, now):
     for uid in members or []:
         for sid in attended_showtime_ids(uid, {group.id}) & recent.keys():
             checkins += 1
-            title = recent[sid].movie.title
-            per_film[title] = per_film.get(title, 0) + 1
-    top = max(per_film.items(), key=lambda kv: kv[1]) if per_film else None
+            per_film.setdefault(recent[sid].movie.title, set()).add(uid)
+    top = max(per_film.items(), key=lambda kv: len(kv[1])) if per_film else None
     talk = (db.session.query(Message.showtime_id, db.func.count(Message.id))
             .filter(Message.group_id == group.id, Message.created_at >= _utcnow_naive() - timedelta(days=7))
             .group_by(Message.showtime_id).order_by(db.func.count(Message.id).desc()).first())
@@ -323,7 +322,7 @@ def digest_recap(group, members, now):
             .order_by(Poll.scored_at.desc()).first())
     board = poll_scores(poll) if poll else []
     return {'checkins': checkins, 'films': len(per_film),
-            'top_film': {'title': top[0], 'count': top[1]} if top and top[1] > 1 else None,
+            'top_film': {'title': top[0], 'count': len(top[1])} if top and len(top[1]) > 1 else None,      # (count: people)
             'discussed': discussed,
             'poll': {'title': poll.title, 'kernels': board[0]['kernels'],
                      'winner': board[0]['user'].name if on_discord(board[0]['user'], group.id) else None}
@@ -337,12 +336,14 @@ def internal_digest():
     already-trimmed payload. Each film appears in at most one of plans / rare /
     last_chance / opening (in that priority):
       whos_going      — screenings in the window with group RSVPs
-      plans           — films PLAN_MIN_WATCHERS+ members want, nobody's going to yet
+      plans           — films PLAN_MIN_WATCHERS+ members want, nobody's going to yet (`once`: it only plays once)
       rare            — top screenings by rarity() score (>= RARE_MIN_SCORE), with reasons
       last_chance     — a film's final showing, when its theatre's schedule clearly runs on
       opening         — recent releases appearing on the club's theatres for the first time
       watchlist       — watchlisted films playing, with their watchers (`fresh`: taggable)
-      open_polls, recap (last week), new_on_calendar (schedule-drop counts per theatre)."""
+      open_polls, recap (last week), new_on_calendar (schedule-drop counts per theatre)
+      repertory       — how many screenings of older films there are, and where (None: a film's year isn't known)
+      said            — which line the last one opened with (the bot's wording.py), so this one has another."""
     import digest
     import discover
     days = request.args.get('days', 7, type=int)
@@ -389,10 +390,18 @@ def internal_digest():
         shown = [{k: w[k] for k in ('watchlist_id', 'name', 'discord_user_id', 'fresh')} for w in ws if w['shown']]
         return shown, len(ws) - len(shown), [w['watchlist_id'] for w in ws if not w['shown'] and w['fresh']]
 
+    # Everything on, whether or not it's on sale: what's said about a film's only showing, or a quiet week, is about these.
+    listed = _group_showtime_query(group).filter(Showtime.start_time > now, Showtime.start_time < now + timedelta(days=days)).all()
+    came_out = lambda s: (s.movie.release_year or '').strip()
+    old = [s for s in listed if came_out(s).isdigit() and int(came_out(s)) <= now.year - discover.REPERTORY_AGE]
+    repertory = None if not all(came_out(s).isdigit() for s in listed) else {
+        'count': len(old), 'theatres': sorted({s.theatre.short_name or s.theatre.name for s in old})}
+
     plans = []
     for f, s, _ in picks['plans']:
         shown, more, _ = watchers_out(watchers_by_movie.get(f.movie.id, []))
-        plans.append({**_showtime_brief(s), 'wanters': [w['name'] for w in shown], 'wanters_more': more})
+        plans.append({**_showtime_brief(s), 'wanters': [w['name'] for w in shown], 'wanters_more': more,
+                      'once': sum(1 for x in listed if x.movie_id == s.movie_id) == 1})
     rare = [{**_showtime_brief(s), 'score': f.rare_score, 'reasons': why} for f, s, why in picks['rare']]
     last_chance = [_showtime_brief(s) for _, s, _ in picks['last_chance']]
     opening = [{**_showtime_brief(s), 'theatres': n} for _, s, n in picks['opening']]
@@ -421,6 +430,8 @@ def internal_digest():
         'open_polls': open_polls,
         'recap': digest_recap(group, members, now) if group else None,
         'new_on_calendar': digest.new_on_calendar(days, group),
+        'repertory': repertory,
+        'said': digest.last_line(group) if group else None,
     })
 
 
@@ -429,8 +440,12 @@ def internal_digest():
 def internal_digest_delivered():
     """Called once the weekly digest has been posted with these watchlist
     entries tagged: marks them notified (no re-tag for two weeks) and emails
-    watchers the digest didn't name (not on Discord, or not shared) the same news."""
+    watchers the digest didn't name (not on Discord, or not shared) the same news.
+    `line`: which one it opened with (digest.last_line)."""
+    import digest
     import notify
+    if 'line' in (request.json or {}):
+        digest.keep_line(request_group(), request.json['line'])
     ids = [i for i in (request.json or {}).get('watchlist_ids') or [] if isinstance(i, int)]
     now = _utcnow_naive()
     by_user = {}

@@ -199,6 +199,7 @@ def test_wins_name_only_people_who_say_so(club):
     tick()
     [win] = ready()
     assert win['kind'] == 'bingo_win' and win['which'] == 'line' and win['name'] is None   # Bo hasn't said Always
+    assert win['first'] is True and win['square'] is None                     # (nor which square it was: that could say who)
     assert 'bingo_win' in bell(club, 'Bo')                                   # your own bingo: on to start with
     tick()
     assert len(ready()) == 1                                                  # not again

@@ -115,6 +115,22 @@ def test_three_players_double_elimination(club):
     assert not any(c['tournament'] for c in listed)                                    # decided ones: on the bracket
 
 
+@pytest.mark.parametrize('seeds, format, came_back', [
+    (('Ana', 'Cy', 'Di', 'Bo'), 'double', True),                                        # Bo loses to Ana first, and meets Ana again at the end
+    (('Ana', 'Bo', 'Cy', 'Di'), 'double', False),                                       # Bo's one loss comes later
+    (('Ana', 'Cy', 'Di', 'Bo'), 'round_robin', False)])                                 # everyone plays everyone: no way back to speak of
+def test_who_lost_the_opener_and_got_to_the_final(big, monkeypatch, seeds, format, came_back):
+    import tournaments
+    from app import app, db, Tournament
+    monkeypatch.setattr(tournaments, '_seed', lambda t, rng: sorted((p for p in t.players if p.status == 'accepted'), key=lambda p: seeds.index(p.user.name)))
+    tid = new(big, players=('Bo', 'Cy', 'Di'), stake=0, format=format).json['id']
+    everyone_in(big, tid, ('Bo', 'Cy', 'Di'))
+    done = run(big, tid, ['Ana', 'Bo', 'Cy', 'Di'])
+    assert next(p for p in done['players'] if p['place'] == 2)['user']['name'] == 'Bo'
+    with app.app_context():
+        assert tournaments.post_payload(db.session.get(Tournament, tid))['came_back'] is came_back
+
+
 def test_byes_and_the_losers_bracket(big):
     r = new(big, players=('Bo', 'Cy', 'Di', 'Fay'), stake=0)
     tid = r.json['id']

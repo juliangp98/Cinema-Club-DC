@@ -49,10 +49,10 @@ def test_the_channel_post():
     async def render():
         return tournaments.tournament_post_content(p)
     embed, view = asyncio.run(render())
-    assert embed.title == '⚔️ 🏆 Round robin + final: under way' and '✓ Round 1: **Ana** vs a member' in embed.description
+    assert embed.title == "Ana's tournament is under way" and '✓ Round 1: **Ana** vs a member' in embed.description
     assert '<@' not in embed.description and ids(view)[:2] == ['tour:view:4', 'tour:back:4']
     done = embeds.tournament_post_embed({**p, 'status': 'done', 'places': ['Ana', None, None]})
-    assert done.title.endswith('the results') and '🥇 **Ana**' in done.description
+    assert done.title == 'Ana wins the tournament' and 'Second' not in done.description
 
 
 def test_who_should_i_challenge(bot, monkeypatch):

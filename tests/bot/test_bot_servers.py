@@ -169,8 +169,18 @@ def test_new_showtimes_wait_for_morning(two, monkeypatch):
         m.setattr(places, 'now_in', night)
         run(two.bot.announce_loop.coro())
     assert (two.home_ch.sent, two.other_ch.sent) == ([], [])
+    for _ in range(2):
+        run(two.bot.announce_loop.coro())
+        assert (len(two.home_ch.sent), len(two.other_ch.sent)) == (1, 1)                # once, when they open
+
+
+@pytest.mark.parametrize('hour, minute, posts', [(8, 59, False), (9, 0, True), (1, 59, True), (2, 0, False)])
+def test_new_showtimes_go_out_from_nine_until_two(two, monkeypatch, hour, minute, posts):
+    import places
+    drop(two, (1,)), drop(two, (1,))                                                    # two in one night: both kept
+    monkeypatch.setattr(places, 'now_in', lambda city=None: datetime(2031, 6, 15, hour, minute))
     run(two.bot.announce_loop.coro())
-    assert (len(two.home_ch.sent), len(two.other_ch.sent)) == (1, 1)
+    assert len(two.home_ch.sent) == (2 if posts else 0)
 
 
 def test_drops_post_only_where_that_theatre_is_on(two):
@@ -227,7 +237,7 @@ def test_joining_and_leaving_servers(two):
     system = Channel(6001, None)
     guild = types.SimpleNamespace(id=4040, name='New Place', system_channel=system, me=None)
     run(two.bot.on_guild_join(guild))
-    assert system.sent and 'connect me to your club' in system.sent[0][1].description
+    assert system.sent and 'To connect me, a club admin makes a code' in system.sent[0][1].description
     with app.app_context():
         assert db.session.get(DiscordServer, '4040').group_id is None               # there, not connected
     run(two.bot.on_guild_remove(types.SimpleNamespace(id=OTHER)))
@@ -252,7 +262,7 @@ def test_the_digest_posts_only_for_clubs_that_have_it_on(two):
     it = interaction(803, OTHER, 'digest')
     run(two.bot.digest_now.callback(it, True))
     _, _, embed, ephemeral = it.log[-1]
-    assert ephemeral and embed.title.startswith('🍿 This week at the movies')       # a preview still works
+    assert ephemeral and embed.title.startswith('This week at the movies')       # a preview still works
 
 
 def test_start_up_waits_for_the_backend(monkeypatch):

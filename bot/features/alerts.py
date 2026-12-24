@@ -10,6 +10,7 @@ from discord import app_commands
 from discord.ext import tasks
 from api import ApiError
 import embeds
+import wording
 from .shared import (DEFAULT_GROUP_ID, DIGEST_OFF_MSG, GONE_MSG, SITE_URL, InItsClub, _unmarked, api, channel_for, client, club, club_now,
                      connected_clubs, discord_identity, dm_owner, manages_server, marked, register, reply_failure, send_once, tell,
                      theatre_choices, use_club, zone_now)
@@ -122,24 +123,25 @@ async def post_digest(channel, tag_watchers=False):
     """Post the current club's weekly digest to `channel`; returns True on
     success, DIGEST_OFF when the club has it off (Club settings → Theatres).
     Only the scheduled Monday post tags watchlist owners, and the tags are
-    recorded so nobody is re-tagged about the same film for two weeks."""
+    recorded so nobody is re-tagged about the same film for two weeks (as is
+    its first line, so the next one says something else)."""
     if channel is None:
         return False
     try:
         digest = await api.get('/api/internal/digest', group_id=club(), days=7)
         if not digest.get('enabled'):
             return DIGEST_OFF
-        content, embed, tagged, plans = embeds.digest_message(digest, tag_watchers=tag_watchers)
+        said, line = wording.digest(digest, digest.get('said'))
+        content, embed, tagged, plans = embeds.digest_message(digest, tag_watchers=tag_watchers, line=line)
         await channel.send(content, embed=embed, view=threads.plans_view(plans),
                            allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
     except Exception as e:
         print(f'digest failed: {e}')
         return False
-    if tagged:
-        try:
-            await api.post('/api/internal/digest/delivered', {'watchlist_ids': tagged, 'group_id': club()})
-        except Exception as e:
-            print(f'digest: recording tagged watchers failed: {e}')
+    try:
+        await api.post('/api/internal/digest/delivered', {'watchlist_ids': tagged, 'group_id': club(), 'line': said})
+    except Exception as e:
+        print(f'digest: recording what it said (and who it tagged) failed: {e}')
     return True
 
 
@@ -150,7 +152,7 @@ async def post_digest(channel, tag_watchers=False):
 # carry the answer + screening, and DynamicItem rebuilds them on any click.
 
 ATTENDANCE_ID_RE = re.compile(r'att:(?P<status>went|missed):(?P<sid>[0-9]+)')
-_dm_fallback = {}   # discord id -> screenings, for people whose DMs are closed
+_dm_fallback = {}   # discord id -> {screenings, tz}, for people whose DMs are closed
 
 
 class AttendanceButton(discord.ui.DynamicItem[discord.ui.Button],
@@ -178,8 +180,8 @@ class AttendanceButton(discord.ui.DynamicItem[discord.ui.Button],
             view=answered_view(interaction.message, self.showtime_id, self.status, result))
         if self.status == 'went':
             await interaction.followup.send(
-                f"🍿 Logged **{result['title']}** to your stubs. Got a take? Tap **Discuss** to "
-                f"comment (it opens the screening's thread), or add it on the site → "
+                f"Logged **{embeds.plain(result['title'])}** to your stubs. Got a take? Tap **Discuss** to "
+                f"comment (it opens the screening's thread), or add it on the site: "
                 f"{SITE_URL}/calendar?showtime={self.showtime_id}", view=threads.discuss_view(self.showtime_id), ephemeral=True)
 
 
@@ -187,14 +189,15 @@ def _when_short(iso):
     return datetime.fromisoformat(iso).strftime('%a %-m/%-d')
 
 
-def attendance_text(screenings):
-    lines = []
-    for s in screenings:
-        fmt = f" · {s['format_label']}" if s.get('format_label') else ''
-        diary = ' · 📓 in your Letterboxd diary' if s.get('letterboxd') else ''
-        lines.append(f"• **{s['title']}** — {_when_short(s['start_time'])} @ {s['theatre']}{fmt}{diary}")
-    return ("🎬 **Did you make it?** You were going to:\n" + '\n'.join(lines) +
-            "\nTap below to keep your stubs (and the leaderboard) honest.")
+def attendance_text(screenings, tz=None):
+    """"Did you make it to **Psycho** last night?" (`tz`: their clock's), or a list if there are more."""
+    diary = lambda s: " It's in your Letterboxd diary." if s.get('letterboxd') else ''
+    if len(screenings) == 1:
+        s = screenings[0]
+        return f"Did you make it to **{embeds.plain(s['title'])}** {wording.when_it_was(datetime.fromisoformat(s['start_time']), zone_now(tz))}?{diary(s)}"
+    rows = [f"• **{embeds.plain(s['title'])}**, {_when_short(s['start_time'])}, {s['theatre']}"
+            + (f", {s['format_label']}" if s.get('format_label') else '') + (f'.{diary(s)}' if diary(s) else '') for s in screenings]
+    return 'Did you make it to these?\n' + '\n'.join(rows)
 
 
 def attendance_view(screenings):
@@ -215,7 +218,7 @@ def answered_view(message, showtime_id, status, result):
             match = ATTENDANCE_ID_RE.fullmatch(comp.custom_id or '')
             if match and int(match['sid']) == showtime_id:
                 if match['status'] == 'went':      # one result button where the pair was
-                    mark = '✅ Went' if status == 'went' else "❌ Didn't go"
+                    mark = 'Went' if status == 'went' else "Didn't go"
                     view.add_item(discord.ui.Button(label=f"{mark} · {result['title']}"[:80], disabled=True,
                                                     style=comp.style, row=row))
             elif match:
@@ -251,10 +254,10 @@ async def attendance_loop():
         try:
             user = await client.fetch_user(int(uid))
             if new:
-                await user.send(attendance_text(new), view=attendance_view(new))
+                await user.send(attendance_text(new, p.get('tz')), view=attendance_view(new))
                 _unmarked.update(dict.fromkeys(asked, True))
         except discord.Forbidden:
-            _dm_fallback[uid] = p['screenings']   # DMs closed: ask on their next command
+            _dm_fallback[uid] = p   # DMs closed: ask on their next command
         except Exception as e:
             print(f'attendance_loop: DM to {uid} failed: {e}')
             continue                              # try again next run
@@ -417,11 +420,11 @@ class AskView(InItsClub, discord.ui.View):
             content='Got it. Change this any time with `/notifications`.', view=None)
 
 
-ASK_ALERTS = ('🔔 Want to hear when a theatre books (or announces) films on your watchlist? '
+ASK_ALERTS = ('Want to hear when a theatre books (or announces) films on your watchlist? '
               'Nothing is sent unless you choose. Every alert also shows in the bell on the site.')
-ASK_SEARCH = ('🔔 Want a DM when a theatre books a film that fits your saved searches (or one on your watchlist)? '
+ASK_SEARCH = ('Want a DM when a theatre books a film that fits your saved searches (or one on your watchlist)? '
               'Nothing is sent unless you choose. Every alert also shows in the bell on the site.')
-ASK_ATTENDANCE = ('🎟️ Want a DM after screenings you\'re going to, to log whether you made it? '
+ASK_ATTENDANCE = ('Want a DM after screenings you\'re going to, to log whether you made it? '
                   'It keeps your stubs (and kernels) right. Nothing is sent unless you choose.')
 
 
@@ -458,14 +461,14 @@ async def notifications_cmd(interaction: discord.Interaction):
 async def on_app_command_completion(interaction: discord.Interaction, command):
     """Members with DMs closed get the "did you go?" prompt privately after
     their next command instead."""
-    screenings = _dm_fallback.pop(str(interaction.user.id), None)
-    if not screenings:
+    ask = _dm_fallback.pop(str(interaction.user.id), None)
+    if not ask:
         return
     try:
-        await interaction.followup.send(attendance_text(screenings), view=attendance_view(screenings),
+        await interaction.followup.send(attendance_text(ask['screenings'], ask.get('tz')), view=attendance_view(ask['screenings']),
                                         ephemeral=True)
     except Exception as e:                        # e.g. the command answered with a form
-        _dm_fallback[str(interaction.user.id)] = screenings
+        _dm_fallback[str(interaction.user.id)] = ask
         print(f'attendance fallback prompt failed: {e}')
 
 
@@ -571,7 +574,7 @@ async def digest_now(interaction: discord.Interaction, preview: bool = False):
         except Exception as e:
             await reply_failure(interaction, e, '/digest preview')
             return
-        _, embed, _, plans = embeds.digest_message(digest)
+        _, embed, _, plans = embeds.digest_message(digest, line=wording.digest(digest, digest.get('said'))[1])
         await interaction.followup.send(embed=embed, view=threads.plans_view(plans), ephemeral=True)
         return
 

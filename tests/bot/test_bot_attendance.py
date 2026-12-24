@@ -126,7 +126,7 @@ def test_no_dms_at_night(bot):
 
 def test_one_private_dm_listing_both_screenings(asked):
     [(content, view)] = asked.users[6601].sent
-    assert 'Did you make it?' in content and 'Sirât' in content and 'Hamnet' in content and '70mm' in content
+    assert content == 'Did you make it to these?\n• **Sirât**, Mon 12/21, AFI, 70mm\n• **Hamnet**, Tue 12/22, AFI'
     ids = [c.custom_id for c in view.children]
     assert len(view.children) == 4 and all(asked.ATTENDANCE_ID_RE.fullmatch(i) for i in ids)   # a pair per screening
     assert {c.row for c in view.children} == {0, 1}
@@ -152,12 +152,12 @@ def test_answering_in_the_dm(asked):
     new_view = edit[4]
     labels = [label(c) for c in new_view.children]
     first = getattr(new_view.children[0], 'item', new_view.children[0])
-    assert len(new_view.children) == 3 and labels[0].startswith('✅ Went · Sirât') and first.disabled
+    assert len(new_view.children) == 3 and labels[0].startswith('Went · Sirât') and first.disabled
     assert all(not getattr(c, 'item', c).disabled for c in new_view.children[1:])           # the other stays clickable
     assert follow[1] and f'showtime={went_sid}' in follow[2]                                 # "went": a link to discuss it
     it2 = answer(asked, 'missed', missed_sid, new_view)
     final = [(label(c), getattr(c, 'item', c).disabled) for c in it2.log[1][4].children]
-    assert final == [(labels[0], True), ("❌ Didn't go · Hamnet", True)]
+    assert final == [(labels[0], True), ("Didn't go · Hamnet", True)]
     assert len(it2.log) == 2                                                                 # "didn't go": nothing extra
 
 
@@ -166,7 +166,7 @@ def test_closed_dms_ask_after_the_next_command(asked):
     it = Interaction(6603)
     run(asked.on_app_command_completion(it, None))
     kind, ephemeral, content, _, view = it.log[-1]
-    assert kind == 'followup' and ephemeral and 'Did you make it?' in content and len(view.children) == 4
+    assert kind == 'followup' and ephemeral and 'Did you make it to these?' in content and len(view.children) == 4
     assert '6603' not in alerts._dm_fallback                                                 # once
     run(asked.attendance_loop.coro())
     assert '6603' not in alerts._dm_fallback                                                 # marked asked: no retries
@@ -205,7 +205,7 @@ def test_checking_in_from_history(asked):
     it = Interaction(6603, as_message(view))
     run(button.callback(it))
     after = it.log[1][4]
-    assert label(after.children[0]).startswith('✅ Went · ') and getattr(after.children[-1], 'item', after.children[-1]).url
+    assert label(after.children[0]).startswith('Went · ') and getattr(after.children[-1], 'item', after.children[-1]).url
     emb = history(asked, uid=6603)[3]
     assert emb.description.count('✅') == 1
 

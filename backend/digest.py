@@ -113,11 +113,30 @@ def publish_due(now=None):
     return published
 
 
+def last_line(group):
+    """Which line the bot's last Monday digest here opened with, if any (its wording.py): the next has another."""
+    from app import ClubDigest
+    for d in ClubDigest.query.filter_by(group_id=group.id).order_by(ClubDigest.week_of.desc()).limit(8):
+        payload = json.loads(d.payload_json or '{}')
+        if 'said' in payload:
+            return payload['said']
+    return None
+
+
+def keep_line(group_id, line):
+    from app import ClubDigest, db
+    d = ClubDigest.query.filter_by(group_id=group_id).order_by(ClubDigest.week_of.desc()).first()
+    if d:
+        d.payload_json = json.dumps({**json.loads(d.payload_json or '{}'), 'said': line})
+        db.session.commit()
+
+
 def card(group, viewer, digest):
     """A published digest as a Feed card, with the viewer's watchlist films
     still to play that week."""
     from app import Showtime, Watchlist, _group_showtime_query
     payload = json.loads(digest.payload_json or '{}')
+    payload.pop('said', None)
     start = datetime.combine(digest.week_of, datetime.min.time())
     wanted = [w.movie_id for w in Watchlist.query.filter_by(user_id=viewer.id)]
     yours = {}

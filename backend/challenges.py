@@ -911,6 +911,7 @@ def post_payload(ch):
     return {**basics, 'game': games_line(ch), 'kind': ch.kind, 'pot': ch.stake * len(in_game(ch)), 'reveal': ch.reveal,
             'questions': rs[0]['questions'] if len(rs) == 1 else None, 'games': len(rs),
             'players': [{'name': basics['by'] if p.user_id == ch.created_by else stakes.named(p.user, ch.group_id), 'status': p.status,
+                         'invited': p.user_id != ch.created_by and not p.seat,
                          'score': p.score if (ch.status == 'done' or (ch.reveal == 'live' and p.status == 'finished')) else None,
                          'winner': p.user_id in winners, 'net': p.net if ch.status == 'done' else None,
                          'rounds_won': (sum(p.user_id in w for w in games_won(ch, state))

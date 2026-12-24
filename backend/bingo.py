@@ -281,6 +281,13 @@ def progress(card, user_id, home=None, reads=None):
             'line_at': line_at, 'full_at': full_at, 'kernels': sum(worth.values()), 'worth': worth}
 
 
+def last_square(p):
+    """The square that finished someone's first line (`p`: progress), or None if one film filled more than one there."""
+    last = {i for line in LINES for i in line if all(j == FREE or p['squares'][j][2] for j in line)
+            and max(p['squares'][j][2] for j in line if j != FREE) == p['line_at'] and i != FREE and p['squares'][i][2] == p['line_at']}
+    return p['squares'][last.pop()][0] if len(last) == 1 else None
+
+
 def _home_fill(reads, user_id, keys, start, end):
     """{key: (when, diary entry)}: the squares the month's diary entries fill
     (R15) — entries that matched no screening, earliest first."""

@@ -68,7 +68,7 @@ def test_an_approved_question_goes_up_once_without_pinging(bot):
     run(bot.games_loop.coro())
     run(bot.games_loop.coro())
     [(embed, view, kw)] = bot.sent
-    assert embed.title == '🧠 Question of the day' and len(items_of(view)) == 4
+    assert embed.title == 'Question of the day' and len(items_of(view)) == 4
     assert kw['allowed_mentions'].everyone is False and kw['allowed_mentions'].roles is False
 
 
@@ -93,7 +93,7 @@ def test_an_admin_reviews_by_dm(bot, monkeypatch):
     patch_bot(datetime=Day)
     run(bot.notify_loop.coro())
     review = next(d for d in dms if d[2] is not None)
-    assert review[0].startswith('👀 Waiting for your OK') and 'The answer:' in review[0]
+    assert review[0].startswith('Waiting for your OK') and 'The answer:' in review[0]
     labels = [i.label for i in items_of(review[2])]
     assert labels == ['Post it', 'Try another', 'Skip']
     edits, order = [], []
@@ -127,7 +127,7 @@ def test_an_admin_reviews_by_dm(bot, monkeypatch):
     assert edits[-1][1].description != review[1].description                 # a different question
     post = button(edits[-1][2], 'Post it')
     run(post.callback(it))
-    assert edits[-1][0].startswith('✅ Approved')
+    assert edits[-1][0].startswith('Approved')
     run(bot.games_loop.coro())
     assert len(bot.sent) == 1 and bot.sent[0][0].description == edits[-2][1].description
 
@@ -154,11 +154,11 @@ def test_skipped_in_the_dm_then_posted_after_all(bot):
                                guild_id=None, channel_id=1, response=Response(), edit_original_response=edit_original_response)
     run(bot.GameReviewButton('skip', pid).callback(it))
     note, view = edits[-1]
-    assert note.startswith('⏭️ Skipped') and 'until 2 AM' in note
+    assert note.startswith('Skipped') and 'until 2 AM' in note
     [after] = view.children
     assert getattr(after, 'item', after).label == 'Post it after all'
     run(after.callback(it))
-    assert edits[-1][0].startswith('✅ Approved')
+    assert edits[-1][0].startswith('Approved')
     run(bot.games_loop.coro())
     assert len(bot.sent) == 1                                                 # it went up
 

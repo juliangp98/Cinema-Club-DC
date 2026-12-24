@@ -252,7 +252,20 @@ def test_nobody_is_named_who_would_rather_not_be(c, clock):
     [card] = post['cards']
     assert card['films'] == 10 and card['lines'] == [['Keys taken', 'Suns by Cy']]
     keys = client().get('/api/internal/keys', query_string={'group_id': 1}, headers=H).json
-    assert keys == {'held': [{'name': 'Cy', 'theatres': ['Suns']}], 'takes': 3}
+    assert keys == {'held': [{'name': 'Cy', 'theatres': ['Suns']}], 'takes': 3, 'closest': None}
+
+
+def test_the_race_for_a_key(c):
+    """Somebody a visit from one, or level with who holds it. Not with anyone who said Never."""
+    closest = lambda: client().get('/api/internal/keys', query_string={'group_id': 1}, headers=H).json['closest']
+    saw(c, 'Bo', 4, theatre='afi'), saw(c, 'Cy', 2, theatre='afi')
+    assert closest() is None                                           # two behind
+    saw(c, 'Cy', theatre='afi', day=-2)
+    assert closest() == {'name': 'Cy', 'holder': 'Bo', 'theatre': 'AFI Silver', 'behind': 1}
+    saw(c, 'Cy', theatre='afi', day=-3)
+    assert closest()['behind'] == 0
+    shares(c, 'Cy', 'milestones', 'never')
+    assert closest() is None
 
 
 def test_the_keys_in_discord_are_this_years(c, clock):

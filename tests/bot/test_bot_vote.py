@@ -364,13 +364,13 @@ def test_poll_announcements_show_the_deadline_and_live_standings(polls):
          'categories': 24, 'creator': 'Vee', 'closes_at': '2027-03-15T00:00:00+00:00'}
     e = polls.bot.embeds.poll_post_embed(p)
     ts = int(datetime(2027, 3, 15, tzinfo=timezone.utc).timestamp())
-    assert f'<t:{ts}:f>' in e.description and 'answers show as they come in' in e.description and not e.fields
+    assert f'<t:{ts}:f>' in e.description and 'Answers show as they come in.' in e.description and not e.fields
     e = polls.bot.embeds.poll_post_embed({**p, 'decided': 8, 'live_top': [{'name': 'Ben', 'kernels': 21, 'correct': 6},
                                                                          {'name': None, 'kernels': 14, 'correct': 5}]})
-    assert e.fields[0].name == 'Live standings · 8 of 24 decided'
-    assert e.fields[0].value == '🥇 **Ben**: 21 🍿\n🥈 *a member on the site*: 14 🍿' and '<@' not in e.fields[0].value
+    assert e.fields[0].name == 'Live standings, 8 of 24 decided'
+    assert e.fields[0].value == '**Ben** 21 🍿, a member on the site 14 🍿' and '<@' not in e.fields[0].value
     closed = polls.bot.embeds.poll_post_embed({**p, 'status': 'closed', 'decided': 8, 'live_top': []})
-    assert closed.description == 'Answers are coming in.'
+    assert closed.description == 'Voting is closed. Answers are coming in.'
 
 
 def test_an_answer_as_its_called(polls):
@@ -382,12 +382,12 @@ def test_an_answer_as_its_called(polls):
          'right': [{'name': 'Ben', 'kernels': 4}, {'name': 'Ana', 'kernels': 2}, {'name': None, 'kernels': 1}],
          'missed': [{'name': 'Cy', 'kernels': 0}]}
     e = call(p)
-    assert e.title == '📣 Best Actress: Jessie Buckley' and e.image.url == p['picture'] and not e.fields
-    assert e.description == 'Hamnet\n✅ **Ben** +4, **Ana** +2 and 1 more\n❌ **Cy**'
+    assert e.title == 'Best Actress: Jessie Buckley' and e.image.url == p['picture'] and not e.fields
+    assert e.description == 'Hamnet\n**Ben** +4, **Ana** +2 and 1 more called it.\nMissed: **Cy**'
     e = call({**p, 'changed': True, 'detail': None, 'picture': None, 'right': [], 'missed': [{'name': 'Cy', 'kernels': -4}, {'name': None, 'kernels': 0}],
               'decided': 15, 'top': [{'name': 'Ben', 'kernels': 31, 'correct': 9}, {'name': None, 'kernels': 12, 'correct': 5}]})
-    assert e.title.startswith('🔁') and e.description == '✅ Nobody\n❌ **Cy** -4 and 1 more' and not e.image.url
-    assert e.fields[0].name == 'Final standings' and e.fields[0].value == '🥇 **Ben**: 31 🍿\n🥈 a member on the site: 12 🍿'
+    assert e.title.endswith('(corrected)') and e.description == 'Nobody had that one.\nMissed: **Cy** -4 and 1 more' and not e.image.url
+    assert e.fields[0].name == 'Final standings' and e.fields[0].value == '**Ben** 31 🍿, a member on the site 12 🍿'
 
 
 def test_results_list_the_winners_with_their_pictures(polls):

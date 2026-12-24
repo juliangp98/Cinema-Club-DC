@@ -2,6 +2,7 @@
 (features/front_desk.py): what's on tonight, and milestones."""
 import asyncio
 import re
+from datetime import datetime
 from types import SimpleNamespace
 
 import discord
@@ -189,7 +190,7 @@ def test_milestones_in_one_message(w, monkeypatch):
     monkeypatch.setattr(w.bot.api, '_send', send)
     w.passes(3)
     [m] = w.ch.up.values()
-    assert m.said['content'] == '🎬 **Bo**: 10 films this year\n🔑 AFI Silver: **Cy** 3' and w.ch.sent == 1
+    assert m.said['content'] == 'Bo just saw film number 10 this year.\nFirst key of the year: Cy, AFI Silver, three visits.' and w.ch.sent == 1
     [file] = m.said['files']
     assert png(file) and file.description == m.said['content']
 
@@ -207,7 +208,7 @@ def test_a_milestone_without_a_key_has_no_picture(w, monkeypatch):
     saw(w.c, 'Cy', theatre='afi', day=-2)
     monkeypatch.setattr(w.bot.api, 'picture', nothing)                 # it couldn't be drawn: the words go out anyway
     w.passes()
-    assert [m.said for m in w.ch.up.values()][1:] == [{'content': '🔑 AFI Silver: **Cy** 3'}]
+    assert [m.said for m in w.ch.up.values()][1:] == [{'content': 'First key of the year: Cy, AFI Silver, three visits.'}]
 
 
 async def nothing(path, **params):
@@ -218,7 +219,7 @@ def test_our_theatres(w, monkeypatch):
     saw(w.c, 'Cy', 3, theatre='afi'), saw(w.c, 'Cy', 3, theatre='suns'), saw(w.c, 'Bo', 3, theatre='avalon')
     ask = lambda: press(w.desk.DeskButton, 'desk:map', FakeInteraction(uid=72, name='bo')).last[2]
     said = ask()
-    assert said['embed'].description == '🔑 **Cy**: AFI Silver, Suns\n🔑 **Bo**: Avalon' and said['embed'].image.url == 'attachment://theatres.png'
+    assert said['embed'].description == '**Cy**: AFI Silver, Suns\n**Bo**: Avalon' and said['embed'].image.url == 'attachment://theatres.png'
     assert png(said['file']) and said['ephemeral'] is True
     monkeypatch.setattr(w.bot.api, 'picture', nothing)
     said = ask()
@@ -233,7 +234,7 @@ def test_the_months_card(w):
     w.passes(3)
     [m] = w.ch.up.values()
     [file] = m.said['files']
-    assert m.said['content'] is None and png(file) and file.filename == '2031-06.png'
+    assert m.said['content'] == 'June: 3 films. Bo saw the most, 3.' and png(file) and file.filename == '2031-06.png'
     assert file.description == '**June**: 3 films\nMost films: Bo, 3\nKeys taken: AFI Silver by Bo' and w.ch.sent == 1
 
 
@@ -252,7 +253,7 @@ def test_where_the_bot_cannot_attach_files_the_words_go_out(w):
     w.ch.refuses = discord.Forbidden(SimpleNamespace(status=403, reason=''), 'Missing Permissions')
     saw(w.c, 'Bo', theatre='afi', day=-2)
     w.passes(2)
-    assert [m.said for m in w.ch.up.values()] == [{'content': '🔑 AFI Silver: **Bo** 3'}]
+    assert [m.said for m in w.ch.up.values()] == [{'content': 'First key of the year: Bo, AFI Silver, three visits.'}]
     w.clock(day=13)
     w.passes(2)
     assert [m.said for m in w.ch.up.values()][1:] == [{'content': '**June**: 3 films\nMost films: Bo, 3\nKeys taken: AFI Silver by Bo'}]
@@ -291,33 +292,106 @@ def test_keeping_your_name_out_from_discord(w):
 
 # ─── How the channel's posts read ─────────────────────────────────────────────
 
-def test_posts_are_plain():
-    """The owner's rule for anything the bot posts by itself: it says what it has to and stops. A leaderboard is
-    a leaderboard. No em dashes, no exclamation marks, no filler."""
+def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
+    """Everything the bot posts or sends by itself, as embeds or text. `ana`: who's in them, with Bo; `film`: what
+    they're about; `n`: how many of whatever there's a list of."""
     import embeds
-    q = {'id': 1, 'prompt': 'Q', 'options': ['a', 'b', 'c', 'd'], 'kind': 'quote', 'difficulty': 'easy', 'kernels': 1}
-    square = {'emoji': '🎞️', 'label': 'On film', 'hint': 'Anything on 35mm or 70mm'}
-    duel = {'game': 'Trivia', 'by': 'Ana', 'games': 1, 'questions': 5, 'stake': 10, 'pot': 20, 'status': 'done', 'challenge_id': 1, 'seats_left': 0,
-            'backing': {'count': 0, 'open': False, 'total': 0},
-            'players': [{'name': 'Ana', 'status': 'done', 'score': 4, 'winner': True, 'net': 10}, {'name': 'Bo', 'status': 'done', 'score': 2, 'net': -10}]}
-    poll = {'poll_id': 1, 'title': 'Golden Globes', 'categories': 2, 'status': 'open', 'how': 'One kernel for each right pick.', 'creator': 'Ana'}
-    posts = {
-        'bingo card': embeds.bingo_card_post_embed({'month_label': 'June', 'squares': [square], 'rules': {'line': 5, 'full': 15}}),
-        'challenge': embeds.challenge_post_embed(duel),
-        'poll': embeds.poll_post_embed(poll),
-        'poll, closed': embeds.poll_post_embed({**poll, 'status': 'closed'}),
-        'poll, an answer': embeds.poll_call_embed({**poll, 'question': 'Best Drama', 'answer': 'X', 'right': [{'name': 'Ana', 'kernels': 2}], 'missed': [], 'decided': 1, 'of': 2}),
-        'poll, results': embeds.poll_results_embed({**poll, 'top': [{'name': 'Ana', 'kernels': 4, 'correct': 2}], 'voters': 1}),
-        'news': embeds.news_message([{'what': 'films', 'name': 'Ana', 'n': 25, 'year': None}, {'what': 'key', 'theatre': 'AFI', 'people': [['Bo', 4], ['Ana', 3]]}]),
-        'bingo win': embeds.bingo_win_embed({'name': 'Ana', 'which': 'full', 'month_label': 'June', 'kernels': 10}),
-        'trivia': embeds.trivia_embed(q, None, title='🧠 Question of the day'),
-        'month': embeds.recap_text({'title': 'June', 'films': 26, 'together': 9, 'lines': [['Most films', 'Ana, 8'], ['Keys taken', 'AFI Silver by Bo']]}),
-        'keys': embeds.keys_text({'held': [{'name': 'Ana', 'theatres': ['Suns']}], 'takes': 3}),
+    import wording
+    when = {'start_time': '2031-06-20T21:30:00', 'theatre': 'AFI Silver', 'format_label': '35mm'}
+    show_ = {**when, 'showtime_id': 1, 'movie_id': 1, 'title': film, 'site_path': '/x', 'note': None, 'open': True, 'going': [ana, 'Bo'], 'going_more': 2, 'maybe': ['Cy'],
+             'maybe_more': 0, 'watch': [], 'watch_more': 0, 'minutes': 170, 'last': True}
+    q = {'id': 1, 'prompt': f'Who directed {film}?', 'options': ['Ida Lupino', film, 'c', 'd'], 'kind': 'quote', 'difficulty': 'easy', 'kernels': 2}
+    was = {**q, 'answer': 1, 'stats': {'correct': 3, 'answered': 5}}
+    scores = [{'name': ana, 'kernels': 12, 'correct': 5}, {'name': 'Bo', 'kernels': 9, 'correct': 4}, {'name': None, 'kernels': 9, 'correct': 4}] * (n // 2)
+    poll = {'poll_id': 1, 'title': film, 'categories': 14, 'status': 'open', 'how': 'One kernel for each right pick.', 'creator': ana, 'scoring_mode': 'single', 'reveal': 'live',
+            'closes_at': '2031-06-21T01:00:00+00:00'}
+    call = {**poll, 'question': film, 'answer': film, 'detail': film, 'right': scores, 'missed': [{'name': 'Cy', 'kernels': 0}], 'decided': 3, 'of': 14, 'top': scores}
+    seat = lambda name, status, **kw: {'name': name, 'status': status, 'invited': name != ana, 'score': None, 'net': None, 'rounds_won': None, 'winner': False, **kw}
+    duel = {'game': '🧠 Trivia', 'kind': 'trivia', 'by': ana, 'games': 1, 'questions': 5, 'stake': 10, 'pot': 20, 'status': 'open', 'challenge_id': 1, 'seats_left': 1,
+            'closes_at': '2031-06-21T01:00:00+00:00', 'backing': {'count': 2, 'open': True, 'total': 15}, 'players': [seat(ana, 'accepted'), *[seat('Bo', 'invited')] * (n - 1)]}
+    done = {**duel, 'status': 'done', 'backing': {'count': 0, 'open': False, 'total': 0}, 'players': [seat(ana, 'finished', score=4, winner=True, net=10), seat('Bo', 'finished', score=2, net=-10)]}
+    match = lambda **kw: {'key': 'W1-0', 'label': 'Round 1', 'a': ana, 'b': 'Bo', 'winner': None, 'status': 'open', **kw}
+    cup = {'tournament_id': 1, 'title': '🏆 Double elimination', 'game': '🧠 Trivia', 'by': ana, 'stake': 10, 'pot': 40, 'payout': '60 / 30 / 10', 'status': 'open', 'seats_left': 1,
+           'closes_at': duel['closes_at'], 'places': [None] * 3, 'matches': [], 'backing': duel['backing'], 'players': [seat(ana, 'accepted')] * n}
+    bracket = [match(), match(status='done', winner='b')] * n
+    drop = {'theatre_name': 'AFI Silver', 'theatre_slug': 'afi', 'new_showtime_count': 23, 'date_min': '2031-06-20T10:00:00', 'date_max': '2031-07-02T10:00:00', 'on_film': 4,
+            'movie_ids': list(range(30)), 'movie_summaries': [{'title': film, 'first_showtime': '2031-06-20T10:00:00', 'showtime_count': i + 1} for i in range(n)]}
+    week = {'group_name': film, 'whos_going': [show_] * n, 'plans': [{**show_, 'wanters': [ana, 'Bo'], 'wanters_more': 1, 'once': True}] * n, 'rare': [{**show_, 'reasons': ['one night only', '35mm']}] * n,
+            'last_chance': [show_] * n, 'opening': [{**show_, 'theatres': 3}] * n, 'open_polls': [{'id': 1, 'title': film}] * n, 'new_on_calendar': [{'theatre': 'AFI', 'showtimes': 23}],
+            'watchlist': [{**show_, 'watchers': [{'watchlist_id': 1, 'name': ana, 'discord_user_id': None, 'fresh': True}], 'more': 1, 'quiet_ids': [], 'planned': False}] * n,
+            'recap': {'films': 14, 'top_film': {'title': film, 'count': 3}, 'discussed': {'title': film, 'comments': 5, 'url': None}, 'poll': {'title': film, 'winner': ana, 'kernels': 12}}}
+    card = {'title': 'June', 'films': 26, 'together': 9, 'lines': [['Most films', f'{ana} and Bo, 8'], ['Oldest', f'{film}, 1927'], ['Keys taken', f'AFI Silver by {ana}']]}
+    share = lambda **kw: embeds.rsvp_share_message({'user': ana, 'items': [{**when, 'title': film, 'status': 'going', **kw}]})
+    asks = lambda **kw: {'by': ana, 'note': 'Rush line?', 'card': {**show_, 'going': [{'name': ana}] * n, 'maybe': []}, 'started': False, **kw}
+    places = [{'place': i + 1, 'user': {'name': ana}, 'films': 30 - i, 'theatre': 9} for i in range(min(n, 10))]
+    return {
+        'tonight': embeds.tonight_embed([show_] * n, wording.tonight([show_, {**show_, 'title': 'Heat'}])[1]),
+        'news': embeds.news_message([{'what': 'films', 'name': ana, 'n': 25, 'year': None, 'film': film, 'at': 'AFI Silver'},
+                                     {'what': 'key', 'theatre': 'Suns', 'people': [['Bo', 4], [ana, 3]]}] * (n // 2)),
+        'month': wording.month(card), 'month, in words': embeds.recap_text(card),
+        'question of the day': embeds.trivia_embed(q, was, title='Question of the day'), 'the first question': embeds.trivia_embed(q, None, title='Question of the day'),
+        'bingo card': embeds.bingo_card_post_embed({'month_label': 'June', 'squares': [{'emoji': '🎞️', 'label': 'On film', 'hint': 'Anything on 35mm or 70mm'}], 'rules': {'line': 5, 'full': 15}}),
+        'bingo win': embeds.bingo_win_embed({'name': ana, 'which': 'line', 'month_label': 'June', 'kernels': 5, 'first': True, 'square': 'On film'}),
+        'bingo win, full': embeds.bingo_win_embed({'name': None, 'which': 'full', 'month_label': 'June', 'kernels': 10, 'days_left': 9}),
+        'digest': embeds.digest_message(week, line=wording.digest(week)[1])[1],
+        'new showtimes': embeds.drop_embed({'payload': drop}), 'new showtimes, first': embeds.drop_embed({'payload': {**drop, 'first_scrape': True}}),
+        'rsvp': share(), 'rsvp, not alone': share(makes=4), 'rsvp, maybe': share(status='maybe'),
+        'rsvps': embeds.rsvp_share_message({'user': ana, 'items': [{**when, 'title': film, 'status': s} for s in ('going', 'maybe')] * (n // 2)}),
+        "who's in": embeds.invite_message(asks(going=True)), "who's in, asked": embeds.invite_message(asks()), "who's in, over": embeds.invite_message(asks(started=True)),
+        "who's in, the card": embeds.invite_embed(asks()),
+        'poll': embeds.poll_post_embed(poll), 'poll, live': embeds.poll_post_embed({**poll, 'decided': 3, 'live_top': scores[:5]}), 'poll, closed': embeds.poll_post_embed({**poll, 'status': 'closed'}),
+        'poll, scored': embeds.poll_post_embed({**poll, 'status': 'scored'}),
+        'an answer': embeds.poll_call_embed({**call, 'top': []}), 'an answer, a new leader': embeds.poll_call_embed({**call, 'top': scores[:5], 'changed': True}),
+        'an answer nobody had': embeds.poll_call_embed({**call, 'right': [], 'top': []}), 'an answer nobody voted on': embeds.poll_call_embed({**call, 'right': [], 'missed': [], 'top': []}),
+        'results': embeds.poll_results_embed({**poll, 'top': scores[:5], 'tied': 1, 'voters': 5, 'winners': [{'question': film, 'answer': film}] * n}),
+        'results, tied': embeds.poll_results_embed({**poll, 'top': [scores[0], {**scores[0], 'name': 'Bo'}], 'tied': 2, 'voters': 2}),
+        'results, nobody voted': embeds.poll_results_embed({**poll, 'top': [], 'tied': 0, 'voters': 0}),
+        'challenge': embeds.challenge_post_embed(duel), 'challenge, a gauntlet': embeds.challenge_post_embed({**duel, 'game': '🧩 Gauntlet: Trivia, Who said it', 'games': 2}),
+        'challenge, done': embeds.challenge_post_embed(done), 'challenge, called off': embeds.challenge_post_embed({**duel, 'status': 'cancelled'}),
+        'challenge, tied': embeds.challenge_post_embed({**done, 'players': [{**x, 'score': 4, 'winner': True, 'net': 0} for x in done['players']]}),
+        'tournament': embeds.tournament_post_embed(cup), 'tournament, under way': embeds.tournament_post_embed({**cup, 'status': 'running', 'matches': bracket}),
+        'tournament, done': embeds.tournament_post_embed({**cup, 'status': 'done', 'matches': bracket, 'places': [ana, 'Bo', None], 'came_back': True}),
+        'leaderboard': embeds.leaderboard_embed({'rows': places, 'hidden': 0}, 'films', 'month', datetime(2031, 6, 18), wording.board({'rows': places, 'hidden': 0}, 'films', 'month')[0][1]),
+        'keys': embeds.keys_text({'held': [{'name': ana, 'theatres': ['Suns', 'AFI Silver']}] * n, 'takes': 3, 'closest': {'name': 'Bo', 'holder': ana, 'theatre': 'Suns', 'behind': 1}}),
         'keys, none': embeds.keys_text({'held': [], 'takes': 3}),
-        '/cinemabot': embeds.desk_embed(SimpleNamespace(mention='#movies')),
-        '/cinemabot, quiet': embeds.desk_embed(),
+        'an alert': embeds.alerts_embed([{'headline': f'{film} is playing', 'detail': 'Fri 6/20 at AFI Silver', 'url': 'https://x.test/1', 'kind': 'watchlist'}]),
+        'did you make it': __import__('features.alerts', fromlist=['x']).attendance_text([{**when, 'title': film}]),
+        'did you make it, two': __import__('features.alerts', fromlist=['x']).attendance_text([{**when, 'title': film, 'letterboxd': {'rating': 4}}] * 2),
+        'hello': embeds.joined_server_embed(),
+        '/cinemabot': embeds.desk_embed(SimpleNamespace(mention='#movies')), '/cinemabot, quiet': embeds.desk_embed(),
     }
-    for name, post in posts.items():
-        text = post if isinstance(post, str) else ' '.join(str(v) for v in (post.title, post.description, post.footer.text) if v)
+
+
+def in_full(post):
+    if isinstance(post, str):
+        return post
+    return '\n'.join(str(v) for v in (post.title, post.description, *(x for f in post.fields for x in (f.name, f.value)), post.footer.text) if v)
+
+
+def test_posts_are_plain(w):
+    """The owner's rule for anything the bot posts by itself: it says what it has to and stops. A leaderboard is
+    a leaderboard. No em dashes, no exclamation marks, no filler, and no emoji but a kernel by its number."""
+    for name, post in the_posts().items():
+        text = in_full(post)
         assert not re.search(r'—|!|\b(?:exciting|don\'t miss|amazing|dive in|unlock|journey|celebrate|congrat)', text, re.I), (name, text)
-        assert len(text) < 400, name
+        assert not re.search(r'(?<!\d )🍿|[\U0001F000-\U0001F37E\U0001F380-\U0001FAFF\u2600-\u2712\u2714-\u27BF]', text), (name, text)
+        assert not re.search(r'\bNone\b|\bno of\b|  |\.\.| ,|(?<!as )(?<!everyone gets )\b(?:they|their|he|she|his|her)\b', text), (name, text)
+        assert len(text) < (1600 if name == 'digest' else 500), (name, len(text))
+
+
+@pytest.mark.parametrize('ana, film, n', [
+    ('*Ana* [x](http://y.z)', '__M__ `A` S||H', 2),                      # names and titles with markdown in them
+    ('A' * 80, 'The Assassination of Jesse James by the Coward ' * 4, 2),
+    ('A' * 80, '*' * 200, 40),                                           # a lot of everything
+])
+def test_posts_fit_and_show_names_as_theyre_written(w, ana, film, n):
+    """Discord refuses a whole message over one part that's too long, and draws a name with stars in it as bold."""
+    for name, post in the_posts(ana, film, n).items():
+        if isinstance(post, str):
+            assert 0 < len(post) <= (4096 if name.startswith('keys') else 2000), (name, len(post))       # (the keys go in an embed)
+        else:
+            assert len(post) <= 6000 and len(post.title) <= 256 and len(post.description or '') <= 4096 and len(post.footer.text or '') <= 2048, (name, len(post))
+            assert len(post.fields) <= 25 and all(0 < len(f.name) <= 256 and 0 < len(f.value) <= 1024 for f in post.fields), name
+        drawn = post if isinstance(post, str) else '\n'.join([post.title, post.description or '', *(f.value for f in post.fields)])
+        if '[x]' in ana and name not in ('month, in words', 'question of the day', 'the first question', 'an alert', 'did you make it'):
+            assert ana not in drawn and film not in drawn, (name, drawn)

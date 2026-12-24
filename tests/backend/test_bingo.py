@@ -117,6 +117,24 @@ def test_one_screening_fills_every_square_it_fits(club):
         assert kernels.breakdown(club['Bo'], club['G'])['bingo'] == 20
 
 
+def test_the_square_that_did_it(club):
+    """The one that finished the first line, unless one film filled more than one of its squares."""
+    import bingo
+    from app import app, BingoCard
+    turn_on(club)
+    set_card(club, ['horror', 'film', 'long', 'late', 'comedy', 'matinee', 'pre1960', 'documentary'])    # film, free, pre1960: down the middle
+
+    def did_it(who):
+        with app.app_context():
+            return bingo.last_square(bingo.progress(BingoCard.query.one(), club[who]))
+    went(club['Bo'], show('OLD', this_month(2, 19), genres='drama', runtime=90)[0])
+    assert did_it('Bo') is None                                              # no line yet
+    went(club['Bo'], show('PRINT', this_month(3, 19), fmt='35mm', year='1990', genres='drama', runtime=90)[0], minutes=5)
+    assert did_it('Bo') == 'film'
+    went(club['Ana'], show('BOTH', this_month(4, 19), fmt='35mm', genres='drama', runtime=90)[0])
+    assert did_it('Ana') is None
+
+
 def test_only_this_months_screenings_count(club):
     turn_on(club)
     set_card(club, ['film', 'pre1960', 'horror', 'matinee', 'long', 'double', 'watchlist', 'new_theatre'])

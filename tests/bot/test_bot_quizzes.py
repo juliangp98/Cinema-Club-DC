@@ -195,5 +195,5 @@ def test_a_finished_round_marks_your_pick_and_the_answer(bot):
 def test_a_bingo_post_says_what_it_paid(bot):
     import embeds
     win = {'name': 'Ana', 'which': 'line', 'month_label': 'June'}
-    assert embeds.bingo_win_embed({**win, 'kernels': 3}).description.startswith("+3 🍿 · June's repertory bingo")
-    assert embeds.bingo_win_embed(win).description.startswith("June's repertory bingo")          # one saved before it was kept
+    assert embeds.bingo_win_embed({**win, 'kernels': 3}).description == '+3 🍿'
+    assert embeds.bingo_win_embed(win).description is None                                       # one saved before it was kept

@@ -7,6 +7,7 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 import embeds
+import wording
 from .shared import (SITE_URL, api, channel_for, client, club, club_now, connected_clubs, discord_identity, marked, register,
                      reply_failure, send_once, use_club)
 from . import challenges, front_desk, polls, threads, tournaments      # used at call time, so the order they load in doesn't matter
@@ -35,7 +36,9 @@ async def send_leaderboard(interaction, by='films', period='month', private=Fals
         return
     view = discord.ui.View(timeout=None)
     view.add_item(PlayButton('kernels'))
-    await interaction.followup.send(embed=embeds.leaderboard_embed(board, by, period, club_now()), view=view, ephemeral=private)
+    under = wording.board(board, by, period)
+    line = wording.pick(under)[1] if private else wording.pick_in(interaction.channel_id, under)
+    await interaction.followup.send(embed=embeds.leaderboard_embed(board, by, period, club_now(), line), view=view, ephemeral=private)
 
 
 # ─── Trivia (R10d) ────────────────────────────────────────────────────────────
@@ -471,7 +474,7 @@ client.tree.add_command(play_group)
 def game_post_message(post):
     """(embed, view) for a game post in #movies."""
     if post['kind'] == 'trivia':
-        return (embeds.trivia_embed(post['question'], post.get('yesterday'), title='🧠 Question of the day'),
+        return (embeds.trivia_embed(post['question'], post.get('yesterday'), title='Question of the day'),
                 trivia_view(post['question']))
     if post['kind'] == 'bingo_card':
         return embeds.bingo_card_post_embed(post), None

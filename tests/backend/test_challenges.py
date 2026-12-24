@@ -328,6 +328,7 @@ def test_discord_posts_follow_the_creators_setting_and_never_ping(club):
         payload = render_post(post)
     assert payload['game'] == '🗣️ Who said it' and payload['by'] == 'Ana' and payload['pot'] == 3
     assert [p['name'] for p in payload['players']] == ['Ana', 'Bo', None]                         # Cy said Never
+    assert [p['invited'] for p in payload['players']] == [False, True, True]
     quiet = make(club, visibility='players', announce='now').json['id']
     with app.app_context():
         assert DiscordPost.query.filter_by(kind='challenge', ref_id=quiet).count() == 0              # not the club's to see

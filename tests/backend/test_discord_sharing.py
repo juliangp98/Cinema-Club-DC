@@ -113,6 +113,39 @@ def test_rsvps_batch_into_one_post(club):
     assert my_share(club, 'S2')['id'] == r.json['id']
 
 
+def test_how_many_that_makes(club):
+    """Counted up to them: later answers don't change what was said about theirs."""
+    def ana_shares():
+        share(club, 'ana', kind='rsvp', showtime_id=club['S1'])
+        fast_forward()
+        return due()[0]['data']['items'][0].get('makes')
+    rsvp(club, 'bo', 'S1', 'maybe'), rsvp(club, 'ana', 'S1', 'going')
+    assert ana_shares() is None                                                               # nobody was going before
+    rsvp(club, 'cy', 'S1', 'going')
+    assert due()[0]['data']['items'][0].get('makes') is None                                  # Cy's came after
+    rsvp(club, 'ana', 'S1', 'maybe')
+    assert 'makes' not in due()[0]['data']['items'][0]
+    rsvp(club, 'ana', 'S1', 'going')
+    assert due()[0]['data']['items'][0]['makes'] == 2
+    rsvp(club, 'cy', 'S1', None)
+    assert due()[0]['data']['items'][0].get('makes') is None                                  # only who still is
+
+
+def test_a_post_that_counted_someone_is_put_right_when_they_arent_going(club):
+    rsvp(club, 'cy', 'S1', 'going'), rsvp(club, 'ana', 'S1', 'going')
+    share(club, 'ana', kind='rsvp', showtime_id=club['S1'])
+    fast_forward()
+    [p] = due()
+    assert p['data']['items'][0]['makes'] == 2
+    done(p['id'], action='posted', message_id='901', jump_url='u')
+    assert due() == []
+    rsvp(club, 'bo', 'S1', 'going')
+    assert due() == []                                                                        # one more after Ana changes nothing
+    rsvp(club, 'cy', 'S1', 'maybe')
+    [p] = due()
+    assert p['data']['items'][0].get('makes') is None
+
+
 def test_only_your_own_rsvps_can_be_shared(club):
     rsvp(club, 'ana', 'S1', 'going')
     assert share(club, 'bo', kind='rsvp', showtime_id=club['S1']).status_code == 400
@@ -206,6 +239,14 @@ def test_the_invite_card_follows_rsvps(invited):
     assert inv['action'] == 'edit' and inv['data']['card']['going'] == [{'name': 'Cy'}]      # names only
 
 
+def test_an_invite_says_its_author_is_going_unless_they_said_never(invited):
+    assert invite(rsvp(invited, 'cy', 'S3', 'going') and invited)['data']['going'] is False
+    rsvp(invited, 'bo', 'S3', 'going')
+    assert invite(invited)['data']['going'] is True
+    client(invited['bo']).put('/api/discord/prefs', json={'rsvp': 'never'})
+    assert invite(invited)['data']['going'] is False
+
+
 def test_only_its_author_or_an_admin_takes_an_invite_down(invited):
     c = invited
     assert client(c['cy']).delete(f"/api/discord/shares/{c['INV']}").status_code == 403
@@ -291,6 +332,21 @@ def test_results_post_follows_scoring(announced):
     done(it[0]['id'], action='deleted')
     it = by_message('900')
     assert it and it[0]['action'] == 'edit'                                                   # the announcement refreshed
+
+
+def test_results_say_how_many_share_first(announced):
+    from app import app, db, Poll
+    from polls import poll_payload
+    c, p = announced, announced['poll']
+    cat = p['categories'][0]
+    picks = {'ana': 0, 'bo': 0, 'cy': 1}
+    for who, i in picks.items():
+        assert client(c[who]).post(f"/api/polls/{p['id']}/vote", json={'votes': [{'category_id': cat['id'], 'option_id': cat['options'][i]['id']}]}).status_code < 300
+    for right, tied in ((0, 2), (1, 1)):
+        client(c['ana']).put(f"/api/polls/{p['id']}", json={'status': 'closed'})
+        client(c['ana']).post(f"/api/polls/{p['id']}/score", json={'winners': {str(cat['id']): cat['options'][right]['id']}})
+        with app.app_context():
+            assert poll_payload(db.session.get(Poll, p['id']), results=True)['tied'] == tied
 
 
 def test_deleting_the_poll_deletes_its_announcement(announced):
