@@ -1,5 +1,6 @@
-"""What the bot puts up in a club's channel by itself: each one the club's choice, and all off to
-start with but the quotes it's always dropped into the talk. The site (Club settings) and the bot's own menu show and save the same ones, from here.
+"""What the bot puts up in a club's channel by itself: each one the club's choice. All of them are on in the site's own
+club (migrations.py), and off to start with in any other, but for the quotes it's always dropped into the talk. The site
+(Club settings) and the bot's own menu show and save the same ones, from here.
 """
 
 SWITCHES = {                                    # Group's column: (its name, what it is)
@@ -11,8 +12,8 @@ SWITCHES = {                                    # Group's column: (its name, wha
 }
 GAMES = {                                       # game_posts.py's kinds, while the club has that game on
     'trivia': ('trivia_enabled', 'Question of the day', 'Around 9 AM. Answers stay private.'),
-    'bingo_card': ('bingo_enabled', "The month's bingo card", 'On the 1st, with its squares.'),
-    'bingo_win': ('bingo_enabled', 'Bingo wins', 'Who got a line or the full card, if they let the bot name them.'),
+    'bingo_card': ('bingo_enabled', "The month's bingo card", 'On the 1st: a picture of the new card.'),
+    'bingo_win': ('bingo_enabled', 'Bingo wins', "Who got a line or the full card, with a picture of it. Not for members who said Never to it."),
 }
 ON_OFF = [[False, 'Off'], [True, 'On']]
 SAID = {'never': 'Never', 'ask': 'Ask first', 'always': 'Always'}

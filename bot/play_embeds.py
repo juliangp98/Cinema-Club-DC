@@ -11,7 +11,7 @@ import discord
 import embeds
 import wording
 from embeds import AMBER, SITE_URL, plural
-from icon_set import place, square
+from icon_set import place
 from wording import both, number, plain, start
 
 
@@ -48,6 +48,14 @@ def trivia_result_embed(q):
     tally = [] if q.get('anytime') else [f"{how} There's a new one tomorrow."]
     return embeds.question_picture(card(embeds.question_title(q, 'Trivia' if q.get('anytime') else 'Question of the day'), '\n'.join(
         [embeds.question_words(q), '', said, *([plain(q['more'])] if q.get('more') else []), *tally]), f'{SITE_URL}/play/trivia'), q)
+
+
+def trivia_yesterday_embed(q):
+    """Yesterday's question, over: the answer and a fact, whether they had it, and how many did."""
+    mine = q.get('mine')
+    said = "You didn't answer this one." if not mine else f"You got it. +{q['earned']} 🍿" if mine['correct'] else plain(q['missed'])
+    return embeds.question_picture(card(embeds.question_title(q, "Yesterday's question"), '\n'.join(filter(None, [
+        embeds.question_words(q) + '\n', said, plain(q['more']) if q.get('more') else None, wording.how_many_got_it(q)])), f'{SITE_URL}/play/trivia'), q)
 
 
 def trivia_more_embed(t):
@@ -119,24 +127,18 @@ def score_card(s):
 
 # ─── Bingo ────────────────────────────────────────────────────────────────────
 
-def _grid(squares):
-    return '\n'.join(' '.join(square(s['done']) for s in squares[r * 3:r * 3 + 3]) for r in range(3))
-
-
 def _so_far(b):
     return 'Full card.' if b['full'] else 'Bingo. Next, the full card.' if b['line'] else f"{b['filled']} of 8. A line of three is bingo, and the middle is free."
 
 
 def bingo_embed(b):
-    """Your card for the month: the grid (or, with posters on it, the card as a picture), what each square asks for or what
-    filled it, and the club's."""
+    """Your card for the month: the card as a picture, what each square asks for or what filled it, and the club's."""
     lines = []
     for s in b['squares']:
         if s['key'] != 'free':
             by = plain(s['by']['title']) if s.get('by') else f"{plain(s['home']['title'])}, at home" if s.get('home') else None
             lines.append(f"**{s['label']}**: {by}" if by else f"{s['label']}: {s['hint']}")
-    grid = [] if b.get('sheet') else [_grid(b['squares']), '']
-    embed = embeds._sheet(card(f"Bingo, {b['month_label']}", '\n'.join([*grid, _so_far(b), '', *lines]), f'{SITE_URL}/play/bingo'), b.get('sheet'))
+    embed = embeds._sheet(card(f"Bingo, {b['month_label']}", '\n'.join([_so_far(b), '', *lines]), f'{SITE_URL}/play/bingo'), b.get('sheet'))
     club = [f"{plain(r['user']['name'])} {r['filled']}" + (', bingo' if r['line'] else '') for r in b.get('club', [])[:6]]
     if club:
         embed.add_field(name='The club, out of 8', value='\n'.join(club)[:1024], inline=False)
@@ -146,12 +148,23 @@ def bingo_embed(b):
     return embed
 
 
+def bingo_won_embed(b):
+    """The DM when you get bingo, or fill the card: what did it, what it's worth, what's left, and the card itself."""
+    won = b['win']
+    did = next((s for s in b['squares'] if s['key'] == won['square']), None)
+    film = did and (did.get('by') or did.get('home') or {}).get('title')
+    left = 8 - b['filled']
+    return embeds._sheet(card(wording.bingo_win({**won, 'name': 'You', 'month_label': b['month_label'].split()[0]}), '\n'.join(filter(None, [
+        ' '.join(filter(None, [did and f"The “{did['label']}” square did it{f', with {plain(film)}' if film else ''}.", won['kernels'] and f"+{won['kernels']} 🍿"])),
+        left and f"{start(number(left))} {'square' if left == 1 else 'squares'} to go for the full card."])), f'{SITE_URL}/play/bingo'), b['sheet'])
+
+
 def bingo_card(b):
-    """The same for everyone (bingo.score_card): which squares are filled, not what with."""
+    """The same for everyone (bingo.score_card): the films on it are only ones the channel has heard about."""
     done = [s['label'] for s in b['squares'] if s['done'] and s['key'] != 'free']
-    return card(f"{plain(b['name'])}'s bingo card, {b['month_label']}",
-                '\n'.join([_grid(b['squares']), '', 'Full card.' if b['full'] else 'Bingo.' if b['line'] else f"{b['filled']} of 8.",
-                           *([f'Filled: {both(done)}.'] if done else [])]), f'{SITE_URL}/play/bingo')
+    return embeds._sheet(card(f"{plain(b['name'])}'s bingo card, {b['month_label']}",
+                              ' '.join(['Full card.' if b['full'] else 'Bingo.' if b['line'] else f"{b['filled']} of 8.",
+                                        *([f'Filled: {both(done)}.'] if done and not b['full'] else [])]), f'{SITE_URL}/play/bingo'), b.get('sheet'))
 
 
 # ─── Who to challenge ─────────────────────────────────────────────────────────

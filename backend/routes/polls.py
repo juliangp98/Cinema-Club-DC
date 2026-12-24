@@ -11,8 +11,9 @@ from app import (DiscordPost, Group, latest_results, Poll, PollCategory, PollDra
                  _active_membership, _as_int, _draft_poll, _live_post, announce_new_poll, app, apply_votes,
                  LIVE_DISCORD, TooManyLocks, finalize_poll, runs_poll, set_poll_answer, set_poll_status, build_poll,
                  can_share, clear_poll_results, close_due_polls, current_user, db, edit_poll_categories, jsonify,
-                 parse_closes_at, poll_open, poll_posts_changed, poll_scores, poll_suggestions, poll_your_score, winners_sheet,
+                 only_looks_on, parse_closes_at, poll_open, poll_posts_changed, poll_scores, poll_suggestions, poll_your_score, winners_sheet,
                  post_dict, request, require_auth, require_group_member, require_role, role_at_least)
+from sharing import bingo_post
 
 
 def _require_group_member(group_id):
@@ -104,10 +105,10 @@ def suggest_poll_answers(group_id):
 
 @app.route('/api/poll-sheets/<string:name>.jpg')
 def poll_sheet(name):
-    """A question's pictures as one, a poll's, trivia's, a quiz round's or a bingo card, for Discord (poll_sheets.py). Public, by signed link."""
+    """A question's pictures as one, a poll's, trivia's, a quiz round's, a bingo card or a post's films, for Discord (poll_sheets.py). Public, by signed link."""
     import re
     import poll_sheets
-    m = re.fullmatch(r'([qpwtr]\d{1,9}|[dr]\d{1,9}\.\d{1,3}|b\d{1,9}\.\d{1,9}|c\d{1,9}\.\d\.\d{1,2})-([0-9a-f]{16})-([0-9a-f]{20})', name)
+    m = re.fullmatch(r'([qpwtrm]\d{1,9}|[dr]\d{1,9}\.\d{1,3}|[bg]\d{1,9}\.\d{1,9}|c\d{1,9}\.\d\.\d{1,2}|f\d{1,9}(?:\.\d{1,9}){1,4})-([0-9a-f]{16})-([0-9a-f]{20})', name)
     path = poll_sheets.render(*m.groups()) if m else None
     if not path:
         return jsonify({'error': 'Not found'}), 404
@@ -508,7 +509,12 @@ def bingo_card():
     err = require_group_member(group_id)
     if err:
         return err
-    return jsonify(bingo.view(db.session.get(Group, group_id), current_user()))
+    user, group = current_user(), db.session.get(Group, group_id)
+    out = bingo.view(group, user)
+    if out['enabled'] and can_share(user, group_id) and not only_looks_on(user, group_id):      # what goes up, if they put it in Discord
+        up = bingo_post(user, group_id, out['month'], out['filled'])
+        out['share'] = {'picture': bingo.score_card(group, user)['sheet'], 'post': up and post_dict(up)}
+    return jsonify(out)
 
 
 @app.route('/api/bingo/club')

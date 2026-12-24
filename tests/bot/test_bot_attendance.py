@@ -18,10 +18,10 @@ class DMUser:
     def __init__(self, closed=False):
         self.sent, self.closed = [], closed
 
-    async def send(self, content=None, view=None, **k):
+    async def send(self, content=None, view=None, embed=None, **k):
         if self.closed:
             raise discord.Forbidden(types.SimpleNamespace(status=403, reason='Forbidden'), 'Cannot send messages to this user')
-        self.sent.append((content, view))
+        self.sent.append((embed, view))
 
 
 def as_message(view):
@@ -125,9 +125,9 @@ def test_no_dms_at_night(bot):
 
 
 def test_one_private_dm_listing_both_screenings(asked):
-    [(content, view)] = asked.users[6601].sent
+    [(embed, view)] = asked.users[6601].sent
     day = lambda ago: (real_datetime.now() - timedelta(days=ago)).strftime('%a %-m/%-d')
-    assert content == f'Did you make it to these?\n• **Sirât**, {day(2)}, AFI, 70mm\n• **Hamnet**, {day(1)}, AFI'
+    assert embed.title == 'Did you make it to these?' and embed.description == f'**Sirât**, {day(2)}, AFI, 70mm\n**Hamnet**, {day(1)}, AFI'
     ids = [c.custom_id for c in view.children]
     assert len(view.children) == 4 and all(asked.ATTENDANCE_ID_RE.fullmatch(i) for i in ids)   # a pair per screening
     assert {c.row for c in view.children} == {0, 1}
@@ -163,8 +163,8 @@ def test_closed_dms_ask_after_the_next_command(asked):
     assert '6603' in alerts._dm_fallback
     it = Interaction(6603)
     run(asked.on_app_command_completion(it, None))
-    kind, ephemeral, content, _, view = it.log[-1]
-    assert kind == 'followup' and ephemeral and 'Did you make it to these?' in content and len(view.children) == 4
+    kind, ephemeral, _, embed, view = it.log[-1]
+    assert kind == 'followup' and ephemeral and embed.title == 'Did you make it to these?' and len(view.children) == 4
     assert '6603' not in alerts._dm_fallback                                                 # once
     run(asked.attendance_loop.coro())
     assert '6603' not in alerts._dm_fallback                                                 # marked asked: no retries

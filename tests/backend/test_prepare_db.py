@@ -44,6 +44,28 @@ def test_a_start_that_was_cut_short_is_finished_the_next_time():
         assert on() == [False, True, True]
 
 
+def test_the_home_clubs_games_post_by_themselves_once():
+    """Whatever was off goes up by itself from here on, Ask first stays that way, and other clubs choose for themselves."""
+    from app import app, db, BotSetting, Group, HOME_GROUP_ID, migrate
+    from helpers import setup_db
+    setup_db()
+    home = lambda: db.session.get(Group, HOME_GROUP_ID)
+    posts = lambda g: (g.trivia_post, g.bingo_card_post, g.bingo_wins_post)
+    with app.app_context():
+        assert posts(home()) == ('always',) * 3                                            # a new site's, too
+        db.session.add(Group(name='Another club', slug='another-club'))
+        home().trivia_post, home().bingo_card_post, home().bingo_wins_post = 'ask', 'never', 'never'
+        BotSetting.query.filter_by(key='game_posts_home_done').delete()
+        db.session.commit()
+        migrate()
+        assert posts(home()) == ('ask', 'always', 'always')
+        assert posts(Group.query.filter_by(slug='another-club').one()) == ('never',) * 3
+        home().bingo_wins_post = 'never'
+        db.session.commit()
+        migrate()
+        assert posts(home()) == ('ask', 'always', 'never')                                 # it's theirs to turn off
+
+
 def test_every_club_keeps_its_quotes_until_it_turns_them_off():
     """The bot always dropped quotes into the talk: the switch for it starts on for the clubs there are, once."""
     from app import app, db, Group, migrate

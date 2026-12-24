@@ -273,17 +273,22 @@ def board(b, by, period):
 
 def yesterday(q):
     """Yesterday's question's answer, and how many got it. (Never who: they were told only they'd see how they did.)"""
-    st = q.get('stats') or {}
-    got, of = st.get('correct', 0), st.get('answered', 0)
-    how = (None if not of else 'Nobody got it.' if not got else 'One answer, and it was right.' if of == 1 else
-           f"{'Both' if of == 2 else f'All {number(of)}'} got it." if got == of else f'{start(number(got))} of {number(of)} got it.')
+    how = how_many_got_it(q)
     was = 'The lie: ' if q.get('kind') == 'lie' else 'In order: ' if q.get('shape') == 'order' else 'It was '
     return f"{was}**{plain(q['right'])}**." + (f' {how}' if how else '')
 
 
+def how_many_got_it(q):
+    """How the club did with a question that's over. None if nobody answered it."""
+    st = q.get('stats') or {}
+    got, of = st.get('correct', 0), st.get('answered', 0)
+    return (None if not of else 'Nobody got it.' if not got else 'One answer, and it was right.' if of == 1 else
+            f"{'Both' if of == 2 else f'All {number(of)}'} got it." if got == of else f'{start(number(got))} of {number(of)} got it.')
+
+
 def bingo_win(post):
     """Who won what: a line (and whether it's the card's first), or the whole card (and how early)."""
-    who, of = plain(post.get('name')) or 'Someone', post.get('month_label', 'this month')
+    who, of = plain(post['name']), post.get('month_label', 'this month')
     if post.get('which') != 'full':
         return f"{who} got bingo" + (f", the first on {of}'s card" if post.get('first') else '')
     left = post.get('days_left')

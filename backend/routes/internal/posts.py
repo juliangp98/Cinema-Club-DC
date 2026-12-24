@@ -8,7 +8,8 @@ import places
 from app import (ActivityEvent, BotSetting, DiscordPost, DiscordServer, DiscordServerMember, Group,
     Notification, RSVP, SavedSearch, ScrapeEvent, Showtime, ShowtimeThread, Theatre, User, Watchlist,
     _group_showtime_query, _notify_settings, _utcnow_naive, app, attended_showtime_ids, build_leaderboard, db,
-    jsonify, on_discord, post_dict, render_post, request, set_share_pref, timedelta)
+    jsonify, on_discord, post_dict, render_post, request, set_share_pref, share_prefs, timedelta)
+from sharing import SHARE_KINDS, SHARE_ONLY
 from routes.internal.common import _present_changed, club_only, require_internal, resolve_discord_user
 
 
@@ -157,7 +158,11 @@ def internal_scrape_events():
     events = q.order_by(ScrapeEvent.created_at).all()
     if request.args.get('unannounced'):
         events = [e for e in events if e.event_type == 'scrape_error' or places.posting(places.now_in(places.city_of(e.theatre)))]
-    return jsonify([e.to_dict() for e in events[:20]])
+    import poll_sheets
+    out = [e.to_dict() for e in events[:20]]
+    for e in out:
+        e['posters'] = poll_sheets.of_films([m.get('movie_id') for m in e['payload'].get('movie_summaries') or []])
+    return jsonify(out)
 
 
 @app.route('/api/internal/scrape-events/<int:event_id>/announced', methods=['POST'])
@@ -334,8 +339,9 @@ def internal_notification_settings():
         notify.set_prefs(user, data)
     if isinstance(data.get('digest_mentions'), bool):       # "mention me in the Monday digest"
         set_share_pref(user, 'watchlist', 'always' if data['digest_mentions'] else 'never')
-    if isinstance(data.get('milestones'), bool):            # "name me in milestones" (club_news.py)
-        set_share_pref(user, 'milestones', 'always' if data['milestones'] else 'never')
+    for kind, on in (data.get('posts') if isinstance(data.get('posts'), dict) else {}).items():      # what goes in the channel by itself: {kind: bool}
+        if kind in SHARE_KINDS and isinstance(on, bool) and on != (share_prefs(user)[kind] == 'always'):
+            set_share_pref(user, kind, 'always' if on else 'never' if kind in SHARE_ONLY else 'ask')
     if isinstance(data.get('remove_search'), int):           # "stop alerts for" a saved search
         SavedSearch.query.filter_by(id=data['remove_search'], user_id=user.id).delete()
     db.session.commit()

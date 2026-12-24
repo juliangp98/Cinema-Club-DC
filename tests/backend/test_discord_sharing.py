@@ -76,15 +76,15 @@ def at(**k):
 
 def test_preferences(club):
     r = client(club['ana']).get('/api/discord/prefs').json
-    assert r == {'prefs': {'rsvp': 'ask', 'poll': 'ask', 'comment': 'ask', 'watchlist': 'ask', 'games': 'never', 'challenge': 'ask',
+    assert r == {'prefs': {'rsvp': 'ask', 'poll': 'ask', 'comment': 'ask', 'watchlist': 'ask', 'games': 'always', 'challenge': 'ask',
                            'milestones': 'always'},
                  'available': True, 'reason': None}
     r = client(club['cy']).put('/api/discord/prefs', json={'rsvp': 'never', 'comment': 'bogus', 'games': 'ask'}).json
-    assert r['prefs'] == {'rsvp': 'never', 'poll': 'ask', 'comment': 'ask', 'watchlist': 'ask', 'games': 'never',
+    assert r['prefs'] == {'rsvp': 'never', 'poll': 'ask', 'comment': 'ask', 'watchlist': 'ask', 'games': 'always',
                           'challenge': 'ask', 'milestones': 'always'}  # bad values ignored
     assert client(club['cy']).put('/api/discord/prefs', json={'milestones': 'ask'}).json['prefs']['milestones'] == 'always'       # (always or never)
     assert client(club['cy']).put('/api/discord/prefs', json={'milestones': 'never'}).json['prefs']['milestones'] == 'never'
-    assert client(club['cy']).put('/api/discord/prefs', json={'games': 'always'}).json['prefs']['games'] == 'always'
+    assert client(club['cy']).put('/api/discord/prefs', json={'games': 'never'}).json['prefs']['games'] == 'never'
 
 
 def test_the_rsvp_prompt(club):

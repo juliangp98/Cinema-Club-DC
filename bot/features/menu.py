@@ -635,6 +635,13 @@ def view_of(rows, public=False):
     return view
 
 
+async def dm(user, group_id, embed, rows=list):
+    """Send somebody a card by DM, with a menu's buttons under it: in a DM those have to say which club they're for, so
+    `rows` is a function, called once that's settled. (None: no club in particular.)"""
+    use_club(group_id)
+    await user.send(embed=embed, view=view_of(rows()))
+
+
 # ─── In the channel ───────────────────────────────────────────────────────────
 
 async def _post(interaction, at, quiet=False):

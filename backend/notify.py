@@ -497,7 +497,8 @@ def _describe_game(kind, p):
                 'link': f"/polls/{p.get('poll_id')}"}
     if kind == 'bingo_win':
         return {'headline': 'You filled the whole card' if p.get('which') == 'full' else 'You got bingo',
-                'detail': f"+{p.get('kernels', 0)} kernels · {p.get('month_label', '')}", 'link': '/play/bingo'}
+                'detail': ' · '.join(filter(None, [p.get('square') and f"“{p['square']}” did it", p.get('kernels') and f"+{p['kernels']} kernels", p.get('month_label')])),
+                'link': '/play/bingo'}
     what = 'Today’s trivia question' if p.get('post_kind') == 'trivia' else f"{p.get('month_label', 'This month')}’s bingo card"
     return {'headline': f'{what} is waiting for your OK', 'detail': 'Look it over, then post it in Discord, skip it or change it.',
             'link': '/club?tab=settings#game-posts'}
@@ -672,8 +673,7 @@ def _each_person(pending, stamp, now, send):
 
 def send_emails(now=None):
     """One email per person with everything ready for them."""
-    from html import escape as esc
-    from app import Notification, send_email, email_page, FRONTEND_URL
+    from app import Notification, send_email, email_page, email_rows, email_small, FRONTEND_URL
     now = now or _now()
     pending = Notification.query.filter(_ready(Notification, now), Notification.email_at.is_(None),
                                         Notification.created_at > now - EMAIL_RETRY_FOR,
@@ -682,15 +682,11 @@ def send_emails(now=None):
     def send(user, ns):
         if not user.email:
             return None
-        rows = ''.join(
-            f'<li style="margin-bottom:10px;"><a href="{FRONTEND_URL}{d["link"]}" style="color:#e8a838;font-weight:bold;">'
-            f'{esc(d["headline"])}</a><br><span style="color:#666;">{esc(d["detail"])}</span></li>'
-            for d in map(describe, ns))
+        rows = email_rows([{'headline': d['headline'], 'detail': d['detail'], 'url': FRONTEND_URL + d['link'], 'picture': _picture(n),
+                            'poster_url': item(n)['poster_url']} for n, d in ((n, describe(n)) for n in ns)])
         subject = describe(ns[0])['headline'] if len(ns) == 1 else bundle_title(ns)
-        return send_email(user.email, subject,
-                          email_page(f"""<ul style="padding-left:18px;">{rows}</ul>
-                          <p style="color:#888;font-size:12px;">Change where you get alerts in your profile menu →
-                          Notifications on <a href="{FRONTEND_URL}" style="color:#888;">the site</a>.</p>"""))
+        return send_email(user.email, subject, email_page(rows + email_small(
+            f'Change what you get, and where, in <a href="{FRONTEND_URL}/me?tab=settings#settings-notify" style="color:inherit;">your settings</a>.')))
     return _each_person(pending, 'email_at', now, send)
 
 
@@ -748,17 +744,55 @@ def send_pushes(now=None):
 
     def send(user, ns):
         first = describe(ns[0])
-        message = ({'title': first['headline'], 'body': first['detail'], 'url': first['link']} if len(ns) == 1 else
+        message = ({'title': first['headline'], 'body': first['detail'], 'url': first['link'], 'image': _picture(ns[0])} if len(ns) == 1 else
                    {'title': bundle_title(ns),
                     'body': ' · '.join(describe(n)['headline'] for n in ns[:4]), 'url': '/?alerts=1'})
         push_to(user, {**message, 'tag': f'alerts-{ns[-1].id}'})
     return _each_person(pending, 'push_at', now, send)
 
 
+def _picture(n):
+    """The bingo card an alert is about, as a picture, or None."""
+    import bingo
+    import poll_sheets
+    from app import BingoCard, FRONTEND_URL, Group
+    p = json.loads(n.payload_json or '{}')
+    group = n.kind in ('bingo_win', 'bingo_card') and Group.query.filter_by(slug=p.get('group')).first()
+    card = group and BingoCard.query.filter_by(group_id=group.id, month=p.get('month')).first()
+    if not card:
+        return None
+    return FRONTEND_URL + poll_sheets.of_bingo(card.id, n.user_id, bingo.view(group, n.user, card.month)['squares'])
+
+
+def _card(n, p):
+    """What the bot sends for an alert that's a card of its own (alerts.CARDS), and what about: a game post to OK, an
+    invite to answer, a match to play, the card that got bingo, the question itself. None: it's told in words, with
+    whatever else is new."""
+    from app import Group, TriviaQuestion
+    if n.kind in _CARD_OF:
+        return [n.kind, p.get(_CARD_OF[n.kind])]
+    if n.kind == 'digest':
+        return [n.kind, p.get('group_id')]
+    if n.kind not in ('bingo_win', 'bingo_card', 'trivia_daily', 'trivia_result'):
+        return None
+    group = Group.query.filter_by(slug=p.get('group')).first()
+    if not group:
+        return None
+    if n.kind.startswith('bingo'):
+        return [n.kind, group.id, p['month']]
+    q = TriviaQuestion.query.filter_by(group_id=group.id, slot='daily', day=datetime.fromisoformat(p['day']).date()).first()
+    return q and [n.kind, group.id, q.id]
+
+
+_CARD_OF = {'game_review': 'post_id', 'challenge_invite': 'challenge_id', 'tournament_invite': 'tournament_id', 'tournament_match': 'challenge_id'}
+
+
 def pending_dms(now=None):
-    """[{discord_user_id, tz, ids, title, items: [{headline, detail, url, poster_url}]}] for the bot
-    (`title`: what several at once are called; `tz`: theirs — no DMs at night there)."""
+    """[{discord_user_id, tz, title, sheet, items: [{id, headline, detail, url, movie_id, title, poster_url, theatre_color,
+    card}]}] for the bot. `card`: what to send in place of the words (_card). `title`: what several in words are called,
+    and `sheet` their films' posters; `tz`: theirs — no DMs at night there."""
     import places
+    import poll_sheets
     from app import Notification, FRONTEND_URL, Theatre, db
     now = now or _now()
     pending = Notification.query.filter(_ready(Notification, now), Notification.discord_at.is_(None),
@@ -768,16 +802,15 @@ def pending_dms(now=None):
         if n.user and n.user.discord_user_id:
             by_user.setdefault(n.user.discord_user_id, []).append(n)
     colors = dict(db.session.query(Theatre.slug, Theatre.color).tuples())
-    return [{'discord_user_id': uid, 'ids': [n.id for n in ns], 'tz': places.person_zone(ns[0].user),
-             'title': bundle_title(ns),
-             'items': [{**{k: v for k, v in describe(n).items() if k != 'link'},
-                        'url': FRONTEND_URL + describe(n)['link'], 'poster_url': item(n)['poster_url'],
-                        'theatre_color': colors.get(item(n)['theatre_slug'])} for n in ns],
-             # admins' game posts waiting for an OK (R14): the bot DMs these with Post / Skip buttons
-             'reviews': [json.loads(n.payload_json or '{}').get('post_id') for n in ns if n.kind == 'game_review'],
-             # challenge invites: the bot DMs the challenge with Accept / Decline
-             'challenges': [json.loads(n.payload_json or '{}').get('challenge_id') for n in ns if n.kind == 'challenge_invite'],
-             # tournaments: invites (Join / Decline) and matches ready to play (▶ Play)
-             'tournaments': [json.loads(n.payload_json or '{}').get('tournament_id') for n in ns if n.kind == 'tournament_invite'],
-             'matches': [json.loads(n.payload_json or '{}').get('challenge_id') for n in ns if n.kind == 'tournament_match']}
-            for uid, ns in by_user.items()]
+    out = []
+    for uid, ns in by_user.items():
+        items = []
+        for n in ns:
+            said, bell = describe(n), item(n)
+            items.append({'id': n.id, 'headline': said['headline'], 'detail': said['detail'], 'url': FRONTEND_URL + said['link'],
+                          'movie_id': n.movie_id, 'title': bell['title'] or (n.movie.title if n.movie else None), 'poster_url': bell['poster_url'],
+                          'theatre_color': colors.get(bell['theatre_slug']), 'card': _card(n, json.loads(n.payload_json or '{}'))})
+        told = [n for n, i in zip(ns, items) if not i['card']]
+        out.append({'discord_user_id': uid, 'tz': places.person_zone(ns[0].user), 'title': bundle_title(told) if told else None,
+                    'sheet': poll_sheets.of_films([n.movie_id for n in told])['sheet'], 'items': items})
+    return out

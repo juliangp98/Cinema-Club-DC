@@ -354,14 +354,9 @@ class TournamentBet(discord.ui.DynamicItem[discord.ui.Button], template=r'tbet:(
 
 async def send_tournament_invite(user, discord_user_id, tid):
     """An invite (members who chose Discord for challenge invites), with Accept and Decline."""
-    try:
-        t = await api.get(f'/api/internal/tournaments/{tid}', discord_user_id=str(discord_user_id))
-    except Exception as e:
-        print(f'tournament {tid}, for a DM: {e}')
-        return
+    t = await api.get(f'/api/internal/tournaments/{tid}', discord_user_id=str(discord_user_id))
     if t['you']['can_accept']:
-        use_club(t['group_id'])                                  # in a DM its buttons have to say which club's it is
-        await user.send(embed=play_embeds.cup_embed(t, "You're invited to a tournament."), view=menu.view_of([*doing(t), [menu.link(*site_of(t))]]))
+        await menu.dm(user, t['group_id'], play_embeds.cup_embed(t, "You're invited to a tournament."), lambda: [*doing(t), [menu.link(*site_of(t))]])
 
 
 def tournament_post_content(p):

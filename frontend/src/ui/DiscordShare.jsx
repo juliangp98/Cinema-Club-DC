@@ -103,35 +103,34 @@ function InviteSheet({ showtime, apiBase, groupId, onClose, onDone }) {
   );
 }
 
-// One stat by itself (StatStub's `action`): Share, then a look at what goes up, which can be less than
-// your own page says (stat.share, from the server; without it there's no button). Once it's up, where it is.
-export function StatShare({ stat, apiBase, groupId, me }) {
-  const [post, setPost] = useState(stat.post);
+// One thing by itself: Share, then a look at what goes up (`children`), which can be less than your own page
+// says. Once it's up, where it is. `body`: what's shared (POST /api/discord/shares); `text`: what it is, in words.
+function ShareOne({ text, body, up, apiBase, groupId, me, children }) {
+  const [post, setPost] = useState(up);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => setPost(stat.post), [stat.post]);
-  if (!stat.share) return null;
+  useEffect(() => setPost(up), [up]);
   const run = async (fn) => {
     setBusy(true);
     setError("");
     try { await fn(); setOpen(false); } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
   const share = () => run(async () => {
-    setPost(await shareToDiscord(apiBase, { kind: "stat", group_id: groupId, stat: stat.name }));
+    setPost(await shareToDiscord(apiBase, { ...body, group_id: groupId }));
     popUp("On its way to Discord.");
   });
   const remove = () => run(async () => { await unshareFromDiscord(apiBase, post.id); setPost(null); });
   return (
     <>
-      <button type="button" className={`btn btn-sm${post ? " selected" : ""}`} aria-label={`${post ? "Shared" : "Share"}: ${stat.text}`} onClick={() => setOpen(true)}>
+      <button type="button" className={`btn btn-sm${post ? " selected" : ""}`} aria-label={`${post ? "Shared" : "Share"}: ${text}`} onClick={() => setOpen(true)}>
         {post ? "Shared" : "Share"}
       </button>
       {open && (
         <Sheet label="Share this" onClose={() => setOpen(false)} className="share-sheet">
           <div className="share-sheet-body">
             <SheetTitle>{post ? "In Discord" : "Share this"}</SheetTitle>
-            <StatStub as="div" stat={stat.share} />
+            {children}
             <p className="share-sheet-lead">
               {post ? <PostState post={post} label={post.by.id === me ? "You posted it" : `${post.by.name} posted it`} />
                 : "Goes in your club's Discord channel with your name under it. Nobody gets pinged."}
@@ -147,6 +146,23 @@ export function StatShare({ stat, apiBase, groupId, me }) {
       )}
     </>
   );
+}
+
+// A stat (StatStub's `action`): stat.share is what goes up, from the server; without it there's no button.
+export function StatShare({ stat, ...rest }) {
+  return stat.share ? (
+    <ShareOne text={stat.text} body={{ kind: "stat", stat: stat.name }} up={stat.post} {...rest}><StatStub as="div" stat={stat.share} /></ShareOne>
+  ) : null;
+}
+
+// Your bingo card for the month: the same picture Discord gets, with only films the channel has heard about.
+export function BingoShare({ card, me, apiBase, groupId }) {
+  return card.share ? (
+    <ShareOne text={`your bingo card for ${card.month_label}`} body={{ kind: "bingo" }} up={card.share.post} me={me} apiBase={apiBase} groupId={groupId}>
+      <img className="share-picture" src={`${apiBase}${card.share.picture}`} width="944" height="530"
+           alt={`Your bingo card as the channel sees it: ${card.filled} of 8 squares filled`} />
+    </ShareOne>
+  ) : null;
 }
 
 // A post's state, compactly: "Posting shortly", "Scheduled for …", "In Discord".

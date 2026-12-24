@@ -13,9 +13,10 @@ from discord.ext import tasks
 from api import ApiError
 import embeds
 import people_embeds
+import play_embeds
 from .shared import (DEFAULT_GROUP_ID, GONE_MSG, READ_ONLY_MSG, SITE_URL, InItsClub, api, api_failure, channel_for, client, club, club_of, club_zone,
                      connected_clubs, discord_identity, dm_owner, marked, no_club_words, register, reply_failure, send_once, use_club)
-from . import alerts, challenges, menu, polls, posting, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
+from . import alerts, challenges, games, menu, polls, posting, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
 
 
 # ─── Screening discussion threads ─────────────────────────────────────────────
@@ -459,7 +460,7 @@ def share_content(kind, data):
             buttons.append(im_in(i['showtime_id'], "I'm in too" if len(items) == 1 else i['title']))
         if len(items) == 1:
             buttons.append(DiscussButton(items[0]['showtime_id']))
-        return embeds.rsvp_share_message(data), None, menu.view_of([buttons], public=True)
+        return None, embeds.rsvp_share_embed(data), menu.view_of([buttons], public=True)
     if kind == 'invite':
         card = data['card']
         view = discord.ui.View(timeout=None)
@@ -471,6 +472,8 @@ def share_content(kind, data):
         return embeds.invite_message(data), embeds.invite_embed(data), view
     if kind == 'stat':
         return None, posting.signed({'embed': people_embeds.stat_embed(data)}, data['by'])['embed'], None
+    if kind == 'bingo':
+        return None, posting.signed({'embed': play_embeds.bingo_card(data)}, data['by'])['embed'], games.my_card()
     if kind == 'poll':
         view = (polls.vote_open_view([{'id': data['poll_id'], 'title': data['title']}])
                 if data.get('status', 'open') == 'open' else None)

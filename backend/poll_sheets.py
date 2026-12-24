@@ -2,8 +2,8 @@
 them: a poll question's posters and photos in a grid, numbered like its list of
 answers, or the winners of a finished poll side by side. A trivia question's
 too, lettered like its buttons, a quiz round's (the actors behind Who said
-it's answers, once it's over), and somebody's bingo card, with the poster of the
-film that filled each square.
+it's answers, once it's over), somebody's bingo card, with the poster of the
+film that filled each square, and the posters of the films a post is about.
 
 Discord fetches a sheet from the site's public address, so its link is signed
 (nobody can walk through other clubs' polls) and names what's in it: change a
@@ -121,32 +121,71 @@ def _pair(films):
     return [f['poster_url'] for f in films], False, [f['title'] for f in films]
 
 
-def of_bingo(card_id, user_id, squares):
-    """Somebody's bingo card, from its squares (bingo.squares_of). None until there's a poster on it: the words do."""
-    shown = _bingo(squares)
-    return _address(f'b{card_id}.{user_id}', *shown) if any(shown[0]) else None
+def of_bingo(card_id, user_id, squares, kind='b'):
+    """Somebody's bingo card, from its squares: `b`, as they see it (bingo.squares_of), or `g`, as the channel does (bingo.for_channel)."""
+    return _address(f'{kind}{card_id}.{user_id}', *_bingo(squares))
+
+
+def of_new_card(card):
+    """A month's bingo card with nothing filled in yet."""
+    import bingo
+    return _address(f'm{card.id}', *_bingo(bingo.blank(card)))
 
 
 def _bingo(squares):
-    """(the posters, not marked, what each square says: its label, whether it's filled, and with what: said where no poster loads)"""
+    """(the posters, not marked, what each square says: its label, whether it's filled, with what (said where no poster
+    loads), and whether it's on a finished line)"""
     film = [s.get('by') or s.get('home') or {} for s in squares]
     return ([f.get('poster_url') for f in film], False,
-            [(s['label'], s['done'], f.get('title') or '') for s, f in zip(squares, film)])
+            [(s['label'], s['done'], f.get('title') or '', s['line']) for s, f in zip(squares, film)])
+
+
+def _bingo_now(kind, card, user_id):
+    """What a card's picture has on it, as things stand now."""
+    import bingo
+    from app import Group, User, db
+    if kind == 'm':
+        return _bingo(bingo.blank(card))
+    p = bingo.progress(card, user_id)
+    if kind == 'b':
+        return _bingo(bingo.squares_of(p, posters=True))
+    user = db.session.get(User, user_id)
+    return _bingo(bingo.for_channel(db.session.get(Group, card.group_id), user, p)) if user else (None, None)
+
+
+FILMS = 5                        # posters in a row under a post about several films
+
+
+def of_films(ids):
+    """The posters of the films (their ids, in order) a post is about, for beside its words or under them: {sheet: a row
+    of them, poster_url: the one, if only one has one}."""
+    from app import Movie
+    rows = {m.id: m for m in Movie.query.filter(Movie.id.in_({i for i in ids if i}))}
+    movies = [rows[i] for i in dict.fromkeys(ids) if i in rows and rows[i].poster_url][:FILMS]
+    many = len(movies) > 1
+    return {'sheet': _address('f' + '.'.join(str(m.id) for m in movies), *_films(movies)) if many else None,
+            'poster_url': movies[0].poster_url if movies and not many else None}
+
+
+def _films(movies):
+    return [m.poster_url for m in movies], False, [m.title for m in movies]
 
 
 def _asked(what):
     """(pictures, how they're marked, and the names to write where one doesn't load) for a sheet's name, as things stand now."""
     import json
-    from app import BingoCard, Poll, PollCategory, PollDraft, QuizRound, db
+    from app import BingoCard, Movie, Poll, PollCategory, PollDraft, QuizRound, db
     if what[0] in 'tc':
         return _trivia(what)
+    if what[0] == 'f':
+        found = [db.session.get(Movie, int(i)) for i in what[1:].split('.')]
+        return _films(found) if all(found) else (None, None)
     kind, _, index = what[1:].partition('.')
-    row = db.session.get({'q': PollCategory, 'p': PollCategory, 'd': PollDraft, 'w': Poll, 'r': QuizRound, 'b': BingoCard}[what[0]], int(kind))
+    row = db.session.get({'q': PollCategory, 'p': PollCategory, 'd': PollDraft, 'w': Poll, 'r': QuizRound}.get(what[0], BingoCard), int(kind))
     if not row:
         return None, None
-    if what[0] == 'b':
-        import bingo
-        return _bingo(bingo.squares_of(bingo.progress(row, int(index)), posters=True))
+    if what[0] in 'bgm':
+        return _bingo_now(what[0], row, int(index or 0))
     if what[0] in 'qp':
         return _question(row, what[0]), what[0] == 'q'
     if what[0] == 'r':
@@ -180,7 +219,7 @@ def render(what, digest, sig):
         return None
     os.makedirs(folder, exist_ok=True)
     _tidy(folder)
-    whole, img = _card(urls, *names) if what[0] == 'b' else _draw(urls, numbered, *names)
+    whole, img = _card(urls, *names) if what[0] in 'bgm' else _draw(urls, numbered, *names)
     tmp = f'{path}.{os.getpid()}.tmp'
     img.save(tmp, 'JPEG', quality=86, optimize=True)
     if not whole:                    # a picture didn't load: good enough for a while, then tried again
@@ -238,23 +277,56 @@ SQUARE, EDGE = (300, 162), 14                                  # a bingo card's
 
 
 def _card(urls, squares):
-    """(every poster loaded, a bingo card): a filled square has a gold edge and its film's poster beside what it asks for."""
+    """(every poster loaded, a bingo card), as the site draws it (.bingo-cell): a filled square has a dashed gold edge and its
+    film's poster beside what it asks for, and one on a finished line a solid edge and a soft gold tint."""
     import map_pictures as m
-    from PIL import Image
+    from PIL import Image, ImageDraw
     found, (w, h), t = _fetched(urls), SQUARE, m.TWICE
     sheet = m._Sheet(3 * (w + GAP) - GAP + 2 * EDGE, 3 * (h + GAP) - GAP + 2 * EDGE, m.PANEL)
-    for i, (url, (label, done, title)) in enumerate(zip(urls, squares)):
+    for i, (url, (label, done, title, line)) in enumerate(zip(urls, squares)):
         x, y, wide = EDGE + (i % 3) * (w + GAP), EDGE + (i // 3) * (h + GAP), h * CELL[0] // CELL[1]
-        sheet.pen.rectangle([v * t for v in (x, y, x + w, y + h)], fill=m.HOME if done else m.PANEL)
+        box = [v * t for v in (x, y, x + w, y + h)]
+        sheet.pen.rounded_rectangle(box, CORNER * t, fill=_tint(LINE_TINT if line else DONE_TINT if done else 0))
         if found.get(url):
-            sheet.im.paste(found[url].resize((wide * t, h * t), Image.LANCZOS), (x * t, y * t))
-        sheet.pen.rectangle([v * t for v in (x, y, x + w, y + h)], outline=m.GOLD if done else m.LINE, width=(3 if done else 1) * t)
+            corners = Image.new('L', (wide * t, h * t))
+            ImageDraw.Draw(corners).rounded_rectangle((0, 0, wide * t - 1, h * t), CORNER * t, fill=255, corners=(True, False, False, True))
+            sheet.im.paste(found[url].resize((wide * t, h * t), Image.LANCZOS), (x * t, y * t), corners)
+        if done and not line:
+            _dashed(sheet.pen, box, CORNER * t, _tint(.75), 2 * t)
+        else:
+            sheet.pen.rounded_rectangle(box, CORNER * t, outline=m.GOLD if line else _tint(.25), width=(3 if line else 1) * t)
         left, title = (wide, '') if found.get(url) else (0, title)
-        lines = [(line, m.CREAM if done else m.MUTED, 'bold') for line in _wrap(sheet, label, w - left - 24, 25, 'bold')[:4]]
-        lines += [(line, m.GOLD, 'body') for line in _wrap(sheet, m._plain(title), w - 24, 25, 'body')[:4 - len(lines)]]
-        for n, (line, color, kind) in enumerate(lines):
-            sheet.text(x + left + (w - left) / 2, y + h / 2 + (n - (len(lines) - 1) / 2) * 32, line, 25, color, kind, 'mm')
+        lines = [(words, m.CREAM if done else m.MUTED, 'bold') for words in _wrap(sheet, label, w - left - 24, 25, 'bold')[:4]]
+        lines += [(words, m.GOLD, 'body') for words in _wrap(sheet, m._plain(title), w - 24, 25, 'body')[:4 - len(lines)]]
+        for n, (words, color, kind) in enumerate(lines):
+            sheet.text(x + left + (w - left) / 2, y + h / 2 + (n - (len(lines) - 1) / 2) * 32, words, 25, color, kind, 'mm')
     return all(found.get(u) for u in urls if u), sheet.done()
+
+
+DONE_TINT, LINE_TINT = .05, .18           # how much gold is in a filled square, and in one on a finished line
+CORNER = 20                               # a square's rounded corners, like the little cards' on the site
+
+
+def _tint(gold):
+    """The card's own color with some gold in it (0 to 1)."""
+    import map_pictures as m
+    from PIL import ImageColor
+    return tuple(round(a + (b - a) * gold) for a, b in zip(ImageColor.getrgb(m.PANEL), ImageColor.getrgb(m.GOLD)))
+
+
+def _dashed(pen, box, r, color, width, dash=20, gap=12):
+    """A rounded rectangle's edge in dashes: solid round the corners, whole dashes between them."""
+    x0, y0, x1, y1 = box
+    for cx, cy, turn in ((x0 + r, y0 + r, 180), (x1 - r, y0 + r, 270), (x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90)):
+        pen.arc((cx - r, cy - r, cx + r, cy + r), turn, turn + 90, fill=color, width=width)
+    for start, end, bar in ((x0 + r, x1 - r, lambda a, b: [(a, y0, b, y0 + width - 1), (a, y1 - width + 1, b, y1)]),
+                            (y0 + r, y1 - r, lambda a, b: [(x0, a, x0 + width - 1, b), (x1 - width + 1, a, x1, b)])):
+        n = max(1, round((end - start - gap) / (dash + gap)))
+        long = (end - start - gap * (n + 1)) / n                          # n dashes with a gap at each end
+        for i in range(n):
+            a = start + gap + i * (long + gap)
+            for part in bar(a, a + long):
+                pen.rectangle(part, fill=color)
 
 
 def _wrap(sheet, text, wide, size, kind):

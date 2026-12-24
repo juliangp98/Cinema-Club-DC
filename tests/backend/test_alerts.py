@@ -148,7 +148,7 @@ def test_discord_dms_wait_for_the_run_then_go_once(world):
     assert [x['discord_user_id'] for x in dms] == ['9001']                       # not Dee: never said yes
     assert dms[0]['items'][0]['headline'] == 'STALKER is playing'
     assert dms[0]['items'][0]['url'].startswith('https://cinemaclubdc.com/films/')
-    client().post('/api/internal/notifications/dm-sent', json={'ids': dms[0]['ids']}, headers=H)
+    client().post('/api/internal/notifications/dm-sent', json={'ids': [i['id'] for i in dms[0]['items']]}, headers=H)
     assert client().get('/api/internal/notifications/dm', headers=H).json == []
     with app.app_context():                     # a run that crashed before release still goes out later
         db.session.add(Notification(user_id=world['ana'], kind='showings', movie_id=world['stalker'],
@@ -298,3 +298,11 @@ def test_an_old_email_is_let_go(world, monkeypatch):
     monkeypatch.setattr(A, 'send_email', lambda *a: pytest.fail('news from last week'))
     with A.app.app_context():
         assert notify.send_emails() == 0
+
+
+def test_an_emails_rows_are_the_films_and_say_names_as_theyre_written():
+    from app import email_rows
+    row = {'headline': '<b>Heat</b> is playing', 'detail': 'Fri & Sat', 'url': 'https://x.test/films/1?a=1&b="2"', 'poster_url': 'https://p.test/h.jpg'}
+    html = email_rows([row, {**row, 'poster_url': 'javascript:alert(1)', 'detail': None}])
+    assert '&lt;b&gt;Heat&lt;/b&gt; is playing' in html and 'Fri &amp; Sat' in html and 'b=&quot;2&quot;' in html
+    assert html.count('<img ') == 1 and 'src="https://p.test/h.jpg"' in html and 'javascript' not in html and html.count('<table') == 2

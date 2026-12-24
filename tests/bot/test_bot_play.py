@@ -238,9 +238,9 @@ def test_a_bingo_square_filled_at_home_says_so():
     sq[1].update(done=True, home={'title': 'OLD DOC', 'watched_on': '2026-10-05', 'link': ''})
     sq[2].update(done=True, by={'title': 'VERTIGO'})
     b = {'squares': sq, 'month_label': 'October 2026', 'full': False, 'line': False, 'filled': 2, 'kernels': 0, 'club': [],
-         'rules': {'line': 5, 'full': 15, 'home': True, 'home_line': 3, 'home_full': 10}}
+         'rules': {'line': 5, 'full': 15, 'home': True, 'home_line': 3, 'home_full': 10}, 'sheet': '/api/poll-sheets/b1.jpg'}
     e = play_embeds.bingo_embed(b)
-    assert e.description.splitlines()[0] == '⬜ 🟩 🟩' and '**B**: OLD DOC, at home' in e.description
+    assert e.image.url and '**B**: OLD DOC, at home' in e.description
     assert '**C**: VERTIGO' in e.description and 'A: any' in e.description and '(+3 and +10)' in e.footer.text
     post = play_embeds.bingo_card({'name': 'Ana', **b})
     assert 'Filled: B and C.' in post.description and 'VERTIGO' not in post.description

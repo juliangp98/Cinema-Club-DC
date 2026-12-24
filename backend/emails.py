@@ -78,17 +78,43 @@ def send_email(to, subject, html_body):
     return False
 
 
+# The site's colors (frontend/src/index.css), written out: mail apps don't have its stylesheet.
+VELVET, PANEL, GOLD, IVORY, MUTED, INK = '#22090f', '#34111b', '#dcb15c', '#f5ecd7', '#c4a59a', '#22090f'
+
+
 def email_page(body):
-    """Every email's HTML: the site's name at the top, then `body` (HTML)."""
+    """Every email's HTML, in the site's colors: its name at the top, then `body` (HTML)."""
     import html
-    return (f'<div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;">'
-            f'<h2 style="color:#e8a838;">{html.escape(SITE_NAME)}</h2>{body}</div>')
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="{VELVET}" style="background:{VELVET};">'
+            f'<tr><td align="center" style="padding:24px 12px;">'
+            f'<div style="max-width:480px;margin:auto;text-align:left;font-family:\'DM Sans\',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:{IVORY};">'
+            f'<h2 style="margin:0 0 16px;font-family:Fraunces,Georgia,serif;color:{GOLD};">{html.escape(SITE_NAME)}</h2>{body}</div></td></tr></table>')
 
 
 def email_button(href, label):
     """The gold button emails link with."""
-    return (f'<p><a href="{href}" style="display:inline-block;padding:12px 24px;background:#e8a838;color:#0d0c09;'
+    return (f'<p><a href="{href}" style="display:inline-block;padding:12px 24px;background:{GOLD};color:{INK};'
             f'text-decoration:none;border-radius:6px;font-weight:bold;">{label}</a></p>')
+
+
+def email_small(words):
+    """The small print at the end (HTML)."""
+    return f'<p style="margin-top:20px;color:{MUTED};font-size:13px;">{words}</p>'
+
+
+def email_rows(items):
+    """[{headline, detail, url, poster_url, picture}] as rows, each with its film's poster beside it, or its picture (a bingo card) under it."""
+    import html
+    esc = lambda text: html.escape(text or '', quote=True)
+    image = lambda url, style: f'<img src="{esc(url)}" alt="" style="{style}">' if str(url or '').startswith('https://') else ''
+    return ''.join(
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="{PANEL}" style="margin-bottom:10px;background:{PANEL};border-radius:10px;"><tr>'
+        + (f'<td width="56" valign="top" style="padding:12px 0 12px 12px;">{poster}</td>'
+           if (poster := image(i.get('poster_url'), 'display:block;width:56px;border-radius:4px;')) else '')
+        + f'<td valign="top" style="padding:12px;"><p style="margin:0;"><a href="{esc(i["url"])}" style="color:{GOLD};font-weight:bold;text-decoration:none;">{esc(i["headline"])}</a></p>'
+        + (f'<p style="margin:4px 0 0;color:{IVORY};">{esc(i["detail"])}</p>' if i.get('detail') else '')
+        + (f'<p style="margin:12px 0 0;">{card}</p>' if (card := image(i.get('picture'), 'display:block;width:100%;border-radius:8px;')) else '')
+        + '</td></tr></table>' for i in items)
 
 
 def email_signin_link(to_email, link_url, purpose):
@@ -102,5 +128,4 @@ def email_signin_link(to_email, link_url, purpose):
                                   'Use this link to sign in.', 'Sign In')
     return core.send_email(to_email, subject, email_page(
         f"""<p>{intro} It works once and expires in 15 minutes.</p>{email_button(link_url, button)}
-        <p style="color:#888;font-size:13px;">If you didn't ask for this, you can ignore this email.
-        Nobody can sign in without this link.</p>"""))
+        {email_small("If you didn't ask for this, you can ignore this email. Nobody can sign in without this link.")}"""))

@@ -1066,7 +1066,8 @@ button.feed-title:hover { color: var(--amber); }
 .mini-bingo { --cell: 12px; display: inline-grid; grid-template-columns: repeat(3, var(--cell)); gap: 3px; flex: none; }
 .mini-bingo.md { --cell: 15px; padding: 4px; border-radius: var(--radius); border: 1px solid var(--border); }
 .mini-bingo span { width: var(--cell); height: var(--cell); border-radius: 3px; border: 1px solid var(--border); }
-.mini-bingo span.on { background: var(--green); border-color: var(--green); }
+.mini-bingo span.on { background: rgba(220, 177, 92, 0.22); border-color: var(--gold-line); }
+.mini-bingo span.on.in-line { background: rgba(220, 177, 92, 0.5); border-color: var(--amber); }
 .mini-bingo.line { border-color: var(--amber); }                       /* a line: a gold edge */
 .mini-bingo.full { border-color: var(--amber); box-shadow: 0 0 0 2px var(--bg2), 0 0 0 3px var(--amber); }   /* the full card: a double one */
 /* Everyone's card this month (7g, Play): one swipeable row of small cards; tap one for theirs. */
@@ -1247,23 +1248,23 @@ a.profile-tab { text-decoration: none; }
 /* Repertory bingo (R10e) */
 .bingo-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
 .bingo-cell {
-  border: 1px solid var(--border); border-radius: var(--radius); padding: 0.45rem 0.4rem; min-height: 5.2rem;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 0.45rem 0.4rem; min-height: 5.2rem;
   display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.4rem;
 }
 .bingo-cell.done:not(.free) { justify-content: flex-start; }
-.bingo-poster { width: 56px; aspect-ratio: 2 / 3; object-fit: cover; flex: none; border-radius: 3px; }
+.bingo-poster { width: 56px; aspect-ratio: 2 / 3; object-fit: cover; flex: none; border-radius: var(--radius-sm); }
 .bingo-text { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; max-width: 100%; }
 @media (min-width: 700px) {                          /* room for the words beside it */
   .bingo-grid:not(.compact) .bingo-cell { flex-direction: row; gap: 0.7rem; min-height: 7rem; }
   .bingo-grid:not(.compact) .bingo-poster { width: 64px; }
   .bingo-grid:not(.compact) .bingo-poster + .bingo-text { flex: 1; text-align: left; }
 }
-.bingo-cell.done { border-color: var(--green); background: rgba(80, 160, 100, 0.14); }
-.bingo-cell.free { border-color: var(--amber-dim); background: var(--gold-wash); }
+/* Filled: a dashed edge. On a finished line: a solid one and a soft tint. (Discord's picture of a card, poll_sheets.py, is drawn the same.) */
+.bingo-cell.done { border: 1px dashed var(--gold-line); background: rgba(220, 177, 92, 0.04); }
+.bingo-cell.line { border: 1px solid var(--amber); background: rgba(220, 177, 92, 0.16); }
 .bingo-label { font-size: var(--fs-xs); font-weight: 600; }
 .bingo-sub { font-size: 0.68rem; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.bingo-cell.done .bingo-sub { color: var(--green); }
-.bingo-cell.home { border-style: dashed; background: rgba(80, 160, 100, 0.07); }     /* filled from a diary (R15) */
+.bingo-cell.done .bingo-sub { color: var(--amber); }
 
 /* Kernels on a feed card (R10b): give or take for what members did. */
 .kernel-panel { border-top: 1px solid var(--border); padding-top: 0.6rem; display: flex; flex-direction: column; gap: 0.5rem; }

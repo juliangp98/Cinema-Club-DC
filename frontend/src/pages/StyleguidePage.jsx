@@ -88,7 +88,7 @@ const SAMPLE_SQUARES = ["On film", "Not in English", "Before 1970", "Late show",
   .map((label, i) => {
     const film = { 0: ANSWERS[1], 1: ANSWERS[2], 8: ANSWERS[4] }[i];
     const by = film && { title: film.text, poster_url: film.extra.poster_url, start_time: "2099-01-12T21:30:00", theatre: "Suns Cinema" };
-    return { key: i === 4 ? "free" : `s${i}`, label, hint: "What fills it", done: !!film || i === 4,
+    return { key: i === 4 ? "free" : `s${i}`, label, hint: "What fills it", done: !!film || i === 4, line: [0, 4, 8].includes(i),
              ...(i === 8 ? { home: { ...by, watched_on: "2099-01-14" } } : { by }) };
   });
 
@@ -419,7 +419,8 @@ export default function StyleguidePage() {
 
       <SectionTitle>Bingo</SectionTitle>
       <p className="ui-hint">MiniBingo is a card at a glance (a line gives a gold edge, a full card a double one); BingoGrid is the
-        card itself, square by square, with the poster of the film that filled each (compact for someone else's).</p>
+        card itself, square by square, with the poster of the film that filled each (compact for someone else's). A filled square has a
+        dashed edge, and one on a finished line a solid edge and a soft tint. The picture of a card in Discord is drawn the same.</p>
       <div className="styleguide-row">
         <MiniBingo cells={[1, 0, 0, 0, 1, 0, 0, 0, 1].map(Boolean)} line size="md" label="A line" />
         <MiniBingo cells={Array(9).fill(true)} full size="md" label="A full card" />

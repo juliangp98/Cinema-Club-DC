@@ -59,9 +59,9 @@ def run(coro):
 def test_an_approved_question_goes_up_once_without_pinging(bot):
     import icon_set
     icon_set._have.update(trivia='<:cc_trivia_0000:1>')
-    switch(bot, trivia_enabled=True)
+    switch(bot, trivia_enabled=True, trivia_post='never')
     run(bot.games_loop.coro())
-    assert bot.sent == []                                                     # on, but the club didn't say post
+    assert bot.sent == []                                                     # on, but the club said not to post it
     switch(bot, trivia_post='always')
     from app import BotSetting, app, db
     with app.app_context():

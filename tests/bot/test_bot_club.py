@@ -288,6 +288,7 @@ def test_the_site_and_the_bot_change_the_same_ones(ids):
         g = db.session.get(Group, 1)
         g.trivia_enabled = g.bingo_enabled = True
         g.recap_post = g.milestones_post = False
+        g.trivia_post = g.bingo_wins_post = 'never'
         bot_posts.choose(g, {'recap_post': True, 'milestones_post': 'yes', 'trivia_post': 'sometimes', 'bingo_wins_post': 'ask', 'name': 'Mine now'})
         now = {r['key']: r['value'] for r in bot_posts.rows(g)}
         assert set(now) == {*bot_posts.SWITCHES, *game_posts.SETTINGS.values()}

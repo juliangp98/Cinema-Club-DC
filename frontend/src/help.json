@@ -606,12 +606,12 @@
     {
      "id": "bingo",
      "q": "How does repertory bingo work?",
-     "a": "[One card a month](play-bingo) for the club, filled in by itself from your check-ins: on film, before 1960, a subtitled film, a late show, a theatre you'd never been to… The middle is free, and a filled square shows the poster of the film that filled it. Every card has at least one square about you (like a second film by the same director that month) and, in a club of three or more, one about the club. No square comes up three months in a row. A first line is +5 kernels, the full card +15 more. If the club counts Letterboxd diaries ([Club settings → Games](club-settings-games)), films you log that month fill the film squares too (era, genre, length, language, your watchlist), marked At home. A line that needs one is +3, the full card +10. Anything seen in person counts first. Below the club's cards, the bingo page has your numbers (cards played, lines, full cards, kernels, your best month and the square you fill most), your past cards and the club's board."
+     "a": "[One card a month](play-bingo) for the club, filled in by itself from your check-ins: on film, before 1960, a subtitled film, a late show, a theatre you'd never been to… The middle is free, and a filled square shows the poster of the film that filled it, with a dashed edge, or a solid gold one on a finished line. Every card has at least one square about you (like a second film by the same director that month) and, in a club of three or more, one about the club. No square comes up three months in a row. A first line is +5 kernels, the full card +15 more. If the club counts Letterboxd diaries ([Club settings → Games](club-settings-games)), films you log that month fill the film squares too (era, genre, length, language, your watchlist), marked At home. A line that needs one is +3, the full card +10. Anything seen in person counts first. Below the club's cards, the bingo page has your numbers (cards played, lines, full cards, kernels, your best month and the square you fill most), your past cards and the club's board."
     },
     {
      "id": "others-bingo",
      "q": "Can I see other members' bingo cards?",
-     "a": "Yes. Under your card on [Play](play-bingo), the club's cards this month sit in one row (a gold edge is a line). Tap one to see its squares and the posters of the films that filled them. Each member's page has their card too, and their last six months; your own past cards are on the bingo page."
+     "a": "Yes. Under your card on [Play](play-bingo), the club's cards this month sit in one row (a gold edge is a line, a double one a full card). Tap one to see its squares and the posters of the films that filled them. Each member's page has their card too, and their last six months; your own past cards are on the bingo page."
     },
     {
      "id": "records",
@@ -631,7 +631,7 @@
     {
      "id": "bingo-win-name",
      "q": "Will a bingo win post name me?",
-     "a": "Only if your [Settings → Privacy and sharing](profile-sharing) says Always for My game wins (it starts at Never). Otherwise the post just says someone got bingo."
+     "a": "Yes, with a picture of your card, unless My game wins says Never in [Settings → Privacy and sharing](profile-sharing), or in Discord under /profile, Alerts. Then nothing's posted. A square on that picture names a film only if the channel has heard you saw it. You can post your card yourself either way: Share on [the bingo page](play-bingo), or the button in the bot's message about your bingo."
     },
     {
      "id": "game-reminders",
@@ -703,7 +703,7 @@
     {
      "id": "discord-shows",
      "q": "What shows up in the club's Discord?",
-     "a": "Only what you choose. In [Settings → Privacy and sharing](profile-sharing), pick Ask, Always or Never for your RSVPs, the polls you create, your comments and the Monday digest naming you, and Always or Never for a bingo win or [a milestone](help:milestones) naming you (milestones start at Always, wins at Never). Each club's Discord server shows only that club, and only members who've linked Discord and are in that server ever appear there."
+     "a": "Only what you choose. In [Settings → Privacy and sharing](profile-sharing), pick Ask, Always or Never for your RSVPs, the polls you create, your comments and the Monday digest naming you, and Always or Never for [your bingo wins](help:bingo-win-name) and [milestones](help:milestones) (both start at Always). In Discord, /profile, Alerts has your RSVPs, wins and milestones too. Each club's Discord server shows only that club, and only members who've linked Discord and are in that server ever appear there."
     },
     {
      "id": "channel-posts",

@@ -343,9 +343,9 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
               {group.bingo?.enabled && (<>
                 <SwitchRow label="Count Letterboxd diaries" checked={!!group.bingo?.home} onChange={set("bingo_home")}
                            hint="Films members log that month fill the film squares, for those who've connected Letterboxd. A line that needs one is +3, the card +10." />
-                {postRow("Post each month's card", "On the 1st, with its squares; Ask first can reshuffle it before it goes up.",
+                {postRow("Post each month's card", "On the 1st, a picture of the new card; Ask first can reshuffle it before it goes up.",
                          "bingo_card_post", group.bingo?.card_post)}
-                {postRow("Post wins", "“Ana got bingo.” It names only members whose sharing settings say Always for game wins.",
+                {postRow("Post wins", "“Ana got bingo”, with a picture of the card. Not for members who said Never to it in their settings.",
                          "bingo_wins_post", group.bingo?.wins_post, NEVER_ALWAYS)}
               </>)}
             </Panel>

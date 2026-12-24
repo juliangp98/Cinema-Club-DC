@@ -122,7 +122,7 @@ def test_how_many_are_on_film():
 def test_an_rsvp_someone_shared():
     import embeds
     it = {'title': 'PSYCHO', 'start_time': '2031-06-20T21:30:00', 'theatre': 'SUNS', 'format_label': '35mm', 'status': 'going'}
-    says = lambda *items: embeds.rsvp_share_message({'user': 'Ana', 'items': list(items)})
+    says = lambda *items: embeds.rsvp_share_embed({'user': 'Ana', 'items': list(items)}).description
     assert says(it) == "Ana's going to **PSYCHO**, Fri 6/20 at 9:30 PM, SUNS, 35mm."
     assert says({**it, 'makes': None}) == says(it)                                     # the first to say so
     assert says({**it, 'makes': 4}) == "Ana's going to **PSYCHO** too, Fri 6/20 at 9:30 PM, SUNS, 35mm. That makes four."
@@ -150,11 +150,15 @@ def test_did_you_make_it(at, says, monkeypatch):
     import embeds
     from features import alerts
     monkeypatch.setattr(alerts, 'zone_now', lambda tz: datetime(2031, 6, 18, 12))
-    one = {'title': 'PSYCHO', 'start_time': at, 'theatre': 'AFI', 'format_label': '35mm'}
-    assert alerts.attendance_text([one], 'America/New_York') == f'Did you make it to **PSYCHO** {says}?'
-    assert alerts.attendance_text([{**one, 'letterboxd': {}}]) == f'Did you make it to **PSYCHO** {says}?'
-    assert alerts.attendance_text([{**one, 'letterboxd': {'rating': 4}}]) == f"Did you make it to **PSYCHO** {says}? It's in your Letterboxd diary."
-    assert embeds.plain('*A*') in alerts.attendance_text([{**one, 'title': '*A*'}])
+    one = {'showtime_id': 1, 'title': 'PSYCHO', 'start_time': at, 'theatre': 'AFI', 'format_label': '35mm', 'theatre_color': '#4a7c6f', 'poster_url': 'https://p.test/p.jpg'}
+    card = alerts.attendance_embed([one], 'America/New_York')
+    assert card.title == f'Did you make it to PSYCHO {says}?' and 'AFI, 35mm' in card.description and 'diary' not in card.description
+    assert card.thumbnail.url == 'https://p.test/p.jpg' and str(card.colour) == '#4a7c6f'
+    assert 'diary' not in alerts.attendance_embed([{**one, 'letterboxd': {}}]).description
+    assert alerts.attendance_embed([{**one, 'letterboxd': {'rating': 4}}]).description.endswith("It's in your Letterboxd diary.")
+    assert embeds.plain('*A*') in alerts.attendance_embed([{**one, 'title': '*A*'}]).title
+    two = alerts.attendance_embed([one, {**one, 'title': 'ALIEN'}], None, {'sheet': '/api/poll-sheets/f1.2-a-b.jpg', 'poster_url': None})
+    assert two.title == 'Did you make it to these?' and two.description.count('\n') == 1 and two.image.url.endswith('/f1.2-a-b.jpg')
 
 
 # ─── Films seen ───────────────────────────────────────────────────────────────
@@ -244,7 +248,7 @@ def test_a_bingo_win():
     import embeds
     says = lambda **p: (lambda e: (e.title, e.description))(embeds.bingo_win_embed({'name': 'Ana', 'which': 'line', 'month_label': 'June', 'kernels': 5, **p}))
     assert says(first=True, square='On film') == ("Ana got bingo, the first on June's card", 'The “On film” square did it. +5 🍿')
-    assert says(first=False, square=None) == ('Ana got bingo', '+5 🍿') and says(name=None)[0] == 'Someone got bingo'
+    assert says(first=False, square=None) == ('Ana got bingo', '+5 🍿')
     full = lambda left: says(which='full', kernels=10, days_left=left)[0]
     assert [full(n) for n in (9, 1, 0, None)] == ['Ana filled the whole card with nine days to go', 'Ana filled the whole card with a day to go',
                                                   'Ana filled the whole card on the last day', 'Ana filled the whole card']

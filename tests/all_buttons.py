@@ -48,7 +48,7 @@ def said(i):
         'want': dict(f=i.film), 'show': dict(s=i.show), 'go': dict(s=i.show), 'unsay': dict(s=i.show), 'ask': dict(s=i.show), 'talk': dict(s=i.show),
         'asked': dict(q=i.question), 'trivia-say': dict(q=i.question, c=0), 'trivia-more': None, 'quiz': dict(g='higher_lower'),
         'quiz-go': dict(g='higher_lower'), 'suggest': None, 'suggest-one': None, 'quiz-say': dict(r=i.round, t=1, c='a'), 'over': dict(r=i.round),
-        'quiz-not': dict(r=i.round), 'bingo': dict(u=i.u['Wilhelmina']),
+        'quiz-not': dict(r=i.round), 'bingo': dict(u=i.u['Wilhelmina']), 'bingo-post': dict(a='1'),
         'new': dict(w=w), 'new-amount': None, 'new-more': None, 'new-send': dict(i='abc'), 'challenges': None, 'challenge': dict(c=i.challenge),
         'chal-asked': dict(c=i.challenge), 'chal-do': dict(c=i.challenge, a='accept'), 'chal-games': dict(c=i.challenge, n=3),
         'chal-play': dict(c=i.challenge), 'chal-say': dict(c=i.challenge, t=1, a='a'), 'chal-back': dict(c=i.challenge, u=i.u['Wilhelmina']),
@@ -60,7 +60,7 @@ def said(i):
         'their-stat': dict(n='nights:me:2026', u=w), 'their-list': dict(u=w), 'compare': dict(u=w, a=t), 'edit': dict(u=w), 'give': dict(u=w, s=i.past),
         'toss': dict(u=w, s=i.past),
         'leaderboard': None, 'month': None, 'club-stat': dict(n='nights:club:2026'), 'post-mode': dict(k='films', v='me'), 'puzzle-say': dict(p=1, ok='1'),
-        'puzzle-out': dict(p=1), 'al-stop': dict(x=i.search), 'al-named': dict(on='1'),
+        'puzzle-out': dict(p=1), 'al-stop': dict(x=i.search),
         'quotes': dict(i=i.quote), 'quote': dict(i=i.quote), 'quote-find': None, 'quotes-found': dict(q='quotemark'), 'quote-add': None,
         'quote-fix': dict(i=i.quote), 'quote-off': dict(i=i.quote), 'quote-gone': dict(i=i.quote), 'ai-set': dict(slot='chat', model='x'),
     }

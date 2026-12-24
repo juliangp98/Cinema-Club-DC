@@ -1,12 +1,14 @@
 """What the club games post in Discord, and who hears about them (R14).
 
-Club posts in #movies — each its own choice in Club settings, all off until
-an organizer or admin picks otherwise (Group.trivia_post / bingo_card_post / bingo_wins_post):
+Club posts in #movies — each its own choice in Club settings, off until an organizer or admin
+picks otherwise (Group.trivia_post / bingo_card_post / bingo_wins_post; wins are on from the start in the site's own club):
   · the question of the day (9 AM to 2 AM, places.POST_HOURS) and the month's bingo card (any time):
     never | ask (an organizer or admin OKs it first — on the site, or with the
     buttons in the DM the bot sends those who take DMs) | always
-  · bingo wins: never | always — naming the winner only if their Sharing to
-    Discord says Always for "My game wins" (else "Someone got bingo")
+  · bingo wins, with a picture of the card (bingo.for_channel): never | always, like milestones:
+    not for whoever said Never to "My game wins". (They can still post their own, here or from the
+    DM about it: sharing.post_bingo.) Only a win that's just happened (bingo.just_now): not one that
+    turned up in old posts or a diary
 Unapproved posts lapse: the question at 2 AM, when its day ends, the card when its month does.
 A skipped one can still be posted after all until then (R15).
 Before saying yes, they can swap the question (until someone answers it)
@@ -158,41 +160,78 @@ def _bingo(group, now):
     players = _players(group)
     _notify([u for u in players if u.id not in told], 'bingo_card',
             {'month': card.month, 'group': group.slug, 'month_label': start.strftime('%B %Y'), 'squares': names})
-    _bingo_wins(group, card, players)
+    _bingo_wins(group, card, players, now)
     if now.day <= LAST_CARD_DAYS:
         last = BingoCard.query.filter_by(group_id=group.id, month=bingo.month_of(start - timedelta(days=1))).first()
         if last:
-            _bingo_wins(group, last, players)
+            _bingo_wins(group, last, players, now)
 
 
 def _bingo_since():
     return datetime.utcnow() - timedelta(days=40)
 
 
-def _bingo_wins(group, card, players):
+def _bingo_wins(group, card, players, now):
     """Tell people about new lines and full cards on one card (and the club, if it posts them)."""
     import bingo
-    from app import on_discord, share_prefs
+    import club_news
     label = bingo.month_bounds(card.month)[0].strftime('%B %Y')
     reads = bingo.Reads(group.id, [u.id for u in players])
     on_it = {u.id: bingo.progress(card, u.id, reads=reads) for u in players}
-    lines = [p['line_at'] for p in on_it.values() if p['line_at']]
+    since = (now - club_news.JUST_SEEN).replace(hour=0, minute=0, second=0, microsecond=0)
     for u in players:
         p = on_it[u.id]
+        said = {a.showtime_id for a in reads.went.get(u.id, []) if getattr(a, 'source', None) in ('site', 'discord')}      # pressed Went themselves
         for which in ('line', 'full'):
             at = p[f'{which}_at']
-            if not at or at < datetime.utcnow() - WIN_FRESH:
+            if not at or at < datetime.utcnow() - WIN_FRESH or not bingo.just_now(p, which, since, said):
                 continue
             key = {'month': card.month, 'group': group.slug, 'which': which}
+            won = _won(group, card, u, which, on_it)
             if u.id not in _told('bingo_win', _bingo_since(), key):
-                _notify([u], 'bingo_win', {**key, 'month_label': label, 'kernels': p['worth'][which]})
-            if mode(group, 'bingo_win') == 'always':
-                _post(group, 'bingo_win', f'{card.month}:{u.id}:{which}',
-                      {'user_id': u.id, 'which': which, 'kernels': p['worth'][which],
-                       'named': share_prefs(u)['games'] == 'always' and on_discord(u, group.id),
-                       'first': which == 'line' and at == min(lines) and lines.count(at) == 1,
-                       'square': bingo.last_square(p) if which == 'line' else None,
-                       'days_left': _days_left(group, card, at) if which == 'full' else None})
+                _notify([u], 'bingo_win', {**key, 'month_label': label, 'kernels': won['kernels'],
+                                             'square': won['square'] and bingo.SQUARES[won['square']][0]})
+            if mode(group, 'bingo_win') == 'always' and may_name(u, group):
+                put(group, 'bingo_win', _win_ref(card.month, u, which), won, 'approved')
+
+
+def _win_ref(month, user, which):
+    return f'{month}:{user.id}:{which}'
+
+
+def _won(group, card, user, which, on_it):
+    """What's said about a win. `on_it`: {user id: progress} of everyone on that card."""
+    import bingo
+    p, lines = on_it[user.id], [x['line_at'] for x in on_it.values() if x['line_at']]
+    at = p[f'{which}_at']
+    return {'user_id': user.id, 'which': which, 'kernels': p['worth'][which],
+            'first': which == 'line' and at == min(lines) and lines.count(at) == 1,
+            'square': bingo.last_square(p) if which == 'line' else None,
+            'days_left': _days_left(group, card, at) if which == 'full' else None}
+
+
+def may_name(user, group):
+    """Whether the club's channel may hear about this member's game wins."""
+    from app import member_ids, on_discord, share_prefs
+    return bool(user) and user.id in member_ids(group.id) and on_discord(user, group.id) and share_prefs(user)['games'] == 'always'
+
+
+def my_win(group, user, month, which):
+    """A member's line or full card, for the DM about it: {which, kernels, square, first, days_left, up: the club's own
+    post about it is in the channel or on its way}. None: they don't have it (any more)."""
+    import bingo
+    from app import BingoCard, GamePost, active_members
+    card = group.bingo_enabled and BingoCard.query.filter_by(group_id=group.id, month=month).first()
+    if not card:
+        return None
+    people = {user.id, *(m.user_id for m in active_members(group.id))}
+    reads = bingo.Reads(group.id, people)
+    on_it = {uid: bingo.progress(card, uid, reads=reads) for uid in people}
+    if not on_it[user.id][f'{which}_at']:
+        return None
+    post = GamePost.query.filter_by(group_id=group.id, kind='bingo_win', ref=_win_ref(month, user, which)).first()
+    return {**_won(group, card, user, which, on_it),
+            'up': bool(post and post.status in ('approved', 'posted'))}
 
 
 def _days_left(group, card, at):
@@ -277,8 +316,9 @@ def tick_if_due(now=None):
 def preview(post):
     """A post as it'll look (for the bot to post, and for admins to check):
     {id, kind, status, ...}. Trivia carries its question, and for admins
-    the same `checked`, with the right answer; the card its squares; a win who and which."""
+    the same `checked`, with the right answer; the card its squares; a win who (None: not one to name) and which, and a picture of the card."""
     import bingo
+    import poll_sheets
     import trivia
     from app import db, Group, TriviaAnswer, TriviaQuestion, User
     group = db.session.get(Group, post.group_id)
@@ -296,17 +336,18 @@ def preview(post):
                        can_swap=not TriviaAnswer.query.filter_by(question_id=q.id).first())
     elif post.kind == 'bingo_card':
         card = bingo.card_for(group, post.ref)
-        out.update(month_label=bingo.month_bounds(card.month)[0].strftime('%B %Y'),
+        out.update(month_label=bingo.month_bounds(card.month)[0].strftime('%B %Y'), sheet=poll_sheets.of_new_card(card),
                    squares=[{'key': k, 'label': bingo.SQUARES[k][0], 'hint': bingo.SQUARES[k][2]}
                             for k in json.loads(card.squares_json)],
                    rules={'line': bingo.LINE_KERNELS, 'full': bingo.FULL_KERNELS})
     else:
-        p = json.loads(post.payload_json or '{}')
-        who = db.session.get(User, p.get('user_id'))
-        named = bool(who and p.get('named'))
-        out.update(which=p.get('which'), kernels=p.get('kernels'), name=who.name if named else None, first=p.get('first'), days_left=p.get('days_left'),
-                   square=bingo.SQUARES[p['square']][0] if named and p.get('square') in bingo.SQUARES else None,      # (which it was could say who)
-                   month_label=bingo.month_bounds(post.ref.split(':')[0])[0].strftime('%B'))
+        p, month = json.loads(post.payload_json or '{}'), post.ref.split(':')[0]
+        who = db.session.get(User, p.get('user_id') or 0)
+        if not may_name(who, group):                                             # (they may have said Never since)
+            return {**out, 'name': None}
+        out.update(which=p.get('which'), kernels=p.get('kernels'), name=who.name, first=p.get('first'), days_left=p.get('days_left'),
+                   square=bingo.SQUARES[p['square']][0] if p.get('square') in bingo.SQUARES else None,
+                   month_label=bingo.month_bounds(month)[0].strftime('%B'), sheet=(bingo.score_card(group, who, month) or {}).get('sheet'))
     return out
 
 
@@ -321,7 +362,9 @@ def ready_to_post(group, own=True):
     for post in GamePost.query.filter(GamePost.group_id == group.id, GamePost.status == 'approved', GamePost.kind.notin_(NEWS)).order_by(GamePost.id):
         if post.kind == 'trivia' and (post.ref != places.post_day(now).isoformat() or not places.posting(now)):
             continue
-        out.append(preview(post))
+        shown = preview(post)
+        if post.kind != 'bingo_win' or shown['name']:
+            out.append(shown)
     return out
 
 

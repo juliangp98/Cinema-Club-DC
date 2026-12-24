@@ -186,14 +186,14 @@ client.tree.on_error = on_tree_error
 _owner = {}
 
 
-async def dm_owner(text):
+async def dm_owner(embed):
     """DM the bot's owner (the Discord application's owner) — for things the
     channel doesn't need to see, like scraper errors and chatbot model switches."""
     try:
         if 'user' not in _owner:
             info = await client.application_info()
             _owner['user'] = info.team.owner if info.team else info.owner
-        await _owner['user'].send(text[:2000])
+        await _owner['user'].send(embed=embed)
     except Exception as e:
         print(f'owner DM failed: {e}')
 

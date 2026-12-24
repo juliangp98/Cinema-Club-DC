@@ -443,15 +443,29 @@ def progress(card, user_id, home=None, reads=None):
     in_person_line = any(not homes & set(line) for _, line in done_lines)
     worth = {'line': (LINE_KERNELS if in_person_line else HOME_LINE_KERNELS) if line_at else 0,
              'full': (HOME_FULL_KERNELS if homes else FULL_KERNELS) if full_at else 0}
-    return {'squares': squares, 'filled': len(filled) - 1, 'home': len(homes), 'lines': len(done_lines),
+    return {'squares': squares, 'filled': len(filled) - 1, 'home': len(homes), 'lines': len(done_lines), 'on_a_line': {i for _, line in done_lines for i in line},
             'line_at': line_at, 'full_at': full_at, 'kernels': sum(worth.values()), 'worth': worth}
 
 
+def _finishing(p, which):
+    """The squares (their places on the card) that finished someone's first line, or the whole card (`p`: progress)."""
+    filled, at = lambda i: i == FREE or p['squares'][i][2], p[f'{which}_at']
+    done = [line for line in LINES if all(map(filled, line)) and max(p['squares'][i][2] for i in line if i != FREE) == at] if which == 'line' else [range(9)]
+    return {i for cells in done for i in cells if i != FREE and p['squares'][i][2] == at}
+
+
 def last_square(p):
-    """The square that finished someone's first line (`p`: progress), or None if one film filled more than one there."""
-    last = {i for line in LINES for i in line if all(j == FREE or p['squares'][j][2] for j in line)
-            and max(p['squares'][j][2] for j in line if j != FREE) == p['line_at'] and i != FREE and p['squares'][i][2] == p['line_at']}
+    """The square that finished someone's first line, or None if one film filled more than one there."""
+    last = _finishing(p, 'line')
     return p['squares'][last.pop()][0] if len(last) == 1 else None
+
+
+def just_now(p, which, since, said=()):
+    """Whether a line or the whole card is news, however late it came in: one of the films that finished it was seen
+    since `since` (the club's clock), or they've only now said they were there themselves (`said`: those screenings).
+    A diary that's just been connected and old posts being read are neither."""
+    last = [p['squares'][i] for i in _finishing(p, which)]
+    return any(s.start_time >= since or s.id in said if s else e.watched_on >= since.date() for _, s, _, e in last)
 
 
 def _home_fill(card, reads, user_id, keys, start, end):
@@ -514,17 +528,17 @@ def feed_events(group_id, member_ids, since):
 def squares_of(p, posters=False):
     """A card's nine squares as the site shows them, for one member's
     progress `p`: what each asks for, and the screening — or (R15) the diary
-    entry — that filled it. `posters`: look up the diary films' too (a screening always has its film's)."""
+    entry — that filled it, and whether it's on a finished line. `posters`: look up the diary films' too (a screening always has its film's)."""
     import letterboxd
     from app import _screening_item
     squares, pictures = [], letterboxd.posters([cell[3] for cell in p['squares'] if cell and cell[3]]) if posters else {}
-    for cell in p['squares']:
+    for i, cell in enumerate(p['squares']):
         if cell is None:
-            squares.append({'key': 'free', 'label': 'Free', 'hint': 'On the house', 'done': True})
+            squares.append({'key': 'free', 'label': 'Free', 'hint': 'On the house', 'done': True, 'line': i in p['on_a_line']})
             continue
         key, s, _, entry = cell
         label, _, hint = SQUARES[key]
-        squares.append({'key': key, 'label': label, 'hint': hint, 'done': bool(s or entry),
+        squares.append({'key': key, 'label': label, 'hint': hint, 'done': bool(s or entry), 'line': i in p['on_a_line'],
                         'by': _screening_item(s) if s else None,
                         'home': {'title': entry.title, 'watched_on': entry.watched_on.isoformat(), 'link': entry.link,
                                  'poster_url': pictures.get(entry.id)} if entry else None})
@@ -571,15 +585,40 @@ def member_cards(group, user_id, month=None):
             'history': history}
 
 
-def score_card(group, user):
-    """How somebody's card stands, for everyone: which squares are filled, never what with. None: bingo's off."""
+def blank(card):
+    """A card's nine squares before anybody has filled any."""
+    return [{'key': k or 'free', 'label': SQUARES[k][0] if k else 'Free', 'done': not k, 'line': False} for k in _grid(card)]
+
+
+def for_channel(group, user, p):
+    """squares_of(p) as the club's channel gets them: a square says which film filled it if the channel has heard
+    they saw that one (they shared it, or it was posted there). The rest are only filled: a check-in is theirs."""
+    import club_news
+    import stubs
+    from app import Stub
+    shows = club_news.heard(group, user, [c[1] for c in p['squares'] if c and c[1]])
+    entries = [c[3] for c in p['squares'] if c and c[3]]
+    logged = {(x.title_key, x.logged_on) for x in stubs.posted_in(Stub.query.filter(
+        Stub.user_id == user.id, Stub.undone_at.is_(None), Stub.logged_on.in_({e.watched_on for e in entries})).all(), [group.id])} if entries else set()
+    known = lambda cell: cell and (cell[1].id in shows if cell[1] else cell[3] and (stubs.title_key(cell[3].title), cell[3].watched_on) in logged)
+    return [s if known(cell) else {**s, 'by': None, 'home': None} for s, cell in zip(squares_of(p, posters=True), p['squares'])]
+
+
+def score_card(group, user, month=None):
+    """How somebody's card stands, for everyone: which squares are filled, and a picture of it (for_channel). None:
+    bingo's off, or the club had no card that `month`."""
+    import poll_sheets
+    from app import BingoCard
     if not group or not group.bingo_enabled:
         return None
-    card = card_for(group)
+    card = BingoCard.query.filter_by(group_id=group.id, month=month).first() if month else card_for(group)
+    if not card:
+        return None
     mine = progress(card, user.id)
-    return {'name': user.name, 'month_label': month_bounds(card.month)[0].strftime('%B %Y'), 'filled': mine['filled'],
-            'line': bool(mine['line_at']), 'full': bool(mine['full_at']),
-            'squares': [{k: s[k] for k in ('key', 'label', 'done')} for s in squares_of(mine)]}
+    squares = for_channel(group, user, mine)
+    return {'name': user.name, 'month': card.month, 'month_label': month_bounds(card.month)[0].strftime('%B %Y'), 'filled': mine['filled'],
+            'line': bool(mine['line_at']), 'full': bool(mine['full_at']), 'sheet': poll_sheets.of_bingo(card.id, user.id, squares, 'g'),
+            'squares': [{k: s[k] for k in ('key', 'label', 'done')} for s in squares]}
 
 
 def view(group, user, month=None):
