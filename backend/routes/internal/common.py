@@ -183,8 +183,11 @@ def club_admin(data):
 def runs_club(data, group):
     """None if they may change this club's settings from Discord, or the error: its organizers and
     admins may, and (`is_admin`) whoever the bot saw manage the Discord server."""
-    if data.get('is_admin') in (True, '1'):
-        return None
+    return None if data.get('is_admin') in (True, '1') else organizes(data, group)
+
+
+def organizes(data, group):
+    """None if they're one of the club's organizers or admins, or the error."""
     user, err = resolve_discord_user(data)
     return err or require_role(user, group.id, 'organizer')[1]
 

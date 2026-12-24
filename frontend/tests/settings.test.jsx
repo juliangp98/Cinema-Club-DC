@@ -144,6 +144,23 @@ test("someone an admin removed: an admin lets them back in; an organizer can't",
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });
 
+test("someone who left: an admin can let them back in, and an organizer can once they've asked", async () => {
+  const members = [{ id: 1, user: { id: 5, name: "Rae" }, status: "removed", role: "member", left_before: true },
+                   { id: 2, user: { id: 6, name: "Sol" }, status: "pending", role: "member", left_before: true }];
+  const group = { id: 1, slug: "club", name: "Club", theatres: [], announce_theatres: [], trivia: {}, bingo: {}, notes: {}, quizzes: {} };
+  mockApi({ "GET /api/theatres": [], "GET /api/groups/club/members": members, "GET /api/groups/club/game-posts": { waiting: [], skipped: [] } });
+  const page = admin => renderPage(<ClubSettings group={group} apiBase="" viewerId={1} isAdmin={admin} onChanged={() => {}} />);
+  page(true);
+  expect(await screen.findByText("Left or removed (1)")).toBeInTheDocument();
+  expect(screen.getByText("Left")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Let back in" })).toBeInTheDocument();
+  cleanup();
+  members.shift();
+  page(false);
+  expect(await screen.findByText("Left the club before")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+});
+
 test("a club's settings: two quick switches both stick, one save after the other", async () => {
   const waiting = [];
   const calls = clubAt(async body => { await new Promise(r => waiting.push(r)); return body; });

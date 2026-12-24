@@ -27,7 +27,7 @@ export const QUIZ_GAMES = [
   { key: "emoji", label: "Emoji plot",
     hint: "A film's story in emojis: which film is it? +1 kernel, up to 5 a day." },
 ];
-const FROM = { club: "from a club member's diary", tmdb: "from a review on TMDB" };
+const FROM = { club: "from a club member's Letterboxd diary", tmdb: "from a review on TMDB" };
 
 // What a run of Higher or lower goes by (quizzes.APART): what's asked, the two answers, and how a film's own is written.
 const GOES_BY = {

@@ -220,7 +220,7 @@ def test_club_settings_are_the_organizers_and_whoever_runs_the_server(bot):
     assert 'Club settings' not in ana().open('club').labels
     for phone in (Phone('oz', uid=9204), Phone('sam', uid=9299, manages=True)):
         phone.open('club').press('Club settings')
-        assert phone.labels == ['Where answers start', 'What the bot posts', 'New showtimes', 'Monday digest', 'Back', 'Home', 'All of them, on the site']
+        assert phone.labels == ['Where answers start', 'What the bot posts', 'New showtimes', 'Monday digest', 'Games', 'Back', 'Home', 'All of them, on the site']
         assert fields(phone.embed)['What I post by myself'] == 'Monday digest, Quotes in the talk' and fields(phone.embed)['New showtimes'] == 'None'
     assert 'each server\'s own' in Phone('oz', uid=9204, guild_id=None).open('club-settings').text
 
@@ -243,6 +243,40 @@ def test_what_the_bot_posts(bot):
     assert "**On:** Question of the day (Ask first), The month's bingo card, Bingo wins" in oz.text
     with app.app_context():
         assert (group().trivia_post, group().bingo_card_post, group().bingo_wins_post, group().milestones_post) == ('ask', 'always', 'always', False)
+
+
+def test_turning_games_on_and_off(bot):
+    from app import app, db, Group
+    import quizzes
+    group = lambda: db.session.get(Group, 1)
+    oz = Phone('oz', uid=9204).open('club-settings').press('Games')
+    before = oz.chosen('Games')
+    assert [label for label, _ in oz.options('Games')] == ['Question of the day', 'Trivia anytime', 'Bingo', 'Higher or lower', 'Who said it', 'Guess the still',
+                                                           'Guess from the reviews', 'Emoji plot', 'Challenges']
+    oz.pick('Games', 'Question of the day', 'Guess the still', 'Challenges')
+    assert oz.words == 'Saved.' and '**On:** Question of the day, Guess the still, Challenges\n**Off:** Trivia anytime, Bingo, Higher or lower,' in oz.text
+    with app.app_context():
+        g = group()
+        assert (g.trivia_enabled, bool(g.trivia_anytime), bool(g.bingo_enabled), g.challenges_enabled) == (True, False, False, True)
+        assert [k for k, on in quizzes.switches(g).items() if on] == ['still']
+    assert fields(oz.press('Back').embed)['Games'] == 'Question of the day, Guess the still, Challenges'
+    oz.open('club-games').pick('Games')
+    assert '**On:** nothing' in oz.text and before is not None
+    a = ana().open('club-games')
+    assert "The club's organizers and admins change this" in a.text and a.labels == ['Back', 'Home'] and 'Guess the still' in a.text
+
+
+def test_the_games_are_the_same_ones_on_the_site(ids):
+    """One list (backend/game_switches.py), whichever end it's changed from."""
+    import game_switches
+    import quizzes
+    from app import app, db, Group
+    with app.app_context():
+        g = db.session.get(Group, 1)
+        assert set(game_switches.QUIZZES) == set(quizzes.GAMES) and all(len(r['about']) <= 100 for r in game_switches.rows(g))
+        game_switches.choose(g, {'bingo_enabled': True, 'emoji': True, 'still': 'yes', 'name': 'Mine now', 'trivia_enabled': None})
+        now = {r['key']: r['on'] for r in game_switches.rows(g)}
+        assert now['bingo_enabled'] and now['emoji'] and not now['still'] and g.name != 'Mine now'
 
 
 def test_the_site_and_the_bot_change_the_same_ones(ids):
@@ -285,7 +319,7 @@ def test_theatres_past_what_a_list_holds_stay_on(bot, monkeypatch):
     assert {'afi', 'suns'} <= set(client().get('/api/internal/alerts?group_id=1', headers=H).json['slugs'])
 
 
-@pytest.mark.parametrize('what', [{'posts': {'recap_post': True}}, {'theatres': ['afi']}])
+@pytest.mark.parametrize('what', [{'posts': {'recap_post': True}}, {'theatres': ['afi']}, {'games': {'bingo_enabled': True}}])
 def test_the_backend_refuses_whoever_cant(ids, what):
     ask = lambda **who: client().post('/api/internal/club-settings', headers=H, json={'group_id': 1, **who, **what}).status_code
     assert ask(discord_user_id='9201') == 403                                                         # a member

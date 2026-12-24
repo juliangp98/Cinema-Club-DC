@@ -5,7 +5,7 @@ a round never asks TMDB anything. Its six months hold for these too (tmdb_terms.
 gone after six if it hasn't answered by then.
 
 The club's own are in the diaries of the members who allow it (User.letterboxd_clues), and are read there when a round
-starts: whoever turns that off, or leaves, isn't in the next one. A clue says it's from a member's diary, never whose.
+starts: whoever turns that off, or leaves, isn't in the next one. A clue says it's from a member's Letterboxd diary, never whose.
 """
 import html
 import json

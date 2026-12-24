@@ -223,7 +223,7 @@ async def club_settings(m):
     return menu.Card(club_embeds.settings_embed(s, starts_now), [[
         menu.button('Where answers start', menu.to('starts')), menu.button('What the bot posts', menu.to('bot-posts')),
         menu.button('New showtimes', menu.to('new-shows')), menu.button('Monday digest', menu.to('digest')),
-        *([menu.button('Emoji puzzles', menu.to('puzzles'))] if s['puzzles'] else [])]] if s['may'] else [],
+        menu.button('Games', menu.to('club-games'))]] if s['may'] else [],
         site=('All of them, on the site', club_embeds.SETTINGS_URL) if s['may'] else None)
 
 
@@ -275,7 +275,23 @@ async def post_mode(m, k='', v=''):
     return menu.to('bot-posts')
 
 
-@menu.screen('puzzles', parent='club-settings')
+@menu.screen('club-games', parent='club-settings')
+async def club_games(m):
+    """Which games the club plays: a tick for each, the same as Club settings → Games. The question of the day goes by them too."""
+    s = await club_choices(m)
+    rows = [menu.pick('Games: tick any', [(g['label'], g['key'], g['about']) for g in s['games']], menu.to('games-on'),
+                      chosen=[g['key'] for g in s['games'] if g['on']], least=0, most=len(s['games'])),
+            *([[menu.button('Emoji puzzles', menu.to('puzzles'))]] if s['puzzles'] else [])] if s['may'] else []
+    return menu.Card(club_embeds.games_embed(s), rows, site=('More on the site', f'{club_embeds.SETTINGS_URL}#settings-games') if s['may'] else None)
+
+
+@menu.action('games-on')
+async def games_on(m):
+    await choose_for_club(m, games={g['key']: g['key'] in m.picked for g in (await club_choices(m))['games']})
+    return menu.to('club-games')
+
+
+@menu.screen('puzzles', parent='club-games')
 async def puzzles(m):
     """The Emoji plot puzzles waiting for a yes, members' own first, one at a time, and the members' in the game, to take a yes back.
     For the club's organizers and admins, as on the site."""

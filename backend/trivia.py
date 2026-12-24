@@ -14,7 +14,8 @@ One try each.
 
 The kinds take turns, in the club's daily question and in each member's own
 run of anytime ones: the kind is picked first, then a film for it at the
-level asked for. None comes back until APART others have been asked, and of
+level asked for. One that's a game of its own comes up only while the club has
+that game on (game_switches.py). None comes back until APART others have been asked, and of
 any seven daily questions in a row at least two have pictures.
 """
 import json
@@ -22,6 +23,7 @@ import random
 from datetime import timedelta
 
 import film_pool
+import game_switches
 import places
 import questions
 from question_kinds import ANYTIME, DAILY
@@ -124,7 +126,7 @@ def make_question(group, day, rng=None, recent=None, lately=None, level=None, wh
     level = level if level in LEVELS else None
     c = {'subjects': subjects, 'everyone': everyone, 'on_calendar': on_calendar, 'recent': recent, 'source': source,
          'quotes': Quote.seen_by(group.id).order_by(Quote.id).all(), 'group': group, 'now': now, 'level': level}
-    kinds = {k: kind for k, kind in questions.KINDS.items() if where in kind.where}
+    kinds = {k: kind for k, kind in questions.KINDS.items() if where in kind.where and game_switches.asked_about(group, k)}
     pictures = where == DAILY and sum(had for _, had in lately) < PICTURES
     return _pick(rng, c, kinds, lately, level, pictures)
 
@@ -139,7 +141,7 @@ def question_for(group, day=None):
     day = day or today(group)
     q = TriviaQuestion.query.filter_by(group_id=group.id, day=day, slot='daily').first()
     if q:
-        return q
+        return q if day != today(group) or game_switches.asked_about(group, q.kind) else _instead(q)
     made = make_question(group, day)
     if not made:
         return None
@@ -150,6 +152,15 @@ def question_for(group, day=None):
         db.session.rollback()
         q = TriviaQuestion.query.filter_by(group_id=group.id, day=day, slot='daily').first()
     return q
+
+
+def _instead(q):
+    """Today's question is from a game that's been turned off since: another, unless it's been posted or answered. (None:
+    there isn't another.)"""
+    from app import TriviaAnswer
+    if q.discord_message_id or TriviaAnswer.query.filter_by(question_id=q.id).first():
+        return q
+    return None if swap(q) else q
 
 
 def swap(q):

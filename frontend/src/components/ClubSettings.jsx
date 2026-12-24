@@ -308,13 +308,13 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
         </SettingsSection>
 
         <SettingsSection id="settings-discord" title="Discord"
-                         intro="The club's Discord server: the bot posts there (what you choose here), and members use its commands. Anyone who does joins the club.">
+                         intro="The club's Discord server: the bot posts there (what you choose here), and members use its commands. Anyone who does joins the club, unless they've left it or been removed.">
           <ClubDiscord group={group} apiBase={apiBase} isAdmin={isAdmin} run={run} onConnected={() => onChanged?.()}
                        onSwitch={set} />
         </SettingsSection>
 
         <SettingsSection id="settings-games" title="Games"
-                         intro="Each game is off until you turn it on; members choose their own reminders in their Settings → Notifications.">
+                         intro="Each game is off until you turn it on, here or in Discord (/club, Club settings, Games); members choose their own reminders in their Settings → Notifications.">
           <GamePostsWaiting apiBase={apiBase} slug={group.slug} />
           {discord ? <p className="ui-hint">What a game posts in the club's Discord channel is on its card. Posts never ping anyone; Ask
             first: an organizer or admin checks it (here, or by DM) before it goes up.</p>
@@ -322,8 +322,8 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
           <div className="game-settings">
             <Panel as="div" className="game-setting" title="Trivia: question of the day"
                    aside={<Switch label="Trivia: question of the day" checked={!!group.trivia?.enabled} onChange={set("trivia_enabled")} />}>
-              <p className="ui-hint">One question a day, the same for everyone, about films and classic quotes. A right answer is worth
-                1, 2 or 3 kernels (easy, medium or hard).</p>
+              <p className="ui-hint">One question a day, the same for everyone, about films and classic quotes. It can be a still, an
+                emoji plot, who said it, or before or after, too, while that quiz game is on. A right answer is worth 1, 2 or 3 kernels (easy, medium or hard).</p>
               <SwitchRow label="Play anytime" checked={!!group.trivia?.anytime} onChange={set("trivia_anytime")}
                          hint="Extra questions whenever members like (on Play, or /play in Discord): +1 kernel (+2 if hard), up to 5 a day." />
               {(group.trivia?.enabled || group.trivia?.anytime) && (

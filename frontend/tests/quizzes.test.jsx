@@ -66,7 +66,7 @@ test("guess from the reviews: another review costs a kernel, the source is said 
   renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
   expect(await screen.findByText("3, 2 or 1 🍿, 5 left today")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Play" }));
-  expect(await screen.findByText(/from a club member's diary/)).toBeInTheDocument();
+  expect(await screen.findByText(/from a club member's Letterboxd diary/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Another line (then worth 2)" }));
   expect(await screen.findByText(/from a review on TMDB/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: /Vertigo \(1958\)/ }));

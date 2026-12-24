@@ -2,6 +2,7 @@
 as what they're of and found when it's shown."""
 import io
 import json
+import random
 
 import pytest
 from PIL import Image
@@ -20,6 +21,7 @@ def ask(c, **made):
     made = {'kind': 'first', 'prompt': 'Which?', 'options': ['Vertigo', 'Heat', 'Alien', 'Stalker'], 'answer': 0, 'shape': None, 'ref': 'x',
             'movie_id': None, 'tmdb_id': None, 'difficulty': 'medium', 'show': None, **made}
     turn_on(c)
+    client(c['Ana']).put(f"/api/groups/{c['slug']}", json={'quizzes': {made['kind']: True}})      # (one that's a game's own comes up only with it on)
     with app.app_context():
         q = trivia._save(db.session.get(Group, c['G']), trivia.today(), 'daily', made)
         db.session.commit()
@@ -217,6 +219,9 @@ def test_only_puzzles_the_club_may_use(known, monkeypatch):
         assert told() == set()
         db.session.add_all([EmojiPlot(key=heat, emojis='🔫💰🌃'), EmojiPlot(key=alien, emojis='👽🚀😱'), EmojiPlotChoice(group_id=known['G'], key=heat, ok=False)])
         db.session.commit()
+        assert told() == set()                                                    # Emoji plot is off in this club
+        db.session.get(Group, known['G']).quizzes_json = '{"emoji": true}'
+        db.session.commit()
         assert told() == {alien}
         db.session.get(Group, known['G']).emoji_approval = True
         db.session.commit()
@@ -229,6 +234,56 @@ def test_the_quiz_games_are_only_in_the_question_of_the_day():
     import quizzes
     games = {k: kind.where for k, kind in question_kinds.KINDS.items() if k in quizzes.GAMES}
     assert games == dict.fromkeys(('still', 'emoji', 'who_said', 'higher_lower'), (question_kinds.DAILY,))
+
+
+def test_a_game_thats_off_isnt_in_the_question_of_the_day(club, monkeypatch):
+    """Each game's own kind, by its own switch, from the site or the bot."""
+    import question_kinds
+    import questions
+    import trivia
+    from app import app, db, Group
+    turn_on(club)
+    made = lambda kind: {'kind': kind, 'prompt': kind, 'options': ['a', 'b'], 'answer': 0, 'shape': None, 'ref': kind, 'movie_id': None, 'tmdb_id': None,
+                         'difficulty': 'easy', 'show': None}
+    monkeypatch.setattr(questions, 'KINDS', {k: question_kinds.Kind(k, lambda rng, c, k=k: made(k), where=kind.where)
+                                             for k, kind in question_kinds.KINDS.items() if k in ('director', 'still', 'emoji', 'who_said', 'higher_lower')})
+
+    def asked():
+        with app.app_context():
+            g = db.session.get(Group, club['G'])
+            return {trivia.make_question(g, trivia.today(g), rng=random.Random(n), recent=set(), lately=[])['kind'] for n in range(60)}
+    assert asked() == {'director'}
+    for on in ({'still'}, {'emoji', 'higher_lower'}, {'still', 'emoji', 'who_said', 'higher_lower'}):
+        client(club['Ana']).put(f"/api/groups/{club['slug']}", json={'quizzes': {k: k in on for k in ('still', 'emoji', 'who_said', 'higher_lower')}})
+        assert asked() == {'director', *on}
+
+
+def test_turning_a_game_off_changes_todays_question(known):
+    """To another kind, unless it's been answered or it's up in the channel."""
+    from app import app, db, TriviaAnswer, TriviaQuestion
+    switch = lambda on: client(known['Ana']).put(f"/api/groups/{known['slug']}", json={'quizzes': {'emoji': on}})
+    qid = ask(known, kind='emoji', prompt='Which film is this?')
+    assert today(known)['question']['prompt'] == 'Which film is this?'
+    switch(False)
+    now = today(known)['question']
+    with app.app_context():
+        assert now['prompt'] != 'Which film is this?' and db.session.get(TriviaQuestion, now['id']).kind != 'emoji'
+        TriviaQuestion.query.delete()
+        db.session.commit()
+
+    qid = ask(known, kind='emoji', prompt='Which film is this?')
+    answer(known, 'Bo', {'id': qid}, 0)
+    switch(False)
+    assert today(known, 'Ana')['question']['prompt'] == 'Which film is this?'
+    with app.app_context():
+        db.session.query(TriviaAnswer).delete()
+        db.session.get(TriviaQuestion, qid).discord_message_id = '5'
+        db.session.commit()
+    assert today(known, 'Ana')['question']['prompt'] == 'Which film is this?'
+    with app.app_context():
+        db.session.get(TriviaQuestion, qid).discord_message_id = None
+        db.session.commit()
+    assert today(known, 'Ana')['question']['prompt'] != 'Which film is this?'
 
 
 def test_the_question_is_made_before_anyones_up(club, monkeypatch):

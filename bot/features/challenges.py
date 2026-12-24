@@ -19,7 +19,7 @@ import play_embeds
 from api import ApiError
 from wording import both, plain
 from . import films, menu, play, posting, threads
-from .shared import AI_WAIT, PUBLIC, SITE_URL, api, club, no_account, register, server_words, use_club
+from .shared import AI_WAIT, HOW_ON, PUBLIC, SITE_URL, api, club, no_account, register, server_words, use_club
 
 AMOUNTS = (1, 2, 3, 5, 10)       # to back somebody with
 
@@ -30,8 +30,8 @@ GAME_CODES = {'trivia': 't', 'higher_lower': 'h', 'who_said': 'w', 'still': 's',
 CLOSES = {'h': 'hour', '': 'tonight', 'd': 'days'}
 STEPS = (0, 1, 2, 3, 5, 10, 20, 50)
 MOST = 3                         # people picked by name; open seats make room for more
-OFF = 'Challenges are off in this club. An organizer can turn them on in Club settings on the site.'
-NO_GAMES = "There's no game on in this club to play. An organizer turns them on in Club settings on the site."
+OFF = f"Challenges are off in this club. {HOW_ON.format('them')}"
+NO_GAMES = f"There's no game on in this club to play. {HOW_ON.format('some')}"
 _DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 

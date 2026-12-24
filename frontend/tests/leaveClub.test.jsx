@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LeaveClub } from "../src/pages/ClubPage";
 import { mockApi, renderPage, reply, answerAsk } from "./support";
@@ -19,6 +19,16 @@ test("asked first; leaving calls the server and moves on", async () => {
   await answerAsk("Leave Film Club?", "Leave");
   expect(calls).toEqual([{ method: "DELETE", path: "/api/groups/film-club/members/5", body: undefined }]);
   expect(onLeft).toHaveBeenCalled();
+});
+
+test("it says how to come back: ask, or for an invite-only club, be invited", async () => {
+  for (const [is_public, said] of [[true, /where the bot stops counting you as a member. You can ask to join again later/], [false, /you'd need an invite/]]) {
+    renderPage(<LeaveClub group={{ ...GROUP, is_public }} apiBase="" userId={5} onLeft={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Leave this club" }));
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    await answerAsk("Leave Film Club?", "Cancel");
+    cleanup();
+  }
 });
 
 test("the only admin is told why not", async () => {
