@@ -758,10 +758,10 @@ def _picture(n):
     from app import BingoCard, FRONTEND_URL, Group
     p = json.loads(n.payload_json or '{}')
     group = n.kind in ('bingo_win', 'bingo_card') and Group.query.filter_by(slug=p.get('group')).first()
-    card = group and BingoCard.query.filter_by(group_id=group.id, month=p.get('month')).first()
+    card = group and group.bingo_enabled and BingoCard.query.filter_by(group_id=group.id, month=p.get('month')).first()
     if not card:
         return None
-    return FRONTEND_URL + poll_sheets.of_bingo(card.id, n.user_id, bingo.view(group, n.user, card.month)['squares'])
+    return FRONTEND_URL + poll_sheets.drawn(poll_sheets.of_bingo(card.id, n.user_id, bingo.view(group, n.user, card.month)['squares']))
 
 
 def _card(n, p):
@@ -779,7 +779,7 @@ def _card(n, p):
     if not group:
         return None
     if n.kind.startswith('bingo'):
-        return [n.kind, group.id, p['month']]
+        return [n.kind, group.id, p['month'], *([p['which']] if n.kind == 'bingo_win' else [])]
     q = TriviaQuestion.query.filter_by(group_id=group.id, slot='daily', day=datetime.fromisoformat(p['day']).date()).first()
     return q and [n.kind, group.id, q.id]
 

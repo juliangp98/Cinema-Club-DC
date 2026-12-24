@@ -478,7 +478,7 @@ def internal_bingo_card():
 @club_only
 def internal_bingo():
     """This member's card for the month, or for the `month` a DM was about, and `win`: the bingo or full card on it
-    (game_posts.my_win), if there is one. `posted`: the channel has it as it stands."""
+    (game_posts.my_win), if there is one, or the one the DM was about (`which`: line | full). `posted`: the channel has it as it stands."""
     import bingo
     import game_posts
     from sharing import bingo_post
@@ -491,7 +491,8 @@ def internal_bingo():
     b = bingo.view(group, user, month)
     if b['enabled']:
         b['sheet'] = poll_sheets.of_bingo(b['id'], user.id, b['squares'])
-        b['win'] = game_posts.my_win(group, user, b['month'], 'full' if b['full'] else 'line') if b['line'] else None
+        which = request.args.get('which')
+        b['win'] = game_posts.my_win(group, user, b['month'], which if which in ('line', 'full') else 'full' if b['full'] else 'line') if b['line'] else None
         up = bingo_post(user, group.id, b['month'], b['filled'])
         b['posted'] = {'url': up and up.jump_url} if up or (b['win'] or {}).get('up') else None
         b['can_post'] = bool(can_share(user, group.id)) and not only_looks_on(user, group.id)

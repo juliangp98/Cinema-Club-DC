@@ -222,6 +222,118 @@ def test_wins_go_up_by_themselves_unless_you_said_never(club):
     assert ready() == [] and bell(club, 'Bo').count('bingo_win') == 1
 
 
+LINE = ['horror', 'film', 'long', 'late', 'comedy', 'matinee', 'pre1960', 'documentary']      # one 35mm film from 1950 finishes a line
+
+
+def bo_gets_bingo(club, hours_ago=1):
+    import bingo
+    from app import app, db, Attendance, BingoCard
+    with app.app_context():
+        db.session.add(BingoCard(group_id=1, month=bingo.month_of(), squares_json=json.dumps(LINE)))
+        db.session.add(Attendance(user_id=club['Bo'], showtime_id=club['show'], status='went', source='site',
+                                  answered_at=datetime.utcnow() - timedelta(hours=hours_ago)))
+        db.session.commit()
+
+
+@pytest.mark.parametrize('told', (True, False))
+def test_the_update_posts_nothing_from_before_it(club, told):
+    """The home club's wins are switched on for it: last night's bingo isn't news, whether Bo was told about it or takes no alerts."""
+    from app import app, db, BotSetting, GamePost, migrate
+    quiet(club)
+    settings(club, bingo_enabled=True)
+    if not told:
+        client(club['Bo']).put('/api/me/notifications', json={'types': {'bingo_win': False}})
+    bo_gets_bingo(club, hours_ago=3)
+    tick()
+    assert ready() == [] and ('bingo_win' in bell(club, 'Bo')) == told
+    with app.app_context():
+        GamePost.query.delete()                                                # as the version before left it
+        BotSetting.query.filter_by(key='game_posts_home_done').delete()
+        db.session.commit()
+        migrate()
+    tick()
+    assert ready() == [] and settings(club)['bingo']['wins_post'] == 'always'
+
+
+def test_switching_wins_on_never_brings_up_an_old_one(club):
+    quiet(club)
+    settings(club, bingo_enabled=True)
+    bo_gets_bingo(club)
+    tick()
+    settings(club, bingo_wins_post='always')                                   # the club, then Bo, change their minds the same day
+    tick()
+    assert ready() == []
+
+
+def test_always_from_the_dm_puts_a_win_up_once(club):
+    from app import app, DiscordPost
+    settings(club, bingo_enabled=True, bingo_wins_post='always', bingo_card_post='never')
+    client(club['Bo']).put('/api/discord/prefs', json={'games': 'never'})
+    bo_gets_bingo(club)
+    tick()
+    who = {'group_id': 1, 'discord_user_id': '9702'}
+    look = lambda **q: client().get('/api/internal/bingo', query_string={**who, **q}, headers=H).json
+    b = look()
+    assert look(which='line')['win']['which'] == 'line' and look(which='full')['win'] is None            # each alert shows its own
+    assert b['win'] and b['posted'] is None and (b['by_itself'], b['club_posts']) == (False, True)
+    assert client().post('/api/internal/bingo/post', json={**who, 'month': b['month'], 'always': True}, headers=H).json['new']
+    tick()
+    assert ready() == []                                                       # their card is up: the club doesn't say it again
+    with app.app_context():
+        assert DiscordPost.query.filter_by(kind='bingo').count() == 1
+
+
+def test_a_card_you_put_up_first_isnt_posted_again_by_the_club(club):
+    settings(club, bingo_enabled=True, bingo_wins_post='always', bingo_card_post='never')
+    bo_gets_bingo(club)
+    assert client(club['Bo']).post('/api/discord/shares', json={'kind': 'bingo', 'group_id': 1}).status_code == 201
+    tick()
+    assert ready() == [] and 'bingo_win' in bell(club, 'Bo')
+
+
+def test_a_win_that_couldnt_go_up_lapses(club):
+    from app import app, db, GamePost
+    settings(club, bingo_enabled=True, bingo_wins_post='always', bingo_card_post='never')
+    bo_gets_bingo(club)
+    tick()
+    assert len(ready()) == 1
+    settings(club, bingo_wins_post='never')
+    assert ready() == []                                                       # switched off before the bot got to it
+    settings(club, bingo_wins_post='always')
+    with app.app_context():
+        GamePost.query.filter_by(kind='bingo_win').one().created_at -= timedelta(days=3)
+        db.session.commit()
+    tick()
+    assert ready() == []
+
+
+def test_two_presses_at_once_put_one_card_up(club, monkeypatch):
+    import threading
+    import time
+    import sharing
+    from app import app, db, DiscordPost, Group, User
+    settings(club, bingo_enabled=True)
+    bo_gets_bingo(club)
+    look = sharing.bingo_post
+
+    def slowly(*a):
+        found = look(*a)
+        time.sleep(0.3)                                                        # long enough for the other press to look too
+        return found
+    monkeypatch.setattr(sharing, 'bingo_post', slowly)
+    new = []
+
+    def press():
+        with app.app_context():
+            new.append(sharing.post_bingo(db.session.get(User, club['Bo']), db.session.get(Group, 1))[1])
+            db.session.commit()
+    presses = [threading.Thread(target=press) for _ in range(2)]
+    [t.start() for t in presses]
+    [t.join() for t in presses]
+    with app.app_context():
+        assert sorted(new) == [False, True] and DiscordPost.query.filter_by(kind='bingo').count() == 1
+
+
 def test_your_card_goes_up_from_the_site_once_as_it_stands(club):
     import bingo
     from app import app, db, Attendance, BingoCard
@@ -247,7 +359,7 @@ def test_the_email_and_the_push_show_the_card(club, monkeypatch):
     import app as A
     import bingo
     import notify
-    from app import app, db, Attendance, BingoCard, Notification, PushSubscription, User
+    from app import app, db, Attendance, BingoCard, Movie, Notification, PushSubscription, Showtime, User
     settings(club, bingo_enabled=True)
     mail, push = [], []
     monkeypatch.setattr(A, 'send_email', lambda to, subject, body: mail.append((subject, body)) or True)
@@ -270,7 +382,37 @@ def test_the_email_and_the_push_show_the_card(club, monkeypatch):
         card = notify._picture(db.session.get(Notification, n.id))
     [(subject, body)], [message] = mail, push
     assert subject == 'You got bingo' and f'src="{card}"' in body and '+5 kernels' in body and message['image'] == card
-    assert client(None).get(card[card.index('/api/'):]).status_code == 200
+    see = lambda: client(None).get(card[card.index('/api/'):]).status_code
+    assert see() == 200
+    with app.app_context():                                                    # opened days later, with more on the card by then
+        s, scary = db.session.get(Showtime, club['show']), Movie(title='SCARY', release_year='1980', genres='horror')
+        db.session.add(scary)
+        db.session.flush()
+        later = Showtime(movie_id=scary.id, theatre_id=s.theatre_id, start_time=s.start_time)
+        db.session.add(later)
+        db.session.flush()
+        db.session.add(Attendance(user_id=club['Bo'], showtime_id=later.id, status='went', source='site', answered_at=datetime.utcnow()))
+        db.session.commit()
+        assert notify._picture(db.session.get(Notification, n.id)) != card
+    assert see() == 200
+
+
+def test_bingo_switched_off_doesnt_hold_up_the_email(club, monkeypatch):
+    import app as A
+    import notify
+    from app import app, db, User
+    settings(club, bingo_enabled=True, bingo_card_post='never')
+    mail = []
+    monkeypatch.setattr(A, 'send_email', lambda to, subject, body: mail.append(subject) or True)
+    with app.app_context():
+        notify.set_prefs(db.session.get(User, club['Bo']), {'channels': {'email': True}})
+        db.session.commit()
+    bo_gets_bingo(club)
+    tick()
+    settings(club, bingo_enabled=False)
+    with app.app_context():
+        notify.send_emails()
+    assert mail
 
 
 def test_yesterdays_answer_for_those_who_want_it(club):

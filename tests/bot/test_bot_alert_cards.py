@@ -95,6 +95,26 @@ def test_getting_bingo_shows_your_card_and_the_club_hears(club):
     assert len(ana.channel.up) == 1 and len(club.room.up) == 1                 # once
 
 
+def test_a_line_and_the_full_card_at_once_are_told_apart(club, monkeypatch):
+    import notify
+    from app import app, Notification
+    from features import play
+    club.went('Ana', 0, 14)
+    told = []
+    real = play.dm_bingo_win
+
+    async def seen(*a):
+        told.append(a[2:])
+        await real(*a)
+    monkeypatch.setattr(play, 'dm_bingo_win', seen)
+    club.run()
+    with app.app_context():
+        [n] = Notification.query.filter_by(kind='bingo_win')
+        payload = json.loads(n.payload_json)
+        assert notify._card(n, {**payload, 'which': 'full'}) != notify._card(n, payload)
+    assert told == [(1, payload['month'], 'line')]
+
+
 def test_a_never_is_kept_and_the_dm_can_change_it(club):
     pref(club, 'Ana', games='never')
     club.went('Ana', 0, 14)

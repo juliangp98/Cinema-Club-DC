@@ -126,6 +126,12 @@ def of_bingo(card_id, user_id, squares, kind='b'):
     return _address(f'{kind}{card_id}.{user_id}', *_bingo(squares))
 
 
+def drawn(address):
+    """The same address, with its picture made now: an email is opened later, when the card may have moved on."""
+    render(*address.rsplit('/', 1)[1].removesuffix('.jpg').split('-'))
+    return address
+
+
 def of_new_card(card):
     """A month's bingo card with nothing filled in yet."""
     import bingo
@@ -216,7 +222,7 @@ def render(what, digest, sig):
         return whole_only(part)
     urls, numbered, *names = _asked(what)
     if urls is None or _digest(urls, numbered, *names) != digest:
-        return None
+        return whole_only(part) if os.path.exists(part) else None                      # as it was, if a poster didn't load then
     os.makedirs(folder, exist_ok=True)
     _tidy(folder)
     whole, img = _card(urls, *names) if what[0] in 'bgm' else _draw(urls, numbered, *names)

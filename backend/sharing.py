@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 import app as core
 import club_names
 import places
+import sent_once
 from app import (Challenge, db, DiscordPost, DiscordServer, DiscordServerMember, Group, GroupMembership, Poll, RSVP,
                  SharedRsvp, Showtime, ShowtimeThread, Tournament, User)
 
@@ -220,6 +221,7 @@ def post_stat(user, group, name):
     """Put a stat in the club's channel: (post, whether it's new). Refused when it can't go there (person_cards.stat)."""
     import person_cards
     name = person_cards.stat(group, name, user)['name']      # as we write it: the same one can't go up twice by its spelling
+    sent_once.one_at_a_time()
     if up := stat_posts(group.id, [name]).get(name):
         return up, False
     post = DiscordPost(group_id=group.id, kind='stat', user_id=user.id, note=name, post_at=places.server_now())
@@ -246,6 +248,7 @@ def post_bingo(user, group, month=None, wait=timedelta(0)):
     card = bingo.score_card(group, user, month)
     if not card:
         raise Refused('There’s no card to post.', 404)
+    sent_once.one_at_a_time()
     if up := bingo_post(user, group.id, card['month'], card['filled']):
         return up, False
     post = DiscordPost(group_id=group.id, kind='bingo', user_id=user.id, note=_as_it_stands(card['month'], card['filled']), post_at=places.server_now() + wait)

@@ -66,6 +66,30 @@ def test_the_home_clubs_games_post_by_themselves_once():
         assert posts(home()) == ('ask', 'always', 'never')                                 # it's theirs to turn off
 
 
+def test_a_month_already_under_way_isnt_posted_by_the_update():
+    """The card's been out since the 1st: the next month's is the first to go up by itself. One waiting for an OK still waits."""
+    import bingo
+    from app import app, db, BotSetting, GamePost, Group, HOME_GROUP_ID, migrate
+    from helpers import setup_db
+
+    def after(card_post, waiting=False):
+        setup_db()
+        with app.app_context():
+            g = db.session.get(Group, HOME_GROUP_ID)
+            g.bingo_enabled, g.bingo_card_post = True, card_post
+            GamePost.query.delete()
+            if waiting:
+                db.session.add(GamePost(group_id=g.id, kind='bingo_card', ref=bingo.month_of(), status='waiting'))
+            BotSetting.query.filter_by(key='game_posts_home_done').delete()
+            db.session.commit()
+            migrate()
+            migrate()
+            return [(p.ref, p.status) for p in GamePost.query.filter_by(kind='bingo_card')]
+    assert after('never') == [(bingo.month_of(), 'expired')]
+    assert after('ask', waiting=True) == [(bingo.month_of(), 'waiting')]
+    assert after('always') == []                                                          # on already: tick() has it in hand
+
+
 def test_every_club_keeps_its_quotes_until_it_turns_them_off():
     """The bot always dropped quotes into the talk: the switch for it starts on for the clubs there are, once."""
     from app import app, db, Group, migrate

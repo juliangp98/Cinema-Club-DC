@@ -908,7 +908,7 @@ class GamePost(db.Model):
     member's win (ref: month:user:line|full), what's on tonight (ref: the day) or
     a milestone ('news'; both club_news.py). 'waiting' for an admin's OK
     (Ask first), 'approved' (the bot posts it), 'posted', 'skipped' (by an
-    admin) or 'expired' (nobody said yes in time)."""
+    admin) or 'expired' (nobody said yes in time, or it was never the channel's news)."""
     id = db.Column(db.Integer, primary_key=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
     kind = db.Column(db.String(12), nullable=False)          # 'trivia' | 'bingo_card' | 'bingo_win' | 'tonight' | 'news'

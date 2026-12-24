@@ -49,6 +49,13 @@ def saving(ref_id):
         SentOnce.query.filter_by(key=_making.get()).update({'ref_id': ref_id})
 
 
+def one_at_a_time():
+    """From here until this request saves (or doesn't), nobody else can: of two presses at once, the second looks after the
+    first has saved. It changes nothing: it takes the database's one write lock."""
+    from app import db
+    db.session.execute(db.text('UPDATE bot_setting SET value = value WHERE 0'))
+
+
 def used(key):
     """Whether something's been made (or is being made) under this key."""
     from app import SentOnce, db

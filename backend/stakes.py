@@ -103,7 +103,7 @@ def hold(user_id, group_id, amount):
     from app import db
     if not amount:
         return None
-    db.session.execute(db.text('UPDATE bot_setting SET value = value WHERE 0'))        # changes nothing: it takes the database's one write lock
+    sent_once.one_at_a_time()
     err = cant_afford(user_id, group_id, amount)
     if err:
         db.session.rollback()

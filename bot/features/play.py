@@ -355,8 +355,8 @@ async def bingo_card(p, u='', n=''):
                      [[menu.button('My card', menu.to('bingo'))]])
 
 
-async def _my_bingo(who, month=''):
-    return await api.get('/api/internal/bingo', **who, **({'month': month} if month else {}))
+async def _my_bingo(who, month='', which=''):
+    return await api.get('/api/internal/bingo', **who, **({'month': month} if month else {}), **({'which': which} if which else {}))
 
 
 def _to_channel(b):
@@ -381,9 +381,9 @@ async def bingo_post(m, n='', a=''):
 
 # ─── What an alert is, by DM (alerts.notify_loop) ─────────────────────────────
 
-async def dm_bingo_win(user, uid, group_id, month):
+async def dm_bingo_win(user, uid, group_id, month, which=''):
     """They got bingo, or filled the card: the card, and a button to put it in the channel."""
-    b = await _my_bingo({'discord_user_id': uid, 'group_id': group_id}, month)
+    b = await _my_bingo({'discord_user_id': uid, 'group_id': group_id}, month, which)
     if b.get('enabled') and b['win']:
         await menu.dm(user, group_id, play_embeds.bingo_won_embed(b), lambda: [
             [*_to_channel(b), menu.button('My card', menu.to('bingo', u=uid, n=month)), menu.link(*BINGO_SITE)]])

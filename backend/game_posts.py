@@ -8,7 +8,8 @@ picks otherwise (Group.trivia_post / bingo_card_post / bingo_wins_post; wins are
   · bingo wins, with a picture of the card (bingo.for_channel): never | always, like milestones:
     not for whoever said Never to "My game wins". (They can still post their own, here or from the
     DM about it: sharing.post_bingo.) Only a win that's just happened (bingo.just_now): not one that
-    turned up in old posts or a diary
+    turned up in old posts or a diary. Whether it goes up is settled when it's first seen, so switching wins
+    on later, for the club or for yourself, never brings up an old one
 Unapproved posts lapse: the question at 2 AM, when its day ends, the card when its month does.
 A skipped one can still be posted after all until then (R15).
 Before saying yes, they can swap the question (until someone answers it)
@@ -28,6 +29,7 @@ from datetime import datetime, timedelta
 SETTINGS = {'trivia': 'trivia_post', 'bingo_card': 'bingo_card_post', 'bingo_win': 'bingo_wins_post'}
 MODES = {'trivia': ('never', 'ask', 'always'), 'bingo_card': ('never', 'ask', 'always'), 'bingo_win': ('never', 'always')}
 WIN_FRESH = timedelta(hours=24)         # a win older than this when first seen isn't news
+WIN_LAPSES = timedelta(days=2)          # one that couldn't go up in this long (they'd said Never since, or the bot was off) doesn't
 TICK_EVERY = timedelta(minutes=5)       # how often the bot's checks run tick()
 NEWS = ('tonight', 'news', 'recap')     # the club's own posts, which go out the same way (club_news.py)
 
@@ -175,6 +177,7 @@ def _bingo_wins(group, card, players, now):
     """Tell people about new lines and full cards on one card (and the club, if it posts them)."""
     import bingo
     import club_news
+    from sharing import bingo_post
     label = bingo.month_bounds(card.month)[0].strftime('%B %Y')
     reads = bingo.Reads(group.id, [u.id for u in players])
     on_it = {u.id: bingo.progress(card, u.id, reads=reads) for u in players}
@@ -188,11 +191,20 @@ def _bingo_wins(group, card, players, now):
                 continue
             key = {'month': card.month, 'group': group.slug, 'which': which}
             won = _won(group, card, u, which, on_it)
-            if u.id not in _told('bingo_win', _bingo_since(), key):
+            told = u.id in _told('bingo_win', _bingo_since(), key)
+            if not told:
                 _notify([u], 'bingo_win', {**key, 'month_label': label, 'kernels': won['kernels'],
                                              'square': won['square'] and bingo.SQUARES[won['square']][0]})
-            if mode(group, 'bingo_win') == 'always' and may_name(u, group):
-                put(group, 'bingo_win', _win_ref(card.month, u, which), won, 'approved')
+            news = (mode(group, 'bingo_win') == 'always' and may_name(u, group) and not told and at >= _news_since(group)
+                    and not bingo_post(u, group.id, card.month, p['filled']))              # (they've put it up themselves)
+            put(group, 'bingo_win', _win_ref(card.month, u, which), won, 'approved' if news else 'expired')
+
+
+def _news_since(group):
+    """When the site's own club had its wins switched on for it (migrations): the ones before that aren't news."""
+    from app import db, BotSetting, HOME_GROUP_ID
+    row = db.session.get(BotSetting, 'game_posts_home_done') if group.id == HOME_GROUP_ID else None
+    return datetime.fromisoformat(row.value) if row and row.value != '1' else datetime.min
 
 
 def _win_ref(month, user, which):
@@ -245,7 +257,7 @@ def _days_left(group, card, at):
 
 def _late(post, now):
     """Too late to still post this: the question after its day; the card once
-    its month is over; a win on it a week after that."""
+    its month is over; a win on it a week after that, or when it couldn't go up for days."""
     import bingo
     import club_news
     import places
@@ -254,7 +266,8 @@ def _late(post, now):
     if post.kind == 'trivia':
         return post.ref < places.post_day(now).isoformat()
     if post.kind == 'bingo_win':
-        return post.ref[:7] < bingo.month_of(now - timedelta(days=LAST_CARD_DAYS))
+        return post.ref[:7] < bingo.month_of(now - timedelta(days=LAST_CARD_DAYS)) or (
+            post.status == 'approved' and post.created_at < datetime.utcnow() - WIN_LAPSES)
     return post.kind == 'bingo_card' and post.ref < bingo.month_of(now)
 
 
@@ -363,7 +376,7 @@ def ready_to_post(group, own=True):
         if post.kind == 'trivia' and (post.ref != places.post_day(now).isoformat() or not places.posting(now)):
             continue
         shown = preview(post)
-        if post.kind != 'bingo_win' or shown['name']:
+        if post.kind != 'bingo_win' or (shown['name'] and mode(group, 'bingo_win') == 'always'):
             out.append(shown)
     return out
 

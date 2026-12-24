@@ -5,10 +5,28 @@ scraper registry, and a fresh install's first admin. prepare_db() runs it all
 Moved out of app.py in the sprint wrap-up; app re-exports these names."""
 import os
 import re
+from datetime import datetime
 
 import quote_facts
 from references import merge_same_films
 from app import BotSetting, DiscordServerMember, HOME_GROUP_ID, Group, GroupMembership, Movie, Theatre, User, app, db
+
+
+def _home_games_post_by_themselves():
+    """The games' posts in the site's own club, once (Dec 2026): what was off goes up by itself from here on, and Ask first
+    stays Ask first. Nothing from before: this month's card has had its day, and the wins so far are old news (the
+    flag keeps when this ran: game_posts._news_since)."""
+    import bingo
+    if db.session.get(BotSetting, 'game_posts_home_done'):
+        return
+    playing = db.session.execute(db.text("SELECT bingo_card_post FROM 'group' WHERE id = :g AND bingo_enabled = 1"), {'g': HOME_GROUP_ID}).first()
+    db.session.execute(db.text("UPDATE 'group' SET bingo_wins_post = 'always', " + ', '.join(
+        f"{c} = CASE WHEN {c} = 'ask' THEN 'ask' ELSE 'always' END" for c in ('trivia_post', 'bingo_card_post')) + ' WHERE id = :g'), {'g': HOME_GROUP_ID})
+    if playing and playing[0] not in ('ask', 'always'):
+        db.session.execute(db.text("INSERT OR IGNORE INTO game_post (group_id, kind, ref, status, created_at) "
+                                   "VALUES (:g, 'bingo_card', :month, 'expired', CURRENT_TIMESTAMP)"), {'g': HOME_GROUP_ID, 'month': bingo.month_of()})
+    db.session.add(BotSetting(key='game_posts_home_done', value=datetime.utcnow().isoformat() if playing else '1'))
+    db.session.commit()
 
 
 def migrate():
@@ -225,14 +243,12 @@ def migrate():
             db.session.commit()
         except Exception:
             db.session.rollback()   # already added
-    for done, on in (('club_news_home_done', 'tonight_post = 1, milestones_post = 1'), ('recap_home_done', 'recap_post = 1'),
-                     # The games' posts too: what was off goes up by itself, and Ask first stays Ask first.
-                     ('game_posts_home_done', "bingo_wins_post = 'always', " + ', '.join(
-                         f"{c} = CASE WHEN {c} = 'ask' THEN 'ask' ELSE 'always' END" for c in ('trivia_post', 'bingo_card_post')))):
+    for done, on in (('club_news_home_done', 'tonight_post = 1, milestones_post = 1'), ('recap_home_done', 'recap_post = 1')):
         if not db.session.get(BotSetting, done):
             db.session.execute(db.text(f"UPDATE 'group' SET {on} WHERE id = :g"), {'g': HOME_GROUP_ID})
             db.session.add(BotSetting(key=done, value='1'))
             db.session.commit()
+    _home_games_post_by_themselves()
     # The quotes it drops into the talk were always on: every club keeps them until an organizer turns them off (Dec 2026).
     try:
         db.session.execute(db.text("ALTER TABLE 'group' ADD COLUMN quote_replies BOOLEAN DEFAULT 1"))

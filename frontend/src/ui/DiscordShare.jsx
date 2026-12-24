@@ -139,7 +139,7 @@ function ShareOne({ text, body, up, apiBase, groupId, me, children }) {
             <div className="share-sheet-foot">
               <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>{post ? "Close" : "Cancel"}</button>
               {!post && <button type="button" className="btn btn-primary" onClick={share} disabled={busy}>{busy ? "Posting…" : "Post in Discord"}</button>}
-              {post?.by.id === me && <button type="button" className="btn" onClick={remove} disabled={busy}>Take it down</button>}
+              {post && post.by.id === me && <button type="button" className="btn" onClick={remove} disabled={busy}>Take it down</button>}
             </div>
           </div>
         </Sheet>
