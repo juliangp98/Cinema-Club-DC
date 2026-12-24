@@ -339,12 +339,17 @@ def test_a_roll_that_came_to_nothing_costs_nothing(talk):
 
 @pytest.mark.parametrize('what', [
     {'text': '/films jaws'}, {'text': '!play jaws'}, {'text': 'https://boxd.it/jaws'}, {'text': '<https://x.test/jaws> <:shark:123>'}, {'text': '> jaws is so good'}, {'text': ''},
-    {'may': False}, {'may': False, 'thread': True}, {'guild': None}, {'guild': 901}, {'webhook_id': 5}, {'type': discord.MessageType.pins_add}, {'type': discord.MessageType.thread_created},
+    {'may': False}, {'may': False, 'thread': True}, {'guild': 901}, {'webhook_id': 5}, {'type': discord.MessageType.pins_add}, {'type': discord.MessageType.thread_created},
     {'author': SimpleNamespace(id=5, bot=True)}, {'author': SimpleNamespace(id=794271558570213409, bot=True)}])
 def test_when_it_keeps_quiet(talk, what):
-    """Commands, links by themselves, somebody else's words, channels and threads it can't write in, DMs, servers with
+    """Commands, links by themselves, somebody else's words, channels and threads it can't write in, servers with
     no club, webhooks, Discord's own messages, other bots, and Filmlinkd's posts."""
     assert talk.says(**{'text': 'jaws is a great movie', **what}) is None and talk.asked == [] and talk.rolls == 0
+
+
+def test_a_dm_is_answered_and_not_with_a_quote(talk):
+    """It's a talk with the bot (test_bot_chat_stats.py): here, with somebody who's in no club."""
+    assert 'a club you' in talk.says(text='jaws is a great movie', guild=None) and talk.asked == [] and talk.rolls == 0
 
 
 @pytest.mark.parametrize('where', [{'channel': 78}, {'channel': 79, 'thread': True}, {'channel': 80, 'thread': True, 'screening': True}])
