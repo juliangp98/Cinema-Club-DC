@@ -137,12 +137,12 @@ async def the_month_card(_, p=''):
     return await _month(p)
 
 
-@menu.screen('club-stats', parent='month', kind='board')
+@menu.screen('club-stats', parent='month')
 async def club_stats(m):
     """The month so far, a line each, naming only who the bot may."""
     d = await api.get('/api/internal/stats', **m.who, of='club')
     return menu.Card(people_embeds.stats_embed({**d, 'items': [t['share'] for t in d['items']]}),
-                     [row for row in (profile.pick_a_stat(d, menu.to('club-stat', n=menu.PICK)),) if row], post=False)
+                     [row for row in (profile.pick_a_stat(d, menu.to('club-stat', n=menu.PICK)),) if row])
 
 
 @menu.screen('club-stat', parent='club-stats', kind='board')

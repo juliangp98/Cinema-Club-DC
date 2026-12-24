@@ -130,13 +130,13 @@ async def stat_of(n, by=None):
     return people_embeds.stat_embed(await api.get('/api/internal/cards/stat', name=n, by=by, group_id=club()))
 
 
-@menu.screen('stats', parent='profile', kind=OWN)
+@menu.screen('stats', parent='profile')
 async def my_stats(m, u=''):
     if u != m.uid:
         return menu.to('their-stats', u=u) if u else menu.to('stats', u=m.uid)
     d = await _stats(m)
     return menu.Card(people_embeds.stats_embed(d), films.rows_of(pick_a_stat(d, menu.to('stat', n=menu.PICK, u=u))),
-                     site=('On your page', f'{SITE_URL}/me?tab=stubs'), post=False)
+                     site=('On your page', f'{SITE_URL}/me?tab=stubs'))
 
 
 @menu.screen('stat', parent='stats', kind=OWN)
@@ -359,13 +359,13 @@ async def their_stubs_card(_, u=''):
     return menu.Card(people_embeds.stubs_embed(await _card_of('stubs', u)), [_about_them(u)])
 
 
-@menu.screen('their-stats', parent='someone', kind=OWN)
+@menu.screen('their-stats', parent='someone')
 async def their_stats(m, u=''):
     if u == m.uid:
         return menu.to('stats', u=u)
     d = await _stats(m, member_discord_id=u)
     return menu.Card(people_embeds.stats_embed(d), films.rows_of(pick_a_stat(d, menu.to('their-stat', n=menu.PICK, u=u)), _about_them(u)),
-                     site=('On the site', f"{SITE_URL}/people/{d['user_id']}"), post=False)
+                     site=('On the site', f"{SITE_URL}/people/{d['user_id']}"))
 
 
 @menu.screen('their-stat', parent='someone', kind=OWN)
