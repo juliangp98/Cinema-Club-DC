@@ -115,7 +115,6 @@ def looked_up(m, enriched, before):
     if told and enriched.get('director') != _director(enriched.get('crew_json')):
         told.discard('director')                             # OMDb's
     note(m, told | {f for f in was if not enriched.get(f) and getattr(m, f) == had[f]})
-    found_again(m)
 
 
 def found_again(m):
@@ -223,7 +222,7 @@ def renew(tid, d, last=None):
 def forget(tid, last=None, dropped=None):
     """What TMDB said about a film goes, everywhere. Returns the film's title, or None if there wasn't anything.
     `dropped`: TMDB doesn't have it (and when it last did), so our film isn't that one anymore, and it's looked for by its
-    title again (film_facts._find_again, and the scraper). Only its year tells it from a later film with that title, so
+    title again (film_facts._find_again). Only its year tells it from a later film with that title, so
     that stays until the six months are up (_unclaimed), and without it a title isn't enough (scrapers/sync.py)."""
     import poll_pictures
     from app import db, Movie, PoolFilm

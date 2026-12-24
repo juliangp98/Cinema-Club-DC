@@ -307,23 +307,29 @@ def test_its_own_label_never_makes_it_the_later_film(suns, monkeypatch):
     asked, old = [], dropped()
     monkeypatch.setattr(enrich, 'enrich_movie', lambda t, year=None, **k: asked.append(year) or solaris('2028', 77))
     sync([film('SOLARIS', day(1), release_year='2026')])                            # the venue's year is the re-release's
-    assert asked[0] == '1972' and films_called('solaris') == {old: ('1972', None, 1)}
+    assert not asked and films_called('solaris') == {old: ('1972', None, 1)}
 
 
-def test_a_dropped_film_thats_found_under_another_id_is_itself_again(suns, monkeypatch):
+@pytest.mark.parametrize('label', ['SOLARIS', 'Solaris in 35mm'], ids=['its label', 'a new one'])
+def test_the_scraper_doesnt_say_which_film_a_dropped_one_is_now(suns, monkeypatch, label):
+    """A search's first answer may be another film with the title from that year. film_facts._find_again tells them apart."""
     import enrich
-    from app import app, db, Movie
-    old = dropped()
+    from app import app, db, Movie, Stub
+    old = dropped(tmdb_was=593)
+    with app.app_context():
+        db.session.add(Stub(user_id=1, title='Solaris', title_key='solaris', year=1972, tmdb_id=593, seen_on=day(1), source='site'))
+        db.session.commit()
     monkeypatch.setattr(enrich, 'enrich_movie', lambda *a, **k: solaris('1972', 78))
-    sync([film('SOLARIS', day(1))])
-    assert films_called('solaris') == {old: ('1972', 78, 1)}
+    sync([film(label, day(1), description='The theatre wrote this.')])
+    assert films_called('solaris') == {old: ('1972', None, 1)}                      # its screening is on its page
     with app.app_context():
         m = db.session.get(Movie, old)
-        assert m.year_until is None and m.description == 'The one from 1972.' and set(m.tmdb_fields.split(',')) == {'release_year', 'description'}
+        assert m.year_until and m.tmdb_was == 593 and m.description == 'The theatre wrote this.'
+        assert [s.tmdb_id for s in Stub.query.filter_by(title='Solaris')] == [593]
 
 
 def test_its_own_label_doesnt_make_it_one_with_another_page(suns, monkeypatch):
-    """We have a page for it under TMDB's new number: making them one is the owner's (film_facts._two_pages)."""
+    """We have a page for it under TMDB's new number: making them one is the owner's (film_facts.link)."""
     import enrich
     from app import app, db, Movie
     from references import merge_same_films
@@ -339,19 +345,6 @@ def test_its_own_label_doesnt_make_it_one_with_another_page(suns, monkeypatch):
     assert now.pop(old) == ('1972', None, 1) and list(now.values()) == [('1972', 78, 0)]
 
 
-def test_a_film_the_scraper_finds_again_keeps_its_stubs(suns, monkeypatch):
-    import enrich
-    from app import app, db, Stub
-    dropped(tmdb_was=593)
-    with app.app_context():
-        db.session.add(Stub(user_id=1, title='Solaris', title_key='solaris', year=1972, tmdb_id=593, seen_on=day(1), source='site'))
-        db.session.commit()
-    monkeypatch.setattr(enrich, 'enrich_movie', lambda *a, **k: solaris('1972', 78))
-    sync([film('SOLARIS', day(1))])
-    with app.app_context():
-        assert [s.tmdb_id for s in Stub.query.filter_by(title='Solaris')] == [78]
-
-
 def test_one_whose_time_ran_out_isnt_taken_for_a_later_one(suns, monkeypatch):
     """TMDB was silent for six months: the film keeps its TMDB id, and lost its year."""
     import enrich
@@ -362,12 +355,13 @@ def test_one_whose_time_ran_out_isnt_taken_for_a_later_one(suns, monkeypatch):
     assert now.pop(old) == (None, 593, 0) and list(now.values()) == [('2028', 77, 1)]
 
 
-def test_the_cleanup_doesnt_make_them_one_either(suns):
+@pytest.mark.parametrize('was, year', [({'release_year': None, 'tmdb_fields': ''}, '2028'), ({}, '1972')], ids=['its year gone', 'the same year'])
+def test_the_cleanup_doesnt_make_them_one_either(suns, was, year):
     from app import app, db, Movie
     from scrapers.sync import consolidate_catalog
-    old = dropped(release_year=None, tmdb_fields='')
+    old = dropped(**was)
     with app.app_context():
-        db.session.add(Movie(title='Solaris', release_year='2028', tmdb_id=77))
+        db.session.add(Movie(title='Solaris', release_year=year, tmdb_id=77))
         db.session.commit()
     consolidate_catalog()
     assert old in films_called('solaris') and len(films_called('solaris')) == 2

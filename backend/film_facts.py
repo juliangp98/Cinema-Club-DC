@@ -37,7 +37,7 @@ TOO_MANY = 3                        # films it says it hasn't got, in one batch:
 SURE_AFTER = timedelta(days=1)      # between the two times it has to say so
 DOUBTED = 2                         # films asked that second time at a look
 LOST = 3                            # films it dropped, looked for again at a look
-LOOK_AGAIN = timedelta(days=7)      # after the last time, the scraper's or ours
+LOOK_AGAIN = timedelta(days=7)      # after the last time
 SWEEP_EVERY = 86400                 # seconds between sweeps for what's too old (tmdb_terms.let_go)
 
 _last = set()                       # films it failed on as it went down: after the rest, in case it's them
@@ -289,39 +289,42 @@ def _numbers(names, year):
     return list(dict.fromkeys(out))[:3]
 
 
+def _could_be(names, year, was):
+    """The films at TMDB that could be one it dropped, {number: facts}: the old number's if it has that again, else all
+    those with the title and the year."""
+    def same(numbers):
+        found = {tid: _look_up(tid) for tid in numbers}
+        return {tid: f for tid, f in found.items() if f and f['film'].get('release_year') == year}
+    return (same([was]) if was else {}) or same(_numbers(names, year))
+
+
 def _find_again():
     """Look for a few of the films TMDB dropped, while we have the year that tells one from a later film with its title.
-    One it has under another number is the page it was, with its details back. If that film has a page here already,
-    both stay as they are, and the owner hears of it once."""
+    One it has under another number is the page it was, with its details back. If that film has a page here already, or two
+    films there have the title and the year, nothing changes and the owner hears of it once."""
     from app import db, Movie, MovieAlias, _utcnow_naive
     from scrapers.base import title_search_variants
     now = _utcnow_naive()
     due = _lost().filter(Movie.release_year != '', db.or_(Movie.enrich_attempted_at.is_(None), Movie.enrich_attempted_at <= now - LOOK_AGAIN))
     for m in due.order_by(Movie.enrich_attempted_at, Movie.id).limit(LOST).all():
-        mid, title, year = m.id, m.title, str(m.release_year)[:4]
+        mid, title, year, was = m.id, m.title, str(m.release_year)[:4], m.tmdb_was
         labels = [title, *(a.title for a in MovieAlias.query.filter_by(movie_id=mid))]
         db.session.commit()                                  # nothing open while TMDB is asked
-        tid = facts = None
         try:
-            for tid in _numbers(list(dict.fromkeys(v for label in labels for v in title_search_variants(label)))[:5], year):
-                facts = _look_up(tid)
-                if facts and facts['film'].get('release_year') == year:
-                    break
-                facts = None
+            found = _could_be(list(dict.fromkeys(v for label in labels for v in title_search_variants(label)))[:5], year, was)
             m = db.session.get(Movie, mid)
-            if not m or m.tmdb_id:                           # the scraper was first
+            if not m or m.tmdb_id:                           # the owner was first (link)
                 continue
             m.enrich_attempted_at = now
-            twin = Movie.query.filter_by(tmdb_id=tid).first() if facts else None
-            if twin:
-                _two_pages(m, twin)
-            elif facts:
-                m.tmdb_id = tid
-                tmdb_terms.found_again(m)
-                _save(tid, facts)
+            twin = Movie.query.filter(Movie.tmdb_id.in_(found)).first()
+            if len(found) > 1 or twin:
+                _ask_owner(m, list(found), twin)
+            elif found:
+                (tid, facts), = found.items()
+                _is(m, tid, facts)
             db.session.commit()
-            if facts and not twin:
-                print(f'Film facts: TMDB has "{title}" as {tid} now: its details are back', flush=True)
+            if m.tmdb_id:
+                print(f'Film facts: TMDB has "{title}" as {m.tmdb_id} now: its details are back', flush=True)
         except Unreachable:
             raise
         except Exception as e:                               # the others go on, and this one waits its week
@@ -331,17 +334,51 @@ def _find_again():
             db.session.commit()
 
 
-def _two_pages(m, twin):
-    """The owner decides about those: making them one can't be undone. Caller commits."""
+def _is(m, tid, facts):
+    """That film at TMDB is this one of ours. Caller commits."""
+    m.tmdb_id = tid
+    tmdb_terms.found_again(m)
+    _save(tid, facts)
+
+
+def _ask_owner(m, numbers, twin):
+    """Which film a dropped one is now is the owner's to say when it isn't plain, as nothing takes it back. Caller commits."""
     from app import FRONTEND_URL
     twins = _told()['twins']
-    if m.id not in twins:
-        still = {mid for mid, in _lost().with_entities(type(m).id)}
-        _told(twins=[mid for mid in twins if mid in still] + [m.id])
+    if m.id in twins:
+        return
+    still = {mid for mid, in _lost().with_entities(type(m).id)}
+    _told(twins=[mid for mid in twins if mid in still] + [m.id])
+    page, run = f'{FRONTEND_URL}/films/{m.id}', f'`sudo docker exec cinemaclub-backend python backfill_enrichment.py --film {m.id} --tmdb %s`'
+    if len(numbers) > 1:
         tmdb_terms.tell_owner(
-            f'"{m.title}" ({m.release_year}) has two pages on the site: {FRONTEND_URL}/films/{m.id} lost its details when TMDB dropped the film, and '
+            f'TMDB dropped "{m.title}" ({m.release_year}), and now has {len(numbers)} films with that title and year: '
+            f"{', '.join(f'https://www.themoviedb.org/movie/{n}' for n in numbers)}. Nothing was changed on {page}. If one of them is that film, this "
+            f"puts its details back, with that one's number at the end: {run % 'NUMBER'}")
+    else:
+        tmdb_terms.tell_owner(
+            f'"{m.title}" ({m.release_year}) has two pages on the site: {page} lost its details when TMDB dropped the film, and '
             f"{FRONTEND_URL}/films/{twin.id} has the ones TMDB gives under its new number. Nothing was merged. If they're the same film, this makes them "
-            "one page, with the screenings and everything members did on either: `sudo docker exec cinemaclub-backend python backfill_enrichment.py --force`")
+            f"one page, with the screenings and everything members did on either, and can't be undone: {run % numbers[0]}")
+
+
+def link(movie_id, tid):
+    """The owner says which film at TMDB one that it dropped is (backfill_enrichment.py --film --tmdb). If another page has
+    that number, the two become one. Returns what happened, in words."""
+    from app import db, Movie
+    from references import merge_same_films
+    m = db.session.get(Movie, movie_id)
+    if not m or m.tmdb_id or not m.year_until:
+        return f"Nothing changed: page {movie_id} isn't of a film TMDB dropped."
+    facts, title = _look_up(tid), m.title
+    if not facts:
+        return f'Nothing changed: TMDB has no film {tid}.'
+    year = facts['film'].get('release_year')
+    if m.release_year and year != str(m.release_year)[:4]:
+        return f"Nothing changed: film {tid} is from {year or 'no year TMDB knows'}, and {title} is from {m.release_year}."
+    _is(m, tid, facts)
+    db.session.commit()
+    return f'{title} is film {tid} at TMDB now, with its details back' + (', and its two pages are one.' if merge_same_films() else '.')
 
 
 def _tell_dropped():

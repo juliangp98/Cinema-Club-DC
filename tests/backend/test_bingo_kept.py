@@ -271,6 +271,18 @@ def test_a_watch_added_late_goes_by_the_film_as_it_is_then(people):
     assert filled(people['Ana']) == {'comedy', 'documentary'} and filled(people['Ben']) == {'comedy', 'horror'}
 
 
+def test_a_watch_moved_to_another_showing_keeps_its_squares(people, world):
+    """"It was the Friday one": the film's the same, whatever TMDB says of it since."""
+    dropped(world)
+    friday = showing(people['film'], datetime(2026, 12, 11, 19))
+    change('Attendance', rows('Attendance', user_id=people['Ana'])[0]['id'], showtime_id=friday)
+    assert bingo_kernels(people['Ana']) == 5
+    change('Movie', people['film'], genres='horror')                             # and it changes once more
+    assert bingo_kernels(people['Ana']) == 5 and filled(people['Ana']) == {'comedy', 'documentary'}
+    went(people['Ben'], friday)
+    assert filled(people['Ben']) == {'horror'}                                   # nobody else's
+
+
 # ─── The first start, what's kept, and what it costs ──────────────────────────
 
 def test_the_first_start_changes_and_posts_nothing(people):

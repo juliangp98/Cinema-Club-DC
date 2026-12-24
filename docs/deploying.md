@@ -90,8 +90,10 @@ How the scrapers pace themselves: [scrapers.md](scrapers.md).
 - **Films TMDB drops** — a film TMDB says it no longer has, twice and a day apart, loses its details and keeps its page,
   and the owner gets a DM with the titles, one a day at most. The backend looks for it at TMDB by title and year every week
   until its year has to go too, usually three or four weeks later, and puts the details back on the same page if TMDB has it
-  under a new number. If the site has a page for that one already, nothing is merged. The owner's DM has both addresses and
-  the command that makes them one: `sudo docker exec cinemaclub-backend python backfill_enrichment.py --force`.
+  under a new number. If the site has a page for that one already, or TMDB has two films with the title and year, nothing
+  changes. The owner's DM has the addresses and the command that says which film it is, for that page alone:
+  `sudo docker exec cinemaclub-backend python backfill_enrichment.py --film 123 --tmdb 45678`. If two pages become one that
+  way, it can't be undone.
 - **Push alerts** — `sudo docker exec cinemaclub-backend python vapid_keys.py`, paste the two lines into
   `.env.production`, set `VAPID_SUBJECT`, and rebuild.
 - **Someone can't sign in** — `sudo docker exec cinemaclub-backend python account_check.py person@example.com`

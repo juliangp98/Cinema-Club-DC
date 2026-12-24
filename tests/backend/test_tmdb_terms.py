@@ -475,6 +475,52 @@ def test_one_thats_back_under_its_own_number_is_itself_again(world):
     assert m['tmdb_id'] == 1 and m['description'] == 'Plot v1' and m['year_until'] is None and len(notes()) == 1
 
 
+def test_its_old_number_goes_first(world):
+    """TMDB said twice it had no such film, and has it again: a namesake the search puts first isn't it."""
+    fans()
+    drop(world, 1)
+    world.gone, world.found = set(), [(50, 'All theirs', 1990), (1, 'All theirs', 1990)]
+    world.days(8)
+    m = film('All theirs')
+    assert (m['tmdb_id'], m['year_until']) == (1, None) and {s['tmdb_id'] for s in rows('Stub')} == {1} and len(notes()) == 1
+
+
+def test_two_films_with_the_title_and_year_are_the_owners_to_tell_apart(world, monkeypatch, capsys):
+    import backfill_enrichment
+    fans()
+    drop(world, 1)
+    world.found = [(50, 'All theirs', 1990), (78, 'All theirs', 1990), (79, 'All theirs', 1991)]
+    world.days(16)
+    m = film('All theirs')
+    assert (m['tmdb_id'], m['tmdb_was']) == (None, 1) and {s['tmdb_id'] for s in rows('Stub')} == {1}
+    told, = [n for n in notes() if '2 films with that title and year' in n]
+    assert 'themoviedb.org/movie/50, https://www.themoviedb.org/movie/78.' in told and f"--film {m['id']} --tmdb NUMBER" in told and '/79' not in told
+
+    def run(page, number):
+        monkeypatch.setattr('sys.argv', ['backfill_enrichment.py', '--film', str(page), '--tmdb', str(number)])
+        monkeypatch.setattr(backfill_enrichment, 'consolidate_catalog', lambda: pytest.fail('the rest of the catalog was gone over'))
+        backfill_enrichment.main()
+        return capsys.readouterr().out
+    world.gone.add('/movie/404')
+    assert 'TMDB has no film 404' in run(m['id'], 404) and "isn't of a film TMDB dropped" in run(9999, 78)
+    assert "isn't of a film TMDB dropped" in run(film('Venue poster')['id'], 78) and film('All theirs')['tmdb_id'] is None
+    assert 'All theirs is film 78 at TMDB now, with its details back.' in run(m['id'], 78)
+    now = film('All theirs')
+    assert (now['id'], now['tmdb_id'], now['year_until'], now['tmdb_was']) == (m['id'], 78, None, None) and now['description'] == 'Plot v1'
+    assert {s['tmdb_id'] for s in rows('Stub')} == {78}
+
+
+def test_the_owner_cant_link_a_film_from_another_year(world):
+    import film_facts
+    from app import app, db, Movie
+    drop(world, 1)
+    with app.app_context():
+        m = Movie.query.filter_by(title='All theirs').one()
+        m.release_year = '1960'
+        db.session.commit()
+        assert film_facts.link(m.id, 78) == 'Nothing changed: film 78 is from 1990, and All theirs is from 1960.' and m.tmdb_id is None
+
+
 def test_its_looked_for_until_its_year_has_gone(world):
     """Its year was TMDB's, so it goes six months after TMDB last answered; from then on nothing says it's the same film."""
     drop(world, 1)
@@ -528,9 +574,8 @@ def test_two_pages_for_one_film_are_the_owners_to_make_one(world, monkeypatch):
     old, = [i for i in pages() if i != new]
     assert pages() == {old: None, new: 78} and len(world.searched) == 3
     told, = [n for n in notes() if 'two pages' in n]
-    assert f'/films/{old} ' in told and f'/films/{new} ' in told and 'backfill_enrichment.py --force' in told
-    monkeypatch.setattr(backfill_enrichment, 'enrich_movie', lambda *a, **k: None)
-    monkeypatch.setattr('sys.argv', ['backfill_enrichment.py', '--force'])
+    assert f'/films/{old} ' in told and f'/films/{new} ' in told and f'backfill_enrichment.py --film {old} --tmdb 78' in told and "can't be undone" in told
+    monkeypatch.setattr('sys.argv', ['backfill_enrichment.py', '--film', str(old), '--tmdb', '78'])
     backfill_enrichment.main()                                                      # what the note says to run
     assert list(pages().values()) == [78]
     with app.app_context():
