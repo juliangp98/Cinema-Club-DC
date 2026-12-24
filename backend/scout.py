@@ -260,7 +260,7 @@ def habits(user, group):
     shows = Showtime.query.filter(Showtime.id.in_(list(seen))).all() if seen else []
     out = {'went': len(shows)}
     if shows:
-        late = sum(1 for s in shows if places.is_late(s.start_time, after=(21, 0)))
+        late = sum(1 for s in shows if places.is_late(s.start_time))
         out['late_pct'] = _pct(late, len(shows))
         out['matinee_pct'] = _pct(sum(1 for s in shows if places.is_matinee(s.start_time)), len(shows))
         where = Counter(s.theatre.name for s in shows if s.theatre)
@@ -316,7 +316,7 @@ def _facts(h, who):
     if h.get('missed'):
         lines.append(('👻', f"{who} said they'd go and then missed it {h['missed']} time{'' if h['missed'] == 1 else 's'}"))
     if h.get('late_pct') is not None and h['went'] >= 3:
-        lines.append(('🌙', f"{h['late_pct']}% of {who}'s screenings started after 9 p.m.; {h['matinee_pct']}% before 5"))
+        lines.append(('🌙', f"{h['late_pct']}% of {who}'s screenings started at 9:30 PM or later; {h['matinee_pct']}% before 5"))
     if h.get('usual_theatre'):
         lines.append(('🏛️', f"{who} is usually at {h['usual_theatre']} ({h['usual_count']} times)"))
     if h.get('trivia_pct') is not None:
@@ -339,7 +339,7 @@ def _facts(h, who):
 
 # The side-by-side lines a pick card shows: (icon, label, yours, theirs).
 COMPARE = (('🎟️', 'Club screenings', 'went'), ('📋', 'On the watchlist', 'watchlist'), ('👻', 'Said going, missed it', 'missed'),
-           ('🧠', 'Trivia right', 'trivia_pct'), ('🌙', 'Screenings after 9 p.m.', 'late_pct'),
+           ('🧠', 'Trivia right', 'trivia_pct'), ('🌙', 'Screenings from 9:30 PM', 'late_pct'),
            ('📓', 'Diary, last year', 'diary'), ('⭐', 'Average rating', 'avg_rating'), ('🕰️', 'Diary’s middle year', 'diary_median_year'))
 
 
@@ -384,7 +384,7 @@ def _fallback(h, n):
     if 0 < h.get('avg_rating', 5) <= 2.8:
         lines.append(f"THEM averages {h['avg_rating']}★. A critic nobody asked for. Let's see them answer some questions instead.")
     if h.get('late_pct', 0) >= 60 and h.get('went', 0) >= 3:
-        lines.append(f"{h['late_pct']}% of THEM's screenings start after 9 p.m. Challenge them early; they peak after dark.")
+        lines.append(f"{h['late_pct']}% of THEM's screenings start at 9:30 PM or later. Challenge them early; they peak after dark.")
     if h.get('trivia_pct') is not None and h['trivia_pct'] < 50:
         lines.append(f"THEM gets {h['trivia_pct']}% of trivia right. Coin flips are getting nervous.")
     if h.get('diary_median_year') and h['diary_median_year'] < 1975:

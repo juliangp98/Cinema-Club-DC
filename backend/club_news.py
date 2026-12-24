@@ -201,7 +201,7 @@ def look(group, now=None):
     films, visits = _counts(group, at)
     same_year = was.get('year') == at.year
     keys = club_stats.keys(visits, was.get('keys') if same_year else None)
-    if not _swap(group, raw, _state(at.year, films, keys)):      # another check got there first
+    if not _swap(group, raw, _state(at, films, keys, was)):      # another check got there first
         return
     if not same_year or was.get('hold'):
         return
@@ -235,7 +235,7 @@ def settle(group):
     if _holds(was):
         return
     films, visits = _counts(group, at)
-    _change(group, lambda now: now if _holds(now) else _state(at.year, films, club_stats.keys(visits, was.get('keys') if was.get('year') == at.year else None)))
+    _change(group, lambda now: now if _holds(now) else _state(at, films, club_stats.keys(visits, was.get('keys') if was.get('year') == at.year else None), now))
 
 
 @contextmanager
@@ -352,10 +352,20 @@ def held(group, year):
     return (was.get('keys') if was.get('year') == year else None) or {}
 
 
-# What's been counted: {year, films: {person: n}, keys: {theatre: person}, hold: {who's reading history in: since when}}
+def held_at(group, end):
+    """The same as the month before `end` closed (or the last one that year anybody was counting in). {}: not kept."""
+    ends, month = json.loads(_raw(group) or '{}').get('ends') or {}, (end - timedelta(days=1)).strftime('%Y-%m')
+    return ends.get(max((m for m in ends if month[:4] <= m <= month), default=None)) or {}
 
-def _state(year, films, keys):
-    return {'year': year, 'films': films, 'keys': keys}
+
+# What's been counted: {year, month, films: {person: n}, keys: {theatre: person}, ends: {finished month: its keys}
+# (this year's and last year's), hold: {who's reading history in: since when}}
+
+def _state(at, films, keys, was):
+    month, ends = at.strftime('%Y-%m'), was.get('ends') or {}
+    if was.get('month') and was['month'] < month:
+        ends = {**ends, was['month']: was.get('keys') or {}}
+    return {'year': at.year, 'month': month, 'films': films, 'keys': keys, 'ends': {m: k for m, k in ends.items() if int(m[:4]) >= at.year - 1}}
 
 
 def _holds(was):
@@ -401,7 +411,8 @@ def merged(old, new):
         if str(old) in was.get('films', {}):
             theirs = was['films'].pop(str(old))
             was['films'][str(new)] = max(theirs, was['films'].get(str(new), 0))
-            was['keys'] = {tid: swap(uid) for tid, uid in was['keys'].items()}
+            theirs_now = lambda keys: {tid: swap(uid) for tid, uid in keys.items()}
+            was['keys'], was['ends'] = theirs_now(was['keys']), {month: theirs_now(keys) for month, keys in (was.get('ends') or {}).items()}
             row.value = json.dumps(was)
     for post in GamePost.query.filter_by(kind='news'):
         p = json.loads(post.payload_json or '{}')

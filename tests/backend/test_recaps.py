@@ -80,6 +80,84 @@ def test_a_month_still_going_settles_a_tie_as_the_map_does(c, clock):
     assert dict(recap(c)['lines'])['Keys taken'] == 'AFI Silver by Bo'
 
 
+def test_a_finished_months_tie_is_as_it_was_when_the_month_closed(c, clock):
+    """Cy's visits were read in after Bo had the key: the map kept it Bo's, so July and New Year's cards do too."""
+    import club_news
+    from datetime import datetime
+    from app import app, db, Group, Theatre
+    from test_club_news import tick
+    afi = lambda: Theatre.query.filter_by(slug='afi').one().id
+    saw(c, 'Bo', 3, theatre='afi', day=-3)
+    tick()
+    saw(c, 'Cy', 3, theatre='afi', day=-4)
+    clock(day=12, hour=22)                                             # June 30
+    tick()
+    held = lambda period: {t['slug']: t['key'] for t in recap(c, period)['map']['theatres']}
+    assert held('2031-06') == held('2031') == {'afi': c['Bo']}
+    clock(day=FIRST, hour=9)
+    [post] = due('recap')
+    assert ['Keys taken', 'AFI Silver by Bo'] in post['cards'][0]['lines']
+    saw(c, 'Cy', theatre='afi', day=14)                                # July 2: now it's Cy's
+    clock(day=20)
+    tick()
+    assert held('2031-06') == {'afi': c['Bo']} and held('2031') == held('2031-07') == {'afi': c['Cy']}
+    assert dict(recap(c, '2031-07')['lines'])['Keys taken'] == 'AFI Silver by Cy'
+    clock(day=200)                                                     # next January: the year's card, and last year's map
+    tick()
+    assert held('2031') == {'afi': c['Cy']} and dict(recap(c, '2031')['lines'])['Most keys'] == 'Cy, 1'
+    with app.app_context():
+        g = db.session.get(Group, 1)
+        assert club_news.held_at(g, datetime(2032, 1, 1)) == {str(afi()): c['Cy']} and club_news.held(g, 2032) == {}
+
+
+def test_the_card_the_map_and_the_milestone_name_the_same_person(c, clock):
+    """Level at New Year: whoever the milestone named has it on December's card, the year's, and last year's map."""
+    import theatre_map
+    from app import app, db, Group
+    from test_club_news import news
+    clock(day=196, hour=12)                                            # December 31
+    assert news() == []
+    saw(c, 'Bo', 3, theatre='afi', day=195)
+    assert news() == [('AFI Silver', ('Bo', 3))]
+    saw(c, 'Cy', 3, theatre='afi', day=190)                            # …read in later, and seen before
+    assert news() == []
+    clock(day=197, hour=9)
+    [post] = due('recap')
+    assert [dict(card['lines']).get('Keys taken') or dict(card['lines'])['Most keys'] for card in post['cards']] == ['AFI Silver by Bo', 'Bo, 1']
+    with app.app_context():
+        [t] = [t for t in theatre_map.of_club(db.session.get(Group, 1), year=2031)['theatres'] if t['slug'] == 'afi']
+        assert t['key'] == c['Bo'] and [n for _, n in t['going']] == [3, 3]
+
+
+def test_a_year_that_starts_later_says_so(c, clock):
+    from PIL import Image
+    import map_pictures
+    clock(day=200)
+    saw(c, 'Bo', 3, day=100), saw(c, 'Cy', 1, day=150)
+    r = recap(c, '2031')
+    assert (r['films'], r['since']) == (4, 'September') and recap(c, '2031-09')['since'] is None
+    assert map_pictures.card(r).size == (1080, 1350) and isinstance(map_pictures.card({**r, 'together': 118, 'films': 1240}), Image.Image)
+    saw(c, 'Ana', day=-150)                                            # January 19
+    assert recap(c, '2031')['since'] is None
+
+
+def test_the_longest_may_be_one_we_do_not_list(c, clock):
+    """Its length comes from the diary it was in, if the club has heard of it. A 120 is only as good as its TMDB id."""
+    from datetime import date
+    from app import app, db, LetterboxdEntry, Stub
+    with app.app_context():
+        for title, minutes, tmdb_id, known in (('Satantango', 439, 5, True), ('Private Epic', 500, 6, False), ('Marathon', 120, None, True)):
+            day = date(2031, 6, 10)
+            db.session.add(Stub(user_id=c['Bo'], title=title, title_key=title.lower().replace(' ', ''), year=1994, seen_on=day, place='home', source='post', tap_club_id=1 if known else None))
+            db.session.add(LetterboxdEntry(user_id=c['Bo'], guid=title, watched_on=day, title=title, year=1994, tmdb_id=tmdb_id, runtime=minutes))
+        db.session.commit()
+    assert dict(recap(c)['lines'])['Longest'] == 'Satantango, 7h 19m'
+    with app.app_context():
+        Stub.query.filter_by(title='Satantango').delete()
+        db.session.commit()
+    assert 'Longest' not in dict(recap(c)['lines'])
+
+
 def test_a_length_nobody_gave_is_no_longest(c, clock):
     """The scrapers put 120 minutes when a venue doesn't say. Only TMDB makes a 120 real."""
     from app import app, db, Showtime

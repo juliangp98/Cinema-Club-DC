@@ -141,8 +141,8 @@ def is_matinee(at):
     return NIGHT_ENDS <= at.hour < EVENING
 
 
-def is_late(at, after=LATE):
-    return (at.hour, at.minute) >= after or at.hour < NIGHT_ENDS
+def is_late(at):
+    return (at.hour, at.minute) >= LATE or at.hour < NIGHT_ENDS
 
 
 def from_utc(utc, city):

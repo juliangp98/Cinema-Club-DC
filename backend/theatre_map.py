@@ -198,7 +198,8 @@ def of_club(group, city=None, year=None, seen=None, people=None):
         at = now - club_news.IT_IS_OVER
         by, held = club_stats.visits(out, until=at), club_news.held(group, year)
     else:
-        at, held = datetime(year + 1, 1, 1), None
+        at = datetime(year + 1, 1, 1)
+        held = club_news.held_at(group, at)
         by = club_stats.visits(club_stats.out_of(club_stats.watched(group, members, datetime(year, 1, 1), at)))
     keys = club_stats.keys(by, held)
 

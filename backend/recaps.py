@@ -27,9 +27,10 @@ def bounds(period):
 
 
 def of(group, period, people=None, seen=None):
-    """{period, title, year, club, films, together, people: [{user, films}] (most first), lines: [[what, who or
+    """{period, title, year, club, films, together, since, people: [{user, films}] (most first), lines: [[what, who or
     which]], map: {city, size, theatres, people}}: `films` are different films, `together` the ones two or
-    more saw at the same screening. Its map is as big as the visits in that time, with whoever held each
+    more saw at the same screening, a person's `films` every viewing. `since`: the month a year's films start
+    in, if that isn't January (most clubs start counting later). Its map is as big as the visits in that time, with whoever held each
     key at the end of it (map.people). `people`: only these are named. A film from someone's diary counts,
     but it's only named if the club knows about it (stubs.posted_in). `seen`: what everyone's watched since
     January 1 (club_stats.watched), if it's at hand."""
@@ -45,10 +46,11 @@ def of(group, period, people=None, seen=None):
     mine = {uid: [s for s in ss if ours_then(s)] for uid, ss in seen.items()}
     logged = [s for ss in mine.values() for s in ss if not isinstance(s, Showtime)]
     ours, known = stubs.ours(logged), {s.id for s in stubs.posted_in(logged, [group.id])}
+    timed = _diary_minutes([s for s in logged if s.id not in ours])
     films, pairs, count = {}, set(), {uid: len(ss) for uid, ss in mine.items() if ss}
     at_once = club_stats._together(mine)
     for s in sorted((s for ss in mine.values() for s in ss), key=lambda s: s.start_time):
-        key, film = _film(s, ours)
+        key, film = _film(s, ours, timed)
         film['known'] = isinstance(s, Showtime) or s.id in known or films.get(key, {}).get('known', False)
         films[key] = film
         if isinstance(s, Showtime) and len(at_once.get(s.id, ())) > 1:
@@ -57,13 +59,13 @@ def of(group, period, people=None, seen=None):
     named = [f for f in films.values() if f['known']]
     may = members if people is None else members & set(people)
     out, all_year = club_stats.out_of(mine), club_stats.out_of(seen)
-    so_far = club_news.held(group, start.year) if end > places.club_now(group) else None       # (still going: a tie as the map has it)
-    before = club_stats.keys(club_stats.visits(all_year, until=start))
+    so_far = club_news.held(group, start.year) if until < end else club_news.held_at(group, end)        # (a tie as the map had it then)
+    before = club_stats.keys(club_stats.visits(all_year, until=start), club_news.held_at(group, start))
     held = club_stats.keys(club_stats.visits(all_year, until=end), so_far)
     users = {u.id: u for u in User.query.filter(User.id.in_((set(count) | set(held.values())) & may))}
     shape, theatres = theatre_map.with_visits(places.club_city(group), club_stats.visits(out), held, (), may, on=False)
     return {'period': period, 'title': period if len(period) == 4 else start.strftime('%B'), 'year': start.year, 'club': group.name,
-            'films': len(films), 'together': len(pairs),
+            'films': len(films), 'together': len(pairs), 'since': _since(mine) if len(period) == 4 else None,
             'people': [{'user': _brief_user(users[uid]), 'films': n} for uid, n in sorted(count.items(), key=lambda c: (-c[1], c[0])) if uid in users],
             'lines': [line for line in (_most(count, users), _keys(before, held, len(period) == 4, users), _oldest(named, start.year),
                                         _longest(named), _low_point(group, members, out)) if line],
@@ -71,13 +73,29 @@ def of(group, period, people=None, seen=None):
                     'people': {t['key']: _brief_user(users[t['key']]) for t in theatres if t['key']}}}
 
 
-def _film(s, ours):
-    """(which film it is, {title, year, minutes}) for a screening or a stub."""
+def _since(seen):
+    first = min((ss[0].start_time for ss in seen.values() if ss), default=None)
+    return first.strftime('%B') if first and first.month > 1 else None
+
+
+def _diary_minutes(logged):
+    """{(title key, year): how long it is} for films we don't list, from the diaries they were in (TMDB's; a 120
+    without its id is what a venue put when it didn't know)."""
+    import stubs
+    from app import LetterboxdEntry
+    films = {(s.title_key, s.year) for s in logged}
+    entries = LetterboxdEntry.query.filter(LetterboxdEntry.user_id.in_({s.user_id for s in logged}), LetterboxdEntry.runtime > 0) if logged else ()
+    return {key: e.runtime for e in entries if (key := (stubs.title_key(e.title), e.year)) in films and (e.runtime != 120 or e.tmdb_id)}
+
+
+def _film(s, ours, timed):
+    """(which film it is, {title, year, minutes}) for a screening or a stub. `timed`: _diary_minutes."""
     m = s.movie if not hasattr(s, 'title_key') else ours.get(s.id)
     if m:
         made = (m.release_year or '')[:4]
         return m.id, {'title': m.title, 'year': int(made) if made.isdigit() else None, 'minutes': m.minutes}
-    return (s.title_key, s.year), {'title': s.title, 'year': s.year, 'minutes': None}
+    key = s.title_key, s.year
+    return key, {'title': s.title, 'year': s.year, 'minutes': timed.get(key)}
 
 
 def _most(count, users):

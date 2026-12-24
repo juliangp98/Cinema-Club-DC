@@ -50,11 +50,15 @@ test("the leaderboard: a period, its superlatives, kernels as a bar, stats a tap
   const calls = mockApi({
     "GET /api/groups/1/leaderboard?period=month": { period: "month", rows: [row(1, "Ana", 12), row(2, "Bo", 6)],
       superlatives: [{ key: "night_owl", emoji: "🦉", title: "Night owl", what: "screenings at 9:30 PM or later", value: 2,
-                       user: { id: 1, name: "Ana" } }] },
+                       users: [{ id: 1, name: "Ana" }] },
+                     { key: "explorer", emoji: "🧭", title: "Explorer", what: "different theatres", value: 6,
+                       users: ["Ana", "Bo", "Cy", "Di"].map((name, i) => ({ id: i + 1, name })) }] },
     "GET /api/groups/1/leaderboard?period=year": { period: "year", rows: [row(2, "Bo", 30, 1), row(1, "Ana", 20, 2)], superlatives: [] },
   });
   renderPage(<ClubBoard group={group} apiBase="" viewerId={2} />);
-  expect(await screen.findByText("Night owl")).toBeInTheDocument();
+  const titles = await screen.findByRole("list", { name: "Superlatives" });
+  expect(within(titles).getAllByRole("listitem").map(li => li.textContent)).toEqual(
+    ["🦉Night owl Ana 2 screenings at 9:30 PM or later", "🧭Explorer Ana, Bo and 2 more 6 different theatres"]);
   const rows = screen.getAllByRole("listitem").filter(li => li.classList.contains("club-board-row"));
   expect(rows.map(r => within(r).getAllByRole("link")[1].textContent)).toEqual(["Ana", "Bo"]);
   expect(within(rows[0]).getByRole("img")).toHaveAttribute("aria-label", "polls 1, going out 11");

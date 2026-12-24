@@ -118,10 +118,41 @@ def test_periods_count_what_happened_in_them(season):
 
 
 def test_superlatives_go_to_the_leader_once_they_reach_the_minimum(season):
-    won = {s['key']: (s['user']['name'], s['value']) for s in board(season, 'month')['superlatives']}
+    won = {s['key']: (*(u['name'] for u in s['users']), s['value']) for s in board(season, 'month')['superlatives']}
     assert won == {'night_owl': ('Ana', 2), 'purist': ('Ana', 2), 'explorer': ('Bo', 3), 'early_bird': ('Bo', 2),
                    'critic': ('Dee', 3), 'sharpshooter': ('Olly', 90), 'regular': ('Ana', 3)}
     # Ana's three right answers out of three don't beat Olly's 90%: ten answers first.
+
+
+def test_a_title_goes_to_everyone_whos_level_on_it():
+    import club_stats
+    row = lambda name, theatres, late=0: {'user': {'name': name}, 'stats': {**{stat: 0 for *_, stat, _ in club_stats.SUPERLATIVES}, 'theatres': theatres, 'late': late,
+                                                                         'trivia': {'answered': 0, 'accuracy': None}}}
+    won = club_stats.superlatives([row('Dee', 6), row('Ana', 2, 1), row('Ben', 6), row('Cam', 6)])
+    assert [(t['key'], t['value'], [u['name'] for u in t['users']]) for t in won] == [('explorer', 6, ['Dee', 'Ben', 'Cam'])]
+    assert club_stats.superlatives([]) == [] == club_stats.superlatives([row('Dee', 2)])
+
+
+def test_a_theatre_is_the_busiest_from_three_visits_and_on_its_own(season):
+    import club_stats
+    from app import app, db, Attendance, Group, Showtime, Theatre
+    now = NOW - timedelta(days=NOW.day)                     # last month, which has nothing in it yet
+    def busiest(slug, *who):
+        with app.app_context():
+            t = Theatre.query.filter_by(slug=slug).one()
+            for i, n in enumerate(who):
+                s = Showtime(movie_id=Showtime.query.first().movie_id, theatre_id=t.id, start_time=now.replace(day=1 + i, hour=19))
+                db.session.add(s)
+                db.session.flush()
+                db.session.add(Attendance(user_id=season[n], showtime_id=s.id, status='went'))
+            db.session.commit()
+            b = club_stats.overview(db.session.get(Group, season['group']), now=now)['busiest_theatre']
+            return b and (b['theatre']['slug'], b['screenings'])
+    a, b, _ = season['theatres']
+    assert busiest(a, 'ana', 'bo') is None
+    assert busiest(a, 'cy') == (a, 3)
+    assert busiest(b, 'ana', 'bo', 'cy') is None            # level
+    assert busiest(b, 'ana') == (b, 4)
 
 
 def test_the_overview(season):

@@ -14,6 +14,7 @@ import NumberInput from "../ui/NumberInput";
 import AnswerCard, { AnswerGrid, AnswerStrip, AnswerWinner } from "../ui/AnswerCard";
 import SuggestInput from "../ui/SuggestInput";
 import Avatar, { ClubBadge } from "../ui/Avatar";
+import { PeopleLinks } from "../ui/PersonLink";
 import SearchField, { SearchAction } from "../ui/SearchField";
 import Select from "../ui/Select";
 import { SaveStatus, SettingRow, SettingsGroup, SettingsSection, Switch, SwitchRow } from "../ui/Settings";
@@ -419,6 +420,7 @@ export default function StyleguidePage() {
         <span className="faces">{Object.values(SAMPLE_VISITS).map(u => <Avatar key={u.id} user={u} size={32} />)}</span>
         <ClubBadge group={shell.group} size={24} /><ClubBadge group={shell.group} size={48} />
       </div>
+      <p className="ui-hint">PeopleLinks: <PeopleLinks users={Object.values(SAMPLE_VISITS)} />, or <PeopleLinks users={["Ana", "Ben", "Cam", "Dee", "Morgan"].map((name, i) => ({ id: i + 1, name }))} /></p>
     </div>
   );
 }

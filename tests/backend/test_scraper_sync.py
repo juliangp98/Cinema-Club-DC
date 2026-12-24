@@ -247,3 +247,20 @@ def test_a_picture_s_number_isn_t_a_poster(suns):
     sync([film('SECRET CINEMA', day(1), poster_url='https://example.test/p.jpg')])
     with app.app_context():
         assert poster() == 'https://example.test/p.jpg'
+
+
+def test_a_length_nobody_gave_stays_unknown(suns, monkeypatch):
+    """A venue that doesn't say how long a film is comes in as 120. TMDB's own 120 counts; its silence doesn't make a guess one."""
+    import enrich
+    from app import app, Movie
+    tmdb = {'KNOWN': {'tmdb_id': 1, 'runtime_minutes': 120}, 'UNKNOWN': {'tmdb_id': 2, 'runtime_minutes': None}, 'SAID': {'tmdb_id': 3}}
+    monkeypatch.setattr(enrich, 'enrich_movie', lambda title, *a, **k: tmdb.get(title.upper()))
+    films = [film('KNOWN', day(1), runtime=120), film('UNKNOWN', day(2), runtime=120, no_end=True), film('SAID', day(3), runtime=95), film('MARATHON', day(4), runtime=120)]
+    lengths = lambda: {m.title.upper(): m.minutes for m in Movie.query if m.title.upper() in ('KNOWN', 'UNKNOWN', 'SAID', 'MARATHON')}
+    for _ in range(2):                                               # …and the next night's scrape doesn't put it back
+        sync(films)
+        with app.app_context():
+            assert lengths() == {'KNOWN': 120, 'UNKNOWN': None, 'SAID': 95, 'MARATHON': None}
+        monkeypatch.setattr(enrich, 'enrich_movie', lambda *a, **k: None)
+    [unknown] = rows('UNKNOWN')
+    assert unknown['end'] == unknown['start'] + datetime.timedelta(minutes=140)          # its end is still a guess

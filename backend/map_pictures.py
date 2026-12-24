@@ -17,7 +17,7 @@ from pathlib import Path
 import map_shapes
 import theatre_map
 
-VERSION = 1                      # what a picture looks like: a change here makes them all again
+VERSION = 2                      # what a picture looks like: a change here makes them all again
 TWICE = 2
 # The site's colors (index.css)
 BG, RAY, HOME, WATER, PANEL = '#270910', '#2f0e17', '#4a1723', '#28535c', '#1f070c'
@@ -222,10 +222,15 @@ def card(c):
     sheet.text(edge, 56, club, 34, PARCHMENT)
     sheet.text(edge, 104, c['title'], 140, GOLD, 'deco')
     top = 1350 - tall + 50
-    number, middle = str(c['films']), top + (tall - 100) / 2
+    number, middle = str(c['films']), top + (tall - 100) / 2 - (24 if c.get('since') else 0)
     size = 180 if len(number) < 3 else 130
     sheet.text(edge, middle - 26, number, size, CREAM, 'deco', 'lm')
-    sheet.text(edge, middle + size * .42, f"film{'' if c['films'] == 1 else 's'}" + (f", {c['together']} together" if c['together'] else ''), 33, PARCHMENT)
+    films = f"film{'' if c['films'] == 1 else 's'}" + (f" since {c['since']}" if c.get('since') else '')
+    together = f"{c['together']} together" if c['together'] else ''
+    under = [films, together] if c.get('since') else [', '.join(t for t in (films, together) if t)]
+    small = min(_fits(sheet, line, col - 34, 33) for line in under)
+    for i, line in enumerate(under):
+        sheet.text(edge, middle + size * .42 + 40 * i, line, small, PARCHMENT)
     y = top + max(0, (tall - 100 - sum(24 + 40 * len(who) for _, who in lines)) / 2) + 6
     for what, who in lines:
         sheet.text(edge + col, y, what, 30, MUTED)
@@ -233,6 +238,11 @@ def card(c):
             sheet.text(edge + col + labels, y + 40 * i - 2, line, 33, CREAM, 'bold')
         y += 24 + 40 * len(who)
     return sheet.done()
+
+
+def _fits(sheet, text, wide, size):
+    """`size`, or as much smaller as it takes to go on one line."""
+    return min(size, max(1, int(size * wide / max(sheet.wide(text, size), 1))))
 
 
 def _wrap(sheet, text, wide, size):

@@ -21,6 +21,7 @@ FILM_PRINT = re.compile(r'\b(16|35|70)\s*mm\b|nitrate', re.I)
 SHARPSHOOTER_MIN = 10            # trivia answers before accuracy can win anything
 CREW_MIN = 3                     # members at one screening for a crew night (as kernels.CREW_MIN)
 KEY_MIN = 3                      # visits in a year it takes to hold a theatre's key
+BUSIEST_MIN = 3                  # visits in a month before a theatre is its busiest
 
 # (key, emoji, title, what it counts, stat, the least that can win)
 SUPERLATIVES = (
@@ -241,8 +242,8 @@ def member_stats(group, user_ids, since=None, now=None):
 
 
 def superlatives(rows):
-    """The period's titles: who leads each (rows are in leaderboard order, so a
-    tie goes to the higher place), if anyone reached the least it takes."""
+    """The period's titles, if anyone reached the least it takes: {key, emoji, title, what, value, users: everyone
+    who's level on it, in leaderboard order}."""
     out = []
     for key, emoji, title, what, stat, least in SUPERLATIVES:
         def value(r):
@@ -250,14 +251,10 @@ def superlatives(rows):
                 t = r['stats']['trivia']
                 return t['accuracy'] if t['answered'] >= SHARPSHOOTER_MIN else None
             return r['stats'][stat]
-        best = None
-        for r in rows:
-            v = value(r)
-            if v is not None and v >= least and (best is None or v > best[1]):
-                best = (r, v)
-        if best:
-            out.append({'key': key, 'emoji': emoji, 'title': title, 'what': what, 'value': best[1],
-                        'user': best[0]['user']})
+        most = max((v for v in map(value, rows) if v is not None), default=0)
+        if most >= least:
+            out.append({'key': key, 'emoji': emoji, 'title': title, 'what': what, 'value': most,
+                        'users': [r['user'] for r in rows if value(r) == most]})
     return out
 
 
@@ -301,7 +298,7 @@ def most_wanted(group, members, now):
 
 def overview(group, now=None):
     """This month in numbers, for the Members tab and the bot's /club: {month_label, screenings_together, member_screenings,
-    most_wanted, busiest_theatre, top, members: {uid: {screenings, last_out}}}."""
+    most_wanted, busiest_theatre (None: hardly anyone's been out, or two are level), top, members: {uid: {screenings, last_out}}}."""
     from app import db, Theatre, member_ids
     now = now or places.club_now(group)
     since = since_of('month', now)
@@ -312,10 +309,10 @@ def overview(group, now=None):
     for s in (s for ss in month.values() for s in ss if s.theatre_id):
         by_theatre[s.theatre_id] = by_theatre.get(s.theatre_id, 0) + 1
 
-    busiest = None
-    if by_theatre:
-        tid, n = max(by_theatre.items(), key=lambda kv: kv[1])
-        t = db.session.get(Theatre, tid)
+    busiest, n = None, max(by_theatre.values(), default=0)
+    first = [tid for tid, visits in by_theatre.items() if visits == n]
+    if n >= BUSIEST_MIN and len(first) == 1:
+        t = db.session.get(Theatre, first[0])
         busiest = {'theatre': {'slug': t.slug, 'name': t.name, 'short_name': t.short_name, 'color': t.color},
                    'screenings': n}
     board = leaderboard(group, 'month', now)
