@@ -58,14 +58,14 @@ def counts():
     return dict(db.session.query(ReviewClues.tmdb_id, ReviewClues.count).filter(ReviewClues.count > 0))
 
 
-def diaries(group, but=None):
+def diaries(group, but=()):
     """{TMDB's id: [review]} from the diaries of this club's members who allow it, without `but`'s (who's playing)."""
     import letterboxd
     from app import LetterboxdEntry, User, member_ids
     out = {}
     for e in (LetterboxdEntry.query.join(User, User.id == LetterboxdEntry.user_id)
-              .filter(LetterboxdEntry.user_id.in_(member_ids(group.id) - {but}), LetterboxdEntry.review.isnot(None),
-                      LetterboxdEntry.tmdb_id.isnot(None), User.letterboxd_clues.isnot(False), letterboxd.counts_in(group.id))):
+              .filter(LetterboxdEntry.user_id.in_(member_ids(group.id) - set(but)), LetterboxdEntry.review.isnot(None),
+                      LetterboxdEntry.tmdb_id.isnot(None), User.is_active.isnot(False), User.letterboxd_clues.isnot(False), letterboxd.counts_in(group.id))):
         out.setdefault(e.tmdb_id, []).append(e.review)
     return out
 

@@ -217,7 +217,37 @@ def test_your_own_words_arent_a_clue_to_you(game):
     assert 'club' in {c['from'] for c in game.clues(game.play('Cy'))}
 
 
-@pytest.mark.parametrize('how', ['turned it off', 'left', 'only counts in another club'])
+def test_nor_to_whoever_you_challenge(game):
+    from app import app, db, Challenge, Group
+    game.stock()
+    with app.app_context():
+        db.session.get(Group, game.G).challenges_enabled = True
+        db.session.commit()
+
+    def clues(who, against):
+        r = client(getattr(game, who)).post('/api/challenges', json={'group_id': game.G, 'kind': 'reviews', 'questions': 3, 'stake': 0,
+                                                                     'opponents': [getattr(game, against)]})
+        assert r.status_code in (200, 201), r.json
+        with app.app_context():
+            return {c['from'] for c in json.loads(db.session.get(Challenge, r.json['id']).state_json)['sets']['0'][0]['clues']}
+    game.wrote('Di', 105, THREE)
+    assert clues('Bo', 'Di') == clues('Di', 'Bo') == {'tmdb'} and 'club' in clues('Bo', 'Cy')
+
+
+def test_a_random_game_isnt_one_with_nothing_to_play(game):
+    import challenges
+    from app import app, db, Group
+    with app.app_context():
+        g = db.session.get(Group, game.G)
+        g.quizzes_json = json.dumps({'reviews': True, 'still': True})
+        db.session.commit()
+        drawn = lambda: {challenges.plan_rounds(g, {'kind': 'random'}, random.Random(n))[0][0]['kind'] for n in range(20)}
+        assert drawn() == {'still'}
+        game.stock()
+        assert drawn() == {'still', 'reviews'}
+
+
+@pytest.mark.parametrize('how', ['turned it off', 'left', 'only counts in another club', 'has an account that is off'])
 def test_a_member_who_doesnt_want_to_isnt_in_it(game, how):
     from app import app, db, Group, GroupMembership, User
     game.stock()
@@ -227,6 +257,8 @@ def test_a_member_who_doesnt_want_to_isnt_in_it(game, how):
             db.session.get(User, game.Cy).letterboxd_clues = False
         elif how == 'left':
             GroupMembership.query.filter_by(user_id=game.Cy).delete()
+        elif how == 'has an account that is off':
+            db.session.get(User, game.Cy).is_active = False
         else:
             db.session.get(User, game.Cy).letterboxd_club_id = Group.query.filter(Group.id != game.G).first().id
         db.session.commit()

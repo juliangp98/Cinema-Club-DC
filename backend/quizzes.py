@@ -463,11 +463,11 @@ def not_this(group, user, round_id, out=True):
 
 # ─── Guess from the reviews ───────────────────────────────────────────────────
 
-def _reviews_start(group, rng, avoid=frozenset(), player=None):
+def _reviews_start(group, rng, avoid=frozenset(), players=()):
     """Three lines from one film's reviews (review_clues.py). The films this club's members wrote about come first, each
-    once in a while; a player's own words aren't a clue to them."""
+    once in a while; `players`' own words aren't a clue to them."""
     subjects, everyone = _films(group)
-    ours, kept = review_clues.diaries(group, but=player), review_clues.counts()
+    ours, kept = review_clues.diaries(group, but=players), review_clues.counts()
     enough = lambda f: kept.get(f.tmdb_id, 0) + review_clues.EACH * len(ours.get(f.tmdb_id, ())) >= review_clues.NEEDED
     first = [f for f in everyone if f.tmdb_id in ours and f.key not in avoid and enough(f)]
     rest = _fresh([f for f in subjects if f.tmdb_id not in ours and enough(f)], avoid)
@@ -614,7 +614,7 @@ def start(group, user, kind, source='site', rng=None, mode=''):
         return r, None
     rng = rng or random.Random()
     avoid = recent(user.id, group.id, kind)
-    how = {'mode': mode} if mode and mode in {m['value'] for m in modes(group, kind)} else {'player': user.id} if kind == 'reviews' else {}
+    how = {'mode': mode} if mode and mode in {m['value'] for m in modes(group, kind)} else {'players': {user.id}} if kind == 'reviews' else {}
     state = (RULES[kind][0](group, rng, avoid=avoid, **how)
              or (avoid and RULES[kind][0](group, rng, **how)))          # a repeat beats nothing
     if not state:
