@@ -11,6 +11,11 @@ Questions come from what we already know, so the answer is always right:
 the films (favoring those on the club's calendar) and the bot's quote
 collection. What can be asked, and how each kind looks: questions.py.
 One try each.
+
+The kinds take turns, in the club's daily question and in each member's own
+run of anytime ones: the kind is picked first, then a film for it at the
+level asked for. None comes back until APART others have been asked, and of
+any seven daily questions in a row at least two have pictures.
 """
 import json
 import random
@@ -40,19 +45,70 @@ def today(group=None):
     return places.post_day(places.club_now(group))
 
 
-def make_question(group, day, rng=None, recent=None):
+APART = 6                              # other kinds between two questions of one kind
+PICTURES = 2                           # of a daily question and the APART before it, this many have pictures
+LEVELS = ('easy', 'medium', 'hard')
+LEVEL_TRIES = 4                        # questions made of one kind, at most, looking for the level asked for
+
+
+def _lately(asked):
+    """[(kind, whether it had pictures)] of the latest questions, the newest first, from a query of them."""
+    from app import TriviaQuestion
+    rows = asked.order_by(TriviaQuestion.day.desc(), TriviaQuestion.id.desc()).limit(APART)
+    return [(q.kind, questions.pictured(made_of(q))) for q in rows]
+
+
+def _dailies(group, before):
+    from app import TriviaQuestion
+    return TriviaQuestion.query.filter(TriviaQuestion.group_id == group.id, TriviaQuestion.slot == 'daily', TriviaQuestion.day < before)
+
+
+def _turns(rng, kinds, lately):
+    """The kinds that may come now, in the order to try them: shuffled. After them, for a club whose films don't do for
+    enough kinds, those asked lately, the longest ago first."""
+    waiting = [k for k, _ in lately]
+    order = rng.sample(sorted(kinds), len(kinds))
+    return [k for k in order if k not in waiting], sorted((k for k in order if k in waiting), key=waiting.index, reverse=True)
+
+
+def _off(q, level):
+    """How far a question is from the level asked for."""
+    return abs(LEVELS.index(q['difficulty']) - LEVELS.index(level)) if level else 0
+
+
+def _pick(rng, c, kinds, lately, level, pictures):
+    """The first kind in turn that has a question, at `level` if one of them does (else the nearest); with `pictures`,
+    one that has some, if any does."""
+    fresh, again = _turns(rng, kinds, lately)
+    best = None
+    miss = lambda q: (pictures and not questions.pictured(q), _off(q, level))
+    for k in sorted(fresh, key=lambda k: pictures and not kinds[k].pictures):
+        if best and pictures and not kinds[k].pictures and not miss(best)[1]:
+            break                                             # no more kinds with pictures, and this will do
+        for _ in range(LEVEL_TRIES if level else 1):
+            q = kinds[k].make(rng, c)
+            if not q:
+                break
+            if not any(miss(q)):
+                return q
+            best = min(best or q, q, key=miss)
+    return best or next(filter(None, (kinds[k].make(rng, c) for k in again)), None)
+
+
+def make_question(group, day, rng=None, recent=None, lately=None, level=None, where=questions.DAILY):
     """A question for a club (not saved). The question of the day: the same
     club and day always give the same one, and nothing about the same film or
     quote as the club's other recent daily questions (REPEAT_AFTER). Anytime
-    questions pass their own `rng` and `recent`. Its film comes from the
-    club's source (film_pool: our films, TMDB's best known, or both); its
-    wrong answers are look-alikes from both, and it carries a difficulty."""
+    questions and challenges (`where`) pass their own `rng`, `recent` and
+    `lately` (_lately). Its film comes from the club's source (film_pool: our
+    films, TMDB's best known, or both); its wrong answers are look-alikes from
+    both, and it carries a difficulty: `level`, or the nearest there is."""
     from app import Quote, Showtime, TriviaQuestion, _group_showtime_query
     rng = rng or random.Random(f'{group.id}:{day.isoformat()}')
     if recent is None:
-        recent = {q.ref for q in TriviaQuestion.query.filter(TriviaQuestion.group_id == group.id,
-                                                             TriviaQuestion.slot == 'daily',
-                                                             TriviaQuestion.day >= day - REPEAT_AFTER)}
+        recent = {q.ref for q in _dailies(group, day).filter(TriviaQuestion.day >= day - REPEAT_AFTER)}
+    if lately is None:
+        lately = _lately(_dailies(group, day)) if where == questions.DAILY else []
     now = places.club_now(group)
     on_calendar = {mid for (mid,) in _group_showtime_query(group).with_entities(Showtime.movie_id).filter(
         Showtime.start_time >= now, Showtime.start_time < now + timedelta(days=CALENDAR_DAYS)).distinct()}
@@ -61,15 +117,12 @@ def make_question(group, day, rng=None, recent=None):
     if not subjects:                                          # the pool isn't filled yet: our films for now
         source = 'local'
         subjects, everyone = film_pool.films('local')
+    level = level if level in LEVELS else None
     c = {'subjects': subjects, 'everyone': everyone, 'on_calendar': on_calendar, 'recent': recent, 'source': source,
-         'quotes': Quote.seen_by(group.id).order_by(Quote.id).all()}
-    kinds = list(questions.KINDS.values())
-    rng.shuffle(kinds)
-    for kind in kinds:
-        q = kind.make(rng, c)
-        if q:
-            return q
-    return None
+         'quotes': Quote.seen_by(group.id).order_by(Quote.id).all(), 'group': group, 'now': now, 'level': level}
+    kinds = {k: kind for k, kind in questions.KINDS.items() if where in kind.where}
+    pictures = where == questions.DAILY and sum(had for _, had in lately) < PICTURES
+    return _pick(rng, c, kinds, lately, level, pictures)
 
 
 def question_for(group, day=None):
@@ -104,7 +157,8 @@ def swap(q):
     group = db.session.get(Group, q.group_id)
     recent = {x.ref for x in TriviaQuestion.query.filter(TriviaQuestion.group_id == group.id,
                                                          TriviaQuestion.day >= q.day - REPEAT_AFTER)}
-    made = make_question(group, q.day, rng=random.Random(), recent=recent | {q.ref})
+    lately = [(q.kind, False), *_lately(_dailies(group, q.day))]             # and another kind than this one
+    made = make_question(group, q.day, rng=random.Random(), recent=recent | {q.ref}, lately=lately)
     if not made:
         return "There isn't another question to ask today."
     _put(q, made)
@@ -148,10 +202,6 @@ def waiting_anytime(group, user):
             .order_by(TriviaQuestion.id.desc()).first())
 
 
-LEVELS = ('easy', 'medium', 'hard')
-LEVEL_TRIES = 12                       # questions made, at most, looking for the level asked for (a quarter come out hard)
-
-
 def another(group, user, level=None):
     """An anytime question for `user` (R10d): their unanswered one if there is
     one (no skipping to an easier one), else a new one about something they
@@ -171,14 +221,9 @@ def another(group, user, level=None):
     mine = TriviaQuestion.query.filter(TriviaQuestion.group_id == group.id, TriviaQuestion.day >= day - REPEAT_AFTER,
                                        (TriviaQuestion.asked_by == user.id) | (TriviaQuestion.slot == 'daily')).all()
     n = sum(1 for q in mine if q.asked_by == user.id and q.day == day) + 1
-    made = None
-    for attempt in range(LEVEL_TRIES if level in LEVELS else 1):
-        tried = make_question(group, day, rng=random.Random(f'{group.id}:{user.id}:{day.isoformat()}:{n}:{attempt}'),
-                              recent={q.ref for q in mine})
-        if tried and (not made or _closer(tried, made, level)):
-            made = tried
-        if not tried or level not in LEVELS or made.get('difficulty') == level:
-            break
+    made = make_question(group, day, rng=random.Random(f'{group.id}:{user.id}:{day.isoformat()}:{n}'), recent={q.ref for q in mine},
+                         lately=_lately(TriviaQuestion.query.filter_by(group_id=group.id, asked_by=user.id)), level=level,
+                         where=questions.ANYTIME)
     if not made:
         return None, "We're out of questions for now. Try again tomorrow."
     q = _save(group, day, f'{user.id}:{n}', made, asked_by=user.id)
@@ -188,12 +233,6 @@ def another(group, user, level=None):
         db.session.rollback()
         return waiting_anytime(group, user), None
     return q, None
-
-
-def _closer(a, b, level):
-    """Whether question `a` is nearer the asked-for level than `b`."""
-    at = lambda m: abs(LEVELS.index(m.get('difficulty') or 'medium') - LEVELS.index(level))
-    return at(a) < at(b)
 
 
 def as_dict(q, user=None, reveal=False):

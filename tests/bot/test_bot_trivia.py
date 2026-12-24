@@ -1,7 +1,6 @@
 """Trivia in Discord: today's question and more whenever you like, privately, one try each.
 (The question in #movies is test_bot_game_posts.py.)"""
 import asyncio
-import itertools
 
 import pytest
 
@@ -88,8 +87,8 @@ def test_another_whenever_you_like_at_any_level(bot, monkeypatch):
     import trivia as rules
     from app import app, TriviaQuestion
     bot.switch(trivia_enabled=True, trivia_anytime=True)
-    made, real = itertools.chain(['easy', 'medium', 'hard'], itertools.repeat('easy')), rules.make_question
-    monkeypatch.setattr(rules, 'make_question', lambda *a, **k: (lambda q: q and {**q, 'difficulty': next(made)})(real(*a, **k)))
+    real = rules.make_question
+    monkeypatch.setattr(rules, 'make_question', lambda *a, **k: (lambda q: q and {**q, 'difficulty': k.get('level') or 'easy'})(real(*a, **k)))
     ana = trivia()
     ana.press('A')                                                                       # today's first
     assert ana.labels[:4] == ['Any level', 'Easy', 'Medium', 'Hard']

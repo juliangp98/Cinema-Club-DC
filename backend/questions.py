@@ -23,7 +23,11 @@ import question_pictures
 import quote_facts
 
 ORDER = 'order'
+DAILY, ANYTIME, CHALLENGE = 'daily', 'anytime', 'challenge'        # where a kind can be asked
 FAVOR_CALENDAR = 0.7
+# How well known a film to pick for a level: look-alikes, or a film's being listed, can move a question a step from there.
+FAME = {film_pool.EASY: {film_pool.EASY}, film_pool.MEDIUM: {film_pool.EASY, film_pool.MEDIUM},
+        film_pool.HARD: {film_pool.MEDIUM, film_pool.HARD}}
 
 
 # ─── An order as one number ───────────────────────────────────────────────────
@@ -62,6 +66,12 @@ def in_words(q, choice):
     return ', '.join(q['options'][i] for i in order_of(choice, len(q['options']))) if q.get('shape') == ORDER else q['options'][choice]
 
 
+def pictured(q):
+    """Whether a question is asked with pictures."""
+    show = q.get('show') or {}
+    return bool(show.get('above') or show.get('beside'))
+
+
 def view(q, done=False, choice=None):
     """A question for showing, on the site and in Discord. The right answer, and all that tells it, only when it's
     `done`; `choice`: what they answered."""
@@ -90,8 +100,11 @@ def view(q, done=False, choice=None):
 def _choose(rng, subjects, c, ok=lambda f: True):
     """A film not asked about recently (and passing `ok`): from the club's
     calendar most of the time when the club asks about its own films, a
-    third of the time when it asks about both, never for the TMDB pool."""
+    third of the time when it asks about both, never for the TMDB pool. As
+    well known as the level asked for needs, if there's one."""
     fresh = [f for f in subjects if f.key not in c['recent'] and ok(f)]
+    if c.get('level'):
+        fresh = [f for f in fresh if film_pool.fame(f) in FAME[c['level']]] or fresh
     playing = [f for f in fresh if f.movie_id in c['on_calendar']]
     favor = {'local': FAVOR_CALENDAR, 'both': 0.35}.get(c['source'], 0)
     pool = playing if playing and rng.random() < favor else fresh
@@ -227,7 +240,9 @@ def _quote(rng, c):
 class Kind:
     label: str                                # said beside "Question of the day"
     make: Callable
+    pictures: bool = False                    # it's asked with some, when we have them
     alt: str | None = None                    # what its picture is said to be, where that mustn't say who or what it's of
+    where: tuple = (DAILY, ANYTIME, CHALLENGE)
 
 
 KINDS = {
