@@ -1,30 +1,33 @@
-import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import PageHeader from "../ui/PageHeader";
-import { CardState } from "../ui/Loading";
-import Avatar, { ClubBadge } from "../ui/Avatar";
+import Loading from "../ui/Loading";
+import { ClubBadge } from "../ui/Avatar";
 import ClubBoard from "../components/ClubBoard";
 import ClubHome from "../components/ClubHome";
 import ClubSettings from "../components/ClubSettings";
+import InviteSheet from "../components/InviteSheet";
+import AskingToJoin, { answerable, useRequests } from "../components/JoinRequests";
+import Members from "../components/Members";
 import ClubTabs, { CLUB_TABS } from "../components/SectionTabs";
 import { useShell } from "../shell/AppShell";
 import useShowtimeSheet from "../shell/useShowtimeSheet";
 import { roleLabel, runsClub } from "../roles";
-import { personPath } from "../ui/PersonLink";
 import { count } from "../names";
-import { monthDay } from "../dates";
-import { useJson, send } from "../api";
+import { changed, send } from "../api";
 import { askFirst } from "../ui/ask";
 import "./Club.css";
 
-const ROLE_ORDER = { admin: 0, organizer: 1, member: 2, viewer: 3 };
 const TITLES = { members: "Members", leaderboard: "Leaderboard", settings: "Club settings" };
 
 // The club's page (R6b): its front (ClubHome: tonight, the map, the month and
-// the latest films); members as tiles; the leaderboard by period; and settings
-// for organizers (theatres, join requests, games) and admins (everything).
+// the latest films, and on top who's asking to join, for whoever answers);
+// members, with everything an admin does for one; the leaderboard by period;
+// and settings for organizers (theatres, games, the bot) and admins (everything).
 // ?tab= picks which, so the old /members and /leaderboard links land on
 // theirs. The row at the top (ClubTabs) has the Feed and Theatres in it too.
+// ?club= is for links that come by email or from Discord: it's about that one
+// of your clubs, whichever you were last in.
 export default function ClubPage({ user, apiBase }) {
   const shell = useShell();
   const navigate = useNavigate();
@@ -34,7 +37,16 @@ export default function ClubPage({ user, apiBase }) {
   const asked = params.get("tab");
   const tab = CLUB_TABS.includes(asked) && (asked !== "settings" || runsClub(shell?.role)) ? asked : null;
   const { openShowtime, sheet } = useShowtimeSheet({ user, apiBase, groupId: group?.id });
+  const { hash } = useLocation();
+  const [inviting, setInviting] = useState(false);
+  const { data: requests } = useRequests(shell);
+  const about = Number(params.get("club")), elsewhere = about !== group?.id && shell?.groups?.some(g => g.id === about);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (elsewhere) shell.setGroupId(about); }, [elsewhere, about]);
 
+  if (elsewhere) return <div className="page"><Loading /></div>;
+  // Members had a section in Club settings, with links to it: it's the Members tab now.
+  if (hash === "#settings-members") return <Navigate to="/club?tab=members" replace />;
   if (!group) {
     return (
       <div className="page">
@@ -43,10 +55,13 @@ export default function ClubPage({ user, apiBase }) {
     );
   }
 
+  const canInvite = isAdmin || (shell.canParticipate && group.member_links !== false);
+  const invite = look => canInvite && <button type="button" className={look} onClick={() => setInviting(true)}>Invite someone</button>;
+  const letIn = () => { shell.refreshGroups?.(); changed("members"); };        // how many are in, wherever that's shown
   return (
     <div className="page club-page">
-      <ClubTabs />
-      {tab ? <PageHeader title={TITLES[tab]} /> : (
+      <ClubTabs requests={requests || {}} />
+      {tab ? <PageHeader title={TITLES[tab]} actions={tab === "members" && invite("btn btn-sm btn-primary")} /> : (
         <>
           <header className="club-hero">
             <ClubBadge group={group} size={56} />
@@ -54,59 +69,30 @@ export default function ClubPage({ user, apiBase }) {
               <h1 className="deco club-hero-name">{group.name}</h1>
               {group.description && <p className="club-hero-desc">{group.description}</p>}
               <p className="club-hero-meta">
-                <Link to="/club?tab=members">{count(group.member_count, "member")}</Link> · you're {isAdmin ? "an" : "a"} {roleLabel(shell.role).toLowerCase()}
+                <Link to="/club?tab=members">{count(group.member_count, "member")}</Link> · you're {isAdmin || shell.role === "organizer" ? "an" : "a"} {roleLabel(shell.role).toLowerCase()}
+                {canInvite && <span className="club-hero-invite"> · {invite("linkish")}</span>}
               </p>
             </div>
           </header>
+          <AskingToJoin rows={answerable(requests)} apiBase={apiBase} slug={group.slug} onAnswered={letIn} />
           <ClubHome group={group} apiBase={apiBase} user={user} canParticipate={shell.canParticipate} openShowtime={openShowtime} />
         </>
       )}
       {tab === "members" && (
-        <>
-          <Members group={group} apiBase={apiBase} viewerId={user.id} />
+        <Members group={group} apiBase={apiBase} viewerId={user.id} role={shell.role} requests={requests} onChanged={() => shell.refreshGroups?.()}>
           <LeaveClub group={group} apiBase={apiBase} userId={user.id}
                      onLeft={async () => { await shell.refreshGroups?.(); navigate("/", { replace: true }); }} />
-        </>
+        </Members>
       )}
       {tab === "leaderboard" && <ClubBoard group={group} apiBase={apiBase} viewerId={user.id} />}
       {tab === "settings" && (
-        <ClubSettings group={group} apiBase={apiBase} viewerId={user.id} isAdmin={isAdmin}
+        <ClubSettings group={group} apiBase={apiBase} isAdmin={isAdmin}
                       onChanged={() => shell.refreshGroups?.()}
                       onDeleted={async () => { await shell.refreshGroups?.(); navigate("/groups"); }} />
       )}
+      {inviting && <InviteSheet group={group} apiBase={apiBase} isAdmin={isAdmin} onClose={() => setInviting(false)} onChanged={letIn} />}
       {sheet}
     </div>
-  );
-}
-
-const activeMembers = data => (data || []).filter(m => m.status === "active" && m.user)
-  .sort((a, b) => (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2) || a.user.name.localeCompare(b.user.name));
-
-// Members as poster-style tiles: picture, name, role, and how often they've
-// been out this month (or when they last were).
-function Members({ group, apiBase, viewerId }) {
-  const { data, error, reload } = useJson(`${apiBase}/api/groups/${group.slug}/members`);
-  const { data: stats } = useJson(`${apiBase}/api/groups/${group.id}/stats`);
-  if (!data) return <CardState what="the members" error={error} onRetry={reload} />;
-  const stat = uid => {
-    const s = stats?.members?.[uid];
-    if (!s) return null;
-    if (s.screenings) return `${s.screenings} screening${s.screenings === 1 ? "" : "s"} this month`;
-    return s.last_out ? `Last out ${monthDay(s.last_out)}` : "No screenings yet";
-  };
-  return (
-    <ul className="club-tiles">
-      {activeMembers(data).map(m => (
-        <li key={m.id}>
-          <Link className={`club-tile${m.user.id === viewerId ? " me" : ""}`} to={personPath(m.user.id)}>
-            <Avatar user={m.user} size={72} />
-            <span className="club-tile-name">{m.user.name}{m.user.id === viewerId && <span className="club-you"> (you)</span>}</span>
-            <span className={`ui-badge${m.role === "admin" ? " gold" : m.role === "organizer" ? " go" : ""}`}>{roleLabel(m.role || "member")}</span>
-            {stat(m.user.id) && <span className="club-tile-stat">{stat(m.user.id)}</span>}
-          </Link>
-        </li>
-      ))}
-    </ul>
   );
 }
 

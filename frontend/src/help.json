@@ -163,9 +163,9 @@
    "label": "Club settings → Theatres",
    "to": "/club?tab=settings#settings-theatres"
   },
-  "club-settings-members": {
-   "label": "Club settings → Members",
-   "to": "/club?tab=settings#settings-members"
+  "club-no-letterboxd": {
+   "label": "Members → No Letterboxd yet",
+   "to": "/club?tab=members&show=letterboxd"
   },
   "club-settings-games": {
    "label": "Club settings → Games",
@@ -339,7 +339,7 @@
     {
      "id": "clubs",
      "q": "How do clubs work?",
-     "a": "A club picks the theatres it follows, and its members see each other's plans, comments and games. Find or start one on [the Clubs page](clubs); asking to join sends a request a club admin approves. Some clubs are invite-only: they aren't listed, and members join by an admin's invite. An invite never adds you by itself. It waits at the top of the Clubs page until you say yes or no. In more than one club? Switch from the top bar."
+     "a": "A club picks the theatres it follows, and its members see each other's plans, comments and games. Find or start one on [the Clubs page](clubs); asking to join sends a request, and an organizer or admin says yes. Some clubs are invite-only: they aren't listed, and people come in with [a member's link](help:invite-someone) or an admin's email. An emailed invite never adds you by itself. It waits at the top of the Clubs page until you say yes or no. In more than one club? Switch from the top bar."
     },
     {
      "id": "run-your-own",
@@ -347,14 +347,19 @@
      "a": "Yes, Cinema Club DC is open source. The site, the theatre scrapers and the Discord bot all run from [its code on GitHub](repo), with guides for deploying it and setting up your own bot. Point the scrapers at your city's theatres and run your own copy. (Here, [clubs](clubs) are for the DC area's theatres.)"
     },
     {
+     "id": "invite-someone",
+     "q": "How do I invite somebody to my club?",
+     "a": "Tap Invite someone on the [Club page](club) or on [Members](club-members) (or in Discord: /club, Members), and send them your link. It's yours: they see the club's name, its picture and that you asked them. They sign in or make an account, which sends a request, and they're in once an organizer or admin says yes. The same place says how it went with the people you've asked, and your bell says when one's in. Get a new link, and the old one stops working. It stops too if you leave or become read-only, or if an admin switches members' links off. Ten people can be waiting from one link. Admins can also invite by email: that's the yes already, so they're in as soon as they say so. Somebody in the club's Discord server doesn't need a link: using the bot there makes them a member."
+    },
+    {
      "id": "leave-club",
      "q": "How do I leave a club?",
-     "a": "[Club page → Members → Leave this club](club-leave). You stop seeing its plans, feed and games, and the bot stops counting you as a member, even if you stay in the club's Discord server. Your own plans, lists and stubs stay yours. To come back, ask to join again: an organizer or admin says yes. (An invite-only club has to invite you.) Any [challenge](help:challenges) or tournament match you're still in there is forfeited, so your stake stays in the pot. A club's only admin has to make someone else an admin first. If an admin removes someone, they're out until an admin lets them back in (Club settings → Members → Left or removed) or invites them, even if they use the bot in the club's server."
+     "a": "[Club page → Members → Leave this club](club-leave). You stop seeing its plans, feed and games, and the bot stops counting you as a member, even if you stay in the club's Discord server. Your own plans, lists and stubs stay yours. To come back, ask to join again: an organizer or admin says yes. (For an invite-only club, with a member's link.) Any [challenge](help:challenges) or tournament match you're still in there is forfeited, so your stake stays in the pot. A club's only admin has to make someone else an admin first. If an admin removes someone, they're out until an admin lets them back in ([Members](club-members), under Left, or when they ask again) or invites them, even if they use the bot in the club's server."
     },
     {
      "id": "roles",
      "q": "What can each club role do?",
-     "a": "Read-only members are the audience: they see the club, on the site and in Discord, and can toss kernels, back a player and ask for a roast, but not RSVP, vote, comment or play. Members RSVP, vote, comment and play. Organizers also run polls, the club's theatres and games (which are on, what they post in Discord, and okaying those posts) and answer join requests. Admins can do all that, plus the club's name and picture, invites, roles, removing members and connecting its Discord server."
+     "a": "Read-only members are the audience: they see the club, on the site and in Discord, and can toss kernels, back a player and ask for a roast, but not RSVP, vote, comment or play. Members RSVP, vote, comment and play. Organizers also run polls, the club's theatres and games (which are on, what they post in Discord, and okaying those posts) and answer whoever asks to join. Everyone but read-only members can [invite somebody](help:invite-someone) with a link. Admins can do all that, plus the club's name and picture, invites by email, roles, removing members and connecting its Discord server."
     }
    ]
   },
@@ -529,7 +534,7 @@
     {
      "id": "edit-member",
      "q": "What can a club admin change for a member?",
-     "a": "In [Club settings → Members](club-settings-members), tap Edit (or, in Discord, Edit member on their /profile, or in the Apps menu when you press and hold a person or a message). An admin can connect a member's Letterboxd, add a watch the member forgot or take off one that's wrong (films watched at home too), give or take back kernels with a reason (not their own), and set their role and the name they go by. All of it counts in this club only. The member sees every change and who made it, and most can be undone. Their email, sign-in, notifications, privacy, ratings and watchlist stay their own."
+     "a": "Tap Edit beside them on [Members](club-members), or on their own page (or, in Discord, Edit someone in /club, Members; Edit member on their /profile, or in the Apps menu when you press and hold a person or a message). An admin can connect a member's Letterboxd, add a watch the member forgot or take off one that's wrong (films watched at home too), give or take back kernels with a reason (not their own), and set their role and the name they go by. All of it counts in this club only. The member sees every change and who made it, and most can be undone. Their email, sign-in, notifications, privacy, ratings and watchlist stay their own."
     },
     {
      "id": "club-city",
@@ -634,8 +639,8 @@
     },
     {
      "id": "join-requests",
-     "q": "Can organizers get join requests by email?",
-     "a": "Yes, if they want them: [Settings → Notifications → Someone asks to join your club](notify-which). It's off until you turn it on (admins always get one). Requests also wait in [Club settings → Members](club-settings-members)."
+     "q": "Somebody's asking to join. What do the three answers do?",
+     "a": "Whoever's asking is at the top of the Club page and of [Members](club-members), with a count on the tab, for organizers and admins (and in Discord, in /club, Members). Let them in: they're in, and get an email. Say no: nothing is sent. If they look they see Not this time, and they can ask again after 30 days. Ignore: nobody is told, it looks to them like they're still waiting, and it moves to Ignored on Members, where you can still answer it. The first answer counts. Somebody an admin removed before is an admin's to answer. Admins get an email when somebody asks, five a day at most; organizers do if they [turn it on](notify-which)."
     },
     {
      "id": "bingo-win-name",
@@ -747,7 +752,7 @@
     {
      "id": "bot",
      "q": "What can the bot do?",
-     "a": "Mostly, it listens: say what you saw or post your ticket in the club's channel and [it counts](help:post-a-film). Start with /cinemabot, a menu only you see: what's on tonight, picks for you, films, your plans, your watchlist, your stubs, your profile, the leaderboard, games and polls. /help lists every command. Films and plans: /films, a menu too. What's on (by day, theatre or tickets, or only where someone's going), Find (For you, My watchlist, Surprise me for one random pick, or a kind of film; Alert me saves the search), Theatres and My plans. Pick a film for its showings and + Watchlist, then a showing to say Going, Maybe or Can't go, discuss it, or ask who's in. Fill in film:, theatre: or when: to go straight there. Games: /play, a menu too: what's waiting on you, trivia at any level, your bingo card, the quiz games, who to challenge (and a roast of them) and your kernels. Challenges and tournaments are in it: start one, yours, and the club's. Fill in game: to go straight to one, or against: to challenge somebody. Only you see how you did unless you press Post it. Polls are in it too: what's open and your ballot, which can never be posted. Organizers press New poll, and whoever runs a poll presses Answers to mark them, close voting and finalize it. And /leaderboard: films watched this month, or by: kernels, period: this year or all time, with My kernels under it for just you. Each command's choices are options Discord lists as you type. People: /profile, a menu of yours (stubs and check-ins, watchlist, taste, Letterboxd, alerts), or someone's (compare, give kernels). The club: /club has the leaderboard, the month's card, theatres and keys, members and quotes (add, find or fix one); organizers, admins and whoever runs the server have Club settings in it too, for what the bot posts, where answers start, which theatres' new showtimes go up, and the Monday digest. Club admins also get Edit member, on someone's /profile or in the Apps menu of a person or a message. Replies to you are private unless they're meant for the channel. It works in each club's own server for that club; in a DM, if you're in more than one, it asks which club you mean."
+     "a": "Mostly, it listens: say what you saw or post your ticket in the club's channel and [it counts](help:post-a-film). Start with /cinemabot, a menu only you see: what's on tonight, picks for you, films, your plans, your watchlist, your stubs, your profile, the leaderboard, games and polls. /help lists every command. Films and plans: /films, a menu too. What's on (by day, theatre or tickets, or only where someone's going), Find (For you, My watchlist, Surprise me for one random pick, or a kind of film; Alert me saves the search), Theatres and My plans. Pick a film for its showings and + Watchlist, then a showing to say Going, Maybe or Can't go, discuss it, or ask who's in. Fill in film:, theatre: or when: to go straight there. Games: /play, a menu too: what's waiting on you, trivia at any level, your bingo card, the quiz games, who to challenge (and a roast of them) and your kernels. Challenges and tournaments are in it: start one, yours, and the club's. Fill in game: to go straight to one, or against: to challenge somebody. Only you see how you did unless you press Post it. Polls are in it too: what's open and your ballot, which can never be posted. Organizers press New poll, and whoever runs a poll presses Answers to mark them, close voting and finalize it. And /leaderboard: films watched this month, or by: kernels, period: this year or all time, with My kernels under it for just you. Each command's choices are options Discord lists as you type. People: /profile, a menu of yours (stubs and check-ins, watchlist, taste, Letterboxd, alerts), or someone's (compare, give kernels). The club: /club has the leaderboard, the month's card, theatres and keys, members (and a link to invite somebody) and quotes (add, find or fix one); organizers, admins and whoever runs the server have Club settings in it too, for what the bot posts, where answers start, which theatres' new showtimes go up, and the Monday digest. Club admins also get Edit member, on someone's /profile or in the Apps menu of a person or a message. Replies to you are private unless they're meant for the channel. It works in each club's own server for that club; in a DM, if you're in more than one, it asks which club you mean."
     }
    ]
   },
@@ -763,7 +768,7 @@
     {
      "id": "letterboxd-by-admin",
      "q": "My Letterboxd was connected for me. Is that OK?",
-     "a": "A club admin can connect one for you (admins: [Club settings → Members](club-settings-members) lists who hasn't got one yet, and /club in Discord, Club settings, Everyone's Letterboxd lists the whole server), and so does CinemaBot when Filmlinkd posts about a Letterboxd with exactly one member's name. It counts in that club only until you answer. Tap It's mine and it's yours in every club you're in; tap Not my account and it's disconnected, along with anything it added to your stubs, and nobody can connect that one for you again. You'll find both in [the bell](bell), in [Settings → Connections](profile-letterboxd), and in Discord the next time you use the bot. An admin can't replace one you connected yourself, and if one is ever disconnected by mistake, only you can connect the next."
+     "a": "A club admin can connect one for you (admins: [Members → No Letterboxd yet](club-no-letterboxd) lists who hasn't got one, and the same in Discord, in /club, Members, lists the whole server), and so does CinemaBot when Filmlinkd posts about a Letterboxd with exactly one member's name. It counts in that club only until you answer. Tap It's mine and it's yours in every club you're in; tap Not my account and it's disconnected, along with anything it added to your stubs, and nobody can connect that one for you again. You'll find both in [the bell](bell), in [Settings → Connections](profile-letterboxd), and in Discord the next time you use the bot. An admin can't replace one you connected yourself, and if one is ever disconnected by mistake, only you can connect the next."
     },
     {
      "id": "diary-theatre",

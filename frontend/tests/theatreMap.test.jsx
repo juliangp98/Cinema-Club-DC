@@ -144,10 +144,10 @@ describe("a section's row of pages", () => {
     return links;
   };
   test("Club: Settings for those who run it, and the one you're on marked", async () => {
-    expect(row(<ClubTabs />, "/club", clubShell)).toEqual(["Home*", "Feed", "Theatres", "Members", "Leaderboard"]);
-    expect(row(<ClubTabs />, "/club?tab=members", clubShell)).toEqual(["Home", "Feed", "Theatres", "Members*", "Leaderboard"]);
+    expect(row(<ClubTabs />, "/club", clubShell)).toEqual(["Home*", "Feed", "Members", "Leaderboard", "Theatres"]);
+    expect(row(<ClubTabs />, "/club?tab=members", clubShell)).toEqual(["Home", "Feed", "Members*", "Leaderboard", "Theatres"]);
     expect(row(<ClubTabs />, "/club?tab=settings", clubShell)[0]).toBe("Home*");                 // not theirs to open
-    expect(row(<ClubTabs />, "/theatres", { ...clubShell, role: "organizer" })).toEqual(["Home", "Feed", "Theatres*", "Members", "Leaderboard", "Settings"]);
+    expect(row(<ClubTabs />, "/theatres", { ...clubShell, role: "organizer" })).toEqual(["Home", "Feed", "Members", "Leaderboard", "Theatres*", "Settings"]);
   });
   test("Discover; and nothing for visitors, guests or anyone without a club", async () => {
     expect(row(<DiscoverTabs />, "/calendar", clubShell)).toEqual(["Discover", "Calendar*", "Browse"]);

@@ -555,11 +555,11 @@ def join_requests(slug):
 @app.route('/api/groups/<slug>/requests/<int:request_id>', methods=['POST'])
 @require_auth
 def answer_request(slug, request_id):
-    """{answer: in | no | ignore}. Answers with what's said about it, and who's still asking."""
+    """{say: in | no | ignore}. Answers with what's said about it, and who's still asking."""
     group, membership, err = _runs(slug)
     if err:
         return err
-    done = joining.answer(group, membership, request_id, (request.json or {}).get('answer'))
+    done = joining.answer(group, membership, request_id, (request.json or {}).get('say'))
     return jsonify({**done, **joining.requests(group, membership)})
 
 

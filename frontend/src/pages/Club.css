@@ -4,7 +4,8 @@
 .deco.club-hero-name { margin: 0; font-size: clamp(1.45rem, 4vw, 2.3rem); color: var(--amber); line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
 .club-hero-desc { margin: 0.35rem 0 0; color: var(--cream); }
 .club-hero-meta { margin: 0.2rem 0 0; color: var(--muted); font-size: var(--fs-sm); }
-.club-hero-meta a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.club-hero-invite { white-space: nowrap; }
+.club-hero-meta a, .club-hero-meta .linkish { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
 .club-rows { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .club-row {
@@ -86,16 +87,51 @@ button.club-tonight-title:hover { color: var(--amber); }
   .club-stubs > li { flex: 0 0 min(300px, 84%); scroll-snap-align: start; }
 }
 
-/* Members as tiles (R15) */
-.club-tiles { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.75rem;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.club-tile { height: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; text-align: center;
-  padding: var(--card-pad); background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--card-radius);
-  color: var(--cream); text-decoration: none; }
-.club-tile:hover { border-color: var(--border-strong); }
-.club-tile.me { border-color: var(--gold-line); }
-.club-tile-name { font-weight: 600; overflow-wrap: anywhere; }
-.club-tile-stat { font-size: var(--fs-xs); color: var(--muted); }
+/* Members (components/Members.jsx): a row for each, a tap to their page, and Edit at its end for admins. */
+.members { margin-bottom: 1rem; }
+.members .club-row { padding: 0; gap: 0; }
+.members .club-row > .btn { flex: none; margin-right: 0.75rem; }
+.member-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; color: var(--cream); text-decoration: none; border-radius: var(--radius); }
+.member-link:hover .member-name { color: var(--amber-bright); }
+.member-link > span:first-child { flex: none; }
+.member-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+.member-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.5rem; font-weight: 600; overflow-wrap: anywhere; }
+.member-go { flex: none; color: var(--muted); transform: rotate(-90deg); }
+@media (min-width: 900px) { .members { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; } }
+.members-filter { margin: 0 0 0.8rem; }
+.members-filter .mood-count { margin-left: 0; }
+@media (max-width: 767px) {                                        /* one row, swiped */
+  .members-filter { flex-wrap: nowrap; overflow-x: auto; margin-right: -0.85rem; padding-right: 0.85rem; scrollbar-width: none; }
+  .members-filter::-webkit-scrollbar { display: none; }
+  .members-filter > * { flex: none; }
+}
+.members-intro { margin: 0 0 0.6rem; }
+.members-sub { margin: 1.1rem 0 0.25rem; }
+.no-letterboxd .club-row { flex-wrap: wrap; }
+.no-letterboxd .settings-inline { width: 100%; flex-wrap: nowrap; }
+.no-letterboxd .share-input { flex: 1; width: auto; min-width: 0; }
+.whose .club-row-sub { white-space: normal; }
+@media (min-width: 768px) { .no-letterboxd .settings-inline { width: 22rem; } }
+
+/* Who's asking to join (components/JoinRequests.jsx), and how their link did (components/InviteSheet.jsx). */
+.asking { margin-bottom: 0.9rem; }
+.asking-gone { margin: 0 0 0.9rem; }
+.requests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.9rem; }
+.request { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.75rem; }
+.request .club-row-sub { white-space: normal; }
+.request-say { display: flex; gap: 0.4rem; }
+.request-said:empty { display: none; }
+.request-said { margin: 0.6rem 0 0; color: var(--green); font-size: var(--fs-sm); }
+.requests:empty + .request-said { margin-top: 0; }
+.ignored { margin-bottom: 1rem; }
+.ignored .requests { gap: 0.4rem; }
+.ignored .request { padding: 0.55rem 0.75rem; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius); }
+.invite-link { font-family: var(--font-mono); }
+.invite-people { margin: 0.4rem 0 0; }
+.invite-email-hint { margin-bottom: 0.45rem; }
+.invite-email { flex-wrap: nowrap; }
+.invite-email .share-input { flex: 1; width: auto; min-width: 0; }
+@media (max-width: 767px) { .request-say { width: 100%; } }
 
 /* Leaderboard (R15): period, superlatives, kernels as a bar by source. */
 .club-board-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; margin-bottom: 0.9rem; }

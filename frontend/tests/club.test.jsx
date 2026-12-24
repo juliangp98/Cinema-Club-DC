@@ -9,36 +9,34 @@ import { mockApi, renderPage } from "./support";
 
 const group = { id: 1, slug: "club", name: "Club", discord: true, theatres: ["afi"],
   trivia: { enabled: true, anytime: false, post: "never" }, bingo: { enabled: false }, notes: { enabled: false } };
-const person = (id, name, extra = {}) => ({ id: 10 + id, status: "active", role: "member", user: { id, name }, ...extra });
 const settingsApi = () => mockApi({
   "GET /api/theatres": [{ slug: "afi", name: "AFI Silver", color: "#c33" }, { slug: "suns", name: "Suns", color: "#3c3" }],
-  "GET /api/groups/club/members": [person(1, "Ana", { role: "admin" }), person(2, "Newt", { status: "pending" })],
   "GET /api/groups/club/game-posts": { waiting: [] },
   "PUT /api/groups/club": body => ({ ...group, ...body }),
 });
 
-test("organizers get join requests, theatres and games — not the club's details", async () => {
+test("organizers get theatres and games — not the club's details", async () => {
   const calls = settingsApi();
   renderPage(<ClubSettings group={group} apiBase="" viewerId={3} isAdmin={false} onChanged={() => {}} />, { route: "/club?tab=settings" });
   const jump = screen.getByRole("navigation", { name: "Settings sections" });
-  expect(within(jump).getAllByRole("link").map(a => a.textContent)).toEqual(["Members", "Theatres", "Discord", "Games"]);
-  expect(await screen.findByText("Newt")).toBeInTheDocument();                         // join requests
-  expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+  expect(within(jump).getAllByRole("link").map(a => a.textContent)).toEqual(["Theatres", "Discord", "Games"]);
   expect(screen.queryByLabelText("Name")).toBeNull();                                 // admins'
-  expect(screen.queryByText("In the club (1)")).toBeNull();
+  expect(screen.queryByRole("switch", { name: "Members can invite people" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Delete club" })).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "Suns" }));             // saved as you pick
+  await userEvent.click(await screen.findByRole("button", { name: "Suns" }));      // saved as you pick
   expect(calls.find(c => c.method === "PUT").body).toEqual({ theatres: ["afi", "suns"] });
 });
 
 test("admins get every section", async () => {
-  settingsApi();
+  const calls = settingsApi();
   renderPage(<ClubSettings group={group} apiBase="" viewerId={1} isAdmin onChanged={() => {}} />, { route: "/club?tab=settings" });
   const jump = screen.getByRole("navigation", { name: "Settings sections" });
   expect(within(jump).getAllByRole("link").map(a => a.textContent))
-    .toEqual(["Club", "Members", "Theatres", "Discord", "Games", "Admin"]);
+    .toEqual(["Club", "Theatres", "Discord", "Games", "Admin"]);
   expect(within(jump).getByRole("link", { name: "Games" })).toHaveAttribute("href", "/club?tab=settings#settings-games");
-  expect(await screen.findByText("In the club (1)")).toBeInTheDocument();
+  expect(calls.some(c => c.path.startsWith("/api/groups/club/members"))).toBe(false);       // people are on the Members tab
+  await userEvent.click(screen.getByRole("switch", { name: "Members can invite people" }));     // on to start
+  expect(calls.find(c => c.method === "PUT").body).toEqual({ member_links: false });
 });
 
 const stats = { screenings: 3, film_prints: 1, theatres: 2, late: 1, crew_nights: 0, week_streak: 2, first_going: 1,

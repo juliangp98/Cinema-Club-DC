@@ -100,12 +100,12 @@ export const PAGE_TOURS = {
   ] },
   club: { title: "the Club page", help: "club", steps: [
     { target: ".route-tabs", title: "Your club's pages",
-      body: "The feed, the map of theatres, every member, the leaderboard and, for organizers and admins, the club's settings." },
+      body: "The feed, every member, the leaderboard, the map of theatres and, for organizers and admins, the club's settings at the end. A number on Members is people asking to join." },
     { target: ".club-tonight", title: "The next plan", body: "What people are going to tonight, or next this week. I'm in adds you; tap the title to talk about it." },
-    { target: ".club-month", title: "The month so far", body: "Who's seen how many films, and what stood out, on a ticket or two when there's something to say. See the card is the same as a picture, for any month or year." },
-    { target: ".club-latest", title: "Latest stubs", body: "The last films anyone saw, at a theatre or at home." },
+    { target: ".club-month", title: "The month so far", body: "Who's seen how many films, and what stood out, on a ticket or two when there's something to say. See the card is the same as a picture, for any month or year. Under it, the last films anyone saw." },
+    { target: ".members", title: "Members", body: "Tap anyone for their page. Invite someone gives you a link of your own to send. Whoever's asking to join is on top, for organizers and admins, and admins have Edit on each row." },
     { target: ".club-settings .section-menu", title: "Settings",
-      body: "The theatres you follow and the Monday digest; the Discord server and what the bot posts there; games; and members, where an admin can edit someone's role, name, Letterboxd, stubs and kernels." },
+      body: "The theatres you follow and the Monday digest; the Discord server and what the bot posts there; and games. People are on the Members tab." },
   ] },
   poll: { title: "a poll", help: "polls", steps: [
     { target: ".pv-tabs", title: "Vote or see results", body: "Switch between your ballot, how everyone voted (with the answers once they're in, all at once or live as they come) and the standings." },

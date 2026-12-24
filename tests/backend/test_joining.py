@@ -51,7 +51,7 @@ def waiting(club, who='Ben', which='waiting'):
 
 def answer(club, do, who='Ben', name='Lou'):
     [r] = [r for w in ('waiting', 'ignored') for r in waiting(club, 'Ana', w) if r['user']['name'] == name]
-    return client(club[who]).post(f"/api/groups/matinee/requests/{r['id']}", json={'answer': do})
+    return client(club[who]).post(f"/api/groups/matinee/requests/{r['id']}", json={'say': do})
 
 
 def row(club, who='Lou', **change):
@@ -420,10 +420,10 @@ def test_only_organizers_and_admins_see_and_answer(club):
     [q] = waiting(club)
     for who, code in (('Dee', 403), ('Otis', 403), ('Lou', 404), ('Pia', 404)):
         assert client(club[who]).get('/api/groups/matinee/requests').status_code == code
-        assert client(club[who]).post(f"/api/groups/matinee/requests/{q['id']}", json={'answer': 'in'}).status_code == code
+        assert client(club[who]).post(f"/api/groups/matinee/requests/{q['id']}", json={'say': 'in'}).status_code == code
     assert client().get('/api/groups/matinee/requests').status_code == 401
     client(club['Ana']).put(f"/api/groups/matinee/members/{club['Ben']}/role", json={'role': 'member'})
-    assert client(club['Ben']).post(f"/api/groups/matinee/requests/{q['id']}", json={'answer': 'in'}).status_code == 403      # since they looked
+    assert client(club['Ben']).post(f"/api/groups/matinee/requests/{q['id']}", json={'say': 'in'}).status_code == 403      # since they looked
     assert row(club)['status'] == 'pending'
 
 
@@ -437,7 +437,7 @@ def test_one_clubs_organizers_dont_answer_anothers(club):
         db.session.commit()
     ask(club)
     [q] = waiting(club)
-    assert client(club['Sam']).post(f"/api/groups/other/requests/{q['id']}", json={'answer': 'in'}).status_code == 409
+    assert client(club['Sam']).post(f"/api/groups/other/requests/{q['id']}", json={'say': 'in'}).status_code == 409
     assert row(club)['status'] == 'pending'
 
 
@@ -445,14 +445,14 @@ def test_the_first_answer_is_the_one(club):
     ask(club)
     [q] = waiting(club)
     url = f"/api/groups/matinee/requests/{q['id']}"
-    assert client(club['Ben']).post(url, json={'answer': 'no'}).status_code == 200
-    late = client(club['Ana']).post(url, json={'answer': 'in'})
+    assert client(club['Ben']).post(url, json={'say': 'no'}).status_code == 200
+    late = client(club['Ana']).post(url, json={'say': 'in'})
     assert late.status_code == 409 and late.json == {'error': "Somebody's answered that one already.", 'code': 'answered'} and row(club)['status'] == 'refused'
     ask(club, 'Pia')
     [q] = waiting(club)
-    client(club['Ben']).post(f"/api/groups/matinee/requests/{q['id']}", json={'answer': 'in'})
-    assert client(club['Ana']).post(f"/api/groups/matinee/requests/{q['id']}", json={'answer': 'no'}).json['error'] == "Pia's in already."
-    assert client(club['Ana']).post(f"/api/groups/matinee/requests/{q['id']}", json={'answer': 'maybe'}).status_code == 400
+    client(club['Ben']).post(f"/api/groups/matinee/requests/{q['id']}", json={'say': 'in'})
+    assert client(club['Ana']).post(f"/api/groups/matinee/requests/{q['id']}", json={'say': 'no'}).json['error'] == "Pia's in already."
+    assert client(club['Ana']).post(f"/api/groups/matinee/requests/{q['id']}", json={'say': 'maybe'}).status_code == 400
 
 
 def at_once(*calls):
@@ -475,7 +475,7 @@ def test_two_answers_at_the_same_moment(club, mail):
     ben, ana = client(club['Ben']), client(club['Ana'])
     for uid in ids:
         url = f'/api/groups/matinee/requests/{asked[uid]}'
-        a, b = at_once(lambda: ben.post(url, json={'answer': 'no'}), lambda: ana.post(url, json={'answer': 'in'}))
+        a, b = at_once(lambda: ben.post(url, json={'say': 'no'}), lambda: ana.post(url, json={'say': 'in'}))
         assert sorted((a.status_code, b.status_code)) == [200, 409]
         club['X'] = uid
         assert row(club, 'X')['status'] == ('refused' if a.status_code == 200 else 'active')
@@ -580,6 +580,6 @@ def test_in_discord(club):
     assert [len(get('mine', i).json['asking']) for i in range(4)] == [1, 1, 0, 0] and [get('mine', i).json['invite'] for i in range(4)] == [True, True, True, False]
     assert get('link', 2).json['url'].endswith(token(club)) and get('link', 2).json['club'] == 'Matinee Club' and get('link', 3).status_code == 403
     [q] = get('mine', 1).json['asking']
-    say = lambda i, **k: bot.post('/api/internal/members/answer', json={**who(i), 'id': q['id'], **k}, headers=H)
-    assert say(2, answer='in').status_code == 403 and say(3, answer='in', is_admin=True).status_code == 403      # running the server isn't enough
-    assert say(1, answer='in').json['said'] == "Lou's in." and row(club)['status'] == 'active'
+    press = lambda i, **k: bot.post('/api/internal/members/answer', json={**who(i), 'id': q['id'], **k}, headers=H)
+    assert press(2, say='in').status_code == 403 and press(3, say='in', is_admin=True).status_code == 403      # running the server isn't enough
+    assert press(1, say='in').json['said'] == "Lou's in." and row(club)['status'] == 'active'

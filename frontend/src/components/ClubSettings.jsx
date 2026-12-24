@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import Avatar, { ClubBadge, initialsOf } from "../ui/Avatar";
-import PersonLink from "../ui/PersonLink";
+import { ClubBadge, initialsOf } from "../ui/Avatar";
 import PicturePicker, { sendPicture } from "../ui/PicturePicker";
 import { getJson, send } from "../api";
 import { CardState } from "../ui/Loading";
@@ -12,35 +11,31 @@ import { DEFAULT_CITY } from "../places";
 import { NEVER_ALWAYS, POST_MODES, Segmented } from "../ui/TicketRow";
 import { SaveStatus, SettingRow, SettingsGroup, SettingsSection, Switch, SwitchRow, useSaveStatus } from "../ui/Settings";
 import ClubDiscord from "./ClubDiscord";
-import EditMember from "./EditMember";
-import LetterboxdNames from "./LetterboxdNames";
 import EmojiPuzzles from "./EmojiPuzzles";
 import GamePostsWaiting from "./GamePostsWaiting";
 import { QUIZ_GAMES } from "./QuizGames";
-import { roleLabel } from "../roles";
 import SectionMenu from "../ui/SectionMenu";
 import { askFirst } from "../ui/ask";
 
 // A club's settings (R6b; by category in 7g, on the settings standard —
-// ui/Settings): the club itself, its members, its theatres (and which of them
+// ui/Settings): the club itself, its theatres (and which of them
 // announce new showtimes in Discord), its games (each one card: its switch,
 // its options, what it posts in Discord) and the admin things. Organizers get
-// Members (join requests), Theatres and Games; the rest is admins' (the
-// server checks the same split). Everything saves as you change it.
+// Theatres and Games; the rest is admins' (the server checks the same split).
+// Everything saves as you change it. (Its members are the Members tab.)
 // Where trivia's films come from (R15, film_pool.SOURCES).
 const TRIVIA_SOURCES = [{ status: "local", label: "Our showings" }, { status: "tmdb", label: "Well-known films" },
                         { status: "both", label: "Both" }];
 
 const SECTIONS = [
   { id: "settings-club", label: "Club", admin: true },
-  { id: "settings-members", label: "Members" },
   { id: "settings-theatres", label: "Theatres" },
   { id: "settings-discord", label: "Discord" },
   { id: "settings-games", label: "Games" },
   { id: "settings-admin", label: "Admin", admin: true },
 ];
 
-export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true, onChanged, onDeleted }) {
+export default function ClubSettings({ group, apiBase, isAdmin = true, onChanged, onDeleted }) {
   const base = `${apiBase}/api/groups/${group.slug}`;
   const shell = useShell();
   const [name, setName] = useState(group.name || "");
@@ -50,12 +45,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
   const [announced, setAnnounced] = useState(new Set(group.announce_theatres || []));
   const [allTheatres, setAllTheatres] = useState([]);
   const [theatresLost, setTheatresLost] = useState(null);
-  const [members, setMembers] = useState([]);
-  const [membersLost, setMembersLost] = useState(null);
   const [status, save] = useSaveStatus();
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [invite, setInvite] = useState(null);
-  const [editing, setEditing] = useState(null);          // the member whose Edit panel is open
 
   useEffect(() => {
     setName(group.name || "");
@@ -78,12 +68,6 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { loadTheatres(); }, [apiBase]);
-  const loadMembers = () => {
-    setMembersLost(null);
-    return getJson(`${base}/members`, { cache: false }).then(setMembers).catch(setMembersLost);
-  };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { loadMembers(); }, [base]);
 
   const run = (fn, okText = "Saved") => save(fn, okText);
   const update = async payload => {
@@ -93,21 +77,6 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
     onChanged?.(await sent);
     return true;
   };
-  const memberAction = async (path, method = "POST", payload) => {
-    await send(`${base}/members/${path}`, method, payload);
-    loadMembers();
-  };
-
-  async function sendInvite(e) {
-    e.preventDefault();
-    if (!inviteEmail.trim()) return;
-    await run(async () => {
-      const d = await send(`${apiBase}/api/admin/invite`, "POST", { email: inviteEmail.trim(), group_id: group.id });
-      setInvite(d);
-      setInviteEmail("");
-      loadMembers();
-    });
-  }
 
   async function deleteClub() {
     if (!(await askFirst(`Delete “${group.name}”?`, { yes: "Delete the club", danger: true,
@@ -118,10 +87,6 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
     });
   }
 
-  const pending = members.filter(m => m.status === "pending");
-  const active = members.filter(m => m.status === "active");
-  const invited = members.filter(m => m.status === "invited");
-  const out = members.filter(m => m.status === "removed");      // they left, or an admin took them out (admins only)
   const shown = SECTIONS.filter(sec => isAdmin || !sec.admin);
   const set = (field, label) => v => run(() => update({ [field]: v }), label);
   const followed = allTheatres.filter(t => theatres.has(t.slug));
@@ -149,8 +114,8 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
   return (
     <div className="club-settings ui-split side-top" style={{ "--split-side": "200px" }}>
       <div className="club-settings-main">
-        {!isAdmin && <p className="ui-hint">As an organizer you run the club's join requests, theatres and games. Its name,
-          picture, roles and the rest are for admins.</p>}
+        {!isAdmin && <p className="ui-hint">As an organizer you run the club's theatres and games, and answer whoever asks to join, on
+          Members. Its name, picture, roles and the rest are for admins.</p>}
         <SaveStatus status={status} />
 
         {isAdmin && (
@@ -174,8 +139,10 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
                      onBlur={() => shortName.trim() !== (group.short_name || "") && run(() => update({ short_name: shortName.trim() }))} />
             </SettingRow>
             <SwitchRow label="Listed on the Clubs page" checked={!!group.is_public} onChange={set("is_public")}
-                       hint={group.is_public ? "Anyone signed in can find the club and ask to join; an admin approves each request."
-                         : "Invite-only: hidden from the Clubs page, and nobody can ask to join. Members come in by your invite (Members)."} />
+                       hint={group.is_public ? "Anyone signed in can find the club and ask to join. An organizer or admin says yes first."
+                         : "Invite-only: hidden from the Clubs page. People come in with a member's link, or an admin's invite."} />
+            <SwitchRow label="Members can invite people" checked={group.member_links !== false} onChange={set("member_links")}
+                       hint="Each member has a link of their own to send a friend, who can ask to join with it. Nobody's in until an organizer or admin says yes. Off: the links stop, and on again the same ones work." />
             <div className="ui-setting stack">
               <div className="ui-setting-text">
                 <label className="ui-setting-label" htmlFor="club-desc">Description</label>
@@ -187,98 +154,6 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
             </div>
           </SettingsSection>
         )}
-
-        <SettingsSection id="settings-members" title="Members" intro="Who's in, who's asking to join, and what each member can do.">
-          {isAdmin && (
-            <SettingRow label="Invite by email" hint={invite?.message || "They get an email, and they're in once they say yes."}>
-              <form className="settings-inline" onSubmit={sendInvite}>
-                <input className="share-input" type="email" placeholder="friend@example.com" value={inviteEmail}
-                       onChange={e => setInviteEmail(e.target.value)} aria-label="Email to invite" />
-                <button className="btn btn-sm">Invite</button>
-              </form>
-            </SettingRow>
-          )}
-          {membersLost && <CardState what="the members" error={membersLost} onRetry={loadMembers} />}
-          {invited.length > 0 && (
-            <SettingsGroup title={`Invited (${invited.length})`}>
-              <ul className="club-rows">
-                {invited.map(m => (
-                  <li key={m.id} className="club-row">
-                    <span className="club-row-name">{m.user.name}</span>
-                    <span className="club-row-actions">
-                      <button className="btn btn-sm btn-ghost" onClick={() => run(async () => { await send(`${base}/invites/${m.id}`, "DELETE"); loadMembers(); }, "Invite withdrawn")}>Withdraw</button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </SettingsGroup>
-          )}
-          <SettingsGroup title={`Join requests (${pending.length})`}>
-            {pending.length === 0 ? <p className="ui-hint">No one is waiting to join.</p> : (
-              <ul className="club-rows">
-                {pending.map(m => (
-                  <li key={m.id} className="club-row">
-                    <Avatar user={m.user} size={34} />{/* not a member yet: no page to open */}
-                    <span className="club-row-name">{m.user.name}
-                      {m.was_removed && <small className="club-row-sub">Removed from the club before{isAdmin ? "" : ", so an admin answers this one"}</small>}
-                      {m.left_before && <small className="club-row-sub">Left the club before</small>}</span>
-                    <span className="club-row-actions">
-                      {(isAdmin || !m.was_removed) &&
-                        <button className="btn btn-sm btn-primary" onClick={() => run(() => memberAction(`${m.user.id}/approve`), "Approved")}>Approve</button>}
-                      <button className="btn btn-sm" onClick={() => run(() => memberAction(`${m.user.id}/deny`), "Denied")}>Deny</button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </SettingsGroup>
-          {isAdmin && (
-            <SettingsGroup title={`In the club (${active.length})`}>
-              <p className="ui-hint">Edit someone to set their role or the name they go by here, connect their Letterboxd, fix their
-                stubs, or give and take back kernels.</p>
-              <ul className="club-rows">
-                {active.map(m => (
-                  <li key={m.id} className="club-row">
-                    <Avatar user={m.user} size={34} link />
-                    <span className="club-row-name"><PersonLink user={m.user} />{m.user.id === viewerId && <span className="club-you"> (you)</span>}
-                      <small className="club-row-sub">{roleLabel(m.role)}{m.user.letterboxd_connected && m.user.letterboxd_username && ` · @${m.user.letterboxd_username} on Letterboxd`}</small>
-                    </span>
-                    <span className="club-row-actions">
-                      <button type="button" className="btn btn-sm" aria-label={`Edit ${m.user.name}`} onClick={() => setEditing(m.user)}>Edit</button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </SettingsGroup>
-          )}
-          {isAdmin && <LetterboxdNames base={base} members={active} viewerId={viewerId} onConnected={() => { loadMembers(); onChanged?.(); }} />}
-          {editing && (
-            <EditMember base={base} member={editing} viewerId={viewerId} onClose={() => setEditing(null)}
-                        onChanged={() => { loadMembers(); onChanged?.(); }}
-                        onRemove={async () => {
-                          if (!(await askFirst(`Remove ${editing.name} from the club?`, { yes: "Remove", danger: true,
-                            detail: "They're out until an admin lets them back in, here or with an invite." }))) return;
-                          setEditing(null);
-                          run(() => memberAction(`${editing.id}`, "DELETE"), "Removed");
-                        }} />
-          )}
-          {out.length > 0 && (
-            <SettingsGroup title={`Left or removed (${out.length})`}>
-              <p className="ui-hint">They can't see the club's pages, and using the bot doesn't add them again.</p>
-              <ul className="club-rows">
-                {out.map(m => (
-                  <li key={m.id} className="club-row">
-                    <Avatar user={m.user} size={34} />
-                    <span className="club-row-name">{m.user.name}<small className="club-row-sub">{m.left_before ? "Left" : "Removed by an admin"}</small></span>
-                    <span className="club-row-actions">
-                      <button className="btn btn-sm" onClick={() => run(() => memberAction(`${m.user.id}/approve`), "Back in the club")}>Let back in</button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </SettingsGroup>
-          )}
-        </SettingsSection>
 
         <SettingsSection id="settings-theatres" title="Theatres" intro="The theatres the club follows: its calendar, Discover, digest and games use these.">
           <div id="club-settings-digest">
