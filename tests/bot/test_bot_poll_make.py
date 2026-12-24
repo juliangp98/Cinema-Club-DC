@@ -172,3 +172,15 @@ def test_a_draft_gets_as_long_as_the_ai_can_take(bot, orga, monkeypatch):
     monkeypatch.setattr(bot.api, 'post', post)
     drafted(orga)
     assert dict(waits)['/api/internal/polls/draft'] >= 80
+
+
+def test_a_live_polls_answers_go_where_the_poll_did(orga):
+    """Made in a channel that isn't the club's: each answer is queued for that one, under the poll."""
+    from app import app, DiscordPost
+    orga.channel.id = 4321
+    drafted(orga, s='single', a='both').press('Create now')
+    orga.press('Answers').pick('The answer', 'Suspiria')
+    with app.app_context():
+        [call] = DiscordPost.query.filter_by(kind='poll_call').all()
+        [post] = DiscordPost.query.filter_by(kind='poll').all()
+        assert call.channel_id == post.channel_id == '4321' and post.message_id
