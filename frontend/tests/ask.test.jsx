@@ -33,6 +33,6 @@ test("yes, no, Escape and × each answer, and the focus goes back", async () => 
 });
 
 test("the browser's own pop-up isn't used anywhere", () => {
-  const files = import.meta.glob("../src/**/*.{js,jsx}", { as: "raw", eager: true });
+  const files = import.meta.glob("../src/**/*.{js,jsx}", { query: "?raw", import: "default", eager: true });
   expect(Object.entries(files).filter(([, text]) => /window\.confirm|window\.alert/.test(text)).map(([f]) => f)).toEqual([]);
 });
