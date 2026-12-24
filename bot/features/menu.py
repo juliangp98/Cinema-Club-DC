@@ -272,6 +272,11 @@ def _options(options, chosen=None):
     return out
 
 
+def _chosen(value):
+    """What a list's choice stands for."""
+    return '' if value == NOTHING else str(value)
+
+
 def pick(says, options, at, chosen=None, least=1, most=1):
     """A list to pick from: options are (label, value) or (label, value, about), 25 at most; a value of ''
     is "none of them". What's picked goes in the address where menu.PICK is; an action also has it in
@@ -311,7 +316,7 @@ class _MenuList:
         return made
 
     async def callback(self, interaction: discord.Interaction):
-        picked = ['' if v == NOTHING else str(v) for v in (interaction.data or {}).get('values') or []]
+        picked = [_chosen(v) for v in (interaction.data or {}).get('values') or []]
         await press(interaction, self.at.replace('~', _safe(picked[0]) if picked else ''), self.open, picked)
 
 
@@ -654,7 +659,7 @@ class MenuForm(InItsClub, discord.ui.Modal):
             await interaction.response.defer(ephemeral=True, thinking=True)
         _enter(interaction, self.club_id)
         here, back = _state(interaction) if over else (None, [])
-        said = {k: (b.component.value or '').strip() if isinstance(b.component, discord.ui.TextInput) else (b.component.values or [''])[0].replace(NOTHING, '')
+        said = {k: (b.component.value or '').strip() if isinstance(b.component, discord.ui.TextInput) else _chosen((b.component.values or [''])[0])
                 for k, b in self.boxes.items()}
         await _put(interaction, self.filled(interaction, said, here, back), over)
 

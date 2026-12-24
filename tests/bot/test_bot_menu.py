@@ -66,7 +66,7 @@ def toys(bot):
         raise ApiError(400, '{"error": "Not enough kernels."}')
 
     @menu.form('lookup', 'Look for a film', [menu.Field('q', 'What?', hint='A title', max=40),
-                                           menu.Field('where', 'Where', options=[('Here', 'here'), ('There', 'there')], required=False)])
+                                           menu.Field('where', 'Where', options=[('Here', 'here'), ('There', 'over-there')], required=False)])
     async def look(m, q, where=''):
         return menu.to('one', f=f'{q}@{where}' if where else q)
     yield state
@@ -153,8 +153,8 @@ def test_an_action_says_what_it_did(toys):
 def test_a_form(toys):
     ana = opened(Phone('ana')).press('Search')
     assert ana.form.title == 'Look for a film' and ana.log[-1] == 'form'
-    ana.fill(q='Heat', where='there')
-    assert ana.embed.title == 'Film Heat@there' and ana.press('Back').at == 'list'
+    ana.fill(q='Heat', where='over-there')                                              # a choice keeps its hyphen
+    assert ana.embed.title == 'Film Heat@over-there' and ana.press('Back').at == 'list'
 
 
 def test_something_goes_wrong(toys):
