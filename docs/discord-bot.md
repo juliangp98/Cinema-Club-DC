@@ -116,11 +116,11 @@ only look); the classics are looked after from the home server.
 
 ### Quotes in the talk
 
-Name a film, a character, an actor or a director in the club's channel and the bot sometimes answers with a line
-(`backend/quote_replies.py` says what a message names, `chime_in` in `bot/features/chat.py` when). An organizer
-turns all of it off with **Quotes in the talk**, in Club settings on the site or in `/club`; it's on to start with.
+Name a film, a character, an actor or a director in the club's server, in any channel or thread the bot can write in,
+and it sometimes answers with a line (`backend/quote_replies.py` says what a message names, `chime_in` in
+`bot/features/chat.py` when). An organizer turns all of it off with **Quotes in the talk**, in Club settings on the site or in `/club`; it's on to start with.
 
-- **How often:** one roll a message, and at most one line every 90 seconds. 15% when the club has a quote for who's
+- **How often:** one roll a message, and at most one line every 90 seconds in each channel. 15% when the club has a quote for who's
   named. 10% for a line of the AI's own, only about a film there's no quote for, and never made to look like one. 10% for
   any quote at all when nobody's named and there's a movie word in it (movie, popcorn, 70mm).
 - **What counts:** a film's exact title, however it's typed. One people say anyway (Heat, Up, Home Alone) needs its
@@ -128,8 +128,9 @@ turns all of it off with **Quotes in the talk**, in Club settings on the site or
   there makes the bot quieter. A character's or a person's full name; a surname only when it's one person's among the
   films we have quotes for, and isn't a word, a first name or a common surname. Of two films with one title, it's the
   one whose year is said, then the one on the club's calendar, then the one just talked about, then the best known.
-- **Quiet:** in threads, other channels and DMs, on a film somebody saw (that gets a reaction), on commands, links by
-  themselves, other bots, and `@CinemaBot`, which has its own answer.
+- **Quiet:** in DMs and in channels where it may not write (take away Send Messages to keep it out of one), on a film
+  somebody saw (that gets a reaction), on commands, links by themselves, other bots, and `@CinemaBot`, which has its own
+  answer. In a showing's thread its line stays in Discord: only what people say is copied to the site.
 - **The AI** picks which of several quotes suits, from a dozen of ours, or it's a pick at random: when it's slow (6 seconds),
   over a limit (30 a day for the whole site, both kinds) or down. For that it gets the message without links or tags, and
   the quotes. A line of its own is written from the film's title and year alone, never the message, and is said only if

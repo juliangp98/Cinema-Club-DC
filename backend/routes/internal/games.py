@@ -663,7 +663,7 @@ def internal_quotes():
 @app.route('/api/internal/quotes/named', methods=['POST'])
 @require_internal
 def internal_quote_named():
-    """Somebody said something in a club's channel, and the bot's roll came up: the line to answer with, if
+    """Somebody said something in a club's server, and the bot's roll came up: the line to answer with, if
     there is one. text; earlier: the channel's last messages, the latest first; write: the roll allows a line
     of the AI's own. `random`: they named nothing, so any quote will do if they were talking movies."""
     data = request.json or {}

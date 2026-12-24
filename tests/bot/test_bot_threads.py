@@ -44,6 +44,9 @@ class Thread:
         self.sent.append(('bot', content))
         return Msg(self, content)
 
+    def permissions_for(self, who):
+        return discord.Permissions.all()
+
     async def edit(self, archived=None, **k):
         self.archived = archived
 
@@ -67,7 +70,7 @@ class Webhook:
 class Channel:
     """#movies: its posts and webhooks; `forbid` takes away Manage Webhooks."""
     def __init__(self, hook_name):
-        self.id, self.guild, self.posts, self.hooks, self.forbid, self.hook_name = 901, types.SimpleNamespace(id=900), [], [], False, hook_name
+        self.id, self.guild, self.posts, self.hooks, self.forbid, self.hook_name = 901, types.SimpleNamespace(id=900, me=types.SimpleNamespace(id=4242)), [], [], False, hook_name
 
     async def send(self, content=None, embed=None, view=None, **k):
         m = Msg(self, content, embed, view)
@@ -275,17 +278,23 @@ def test_the_bots_own_posts_webhooks_and_system_messages_are_ignored(started):
     assert len(site_comments(started.s1)) == before
 
 
-def test_no_ambient_quotes_inside_screening_threads(started, monkeypatch):
-    replies = []
+def test_a_quote_in_a_screenings_thread_stays_in_discord(started, monkeypatch):
+    """It may chime in there as anywhere, and only what people say goes to the site."""
+    replies, before = [], len(site_comments(started.s1))
 
     async def reply(*a, **k):
         replies.append(a)
+
+    async def a_line():
+        return 'Here’s looking at you, kid.'
+    monkeypatch.setattr(chat, 'random_quote', a_line)
     trig = dmsg(started, 'That 70mm IMAX print is gorgeous')
     trig.reply = reply
     monkeypatch.setattr(started.bot.random, 'random', lambda: 0.0)
     chat._trigger_cooldown.clear()
     asyncio.run(started.bot.on_message(trig))
-    assert replies == []
+    assert replies == [('Here’s looking at you, kid.',)]
+    assert [c[0] for c in site_comments(started.s1)[before:]] == ['That 70mm IMAX print is gorgeous']
 
 
 def test_edits_and_deletes_in_discord_follow_on_the_site(started):

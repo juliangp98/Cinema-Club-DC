@@ -449,6 +449,12 @@ _NOT_TALK = re.compile(r'https?://\S+|\bwww\.\S+|<[^>\s]*>|^\s*>.*$', re.M)     
 _COMMAND = re.compile(r'\s*[/!$.]\w')
 
 
+def may_answer(message):
+    """Whether the bot can write where this was said."""
+    can = message.channel.permissions_for(message.guild.me)
+    return can.read_message_history and (can.send_messages_in_threads if isinstance(message.channel, discord.Thread) else can.send_messages)
+
+
 def _just_heard(message):
     """The channel's last few messages, the latest first; this one is there for the next."""
     now, heard = time.monotonic(), _heard.setdefault(message.channel.id, deque(maxlen=8))
@@ -460,10 +466,10 @@ def _just_heard(message):
 
 async def chime_in(message, counted=False):
     """Now and then, a line nobody asked for: a quote of who's named, or any quote if they're just talking movies.
-    Only in the club's own channel (so never in a thread), and not for a film somebody saw (`counted`: that gets a
-    reaction), a command, or a link by itself. The backend knows whether the club has these on."""
-    group_id, text = stubs.in_the_channel(message.guild.id if message.guild else None, message.channel.id), message.content or ''
-    if not group_id:
+    In any channel or thread of the club's server it can write in, but not for a film somebody saw (`counted`: that
+    gets a reaction), a command, or a link by itself. The backend knows whether the club has these on."""
+    group_id, text = club_for_guild(message.guild.id) if message.guild else None, message.content or ''
+    if not group_id or not may_answer(message):
         return
     earlier = _just_heard(message)
     if counted or message.type not in (discord.MessageType.default, discord.MessageType.reply) \
@@ -573,8 +579,7 @@ async def on_message(message: discord.Message):
 
     # 2) Talk that does NOT @-call the bot has a chance to summon a quote.
     if not bot_called_out(message):
-        if not in_screening_thread:
-            await chime_in(message, counted)
+        await chime_in(message, counted)
         return
 
     # 3) CinemaBot @-called (real ping OR typed @CinemaBot) -> LLM chat.

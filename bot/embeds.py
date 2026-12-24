@@ -846,7 +846,7 @@ HELP_SECTIONS = [
         ('/profile', "yours: stubs (check in, fix one), stats, watchlist, taste, Letterboxd, alerts, your site account"),
         ('Someone else', "`/profile member:` their stubs, stats and watchlist, compare, give kernels"),
         ('/club', "the club at a glance: the leaderboard, the month's card and stats, theatres and keys, members"),
-        ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in the channel and I might say one'),
+        ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
         ('In a DM', "most of this works there too, for a club you're in. In none? `/films` works for anybody"),
         ('Club settings', "in `/club`, for organizers: what I post, where answers start, new showtimes, the Monday digest, emoji puzzles to check"),
     ]),

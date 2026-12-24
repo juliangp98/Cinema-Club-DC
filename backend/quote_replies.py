@@ -1,4 +1,4 @@
-"""Quote replies: someone names a film, a character, an actor or a director in the club's channel, and the bot sometimes
+"""Quote replies: someone names a film, a character, an actor or a director in the club's server, and the bot sometimes
 answers with a line. The bot rolls first (bot/features/chat.py) and asks here only when its roll came up, so nothing
 in this file has to do with chance except which of several quotes is said.
 
