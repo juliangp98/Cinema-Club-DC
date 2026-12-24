@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ClubSettings from "../src/components/ClubSettings";
 import Stubs from "../src/components/Stubs";
+import { Awards } from "../src/components/film/FilmInfo";
 import FeedPage from "../src/pages/FeedPage";
 import { mockApi, renderPage, reply } from "./support";
 
@@ -127,7 +128,7 @@ test("the feed: the films someone watched in a day are one card", async () => {
   const calls = mockApi({ "GET /api/play": null, "GET /api/feed": { cards: [{ key: "f2:2026-12-10", type: "films", at: "2026-12-10T20:00:00Z", user: { id: 2, name: "Ana" }, films }], days: 90 } });
   renderPage(<FeedPage user={{ id: 1 }} apiBase="" groupId={1} />);
   const card = within((await screen.findByText("Film 1 (2014)")).closest("article"));
-  expect(card.getByText(/watched 6 films/)).toHaveTextContent("🎬 Ana watched 6 films");
+  expect(card.getByText(/watched 6 films/)).toHaveTextContent("Ana watched 6 films");
   expect(card.getByText("<b>Fine</b>")).toBeInTheDocument();                                          // words, not markup
   expect(card.getAllByRole("link", { name: /Film 2/ })[0]).toHaveAttribute("href", "/films/9");
   expect(card.queryByText("Film 5 (2014)")).toBeNull();
@@ -152,4 +153,15 @@ test("an admin says whose Letterboxd one is", async () => {
   await userEvent.selectOptions(pick, "Bo");
   await waitFor(() => expect(screen.queryByText("@cine_bo")).toBeNull());
   expect(calls.find(c => c.method === "POST").body).toEqual({ do: "letterboxd", username: "cine_bo" });
+});
+
+test("a film that won its big award has the cup; one that was only nominated hasn't", () => {
+  const cup = awards => {
+    const { container, unmount } = renderPage(<Awards movie={{ awards }} />);
+    const out = [container.querySelector(".marquee").textContent.trim(), container.querySelectorAll(".ui-icon").length];
+    unmount();
+    return out;
+  };
+  expect(cup("Won 3 Oscars. 44 wins & 27 nominations total")).toEqual(["Won 3 Oscars", 1]);
+  expect(cup("Nominated for 2 Oscars. 5 wins & 9 nominations total")).toEqual(["Nominated for 2 Oscars", 0]);
 });

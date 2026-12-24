@@ -923,6 +923,7 @@ button.list-row:hover .list-row-title { color: var(--amber); }
 .feed-card-went > :not(.paper-ticket) { margin-inline: 0.75rem; }
 .feed-card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
 .feed-kicker { font-size: var(--fs-sm); color: var(--cream); line-height: 1.4; min-width: 0; }
+.feed-kicker .ui-icon { margin-right: 0.35rem; color: var(--amber); }
 .feed-time { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; flex-shrink: 0; }
 .feed-card-main { display: flex; gap: 0.85rem; align-items: flex-start; }
 .feed-poster { flex-shrink: 0; padding: 0; border: none; background: none; cursor: pointer; }

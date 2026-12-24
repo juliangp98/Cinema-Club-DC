@@ -104,7 +104,7 @@ export default function TicketRow({ showtime: s, apiBase, groupId, onRsvp, onAtt
             <div className="ticket-links">
               {s.purchase_link && !s.is_sold_out && (
                 <a className="btn btn-sm btn-primary" href={s.purchase_link} target="_blank" rel="noopener noreferrer">
-                  Tickets ↗
+                  Tickets
                 </a>
               )}
               <Menu label="Add to calendar" triggerClassName="btn btn-sm" trigger={<><Icon name="calendar" /> Add</>}>

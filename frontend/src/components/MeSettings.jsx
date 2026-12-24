@@ -118,8 +118,8 @@ function DiscordRow({ user, apiBase }) {
                   : code ? <>In Discord, open <code>/profile</code>, press Site account, then Enter a code: <code>{code}</code>. It runs out in 10 minutes.</>
                   : "Link it to RSVP, vote and get DMs in the club's server."}>
       {!user.discord_linked && !code && (oauth
-        ? <a className="btn btn-sm" href={`${apiBase}/api/auth/discord/start?mode=connect`}>🔗 Connect Discord</a>
-        : <button type="button" className="btn btn-sm" disabled={busy} onClick={linkCode}>{busy ? "…" : "🔗 Link Discord"}</button>)}
+        ? <a className="btn btn-sm" href={`${apiBase}/api/auth/discord/start?mode=connect`}>Connect Discord</a>
+        : <button type="button" className="btn btn-sm" disabled={busy} onClick={linkCode}>{busy ? "…" : "Link Discord"}</button>)}
       <ActionError>{error}</ActionError>
     </SettingRow>
   );
@@ -156,7 +156,7 @@ function DiaryRows({ lb, call, busy }) {
   return (
     <>
       <SettingRow label="Diary" id="profile-letterboxd"
-                  hint={<>📓 Connected to <a href={`https://letterboxd.com/${lb.username}/`} target="_blank" rel="noreferrer">@{lb.username}</a>
+                  hint={<>Connected to <a href={`https://letterboxd.com/${lb.username}/`} target="_blank" rel="noreferrer">@{lb.username}</a>
                     {read && ` · read ${read}`}</>}>
         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => call("POST", null, "/sync")}>Read it now</button>
         <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => call("DELETE")}>Disconnect</button>
@@ -223,7 +223,7 @@ function WatchlistRows({ lb, apiBase, save, onChange }) {
   return (
     <>
       <SettingRow label="Watchlist" id="profile-letterboxd-watchlist"
-                  hint={`📓 ${w.films} film${w.films === 1 ? "" : "s"} · ${w.matched} in our listings${when ? ` · imported ${when}` : ""}. Import again whenever your list changes; films you've taken off Letterboxd leave.`}>
+                  hint={`${w.films} film${w.films === 1 ? "" : "s"} · ${w.matched} in our listings${when ? ` · imported ${when}` : ""}. Import again whenever your list changes; films you've taken off Letterboxd leave.`}>
         {picker}
         <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={turnOff}>Turn off</button>
       </SettingRow>
@@ -340,7 +340,7 @@ export default function MeSettings({ user, apiBase }) {
         </SettingsSection>
 
         <SettingsSection id="settings-notify" title="Notifications"
-                         intro="Nothing is emailed, sent by Discord DM or pushed until you turn it on here. Every alert also lands in the 🔔 bell.">
+                         intro="Nothing is emailed, sent by Discord DM or pushed until you turn it on here. Every alert also lands in the bell.">
           <NotifySettings apiBase={apiBase} save={save} key={`${user.discord_linked}-${!!user.email}`} />
         </SettingsSection>
 

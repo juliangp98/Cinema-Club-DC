@@ -12,7 +12,7 @@ import Stubs from "./Stubs";
 
 const formatWhen = dayDateTime;
 
-// A watchlisted film: opens its film page (every showing, details). 📓 = it
+// A watchlisted film: opens its film page (every showing, details). "Letterboxd" = it
 // came from their Letterboxd watchlist.
 function FilmRow({ movie, next, source }) {
   const navigate = useNavigate();
@@ -20,7 +20,7 @@ function FilmRow({ movie, next, source }) {
     <span className="list-row-text">
       <span className="list-row-title">
         {movie.title}{movie.release_year ? ` (${movie.release_year})` : ""}
-        {source === "letterboxd" && <span className="chip list-row-chip" title="From their Letterboxd watchlist">📓 Letterboxd</span>}
+        {source === "letterboxd" && <span className="chip list-row-chip" title="From their Letterboxd watchlist">Letterboxd</span>}
       </span>
       <span className="list-row-meta">
         {next ? `Next: ${formatWhen(next.start_time)} · ${next.theatre}` : "No showings scheduled"}

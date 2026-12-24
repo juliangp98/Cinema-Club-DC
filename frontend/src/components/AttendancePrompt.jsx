@@ -35,7 +35,7 @@ export default function AttendancePrompt({ apiBase, refreshKey, onAnswer, onOpen
 
   if (hidden || (!items.length && !logged)) return null;
   return (
-    <Panel tone="go" className="attendance-prompt" aria-label="Did you make it?" title="🎬 Did you make it?" kicker
+    <Panel tone="go" className="attendance-prompt" aria-label="Did you make it?" title="Did you make it?" kicker
            aside={<button className="attendance-prompt-close" onClick={() => setHidden(true)} aria-label="Hide for now">&times;</button>}>
       {logged && (
         <div className="attendance-prompt-done" role="status">
@@ -54,7 +54,7 @@ export default function AttendancePrompt({ apiBase, refreshKey, onAnswer, onOpen
             {item.format_label ? ` · ${item.format_label}` : ""}
             {item.letterboxd && (
               <span className="attendance-diary">
-                📓 In your Letterboxd diary{item.letterboxd.rating ? ` · ${stars(item.letterboxd.rating)}` : ""}
+                In your Letterboxd diary{item.letterboxd.rating ? ` · ${stars(item.letterboxd.rating)}` : ""}
               </span>
             )}
           </span>

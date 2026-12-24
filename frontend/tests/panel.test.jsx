@@ -4,7 +4,7 @@ import Panel from "../src/ui/Panel";
 // The one bordered box (R12): games, prompts and callouts.
 
 test("title, hint, aside and actions in their places", () => {
-  render(<Panel tone="go" title="🎬 Did you make it?" kicker hint="two screenings" aria-label="Did you make it?"
+  render(<Panel tone="go" title="Did you make it?" kicker hint="two screenings" aria-label="Did you make it?"
                 aside={<button>×</button>} actions={<button>Went</button>}><p>VERTIGO</p></Panel>);
   const box = screen.getByRole("region", { name: "Did you make it?" });
   expect(box).toHaveClass("ui-panel", "ui-panel-go");

@@ -143,10 +143,10 @@ function AgendaTile({ entry, onOpen }) {
   const theatres = entry.byTheatre.map(t => t.theatre);
   return (
     <article className={`cal-tile${entry.youGoing ? " mine" : ""}${isPast(entry) ? " past" : ""}`}>
-      <button type="button" className="cal-tile-poster" onClick={() => onOpen(first.shows, first.shows[0])} aria-label={`${m.title} — showtimes`}>
+      <button type="button" className="cal-tile-poster" onClick={() => onOpen(first.shows, first.shows[0])} aria-label={`${m.title} — showtimes${entry.going.length ? `, ${entry.going.length} going` : ""}`}>
         <PosterImage movie={m} fill />
         {entry.rare && <span className="cal-pill rare" title={entry.rare.join(" · ")}>Rare</span>}
-        {entry.going.length > 0 && <span className="cal-pill going" title={entry.going.map(u => u.name).join(", ")}>🎟️ {entry.going.length}</span>}
+        {entry.going.length > 0 && <span className="cal-pill going" title={entry.going.map(u => u.name).join(", ")}><Icon name="stub" size={14} /> {entry.going.length}</span>}
         {entry.youGoing && <span className="cal-pill you">You</span>}
       </button>
       <Link to={`/films/${m.id}`} className="cal-tile-title">{m.title}</Link>
@@ -368,7 +368,7 @@ export default function Calendar({ user, apiBase, groupId }) {
   return (
     <div className={`page calendar view-${view}`}>
       <DiscoverTabs />
-      <PageHeader title={title} meta={!failed && [{ icon: "🎬", label: loading ? "Loading…" : `${filmCount} film${filmCount === 1 ? "" : "s"}` },
+      <PageHeader title={title} meta={!failed && [{ label: loading ? "Loading…" : `${filmCount} film${filmCount === 1 ? "" : "s"}` },
                                        !loading && filmCount > 0 && { label: "Browse them →", to: browseLink, more: true }]} />
 
       <div className="cal-bar">
@@ -415,14 +415,14 @@ export default function Calendar({ user, apiBase, groupId }) {
               <button key={key} type="button" disabled={!entries.length && !announced.length}
                       className={`cal-cell${outside ? " outside" : ""}${d < today ? " past" : ""}${key === ymd(today) ? " today" : ""}${entries.some(e => e.youGoing) ? " mine" : ""}`}
                       onClick={() => { setSpan(AGENDA_SPAN); update({ view: "agenda", date: key, only: "1" }, { replace: false }); }}
-                      aria-label={`${d.toDateString()}: ${entries.length} films`}>
+                      aria-label={`${d.toDateString()}: ${entries.length} films${entries.some(e => e.going.length) ? ", someone's going" : ""}`}>
                 <span className="cal-cell-num">{d.getDate()}</span>
                 {entries.length > 0 && <span className="cal-cell-count">{entries.length} film{entries.length === 1 ? "" : "s"}</span>}
                 {announced.length > 0 && <span className="cal-cell-count soon">+{announced.length} announced</span>}
                 <span className="cal-cell-posters">
                   {entries.slice(0, 3).map(e => <Poster key={e.movie.id} movie={e.movie} />)}
                 </span>
-                {entries.some(e => e.going.length) && <span className="cal-cell-club">🎟️</span>}
+                {entries.some(e => e.going.length) && <span className="cal-cell-club"><Icon name="stub" size={14} /></span>}
               </button>
             );
           })}

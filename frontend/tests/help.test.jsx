@@ -6,7 +6,7 @@ import { TOPICS } from "../src/help";
 import { mockApi, renderPage } from "./support";
 
 // The help guide (R11): one searchable page — with links to the place in the
-// site, and ✨ Ask for signed-in accounts (7f).
+// site, and Ask for signed-in accounts (7f).
 
 test("searching narrows to matching answers, opened", async () => {
   renderPage(<HelpPage />);
@@ -65,25 +65,25 @@ test("no topic has every word: the closest ones", async () => {
   expect(screen.queryByRole("button", { name: "Ask in your own words" })).toBeNull();   // visitors: keyword search only
 });
 
-test("✨ Ask: an answer in the guide's words, with its links and its topics", async () => {
+test("Ask: an answer in the guide's words, with its links and its topics", async () => {
   const calls = mockApi({ "POST /api/help/ask": { ai: true, topics: ["give-kernels"],
     answer: "Tap 🍿 Kernels on a screening in [the feed](feed) — 10 to give a week. [Somewhere](made-up)." } });
   renderPage(<HelpPage />, { shell: { user: { id: 1, is_guest: false }, groupId: 1 } });
   await userEvent.type(screen.getByRole("searchbox", { name: "Search help" }), "how do I thank someone for planning a night{Enter}");
   expect(calls.at(-1)).toMatchObject({ method: "POST", path: "/api/help/ask", body: { q: "how do I thank someone for planning a night" } });
-  const card = (await screen.findByText("✨ AI answer")).closest(".help-answer");
+  const card = (await screen.findByText("AI answer")).closest(".help-answer");
   expect(card).toHaveTextContent("AI can get things wrong");
   expect(screen.getByRole("link", { name: "the feed" })).toHaveAttribute("href", "/feed");
   expect(screen.queryByRole("link", { name: "Somewhere" })).toBeNull();               // an unknown place stays words
   expect(screen.getByRole("link", { name: "Can I give kernels to people?" })).toHaveAttribute("href", "/help#give-kernels");
 });
 
-test("✨ Ask when the AI can't: the closest topics, said so", async () => {
+test("Ask when the AI can't: the closest topics, said so", async () => {
   mockApi({ "POST /api/help/ask": { ai: false, topics: ["save-search"], answer: null, note: "The AI isn't available right now — here are the closest topics." } });
   renderPage(<HelpPage />, { shell: { user: { id: 1, is_guest: false }, groupId: 1 } });
   await userEvent.type(screen.getByRole("searchbox", { name: "Search help" }), "tell me when horror films come");
-  await userEvent.click(screen.getByRole("button", { name: "Ask in your own words" }));   // ✨, inside the bar
-  expect(await screen.findByText("✨ Best matches")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Ask in your own words" }));   // "Ask", inside the bar
+  expect(await screen.findByText("Best matches")).toBeInTheDocument();
   expect(screen.getByText(/isn't available right now/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "How do I save a search?" })).toBeInTheDocument();
 });

@@ -25,7 +25,7 @@ test("slides: the club one only for club members; skip, Escape and Back", async 
   await userEvent.click(screen.getByRole("button", { name: "Next" }));
   expect(screen.getByRole("dialog", { name: "Nothing sent without a yes" })).toBeInTheDocument();   // no "Your club"
   await userEvent.click(screen.getByRole("button", { name: "Back" }));
-  expect(screen.getByRole("dialog", { name: "Make plans together" })).toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Make plans together" }).querySelector(".tour-slide-icon svg")).toBeInTheDocument();
   fireEvent.keyDown(window, { key: "Escape" });
   expect(onFinish).toHaveBeenCalledTimes(1);
   unmount();

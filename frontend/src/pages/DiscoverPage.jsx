@@ -4,6 +4,7 @@ import PageHeader, { PageMeta, SectionTitle } from "../ui/PageHeader";
 import { DiscoverTabs } from "../components/SectionTabs";
 import PosterCard from "../ui/PosterCard";
 import SearchBox from "../ui/SearchBox";
+import Icon from "../ui/Icon";
 import Poster from "../ui/Poster";
 import TheatreLink from "../ui/TheatreLink";
 import ActionError, { useAction } from "../ui/ActionError";
@@ -80,7 +81,7 @@ function Surprise({ apiBase, groupId }) {
             )}
             <div className="surprise-actions">
               <Link className="btn btn-primary btn-sm" to={`/films/${pick.movie.id}`}>See showings</Link>
-              <button className="btn btn-sm" onClick={() => spin()} disabled={state === "loading"}>🎲 Spin again</button>
+              <button className="btn btn-sm" onClick={() => spin()} disabled={state === "loading"}>Spin again</button>
             </div>
             {failed}
           </div>
@@ -89,7 +90,7 @@ function Surprise({ apiBase, groupId }) {
         <div className="surprise-empty">
           <p>{state === "empty" ? "Nothing left to suggest for then. Try a wider window." : "Can't decide? Let the projector pick."}</p>
           <button className="btn btn-primary" onClick={() => spin()} disabled={state === "loading"}>
-            🎲 {state === "loading" ? "Picking…" : "Pick a film"}
+            {state === "loading" ? "Picking…" : "Pick a film"}
           </button>
           {failed}
         </div>
@@ -133,22 +134,22 @@ export function ClubWeek({ apiBase, groupId, viewerId, refreshKey, onOpenShowtim
               <span className="club-week-text">
                 <span className="club-week-name">{p.movie.title}</span>
                 <span className="club-week-meta">{dayLabel(p.start_time)} · {timeLabel(p.start_time)} · {p.theatre}</span>
-                <span className="club-week-who">🎟️ {whoGoing(p.going, viewerId)} going</span>
+                <span className="club-week-who">{whoGoing(p.going, viewerId)} going</span>
               </span>
             </button>
           ))}
           {polls.map(p => (
             <Link key={p.id} to={`/polls/${p.id}`} className="club-week-item">
-              <span className="club-week-icon">🗳️</span>
+              <span className="club-week-icon"><Icon name="poll" /></span>
               <span className="club-week-text">
                 <span className="club-week-name">{p.title}</span>
-                <span className={`club-week-meta${p.you_voted ? "" : " nudge"}`}>{p.you_voted ? "You voted ✓" : "Open poll · vote"}</span>
+                <span className={`club-week-meta${p.you_voted ? "" : " nudge"}`}>{p.you_voted ? "You voted" : "Open poll · vote"}</span>
               </span>
             </Link>
           ))}
           {comments.count > 0 && (
             <button type="button" className="club-week-item" onClick={onOpenActivity}>
-              <span className="club-week-icon">💬</span>
+              <span className="club-week-icon"><Icon name="talk" /></span>
               <span className="club-week-text">
                 <span className="club-week-name">{comments.count} comment{comments.count === 1 ? "" : "s"} this week</span>
                 {comments.latest && (
@@ -304,12 +305,12 @@ export function Coverage({ apiBase, group }) {
   const picked = group?.theatres?.length ? theatres.filter(t => group.theatres.includes(t.slug)) : null;
   const rest = picked ? picked.length - COVERAGE_SHOWN : 0;
   const items = picked ? [
-    { key: "n", icon: "🎭", label: `The club's ${picked.length} theatre${picked.length === 1 ? "" : "s"}`, gold: true, to: "/theatres" },
+    { key: "n", label: `The club's ${picked.length} theatre${picked.length === 1 ? "" : "s"}`, gold: true, to: "/theatres" },
     ...picked.slice(0, COVERAGE_SHOWN).map(t => ({ key: t.slug, node: <TheatreLink theatre={t} short /> })),
     rest > 0 && { key: "rest", label: `+${rest} more`, to: "/theatres", title: picked.slice(COVERAGE_SHOWN).map(t => t.name).join(", ") },
-  ] : [{ key: "n", icon: "🎭", label: `${group ? "All " : ""}${theatres.length} ${city ? `${city.phrase} ` : ""}theatres`, gold: true, to: "/theatres" }];
+  ] : [{ key: "n", label: `${group ? "All " : ""}${theatres.length} ${city ? `${city.phrase} ` : ""}theatres`, gold: true, to: "/theatres" }];
   return <PageMeta className="discover-coverage" label="What Discover covers"
-                   items={[...items, { key: "when", icon: "📅", label: "Next 2 weeks" },
+                   items={[...items, { key: "when", label: "Next 2 weeks" },
                            { key: "all", label: "All theatres →", to: "/theatres", more: true }]} />;
 }
 

@@ -13,7 +13,7 @@ export default function RichText({ text, onNavigate }) {
     out.push(text.slice(last, m.index));
     const to = hrefOf(m[2]);
     out.push(!to ? <Fragment key={m.index}>{m[1]}</Fragment>
-      : isOutside(to) ? <a key={m.index} href={to} className="rich-link" target="_blank" rel="noopener noreferrer">{m[1]} ↗</a>
+      : isOutside(to) ? <a key={m.index} href={to} className="rich-link" target="_blank" rel="noopener noreferrer">{m[1]}</a>
       : <Link key={m.index} to={to} className="rich-link" onClick={onNavigate}>{m[1]}</Link>);
     last = m.index + m[0].length;
   }

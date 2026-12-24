@@ -14,7 +14,7 @@ keep watchlists, check in after screenings, and earn 🍿 kernels.
 
 | Page | What it does |
 |---|---|
-| **Discover** (home) | Shelves of what's worth seeing — rare screenings and 35/70mm prints, last chances, openings, **For you** (from Your taste), double features, spotlights — plus one search bar (✨ describes what you want in words, for club members) and *Surprise me*. |
+| **Discover** (home) | Shelves of what's worth seeing — rare screenings and 35/70mm prints, last chances, openings, **For you** (from Your taste), double features, spotlights — plus one search bar (club members can describe what they want and tap Ask) and *Surprise me*. |
 | **Browse** | Every film in a time window with filters: theatres and areas, genres, decade, format, time of day, rarity, runtime, mood, tickets (available, sold out, coming soon). Any search can be saved as an alert. |
 | **Calendar** | Every showtime as an agenda, a week or a month, with the same filters. Announced films show on the day a theatre expects them. |
 | **Film** and **Theatre** pages | A film's details, ratings, trailer and every showing; a theatre's map, what's on this week, and members' notes. |
@@ -23,7 +23,7 @@ keep watchlists, check in after screenings, and earn 🍿 kernels.
 | **Club** | Members, the leaderboard, the club's theatres and settings (organizers and admins). |
 | **Me** | Your plans and watchlist, **Your stubs** (every film you've seen, wherever that was; add one, or say where) and **Settings** — by category: profile, Your taste, notifications, connections (Discord, Letterboxd, calendar feeds), privacy. |
 | **People** pages | A member's profile, taste match, stubs and game records (within your clubs). |
-| **Help** | Every question answered, with links to the place; ✨ **Ask** answers in your own words (club members). Every page has a short tour (**?** in the top bar). |
+| **Help** | Every question answered, with links to the place; **Ask** answers in your own words (club members). Every page has a short tour (**?** in the top bar). |
 
 Around the pages:
 
@@ -59,7 +59,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 ## How it's built
 
 - **Backend** — Flask, SQLAlchemy and SQLite (WAL), served by Gunicorn. Scrapers use requests,
-  BeautifulSoup and curl_cffi; films are enriched from TMDB and OMDb; AI (Help's ✨ Ask, ✨ search,
+  BeautifulSoup and curl_cffi; films are enriched from TMDB and OMDb; AI (Ask, in Help and the search bar,
   poll drafts, photos of tickets, the chatbot) runs on Groq.
 - **Frontend** — React 18 and Vite, React Router; a hand-made UI kit (`frontend/src/ui`) with one set of
   design tokens. Admins can see every piece live at `/styleguide`.
@@ -104,7 +104,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 │   ├── pages/, components/    # The pages and their parts
 │   ├── ui/                    # The UI kit (ui.css, Panel, Settings, SearchField, TicketRow, …)
 │   ├── shell/                 # App shell: top bar, nav, tours, activity
-│   └── help.json              # Help's questions and answers (also read by ✨ Ask)
+│   └── help.json              # Help's questions and answers (also read by Ask)
 ├── tests/                     # pytest (backend + bot) and vitest (frontend): tests/run.sh
 ├── docs/                      # Configuration, deploying, the bot, scrapers, contributing
 ├── docker-compose.yml, Dockerfile.backend, Dockerfile.frontend, Dockerfile.bot
