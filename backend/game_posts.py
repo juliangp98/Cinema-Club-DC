@@ -390,7 +390,8 @@ def posted(post, message_id, shown=None, channel_id=None, gone=False):
         post.status = 'removed'
         db.session.commit()
         return
-    post.status, post.posted_at, post.message_id = 'posted', post.posted_at or datetime.utcnow(), str(message_id or '')[:30] or None
+    late = post.ref.startswith('stat:') and post.status in ('expired', 'unsaid')      # they said Never while it was on its way: it comes down again
+    post.status, post.posted_at, post.message_id = 'unsaid' if late and message_id else 'posted', post.posted_at or datetime.utcnow(), str(message_id or '')[:30] or None
     if post.kind == 'tonight' and isinstance(shown, dict):
         post.payload_json = json.dumps({**shown, 'channel_id': channel_id and str(channel_id)})
     if post.kind == 'trivia':

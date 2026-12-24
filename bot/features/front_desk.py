@@ -142,8 +142,11 @@ async def take_back(channel, post):
                 if mine:
                     e.set_image(url=f'attachment://{mine}')
             await message.edit(embeds=left)
-    except discord.NotFound:
-        pass                                                             # somebody's deleted it already
+    except discord.HTTPException as e:
+        if e.status >= 500 or e.status == 429:                           # Discord's own trouble: in a minute
+            raise
+        if not isinstance(e, discord.NotFound):                          # (that's somebody having deleted it already)
+            print(f"front_desk: couldn't take message {post['gone']} down (club {club()}): {e!r}")
     await api.post('/api/internal/games/posted', {'post_id': post['id'], 'gone': True})
 
 

@@ -456,8 +456,10 @@ def forget(group, column):
 def merged(old, new):
     """Two accounts turned out to be one person: what's counted, and said, about `old` is about `new`. The caller commits."""
     import stat_news
-    from app import BotSetting, GamePost
+    from app import BotSetting, DiscordPost, GamePost
     swap = lambda uid: new if uid == old else uid
+    for p in DiscordPost.query.filter(DiscordPost.kind == 'stat', DiscordPost.note.like(f'%:{old}:%')):
+        p.note = p.note.replace(f':{old}:', f':{new}:', 1)
     for row in BotSetting.query.filter(BotSetting.key.like('news:%')):
         was = json.loads(row.value or '{}')
         if str(old) in was.get('films', {}):

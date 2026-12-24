@@ -474,7 +474,7 @@ def internal_digest_delivered():
     return jsonify({'marked': len(ids), 'emailed': len(by_user)})
 
 
-LINK_TRIES = 10            # codes one Discord account may try in an hour
+LINK_TRIES = 30            # codes one Discord account may try in an hour (each is looked at twice, then used)
 
 
 @app.route('/api/internal/link/verify', methods=['POST'])

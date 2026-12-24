@@ -324,6 +324,40 @@ def test_never_takes_down_the_stats_that_are_up(w, how):
     assert w.ch.sent == 2                                              # and saying yes again doesn't bring them back
 
 
+def test_never_while_one_is_on_its_way(w, monkeypatch):
+    """It's sent as they say it: it's taken down a minute later."""
+    sees(w, 'Short', 'Ana', day=-20, theatre='suns')
+    w.passes()
+    sees(w, 'Long', 'Ana', 200, theatre='suns')
+    send = w.ch.send
+
+    async def and_then_never(*a, **k):
+        m = await send(*a, **k)
+        never(w.c, 'Ana')
+        return m
+    monkeypatch.setattr(w.ch, 'send', and_then_never)
+    w.passes()
+    assert len(w.ch.up) == 1
+    w.passes()
+    assert w.ch.up == {} and w.ch.sent == 1
+
+
+def test_one_it_may_not_take_down_isnt_tried_forever(w, monkeypatch):
+    tries = []
+    sees(w, 'Short', 'Ana', day=-20, theatre='suns')
+    w.passes()
+    sees(w, 'Long', 'Ana', 200, theatre='suns')
+    w.passes()
+
+    async def no(self):
+        tries.append(1)
+        raise discord.Forbidden(SimpleNamespace(status=403, reason=''), 'no')
+    monkeypatch.setattr(Message, 'delete', no)
+    never(w.c, 'Ana')
+    w.passes(3)
+    assert len(tries) == 1
+
+
 def test_overnight_they_wait_for_each_other(w):
     """Found at three in the morning: at nine it's one message, not one and then the other."""
     saw(w.c, 'Bo', 9), sees(w, 'Short', 'Ana', day=-20, theatre='suns')
