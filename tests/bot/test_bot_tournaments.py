@@ -274,6 +274,20 @@ def test_the_channel_post():
     assert done.title == 'Ana wins the tournament' and 'Second' not in done.description
 
 
+def test_the_bracket_picture_takes_over_from_the_list(club):
+    """With it there, the words are what's being played and the last two results. Without it, more of them."""
+    import embeds
+    results = [{'key': f'W1-{i}', 'label': f"Winners' round {i}", 'a': 'Ana', 'b': 'Bo', 'winner': 'a', 'status': 'done'} for i in range(1, 6)]
+    p = {'tournament_id': 4, 'title': '🏆 Double elimination', 'format': 'double', 'game': '🗣️ Who said it', 'status': 'running', 'stake': 0, 'pot': 0,
+         'payout': 'Winner takes all', 'seats_left': 0, 'closes_at': '2027-03-15T00:00:00+00:00', 'by': 'Ana', 'places': [None, None, None],
+         'backing': {'open': False, 'total': 0, 'count': 0}, 'players': [{'name': 'Ana', 'status': 'accepted', 'seed': 1, 'place': None}],
+         'matches': [*results, {'key': 'GF', 'label': 'Grand final', 'a': 'Ana', 'b': 'Cy', 'winner': None, 'status': 'open'}]}
+    said = lambda e: [i for i in range(1, 6) if f"Winners' round {i}:" in e.description]
+    plain, drawn = embeds.tournament_post_embed(p), embeds.tournament_post_embed({**p, 'sheet': '/api/brackets/4p-ab-cd.png'})
+    assert not plain.image.url and said(plain) == [1, 2, 3, 4, 5]
+    assert drawn.image.url == f'{embeds.SITE_URL}/api/brackets/4p-ab-cd.png' and said(drawn) == [4, 5] and 'Grand final: Ana vs Cy' in drawn.description
+
+
 def test_an_invite_by_dm_works_from_there(club):
     c = start(club.ana, club.bea, club.cal)
     dm, got = Phone('bea', uid=502, guild_id=None), []

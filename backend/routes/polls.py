@@ -115,6 +115,20 @@ def poll_sheet(name):
     return resp
 
 
+@app.route('/api/brackets/<string:name>.png')
+def bracket_picture(name):
+    """A tournament's bracket, for Discord (bracket_pictures.py). Public, by signed link."""
+    import re
+    import bracket_pictures
+    m = re.fullmatch(r'(\d{1,9})([aps])-([0-9a-f]{24})-([0-9a-f]{20})', name)
+    path = bracket_pictures.render(*m.groups()) if m else None
+    if not path:
+        return jsonify({'error': 'Not found'}), 404
+    resp = send_file(path, mimetype='image/png')
+    resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    return resp
+
+
 @app.route('/api/poll-drafts/<int:draft_id>')
 @require_auth
 def get_poll_draft(draft_id):

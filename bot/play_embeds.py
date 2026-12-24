@@ -409,14 +409,15 @@ def cup_embed(t, note=None):
     people = sorted((p for p in t['players'] if p['status'] not in ('declined', 'expired')), key=lambda p: (p['place'] or 99, p['seed'] or 99))
     lines += ['', *(_entrant(t, p) for p in people)]
     played = [x for part in ('winners', 'losers', 'league', 'final') for x in t['bracket'][part] if x['status'] in ('open', 'done')]
-    shown = [x for x in played if x['status'] == 'open'] + [x for x in played if x['status'] == 'done'][-6:]
+    sheet = t.get('sheet')                                       # the bracket: with that there, the last results are enough
+    shown = [x for x in played if x['status'] == 'open'] + [x for x in played if x['status'] == 'done'][-2 if sheet else -6:]
     if shown:
         lines += ['', *(_match(x) for x in shown[:10])]
-    if t.get('standings'):
+    if t.get('standings'):                                       # in words too: a picture here can't be read aloud
         lines += ['', 'Won, lost and scored so far:' if t['status'] == 'running' else 'Won, lost and scored:',
                   *(f"{n}. {plain(r['user']['name'])}: {r['won']}, {r['lost']}, {r['score']}" for n, r in enumerate(t['standings'], 1) if r.get('user'))]
     lines += backing(t['backing'], t['players'], 'the first match is decided')
-    return card(cup_title(t), '\n'.join(lines), f"{SITE_URL}/tournaments/{t['id']}")
+    return embeds._sheet(card(cup_title(t), '\n'.join(lines), f"{SITE_URL}/tournaments/{t['id']}"), sheet)
 
 
 def _cup_standing(t):
