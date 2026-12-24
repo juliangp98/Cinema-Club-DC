@@ -545,7 +545,12 @@ class Crawl:
         if asked and phone.menu and not phone.new and not phone.menu.said.get('content') and any(target(i)[0] == 'mp' for i in phone.menu.items):
             self.bad(path, "not posted, and it doesn't say why")
         if was is not None and was.how == 'post' and (after := next((p for p in self.world.posts() if p.id == was.post_id), None)) and drawn(after.said) != was.looked:
-            found.append(At('post', dict(after.said), path))                                        # the post itself was drawn again
+            if self.guild is None and any(target(i)[0] == 'mh' for i in after.items):                # in a DM it's theirs, and it's their menu now
+                here, trail = menu._state(NS(message=after))
+                self._check_frame(path, here, trail, ['home'], was)
+                found.append(At('menu', dict(after.said), path, here, trail))
+            else:
+                found.append(At('post', dict(after.said), path))                                    # the post itself was drawn again
         if was is not None and not found and not phone.changed and 'taken away' not in phone.log and not nothing_new:
             return None
         for at in found:
@@ -693,7 +698,7 @@ class Crawl:
 
             def act(phone):
                 on = at.said and (self._up_there(at) or Post(self.room, at.mine != 'post', **at.said))
-                phone.form, phone.form_on = at.form, on
+                phone.form, phone.form_on, at.post_id = at.form, on, on and on.id
                 if at.mine != 'post':
                     phone.menu = on
                 phone.fill(**answers)
@@ -707,7 +712,7 @@ class Crawl:
     def _under(at):
         """The screen the form was opened on."""
         under = At(at.mine or 'menu', at.said, at.path, at.here, at.back)
-        under.pressed, under.post_id = at.pressed, None
+        under.pressed, under.post_id = at.pressed, at.post_id
         return under
 
     @staticmethod
