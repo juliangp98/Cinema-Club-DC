@@ -559,9 +559,84 @@ def add_quotes(texts, character='Rick'):
 LINES = ['We’ll always have Paris.', 'Round up the usual suspects.', 'I stick my neck out for nobody.']
 
 
-def test_no_quote_comes_up_twice_while_others_are_left(club):
-    """E15: across a challenge's games, and trivia and Who said it draw from the same quotes."""
+def test_two_reaching_a_question_together_get_the_same_one(club, monkeypatch):
+    """Making one can commit (it looks at what's stored), and what the other player got meanwhile was then written over:
+    Bo was asked one thing, and marked on another."""
+    import challenges
+    import quizzes
+    from app import app, db, Challenge
+    cid = make(club, opponents=[club['Bo']]).json['id']
+    act(club, 'Bo', cid, 'respond', accept=True)
+    start, *rest = quizzes.RULES['who_said']
+    ana, bo = client(club['Ana']), client(club['Bo'])
+    for who in (ana, bo):
+        who.get(f'/api/challenges/{cid}/play')                                   # both on the first one, which is there from the start
+    bos = {}
+
+    def slow(*a, **k):
+        mine = start(*a, **k)
+        if 'started' in bos:
+            return mine
+        bos['started'] = True                                                    # Bo gets there while Ana's is being made
+        bos['second'] = bo.post(f'/api/challenges/{cid}/play', json={'choice': 0}).json['question']
+        db.session.commit()
+        return {**mine, 'options': bos['second']['options'][::-1]}
+    monkeypatch.setitem(quizzes.RULES, 'who_said', (slow, *rest))
+    anas = ana.post(f'/api/challenges/{cid}/play', json={'choice': 0}).json['question']
+    again = bo.get(f'/api/challenges/{cid}/play').json['question']
+    assert anas['q'] == again['q'] == 1 and anas['options'] == bos['second']['options'] == again['options']
+    with app.app_context():
+        assert len(challenges._made(challenges._state(db.session.get(Challenge, cid)), 0)) == 2
+
+
+# ── Trivia's kinds, in a challenge ──
+
+@pytest.fixture
+def ordered(club, monkeypatch):
+    """A challenge of three trivia questions, Ana against Bo; the first is four films to put in order."""
     import trivia
+    from app import app, db, Group
+    with app.app_context():
+        db.session.get(Group, club['G']).trivia_enabled = True
+        db.session.commit()
+    n = iter(range(9))
+
+    def made(*a, **k):
+        i = next(n)
+        order = {'kind': 'order', 'prompt': 'Put these in order, oldest first.', 'shape': 'order', 'answer': 5} if i == 0 else {}
+        return {'kind': 'first', 'prompt': f'Which came first? {i}', 'shape': None, 'answer': 0, 'options': ['Vertigo', 'Heat', 'Alien', 'Stalker'],
+                'ref': str(i), 'movie_id': None, 'tmdb_id': None, 'difficulty': 'hard', 'show': None, **order}
+    monkeypatch.setattr(trivia, 'make_question', made)
+    cid = make(club, kind='trivia', opponents=[club['Bo']]).json['id']
+    act(club, 'Bo', cid, 'respond', accept=True)
+    return cid
+
+
+def test_films_put_in_order_in_a_challenge(club, ordered):
+    import questions
+    import trivia
+    right = questions.order_of(5, 4)
+    ana, bo = client(club['Ana']), client(club['Bo'])
+    q = ana.get(f'/api/challenges/{ordered}/play').json['question']
+    assert (q['kind'], q['what'], q['shape'], q['worth']) == ('trivia', 'Put in order', 'order', trivia.worth('daily', 'hard')) and 'order' not in q
+    say = lambda who, choice: who.post(f'/api/challenges/{ordered}/play', json={'choice': choice, 'turn': q['turn']})
+    assert [say(ana, x).status_code for x in ([0, 1], [0, 0, 1, 2], 24)] == [400] * 3
+    got = say(ana, right).json
+    assert got['answered']['last']['right'] and got['answered']['score'] == q['worth'] and got['answered']['order'] == got['answered']['yours'] == right
+    assert bo.get(f'/api/challenges/{ordered}/play').json['question']['options'] == q['options']
+    got = say(bo, [*right[:2], right[3], right[2]]).json                                  # two in place is nothing
+    assert not got['answered']['last']['right'] and got['answered']['score'] == 0 and got['question']['shape'] == 'pick'
+
+
+def test_what_trivia_can_be_in_a_challenge():
+    import question_kinds as kinds
+    left_out = {k for k, kind in kinds.KINDS.items() if kinds.CHALLENGE not in kind.where}
+    assert left_out == {'plot', 'town', 'still', 'emoji', 'who_said', 'higher_lower'}
+
+
+def test_no_quote_comes_up_twice_while_others_are_left(club, monkeypatch):
+    """E15: across a challenge's games, and trivia and Who said it draw from the same quotes."""
+    import questions
     from app import app, db, Challenge, Group
     add_quotes(LINES)                                                            # four in all, with the fixture's
     for _ in range(3):
@@ -570,16 +645,13 @@ def test_no_quote_comes_up_twice_while_others_are_left(club):
     with app.app_context():
         db.session.get(Group, club['G']).trivia_enabled = True
         db.session.commit()
-    builders, trivia.BUILDERS = trivia.BUILDERS, (trivia._quote,)
-    try:
-        for _ in range(3):
-            cid = make(club, opponents=[club['Bo']], rounds=[{'kind': 'trivia', 'questions': 2}, {'kind': 'who_said', 'questions': 2}]).json['id']
-            assert len(play(club, 'Ana', cid, [True] * 4)) == 4
-            with app.app_context():
-                sets = json.loads(db.session.get(Challenge, cid).state_json)['sets']
-            assert len({q['ref'] for qs in sets.values() for q in qs}) == 4
-    finally:
-        trivia.BUILDERS = builders
+    monkeypatch.setattr(questions, 'KINDS', {'quote': questions.KINDS['quote']})
+    for _ in range(3):
+        cid = make(club, opponents=[club['Bo']], rounds=[{'kind': 'trivia', 'questions': 2}, {'kind': 'who_said', 'questions': 2}]).json['id']
+        assert len(play(club, 'Ana', cid, [True] * 4)) == 4
+        with app.app_context():
+            sets = json.loads(db.session.get(Challenge, cid).state_json)['sets']
+        assert len({q['ref'] for qs in sets.values() for q in qs}) == 4
 
 
 def test_a_game_that_runs_dry_ends_there_for_everyone(club, monkeypatch):

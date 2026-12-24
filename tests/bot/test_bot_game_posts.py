@@ -68,7 +68,7 @@ def test_an_approved_question_goes_up_once_without_pinging(bot):
     run(bot.games_loop.coro())
     run(bot.games_loop.coro())
     [(embed, view, kw)] = bot.sent
-    assert embed.title == 'Question of the day' and len(items_of(view)) == 4
+    assert embed.title.startswith('Question of the day: ') and 2 <= len(items_of(view)) <= 4
     assert kw['allowed_mentions'].everyone is False and kw['allowed_mentions'].roles is False
 
 

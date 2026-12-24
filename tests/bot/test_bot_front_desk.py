@@ -303,7 +303,7 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
     show_ = {**when, 'showtime_id': 1, 'movie_id': 1, 'title': film, 'site_path': '/x', 'note': None, 'open': True, 'going': [ana, 'Bo'], 'going_more': 2, 'maybe': ['Cy'],
              'maybe_more': 0, 'watch': [], 'watch_more': 0, 'minutes': 170, 'last': True}
     q = {'id': 1, 'prompt': f'Who directed {film}?', 'options': ['Ida Lupino', film, 'c', 'd'], 'kind': 'quote', 'difficulty': 'easy', 'kernels': 2}
-    was = {**q, 'answer': 1, 'stats': {'correct': 3, 'answered': 5}}
+    was = {**q, 'answer': 1, 'right': film, 'stats': {'correct': 3, 'answered': 5}}
     scores = [{'name': ana, 'kernels': 12, 'correct': 5}, {'name': 'Bo', 'kernels': 9, 'correct': 4}, {'name': None, 'kernels': 9, 'correct': 4}] * (n // 2)
     poll = {'poll_id': 1, 'title': film, 'categories': 14, 'status': 'open', 'how': 'One kernel for each right pick.', 'creator': ana, 'scoring_mode': 'single', 'reveal': 'live',
             'closes_at': '2031-06-21T01:00:00+00:00'}

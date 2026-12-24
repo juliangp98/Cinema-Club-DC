@@ -96,7 +96,8 @@ DISCORD_CLIENT_SECRET = os.environ.get('DISCORD_CLIENT_SECRET', '')
 from models import (  # noqa: E402 — the tables (models.py), re-exported
     ActivityEvent, Announcement, Attendance, BingoCard, BingoKept, BotSetting, Challenge, ChallengeBet, ChallengePlayer, ClubDigest, CommandUse,
     DiscordDeletion, DiscordPost,
-    DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, EmojiPlotChoice, FilmFacts, GamePost, Group, GroupMembership,
+    DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, EmojiPlotChoice, FilmFacts, FilmPlot, GamePost, Group,
+    GroupMembership,
     KernelGift, LetterboxdEntry, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
     PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PosterColor, PushSubscription, QuizRound, Quote, RSVP,
     Reaction, Roast, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SentOnce, SharedRsvp, Showtime,

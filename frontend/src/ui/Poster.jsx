@@ -16,14 +16,14 @@ export function posterInitials(title) {
 // to load) it shows the title over the site's ticket mark, or, when the poster
 // is small (under ~80px wide, decided by a container query), its initials. `className`
 // sizes it; `fill` makes it fill a sized parent. `wide` is how wide that is, in pixels,
-// so it loads a picture that size.
-export default function Poster({ movie, wide = 150, className = "", fill = false, loading = "lazy", alt = "" }) {
+// so it loads a picture that size. `onLost`: told when it won't load.
+export default function Poster({ movie, wide = 150, className = "", fill = false, loading = "lazy", alt = "", onLost }) {
   const [broken, setBroken] = useState(false);
   const src = movie?.poster_url;
   useEffect(() => setBroken(false), [src]);
   const cls = `${className}${fill ? " poster-fill" : ""}`;
   if (src && !broken) {
-    return <img className={`poster-img ${cls}`} {...pictureAt(src, wide)} alt={alt} loading={loading} onError={() => setBroken(true)} />;
+    return <img className={`poster-img ${cls}`} {...pictureAt(src, wide)} alt={alt} loading={loading} onError={() => { setBroken(true); onLost?.(); }} />;
   }
   return (
     <span className={`poster-ph ${cls}`} role="img" aria-label={movie?.title || "No poster"}>

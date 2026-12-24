@@ -96,7 +96,7 @@ def test_ask_first_waits_for_an_admin(club):
     tick()
     assert ready() == []
     [p] = posts(club).json['waiting']
-    assert p['kind'] == 'trivia' and p['question']['options'][p['answer']] and p['can_swap']
+    assert p['kind'] == 'trivia' and p['checked']['right'] in p['checked']['more' if p['question']['shape'] == 'order' else 'options'] and 'answer' not in p['question'] and p['can_swap']
     assert 'game_review' in bell(club, 'Ana') and posts(club, 'Bo').status_code == 403
     dm = client().get('/api/internal/notifications/dm', headers=H).json
     assert [d['reviews'] for d in dm if d['discord_user_id'] == '9701'] == [[p['id']]]   # the DM gets the buttons

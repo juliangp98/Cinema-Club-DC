@@ -89,7 +89,7 @@ def test_one_question_a_day_the_same_for_everyone(club):
     turn_on(club)
     bo, ana = today(club, 'Bo'), today(club, 'Ana')
     q = bo['question']
-    assert bo['enabled'] and q['id'] == ana['question']['id'] and len(q['options']) == 4 and len(set(q['options'])) == 4
+    assert bo['enabled'] and q['id'] == ana['question']['id'] and 2 <= len(q['options']) == len(set(q['options'])) <= 4
     assert not {'answer', 'stats', 'movie', 'mine'} & set(q)                    # nothing given away before you answer
     assert q['difficulty'] in ('easy', 'medium', 'hard') and bo['yesterday'] is None
     import trivia
@@ -141,7 +141,7 @@ def test_yesterdays_question_is_revealed_and_closed(club):
 
 def test_every_kind_asks_something_true(club):
     import film_pool
-    import trivia
+    import questions
     from app import app, Movie, Quote
     with app.app_context():
         films = [film_pool.from_movie(m) for m in Movie.query.filter(Movie.tmdb_id >= 900000)]
@@ -149,10 +149,10 @@ def test_every_kind_asks_something_true(club):
              'quotes': Quote.query.all()}
         directors = {f.title: f.director for f in films}
         years = {f.title: f.year for f in films}
-        for build in trivia.BUILDERS:
+        for kind in ('director', 'cast', 'first', 'tagline', 'quote'):          # the rest: test_question_checker.py
             for seed in range(25):
-                q = build(random.Random(seed), c)
-                assert q, build.__name__
+                q = questions.KINDS[kind].make(random.Random(seed), c)
+                assert q and q['kind'] == kind, kind
                 assert q['difficulty'] in ('easy', 'medium', 'hard')
                 right = q['options'][q['answer']]
                 assert len(set(q['options'])) == 4
@@ -309,22 +309,105 @@ def test_the_trivia_page(club):
     assert page(club, 'Out').status_code == 403 and page(club, game='nope').status_code == 404
 
 
-def test_an_anytime_question_at_a_difficulty(club, monkeypatch):
-    """Ask for easy, medium or hard: the first question made at that level, or the closest one found."""
+# ── kinds take turns (Dec 2026) ──
+
+def kinds_of(monkeypatch, n=0, pictured=0, **levels):
+    """The kinds there are: `n` in words and `pictured` with pictures, then any in `levels` ({kind: the levels it makes, in turn})."""
     import itertools
+    import question_kinds
+    import questions
+
+    def kind(name, pictures, order=('medium',)):
+        made = itertools.count()
+
+        def make(rng, c):
+            i = next(made)
+            return question_kinds._question(rng, name, f'{name} {i}', 'a', ['b', 'c', 'd'], ref=f'{name}:{i}',
+                                       difficulty=order[min(i, len(order) - 1)], beside=['film:1'] * 4 if pictures else None)
+        return question_kinds.Kind(name, make, pictures=pictures)
+    monkeypatch.setattr(questions, 'KINDS', {**{f'w{i}': kind(f'w{i}', False) for i in range(n)}, **{f'p{i}': kind(f'p{i}', True) for i in range(pictured)},
+                                             **{k: kind(k, False, order) for k, order in levels.items()}})
+
+
+def daily_run(c, days):
+    import trivia
+    from app import app, db, Group
+    with app.app_context():
+        g = db.session.get(Group, c['G'])
+        return [trivia.question_for(g, trivia.today() - timedelta(days=d)).kind for d in range(days, 0, -1)]
+
+
+def test_no_kind_comes_back_until_six_others_have_been_asked(club, monkeypatch):
+    turn_on(club)
+    kinds_of(monkeypatch, n=7, pictured=3)
+    run = daily_run(club, 60)
+    assert len(set(run)) == 10
+    for i in range(6, 60):
+        assert len(set(run[i - 6:i + 1])) == 7, run[i - 6:i + 1]
+        assert sum(k.startswith('p') for k in run[i - 6:i + 1]) >= 2, run[i - 6:i + 1]      # two of any seven have pictures
+
+
+def test_a_club_whose_films_do_for_few_kinds_gets_them_in_turn(club, monkeypatch):
+    turn_on(club)
+    kinds_of(monkeypatch, n=3)
+    run = daily_run(club, 12)
+    assert all(len(set(run[i:i + 3])) == 3 for i in range(10))                      # the one asked longest ago, each time
+
+
+def test_a_members_own_run_has_its_own_turns(club, monkeypatch):
+    turn_on(club)
+    anytime_on(club)
+    kinds_of(monkeypatch, n=8)
+
+    def run(who):
+        out = []
+        for _ in range(16):
+            q = another(club, who).json
+            out.append(q['kind'])
+            answer(club, who, q, 0)
+        return out
+    for who in ('Bo', 'Ana'):
+        kinds = run(who)
+        assert all(len(set(kinds[i:i + 7])) == 7 for i in range(10)), kinds
+
+
+def test_trying_another_brings_another_kind(club, monkeypatch):
+    import trivia
+    from app import app, db, Group
+    turn_on(club)
+    kinds_of(monkeypatch, n=2)
+    with app.app_context():
+        q = trivia.question_for(db.session.get(Group, club['G']))
+        was = q.kind
+        for _ in range(6):
+            assert trivia.swap(q) is None and q.kind != was
+            was = q.kind
+
+
+def test_an_anytime_question_at_a_difficulty(club, monkeypatch):
+    """Ask for easy, medium or hard: the first kind in turn with one at that level, or the nearest found."""
     import trivia
     turn_on(club)
     anytime_on(club)
-    real = trivia.make_question
-
-    def levels(*order):
-        made = itertools.chain(order, itertools.repeat(order[-1]))
-        monkeypatch.setattr(trivia, 'make_question', lambda *a, **k: (lambda q: q and {**q, 'difficulty': next(made)})(real(*a, **k)))
-
     ask = lambda level: client(club['Bo']).post('/api/trivia/another', json={'group_id': club['G'], 'difficulty': level}).json
-    levels('easy', 'medium', 'hard', 'easy')
+    kinds_of(monkeypatch, one=('easy', 'medium', 'hard'), two=('easy',))
     q = ask('hard')
-    assert q['difficulty'] == 'hard' and q['kernels'] == trivia.worth('anytime', 'hard')
+    assert q['difficulty'] == 'hard' and q['kernels'] == trivia.worth('anytime', 'hard') and q['kind'] == 'one'
     answer(club, 'Bo', q, right_answer(q['id']))
-    levels('easy', 'medium', 'easy')
-    assert ask('hard')['difficulty'] == 'medium'                                    # none found: the closest
+    kinds_of(monkeypatch, three=('easy', 'medium', 'easy'), four=('easy',))
+    assert ask('hard')['difficulty'] == 'medium'                                    # none found: the nearest
+
+
+def test_a_level_doesnt_decide_the_kind(club):
+    """Easy used to mean a quote most of the time: quotes were the only easy ones among films few people know."""
+    import trivia
+    from app import app, db, Group, Movie, PoolFilm
+    with app.app_context():
+        for i, m in enumerate(Movie.query.filter(Movie.tmdb_id >= 900000)):
+            db.session.add(PoolFilm(tmdb_id=m.tmdb_id, title=m.title.title(), year=int(m.release_year), vote_count=20000 if i % 2 else 100))
+        db.session.commit()
+        g = db.session.get(Group, club['G'])
+        g.trivia_source = 'local'
+        made = [trivia.make_question(g, trivia.today(), rng=random.Random(n), recent=set(), level='easy', where='anytime') for n in range(60)]
+    assert all(q['difficulty'] == 'easy' for q in made)
+    assert max(sum(q['kind'] == k for q in made) for k in {q['kind'] for q in made}) <= 25 and len({q['kind'] for q in made}) >= 4

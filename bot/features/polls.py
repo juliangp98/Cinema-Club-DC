@@ -16,13 +16,12 @@ import discord
 import embeds
 import play_embeds
 from api import ApiError
-from wording import plain
+from wording import nth, plain
 from . import challenges, films, menu, threads      # used at call time, so the order they load in doesn't matter
 from .shared import AI_WAIT, SITE_URL, api, club, no_account, register, server_words
 
 ONLY_ORGANIZERS = 'Only organizers and admins can make polls. Ask an admin for the Organizer role.'
 GONE = 'That poll was deleted.'
-ORDINALS = {1: '1st', 2: '2nd', 3: '3rd'}
 LOCK = max(play_embeds.TIERS)
 SCORING = [("Whatever suits it (the AI's pick)", ''), ('Plain vote (no right answers)', 'none'), ('Predictions: 1 🍿 per right pick', 'single'),
            ('Confidence, basic: Hunch, Likely or Lock', 'tiers'), ('Confidence, advanced: 1 to 10 🍿 on each pick', 'confidence'), ('Ranked top 3', 'ranked')]
@@ -155,7 +154,7 @@ async def ballot(m, p='', n='', g=''):
     rows, options = [], [nominee(cat, x, o) for x, o in here]
     if takes and options and ranked:
         by_rank = {x['rank']: x['option_id'] for x in picks}
-        rows += [menu.pick(f'{ORDINALS.get(r, r)} choice{of_pages}', [('No one', ''), *options], to('vote-rank', r=r, o=menu.PICK), chosen=by_rank.get(r))
+        rows += [menu.pick(f'{nth(r)} choice{of_pages}', [('No one', ''), *options], to('vote-rank', r=r, o=menu.PICK), chosen=by_rank.get(r))
                  for r in range(1, poll.get('ranked_picks', 3) + 1)]
     elif takes and options:
         mine = picks[0] if picks else None

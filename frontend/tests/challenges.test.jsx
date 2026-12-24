@@ -151,6 +151,22 @@ test("an answer that couldn't be saved says so", async () => {
   expect(screen.getByRole("button", { name: /A Rick/ })).toBeEnabled();
 });
 
+test("films to put in order, in a challenge: sent together, and the next question starts with none placed", async () => {
+  const order = n => question(n, { kind: "trivia", emoji: "🧠", label: "Trivia", what: "Put in order", difficulty: "hard", shape: "order", quote: null, film: null,
+                                   prompt: "Put these in order, oldest first.", options: ["Vertigo", "Heat", "Alien", "Stalker"] });
+  const calls = mockApi({ "GET /api/challenges/5": playing, "GET /api/challenges/5/play": { challenge: playing, question: order(0) },
+                          "POST /api/challenges/5/play": () => ({ challenge: playing, answered: {}, question: { ...order(1), options: ["Ran", "Jaws", "Brazil", "Tampopo"] } }) });
+  openPage();
+  await userEvent.click(await screen.findByRole("button", { name: "▶ Play now" }));
+  for (const film of [/Vertigo/, /Stalker/, /Alien/]) await userEvent.click(await screen.findByRole("button", { name: film }));
+  expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+  await userEvent.keyboard("2");
+  await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+  expect(await screen.findByRole("button", { name: /Tampopo/ })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByText("Tap them in order, first to last.")).toBeInTheDocument();
+  expect(calls.find(c => c.method === "POST").body).toEqual({ choice: [0, 3, 2, 1], turn: "0-0-1" });
+});
+
 test("nothing for you to do: no empty box", async () => {
   mockApi({ "GET /api/challenges/5": challenge() });
   openPage();

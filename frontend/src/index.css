@@ -1192,21 +1192,52 @@ a.profile-tab { text-decoration: none; }
 .screening-notes-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .feed-notes { color: var(--cream); }
 
-/* Daily trivia (R10d) */
+/* Trivia questions (ui/Question.jsx, ui/TriviaCard.jsx): laid out by how wide the question is, not the window */
+.trivia-question { container-type: inline-size; display: flex; flex-direction: column; gap: 0.75rem; }
 .trivia-q { margin: 0; font-size: var(--fs-md); }
+.trivia-question > .trivia-q { font-size: var(--fs-lg); line-height: 1.35; }
+.trivia-what { display: flex; gap: 0.35rem; margin: 0; }
+.trivia-body, .trivia-choices { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.trivia-choices { flex: 1; }
+.trivia-above { display: flex; justify-content: center; gap: 0.75rem; }
+.trivia-above .poster-img { width: 44%; max-width: 170px; aspect-ratio: 2 / 3; border-radius: var(--radius); background: var(--bg3); box-shadow: 0 0 0 1px var(--border); }
+.trivia-above.still .poster-img { width: 100%; max-width: 640px; aspect-ratio: 16 / 9; }
 .trivia-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }
-@media (max-width: 520px) { .trivia-options { grid-template-columns: 1fr; } }
+.trivia-options.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .trivia-option {
-  text-align: left; padding: 0.5rem 0.65rem; border-radius: var(--radius); border: 1px solid var(--border);
-  background: none; color: var(--cream); font-size: var(--fs-sm); cursor: pointer;
+  display: flex; align-items: center; gap: 0.5rem; min-height: 44px; text-align: left; padding: 0.6rem 0.75rem; border-radius: var(--radius);
+  border: 1px solid var(--border); background: none; color: var(--cream); font-size: var(--fs-sm); cursor: pointer;
 }
-.trivia-option:hover:not(:disabled) { border-color: var(--amber); }
+.trivia-option-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.trivia-option .ui-icon { flex: none; }
+.trivia-option:hover:not(:disabled), .trivia-option.on { border-color: var(--amber); }
 .trivia-option:disabled { cursor: default; }
 .trivia-option.right { border-color: var(--green); background: rgba(80, 160, 100, 0.15); }
-.trivia-option.wrong { border-color: var(--red); opacity: 0.85; }
-.trivia-letter { font-weight: 700; color: var(--amber); margin-right: 0.25rem; }
-.trivia-result { margin: 0; font-size: var(--fs-sm); animation: answer-pop var(--move) var(--spring); }
-.trivia-card > .btn { align-self: flex-start; }
+.trivia-option.wrong { border-color: var(--red); }
+.trivia-option.right .ui-icon, .trivia-result.right .ui-icon { color: var(--green); }
+.trivia-option.wrong .ui-icon, .trivia-result .ui-icon { color: var(--red); }
+.trivia-letter { font-weight: 700; color: var(--amber); }
+.trivia-order { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; }
+.trivia-keys { display: none; margin: 0; }
+@media (hover: hover) and (pointer: fine) { .trivia-keys { display: block; } }
+.trivia-reveal, .trivia-yesterday { display: flex; align-items: flex-start; gap: 0.85rem; }
+.trivia-reveal { margin-top: 0.35rem; }
+.trivia-reveal > div { flex: 1; min-width: 0; max-width: 30rem; display: flex; flex-direction: column; align-items: stretch; gap: 0.35rem; }
+.trivia-reveal p { margin: 0; font-size: var(--fs-sm); }
+.trivia-reveal a { align-self: flex-start; font-size: var(--fs-sm); color: var(--amber); }
+.trivia-reveal-pic { flex: none; width: 84px; aspect-ratio: 2 / 3; border-radius: var(--radius); }
+.trivia-reveal .trivia-result { display: flex; align-items: center; gap: 0.35rem; font-size: var(--fs-md); font-weight: 600; animation: answer-pop var(--move) var(--spring); }
+.trivia-result .ui-icon { flex: none; }
+.trivia-yesterday { align-items: center; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.trivia-yesterday p { margin: 0; }
+.trivia-yesterday-pic { flex: none; width: 32px; aspect-ratio: 2 / 3; border-radius: 4px; }
+.trivia-card .ui-panel-aside { display: flex; gap: 0.35rem; }
+@container (max-width: 479px) { .trivia-options, .trivia-options.three { grid-template-columns: 1fr; } }
+@container (min-width: 560px) {
+  .trivia-body:has(> .trivia-above:not(.still)) { flex-direction: row; align-items: flex-start; }
+  .trivia-above:not(.still) .poster-img { width: 150px; }
+  .trivia-above:not(.still) + .trivia-choices .trivia-options:not(.three) { grid-template-columns: 1fr; }
+}
 /* Repertory bingo (R10e) */
 .bingo-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; }
 .bingo-cell {

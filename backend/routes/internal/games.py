@@ -379,7 +379,7 @@ def internal_trivia_today():
 @app.route('/api/internal/trivia/answer', methods=['POST'])
 @require_internal
 def internal_trivia_answer():
-    """A trivia button in Discord: {discord ident, question_id, choice}."""
+    """An answer in Discord: {discord ident, question_id, choice} (questions.read_choice)."""
     import trivia
     data = request.json or {}
     user, err = resolve_discord_user(data)
@@ -387,7 +387,7 @@ def internal_trivia_answer():
         return err
     group = db.session.get(Group, _as_int(data.get('group_id')) or 0)
     result, error = trivia.answer(group, user, _as_int(data.get('question_id')),
-                                  data.get('choice') if isinstance(data.get('choice'), int) else None, source='discord')
+                                  data.get('choice'), source='discord')
     if error:
         return jsonify({'error': error}), 400
     return jsonify(result)

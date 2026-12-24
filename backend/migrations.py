@@ -56,6 +56,8 @@ def migrate():
         # R15: trivia difficulty and sources (film_pool.py)
         "ALTER TABLE trivia_question ADD COLUMN difficulty VARCHAR(8)",
         "ALTER TABLE trivia_question ADD COLUMN tmdb_id INTEGER",
+        "ALTER TABLE trivia_question ADD COLUMN shape VARCHAR(10)",
+        "ALTER TABLE trivia_question ADD COLUMN show_json TEXT",
         "ALTER TABLE 'group' ADD COLUMN trivia_source VARCHAR(8) DEFAULT 'both'",
         "ALTER TABLE 'group' ADD COLUMN quizzes_json TEXT",
         "ALTER TABLE 'group' ADD COLUMN show_json TEXT",
@@ -519,6 +521,8 @@ def _migrate_trivia_slots():
             created_at DATETIME,
             difficulty VARCHAR(8),
             tmdb_id INTEGER,
+            shape VARCHAR(10),
+            show_json TEXT,
             UNIQUE (group_id, day, slot)
         )
     """))

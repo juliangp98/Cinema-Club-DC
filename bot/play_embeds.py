@@ -10,7 +10,7 @@ import discord
 
 import embeds
 import wording
-from embeds import AMBER, LETTERS, SITE_URL, plural
+from embeds import AMBER, SITE_URL, plural
 from wording import both, no_icon, number, plain, start
 
 
@@ -38,31 +38,15 @@ def hub_embed(p):
 
 # ─── Trivia ───────────────────────────────────────────────────────────────────
 
-def _options(options, right=None, yours=None):
-    """The answers, lettered. Once it's over, the right one is in bold, and yours says so."""
-    out = []
-    for i, o in enumerate(options):
-        words = f'**{plain(o)}**' if i == right else plain(o)
-        out.append(f'**{LETTERS[i]}.** {words}' + (' (yours)' if i == yours else ''))
-    return out
-
-
 def trivia_result_embed(q):
-    """A question they've answered: right or not, the answer, and for the day's how everyone's doing."""
-    right, st = q['options'][q['answer']], q.get('stats') or {}
-    if q['mine']['correct']:
-        said = f"Right, it's **{plain(right)}**." + (f" +{q['earned']} 🍿" if q.get('earned') else '')
-    else:
-        said = f'Not quite. It was **{plain(right)}**.'
+    """A question they've answered: right or not, the answer and a fact, and for the day's how everyone's doing."""
+    st, won = q.get('stats') or {}, f" +{q['earned']} 🍿" if q.get('earned') else ''
+    said = f'Right.{won}' if q['mine']['correct'] else plain(q['missed'])
     got, of = st.get('correct', 0), st.get('answered', 0)
     how = "You're the first to answer." if of <= 1 else f'{start(number(got))} of {number(of)} got it so far.' if got else f'Nobody of {number(of)} has got it so far.'
     tally = [] if q.get('anytime') else [f"{how} There's a new one tomorrow."]
-    embed = card('Trivia' if q.get('anytime') else 'Question of the day',
-                 '\n'.join([plain(q['prompt']), '', *_options(q['options'], q['answer'], q['mine']['choice']), '', said, *tally]), f'{SITE_URL}/play/trivia')
-    poster = embeds._image_url((q.get('movie') or {}).get('poster_url'))
-    if poster:
-        embed.set_thumbnail(url=poster)
-    return embed
+    return embeds.question_picture(card(embeds.question_title(q, 'Trivia' if q.get('anytime') else 'Question of the day'), '\n'.join(
+        [embeds.question_words(q), '', said, *([plain(q['more'])] if q.get('more') else []), *tally]), f'{SITE_URL}/play/trivia'), q)
 
 
 def trivia_more_embed(t):

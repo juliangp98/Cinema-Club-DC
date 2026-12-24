@@ -64,7 +64,7 @@ def test_the_start_says_whats_waiting_and_leads_everywhere(club):
     ana = typed(phone())
     assert "Today's trivia question. One try." in ana.text
     assert ana.labels[:5] == ["Today's question", 'Vote: Best of fall', 'Trivia', 'Bingo card', 'Quiz games']
-    assert ana.press("Today's question").embed.title == 'Question of the day'
+    assert ana.press("Today's question").embed.title.startswith('Question of the day')
     assert ana.press('Back').press('Bingo card').embed.title.startswith('Bingo, ')
 
 
@@ -106,7 +106,7 @@ def test_typing_a_game_goes_right_to_it(club):
     on = asyncio.run(play.game_autocomplete(FakeInteraction(uid=ANA), ''))
     assert [c.value for c in on] == ['trivia', 'bingo', 'higher_lower', 'who_said']
     assert [c.name for c in asyncio.run(play.game_autocomplete(FakeInteraction(uid=ANA), 'low'))] == ['Higher or lower']
-    assert typed(phone(), game='trivia').embed.title == 'Question of the day'
+    assert typed(phone(), game='trivia').embed.title.startswith('Question of the day')
     assert typed(phone(), game='bingo').at.startswith('bingo?')
     assert typed(phone(), game='higher_lower').at == 'quiz?g=higher_lower'
     assert 'said' in typed(phone(), game='who said').at                                    # typed, not picked

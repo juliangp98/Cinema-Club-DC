@@ -3,7 +3,8 @@ menus' frame (menu.py). Challenges, tournaments and polls are under it too: chal
 tournaments.py and polls.py have their screens.
 
 In an address: `g` which game, `d` a decade (1980), `r` a round, `t` the turn it's on, `c` the
-answer (or a level), `q` a trivia question, `u` whose card.
+answer (or a level; all of them, 2013, to put in order), `o` the ones put in order so far, `q` a trivia question,
+`u` whose card.
 
 A question of any kind is drawn by embeds.quiz_round_embed (its words, its picture) over the
 answers it can take (answers()), so a new kind of question needs nothing here.
@@ -113,10 +114,36 @@ async def _challenge(interaction, game, against, show):
 
 # ─── Trivia ───────────────────────────────────────────────────────────────────
 
-def _question(q, title, yesterday=None):
+def placed(q, o):
+    """The answers put in order so far, from an address. (None, if that's not this question's.)"""
+    if q.get('shape') != 'order' or not o.isdigit():
+        return []
+    order, n = [int(i) for i in o], len(q['options'])
+    return order if len(set(order)) == len(order) < n and all(i < n for i in order) else []
+
+
+def choices(q, at, more=None, order=()):
+    """A button for each answer to a question. `at(answer)`: where one goes. To put in order, they're pressed in turn:
+    `more(placed)` is the question again with those placed, the last one answers it, and Undo takes one back. It's all
+    in the addresses, so a restart loses nothing."""
+    if q.get('shape') != 'order':
+        return [[menu.button(says, at(str(i))) for i, says in enumerate(embeds.letters(q))]]
+    so_far = ''.join(map(str, order))
+    go = at if len(q['options']) - len(order) == 1 else more
+    return [[menu.button(says, go(f'{so_far}{i}'), disabled=i in order) for i, says in enumerate(embeds.letters(q))],
+            *([[menu.button('Undo', more(so_far[:-1]))]] if order else [])]
+
+
+def said(c):
+    """An answer from an address, as the backend takes it: a choice's index, all of them in order, or a word."""
+    return c if not c.isdigit() else int(c) if len(c) == 1 else [int(i) for i in c]
+
+
+def _question(q, title, yesterday=None, o=''):
     """A question to answer, a button for each answer."""
-    return menu.Card(embeds.trivia_embed(q, yesterday, title=title), [
-        [menu.button(embeds.LETTERS[i], menu.to('trivia-say', q=q['id'], c=i or '0')) for i in range(len(q['options']))]],
+    order = placed(q, o)
+    return menu.Card(embeds.trivia_embed(q, yesterday, title=title, placed=order), choices(
+        q, lambda c: menu.to('trivia-say', q=q['id'], c=c), lambda o: menu.to('asked', q=q['id'], o=o), order),
         site=('Trivia on the site', f'{SITE_URL}/play/trivia'))
 
 
@@ -142,7 +169,7 @@ async def trivia(m):
 
 
 @menu.screen('asked', parent='trivia')
-async def asked(m, q=''):
+async def asked(m, q='', o=''):
     """One question: how it went, or the question itself while it can still be answered."""
     try:
         got = await api.get(f'/api/internal/trivia/{int(q)}', **m.who)
@@ -152,14 +179,18 @@ async def asked(m, q=''):
         raise
     if got.get('mine'):
         return menu.Card(play_embeds.trivia_result_embed(got), [_more()] if got['anytime_on'] else [])
-    return _question(got, 'Trivia' if got['anytime'] else 'Question of the day') if got['open'] else menu.to('trivia')
+    if got['open']:
+        return _question(got, 'Trivia' if got['anytime'] else 'Question of the day', o=o)
+    if o:                                                        # pressed under an old one in the channel
+        m.say("That was an earlier day's question. Here's today's.")
+    return menu.to('trivia')
 
 
 @menu.action('trivia-say')
 async def trivia_say(m, q='', c=''):
     """One try. A second press shows how the first one went."""
     try:
-        await api.post('/api/internal/trivia/answer', {**m.who, 'question_id': int(q), 'choice': int(c)})
+        await api.post('/api/internal/trivia/answer', {**m.who, 'question_id': int(q), 'choice': said(c)})
     except ApiError as e:
         if e.status != 400:
             raise
@@ -185,9 +216,11 @@ async def quiz_games(m):
                      site=('Games on the site', f'{SITE_URL}/play/games'))
 
 
-def answers(r, at):
+def answers(r, at, more=None, order=()):
     """The buttons a question takes, a round's or a challenge's. `at(answer)`: where one goes, which carries the turn
-    it's for, so a double press can't answer the next one."""
+    it's for, so a double press can't answer the next one. `more`, `order`: choices()."""
+    if r['kind'] == 'trivia':
+        return choices(r, at, more, order)
     say = lambda label, c, style=None: menu.button(label, at(c), style)
     if r.get('options'):
         rows = [say(embeds.LETTERS[i], str(i)) for i in range(len(r['options']))]
@@ -224,7 +257,7 @@ async def quiz_go(m, g='', d=''):
 @menu.action('quiz-say')
 async def quiz_say(m, r='', t='', c=''):
     try:
-        got = await api.post('/api/internal/quizzes', {**m.who, 'action': 'answer', 'round_id': int(r), 'choice': int(c) if c.isdigit() else c,
+        got = await api.post('/api/internal/quizzes', {**m.who, 'action': 'answer', 'round_id': int(r), 'choice': said(c),
                                                        **({'turn': t} if t else {})})
     except ApiError as e:
         if e.status not in (400, 409):
