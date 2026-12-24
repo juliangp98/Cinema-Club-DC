@@ -81,7 +81,7 @@ def fields(embed):
 def test_the_club_at_a_glance(bot):
     a = ana().type(bot.club_cmd)
     said = fields(a.embed)
-    assert said['December so far'].startswith('8 check-ins, 1 night out together\nBusiest: ') and 'Kernels: 1st ' in said['December so far']
+    assert said['December so far'].startswith('8 check-ins, 1 night out together\nKernels: 1st ')         # AFI and Suns are level: neither's the busiest
     assert said['5 members'] == 'Ana, Cy, Oz, and 2 on the site' and 'Bo' not in a.text            # Bo isn't in the server: counted
     assert 'New showtimes go up here for' not in said
     assert a.menu.private and a.channel.up == []                                                    # hers, until she posts it
@@ -92,6 +92,15 @@ def test_the_club_at_a_glance(bot):
     assert post.labels == ['Leaderboard', 'The month', 'Theatres and keys', 'Club page']
     a.press('Leaderboard', on=post)
     assert a.embed.title == 'December' and a.menu.private and len(a.channel.up) == 1
+
+
+def test_the_busiest_theatre(bot, ids):
+    from app import app, db
+    with app.app_context():
+        seen('ONE MORE', [ids['Cy']], 'suns', day=22)
+        db.session.commit()
+    month = fields(ana().type(bot.club_cmd).embed)['December so far']
+    assert month.startswith('9 check-ins, 1 night out together\nBusiest: SUNS, 5\nKernels: 1st ')
 
 
 def test_which_theatres_new_showtimes_go_up_is_for_anyone_to_see(bot):

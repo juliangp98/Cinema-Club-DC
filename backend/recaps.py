@@ -39,7 +39,7 @@ def of(group, period, people=None, card=True):
     before = club_stats.keys(club_stats.visits(all_year, until=start), club_news.held_at(group, start))
     held = club_stats.keys(club_stats.visits(all_year, until=end), so_far)
     users = {u.id: u for u in User.query.filter(User.id.in_((set(count) | set(held.values())) & may))}
-    heard = lambda uid, show: club_news._heard(group, db.session.get(User, uid), show)
+    heard = lambda uid, show: club_news.heard(group, db.session.get(User, uid), [show])
     shape, theatres = theatre_map.with_visits(places.club_city(group), club_stats.visits(all_year, start, end), held, (), may, on=False)
     return {'period': period, 'title': period if len(period) == 4 else start.strftime('%B'), 'year': start.year, 'club': group.name,
             'films': len({v.film.key for v in views}), 'together': len({v.film.key for v in views if there[v.show] > 1}),
