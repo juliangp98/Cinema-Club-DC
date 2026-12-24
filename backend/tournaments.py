@@ -734,4 +734,12 @@ def post_payload(t):
             'payout': PAYOUT_LABELS[t.payout],
             'players': [{'name': name(p.user_id), 'status': p.status, 'seed': p.seed, 'place': p.place}
                         for p in t.players if p.status not in ('declined', 'expired')],
-            'matches': matches, 'places': [name(uid) for uid in top]}
+            'matches': matches, 'places': [name(uid) for uid in top], 'came_back': _came_back(t, top[1])}
+
+
+def _came_back(t, uid):
+    """Whether whoever came second had lost their first match (they get another go only in a double elimination)."""
+    if t.format != 'double' or not uid:
+        return False
+    first = min((m for m in t.matches if m.section == 'winners' and m.a_id and m.b_id and uid in (m.a_id, m.b_id)), key=lambda m: m.round, default=None)
+    return bool(first and first.loser_id == uid)

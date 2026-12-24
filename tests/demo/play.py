@@ -59,6 +59,17 @@ def balance(who):
         return stakes.available(U[who], G)
 
 
+def share_challenges(who, value):
+    """Sets whether a member may be named in challenge posts; returns what it was."""
+    from app import User, set_share_pref, share_prefs
+    with app.app_context():
+        u = db.session.get(User, U[who])
+        was = share_prefs(u)['challenge']
+        set_share_pref(u, 'challenge', value)
+        db.session.commit()
+        return was
+
+
 def kernels_total(who):
     r = site(who).get(f'/api/kernels?group_id={G}').json
     return r['kernels']
@@ -167,14 +178,17 @@ def past_deadline(model, oid):
 def scene_cross(bot, chan):
     say('\n▶ A. Started on the site, accepted, backed and played in Discord; Dee finishes on the site')
     before = {w: balance(w) for w in ('dee', 'ana', 'ben', 'cam')}
+    anas_choice = share_challenges('ana', 'never')
     r = site('dee').post('/api/challenges', json={'group_id': G, 'visibility': 'club', 'kind': 'trivia', 'opponents': [U['ana']], 'stake': 2,
                                                   'questions': 3, 'deadline': 'tonight', 'reveal': 'live', 'announce': 'now'})
     check('Dee starts a Trivia challenge on the site (2 🍿 each)', r.status_code == 201, r.json.get('error'))
     cid = r.json['id']
     asyncio.run(bot.share_loop.coro())
     post = chan.last()
-    check('its post goes up in #movies, naming no one who said not to', post.embed and 'Trivia' in post.embed.title,
+    check('its post goes up in #movies, naming no one who said not to',
+          post.embed and 'Dee' in post.embed.title and 'Ana' not in f'{post.content} {post.embed.title} {post.embed.description}',
           post.embed and post.embed.title)
+    share_challenges('ana', anas_choice)
     it = press(bot.ChallengeButton, f'chal:accept:{cid}', discord('ana'))
     check('Ana accepts in Discord', "You're in" in text_of(it.last[2]), text_of(it.last[2])[:80])
     it = press(bot.ChallengeBet, f'chbet:{cid}:{U["ana"]}:2', discord('ben'))

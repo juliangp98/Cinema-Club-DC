@@ -14,6 +14,7 @@ from discord import app_commands
 
 import embeds
 import film_embeds
+from wording import plain
 from .shared import (SITE_URL, _cities, api, club, club_city, club_now, discord_identity, fetch_theatres, fetch_titles,
                      no_account, parse_day, tell, theatre_label, unread_date, where_args)
 from . import alerts, menu, posting, schedule, threads      # used at call time, so the order they load in doesn't matter
@@ -435,7 +436,7 @@ async def _named_film(f, viewer=None):
         if getattr(e, 'status', None) != 404:
             raise
         raise menu.Sorry("I don't know that film. Pick one from the list." if code else
-                         f"I don't know a film called **{discord.utils.escape_markdown(f[:100])}**.")
+                         f"I don't know a film called **{plain(f[:100])}**.")
 
 
 async def _film(f, w, p, viewer=None, everyone=False):

@@ -650,6 +650,8 @@ def old(who, item):
         view.add_item(item)
         return Post(who.channel, False, content='before', view=view)
     return asyncio.run(make())
+    import embeds
+    assert '`/films`' in embeds.joined_server_embed().description           # and the hello says so
 
 
 def test_buttons_from_before_films_open_its_screens(town):

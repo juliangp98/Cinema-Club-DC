@@ -6,6 +6,9 @@ from zoneinfo import ZoneInfo
 
 import discord
 
+import wording
+from wording import plain
+
 SITE_URL = os.environ.get('SITE_URL', 'https://cinemaclubdc.com')
 SITE_NAME = os.environ.get('SITE_NAME') or 'Cinema Club DC'
 ET = ZoneInfo('America/New_York')          # a fallback; callers pass the club's clock
@@ -46,6 +49,22 @@ def _image_url(url):
     return None
 
 
+def _short(title, limit=256):
+    """A title that fits: Discord refuses the whole message over one that doesn't."""
+    return title if len(title) <= limit else title[:limit - 1].rstrip() + '…'
+
+
+def _fit(rows, limit, more='and {} more'):
+    """As many whole lines as fit, and how many didn't."""
+    out, used = [], 0
+    for i, row in enumerate(rows):
+        if used + len(row) + 1 > limit - 30:
+            return '\n'.join([*out, more.format(len(rows) - i)])
+        out.append(row)
+        used += len(row) + 1
+    return '\n'.join(out)
+
+
 def plural(n, one, many):
     """'1 category' / '3 categories'."""
     return f"{n} {one if n == 1 else many}"
@@ -56,16 +75,18 @@ def medal(place, kernels):
     return MEDALS[place - 1] if kernels > 0 and place <= len(MEDALS) else f'{place}.'
 
 
-def leaderboard_embed(board, by, period, now):
-    """/leaderboard: names and numbers, nothing else. Real places (ties share one);
-    members who aren't in the server keep theirs, and are only counted."""
+def leaderboard_embed(board, by, period, now, line=None):
+    """/leaderboard: names and numbers, and at most a line under them (wording.board). Real places (ties
+    share one); members who aren't in the server keep theirs, and are only counted."""
     title = {'month': now.strftime('%B'), 'year': str(now.year), 'all': 'All time'}[period]
     embed = discord.Embed(title=f'Kernels · {title}' if by == 'kernels' else title, colour=AMBER, url=f'{SITE_URL}/club?tab=leaderboard')
     rows = board.get('rows') or []
     home = by == 'films' and any(r['theatre'] != r['films'] for r in rows)       # say how many were out, once anyone's weren't
-    embed.description = '\n'.join(f"{r['place']}. **{r['user']['name']}** {r[by]}" + (f" ({r['theatre']} at the theatre)" if home else '')
+    embed.description = '\n'.join(f"{r['place']}. **{plain(r['user']['name'])}** {r[by]}" + (f" ({r['theatre']} at the theatre)" if home else '')
                                   for r in rows[:15]) or ('Nothing yet. Post a ticket, or type “saw Heat at AFI”, and you\'re on it.' if by == 'films'
                                                           else 'Nothing yet. Films, games and polls all earn them.')
+    if line:
+        embed.description += f'\n\n{line}'
     if board.get('hidden'):
         embed.set_footer(text=f"+{board['hidden']} on the site")
     return embed
@@ -84,36 +105,27 @@ def map_url(t):
 
 
 def drop_embed(event):
-    """Rich announcement for a 'new_drop' scrape event."""
+    """A theatre's new showtimes, for the channel: how many, when, and of what."""
     p = event['payload']
-    name = p.get('theatre_name') or p.get('theatre_slug', 'A theatre')
-    n = p.get('new_showtime_count', 0)
-    date_min, date_max = p.get('date_min'), p.get('date_max')
+    name, n = plain(p.get('theatre_name') or p.get('theatre_slug', 'A theatre')), p.get('new_showtime_count', 0)
+    when = f", {wording.dates(p['date_min'], p['date_max'])}" if p.get('date_min') and p.get('date_max') else ''
+    title = (f"Now tracking {name}: {plural(n, 'showtime', 'showtimes')}" if p.get('first_scrape')
+             else f"{name} put up {plural(n, 'new showtime', 'new showtimes')}") + when
 
-    if p.get('first_scrape'):
-        title = f"🎬 Now tracking {name} ({n} showtimes)"
-    else:
-        title = f"🎬 {name} just dropped {n} new showtimes"
-
-    desc_lines = []
-    if date_min and date_max:
-        lo, hi = _fmt_day(date_min), _fmt_day(date_max)
-        desc_lines.append(f"**{lo} – {hi}**" if lo != hi else f"**{lo}**")
-
-    for m in p.get('movie_summaries', [])[:8]:
-        first = _fmt_day(m['first_showtime']) if m.get('first_showtime') else ''
-        count = m.get('showtime_count', 0)
-        plural = 's' if count != 1 else ''
-        desc_lines.append(f"• **{m['title']}** — {count} showing{plural}, from {first}")
-
+    films = p.get('movie_summaries', [])[:8]
+    rows = []
+    for m in films:
+        first, count = _fmt_day(m['first_showtime']) if m.get('first_showtime') else '', m.get('showtime_count', 0)
+        rows.append(f"**{plain(m['title'])}**, {first if count == 1 else f'{count} showings from {first}'}")
     # The payload lists up to 10 films; movie_ids has every film in the drop
-    more = len(p.get('movie_ids') or p.get('movie_summaries', [])) - 8
+    more = len(p.get('movie_ids') or p.get('movie_summaries', [])) - len(films)
     if more > 0:
-        desc_lines.append(f"…and {more} more film{'s' if more != 1 else ''}")
+        rows.append(f"and {plural(more, 'more film', 'more films')}")
+    said = wording.on_film(p.get('on_film'), n)
 
     embed = discord.Embed(
-        title=title,
-        description='\n'.join(desc_lines)[:4000],
+        title=_short(title),
+        description=(f'{said}\n\n' if said else '') + _fit(rows, 3900),
         colour=at_theatre(event.get('theatre_color')),
         url=f"{SITE_URL}/calendar?theatre={p.get('theatre_slug', '')}",
     )
@@ -121,14 +133,14 @@ def drop_embed(event):
     posters = [p for p in posters if p]
     if posters:
         embed.set_thumbnail(url=posters[0])
-    embed.set_footer(text=f'{SITE_NAME} — tap the title to open the calendar')
+    embed.set_footer(text='Tap the title to open the calendar')
     return embed
 
 
 def error_message(event):
     p = event['payload']
     name = p.get('theatre_name') or p.get('theatre_slug', 'a theatre')
-    return f"⚠️ Scraper trouble at **{name}**: `{(p.get('error') or 'unknown')[:180]}` (I'll keep retrying)"
+    return f"Scraper trouble at **{name}**: `{(p.get('error') or 'unknown')[:180]}` (I'll keep retrying)"
 
 
 def actor_ref(name, discord_user_id):
@@ -485,9 +497,7 @@ def all_watched(screenings, films):
     return sorted([*screenings, *films], key=lambda i: i.get('start_time') or i['seen_on'] + 'T12', reverse=True)
 
 
-def plain(text):
-    """What a member typed (a theatre's name), as they typed it: no links or bold."""
-    return discord.utils.escape_markdown(text or '')
+
 
 
 def _where(film):
@@ -584,9 +594,10 @@ def _names(names, limit=3, more=0):
     return more_on_site(names[:limit], more, max(0, len(names) - limit))
 
 
-def digest_message(digest, tag_watchers=False):
+def digest_message(digest, tag_watchers=False, line=None):
     """The weekly digest as (content, embed, tagged_watchlist_ids, plan_picks).
 
+    `line`: what it opens with, if anything (wording.digest).
     Short by design: each section is capped (the backend already trims and
     de-duplicates films across sections), empty ones are skipped, and schedule
     drops are one footer line. @mentions inside an embed don't notify anyone,
@@ -594,36 +605,31 @@ def digest_message(digest, tag_watchers=False):
     go in `content` — only for films they haven't been tagged about in two
     weeks. plan_picks are the "make plans" screenings, for Going buttons."""
     group_name = digest.get('group_name') or SITE_NAME
-    embed = discord.Embed(title=f"🍿 This week at the movies — {group_name}",
-                          colour=AMBER, url=f'{SITE_URL}/calendar')
+    embed = discord.Embed(title=_short(f'This week at the movies: {plain(group_name)}'), colour=AMBER, url=f'{SITE_URL}/calendar')
+    embed.description = line
+    plans = digest.get('plans', [])
 
-    def line(item, extra=''):
+    def row(item, extra=''):
         fmt = f" · {item['format_label']}" if item.get('format_label') else ''
-        return f"**{item['title']}** — {_short_when(item['start_time'])} @ {item['theatre']}{fmt}{extra}"
+        return f"**{plain(item['title'])}**, {_short_when(item['start_time'])}, {item['theatre']}{fmt}{extra}"
 
     going = digest.get('whos_going', [])
-    if going:
-        lines = [line(s, f" — {_names(s['going'], more=s.get('going_more', 0))}") for s in going[:5]]
-        if len(going) > 5:
-            lines.append(f"+{len(going) - 5} more in `/films`: What's on")
-        embed.add_field(name="🎟️ Who's going", value='\n'.join(lines)[:1024], inline=False)
+    rows = [row(s, f": {_names([plain(n) for n in s['going']], more=s.get('going_more', 0))}") for s in going[:5]]
+    if len(going) > 5:
+        rows.append(f'[+{len(going) - 5} more]({SITE_URL}/calendar)')
+    _add_field(embed, "Who's going", rows)
 
-    plans = digest.get('plans', [])
-    if plans:
-        _add_field(embed, '🤝 Make plans (nobody’s going yet)',
-                   [f"**{p['title']}** — {_names(p['wanters'], 2, p.get('wanters_more', 0))} want to see it · next "
-                    f"{_short_when(p['start_time'])} @ {p['theatre']}" for p in plans])
-    _add_field(embed, '💎 Rare this week',      # the reasons already name the print format
-               [f"**{r['title']}** — {_short_when(r['start_time'])} @ {r['theatre']}"
-                + (f" · {' · '.join(r['reasons'])}" if r.get('reasons') else '')
-                for r in digest.get('rare', [])])
-    _add_field(embed, '🆕 Opening this week',
-               [f"**{o['title']}** — from {_short_when(o['start_time'])} @ {o['theatre']}"
-                + (f" (+{o['theatres'] - 1} more)" if o.get('theatres', 1) > 1 else '')
+    _add_field(embed, "Make plans (nobody's going yet)",
+               [row(p, f"\nWant to see it: {_names([plain(n) for n in p['wanters']], 2, p.get('wanters_more', 0))}") for p in plans])
+    _add_field(embed, 'Rare this week',         # the reasons already name the print format
+               [row({**r, 'format_label': ' · '.join(r.get('reasons') or [])}) for r in digest.get('rare', [])])
+    _add_field(embed, 'Opening this week',
+               [f"**{plain(o['title'])}**, from {_short_when(o['start_time'])}, {o['theatre']}"
+                + (f" (+{plural(o['theatres'] - 1, 'more theatre', 'more theatres')})" if o.get('theatres', 1) > 1 else '')
                 for o in digest.get('opening', [])])
-    _add_field(embed, '⏳ Last chance', [line(x, ' · last showing') for x in digest.get('last_chance', [])])
+    _add_field(embed, 'Last chance', [row(x) for x in digest.get('last_chance', [])])
 
-    tagged, pings, lines = [], {}, []
+    tagged, pings, rows = [], {}, []
     for item in digest.get('watchlist', []):
         names = []
         if tag_watchers:                         # not named here, but marked (and emailed) all the same
@@ -633,44 +639,30 @@ def digest_message(digest, tag_watchers=False):
                 tagged.append(w['watchlist_id'])
                 if w.get('discord_user_id'):
                     pings.setdefault(w['discord_user_id'], []).append(item['title'])
-            names.append(f"<@{w['discord_user_id']}>" if w.get('discord_user_id') else w['name'])
+            names.append(f"<@{w['discord_user_id']}>" if w.get('discord_user_id') else plain(w['name']))
         if not item.get('planned') and (names or item.get('more')):   # planned: already under "Make plans"
-            lines.append(f"**{item['title']}** — {more_on_site(names, item.get('more', 0))}")
-    _add_field(embed, '👀 On your watchlists', lines, limit=5)
+            rows.append(f"**{plain(item['title'])}**: {more_on_site(names, item.get('more', 0))}")
+    _add_field(embed, 'On your watchlists', rows, limit=5)
 
-    polls = digest.get('open_polls', [])
-    if polls:
-        embed.add_field(name='🗳️ Polls', inline=False,
-                        value=(' · '.join(f"**{p['title']}**" for p in polls[:3]) + '. Vote with `/poll vote`')[:1024])
+    _add_field(embed, 'Polls to vote in', [f"[{plain(p['title'])}]({SITE_URL}/polls/{p['id']})" for p in digest.get('open_polls', [])[:3]])
 
-    recap = digest.get('recap') or {}
-    bits = []
-    if recap.get('checkins'):
-        top = recap.get('top_film')
-        bits.append(f"{recap['checkins']} check-in{'s' if recap['checkins'] != 1 else ''} across "
-                    f"{recap['films']} film{'s' if recap['films'] != 1 else ''}"
-                    + (f" (most: {top['title']} ×{top['count']})" if top else ''))
-    if recap.get('discussed'):
-        d = recap['discussed']
-        title = f"[{d['title']}]({d['url']})" if d.get('url') else d['title']
-        bits.append(f"most talked about: {title} ({d['comments']} comments)")
-    if recap.get('poll'):
-        p = recap['poll']
-        bits.append(f"🏆 {p['title']}: {p['winner'] or 'a member on the site'} ({p['kernels']} 🍿)")
-    if bits:
-        embed.add_field(name='📊 Last week', value=' · '.join(bits)[:1024], inline=False)
+    last_week = wording.last_week(digest.get('recap') or {})
+    if last_week:
+        embed.add_field(name='Last week', value=last_week[:1024], inline=False)
 
-    if not embed.fields:
+    if not embed.fields and not line:
         embed.description = 'A quiet week. Nothing on the calendar yet.'
     drops = digest.get('new_on_calendar') or []
-    new_line = ('New on the calendar: ' + ' · '.join(f"{d['theatre']} +{d['showtimes']}" for d in drops[:5]) + '\n') \
+    new_line = ('New on the calendar: ' + ', '.join(f"{d['theatre']} +{d['showtimes']}" for d in drops[:5]) + '\n') \
         if drops else ''
-    embed.set_footer(text=f"{new_line}Full calendar → {SITE_URL}/calendar")
+    embed.set_footer(text=f'{new_line}Full calendar: {SITE_URL}/calendar')
+    while len(embed) > 6000:                                           # Discord's limit for all of it
+        embed.remove_field(len(embed.fields) - 1)
 
     content = None
     if pings:
-        content = '👀 **On your watchlists this week:**\n' + '\n'.join(
-            f"<@{uid}> — {', '.join(titles)}" for uid, titles in pings.items())
+        content = 'On your watchlists this week:\n' + '\n'.join(
+            f"<@{uid}>: {', '.join(plain(t) for t in titles)}" for uid, titles in pings.items())
         content = content[:2000]
     return content, embed, tagged, plans
 
@@ -785,14 +777,15 @@ def locks_left(poll):
 
 
 def poll_opened_embed(p):
-    embed = discord.Embed(title=f"🗳️ New poll: {p['title']}"[:256], colour=AMBER, url=f"{SITE_URL}/polls/{p['poll_id']}")
-    by = f" · from {p['creator']}" if p.get('creator') else ''
-    n = p.get('categories', 0)
-    live = ' · answers show as they come in' if p.get('reveal') == 'live' and p.get('scoring_mode') != 'none' else ''
-    deadline = f"\n{closes_line(p['closes_at'])}" if p.get('closes_at') else ''
-    private = 'private until each answer is in' if live else 'private'
-    embed.description = (f"{plural(n, 'category', 'categories')}{by}{live}\n{p.get('how') or ''}"
-                         f"{deadline}\n\nTap **Vote**: your ballot is {private}, and picks save as you go.")
+    embed = discord.Embed(title=_short(plain(p['title'])), colour=AMBER, url=f"{SITE_URL}/polls/{p['poll_id']}")
+    n, live = p.get('categories', 0), p.get('reveal') == 'live' and p.get('scoring_mode') != 'none'
+    what = [f"{n} categories"] if n > 1 else []
+    by = f", from {plain(p['creator'])}" if p.get('creator') else ''
+    embed.description = '\n'.join(r for r in (
+        f"Voting is open{': ' + what[0] if what else ''}{by}." + (' Answers show as they come in.' if live else ''),
+        p.get('how'), closes_line(p.get('closes_at'))) if r)
+    embed.description += (f"\n\nTap **Vote**: your ballot is {'private until each answer is in' if live else 'private'}, "
+                          'and picks save as you go.')
     _sheet(embed, p.get('sheet'))
     _live_standings(embed, p)
     return embed
@@ -800,12 +793,19 @@ def poll_opened_embed(p):
 
 def _live_standings(embed, p):
     """A live poll's announcement keeps its standings as answers come in (names only, never pings)."""
-    if not p.get('decided'):
-        return
-    who = lambda t: f"**{t['name']}**" if t.get('name') else '*a member on the site*'
-    rows = [f"{MEDALS[i]} {who(t)}: {t['kernels']} 🍿" for i, t in enumerate(p.get('live_top') or [])]
-    embed.add_field(name=f"Live standings · {p['decided']} of {p.get('categories', 0)} decided", inline=False,
-                    value='\n'.join(rows) or 'Nobody picked those yet.')
+    if p.get('decided'):
+        embed.add_field(name=f"Live standings, {p['decided']} of {p.get('categories', 0)} decided", inline=False,
+                        value=_standings(p.get('live_top')) or 'Nobody picked those yet.')
+
+
+def _standings(top):
+    """'**Ana** 12 🍿, **Ben** 12 🍿, a member on the site 9 🍿'."""
+    return ', '.join(f"{_who(t.get('name'), 'a member on the site')} {t['kernels']} 🍿" for t in top or [])
+
+
+def _who(name, otherwise='a member'):
+    """A name in bold, or who it is without one."""
+    return f'**{plain(name)}**' if name else otherwise
 
 
 POLL_STATUS = {'open': 'Voting is open', 'closed': 'Voting is closed', 'scored': 'Finalized'}
@@ -830,56 +830,39 @@ def poll_answers_embed(a, idx, note=None):
     return embed
 
 
-def _called(people, sign):
-    """"Ben +4, Ana +2, and 2 on the site": who got it (or missed), names only."""
-    points = lambda p: f" {p['kernels']:+d}" if p['kernels'] else ''
-    named = [f"**{p['name']}**{points(p)}" for p in people if p.get('name')]
-    more = len(people) - len(named[:25])
-    return f"{sign} {', '.join(named[:25])}" + (f"{' and ' if named else ''}{more} {'more' if named else 'on the site'}" if more else '')
+
 
 
 def poll_call_embed(p):
     """A live poll's answer as it's set, posted as a reply under the poll
-    (app.poll_call_payload): the winner, who got it, who missed. The standings
+    (polls.poll_call_payload): the winner, who got it, who missed. The standings
     come with it only when the lead just changed, and at the end."""
-    head = '🔁' if p.get('changed') else '📣'
-    embed = discord.Embed(title=f"{head} {p['question']}: {p['answer']}"[:256], colour=AMBER, url=f"{SITE_URL}/polls/{p['poll_id']}")
+    embed = discord.Embed(title=_short(f"{plain(p['question'])}: {plain(p['answer'])}{' (corrected)' if p.get('changed') else ''}"),
+                          colour=AMBER, url=f"{SITE_URL}/polls/{p['poll_id']}")
     right, missed = p.get('right') or [], p.get('missed') or []
-    lines = [p['detail']] if p.get('detail') else []
-    lines.append(_called(right, '✅') if right else '✅ Nobody')
-    if missed:
-        lines.append(_called(missed, '❌'))
-    embed.description = '\n'.join(lines)[:4000]
-    who = lambda t: f"**{t['name']}**" if t.get('name') else 'a member on the site'
+    embed.description = '\n'.join(r for r in (
+        plain(p.get('detail')), wording.called_it(right) if right or missed else 'Nobody voted on that one.', wording.missed_it(missed)) if r)[:4000]
     if p.get('top'):
-        embed.add_field(name='Final standings' if p['decided'] == p['of'] else 'Standings', inline=False,
-                        value='\n'.join(f"{MEDALS[i]} {who(t)}: {t['kernels']} 🍿" for i, t in enumerate(p['top'])))
-    embed.set_footer(text=f"{p['title'][:180]} · {p['decided']} of {p['of']}")
+        embed.add_field(name='Final standings' if p['decided'] == p['of'] else 'Standings', inline=False, value=_standings(p['top']))
+    embed.set_footer(text=f"{_short(p['title'], 180)}, {p['decided']} of {p['of']}")
     if _image_url(p.get('picture')):
         embed.set_image(url=p['picture'])
     return embed
 
 
 def poll_results_embed(p):
-    embed = discord.Embed(title=f"🏆 Results: {p['title']}"[:256], colour=AMBER, url=f"{SITE_URL}/polls/{p['poll_id']}")
-    top = p.get('top') or []
+    embed = discord.Embed(title=_short(f"Results: {plain(p['title'])}"), colour=AMBER, url=f"{SITE_URL}/polls/{p['poll_id']}")
+    top, voters = p.get('top') or [], p.get('voters') or 0
     if not top:
-        embed.description = 'Scored, but nobody voted this time.'
+        embed.description = 'Nobody voted in this one.'
         return embed
-    lines = [f"{MEDALS[i]} {actor_ref(t['name'], t.get('discord_user_id')) if t.get('name') else '*a member on the site*'}"
-             f": **{t['kernels']} 🍿** ({t['correct']} right)" for i, t in enumerate(top)]
-    voters = p.get('voters', len(top))
-    embed.description = '\n'.join(lines) + f"\n\n{voters} {'member' if voters == 1 else 'members'} voted · " \
-                                           f"see your own picks with `/poll vote`"
-    won, rows = p.get('winners') or [], []
-    for w in won:
-        row = f"**{w['question']}:** {w['answer']}"
-        if sum(len(r) + 1 for r in rows) + len(row) > 3000:
-            rows.append(f'and {len(won) - len(rows)} more on the site')
-            break
-        rows.append(row)
+    first = wording.poll_winner(p)
+    rest = top[p.get('tied') or 1:] if first else top
+    rows = ([first] if first else []) + [f"{_who(t['name'], 'A member on the site')}: {t['kernels']} 🍿, {t['correct']} right" for t in rest]
+    embed.description = '\n'.join(rows) + f'\n\n{wording.start(wording.number(voters))} of you voted.'
+    won = [f"**{plain(w['question'])}:** {plain(w['answer'])}" for w in p.get('winners') or []]
     if len(won) > 1:
-        embed.description += '\n\n' + '\n'.join(rows)
+        embed.description += '\n\n' + _fit(won, 3000, 'and {} more on the site')
     _sheet(embed, p.get('sheet'))
     return embed
 
@@ -1016,7 +999,7 @@ FIND_WHEN = {'tonight': 'tonight', 'tomorrow': 'tomorrow', 'weekend': 'this week
              'week': 'this week', '2weeks': 'in the next two weeks', 'month': 'this month'}
 
 
-def surprise_embed(pick, asked_when=None, spun_by=None):
+def surprise_embed(pick, asked_when=None):
     """Surprise me: one film, why it was picked, and its next showing."""
     m = pick['movie']
     meta = [b for b in (f"dir. {m['director']}" if m.get('director') else None,
@@ -1040,7 +1023,7 @@ def surprise_embed(pick, asked_when=None, spun_by=None):
             embed.set_thumbnail(url=poster)
     elif poster:
         embed.set_thumbnail(url=poster)
-    embed.set_footer(text=(f"Spun by {spun_by} · " if spun_by else '') + 'Spin again for another pick')
+    embed.set_footer(text='Spin again for another pick')
     return embed
 
 
@@ -1048,51 +1031,42 @@ def surprise_embed(pick, asked_when=None, spun_by=None):
 # Members choose what goes to #movies; these never @-ping (plain names).
 
 def _show_when(item):
-    dt = datetime.fromisoformat(item['start_time'])
-    fmt = f" · {item['format_label']}" if item.get('format_label') else ''
-    return f"{dt.strftime('%a %-m/%-d %-I:%M %p')} · {item['theatre']}{fmt}"
+    """'Fri 10/9 at 9:30 PM, SUNS, 35mm'."""
+    at = datetime.fromisoformat(item['start_time'])
+    return f"{at.strftime('%a %-m/%-d at %-I:%M %p')}, {item['theatre']}" + (f", {item['format_label']}" if item.get('format_label') else '')
 
 
 def rsvp_share_message(d):
-    """'🎟️ **Ana** is going to **Psycho** — Fri 10/9 9:30 PM · SUNS', or one
-    post for several RSVPs made in a row."""
+    """"Ana's going to **Psycho**, Fri 10/9 at 9:30 PM, SUNS.", or one post for several RSVPs made in a row."""
     items = d['items']
-    statuses = {i['status'] for i in items}
-    verb = 'is going to' if statuses == {'going'} else 'might go to' if statuses == {'maybe'} else 'has plans for'
     if len(items) == 1:
-        i = items[0]
-        return f"🎟️ **{d['user']}** {verb} **{i['title']}** — {_show_when(i)}"
-    lines = [f"🎟️ **{d['user']}** {verb} {len(items)} screenings:"]
-    for i in items:
-        maybe = ' *(maybe)*' if i['status'] == 'maybe' and statuses != {'maybe'} else ''
-        lines.append(f"• **{i['title']}** — {_show_when(i)}{maybe}")
-    return '\n'.join(lines)[:2000]
+        makes = items[0].get('makes')
+        return f'{wording.sharing(d)}, {_show_when(items[0])}.' + (f' That makes {wording.number(makes)}.' if makes else '')
+    mixed = len({i['status'] for i in items}) > 1
+    return _fit([wording.sharing(d), *(f"• **{plain(i['title'])}**, {_show_when(i)}{' (maybe)' if mixed and i['status'] == 'maybe' else ''}" for i in items)], 2000)
 
 
 def invite_message(d):
-    return f"🍿 **{d['by']}** is asking: who's in?" if d.get('by') else "🍿 Who's in?"
+    return wording.company(d)
 
 
 def invite_embed(d):
     """A 'who's in?' card for one screening; its going / maybe lists stay current."""
     c = d['card']
-    lines = []
+    rows = []
     if d.get('note'):
-        lines.append(f"> {d['note']}")
-    lines.append(_show_when({**c, 'theatre': c['theatre']}))
+        rows.append(f"> {d['note']}")
+    rows.append(_show_when(c))
     who = []
     for key, label in (('going', 'Going'), ('maybe', 'Maybe')):
         people = c.get(key) or []
         if people or c.get(f'{key}_more'):
             who.append(f"**{label}:** "
-                       f"{more_on_site([p['name'] for p in people[:12]], c.get(f'{key}_more'), max(0, len(people) - 12))}")
-    lines.append(' · '.join(who) if who else '*Nobody has said yet.*')
-    if d.get('started'):
-        lines.append('-# This screening has started.')
-    else:
-        lines.append('-# Tap Going or Maybe. It updates here and on the site.')
-    embed = discord.Embed(title=c['title'][:256], url=f"{SITE_URL}{c['site_path']}",
-                          description='\n'.join(lines)[:4000], colour=at_theatre(c.get('theatre_color')))
+                       f"{more_on_site([plain(p['name']) for p in people[:12]], c.get(f'{key}_more'), max(0, len(people) - 12))}")
+    rows.append(' · '.join(who) if who else 'Nobody has said yet.')
+    rows.append('-# This screening has started.' if d.get('started') else '-# Tap Going or Maybe. It updates here and on the site.')
+    embed = discord.Embed(title=_short(plain(c['title'])), url=f"{SITE_URL}{c['site_path']}",
+                          description='\n'.join(rows)[:4000], colour=at_theatre(c.get('theatre_color')))
     thumb = _image_url(c.get('poster_url'))
     if thumb:
         embed.set_thumbnail(url=thumb)
@@ -1103,10 +1077,9 @@ def poll_post_embed(p):
     """A poll announcement as it stands: open (vote) or closed."""
     if p.get('status', 'open') == 'open':
         return poll_opened_embed(p)
-    embed = discord.Embed(title=f"🔒 Voting closed: {p['title']}"[:256], colour=AMBER,
-                          url=f"{SITE_URL}/polls/{p['poll_id']}")
-    embed.description = ('Results are in. See them on the site.' if p.get('status') == 'scored'
-                         else 'Answers are coming in.' if p.get('decided') else 'Results coming soon.')
+    embed = discord.Embed(title=_short(plain(p['title'])), colour=AMBER, url=f"{SITE_URL}/polls/{p['poll_id']}")
+    embed.description = 'Voting is closed. ' + ('The results are on the site.' if p.get('status') == 'scored'
+                                                else 'Answers are coming in.' if p.get('decided') else 'The results are still to come.')
     _live_standings(embed, p)
     return embed
 
@@ -1254,8 +1227,7 @@ def alerts_embed(items, title=None):
     """Your alerts (R8), bundled: everything new for you from one scrape run
     (`title`: what the server calls several at once)."""
     one = len(items) == 1
-    many = title or f'{len(items)} updates on your watchlist'
-    embed = discord.Embed(title=f"🔔 {items[0]['headline']}" if one else f'🔔 {many}',
+    embed = discord.Embed(title=_short(items[0]['headline'] if one else title or f'{len(items)} updates on your watchlist'),
                           colour=at_theatre(items[0].get('theatre_color')) if one else AMBER, url=items[0]['url'] if one else SITE_URL)
     if one:
         embed.description = items[0]['detail']
@@ -1338,36 +1310,32 @@ def trivia_embed(q, yesterday=None, title='🧠 Daily trivia'):
     embed = discord.Embed(title=title, colour=AMBER, url=f'{SITE_URL}/play/trivia', description='\n'.join(
         [q['prompt'], ''] + [f"**{LETTERS[i]}.** {o}" for i, o in enumerate(q['options'])]))
     if yesterday and yesterday.get('answer') is not None:
-        st = yesterday.get('stats') or {}
-        embed.add_field(name='Yesterday', inline=False, value=(
-            f"{yesterday['prompt'][:300]} → **{yesterday['options'][yesterday['answer']]}**"
-            f" ({st.get('correct', 0)} of {st.get('answered', 0)} got it)")[:1024])
+        embed.add_field(name='Yesterday', inline=False, value=f"{_short(yesterday['prompt'], 300)}\n{wording.yesterday(yesterday)}"[:1024])
     left = q.get('kernels_left_today')
-    worth = (f"+{q.get('kernels', 2)} 🍿 for a right answer" if left is None or left > 0
-             else "just for fun (today's anytime kernels are used up)")
+    worth = f"{q.get('kernels', 2)} 🍿" if left is None or left > 0 else "just for fun (today's anytime kernels are used up)"
     level = LEVELS.get(q.get('difficulty'))
-    embed.set_footer(text=f"{level + ' · ' if level else ''}One try · {worth} · your answer stays private")
+    embed.set_footer(text=f"{f'{level}, {worth}' if level else wording.start(worth)}. One try, and only you see how you did.")
     return embed
 
 
 def bingo_card_post_embed(post):
-    """The month's card in #movies (R14): its eight squares around the free middle."""
-    sq = post['squares']
-    lines = [f"{s['emoji']} **{s['label']}**: {s['hint']}" for s in sq]
-    embed = discord.Embed(title=f"🎱 {post['month_label']}'s repertory bingo card", colour=AMBER, url=f'{SITE_URL}/play/bingo',
-                          description='Fills in by itself as you see films this month. '
-                                      'The middle is free.\n\n' + '\n'.join(lines))
-    embed.set_footer(text=f"A line of 3 is bingo: +{post['rules']['line']} 🍿 · the full card +{post['rules']['full']} 🍿 · yours: /play solo")
+    """The month's card in the channel (R14): its eight squares around the free middle."""
+    rules = post['rules']
+    embed = discord.Embed(title=f"{post['month_label']}'s bingo card", colour=AMBER, url=f'{SITE_URL}/play/bingo',
+                          description='Fills in by itself as you see films this month. The middle is free.\n\n'
+                                      + '\n'.join(f"**{s['label']}**: {s['hint']}" for s in post['squares']))
+    embed.set_footer(text=f"A line of three is bingo, +{rules['line']} 🍿. The full card is +{rules['full']} 🍿. Your own card: /play")
     return embed
 
 
 def bingo_win_embed(post):
-    """A win in #movies (R14) — naming them only if they said Always."""
-    who = post.get('name') or 'Someone'
-    what = 'filled the whole card' if post.get('which') == 'full' else 'got bingo'
-    won = f"+{post['kernels']} 🍿 · " if post.get('kernels') else ''      # (a post from before Dec 2026 doesn't say)
-    return discord.Embed(title=f"🎱 {who} {what}", colour=AMBER, url=f'{SITE_URL}/play/bingo',
-                         description=f"{won}{post.get('month_label', 'This month')}'s repertory bingo · your card: /play solo")
+    """A win in the channel (R14), naming them only if they said Always."""
+    what = [f"The “{post['square']}” square did it." if post.get('square') else None,
+            f"+{post['kernels']} 🍿" if post.get('kernels') else None]                  # (a post from before Dec 2026 doesn't say)
+    embed = discord.Embed(title=_short(wording.bingo_win(post)), colour=AMBER, url=f'{SITE_URL}/play/bingo',
+                          description=' '.join(w for w in what if w) or None)
+    embed.set_footer(text='Your own card: /play')
+    return embed
 
 
 LEVELS = {'easy': 'Easy', 'medium': 'Medium', 'hard': 'Hard'}
@@ -1488,31 +1456,41 @@ def challenge_embed(c, note=None):
 
 def challenge_post_embed(p):
     """A challenge's post in the club's channel (challenges.post_payload):
-    names only — never pings; members who said Never stay unnamed."""
-    who = lambda x: f"**{x['name']}**" if x.get('name') else '*a member*'
-    length = (f"{p['games']} games" if p.get('games', 1) > 1 else
-              f"{p['questions']} questions" if p.get('questions') else 'one run')
-    head = {'open': f"⚔️ {p['game']} challenge", 'done': f"🏆 {p['game']}: results", 'cancelled': f"✖️ {p['game']}: called off"}
-    lines = [f"Started by {who({'name': p.get('by')})} · {length} · "
-             + (f"{p['stake']} 🍿 each, pot {p['pot']} 🍿" if p['stake'] else 'for bragging rights')]
+    names only, never pings; members who said Never stay unnamed."""
+    game, done = wording.no_icon(p['game']), p['status'] == 'done'
+    if p.get('games', 1) > 1:
+        length = f"{p['games']} games ({game.partition(': ')[2]})"
+    else:                                                    # (while it's open, the title says which game)
+        length = (f'{game}, ' if done else '') + (f"{p['questions']} questions" if p.get('questions') else 'one run')
+    stake = (f"{p['stake']} 🍿 each" + ('' if done else f", pot {p['pot']} 🍿")) if p['stake'] else 'for bragging rights'
+    title, said_it_all = wording.challenge_result(p) if done else (wording.challenge_opens(p), False)
+    if p['status'] == 'cancelled':
+        title = f'Called off: {game}'
+    rows = [f'{length}, {stake}']
     if p['status'] == 'open':
-        lines.append(closes_line(p['closes_at']).replace('Voting closes', 'Closes'))
-    rows = []
-    for x in sorted(p['players'], key=lambda x: -(x['score'] if x.get('score') is not None else -1)):
-        score = f": **{x['score']}**" if x.get('score') is not None else ''
-        if x.get('rounds_won') is not None and p['status'] == 'done':
-            score = f": **{x['rounds_won']} game{'s' if x['rounds_won'] != 1 else ''}**"
-        net = f" ({_signed(x['net'])} 🍿)" if x.get('net') is not None and p['stake'] else ''
-        rows.append(f"{STATUS_ICONS.get(x['status'], '')} {'🏆 ' if x.get('winner') else ''}{who(x)} · "
-                    f"{STATUS_WORDS.get(x['status'], x['status'])}{score}{net}")
-    lines += ['', *rows]
-    if p['backing']['count'] or p['backing']['open']:
-        lines.append(f"\n🍿 {p['backing']['total']} 🍿 backing from {p['backing']['count']}"
-                     + (' · back a player until the first one finishes' if p['backing']['open'] else ''))
-    if p['status'] == 'open' and p['seats_left']:
-        lines.append(f"🪑 {p['seats_left']} open seat{'s' if p['seats_left'] != 1 else ''}: tap Join")
-    return discord.Embed(title=head.get(p['status'], head['open'])[:256], colour=AMBER, description='\n'.join(lines)[:4000],
-                         url=f"{SITE_URL}/challenges/{p['challenge_id']}")
+        rows.append(closes_line(p['closes_at']).replace('Voting closes', 'Closes'))
+    if not said_it_all:
+        rows.append('')
+        for x in sorted(p['players'], key=lambda x: -(x['score'] if x.get('score') is not None else -1)):
+            how = STATUS_WORDS.get(x['status'], x['status'])
+            if x['status'] == 'finished' and done and x.get('rounds_won') is not None:
+                how = plural(x['rounds_won'], 'game', 'games')
+            elif x['status'] == 'finished' and x.get('score') is not None:
+                how = str(x['score'])
+            net = f" ({_signed(x['net'])} 🍿)" if x.get('net') is not None and p['stake'] else ''
+            rows.append(f"{_who(x.get('name'), 'A member')}: {how}{net}")
+    rows += ['', wording.seats(p['seats_left'])] if p['status'] == 'open' and p['seats_left'] else []
+    rows += _backing(p, 'the first one finishes')
+    return discord.Embed(title=_short(title), colour=AMBER, description=_fit(rows, 4000), url=f"{SITE_URL}/challenges/{p['challenge_id']}")
+
+
+def _backing(p, until):
+    """Under a challenge's or a tournament's post: what's been put on its players."""
+    b = p['backing']
+    if not (b['count'] or b['open']):
+        return []
+    return ['', '. '.join(([f"{b['total']} 🍿 backing from {b['count']}"] if b['count'] else [])
+                          + ([f'You can back a player until {until}'] if b['open'] else [])) + '.']
 
 
 TOURNAMENT_STATUS = {'open': '🏆 Taking entries', 'running': '⚔️ Under way', 'done': '🏆 Decided', 'cancelled': '✖️ Called off'}
@@ -1572,30 +1550,26 @@ def tournament_embed(t, note=None):
 
 def tournament_post_embed(p):
     """A tournament's post in the club's channel (tournaments.post_payload):
-    names only — never pings; members who said Never stay unnamed."""
-    who = lambda n: f"**{n}**" if n else '*a member*'
-    head = {'open': f"🏆 {p['title']}: join in", 'running': f"⚔️ {p['title']}: under way",
-            'done': f"🏆 {p['title']}: the results", 'cancelled': f"✖️ {p['title']}: called off"}
-    lines = [f"Started by {who(p.get('by'))} · {p['game']} · "
-             + (f"{p['stake']} 🍿 entry, pot {p['pot']} 🍿 · {p['payout']}" if p['stake'] else 'for bragging rights')]
+    names only, never pings; members who said Never stay unnamed."""
+    payout = p['payout'].lower() if 'all' in p['payout'] else f"split {p['payout']}"        # winner takes all, or 60 / 30 / 10
+    rows = [f"{wording.no_icon(p['title'])}. {wording.no_icon(p['game'])}. "
+            + (f"{p['stake']} 🍿 to enter, pot {p['pot']} 🍿, {payout}." if p['stake'] else 'For bragging rights.')]
     if p['status'] == 'open':
-        lines.append(closes_line(p['closes_at']).replace('Voting closes', 'Entries close'))
-        lines.append('In: ' + ', '.join(who(x['name']) for x in p['players'] if x['status'] == 'accepted'))
+        rows.append(closes_line(p['closes_at']).replace('Voting closes', 'Entries close'))
+        rows.append('In: ' + ', '.join(_who(x['name']) for x in p['players'] if x['status'] == 'accepted'))
         if p['seats_left']:
-            lines.append(f"🪑 {p['seats_left']} open seat{'s' if p['seats_left'] != 1 else ''}: tap Join")
-    if p['status'] == 'done':
-        lines += ['', *[f"{PLACES[n]} {who(name)}" for n, name in enumerate(p['places'], 1) if name or n == 1]]
+            rows.append(wording.seats(p['seats_left']))
+    if p['status'] == 'done' and (said := wording.cup_places(p)):
+        rows += ['', said]
     ms = p.get('matches') or []
     if ms and p['status'] != 'open':
         def line(m):                                       # the winner in bold
-            a, b = (f"**{n or 'a member'}**" if m['winner'] == side else n or 'a member' for side, n in (('a', m['a']), ('b', m['b'])))
+            a, b = (_who(n) if m['winner'] == side else plain(n) or 'a member' for side, n in (('a', m['a']), ('b', m['b'])))
             return f"{'▶' if m['status'] == 'open' else '✓' if m['status'] == 'done' else '…'} {m['label']}: {a} vs {b}"
         recent = [m for m in ms if m['status'] == 'open'] + [m for m in ms if m['status'] == 'done'][-5:]
-        lines += ['', *[line(m) for m in recent[:8]]]
-    if p['backing']['count'] or p['backing']['open']:
-        lines.append(f"\n🍿 {p['backing']['total']} 🍿 backing from {p['backing']['count']}"
-                     + (' · back a player until the first match is decided' if p['backing']['open'] else ''))
-    return discord.Embed(title=head.get(p['status'], head['open'])[:256], colour=AMBER, description='\n'.join(lines)[:4000],
+        rows += ['', *[line(m) for m in recent[:8]]]
+    rows += _backing(p, 'the first match is decided')
+    return discord.Embed(title=_short(wording.cup_title(p)), colour=AMBER, description=_fit(rows, 4000),
                          url=f"{SITE_URL}/tournaments/{p['tournament_id']}")
 
 
@@ -1652,16 +1626,16 @@ def review_note(post, error=None):
     """The line above a game post in an organizer's or admin's DM (R14)."""
     status = post.get('status')
     if error:
-        return f"⚠️ {error}"
+        return error
     if status == 'waiting':
         what = "today's trivia question" if post['kind'] == 'trivia' else 'the bingo card'
         extra = (f" The answer: **{post['question']['options'][post['answer']]}**."
                  if post['kind'] == 'trivia' and post.get('answer') is not None else '')
-        return f"👀 Waiting for your OK: here's {what} as it'll look in the club's channel.{extra}"
+        return f"Waiting for your OK: here's {what} as it'll look in the club's channel.{extra}"
     if status == 'skipped' and post.get('until'):
-        return f"⏭️ Skipped, so nothing was posted. Changed your mind? You can post it after all until {post['until']}."
-    return {'approved': "✅ Approved. It goes up in the club's channel in a minute.", 'posted': "✅ Posted in the club's channel.",
-            'skipped': '⏭️ Skipped. Nothing was posted.', 'expired': '⌛ Too late. Nothing was posted.'}.get(status, '')
+        return f"Skipped, so nothing was posted. Changed your mind? You can post it after all until {post['until']}."
+    return {'approved': "Approved. It goes up in the club's channel in a minute.", 'posted': "Posted in the club's channel.",
+            'skipped': 'Skipped. Nothing was posted.', 'expired': 'Too late. Nothing was posted.'}.get(status, '')
 
 
 def play_embed(p):
@@ -1791,17 +1765,16 @@ def _clocks(shows):
     return [t.strftime('%-I:%M' if evening else '%-I:%M %p') for t in at], evening or all(t.hour >= 17 or t.hour < 5 for t in at)
 
 
-def tonight_embed(shows):
-    """What's on tonight that someone here is going to, or wants to see."""
+def tonight_embed(shows, line=None):
+    """What's on tonight that someone here is going to, or wants to see. `line`: what it says over them, if anything (wording.tonight)."""
     clocks, evening = _clocks(shows)
-    lines = []
+    rows = []
     for s, clock in zip(shows, clocks):
         what = [f"[{plain(s['title'])}]({SITE_URL}/calendar?showtime={s['showtime_id']})", s['theatre'], s['format_label'], s['note']]
-        lines.append(f"**{clock}** " + ', '.join(w for w in what if w))
         who = [f'{label}: ' + more_on_site([plain(n) for n in s[key][:NAMES_SHOWN]], s[f'{key}_more'], len(s[key][NAMES_SHOWN:]))
                for key, label in (('going', 'Going'), ('maybe', 'Maybe'), ('watch', 'Watchlist')) if s[key] or s[f'{key}_more']]
-        lines.append('. '.join(who) + '\n' if who else '')
-    return discord.Embed(title='Tonight' if evening else 'Today', colour=AMBER, description='\n'.join(lines).strip()[:4000])
+        rows.append(f"**{clock}** " + ', '.join(w for w in what if w) + ('\n' + '. '.join(who) + '\n' if who else '\n'))
+    return discord.Embed(title='Tonight' if evening else 'Today', colour=AMBER, description=(f'{line}\n\n' if line else '') + _fit(rows, 3800).strip())
 
 
 def im_in(shows):
@@ -1811,15 +1784,8 @@ def im_in(shows):
 
 
 def news_message(posts):
-    """Milestones, a line each: how many films, or who's been to a theatre the most."""
-    lines = []
-    for p in posts:
-        if p['what'] == 'films':
-            lines.append(f"🎬 **{plain(p['name'])}**: {p['n']} films " + (f"in {p['year']}" if p['year'] else 'this year'))
-        else:
-            (first, n), *others = p['people']
-            lines.append(f"🔑 {p['theatre']}: " + ', '.join([f'**{plain(first)}** {n}', *(f'{plain(name)} {k}' for name, k in others)]))
-    return '\n'.join(lines)[:2000]
+    """Milestones, a line each: somebody's 25th film, or a theatre's key with someone new."""
+    return _fit([wording.milestone(p) for p in posts], 2000)
 
 
 def recap_text(card):
@@ -1829,10 +1795,11 @@ def recap_text(card):
 
 
 def keys_text(keys):
-    """Who holds which theatre's key, a line each."""
+    """Who holds which theatre's key, a line each, and the closest race for one."""
     if not keys['held']:
         return f"Nobody holds a key yet. {keys['takes']} visits to a theatre this year takes its key."
-    return '\n'.join(f"🔑 **{plain(k['name'])}**: {', '.join(k['theatres'])}" for k in keys['held'])
+    race = wording.closest_key(keys)
+    return _fit([f"**{plain(k['name'])}**: {', '.join(k['theatres'])}" for k in keys['held']], 3800) + (f'\n\n{race}' if race else '')
 
 
 # ─── Servers (/setup) ─────────────────────────────────────────────────────────
@@ -1861,11 +1828,9 @@ def missing_permissions_message(server_name, channel, missing):
 
 def joined_server_embed():
     """Posted once when the bot is added to a server."""
-    embed = discord.Embed(title='🍿 Hi! I\'m CinemaBot', colour=AMBER, url=f'{SITE_URL}/help')
-    embed.description = (f"I bring a {SITE_NAME} club to this server: what's playing at its city's theatres, "
-                         "RSVPs, screening threads, the weekly digest and games.\n"
-                         "**To connect me to your club:** a club admin makes a code in Club settings → Discord on "
-                         f"{SITE_URL}, then a server admin runs `/setup code:…` in the channel I should use.\n"
-                         "Meanwhile `/films` works for everyone.")
+    embed = discord.Embed(title="I'm CinemaBot", colour=AMBER, url=f'{SITE_URL}/help')
+    embed.description = ("I keep track of what's playing and what your club has seen.\n\n"
+                         f"To connect me, a club admin makes a code on {SITE_URL} (Club settings, Discord), "
+                         "then a server admin runs `/setup code:…` in the channel I should use. "
+                         "Until then, `/films` works for anyone.")
     return embed
-

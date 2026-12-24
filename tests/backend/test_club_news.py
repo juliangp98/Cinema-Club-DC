@@ -154,6 +154,51 @@ def test_a_bot_that_stopped_before_putting_it_up(c, clock):
     assert due('tonight') == []
 
 
+def test_the_last_showing_and_how_long_it_is(c):
+    """By the digest's rule: it's had a few, and its theatre has the weeks after it out without another."""
+    for d in range(1, 13):
+        for h in (12, 15, 18, 21):
+            show('REGULAR', day=d, hour=h)
+    for d in (-4, -2):
+        show('RAN', day=d), show('HEAT', day=d)
+    show('HEAT', day=5)                              # one more after tonight's
+    for title, hour in (('RAN', 19), ('HEAT', 20), ('ONE NIGHT', 21)):
+        says(c, 'Bo', show(title, hour=hour))
+    from app import app, db, Movie
+    with app.app_context():
+        Movie.query.filter_by(title='RAN').update({'runtime_minutes': 162}), Movie.query.filter_by(title='HEAT').update({'runtime_minutes': 120})
+        db.session.commit()
+    [post] = due('tonight')
+    assert [(s['title'], s['last'], s['minutes']) for s in post['shows']] == [
+        ('RAN', True, 162), ('HEAT', False, None), ('ONE NIGHT', False, None)]        # (a 120 nobody's checked isn't a length)
+
+
+def test_it_isnt_the_last_showing_if_the_schedule_ends_there(c):
+    for d in (-4, -2):
+        show('RAN', day=d)
+    says(c, 'Bo', show('RAN'))
+    [post] = due('tonight')
+    assert post['shows'][0]['last'] is False
+
+
+def test_it_hears_which_line_the_night_before_had(c, clock):
+    says(c, 'Bo', show('THE RED SHOES')), says(c, 'Bo', show('GILDA', day=1)), says(c, 'Bo', show('LAURA', day=2))
+    [post] = due('tonight')
+    assert post['said'] is None
+    up({**post, 'shown': {**post['shown'], 'line': 'anyone else'}})
+    assert due('tonight') == []                      # which line it was doesn't make it out of date
+    says(c, 'Cy', post['shows'][0]['showtime_id'])
+    [post] = due('tonight')
+    assert post['edit'] and post['said'] is None     # its own line isn't the one before
+    up({**post, 'shown': {**post['shown'], 'line': None}})
+    clock(day=1)
+    [post] = due('tonight')
+    assert post['said'] is None                      # (last night's had none in the end)
+    up({**post, 'shown': {**post['shown'], 'line': 'late'}})
+    clock(day=2)
+    assert due('tonight')[0]['said'] == 'late'
+
+
 def test_a_bot_from_before_these_is_not_handed_them(c):
     """It would post them as a bingo win. (The site and the bot aren't updated in the same second.)"""
     says(c, 'Bo', show('THE RED SHOES'))
@@ -202,6 +247,68 @@ def test_the_tenth_film_of_the_year(c, clock):
     assert news() == [('Bo', 10, None)] and news() == []
     saw(c, 'Bo')
     assert news() == []
+
+
+def the_film(c, who='Bo'):
+    [p] = due('news')
+    up(p)
+    return p.get('film'), p.get('at')
+
+
+def told(c, who, how, status='posted', theatre=True):
+    """The channel has heard about the last screening someone was at: they shared their RSVP, or posted about the film."""
+    from app import app, db, Attendance, DiscordPost, SharedRsvp, Stub, StubPost
+    import letterboxd
+    with app.app_context():
+        s = Attendance.query.filter_by(user_id=c[who]).order_by(Attendance.id.desc()).first().showtime
+        if how == 'rsvp':
+            db.session.add(DiscordPost(group_id=1, kind='rsvp', user_id=c[who], status=status, post_at=s.start_time,
+                                       rsvps=[SharedRsvp(user_id=c[who], showtime_id=s.id)]))
+        else:
+            stub = Stub(user_id=c[who], title=s.movie.title, title_key=letterboxd.clean_title(s.movie.title), seen_on=s.start_time.date(),
+                        source='post', theatre_id=s.theatre_id if theatre else None)
+            db.session.add(stub)
+            db.session.flush()
+            db.session.add(StubPost(message_id=f'told-{who}-{s.id}', group_id=1, stub_id=stub.id))
+        db.session.commit()
+
+
+def test_which_film_it_was(c):
+    """Only when that's certain, and the channel has heard of it already."""
+    everyone = ('Bo', 'Cy', 'Ana')
+    for who in everyone:
+        saw(c, who, 9, day=-3)
+    assert news() == []
+    saw(c, 'Bo', theatre='afi', title='PSYCHO')
+    told(c, 'Bo', 'rsvp')
+    assert the_film(c) == ('PSYCHO 0 -1', 'AFI Silver')
+    saw(c, 'Cy')
+    assert the_film(c) == (None, None)               # from a diary: it was never posted here
+    shares(c, 'Ana', 'rsvp', 'never')
+    saw(c, 'Ana', theatre='suns')
+    told(c, 'Ana', 'rsvp')
+    assert the_film(c) == (None, None)               # Ana's plans stay out of the channel now
+
+
+@pytest.mark.parametrize('heard, says', [
+    ({}, (None, None)),                                                             # a check-in alone is theirs
+    ({'how': 'rsvp', 'status': 'pending'}, (None, None)), ({'how': 'rsvp', 'status': 'removed'}, (None, None)),
+    ({'how': 'post'}, ('PSYCHO 0 -1', 'AFI Silver')), ({'how': 'post', 'theatre': False}, ('PSYCHO 0 -1', None))])
+def test_a_screening_the_channel_may_not_have_heard_of(c, heard, says):
+    saw(c, 'Bo', 9, day=-3)
+    assert news() == []
+    saw(c, 'Bo', theatre='afi', title='PSYCHO')
+    if heard:
+        told(c, 'Bo', **heard)
+    assert the_film(c) == says
+
+
+def test_which_film_it_was_isnt_guessed(c):
+    """One at a theatre and one at home on the same day: nobody knows which came first."""
+    saw(c, 'Bo', 8, day=-3)
+    assert news() == []
+    saw(c, 'Bo'), saw(c, 'Bo', theatre='afi')
+    assert the_film(c) == (None, None)
 
 
 def test_milestones_wait_for_the_morning_and_not_for_long(c, clock):
@@ -421,6 +528,26 @@ def test_the_key_to_a_theatre(c):
     shares(c, 'Ana', 'milestones', 'never')
     saw(c, 'Bo', 2, theatre='afi', title='LATER')
     assert news() == [('AFI Silver', ('Bo', 5))]
+
+
+def test_the_first_key_of_the_year(c):
+    saw(c, 'Bo', 2, theatre='afi'), saw(c, 'Cy', 2, theatre='suns')
+    assert news() == []
+    saw(c, 'Bo', theatre='afi', day=-2)
+    [post] = due('news')
+    assert post['first'] is True
+    up(post)
+    saw(c, 'Cy', theatre='suns', day=-2)
+    [post] = due('news')
+    assert post['theatre'] == 'Suns' and post['first'] is False
+    up(post)
+
+
+def test_two_keys_at_once_and_neither_is_the_first(c):
+    saw(c, 'Bo', 2, theatre='afi'), saw(c, 'Cy', 2, theatre='suns')
+    assert news() == []
+    saw(c, 'Bo', theatre='afi', day=-2), saw(c, 'Cy', theatre='suns', day=-2)
+    assert [p['first'] for p in due('news')] == [False, False]
 
 
 def test_a_plan_counts_once_the_film_is_over(c, clock):

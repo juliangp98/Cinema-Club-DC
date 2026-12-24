@@ -372,17 +372,22 @@ def _map_now(group):
 @app.route('/api/internal/keys')
 @require_internal
 def internal_keys():
-    """Who holds which theatres' keys, for "Our theatres" on /cinemabot: {held: [{name, theatres}] (most first), takes}."""
+    """Who holds which theatres' keys, for "Our theatres" on /cinemabot: {held: [{name, theatres}] (most first), takes,
+    closest: {name, holder, theatre, behind} (whoever's a visit from a key, or level with who has it)}."""
     import club_stats
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
     if not group:
         return jsonify({'error': 'Not found'}), 404
-    m, held = _map_now(group), {}
+    m, held, closest = _map_now(group), {}, None
     for t in sorted(m['theatres'], key=lambda t: -t['visits']):
         if t['key']:
             held.setdefault(t['key'], []).append(t['label'])
+            (_, most), *others = t['going']                                       # (the holder's first)
+            if not closest and others and most - others[0][1] <= 1:
+                closest = {'name': m['people'][others[0][0]]['name'], 'holder': m['people'][t['key']]['name'],
+                           'theatre': t['label'], 'behind': most - others[0][1]}
     return jsonify({'held': [{'name': m['people'][uid]['name'], 'theatres': labels} for uid, labels in sorted(held.items(), key=lambda h: (-len(h[1]), h[0]))],
-                    'takes': club_stats.KEY_MIN})
+                    'takes': club_stats.KEY_MIN, 'closest': closest})
 
 
 @app.route('/api/internal/pictures/<what>')

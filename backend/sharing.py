@@ -235,6 +235,11 @@ def rsvp_changed(user_id, showtime_id, group_id, status):
                    .filter(SharedRsvp.user_id == user_id, SharedRsvp.showtime_id == showtime_id,
                            DiscordPost.group_id == group_id, DiscordPost.status == 'posted')):
             it.post.dirty = True
+    if status != 'going':                                 # "That makes four." on someone else's counted them (_makes)
+        for it in (SharedRsvp.query.join(DiscordPost)
+                   .filter(SharedRsvp.user_id != user_id, SharedRsvp.showtime_id == showtime_id,
+                           DiscordPost.group_id == group_id, DiscordPost.status == 'posted')):
+            it.post.dirty = True
     DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.kind == 'invite',
                              DiscordPost.ref_id == showtime_id, DiscordPost.status == 'posted') \
         .update({'dirty': True}, synchronize_session=False)
@@ -260,13 +265,16 @@ def _render_post(p, now=None):
     if p.status == 'removing':
         return None
     if p.kind == 'rsvp':
-        items = []
+        items, said = [], {}
         for it in p.rsvps:
             r = RSVP.query.filter_by(user_id=it.user_id, showtime_id=it.showtime_id, group_id=p.group_id).first()
             s = db.session.get(Showtime, it.showtime_id)
             if r and s and r.status in ('going', 'maybe') and not s.is_cancelled:
                 items.append({**_brief_screening(s), 'status': r.status})
+                said[s.id] = r
         items.sort(key=lambda x: x['start_time'])
+        if len(items) == 1 and items[0]['status'] == 'going':
+            items[0]['makes'] = _makes(said[items[0]['showtime_id']])
         return {'user': p.user.name, 'items': items} if items and on_discord(p.user, p.group_id) else None
     if p.kind in ('invite', 'thread'):
         s = db.session.get(Showtime, p.ref_id or 0)
@@ -278,7 +286,8 @@ def _render_post(p, now=None):
         for who in ('going', 'maybe'):
             card[who] = [{'name': x['name']} for x in card[who]]      # names only: no pings
         return {'by': p.user.name if on_discord(p.user, p.group_id) else None, 'note': p.note, 'card': card,
-                'started': s.start_time <= (now or places.now_at(s.theatre))}
+                'started': s.start_time <= (now or places.now_at(s.theatre)),
+                'going': _is_going(p.user, s.id, p.group_id)}
     if p.kind == 'challenge':
         import challenges
         ch = db.session.get(Challenge, p.ref_id or 0)
@@ -297,6 +306,21 @@ def _render_post(p, now=None):
     if p.kind == 'poll_results':
         return poll_payload(poll, results=True) if poll.status == 'scored' else None
     return None
+
+
+def _makes(rsvp):
+    """How many were going once this person was ("That makes four."), counting only who still is. None if nobody was before them."""
+    at = lambda r: (r.updated_at or r.created_at or datetime.min).replace(tzinfo=None)
+    others = RSVP.query.filter(RSVP.showtime_id == rsvp.showtime_id, RSVP.group_id == rsvp.group_id, RSVP.status == 'going', RSVP.id != rsvp.id)
+    before = sum(1 for r in others if at(r) <= at(rsvp))
+    return before + 1 if before else None
+
+
+def _is_going(user, showtime_id, group_id):
+    """Whether whoever asked "who's in?" is going, if the channel may hear it."""
+    if share_prefs(user)['rsvp'] == 'never':
+        return False
+    return RSVP.query.filter_by(user_id=user.id, showtime_id=showtime_id, group_id=group_id, status='going').first() is not None
 
 
 def _parse_post_at(value, now, city=None):

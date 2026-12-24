@@ -158,11 +158,11 @@ def test_thread_cards_invites_and_poll_results():
     d = embeds.thread_card_embed(CARD).description
     assert '**Going:** <@8801> · +2 on the site' in d and '**Maybe:** 1 on the site' in d
     invite = {'by': None, 'note': None, 'card': {**CARD, 'going': [{'name': 'Ana'}]}, 'started': False}
-    assert embeds.invite_message(invite) == "🍿 Who's in?"                            # from someone who left: unsigned
+    assert embeds.invite_message(invite) == "Who's in for **X** on Saturday 10/10?"                            # from someone who left: unsigned
     assert '**Going:** Ana · +2 on the site' in embeds.invite_embed(invite).description
     res = embeds.poll_results_embed({'poll_id': 1, 'title': 'P', 'voters': 2,
                                      'top': [{'name': None, 'kernels': 3, 'correct': 3}, {'name': 'Ana', 'kernels': 1, 'correct': 1}]})
-    assert res.description.startswith('🥇 *a member on the site*') and '🥈 **Ana**' in res.description
+    assert res.description == 'A member on the site wins with 3 🍿.\n**Ana**: 1 🍿, 1 right\n\nTwo of you voted.'
 
 
 DIGEST = {'group_name': 'C', 'plans': [], 'rare': [], 'opening': [], 'last_chance': [], 'open_polls': [],
@@ -176,7 +176,7 @@ def test_the_digest_counts_the_rest_and_pings_only_who_said_yes():
     import embeds
     content, embed, tagged, _ = embeds.digest_message(DIGEST, tag_watchers=True)
     fields = {f.name: f.value for f in embed.fields}
-    assert 'Ana · +2 on the site' in fields["🎟️ Who's going"] and '<@8801> · +2 on the site' in fields['👀 On your watchlists']
+    assert 'Ana · +2 on the site' in fields["Who's going"] and '<@8801> · +2 on the site' in fields['On your watchlists']
     assert content.count('<@') == 1 and sorted(tagged) == [1, 5, 6]          # quiet ones still marked (for the email)
-    assert 'P: a member on the site (4 🍿)' in fields['📊 Last week']
+    assert fields['Last week'] == 'P: a member on the site, 4 🍿.'
     assert embeds.digest_message(DIGEST)[2] == []                              # a manual digest marks nobody

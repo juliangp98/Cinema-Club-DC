@@ -102,9 +102,9 @@ def _tonight_due(group, now):
 
 def tonight(group, now, day, posted=()):
     """That day's screenings worth a line, by time: [{showtime_id, title, start_time, theatre,
-    format_label, note, open, going, going_more, maybe, maybe_more, watch, watch_more}]. Names are
-    only people this club's Discord may see; the rest are counted. `posted`: the ones already
-    on the post, which stay on it."""
+    format_label, note, open, going, going_more, maybe, maybe_more, watch, watch_more, minutes (how
+    long it is, if that's known), last (it's the film's last showing)}]. Names are only people this
+    club's Discord may see; the rest are counted. `posted`: the ones already on the post, which stay on it."""
     import digest
     import notify
     from app import RSVP, Showtime, Watchlist, db, member_ids, share_prefs, split_present, watch_shared
@@ -146,15 +146,31 @@ def tonight(group, now, day, posted=()):
         answered = {u.id for users in by.values() for u in users}
         want = {w.user_id: w for w in wanted.get(s.movie_id, []) if w.user_id not in answered}
         row['watch'], row['watch_more'] = named([w.user for w in want.values()], lambda u: watch_shared(want[u.id], group.id))
+        row['minutes'] = s.movie.minutes
         out.append(row)
     said_so = lambda r, key: bool(r[key] or r[f'{key}_more'])
     out.sort(key=lambda r: (r['showtime_id'] not in posted, not said_so(r, 'going'), not said_so(r, 'maybe'), r['start_time'], r['showtime_id']))
-    return sorted(out[:MOST_SHOWS], key=lambda r: (r['start_time'], r['title'], r['showtime_id']))
+    out = sorted(out[:MOST_SHOWS], key=lambda r: (r['start_time'], r['title'], r['showtime_id']))
+    final = _last_showings(group, now, until, {r['movie_id'] for r in out if r['open']})
+    return [{**r, 'last': r['open'] and r['showtime_id'] in final} for r in out]
+
+
+def _last_showings(group, now, until, films):
+    """The showings (ids) that are the last of one of these `films`, by the digest's rule (discover.context): it's had
+    a few, and its theatres have the rest of their schedules out without another."""
+    from app import Showtime, is_last_chance, schedule_horizons
+    shows = {}
+    for s in places.showtime_query(group).filter(Showtime.movie_id.in_(films)).order_by(Showtime.start_time, Showtime.id) if films else ():
+        shows.setdefault(s.movie_id, []).append(s)
+    shows = {mid: ss for mid, ss in shows.items() if len(ss) >= 3 and ss[-2].start_time < ss[-1].start_time < until}
+    horizon = schedule_horizons(group, now) if shows else {}
+    return {ss[-1].id for ss in shows.values() if is_last_chance(ss[-1].start_time, {s.theatre_id for s in ss if s.start_time > now}, horizon)}
 
 
 def _to_show(post, group, now):
-    """{shows, shown} for a Tonight post that isn't up, or isn't right any more; None: leave it.
-    The bot sends `shown` back with its answer, so we know what's up there."""
+    """{shows, shown, said} for a Tonight post that isn't up, or isn't right any more; None: leave it.
+    The bot sends `shown` back with its answer, so we know what's up there. `said`: which line the one
+    before had (the bot's wording.py), so this one has another."""
     day, was = date.fromisoformat(post.ref), json.loads(post.payload_json or '{}')
     up = post.status == 'posted'
     if now >= datetime.combine(day, datetime.min.time()) + timedelta(days=1, hours=places.NIGHT_ENDS):
@@ -163,7 +179,14 @@ def _to_show(post, group, now):
     stamp = hashlib.sha1(json.dumps(shows, sort_keys=True).encode()).hexdigest()[:16]
     if not shows or (up and stamp == was.get('stamp')):
         return None
-    return {'shows': shows, 'shown': {'ids': [s['showtime_id'] for s in shows], 'stamp': stamp}}
+    return {'shows': shows, 'shown': {'ids': [s['showtime_id'] for s in shows], 'stamp': stamp}, 'said': _said_before(post)}
+
+
+def _said_before(post):
+    from app import GamePost
+    before = (GamePost.query.filter(GamePost.group_id == post.group_id, GamePost.kind == 'tonight', GamePost.status == 'posted', GamePost.ref < post.ref)
+              .order_by(GamePost.ref.desc()).first())
+    return json.loads(before.payload_json or '{}').get('line') if before else None
 
 
 # ─── Milestones ───────────────────────────────────────────────────────────────
@@ -192,11 +215,17 @@ def look(group, now=None):
         marks = [m for m in _marks(films[uid]) if m > max(before[uid], films[uid] - lately[uid])]       # their m-th, by when they saw them, was just now
         if marks:
             _say(group, f'films:{at.year}:{uid}:{marks[-1]}', {'what': 'films', 'year': at.year, 'user_id': uid, 'n': marks[-1]})
+    first = len(keys) == 1 and not was['keys'] and not _any_key_yet(group, at.year)
     for tid, uid in keys.items():
         if uid in rose and was['keys'].get(str(tid)) != uid and visits[tid][uid][1][0] >= since:
             by = sorted(visits[tid], key=lambda u: (u != uid, -visits[tid][u][0], u))
             _say(group, f'key:{at.year}:{tid}:{uid}:{visits[tid][uid][0]}',
-                 {'what': 'key', 'theatre_id': tid, 'user_id': uid, 'visits': [[u, visits[tid][u][0]] for u in by]})
+                 {'what': 'key', 'theatre_id': tid, 'user_id': uid, 'visits': [[u, visits[tid][u][0]] for u in by], 'first': first})
+
+
+def _any_key_yet(group, year):
+    from app import GamePost
+    return GamePost.query.filter(GamePost.group_id == group.id, GamePost.kind == 'news', GamePost.ref.like(f'key:{year}:%')).first() is not None
 
 
 def settle(group):
@@ -236,19 +265,56 @@ def quietly(user=None):
 
 
 def news(post, group, now):
-    """A milestone as the bot says it: {what: films, name, n, year (if it isn't this one)}, or {what: key,
-    theatre, slug, people: [[name, visits]]}. None: the person isn't one to name."""
+    """A milestone as the bot says it: {what: films, name, n, year (if it isn't this one), film and at (which it
+    was, and its theatre: _which_film)}, or {what: key, theatre, slug, people: [[name, visits]], first (of the
+    year)}. None: the person isn't one to name."""
     from app import Theatre, User, db
     p = json.loads(post.payload_json or '{}')
     who = db.session.get(User, p.get('user_id') or 0)
     if not may_name(who, group):
         return None
     if p['what'] == 'films':
-        return {'what': 'films', 'name': who.name, 'n': p['n'], 'year': None if p['year'] == now.year else p['year']}
+        return {'what': 'films', 'name': who.name, 'n': p['n'], 'year': None if p['year'] == now.year else p['year'], **_which_film(group, who, p, now)}
     theatre = db.session.get(Theatre, p['theatre_id'])
     people = {u.id: u for u in User.query.filter(User.id.in_([uid for uid, _ in p['visits']]))}
     return theatre and {'what': 'key', 'theatre': places.map_name(theatre), 'slug': theatre.slug,
-                        'people': [[people[uid].name, n] for uid, n in p['visits'] if may_name(people.get(uid), group)][:3]}
+                        'people': [[people[uid].name, n] for uid, n in p['visits'] if may_name(people.get(uid), group)][:3], 'first': bool(p.get('first'))}
+
+
+def _which_film(group, who, p, now):
+    """{film, at}: which was somebody's 25th film of the year. {} unless that's certain (two diary entries on one day
+    are in no order) and the channel has heard of it already (_heard, stubs.posted_in)."""
+    import stubs
+    from app import Showtime
+    at = now - IT_IS_OVER
+    seen = club_stats.watched(group, {who.id}, club_stats.since_of('year', at), at).get(who.id, []) if p['year'] == at.year else []
+    if len(seen) < p['n']:
+        return {}
+    it = seen[p['n'] - 1]
+    ours, that_day = isinstance(it, Showtime), [s for s in seen if s.start_time.date() == it.start_time.date()]
+    if len(that_day) > 1 and not all(isinstance(s, Showtime) for s in that_day):
+        return {}
+    if ours:
+        return _heard(group, who, it)
+    if not stubs.posted_in([it], [group.id]):
+        return {}
+    return {'film': it.title, 'at': places.map_name(it.theatre) if it.theatre else None}
+
+
+def _heard(group, who, s):
+    """{film, at} of a screening they were at, as far as the channel knows: they shared they were going, or it
+    has a post there about that film that day (and `at` only if that says where). A check-in by itself is theirs."""
+    import letterboxd
+    import stubs
+    from app import DiscordPost, SharedRsvp, Stub, share_prefs
+    shared = share_prefs(who)['rsvp'] != 'never' and SharedRsvp.query.join(DiscordPost).filter(
+        SharedRsvp.user_id == who.id, SharedRsvp.showtime_id == s.id, DiscordPost.group_id == group.id, DiscordPost.status == 'posted').first()
+    if shared:
+        return {'film': s.movie.title, 'at': places.map_name(s.theatre)}
+    that_day = Stub.query.filter(Stub.user_id == who.id, Stub.seen_on == s.start_time.date(), Stub.undone_at.is_(None),
+                                 Stub.title_key == letterboxd.clean_title(s.movie.title)).all()
+    said = stubs.posted_in(that_day, [group.id])
+    return {'film': s.movie.title, 'at': places.map_name(s.theatre) if any(x.theatre_id == s.theatre_id for x in said) else None} if said else {}
 
 
 def _recap(post, group, now):

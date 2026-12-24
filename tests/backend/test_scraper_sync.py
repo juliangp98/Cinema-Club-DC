@@ -75,6 +75,15 @@ def test_a_vanished_show_goes_off_sale_and_keeps_its_rsvps(suns):
     assert not back['off'] and not back['sold']
 
 
+def test_the_new_showtimes_post_counts_whats_on_film(suns):
+    import json
+    from app import app, ScrapeEvent
+    sync([film('RAN in 35mm', day(1), day(2)), film('HEAT in 70mm', day(3)), film('ALIEN', *(day(n, 21) for n in range(1, 8)))])
+    with app.app_context():
+        [p] = [json.loads(e.payload_json) for e in ScrapeEvent.query.filter(ScrapeEvent.payload_json.like('%on_film%'))]
+    assert p['new_showtime_count'] == 10 and p['on_film'] == 3
+
+
 def test_a_partial_run_takes_nothing_off_sale(suns):
     from app import app, ScrapeRun
     from scrapers.base import ScrapeResult

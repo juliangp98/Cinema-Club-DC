@@ -47,11 +47,11 @@ def tournament_post_view(p):
     """Under a tournament's post: anyone opens it for themselves, takes a seat, or backs a player."""
     view = discord.ui.View(timeout=None)
     if p['status'] in ('open', 'running'):
-        view.add_item(TournamentButton('view', p['tournament_id'], label='🏆 Open it', style=discord.ButtonStyle.primary))
+        view.add_item(TournamentButton('view', p['tournament_id'], label='Open it', style=discord.ButtonStyle.primary))
         if p['status'] == 'open' and p['seats_left']:
-            view.add_item(TournamentButton('join', p['tournament_id'], label='🪑 Join'))
+            view.add_item(TournamentButton('join', p['tournament_id'], label='Join'))
         if p['backing']['open']:
-            view.add_item(TournamentButton('back', p['tournament_id'], label='🍿 Back a player'))
+            view.add_item(TournamentButton('back', p['tournament_id'], label='Back a player'))
     view.add_item(discord.ui.Button(label='The bracket', url=f"{SITE_URL}/tournaments/{p['tournament_id']}"))
     return view
 
@@ -198,7 +198,7 @@ async def send_tournament_invite(user, discord_user_id, tid):
         print(f'tournament invite {tid}: {e}')
         return
     if t['you']['can_accept']:
-        await user.send(embed=embeds.tournament_embed(t, "🏆 You're invited to a tournament!"), view=tournament_view(t))
+        await user.send(embed=embeds.tournament_embed(t, "You're invited to a tournament."), view=tournament_view(t))
 
 
 def tournament_post_content(data):

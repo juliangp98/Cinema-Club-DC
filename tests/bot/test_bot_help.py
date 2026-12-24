@@ -58,6 +58,6 @@ def test_a_big_drop_says_how_many_more_films():
     event = {'payload': {'theatre_name': 'AFI Silver', 'new_showtime_count': 40, 'new_movie_count': 3,
                          'date_min': '2026-11-01T19:00:00', 'date_max': '2026-11-30T19:00:00',
                          'movie_summaries': films, 'movie_ids': list(range(23))}}
-    assert '…and 15 more films' in embeds.drop_embed(event).description       # all 23, not the 10 summarized
+    assert 'and 15 more films' in embeds.drop_embed(event).description       # all 23, not the 10 summarized
     event['payload'].update(movie_summaries=films[:9], movie_ids=list(range(9)))
-    assert '…and 1 more film' in embeds.drop_embed(event).description
+    assert 'and 1 more film' in embeds.drop_embed(event).description

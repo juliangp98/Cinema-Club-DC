@@ -130,8 +130,8 @@ def posted(world):
 def test_rsvps_are_batched_into_one_post_without_pings(posted):
     assert posted.quiet_window == []                                         # nothing during the batch window
     m = posted.ch.last()
-    assert len(posted.ch.msgs) == 1 and 'Ana' in m.content and 'has plans for 2 screenings' in m.content
-    assert 'PSYCHO' in m.content and '*(maybe)*' in m.content and '<@' not in m.content
+    assert len(posted.ch.msgs) == 1 and m.content.startswith('Ana has plans for two screenings:\n')
+    assert 'PSYCHO' in m.content and '(maybe)' in m.content and '<@' not in m.content
     assert posted.ch.log[-1][2] is not None and posted.ch.log[-1][2].users is False
     assert ids_of(m.view) == [f'mo:1:go?s={posted.s1}&a=g', f'mo:1:go?s={posted.s2}&a=g']   # a Going button each
     st = client(posted.ana).get(f'/api/showtimes/{posted.s1}', query_string={'group_id': 1}).json
@@ -142,7 +142,7 @@ def test_the_post_follows_later_changes(posted):
     m = posted.ch.last()
     rsvp(posted, 'ana', posted.s2, 'not_going')
     posted.tick()
-    assert posted.ch.log[-1][0] == 'edit' and 'is going to **PSYCHO**' in m.content and 'BIRDS' not in m.content
+    assert posted.ch.log[-1][0] == 'edit' and m.content.startswith("Ana's going to **PSYCHO**, ") and 'BIRDS' not in m.content
     assert ids_of(m.view) == [f'mo:1:go?s={posted.s1}&a=g', f'disc:open:{posted.s1}']
     rsvp(posted, 'ana', posted.s1, None)
     posted.tick()
@@ -155,7 +155,7 @@ def test_whos_in_invite_cards(world):
     client(world.bo).post('/api/discord/shares', json={'kind': 'invite', 'group_id': 1, 'showtime_id': world.s1, 'note': 'Drinks after?'})
     world.tick()
     m = world.ch.last()
-    assert "**Bo** is asking: who's in?" in m.content and m.embed.title == 'PSYCHO' and '> Drinks after?' in m.embed.description
+    assert m.content.startswith("Bo's asking who's in for **PSYCHO** on ") and m.embed.title == 'PSYCHO' and '> Drinks after?' in m.embed.description
     assert ids_of(m.view)[:3] == [f'disc:rsvp:going:{world.s1}', f'disc:rsvp:maybe:{world.s1}', f'disc:open:{world.s1}']
     rsvp(world, 'ana', world.s1, 'going')
     world.tick()
@@ -172,15 +172,15 @@ def test_a_polls_posts_from_announcement_to_results(world):
                                             'categories': [{'title': 'C', 'options': [{'text': 'x'}, {'text': 'y'}]}]}).json
     world.tick()
     m = world.ch.last()
-    assert m.embed.title == '🗳️ New poll: Best of fall' and ids_of(m.view)[0].startswith('vote:b:open:')
+    assert m.embed.title == 'Best of fall' and m.embed.description.startswith('Voting is open, from Ana.') and ids_of(m.view)[0].startswith('vote:b:open:')
     a.put(f"/api/polls/{p['id']}", json={'status': 'closed'})
     world.tick()
-    assert m.embed.title.startswith('🔒 Voting closed') and m.view is None
+    assert m.embed.description == 'Voting is closed. The results are still to come.' and m.view is None
     cat = p['categories'][0]
     a.post(f"/api/polls/{p['id']}/score", json={'winners': {str(cat['id']): cat['options'][0]['id']}, 'post_results': True})
     world.tick()
     res = world.ch.last()
-    assert res.embed.title == '🏆 Results: Best of fall' and m.embed.description.startswith('Results are in')
+    assert res.embed.title == 'Results: Best of fall' and m.embed.description == 'Voting is closed. The results are on the site.'
     a.delete(f"/api/polls/{p['id']}")
     world.tick()
     assert m.deleted and res.deleted
@@ -202,10 +202,10 @@ def test_a_live_polls_answers_reply_under_it_as_theyre_set(world):
     world.tick()
     call = world.ch.last()
     assert call is not poll_msg and call.reference.message_id == poll_msg.id and not call.reference.fail_if_not_exists
-    assert call.embed.title == '📣 Senate: PA: Blue' and call.embed.description == '✅ **Bo** +1'
-    assert not call.embed.fields and call.embed.footer.text == 'Election night · 1 of 2'       # standings only when the lead changes
+    assert call.embed.title == 'Senate: PA: Blue' and call.embed.description == '**Bo** +1 called it.'
+    assert not call.embed.fields and call.embed.footer.text == 'Election night, 1 of 2'       # standings only when the lead changes
     assert world.ch.log[-1][2] == discord.AllowedMentions.none() or not world.ch.log[-1][2].replied_user
-    assert 'Live standings · 1 of 2 decided' in poll_msg.embed.fields[0].name                 # the poll's own post follows too
+    assert 'Live standings, 1 of 2 decided' in poll_msg.embed.fields[0].name                 # the poll's own post follows too
 
 
 def test_starting_a_thread(world):

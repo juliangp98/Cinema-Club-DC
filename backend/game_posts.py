@@ -176,8 +176,10 @@ def _bingo_wins(group, card, players):
     from app import on_discord, share_prefs
     label = bingo.month_bounds(card.month)[0].strftime('%B %Y')
     reads = bingo.Reads(group.id, [u.id for u in players])
+    on_it = {u.id: bingo.progress(card, u.id, reads=reads) for u in players}
+    lines = [p['line_at'] for p in on_it.values() if p['line_at']]
     for u in players:
-        p = bingo.progress(card, u.id, reads=reads)
+        p = on_it[u.id]
         for which in ('line', 'full'):
             at = p[f'{which}_at']
             if not at or at < datetime.utcnow() - WIN_FRESH:
@@ -188,7 +190,19 @@ def _bingo_wins(group, card, players):
             if mode(group, 'bingo_win') == 'always':
                 _post(group, 'bingo_win', f'{card.month}:{u.id}:{which}',
                       {'user_id': u.id, 'which': which, 'kernels': p['worth'][which],
-                       'named': share_prefs(u)['games'] == 'always' and on_discord(u, group.id)})
+                       'named': share_prefs(u)['games'] == 'always' and on_discord(u, group.id),
+                       'first': which == 'line' and at == min(lines) and lines.count(at) == 1,
+                       'square': bingo.last_square(p) if which == 'line' else None,
+                       'days_left': _days_left(group, card, at) if which == 'full' else None})
+
+
+def _days_left(group, card, at):
+    """How many days of the card's month were left (`at`: UTC); None once it was over."""
+    import bingo
+    import places
+    last_day = bingo.month_bounds(card.month)[1].date() - timedelta(days=1)
+    left = (last_day - places.from_utc(at, places.club_city(group)).date()).days
+    return left if left >= 0 else None
 
 
 def _late(post, now):
@@ -290,7 +304,9 @@ def preview(post):
     else:
         p = json.loads(post.payload_json or '{}')
         who = db.session.get(User, p.get('user_id'))
-        out.update(which=p.get('which'), kernels=p.get('kernels'), name=who.name if who and p.get('named') else None,
+        named = bool(who and p.get('named'))
+        out.update(which=p.get('which'), kernels=p.get('kernels'), name=who.name if named else None, first=p.get('first'), days_left=p.get('days_left'),
+                   square=bingo.SQUARES[p['square']][1] if named and p.get('square') in bingo.SQUARES else None,      # (which it was could say who)
                    month_label=bingo.month_bounds(post.ref.split(':')[0])[0].strftime('%B'))
     return out
 

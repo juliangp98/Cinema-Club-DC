@@ -352,7 +352,7 @@ def test_did_you_go_waits_for_a_press_too(toys):
     from features import alerts
     alerts._dm_fallback.clear()
     ana = opened(Phone('ana'))
-    alerts._dm_fallback['500'] = [{'showtime_id': 3, 'title': 'Heat', 'theatre': 'AFI', 'start_time': '2026-12-20T19:00:00'}]
+    alerts._dm_fallback['500'] = {'tz': None, 'screenings': [{'showtime_id': 3, 'title': 'Heat', 'theatre': 'AFI', 'start_time': '2026-12-20T19:00:00'}]}
     ana.press('Notes')
     assert len(ana.also) == 1 and 'Heat' in ana.also[0].text and not alerts._dm_fallback
 

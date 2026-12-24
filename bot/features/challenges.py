@@ -65,11 +65,11 @@ def post_view(p):
     (their own buttons), takes a seat, or backs a player."""
     view = discord.ui.View(timeout=None)
     if p['status'] == 'open':
-        view.add_item(ChallengeButton('view', p['challenge_id'], label='⚔️ Open it', style=discord.ButtonStyle.primary))
+        view.add_item(ChallengeButton('view', p['challenge_id'], label='Open it', style=discord.ButtonStyle.primary))
         if p['seats_left']:
-            view.add_item(ChallengeButton('join', p['challenge_id'], label='🪑 Join'))
+            view.add_item(ChallengeButton('join', p['challenge_id'], label='Join'))
         if p['backing']['open']:
-            view.add_item(ChallengeButton('back', p['challenge_id'], label='🍿 Back a player'))
+            view.add_item(ChallengeButton('back', p['challenge_id'], label='Back a player'))
     view.add_item(discord.ui.Button(label='On the site', url=f"{SITE_URL}/challenges/{p['challenge_id']}"))
     return view
 
@@ -442,7 +442,7 @@ async def send_match(user, discord_user_id, cid):
         return
     if c['you']['can_play']:
         t = c.get('tournament') or {}
-        await user.send(embed=embeds.challenge_embed(c, f"🏆 Your {t.get('match', 'match')} is ready. 30 seconds a question."),
+        await user.send(embed=embeds.challenge_embed(c, f"Your {t.get('match', 'match')} is ready. 30 seconds a question."),
                         view=challenge_view(c))
 
 
@@ -454,7 +454,7 @@ async def send_invite(user, discord_user_id, cid):
         print(f'challenge invite {cid}: {e}')
         return
     if c['you']['can_accept']:
-        await user.send(embed=embeds.challenge_embed(c, '⚔️ You\'ve been challenged!'), view=challenge_view(c))
+        await user.send(embed=embeds.challenge_embed(c, "You've been challenged."), view=challenge_view(c))
 
 
 def post_content(data):

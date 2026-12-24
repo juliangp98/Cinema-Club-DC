@@ -67,7 +67,7 @@ def test_alerts_go_out_bundled_once_and_not_at_night(bot_with_alerts):
         at_hour(bot, 9)
         asyncio.run(bot.notify_loop.coro())
         [embed] = users[7101].sent
-        assert embed.title == '🔔 2 updates on your watchlist'
+        assert embed.title == '2 updates on your watchlist'
         assert 'STALKER is playing' in embed.description and 'MIRROR is playing' in embed.description
         assert embed.footer.text.endswith('/notifications')
         asyncio.run(bot.notify_loop.coro())
@@ -131,7 +131,7 @@ def test_a_mixed_bundle_is_called_new_alerts(bot_with_alerts):
     try:
         at_hour(bot, 9)
         asyncio.run(bot.notify_loop.coro())
-        assert users[7101].sent[0].title == '🔔 2 new alerts'
+        assert users[7101].sent[0].title == '2 new alerts'
     finally:
         B.datetime = datetime
 

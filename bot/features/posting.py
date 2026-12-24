@@ -16,6 +16,7 @@ from types import SimpleNamespace
 
 import discord
 
+from wording import plain
 from . import shared
 from .shared import api, club_of
 
@@ -86,7 +87,7 @@ def signed(card, name):
         embed.set_footer(text=f'{said} · From {name}' if said else f'From {name}')
         card['embed'] = embed
     else:
-        card['content'] = f"{card.get('content') or ''}\n-# From {discord.utils.escape_markdown(name)}"
+        card['content'] = f"{card.get('content') or ''}\n-# From {plain(name)}"
     return card
 
 

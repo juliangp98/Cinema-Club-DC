@@ -141,6 +141,23 @@ def test_the_bot_is_told_whether_it_may_post(club):
     assert d['enabled'] is False and 'rare' in d                                     # still there to preview
 
 
+def test_each_weeks_first_line_is_kept_for_the_next(club):
+    """The bot opens each Monday's with a different one."""
+    said = lambda: client().get('/api/internal/digest', query_string={'group_id': club['G']}, headers=H).json['said']
+    sent = lambda **line: client().post('/api/internal/digest/delivered', json={'watchlist_ids': [], 'group_id': club['G'], **line}, headers=H).json
+    assert said() is None and sent(line='once') == {'marked': 0, 'emailed': 0}         # (nothing published here yet to keep it with)
+    publish(club['monday'])
+    assert sent(line='once') == {'marked': 0, 'emailed': 0} and said() == 'once'
+    sent()                                                                             # a bot from before this
+    assert said() == 'once'
+    publish(club['monday'] + timedelta(days=7))
+    assert said() == 'once'
+    sent(line=None)
+    assert said() is None
+    cards = client(club['Mo']).get('/api/feed', query_string={'group_id': club['G'], 'type': 'digests'}).json['cards']
+    assert cards and not any('said' in x['digest'] for x in cards)
+
+
 def test_the_settings_list_it_under_your_club(club):
     s = client(club['Ivy']).get('/api/me/notifications').json
     info = {t['key']: t for t in s['types_info']}

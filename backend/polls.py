@@ -25,8 +25,10 @@ def poll_payload(poll, results=False):
     top = lambda board: _poll_top(poll, board)
     import poll_sheets
     if results:
+        board = poll_scores(poll)
         payload['voters'] = poll_voter_count(poll)
-        payload['top'] = top(poll_scores(poll))
+        payload['top'] = top(board)
+        payload['tied'] = sum(1 for s in board if (s['kernels'], s['correct']) == (board[0]['kernels'], board[0]['correct']))    # sharing first
         payload['winners'] = [{'question': c.title, 'answer': o.text} for c in poll.categories for o in c.options
                               if o.id == c.correct_option_id]
         payload['sheet'] = poll_sheets.of_winners(poll)

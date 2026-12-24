@@ -48,6 +48,7 @@ import discord
 from discord import app_commands
 
 import embeds
+from wording import plain
 from .shared import (NOT_CONNECTED_MSG, InItsClub, api_failure, client, club, club_of, discord_identity, manages_server,
                      register, use_club)
 
@@ -613,7 +614,7 @@ async def _post(interaction, at, quiet=False):
     if up is None:
         return ['It\'s on its way.']
     if not up.new:
-        return [f"{'You' if up.by == interaction.user.id else discord.utils.escape_markdown(up.name)} posted this a little while ago: {up.url}"]
+        return [f"{'You' if up.by == interaction.user.id else plain(up.name)} posted this a little while ago: {up.url}"]
     return [] if quiet else ['Posted.']
 
 

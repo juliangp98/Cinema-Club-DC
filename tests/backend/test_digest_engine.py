@@ -58,3 +58,43 @@ def test_the_digest_uses_the_discover_shelves(week):
         films = discover.catalog(group, now, now + timedelta(days=7))
         rare_shelf = [f.movie.title for f, _ in discover.shelf('rare', films, discover.context(group, None, films, now))]
         assert set(sections['rare']) <= set(rare_shelf)          # "rare" means what Discover's shelf means
+
+
+def test_what_its_first_line_goes_by(week):
+    """A film's only showing, and how much there is that's five years old or more."""
+    from app import app, db, Movie, Showtime
+    ask = lambda: client().get('/api/internal/digest', query_string={'group_id': week, 'days': 7}, headers=H).json
+    d = ask()
+    assert [(p['title'], p['once']) for p in d['plans']] == [('WANTED', False)]
+    assert d['repertory'] == {'count': 3, 'theatres': ['AFI']}
+    with app.app_context():
+        wanted = Movie.query.filter_by(title='WANTED').one()
+        db.session.delete(Showtime.query.filter_by(movie_id=wanted.id).order_by(Showtime.start_time.desc()).first())
+        db.session.commit()
+    d = ask()
+    assert d['plans'][0]['once'] is True and d['repertory']['count'] == 2
+    with app.app_context():
+        Movie.query.filter_by(title='NEW ONE').update({'release_year': None})
+        db.session.commit()
+    assert ask()['repertory'] is None                            # it could be an old one: nothing's said about the week
+
+
+def test_who_was_at_last_weeks_top_film_is_people(week):
+    """Someone who saw it twice is one of you."""
+    from app import app, db, Attendance, GroupMembership, Movie, Showtime, Theatre
+
+    def went(member, hours_ago):
+        with app.app_context():
+            at = datetime.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=hours_ago)
+            m, afi = Movie.query.filter_by(title='WANTED').one(), Theatre.query.filter_by(slug='afi').first()
+            s = Showtime.query.filter_by(movie_id=m.id, start_time=at).first() or Showtime(movie_id=m.id, theatre_id=afi.id, start_time=at)
+            db.session.add(s)
+            db.session.flush()
+            uid = GroupMembership.query.filter_by(group_id=week).order_by(GroupMembership.id).all()[member].user_id
+            db.session.add(Attendance(user_id=uid, showtime_id=s.id, status='went', source='site', answered_at=datetime.utcnow()))
+            db.session.commit()
+    recap = lambda: client().get('/api/internal/digest', query_string={'group_id': week, 'days': 7}, headers=H).json['recap']
+    went(0, 30), went(0, 60)
+    assert recap()['checkins'] == 2 and recap()['top_film'] is None
+    went(1, 30)
+    assert recap()['top_film'] == {'title': 'WANTED', 'count': 2}
