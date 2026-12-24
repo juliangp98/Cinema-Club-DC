@@ -48,7 +48,7 @@ DRAFT = {'title': 'Spookiest picks', 'poll_type': 'standard', 'scoring_mode': 'r
 BROKE = re.compile(r"[Cc]ouldn't reach the server|didn't come out right|part of the menu has moved|That didn't work \(|[Ss]omething went wrong|couldn't post that")
 PRINTED = re.compile(r'fail|not drawn|Error|Traceback|: after ')
 REFUSED = re.compile(r"read-only in this club|not in this club|access required|[Oo]nly (?:someone|the club's|club|organizers|an? )[^.\n]{0,70}(?:can|may)\b")
-SENDS_ON = {('draft', 'poll'), ('chal-play', 'challenge')}                              # a draft that's a poll now, and a game they've finished
+SENDS_ON = {('draft', 'poll'), ('chal-play', 'challenge'), ('chal-back', 'challenge'), ('cup-back', 'cup')}     # a draft that's a poll now, a game they've finished, a bet that's made
 SEARCHES = {'named'}                                                                     # goes right to the film if there's one: another search takes the last one's place
 NOT_MEMORY = {'_registry', '_places', '_kinds', '_startup'}
 
@@ -439,8 +439,9 @@ class Crawl:
         return phone
 
     def _inside(self, path, text):
-        """Nothing of the club's, to somebody outside it. (What they typed or picked is no news to them, and /setup says whose server it is.)"""
-        if self.outside and (words := [w for w in told(re.sub('Connected to [^"]*', '', text)) if w not in ' '.join(path).lower()]):
+        """Nothing of the club's, to somebody outside it. (What they typed or picked is no news to them, nor is their own name, and /setup says whose server it is.)"""
+        theirs = ' '.join([*path, *(name for name, (uid, _) in THEM.items() if uid == self.uid)]).lower()
+        if self.outside and (words := [w for w in told(re.sub('Connected to [^"]*', '', text)) if w not in theirs]):
             self.bad(path, f'told somebody outside the club: {", ".join(words)}', text)
 
     def bad(self, path, what, more=''):
@@ -546,7 +547,12 @@ class Crawl:
         if asked and phone.menu and not phone.new and not phone.menu.said.get('content') and any(target(i)[0] == 'mp' for i in phone.menu.items):
             self.bad(path, "not posted, and it doesn't say why")
         if was is not None and was.how == 'post' and (after := next((p for p in self.world.posts() if p.id == was.post_id), None)) and drawn(after.said) != was.looked:
-            found.append(At('post', dict(after.said), path))                                        # the post itself was drawn again
+            if self.guild is None and any(target(i)[0] == 'mh' for i in after.items):                # in a DM it's theirs, and it's their menu now
+                here, trail = menu._state(NS(message=after))
+                self._check_frame(path, here, trail, ['home'], was)
+                found.append(At('menu', dict(after.said), path, here, trail))
+            else:
+                found.append(At('post', dict(after.said), path))                                    # the post itself was drawn again
         if was is not None and not found and not phone.changed and 'taken away' not in phone.log and not nothing_new:
             return None
         for at in found:
@@ -583,16 +589,17 @@ class Crawl:
         if was is None or was.how == 'post' or was.how == 'aside' and step == 'beside' or there in (None, 'home'):
             return []
         if step == 'mb':
-            return self._steps(was)[:-1]
+            return self._steps(was, there)[:-1]
         if name_of(was.here) == name_of(there) or step == 'form' and name_of(was.here) in SEARCHES:
             return was.back
         steps = [*was.back, was.here or 'home']
         return next((steps[:n] for n, at in enumerate(steps) if name_of(at) == name_of(there)), steps)
 
     @staticmethod
-    def _steps(at):
-        """The screens behind them, without one that would only send them on to the one they're looking at: Back passes over that."""
-        return at.back[:-1] if at.back[1:] and (name_of(at.back[-1]), name_of(at.here)) in SENDS_ON else at.back
+    def _steps(at, there):
+        """The screens behind them, now that Back went `there`: without one that would only have sent them on to the one they were on."""
+        last = name_of(at.back[-1]) if at.back else None
+        return at.back[:-1] if (last, name_of(at.here)) in SENDS_ON and name_of(there) != last else at.back
 
     # ── everything on it ──
     def go(self):
@@ -679,8 +686,9 @@ class Crawl:
     def _went_back(self, at, kind, phone, path):
         from features import menu
         here, new = menu._state(NS(message=phone.menu))[0], lambda a: re.sub(r'&i=\w+', '', a)          # (i: a new one's own key, never the same twice)
-        want = 'home' if kind == 'mh' else self._steps(at)[-1] if at.back else menu.above(at.here)
-        if new(here) != new(want) and (at.back or name_of(here) != want):                                         # (a parent may send them on: profile, to their own)
+        steps = self._steps(at, here)
+        want = 'home' if kind == 'mh' else steps[-1] if steps else menu.above(at.here)
+        if new(here) != new(want) and (steps or name_of(here) != want):                                         # (a parent may send them on: profile, to their own)
             self.bad(path, f"{'Home' if kind == 'mh' else 'Back'} went to {here}, not {want}")
 
     # ── forms ──
@@ -694,7 +702,7 @@ class Crawl:
 
             def act(phone):
                 on = at.said and (self._up_there(at) or Post(self.room, at.mine != 'post', **at.said))
-                phone.form, phone.form_on = at.form, on
+                phone.form, phone.form_on, at.post_id = at.form, on, on and on.id
                 if at.mine != 'post':
                     phone.menu = on
                 phone.fill(**answers)
@@ -708,7 +716,7 @@ class Crawl:
     def _under(at):
         """The screen the form was opened on."""
         under = At(at.mine or 'menu', at.said, at.path, at.here, at.back)
-        under.pressed, under.post_id = at.pressed, None
+        under.pressed, under.post_id = at.pressed, at.post_id
         return under
 
     @staticmethod

@@ -435,6 +435,14 @@ def test_backing_happens_once(club, kernels):
     assert "You can't back a player" in club.ana.open('chal-back', c=c).words              # you're in it
 
 
+def test_back_from_a_bet_made_off_a_post_goes_somewhere(club, kernels):
+    c = sent(club.ana, club.bea)
+    cal = club.cal.open('chal-back', c=c).pick('Who do you think wins?', 'Bea').press('1 🍿')
+    assert cal.at == f'challenge?c={c}' and cal.words == '1 🍿 on Bea.'
+    cal.press('Back')                                  # not to the bet that's made, which would only lead here again
+    assert cal.at == 'challenges' and "can't back" not in (cal.words or '')
+
+
 def test_a_rematch_is_told_like_the_first_and_made_once(club, kernels):
     for tell in (True, False):
         c = sent(club.ana, club.bea, tell=tell, kernels='3 kernels each', more={'q': '1'})

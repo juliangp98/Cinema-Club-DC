@@ -68,6 +68,9 @@ CRAWL='a member, a DM' tests/run.sh bot/test_bot_crawl.py    # one of those roun
 CRAWL_PAGES=/tmp/pages tests/run.sh bot/test_bot_crawl.py    # and write down every screen, to read them
 ```
 
+All of it is 27 rounds, about an hour and a half in a row. Each round is one to seven minutes by itself, so it's quicker
+to run them one by one, two or three at a time. The people and places are in `crawler.py`.
+
 ## Writing a test
 
 Prefer small tests with plain `assert`s and a fixture for shared setup; see
