@@ -1,290 +1,392 @@
-"""/profile and giving kernels.
-"""
+"""/profile: you (stubs, watchlist, taste, Letterboxd, alerts, site account), and anyone else in
+the club. Screens on the menus' frame (menu.py). Letterboxd's are in members.py, the alerts' in alerts.py.
 
+In an address: `u` who it's about, by their Discord id, `a` who's asking (compare), `i` one of your stubs
+(`s12` a showing, `f34` a film from anywhere else), `s` a showing.
+
+Your profile, stubs, watchlist, and the same of someone else's, can be posted. The card in the channel is asked
+for on its own (person_cards.py on the backend decides what's on it). Your own screens have your id in them, and
+send anybody else to the ones about you: only you can post what you'd show yourself.
+"""
+import json
 from datetime import datetime, timezone
+
 import discord
 from discord import app_commands
-from api import ApiError
+
 import embeds
-from .shared import (NO_ACCOUNT_MSG, SITE_URL, InItsClub, api, client, club, counts_posts, discord_identity, no_account, register,
-                     reply_failure, tell)
-from . import alerts, members, schedule      # used at call time, so the order they load in doesn't matter
+import film_embeds
+import people_embeds
+from wording import plain
+from .shared import SITE_NAME, SITE_URL, api, channel_for, club, counts_posts, no_account
+from . import films, members, menu, stubs      # used at call time, so the order they load in doesn't matter
+
+MOST = 25                          # what a Discord list holds
+GONE = "They aren't in this club's server anymore."
+OWN = 'own'                        # posting.py's kinds are the club's to choose; this one is always private first
+
+
+def _name(m, u):
+    """What someone's called in this server, for when the site doesn't know them."""
+    guild = getattr(m.interaction, 'guild', None)
+    member = guild.get_member(int(u)) if guild and u.isdigit() else None
+    return getattr(member, 'display_name', None) or 'That person'
+
+
+async def _about(call, otherwise=GONE):
+    """What the backend says about somebody else: a 404 is about them, unless it says you're the one with no account."""
+    try:
+        return await call
+    except Exception as e:
+        raise menu.Sorry(otherwise) if getattr(e, 'status', None) == 404 and not no_account(e) else e
+
+
+async def _card_of(what, u, by=None):
+    return await api.get(f'/api/internal/cards/{what}', member_discord_id=u, by=by, group_id=club())
+
+
+# ─── Your profile ─────────────────────────────────────────────────────────────
+
+@menu.screen('profile', kind=OWN)
+async def mine(m, u=''):
+    """You, and a button for each thing that's yours."""
+    if u != m.uid:
+        return menu.to('person', u=u) if u else menu.to('profile', u=m.uid)
+    p = await api.get('/api/internal/profile', **m.who)
+    return menu.Card(people_embeds.profile_embed(p, own=True), [
+        [menu.button('Stubs', menu.to('stubs', u=u)), menu.button('Watchlist', menu.to('watchlist', u=u)), menu.button('Taste', menu.to('taste')),
+         menu.button('Letterboxd', menu.to('letterboxd')), menu.button('Alerts', menu.to('alerts'))],
+        [menu.button('Site account', menu.to('account'))] + ([] if m.dm else [menu.button('Someone else', menu.to('someone'))])],
+        site=('Your page', f'{SITE_URL}/me'))
+
+
+def _under(u):
+    """Under a profile in the channel, for whoever presses."""
+    return [menu.button('Stubs', menu.to('their-stubs', u=u)), menu.button('Watchlist', menu.to('their-list', u=u)),
+            menu.button('Compare', menu.to('compare', u=u))]
+
+
+@mine.public
+async def my_card(_, u=''):
+    return menu.Card(people_embeds.profile_embed(await _card_of('profile', u, by=u)), [_under(u)])
+
+
+# ─── Your stubs ───────────────────────────────────────────────────────────────
+
+def _which(i):
+    return f"f{i['stub_id']}" if i.get('stub_id') else f"s{i['showtime_id']}"
+
+
+@menu.screen('stubs', parent='profile', kind=OWN)
+async def my_stubs(m, u=''):
+    """What you saw. The latest showings you said you'd go to and haven't checked in to are first in line."""
+    if u != m.uid:
+        return menu.to('their-stubs', u=u) if u else menu.to('stubs', u=m.uid)
+    data = await api.get('/api/internal/history', **m.who)
+    now, here = datetime.now(timezone.utc), [i for i in embeds.all_watched(data['items'], data['films']) if not i.get('taken_off')]
+    unsaid = [i for i in here if i.get('status') == 'going' and datetime.fromisoformat(i['starts_at']) < now][:3]
+    return menu.Card(people_embeds.stubs_embed(data, typed=counts_posts()), films.rows_of(
+        *([menu.button(f"Went: {i['title']}"[:80], menu.to('went', s=i['showtime_id'], a='1'), 'yes'),
+           menu.button(f"Didn't go: {i['title']}"[:80], menu.to('went', s=i['showtime_id'], a='0'))] for i in unsaid),
+        here and menu.pick('Fix one', [(i['title'], _which(i), embeds.watched_when(i)) for i in here[:MOST]], menu.to('stub', i=menu.PICK))),
+        site=('All of them', f'{SITE_URL}/me?tab=stubs'))
+
+
+@my_stubs.public
+async def my_stubs_card(_, u=''):
+    return menu.Card(people_embeds.stubs_embed(await _card_of('stubs', u, by=u)), [_about_them(u)])
+
+
+@menu.action('went')
+async def went(m, s='', a='1'):
+    """Went, or Didn't go."""
+    r = await _about(api.post('/api/internal/attendance', {**m.who, 'showtime_id': int(s), 'status': 'went' if a == '1' else 'missed'}), films.GONE)
+    m.say(f"**{plain(r['title'])}** is on your stubs." if a == '1' else f"You didn't go to **{plain(r['title'])}**. It doesn't count.")
+    return None if m.here else menu.to('stubs')
+
+
+async def _form(m, i):
+    """One film of yours from somewhere other than a showing, as it stands."""
+    return (await api.get('/api/internal/stubs/fix', **m.who, stub_id=i[1:]))['form']
+
+
+@menu.screen('stub', parent='stubs')
+async def stub(m, i=''):
+    """One of yours, to put right: each choice saves at once."""
+    if i.startswith('s'):
+        data = await api.get('/api/internal/history', **m.who)
+        s = next((x for x in data['items'] if str(x['showtime_id']) == i[1:]), None)
+        if not s:
+            raise menu.Sorry("That one isn't on your stubs anymore.")
+        return menu.Card(people_embeds.showing_stub_embed(s), [
+            [menu.button('Went', menu.to('went', s=i[1:], a='1'), 'yes' if s['status'] == 'went' else None),
+             menu.button("Didn't go", menu.to('went', s=i[1:], a='0'), 'yes' if s['status'] == 'missed' else None),
+             menu.button('The showing', menu.to('show', s=i[1:]))]])
+    f = await _form(m, i)
+    elsewhere = f['place'] == 'theatre' and not f['showtime_id'] and not f['off']
+    where = [('At home', 'home')] + [(f"{s['theatre']}, {film_embeds.day_and_time(s['start_time'])}", s['showtime_id'], s.get('format_label'))
+                                     for s in f['options'][:MOST - 2]]
+    if elsewhere:
+        where.append((f['theatre'] or 'At a theatre', stubs.ELSEWHERE))
+    now = '' if f['off'] else stubs.ELSEWHERE if elsewhere else f['showtime_id'] or ('home' if f['place'] == 'home' else '')
+    return menu.Card(embeds.film_embed(f), films.rows_of(
+        menu.pick('Where was it?', where, menu.to('fix-where', i=i, w=menu.PICK), chosen=now),
+        elsewhere and menu.pick('Format', [('No special format', 'none')] + [(x, x) for x in f['formats']], menu.to('fix-format', i=i, x=menu.PICK),
+                                chosen=f['format_label'] or 'none'),
+        [menu.button('Another theatre or day', menu.to('fix-day', i=i)),
+         f['can_rename'] and not f['off'] and menu.button('Another film', menu.to('fix-film', i=i)),
+         menu.button('Put it back', menu.to('fix-where', i=i, w='back'), 'yes') if f['off'] else
+         menu.button('Take it off', menu.to('fix-where', i=i, w='off')),
+         f.get('movie_id') and menu.button('About the film', menu.to('film', f=f['movie_id']))]))
+
+
+async def _fix(m, i, **what):
+    """Your word on one, and the reactions on the club's post about it to match."""
+    said = await api.post('/api/internal/stubs/fix', {**m.who, 'stub_id': int(i[1:]), **what}, timeout=60)
+    m.say('Saved.')
+    if said['message_id']:
+        m.later(lambda: _react(said))
+    return menu.to('stub', i=f"f{said['form']['stub_id']}")
+
+
+async def _react(said):
+    channel = channel_for(club())
+    try:
+        await stubs.react(await channel.fetch_message(int(said['message_id'])), said['facts'])
+    except (discord.HTTPException, AttributeError) as e:                 # (deleted, or the bot can't see it now)
+        print(f"reactions on {said['message_id']}: {e!r}")
+
+
+@menu.action('fix-where')
+async def fix_where(m, i='', w=''):
+    if w == stubs.ELSEWHERE:                                             # the one it's at already
+        return None
+    return await _fix(m, i, where=w)
+
+
+@menu.action('fix-format')
+async def fix_format(m, i='', x='none'):
+    return await _fix(m, i, where=stubs.ELSEWHERE, theatre=(await _form(m, i))['theatre'], format=x)
+
+
+async def _day_fields(m, i=''):
+    f = await _form(m, i)
+    return [menu.Field('theatre', 'Theatre', 'Leave empty if you\'re not sure', f['theatre'] if f['place'] == 'theatre' else None, required=False, max=80),
+            menu.Field('day', 'Day', 'Like 2026-12-22', f['seen_on'], max=10)]
+
+
+@menu.form('fix-day', 'Another theatre or day', _day_fields)
+async def fix_day(m, theatre, day, i=''):
+    return await _fix(m, i, where=stubs.ELSEWHERE, theatre=theatre, seen_on=day)
+
+
+@menu.form('fix-film', 'What film was it?', [menu.Field('title', 'Film', 'Like Solaris (1972)', max=200)])
+async def fix_film(m, title, i=''):
+    return await _fix(m, i, title=title)
+
+
+# ─── Your watchlist ───────────────────────────────────────────────────────────
+
+def _films(items):
+    """A list's films to pick from: (title and year, id, when it's next on)."""
+    return [(embeds.film_title(i), i['movie_id'], film_embeds.day_and_time(i['next_showtime']['start_time']) if i.get('next_showtime') else None)
+            for i in items[:MOST]]
+
+
+@menu.screen('watchlist', parent='profile', kind=OWN)
+async def watchlist(m, u=''):
+    if u != m.uid:
+        return menu.to('their-list', u=u) if u else menu.to('watchlist', u=m.uid)
+    items = (await api.get('/api/internal/watchlist', **m.who))['items']
+    return menu.Card(people_embeds.watchlist_embed(items), films.rows_of(
+        items and menu.pick('Pick a film', _films(items), menu.to('film', f=menu.PICK)),
+        items and menu.pick('Take one off', _films(items), menu.to('want', f=menu.PICK, off='1')),
+        [] if items else [menu.button('Find a film', menu.to('find'), 'main')]), site=('My page', f'{SITE_URL}/me'))
+
+
+@watchlist.public
+async def watchlist_card(_, u=''):
+    d = await _card_of('watchlist', u, by=u)
+    return menu.Card(people_embeds.watchlist_embed(d['items'], d['owner']), films.rows_of(
+        d['items'] and menu.pick('Pick a film', _films(d['items']), menu.to('film', f=menu.PICK)), _about_them(u)))
+
+
+# ─── Your taste ───────────────────────────────────────────────────────────────
+
+@menu.screen('taste', parent='profile')
+async def taste(m):
+    """Genres and a bio; the rest is on the site."""
+    p = await api.get('/api/internal/profile', **m.who)
+    genres = [(g['label'], g['key']) for g in p['genre_options'][:MOST]]
+    return menu.Card(people_embeds.taste_embed(p), [
+        menu.pick('Genres you like: tick any', genres, menu.to('genres'), chosen=[g['key'] for g in p['genres']], least=0, most=len(genres)),
+        [menu.button('Edit your bio', menu.to('bio'))]], site=('The rest of it', f'{SITE_URL}/me?tab=settings#settings-taste'))
+
+
+@menu.action('genres')
+async def genres(m):
+    await api.post('/api/internal/profile', {**m.who, 'genres': m.picked})
+    m.say('Saved.')
+    return menu.to('taste')
+
+
+async def _bio_field(m):
+    p = await api.get('/api/internal/profile', **m.who)
+    return [menu.Field('bio', 'Bio', 'Anyone in your clubs can read it', p['user'].get('bio'), required=False, long=True, max=500)]
+
+
+@menu.form('bio', 'Your bio', _bio_field)
+async def bio(m, bio):
+    await api.post('/api/internal/profile', {**m.who, 'bio': bio})
+    m.say('Saved.')
+    return menu.to('taste')
+
+
+# ─── Your account on the site ─────────────────────────────────────────────────
+
+@menu.screen('account', parent='profile')
+async def account(m):
+    p = await api.get('/api/internal/profile', **m.who)
+    return menu.Card(people_embeds.account_embed(p, SITE_NAME), [[menu.button('Enter a code', menu.to('code'))]], site=('Open the site', SITE_URL))
+
+
+@menu.form('code', 'Your code from the site', [menu.Field('code', 'Code', 'The six characters from your profile menu on the site', max=12)])
+async def code(m, code):
+    """Joins what they did here with the account the code is from."""
+    try:
+        r = await api.post('/api/internal/link/verify', {'code': code, 'discord_user_id': m.uid, 'discord_username': m.interaction.user.name})
+    except Exception as e:
+        raise menu.Sorry({404: "That code isn't right. Check it on the site and try again.",
+                          410: 'That code has run out. Get a new one from your profile menu on the site.'}[e.status]) if getattr(e, 'status', None) in (404, 410) else e
+    m.say(f"You're **{plain(r['user']['name'])}** on {SITE_NAME} now. What you did here is part of that account.")
+    return menu.to('account')
+
+
+# ─── Someone else ─────────────────────────────────────────────────────────────
+
+@menu.screen('someone', parent='profile')
+async def someone(m):
+    return menu.Card(film_embeds._card('Someone else', "Pick anyone in the server: their stubs and watchlist, how you two line up, and kernels to give."),
+                     [menu.people('Who?', menu.to('person', u=menu.PICK))])
+
+
+@menu.screen('person', parent='someone', kind=OWN)
+async def person(m, u=''):
+    if not u or u == m.uid:
+        return menu.to('profile', u=m.uid)
+    edit = [menu.button('Edit member', menu.to('edit', u=u))]
+    try:
+        p = await api.get('/api/internal/profile', member_discord_id=u, viewer_discord_id=m.uid, group_id=club())
+    except Exception as e:
+        if getattr(e, 'status', None) != 404 or no_account(e):
+            raise
+        return menu.Card(people_embeds.not_here(_name(m, u)), [edit] if json.loads(e.body).get('may_edit') else [], post=False)
+    embed = people_embeds.profile_embed(p)
+    return menu.Card(embed if p['may_post'] or m.dm else people_embeds.private(embed, p['user']['name']), films.rows_of(
+        [*_under(u), menu.button('Give kernels', menu.to('give', u=u))], edit if p['may_edit'] else []),
+        site=('On the site', f"{SITE_URL}/people/{p['user']['id']}"), post=p['may_post'])
+
+
+@person.public
+async def person_card(_, u=''):
+    return menu.Card(people_embeds.profile_embed(await _card_of('profile', u)), [_under(u)])
+
+
+def _about_them(u):
+    return [menu.button('Their profile', menu.to('person', u=u))]
+
+
+@menu.screen('their-stubs', parent='someone', kind=OWN)
+async def their_stubs(m, u=''):
+    if u == m.uid:
+        return menu.to('stubs', u=u)
+    d = await _about(api.get('/api/internal/history', member_discord_id=u, group_id=club()))
+    embed = people_embeds.stubs_embed(d)
+    return menu.Card(embed if d['may_post'] or m.dm else people_embeds.private(embed, d['name']), [_about_them(u)],
+                     site=('On the site', f"{SITE_URL}/people/{d['user_id']}"), post=d['may_post'])
+
+
+@their_stubs.public
+async def their_stubs_card(_, u=''):
+    return menu.Card(people_embeds.stubs_embed(await _card_of('stubs', u)), [_about_them(u)])
+
+
+@menu.screen('their-list', parent='someone', kind=OWN)
+async def their_list(m, u=''):
+    if u == m.uid:
+        return menu.to('watchlist', u=u)
+    d = await _about(api.get('/api/internal/watchlist', **m.who, member_discord_id=u))
+    embed = people_embeds.watchlist_embed(d['items'], d['owner'])
+    return menu.Card(embed if d['may_post'] or m.dm else people_embeds.private(embed, d['owner']), films.rows_of(
+        d['items'] and menu.pick('Pick a film', _films(d['items']), menu.to('film', f=menu.PICK)), _about_them(u)), post=d['may_post'])
+
+
+@their_list.public
+async def their_list_card(_, u=''):
+    d = await _card_of('watchlist', u)
+    return menu.Card(people_embeds.watchlist_embed(d['items'], d['owner']), films.rows_of(
+        d['items'] and menu.pick('Pick a film', _films(d['items']), menu.to('film', f=menu.PICK)), _about_them(u)))
+
+
+@menu.screen('compare', parent='someone', kind=OWN)
+async def compare(m, u='', a=''):
+    """How you and someone line up. `a` is you: the card in the channel says who the two are."""
+    if u == m.uid:
+        m.say("That's you. Pick somebody to compare with.")
+        return menu.to('someone')
+    if a != m.uid:
+        return menu.to('compare', u=u, a=m.uid)
+    d = await _about(api.get('/api/internal/compare', **m.who, member_discord_id=u))
+    embed = people_embeds.compare_embed(d)
+    return menu.Card(embed if d['may_post'] or m.dm else people_embeds.private(embed, d['name']), [_about_them(u)],
+                     site=('On the site', f"{SITE_URL}/people/{d['user_id']}"), post=d['may_post'])
+
+
+@compare.public
+async def compare_card(_, u='', a=''):
+    d = await _card_of('compare', u, by=a)
+    return menu.Card(people_embeds.compare_embed(d, by=d['by']), [[menu.button('Compare with me', menu.to('compare', u=u))]])
+
+
+@menu.action('edit')
+async def edit(m, u=''):
+    """Edit member, in a message of its own (the backend checks who may)."""
+    guild = getattr(m.interaction, 'guild', None)
+    member = guild.get_member(int(u)) if guild else None
+    m.later(lambda: members.send_edit(m.interaction, members.target_of(member) if member else {'member_discord_id': u}))
+
+
+# ─── Give kernels ─────────────────────────────────────────────────────────────
+# The feed's buttons: pick one of a member's showings from lately (what they did on it), then give
+# one or take one back. The same weekly allowance and rules as the site (kernels.toss).
+
+@menu.screen('give', parent='someone')
+async def give(m, u='', s=''):
+    if u == m.uid:
+        m.say("That's you. Pick somebody to give them to.")
+        return menu.to('someone')
+    d = await _about(api.get('/api/internal/kernels/cards', **m.who, member_discord_id=u))
+    cards = d['cards'][:MOST]
+    if s not in [str(c['screening']['showtime_id']) for c in cards]:
+        s = ''
+    return menu.Card(people_embeds.give_embed(d, int(s or 0)), films.rows_of(
+        cards and menu.pick('Pick a showing', [
+            (f"{c['screening']['title']}, {embeds.short_day(c['screening']['start_time'])}", c['screening']['showtime_id'], people_embeds.DID.get(c['did'], c['did']))
+            for c in cards], menu.to('give', u=u, s=menu.PICK), chosen=s),
+        s and [menu.button('Give 1 🍿', menu.to('toss', u=u, s=s, d='1'), 'yes'), menu.button('Take 1 back', menu.to('toss', u=u, s=s, d='-1'))],
+        _about_them(u)))
+
+
+@menu.action('toss')
+async def toss(m, u='', s='', d='1'):
+    await _about(api.post('/api/internal/kernels/toss', {**m.who, 'member_discord_id': u, 'showtime_id': int(s), 'delta': int(d)}))
+    return menu.to('give', u=u, s=s)
 
 
 # ─── /profile ─────────────────────────────────────────────────────────────────
 
-class ProfileModal(InItsClub, discord.ui.Modal, title='Your Cinema Club profile'):
-    def __init__(self, ident, profile):
-        super().__init__()
-        self.ident = ident
-        self.bio = discord.ui.TextInput(label='Bio', style=discord.TextStyle.paragraph,
-                                        required=False, max_length=500, default=profile['user'].get('bio') or None)
-        self.add_item(self.bio)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        await ProfileView.save(interaction, self.ident, {'bio': self.bio.value})
-
-
-class ProfileView(InItsClub, discord.ui.View):
-    """Edit controls under your own /profile card (only you see them), and
-    your Stubs and Watchlist."""
-
-    def __init__(self, ident, profile):
-        super().__init__(timeout=600)
-        self.ident, self.profile = ident, profile
-        mine = {g['key'] for g in profile['genres']}
-        options = [discord.SelectOption(label=g['label'], value=g['key'], default=g['key'] in mine)
-                   for g in profile['genre_options'][:25]]
-        self.genres = discord.ui.Select(placeholder='Favorite genres (for recommendations)',
-                                        min_values=0, max_values=len(options), options=options, row=0)
-        self.genres.callback = self.on_genres
-        self.add_item(self.genres)
-        for what in ('hist', 'watch'):
-            self.add_item(ProfileButton(what, ident['discord_user_id'], row=1))
-        self.add_item(ProfileButton('lb', ident['discord_user_id'], row=2))
-        self.add_item(discord.ui.Button(label='✨ Your taste on the site', url=f'{SITE_URL}/me?tab=settings#settings-taste', row=2))
-
-    async def on_genres(self, interaction: discord.Interaction):
-        await self.save(interaction, self.ident, {'genres': self.genres.values})
-
-    @discord.ui.button(label='Edit bio', emoji='✏️', style=discord.ButtonStyle.secondary, row=1)
-    async def edit_text(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(ProfileModal(self.ident, self.profile))
-
-    @staticmethod
-    async def save(interaction, ident, fields):
-        await interaction.response.defer()
-        try:
-            profile = await api.post('/api/internal/profile', {**ident, **fields})
-        except Exception as e:
-            print(f'/profile save failed: {e}')
-            await tell(interaction, "Couldn't save that. Try again in a bit.")
-            return
-        await interaction.edit_original_response(embed=embeds.profile_embed(profile, own=True),
-                                                 view=ProfileView(ident, profile))
-
-
-def member_profile_view(member_discord_id, profile):
-    """Under someone else's /profile: their Stubs and Watchlist, Compare, Give
-    kernels, their page on the site, and Edit member for the club's admins."""
-    view = discord.ui.View(timeout=None)
-    for what in ('hist', 'watch', 'cmp', 'give'):
-        view.add_item(ProfileButton(what, member_discord_id))
-    if profile.get('may_edit'):
-        view.add_item(ProfileButton('edit', member_discord_id, row=1))
-    view.add_item(discord.ui.Button(label='Profile on the site', url=f"{SITE_URL}/people/{profile['user']['id']}", row=1))
-    return view
-
-
-PROFILE_BUTTONS = {'hist': ('🎞️ Stubs', discord.ButtonStyle.secondary),
-                   'watch': ('📋 Watchlist', discord.ButtonStyle.secondary),
-                   'cmp': ('🤝 Compare', discord.ButtonStyle.secondary),
-                   'give': ('🍿 Give kernels', discord.ButtonStyle.primary),
-                   'lb': ('🎬 Letterboxd', discord.ButtonStyle.secondary),
-                   'edit': ('🛠️ Edit member', discord.ButtonStyle.secondary)}
-
-
-class ProfileButton(discord.ui.DynamicItem[discord.ui.Button], template=r'prof:(?P<what>hist|watch|cmp|give|lb|edit):(?P<did>[0-9]+)'):
-    """The buttons under a /profile card, for the person the card is about (custom
-    id: their Discord id)."""
-    def __init__(self, what, discord_id, row=None):
-        label, style = PROFILE_BUTTONS[what]
-        super().__init__(discord.ui.Button(label=label, style=style, row=row, custom_id=f'prof:{what}:{discord_id}'))
-        self.what, self.discord_id = what, str(discord_id)
-
-    @classmethod
-    async def from_custom_id(cls, interaction, item, match):
-        return cls(match['what'], match['did'])
-
-    async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        own = self.discord_id == str(interaction.user.id)
-        if own and self.what in ('cmp', 'give'):
-            await tell(interaction, "That's you. Pick someone else's profile.")
-            return
-        await {'hist': send_history, 'watch': send_watchlist, 'cmp': send_compare, 'give': send_give,
-               'lb': send_letterboxd, 'edit': send_edit_member}[self.what](interaction, None if own else self.discord_id)
-
-
-NOT_HERE_MSG = "They aren't in this club's server anymore."
-
-
-async def member_failure(interaction, e, what, member_discord_id, missing, fallback=None):
-    """A failed lookup from someone's /profile buttons: a 404 is about them
-    (`missing`), unless it says you're the one with no account; anything else is
-    api_failure's wording."""
-    if member_discord_id and isinstance(e, ApiError) and e.status == 404 and not no_account(e):
-        await tell(interaction, missing)
-    else:
-        await reply_failure(interaction, e, what, fallback)
-
-
-async def send_history(interaction, member_discord_id=None):
-    """What someone saw, privately (after a defer). Your own has Went /
-    Didn't go buttons for the latest screenings you haven't checked in to."""
-    try:
-        if member_discord_id:
-            data = await api.get('/api/internal/history', member_discord_id=member_discord_id, group_id=club())
-        else:
-            data = await api.get('/api/internal/history', **discord_identity(interaction))
-    except Exception as e:
-        await member_failure(interaction, e, 'profile history', member_discord_id,
-                             "They haven't been to anything with the club yet.", 'History lookup failed ({status}).')
-        return
-    now = datetime.now(timezone.utc)                  # each screening's start carries its city's offset
-    unchecked = [i for i in data.get('items') or [] if data.get('own') and i['status'] == 'going'
-                 and datetime.fromisoformat(i['starts_at']) < now][:4]
-    view = alerts.attendance_view(unchecked) if unchecked else discord.ui.View()
-    view.add_item(discord.ui.Button(label='On the site', row=len(unchecked), url=f"{SITE_URL}/me?tab=stubs" if data.get('own')
-                                    else f"{SITE_URL}/people/{data['user_id']}"))
-    await interaction.followup.send(embed=embeds.history_embed(data, check_in=bool(unchecked), typed=counts_posts()), view=view, ephemeral=True)
-
-
-async def send_watchlist(interaction, member_discord_id=None):
-    try:
-        data = await api.get('/api/internal/watchlist', **discord_identity(interaction), member_discord_id=member_discord_id)
-    except Exception as e:
-        await member_failure(interaction, e, 'profile watchlist', member_discord_id,
-                             "They haven't used Cinema Club yet.", 'Watchlist lookup failed ({status}).')
-        return
-    items, view = data.get('items', []), discord.ui.View(timeout=None)
-    if items and not member_discord_id:                          # yours: tidy it here (more: + Watchlist on a film's card)
-        view.add_item(schedule.WatchlistOffSelect([
-            discord.SelectOption(label=embeds.film_title(i)[:100], value=str(i['movie_id'])) for i in items[:25]]))
-    await interaction.followup.send(embed=embeds.watchlist_embed(items, data.get('owner', 'Someone')), view=view, ephemeral=True)
-
-
-async def send_letterboxd(interaction, member_discord_id=None):
-    """Your Letterboxd, whoever's card it's under."""
-    try:
-        s = await api.get('/api/internal/letterboxd', **discord_identity(interaction))
-    except Exception as e:
-        await reply_failure(interaction, e, 'profile letterboxd')
-        return
-    await members.show_letterboxd(interaction, s)
-
-
-async def send_edit_member(interaction, member_discord_id):
-    """Edit member, for the club's admins (the backend checks)."""
-    guild = getattr(interaction, 'guild', None)
-    member = guild.get_member(int(member_discord_id)) if guild and member_discord_id else None
-    await members.send_edit(interaction, members.target_of(member) if member else {'member_discord_id': member_discord_id})
-
-
-async def send_compare(interaction, member_discord_id):
-    try:
-        data = await api.get('/api/internal/compare', **discord_identity(interaction), member_discord_id=member_discord_id)
-    except Exception as e:
-        await member_failure(interaction, e, 'profile compare', member_discord_id,
-                             "They haven't used Cinema Club yet.", 'Compare failed ({status}).')
-        return
-    await interaction.followup.send(embed=embeds.compare_embed(data), ephemeral=True)
-
-
-@client.tree.command(name='profile', description="Your profile or a member's: stubs, watchlist, compare, give kernels")
-@app_commands.describe(member='Whose profile to see (default: yours, with edit controls)')
-async def profile(interaction: discord.Interaction, member: discord.User = None):
-    await interaction.response.defer(ephemeral=True)
-    try:
-        if member and member.id != interaction.user.id:
-            data = await api.get('/api/internal/profile', member_discord_id=str(member.id), group_id=club(),
-                                 viewer_discord_id=str(interaction.user.id))
-            await interaction.followup.send(embed=embeds.profile_embed(data), view=member_profile_view(member.id, data),
-                                            ephemeral=True)
-            return
-        ident = discord_identity(interaction)
-        data = await api.get('/api/internal/profile', **ident)
-    except ApiError as e:
-        if e.status == 404 and member and member.id != interaction.user.id:     # about them, not you
-            await interaction.followup.send(f"{member.display_name} hasn't used Cinema Club yet.", ephemeral=True)
-        else:
-            await reply_failure(interaction, e, '/profile', 'Profile lookup failed ({status}).', NO_ACCOUNT_MSG)
-        return
-    except Exception as e:
-        await reply_failure(interaction, e, '/profile')
-        return
-    await interaction.followup.send(embed=embeds.profile_embed(data, own=True),
-                                    view=ProfileView(ident, data), ephemeral=True)
-
-
-# ─── Give kernels (R10b, from /profile) ───────────────────────────────────────
-# The feed's 🍿 buttons in Discord: pick one of a member's screenings from
-# lately (what they did on it), then +1 / −1 — the same weekly allowance and
-# rules as the site (kernels.toss).
-
-def give_view(member_discord_id, data, showtime_id=None):
-    view = discord.ui.View(timeout=None)
-    cards = data.get('cards') or []
-    if not cards:
-        return view
-    view.add_item(GiveSelect(member_discord_id, [
-        discord.SelectOption(label=f"{c['screening']['title']} · {embeds.short_day(c['screening']['start_time'])}"[:100],
-                             description=embeds.GIVE_DID.get(c['did'], c['did'])[:100], value=str(c['screening']['showtime_id']),
-                             default=c['screening']['showtime_id'] == showtime_id)
-        for c in cards[:25]]))
-    if showtime_id:
-        view.add_item(GiveButton('up', member_discord_id, showtime_id))
-        view.add_item(GiveButton('down', member_discord_id, showtime_id))
-    return view
-
-
-async def send_give(interaction, member_discord_id):
-    try:
-        data = await api.get('/api/internal/kernels/cards', **discord_identity(interaction), member_discord_id=member_discord_id)
-    except Exception as e:
-        await member_failure(interaction, e, 'give kernels', member_discord_id, "They haven't used Cinema Club yet.")
-        return
-    await interaction.followup.send(embed=embeds.give_embed(data), view=give_view(member_discord_id, data), ephemeral=True)
-
-
-class GiveSelect(discord.ui.DynamicItem[discord.ui.Select], template=r'give:pick:(?P<did>[0-9]+)'):
-    """Which of their screenings to give a kernel for."""
-    def __init__(self, member_discord_id, options=None):
-        super().__init__(discord.ui.Select(custom_id=f'give:pick:{member_discord_id}', placeholder='Pick a screening…',
-                                           options=options or [discord.SelectOption(label='—', value='0')]))
-        self.member_discord_id = str(member_discord_id)
-
-    @classmethod
-    async def from_custom_id(cls, interaction, item, match):
-        return cls(match['did'])
-
-    async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer()
-        values = (interaction.data or {}).get('values') or []
-        sid = int(values[0]) if values and values[0].isdigit() else None
-        try:
-            data = await api.get('/api/internal/kernels/cards', **discord_identity(interaction),
-                                 member_discord_id=self.member_discord_id)
-        except Exception as e:
-            await member_failure(interaction, e, 'give kernels', self.member_discord_id, NOT_HERE_MSG)
-            return
-        await interaction.edit_original_response(embed=embeds.give_embed(data, sid),
-                                                 view=give_view(self.member_discord_id, data, sid))
-
-
-class GiveButton(discord.ui.DynamicItem[discord.ui.Button], template=r'give:(?P<d>up|down):(?P<did>[0-9]+):(?P<sid>[0-9]+)'):
-    """+1 🍿 / −1 for the picked screening (the opposite undoes one)."""
-    def __init__(self, direction, member_discord_id, showtime_id):
-        up = direction == 'up'
-        super().__init__(discord.ui.Button(label='+1 🍿' if up else '−1', custom_id=f'give:{direction}:{member_discord_id}:{showtime_id}',
-                                           style=discord.ButtonStyle.success if up else discord.ButtonStyle.secondary))
-        self.direction, self.member_discord_id, self.showtime_id = direction, str(member_discord_id), int(showtime_id)
-
-    @classmethod
-    async def from_custom_id(cls, interaction, item, match):
-        return cls(match['d'], match['did'], match['sid'])
-
-    async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer()
-        try:
-            data = await api.post('/api/internal/kernels/toss', {
-                **discord_identity(interaction), 'member_discord_id': self.member_discord_id,
-                'showtime_id': self.showtime_id, 'delta': 1 if self.direction == 'up' else -1})
-        except Exception as e:
-            await member_failure(interaction, e, 'give kernels', self.member_discord_id, NOT_HERE_MSG)
-            return
-        await interaction.edit_original_response(embed=embeds.give_embed(data, self.showtime_id),
-                                                 view=give_view(self.member_discord_id, data, self.showtime_id))
-
-
-register(items=(ProfileButton, GiveSelect, GiveButton,))
+@menu.command('profile', "Your stubs, watchlist, taste, Letterboxd and alerts, or anyone else's profile")
+@app_commands.describe(member='Whose profile (leave out for yours)')
+async def profile(interaction: discord.Interaction, member: discord.User = None, show: menu.SHOW = None):
+    await menu.open(interaction, 'person' if member and member.id != interaction.user.id else 'profile', show,
+                    u=str(member.id if member else interaction.user.id))

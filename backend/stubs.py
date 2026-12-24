@@ -741,12 +741,13 @@ def named(group, user, by, message_id, data):
 
 
 def renamed(user, stub, title):
-    """`named`, from the site: the stub was another film. Commits."""
+    """`named`, from the site or their stubs in /profile: it was another film. The stub it is now. Commits."""
     from app import db, Group, StubPost
     post = StubPost.query.filter_by(stub_id=stub.id).first()
     if stub.source not in THEIR_POSTS or not post:
         raise Refused('Only films you typed about or photographed in Discord can be changed to another one.')
     named(db.session.get(Group, post.group_id), user, None, post.message_id, {'title': title})
+    return post.stub
 
 
 def started():

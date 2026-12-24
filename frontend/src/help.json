@@ -388,7 +388,7 @@
     {
      "id": "check-in",
      "q": "What's “Did you make it?”",
-     "a": "After a screening you said you were going to, you're asked whether you went (in Discord, any time from 🎞️ Stubs on your /profile too). Checking in keeps [your stubs](me-stubs) right and [earns kernels](help:earn-kernels)."
+     "a": "After a screening you said you were going to, you're asked whether you went (in Discord, any time from Stubs in /profile too). Checking in keeps [your stubs](me-stubs) right and [earns kernels](help:earn-kernels)."
     },
     {
      "id": "plans-calendar",
@@ -430,7 +430,7 @@
     {
      "id": "taste-where",
      "q": "Where do I set it?",
-     "a": "[Settings → Your taste](profile-taste) on the Me page (it's also offered at the end of the welcome tour). Changes save as you make them. Genres can also be picked in Discord with /profile (its ✨ Your taste button opens the rest here)."
+     "a": "[Settings → Your taste](profile-taste) on the Me page (it's also offered at the end of the welcome tour). Changes save as you make them. Genres can also be picked in Discord: /profile, then Taste."
     },
     {
      "id": "taste-who",
@@ -460,7 +460,7 @@
     {
      "id": "taste-match",
      "q": "What's taste match?",
-     "a": "If someone shows their taste, their profile (and Compare, on the site or with 🤝 Compare on their /profile in Discord) shows how alike your tastes are, and what you both love."
+     "a": "If someone shows their taste, their profile (and Compare, on the site or on their /profile in Discord) shows how alike your tastes are, and what you both love."
     },
     {
      "id": "picks-discord",
@@ -622,7 +622,7 @@
     {
      "id": "give-kernels",
      "q": "Can I give kernels to people?",
-     "a": "Yes. Tap 🍿 Kernels on a screening in [the feed](feed) (or, in Discord, 🍿 Give kernels on someone's /profile). Each week you have 10 to give and 3 to take (up to 3 to a person per screening, or take 1). Nobody loses more than 5 a week or goes below zero, and it always shows who gave or took. A club admin can also [give some or take some back](help:edit-member), with a reason you'll see."
+     "a": "Yes. Tap 🍿 Kernels on a screening in [the feed](feed) (or, in Discord, Give kernels on someone's /profile). Each week you have 10 to give and 3 to take (up to 3 to a person per screening, or take 1). Nobody loses more than 5 a week or goes below zero, and it always shows who gave or took. A club admin can also [give some or take some back](help:edit-member), with a reason you'll see."
     }
    ]
   },
@@ -694,12 +694,12 @@
     {
      "id": "milestones",
      "q": "What are milestones?",
-     "a": "Someone's 10th, 25th, 50th or 100th film of the year, posted in the club's Discord if the club has milestones on. So is whoever has just taken [a theatre's keys](help:theatre-map), by having been there the most this year. The film is named too, but only if the channel has heard about it already: you shared your RSVP there, or posted about the film. Only a film seen in the last couple of days sets one off. Older ones still count, but adding or reading them in is never announced. To keep your name out, choose Never for My milestones in [Privacy and sharing](profile-sharing), or use /notifications in Discord."
+     "a": "Someone's 10th, 25th, 50th or 100th film of the year, posted in the club's Discord if the club has milestones on. So is whoever has just taken [a theatre's keys](help:theatre-map), by having been there the most this year. The film is named too, but only if the channel has heard about it already: you shared your RSVP there, or posted about the film. Only a film seen in the last couple of days sets one off. Older ones still count, but adding or reading them in is never announced. To keep your name out, choose Never for My milestones in [Privacy and sharing](profile-sharing), or in Discord /profile, then Alerts."
     },
     {
      "id": "bot",
      "q": "What can the bot do?",
-     "a": "Mostly, it listens: say what you saw or post your ticket in the club's channel and [it counts](help:post-a-film). Start with /cinemabot, a menu only you see: what's on tonight, picks for you, films, your plans, your watchlist, your stubs, the leaderboard, your Letterboxd, games and polls. /help lists every command. Films and plans: /films, a menu too. What's on (by day, theatre or tickets, or only where someone's going), Find (For you, My watchlist, Surprise me for one random pick, or a kind of film; Alert me saves the search), Theatres and My plans. Pick a film for its showings and + Watchlist, then a showing to say Going, Maybe or Can't go, discuss it, or ask who's in. Fill in film:, theatre: or when: to go straight there. /notifications (your alerts, and whether [milestones](help:milestones) can name you). Games: /play today for what's waiting on you (trivia, your bingo card, the quiz games, polls to vote in, your kernels, each a button), /play solo to go straight into one (level: for an anytime trivia question, decade: for Higher or lower), /play challenge start, list or scout (who you should challenge, with a 🔥 roast), and /play tournament start or list. Polls: /poll vote (post: puts the open ones in the channel), make, or answers (mark its answers, close and finalize it). And /leaderboard: films watched this month, or by: kernels, period: this year or all time. Each command's choices are options Discord lists as you type; /play and /poll list their parts first (type /play and pick one). People: /profile (yours or someone's: stubs and check-ins, watchlist, compare, give kernels), /letterboxd (connect yours, change it, or say which films in it you saw at a theatre) /club and /quote. Club admins also get Edit member, on someone's /profile or in the Apps menu of a person or a message. Replies to you are private unless they're meant for the channel. It works in each club's own server for that club; in a DM, if you're in more than one, it asks which club you mean."
+     "a": "Mostly, it listens: say what you saw or post your ticket in the club's channel and [it counts](help:post-a-film). Start with /cinemabot, a menu only you see: what's on tonight, picks for you, films, your plans, your watchlist, your stubs, your profile, the leaderboard, games and polls. /help lists every command. Films and plans: /films, a menu too. What's on (by day, theatre or tickets, or only where someone's going), Find (For you, My watchlist, Surprise me for one random pick, or a kind of film; Alert me saves the search), Theatres and My plans. Pick a film for its showings and + Watchlist, then a showing to say Going, Maybe or Can't go, discuss it, or ask who's in. Fill in film:, theatre: or when: to go straight there. Games: /play today for what's waiting on you (trivia, your bingo card, the quiz games, polls to vote in, your kernels, each a button), /play solo to go straight into one (level: for an anytime trivia question, decade: for Higher or lower), /play challenge start, list or scout (who you should challenge, with a 🔥 roast), and /play tournament start or list. Polls: /poll vote (post: puts the open ones in the channel), make, or answers (mark its answers, close and finalize it). And /leaderboard: films watched this month, or by: kernels, period: this year or all time. Each command's choices are options Discord lists as you type; /play and /poll list their parts first (type /play and pick one). People: /profile (yours or someone's: stubs and check-ins, watchlist, compare, give kernels), /letterboxd (connect yours, change it, or say which films in it you saw at a theatre) /club and /quote. Club admins also get Edit member, on someone's /profile or in the Apps menu of a person or a message. Replies to you are private unless they're meant for the channel. It works in each club's own server for that club; in a DM, if you're in more than one, it asks which club you mean."
     }
    ]
   },
@@ -710,7 +710,7 @@
     {
      "id": "letterboxd-connect",
      "q": "How do I connect Letterboxd?",
-     "a": "[Settings → Connections](profile-letterboxd) → Letterboxd has a row for each thing you can connect. Diary: enter your username and we read your public diary feed every few hours: every film in it goes in [your stubs](me-stubs) with your rating and review, and earns kernels, older ones too. If the Filmlinkd bot posts about you in your club's channel and your Letterboxd has your name, it may be [connected for you](help:letterboxd-by-admin). Watchlist: [bring it in from Letterboxd's export](help:letterboxd-watchlist). In Discord, /letterboxd with your username does the same, no site account needed. We never post to Letterboxd. One member per Letterboxd account; a club admin can disconnect a wrong one."
+     "a": "[Settings → Connections](profile-letterboxd) → Letterboxd has a row for each thing you can connect. Diary: enter your username and we read your public diary feed every few hours: every film in it goes in [your stubs](me-stubs) with your rating and review, and earns kernels, older ones too. If the Filmlinkd bot posts about you in your club's channel and your Letterboxd has your name, it may be [connected for you](help:letterboxd-by-admin). Watchlist: [bring it in from Letterboxd's export](help:letterboxd-watchlist). In Discord, Letterboxd in /profile does the same, no site account needed. We never post to Letterboxd. One member per Letterboxd account; a club admin can disconnect a wrong one."
     },
     {
      "id": "letterboxd-by-admin",
@@ -720,7 +720,7 @@
     {
      "id": "diary-theatre",
      "q": "Can films in my diary count as theatre visits?",
-     "a": "Yes. One you'd said you were going to can check you in by itself (see [the diary sync](help:diary-sync)), and so can a review that names the theatre when Filmlinkd posts it. For the rest, say so: if a film you logged was playing at one of your club's theatres that day, [Your stubs](me-stubs) asks “Where did you see these?”: tap the theatre, At home, or Somewhere else, or put them all down as at home in one go (in Discord, /letterboxd has a button for it). A theatre visit earns kernels like any check-in, and nothing is asked twice. You never have to answer: a film we can't place counts as watched at home."
+     "a": "Yes. One you'd said you were going to can check you in by itself (see [the diary sync](help:diary-sync)), and so can a review that names the theatre when Filmlinkd posts it. For the rest, say so: if a film you logged was playing at one of your club's theatres that day, [Your stubs](me-stubs) asks “Where did you see these?”: tap the theatre, At home, or Somewhere else, or put them all down as at home in one go (in Discord, Letterboxd in /profile has a button for it). A theatre visit earns kernels like any check-in, and nothing is asked twice. You never have to answer: a film we can't place counts as watched at home."
     },
     {
      "id": "diary-sync",

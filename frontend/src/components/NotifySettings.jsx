@@ -77,7 +77,7 @@ export function PushDevice({ apiBase, onSettings }) {
 // Your one notification setting (R8): where alerts reach you, and which you
 // get, grouped (7g: Your films / Going out / Games / Running a club — the
 // backend's notify.TYPE_GROUPS), and your saved searches. The same setting
-// as /notifications in Discord. Saved as you change it (`save`: the page's
+// as Alerts in /profile in Discord. Saved as you change it (`save`: the page's
 // useSaveStatus, so it says "Saved" in one place).
 const CHANNELS = [
   ["discord", "Discord DMs", "Link Discord (Settings → Connections) to get alerts as DMs."],

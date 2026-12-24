@@ -6,9 +6,10 @@ import html as _html
 import accounts
 import cities
 import listings
+import person_cards
 import places
 import taste
-from app import (DIGEST_CAPS, FRONTEND_URL, Message, Movie, PLAN_MIN_WATCHERS, Poll, Showtime, ShowtimeThread,
+from app import (DIGEST_CAPS, FRONTEND_URL, Group, Message, Movie, PLAN_MIN_WATCHERS, Poll, Showtime, ShowtimeThread,
     Theatre, User, Watchlist, _as_int, _group_showtime_query, _utcnow_naive, app,
     attended_showtime_ids, datetime, db, jsonify, on_discord, poll_scores,
     present_user_ids, public_showtimes, request, share_prefs, split_present, timedelta,
@@ -586,10 +587,16 @@ def internal_watchlist():
     end = request.args.get('end')
     start_dt = datetime.fromisoformat(start) if start else None
     end_dt = datetime.fromisoformat(end) if end else None
-    in_cities = places.user_cities(target)          # their cities' showings only
+    group = db.session.get(Group, request_group())
+    return jsonify({'owner': target.name, 'items': watchlist_items(target, Watchlist.query.filter_by(user_id=target.id).all(), start_dt, end_dt),
+                    'may_post': person_cards.may_post(target, group, 'watchlist')})
 
+
+def watchlist_items(target, rows, start_dt=None, end_dt=None):
+    """These of someone's watchlist, each with its next showing, soonest first."""
+    in_cities = places.user_cities(target)          # their cities' showings only
     items = []
-    for w in Watchlist.query.filter_by(user_id=target.id).all():
+    for w in rows:
         if not w.movie:
             continue
         q = (Showtime.query.join(Theatre, Showtime.theatre_id == Theatre.id)
@@ -608,8 +615,7 @@ def internal_watchlist():
             'source': w.source,                       # 'letterboxd' = imported (marked 📓)
             'next_showtime': public_showtimes([next_st])[0] if next_st else None,   # no names needed
         })
-    items.sort(key=lambda i: i['next_showtime']['start_time'] if i['next_showtime'] else '9999')
-    return jsonify({'owner': target.name, 'items': items})
+    return sorted(items, key=lambda i: i['next_showtime']['start_time'] if i['next_showtime'] else '9999')
 
 
 @app.route('/api/internal/searches', methods=['POST'])

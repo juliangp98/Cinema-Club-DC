@@ -1,12 +1,12 @@
 """The bot's side of alerts (R8a): bundled DMs (not at night, never twice),
-and /notifications to change the setting from Discord."""
+with their settings in test_bot_profile.py."""
 import asyncio
 import types
 from datetime import datetime, timedelta
 
 import pytest
 
-from helpers import FakeInteraction, client, items_of, patch_bot_api, setup_db, patch_bot
+from helpers import client, patch_bot_api, setup_db, patch_bot
 
 
 @pytest.fixture
@@ -69,55 +69,13 @@ def test_alerts_go_out_bundled_once_and_not_at_night(bot_with_alerts):
         [embed] = users[7101].sent
         assert embed.title == '2 updates on your watchlist'
         assert 'STALKER is playing' in embed.description and 'MIRROR is playing' in embed.description
-        assert embed.footer.text.endswith('/notifications')
+        assert embed.footer.text.endswith('/profile, Alerts')
         asyncio.run(bot.notify_loop.coro())
         assert len(users[7101].sent) == 1                              # never twice
         from helpers import H
         assert client().get('/api/internal/notifications/dm', headers=H).json == []   # Bo: DMs closed, not retried
     finally:
         B.datetime = datetime
-
-
-def test_notifications_command_toggles_the_setting(bot_with_alerts):
-    bot, _ = bot_with_alerts
-    it = FakeInteraction(uid=7101, name='ana')
-    asyncio.run(bot.notifications_cmd.callback(it))
-    kind, _, kw = it.last
-    assert kw['ephemeral'] is True and kw['embed'].title == '🔔 Your notifications'
-    assert '⬜ Discord DMs' in kw['embed'].fields[0].value and 'add an address' in kw['embed'].fields[0].value   # opt-in
-    dm_button = next(i for i in items_of(kw['view']) if getattr(i, 'label', '').startswith('Discord DMs'))
-    assert dm_button.label == 'Discord DMs: off'
-    asyncio.run(dm_button.callback(it))
-    _, _, kw = it.last
-    assert '✅ Discord DMs' in kw['embed'].fields[0].value
-    select = next(i for i in items_of(kw['view']) if isinstance(i, __import__('discord').ui.Select))
-    select._values = ['showings']                                   # what Discord fills in on a pick
-    asyncio.run(select.callback(it))
-    _, _, kw = it.last
-    assert '✅ A film on your watchlist is booked or announced' in kw['embed'].fields[1].value
-    assert '⬜ Tickets go on sale' in kw['embed'].fields[1].value
-
-
-def test_notifications_lists_saved_searches_and_stops_one(bot_with_alerts):
-    import discord
-    from app import app, User
-    bot, _ = bot_with_alerts
-    with app.app_context():
-        ana = User.query.filter_by(discord_user_id='7101').first().id
-    for params in ({'format': 'film'}, {'genres': 'horror'}):
-        client(ana).post('/api/searches', json={'params': params})
-    it = FakeInteraction(uid=7101, name='ana')
-    asyncio.run(bot.notifications_cmd.callback(it))
-    _, _, kw = it.last
-    field = next(f for f in kw['embed'].fields if f.name.startswith('Saved searches'))
-    assert field.name == 'Saved searches (2)' and '• [On film](' in field.value and '/browse?' in field.value
-    stop = next(i for i in items_of(kw['view']) if isinstance(i, discord.ui.Select) and i.placeholder.startswith('Stop'))
-    assert [o.label for o in stop.options] == ['On film', 'Horror']
-    stop._values = [stop.options[0].value]
-    asyncio.run(stop.callback(it))
-    _, _, kw = it.last
-    assert next(f for f in kw['embed'].fields if f.name.startswith('Saved searches')).name == 'Saved searches (1)'
-    assert [s['label'] for s in client(ana).get('/api/searches').json] == ['Horror']
 
 
 def test_a_mixed_bundle_is_called_new_alerts(bot_with_alerts):

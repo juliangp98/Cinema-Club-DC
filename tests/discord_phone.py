@@ -27,7 +27,9 @@ def parts(view):
     """A view's buttons and lists, by row."""
     rows = {}
     for item in view.children if view else ():
-        rows.setdefault(getattr(item, 'item', item).row or 0, []).append(item)
+        inner = getattr(item, 'item', item)
+        placed = [x for x in (inner.row, item.row, item._rendered_row, 0) if x is not None]        # (discord.py finds room for one that doesn't say)
+        rows.setdefault(placed[0], []).append(item)
     return [rows[n] for n in sorted(rows)]
 
 
@@ -112,7 +114,8 @@ class Room:
     """A channel, and what everyone sees in it."""
     def __init__(self, cid=1, guild_id=900):
         self.id, self.name, self.mention, self.up, self.closed = cid, 'movies', f'<#{cid}>', [], False
-        self.guild = NS(id=guild_id, name='Club', me=object()) if guild_id else None
+        self.members = {}                                     # {id: a member}, for whoever a test needs to be found by name
+        self.guild = NS(id=guild_id, name='Club', me=object(), get_member=self.members.get) if guild_id else None
 
     async def send(self, content=None, *, allowed_mentions=None, file=None, files=(), **said):
         if self.closed:

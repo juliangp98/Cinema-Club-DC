@@ -25,8 +25,8 @@ def test_every_button_and_loop_is_registered():
 
 def test_every_command_is_on_the_tree():
     names = {c.name for c in shared.client.tree.get_commands(type=AppCommandType.chat_input)}
-    assert {'cinemabot', 'films', 'profile', 'poll', 'play', 'llm', 'help', 'quote', 'setup', 'letterboxd'} <= names
-    assert len(names) == 16
+    assert {'cinemabot', 'films', 'profile', 'poll', 'play', 'llm', 'help', 'quote', 'setup'} <= names
+    assert len(names) == 13
     menus = [c for kind in (AppCommandType.user, AppCommandType.message) for c in shared.client.tree.get_commands(type=kind)]
     assert {c.name for c in menus} == {'Edit member', "Edit this member's watches", 'Fix this film'}
     assert all(c.guild_only for c in menus)

@@ -1,6 +1,7 @@
 """People, for the bot: profiles, the server's members, kernels, the
 leaderboard, comparing members, history and "did you go?".
 """
+import person_cards
 import stubs
 import your_stubs
 import taste
@@ -86,15 +87,44 @@ def internal_profile():
     other = request.args.get('member_discord_id')
     if other:
         user = User.query.filter_by(discord_user_id=str(other)).first()
-        if not user or not user.is_active or not on_discord(user, request_group()):
-            return jsonify({'error': 'unknown_member'}), 404         # ('no_account' is the caller's own)
         viewer = User.query.filter_by(discord_user_id=str(request.args.get('viewer_discord_id') or '')).first()
         may_edit = role_at_least(_active_membership(viewer, request_group()), 'admin')     # shows Edit member (checked again there)
+        if not user or not user.is_active or not on_discord(user, request_group()):
+            return jsonify({'error': 'unknown_member', 'may_edit': may_edit}), 404         # ('no_account' is the caller's own)
     else:
         user, err = resolve_discord_user(request.args)
         if err:
             return err
-    return jsonify({**_profile_payload(user, own=not other), **({'may_edit': may_edit} if other else {})})
+    return jsonify({**_profile_payload(user, own=not other), **({'may_edit': may_edit, 'may_post': _may_post(user, 'profile')} if other else {})})
+
+
+def _may_post(user, what):
+    """Whether whoever's looking at this about someone else can put it in the channel."""
+    return person_cards.may_post(user, db.session.get(Group, request_group()), what)
+
+
+@app.route('/api/internal/cards/<what>')
+@require_internal
+def internal_person_card(what):
+    """What a card about somebody says in the channel (person_cards.py): profile, stubs, watchlist, or
+    compare. ?member_discord_id= who it's about; &by= who's posting it, for compare and for their own (then it's
+    as they'd show it themselves)."""
+    group = db.session.get(Group, request_group())
+    user, by = (_discord_member(request.args.get(who), request_group()) for who in ('member_discord_id', 'by'))
+    if not user or not group:
+        return jsonify({'error': "They aren't in this club's server anymore."}), 404
+    own = by is not None and by.id == user.id
+    if what == 'profile':
+        return jsonify(person_cards.profile(user, group, _profile_payload(user, own=False), own))
+    if what == 'stubs':
+        return jsonify(person_cards.history(user, group, own))
+    if what == 'watchlist':
+        from routes.internal.schedule import watchlist_items
+        rows = person_cards.watchlist(user, group, Watchlist.query.filter_by(user_id=user.id).all(), own)
+        return jsonify({'owner': user.name, 'items': [{**i, 'source': None} for i in watchlist_items(user, rows)]})
+    if what == 'compare' and by and not own:
+        return jsonify(person_cards.compare(by, user, group))
+    return jsonify({'error': 'There is no card like that.'}), 404
 
 
 @app.route('/api/internal/kernels')
@@ -254,7 +284,8 @@ def internal_history():
     groups = {group_id} if group_id else None
     items = history_items(user, own, groups)
     return jsonify({'name': user.name, 'user_id': user.id, 'own': own, 'items': items, 'counts': your_stubs.counts(user, own, groups),
-                    'films': stubs.history(user, own, groups, at=attended_showtime_ids(user.id, groups))})
+                    'films': stubs.history(user, own, groups, at=attended_showtime_ids(user.id, groups)),
+                    **({} if own else {'may_post': _may_post(user, 'stubs')})})
 
 
 @app.route('/api/internal/compare')
@@ -270,4 +301,4 @@ def internal_compare():
     if other.id == me.id:
         return jsonify({'error': 'same_person'}), 400
     group_id = request.args.get('group_id', type=int)
-    return jsonify({**compare_members(me, other, {group_id} if group_id else set()), 'user_id': other.id})
+    return jsonify({**compare_members(me, other, {group_id} if group_id else set()), 'user_id': other.id, 'may_post': _may_post(other, 'compare')})

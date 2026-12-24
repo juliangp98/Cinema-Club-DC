@@ -1,5 +1,6 @@
 """What the bot tells people: schedule drops (/announcements), the Monday digest
-(/digest), "did you go?" after a screening, and members' alerts by DM (/notifications).
+(/digest), "did you go?" after a screening, and members' alerts by DM (theirs to change under
+/profile, Alerts).
 """
 
 import re
@@ -10,11 +11,12 @@ from discord import app_commands
 from discord.ext import tasks
 from api import ApiError
 import embeds
+import people_embeds
 import wording
 from .shared import (DEFAULT_GROUP_ID, DIGEST_OFF_MSG, GONE_MSG, SITE_URL, InItsClub, _unmarked, api, channel_for, client, club, club_now,
                      connected_clubs, discord_identity, dm_owner, manages_server, marked, register, reply_failure, send_once, tell,
                      theatre_choices, use_club, zone_now)
-from . import challenges, games, threads, tournaments      # used at call time, so the order they load in doesn't matter
+from . import challenges, games, menu, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
 
 # ─── Announce loop ────────────────────────────────────────────────────────────
@@ -322,71 +324,6 @@ async def before_notify():
     await client.wait_until_ready()
 
 
-class NotifyView(InItsClub, discord.ui.View):
-    """Toggles under /notifications (only you see them)."""
-
-    def __init__(self, ident, settings):
-        super().__init__(timeout=600)
-        self.ident = ident
-        for key, label in embeds.NOTIFY_CHANNELS:
-            if not settings['available'].get(key):
-                continue
-            on = settings['channels'][key]
-            b = discord.ui.Button(label=f"{label}: {'on' if on else 'off'}", row=0,
-                                  style=discord.ButtonStyle.success if on else discord.ButtonStyle.secondary)
-            b.callback = self._toggle(key, not on)
-            self.add_item(b)
-        named = settings['milestones']
-        b = discord.ui.Button(label=f"Milestones: {'on' if named else 'off'}", row=0,
-                              style=discord.ButtonStyle.success if named else discord.ButtonStyle.secondary)
-        b.callback = self._milestones(not named)
-        self.add_item(b)
-        types = discord.ui.Select(placeholder='Which alerts you get', min_values=0, row=1,
-                                  max_values=len(settings['types_info']),
-                                  options=[discord.SelectOption(label=t['label'][:100], value=t['key'],
-                                                                description=t['hint'][:100],
-                                                                default=settings['types'][t['key']])
-                                           for t in settings['types_info']])
-        types.callback = self._types(types, [t['key'] for t in settings['types_info']])
-        self.add_item(types)
-        if settings.get('searches'):
-            stop = discord.ui.Select(placeholder='Stop alerts for a saved search…', row=2,
-                                     options=[discord.SelectOption(label=x['label'][:100], value=str(x['id']))
-                                              for x in settings['searches'][:25]])
-            stop.callback = self._stop(stop)
-            self.add_item(stop)
-
-    def _toggle(self, key, value):
-        async def callback(interaction):
-            await self.save(interaction, {'channels': {key: value}})
-        return callback
-
-    def _milestones(self, value):
-        async def callback(interaction):
-            await self.save(interaction, {'milestones': value})
-        return callback
-
-    def _stop(self, select):
-        async def callback(interaction):
-            await self.save(interaction, {'remove_search': int(select.values[0])})
-        return callback
-
-    def _types(self, select, keys):
-        async def callback(interaction):
-            await self.save(interaction, {'types': {k: k in select.values for k in keys}})
-        return callback
-
-    async def save(self, interaction, change):
-        await interaction.response.defer()
-        try:
-            s = await api.post('/api/internal/notifications/settings', {**self.ident, **change})
-        except Exception as e:
-            print(f'/notifications save failed: {e}')
-            await tell(interaction, "Couldn't save that. Try again in a bit.")
-            return
-        await interaction.edit_original_response(embed=embeds.notify_settings_embed(s), view=NotifyView(self.ident, s))
-
-
 class AskView(InItsClub, discord.ui.View):
     """The one-time "how should we tell you?" question (opt-in notifications):
     each button saves one yes; "No thanks" closes it. Only the asker sees it."""
@@ -409,7 +346,7 @@ class AskView(InItsClub, discord.ui.View):
                 await api.post('/api/internal/notifications/settings', {**self.ident, **change})
             except Exception as e:
                 print(f'opt-in save failed: {e}')
-                await tell(interaction, "Couldn't save that. Try `/notifications`.")
+                await tell(interaction, f"Couldn't save that. {WHERE_ALERTS}")
                 return
             button.disabled, button.label = True, f'✓ {button.label}'
             await interaction.edit_original_response(view=self)
@@ -417,9 +354,10 @@ class AskView(InItsClub, discord.ui.View):
 
     async def _done(self, interaction):
         await interaction.response.edit_message(
-            content='Got it. Change this any time with `/notifications`.', view=None)
+            content=f'Got it. {WHERE_ALERTS}', view=None)
 
 
+WHERE_ALERTS = 'Change this any time in `/profile`, under Alerts.'
 ASK_ALERTS = ('Want to hear when a theatre books (or announces) films on your watchlist? '
               'Nothing is sent unless you choose. Every alert also shows in the bell on the site.')
 ASK_SEARCH = ('Want a DM when a theatre books a film that fits your saved searches (or one on your watchlist)? '
@@ -445,16 +383,53 @@ async def ask_after_going(interaction, result):
             discord_identity(interaction), [('Yes, DM me', {'types': {'attendance': True}})]))
 
 
-@client.tree.command(name='notifications', description='What alerts you get (watchlist, saved searches…) and where')
-async def notifications_cmd(interaction: discord.Interaction):
-    await interaction.response.defer(ephemeral=True)
-    ident = discord_identity(interaction)
-    try:
-        s = await api.post('/api/internal/notifications/settings', ident)
-    except Exception as e:
-        await reply_failure(interaction, e, '/notifications', 'Settings lookup failed ({status}).')
-        return
-    await interaction.followup.send(embed=embeds.notify_settings_embed(s), view=NotifyView(ident, s), ephemeral=True)
+# ─── Your alerts ──────────────────────────────────────────────────────────────
+# Under /profile. Never posted. Everything's off until somebody turns it on.
+
+SETTINGS = '/api/internal/notifications/settings'
+
+
+@menu.screen('alerts', parent='profile')
+async def your_alerts(m):
+    """Where they reach you, which you get, the saved searches, and whether milestones name you."""
+    s = await api.post(SETTINGS, m.who)
+    ways = [(label, key) for key, label in people_embeds.CHANNELS if s['available'].get(key)]
+    which, searches = s['types_info'], s.get('searches') or []
+    return menu.Card(people_embeds.alert_settings_embed(s), [
+        ways and menu.pick('Where: tick any', ways, menu.to('al-where'), chosen=[k for _, k in ways if s['channels'][k]], least=0, most=len(ways)),
+        menu.pick('Which: tick any', [(t['label'], t['key'], t['hint']) for t in which], menu.to('al-which'),
+                  chosen=[t['key'] for t in which if s['types'][t['key']]], least=0, most=len(which)),
+        searches and menu.pick('Stop a saved search', [(x['label'], x['id']) for x in searches[:25]], menu.to('al-stop', x=menu.PICK)),
+        [menu.button('Milestones: never name me' if s['milestones'] else 'Milestones: you can name me', menu.to('al-named', on='0' if s['milestones'] else '1'))]],
+        site=('On the site', f'{SITE_URL}/me?tab=settings#settings-notify'))
+
+
+async def _change(m, **what):
+    await api.post(SETTINGS, {**m.who, **what})
+    m.say('Saved.')
+    return menu.to('alerts')
+
+
+@menu.action('al-where')
+async def alerts_where(m):
+    there = (await api.post(SETTINGS, m.who))['available']
+    return await _change(m, channels={key: key in m.picked for key, _ in people_embeds.CHANNELS if there.get(key)})
+
+
+@menu.action('al-which')
+async def alerts_which(m):
+    kinds = [t['key'] for t in (await api.post(SETTINGS, m.who))['types_info']]
+    return await _change(m, types={k: k in m.picked for k in kinds})
+
+
+@menu.action('al-stop')
+async def alerts_stop(m, x=''):
+    return await _change(m, remove_search=int(x))
+
+
+@menu.action('al-named')
+async def alerts_named(m, on='0'):
+    return await _change(m, milestones=on == '1')
 
 
 @client.event
@@ -506,7 +481,7 @@ async def announcements(interaction: discord.Interaction,
         if enabled:
             msg = (f"🔔 New showtimes are announced {where} for **{', '.join(t['name'] for t in enabled)}**.\n"
                    "Every other theatre's new showtimes are in Monday's digest. "
-                   "`/announcements action:Disable` turns one off. (Your own alerts: `/notifications`.)")
+                   "`/announcements action:Disable` turns one off. (Your own alerts are in `/profile`.)")
         else:
             msg = ("🔕 Theatre announcements are all off, so new showtimes show up in Monday's digest.\n"
                    f"`/announcements action:Enable` posts a theatre's new showtimes {where} as they drop.")

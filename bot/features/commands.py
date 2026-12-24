@@ -23,6 +23,9 @@ MOVED = {
     'surprise': ('/films', 'press Find, then Surprise me'),
     'foryou': ('/films', 'press Find, then For you'),
     'play kernels': ('/leaderboard', 'My kernels is the button under it'),
+    'letterboxd': ('/profile', "press Letterboxd. To connect somebody else's, a club admin opens their profile, then Edit member"),
+    'link': ('/profile', 'press Site account, then Enter a code'),
+    'notifications': ('/profile', 'press Alerts'),
     'poll list': ('/poll vote', 'leave `poll` empty to see them all'),
 }
 

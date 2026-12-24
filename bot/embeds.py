@@ -343,88 +343,13 @@ def movie_embed(showtimes, movie):
     return embed
 
 
-def watchlist_embed(items, owner_name, window_label=None):
-    """A member's watchlist — each movie with its next upcoming showtime."""
-    title = f"👀 {owner_name}'s watchlist"
-    if window_label:
-        title += f" · {window_label}"
-    embed = discord.Embed(title=title, colour=AMBER, url=SITE_URL)
-    if not items:
-        embed.description = ('Nothing on the watchlist for that window.'
-                             if window_label else 'Watchlist is empty.')
-        return embed
-
-    lines = []
-    for it in items[:40]:
-        year = f" ({it['year']})" if it.get('year') else ''
-        mark = ' 📓' if it.get('source') == 'letterboxd' else ''      # from their Letterboxd watchlist
-        st = it.get('next_showtime')
-        if st:
-            theatre = st['theatre'].get('short_name') or st['theatre']['name']
-            when = datetime.fromisoformat(st['start_time']).strftime('%a %-m/%-d %-I:%M %p')
-            lines.append(f"• **{it['title']}**{year}{mark} — next: {when} @ {theatre}")
-        else:
-            lines.append(f"• **{it['title']}**{year}{mark} — *(no upcoming showtimes)*")
-    embed.description = '\n'.join(lines)[:4000]
-    imported = any(it.get('source') == 'letterboxd' for it in items[:40])
-    embed.set_footer(text=f"{'📓 = from Letterboxd · ' if imported else ''}Full watchlist → {SITE_URL}")
-    return embed
-
-
-def profile_embed(profile, own=False):
-    """A member's /profile card. `own` adds the prompts for editing it."""
-    u = profile['user']
-    embed = discord.Embed(title=f"🎬 {u['name']}", colour=AMBER, description=u.get('bio') or None,
-                          url=f"{SITE_URL}/people/{u['id']}" if u.get('id') else SITE_URL)
-    genres = ', '.join(g['label'] for g in profile.get('genres') or [])
-    embed.add_field(name='Favorite genres', inline=False, value=genres or (
-        'None yet. Pick some below (and the rest of Your taste on the site); they shape For you (in `/films`) and the chatbot.' if own
-        else 'Kept private' if profile.get('taste_hidden') else '—'))
-    if u.get('letterboxd_username'):
-        handle = u['letterboxd_username']
-        embed.add_field(name='Letterboxd', value=f"[{handle}](https://letterboxd.com/{handle}/)")
-    embed.add_field(name='Watchlist', value=f"{profile['watchlist_count']} films")
-    embed.add_field(name='Going to', value=f"{profile['upcoming_rsvps']} upcoming")
-    if profile.get('kernels'):
-        embed.add_field(name='Kernels', value=f"🍿 {profile['kernels']['kernels']} ({kernel_parts(profile['kernels'])})")
-    avatar = _image_url(u.get('avatar_url'))
-    if avatar:
-        embed.set_thumbnail(url=avatar)
-    if own and not profile.get('site_account'):
-        embed.set_footer(text=f"Optional: sign in at {SITE_URL} with Discord to see it all on the calendar.")
-    elif not own:
-        embed.set_footer(text='Stubs, watchlist, compare and give kernels: the buttons below')
-    return embed
-
-
-# ─── Letterboxd and Edit member (features/members.py) ─────────────────────────
+# ─── Edit member (features/members.py) ────────────────────────────────────────
 
 ROLES = (('viewer', 'Read-only', "Sees the club; can't RSVP, vote or comment"), ('member', 'Member', 'RSVP, vote, comment, react, share'),
          ('organizer', 'Organizer', "Member + runs polls, the club's theatres and games, and join requests"),
          ('admin', 'Admin', "Organizer + the club's details, invites, roles and members"))       # as the site says it (roles.js)
-CHECKIN = {'always': 'Films you log check you in on their own.', 'ask': 'Films you log show up when you\'re asked "Did you make it?"',
-           'never': "Films you log don't check you in."}
-
-
 def when_short(iso):
     return datetime.fromisoformat(iso).strftime('%a, %b %-d, %-I:%M %p')
-
-
-def letterboxd_embed(s):
-    """/letterboxd: yours, or how to connect it."""
-    if not s['connected']:
-        return discord.Embed(title='Letterboxd', colour=AMBER, description=(
-            'Not connected. Once it is, the films in your diary count here, at home or at a theatre, for the kernels. '
-            'Only your public diary is read.\n\nTap the button, or `/letterboxd username:yours`.'))
-    name = s['username']
-    embed = discord.Embed(title=f'Letterboxd: {name}', colour=AMBER, url=f'https://letterboxd.com/{name}/')
-    by = s.get('set_by')
-    embed.description = (f"{by['by']} connected this for you. It counts in {by['club']} only, until you say it's yours." if by
-                         else CHECKIN[s['checkin']])
-    if s.get('at_theatre'):
-        n = s['at_theatre']
-        embed.description += f"\n\n{n} film{'' if n == 1 else 's'} in your diary {'was' if n == 1 else 'were'} playing here the day you logged {'it' if n == 1 else 'them'}."
-    return embed
 
 
 def edit_member_embed(d):
@@ -457,47 +382,9 @@ def news_embed(items):
                                                  for i in items)[:4000])
 
 
-def compare_embed(data, limit=5):
-    """Compare, on someone's /profile: where the two of you line up, to plan outings together."""
-    name = data.get('name', 'them')
-    embed = discord.Embed(title=f"🤝 You & {name}", colour=AMBER,
-                          url=f"{SITE_URL}/people/{data['user_id']}" if data.get('user_id') else SITE_URL)
-
-    def next_line(item):
-        nxt = item.get('next')
-        return (f"**{item['movie']['title']}** — next: {_when(nxt['start_time'])} @ {nxt['theatre']}"
-                if nxt else f"**{item['movie']['title']}** — no showings yet")
-
-    sections = [
-        ('🎯 You both want to see', [next_line(i) for i in data.get('both_want', [])]),
-        ('🎟️ You\'re both going', [_screening(i) for i in data.get('both_going', [])]),
-        (f"👀 {name}'s going to something on your watchlist", [_screening(i) for i in data.get('they_go_you_want', [])]),
-        (f"📣 You're going to something on {name}'s watchlist", [_screening(i) for i in data.get('you_go_they_want', [])]),
-        ('🍿 Seen together', [f"**{i['title']}** — {datetime.fromisoformat(i['start_time']).strftime('%b %-d, %Y')}"
-                             for i in data.get('seen_together', [])]),
-    ]
-    for title, lines in sections:
-        _add_field(embed, title[:256], lines, limit=limit)
-    t = data.get('taste')                                    # R13: only when they show their taste
-    if t and t.get('score') is not None:
-        shared = ', '.join(t['shared'][:6])
-        embed.add_field(name=f"🎨 Taste match: {t['score']}%", inline=False,
-                        value=f"You both love {shared}"[:1024] if shared else 'Nothing in common yet.')
-    if not embed.fields:
-        embed.description = "Nothing lines up yet. In `/films`, put what you want to see on your watchlist, and say what you're going to."
-    embed.set_footer(text='Their profile on the site has the full picture')
-    return embed
-
-
-HISTORY_MARKS = {'went': '✅', 'going': '🎟️', 'missed': '❌'}
-
-
 def all_watched(screenings, films):
     """Screenings and films watched anywhere else, in one list, newest first."""
     return sorted([*screenings, *films], key=lambda i: i.get('start_time') or i['seen_on'] + 'T12', reverse=True)
-
-
-
 
 
 def _where(film):
@@ -523,53 +410,6 @@ def film_embed(f):
         embed.set_thumbnail(url=_image_url(f['poster_url']))
     embed.set_footer(text='Only you see this. Each choice saves at once.')
     return embed
-
-
-def history_embed(data, limit=15, check_in=False, typed=False):
-    """Stubs on /profile, and My stubs on /cinemabot: what someone saw, newest
-    first (your own also lists the ones you missed). `check_in`: Went /
-    Didn't go buttons are underneath. `typed`: films people type about in the channel count."""
-    items, films = data.get('items') or [], [f for f in data.get('films') or [] if not f.get('taken_off')]
-    you = data.get('own')
-    embed = discord.Embed(title='🎞️ Your stubs' if you else f"🎞️ {data.get('name', 'Someone')}'s stubs",
-                          colour=AMBER)
-    if not items and not films:
-        embed.description = ('Nothing here yet. RSVP to a screening, then check in (**Went**) afterwards, or '
-                             + ('say so in the channel: “saw Heat at AFI last night”.' if typed else 'add a film on the site.')
-                             if you else 'Nothing here yet.')
-        return embed
-    lines, c = [], data.get('counts')
-    if c and c['films']:                                                 # the year's number first, as on the site
-        lines.append(', '.join([f"**{plural(c['films'], 'film', 'films')} in {c['year']}**"] + ([f"{c['top']['visits']} at {c['top']['name']}"] if c['top'] else [])) + '\n')
-    for i in all_watched(items, films)[:limit]:
-        if not i.get('start_time'):
-            lines.append(f"{'🏠' if i['place'] == 'home' else '✅'} **{i['title']}** · {watched_when(i)}")
-            continue
-        fmt = f" · {i['format_label']}" if i.get('format_label') else ''
-        day = datetime.fromisoformat(i['start_time']).strftime('%b %-d, %Y')
-        lines.append(f"{HISTORY_MARKS.get(i['status'], '🎟️')} **{i['title']}** — {day} @ {i['theatre']}{fmt}")
-    if len(items) + len(films) > limit:
-        lines.append(f"…and {len(items) + len(films) - limit} more on the site")
-    if check_in:
-        lines.append('\nDid you make it to the 🎟️ ones? Check in below to keep your stubs and kernels right.')
-    embed.description = '\n'.join(lines)[:4096]
-    poster = next((url for i in all_watched(items, films) if (url := _image_url(i.get('poster_url')))), None)        # the newest film's that has one
-    if poster:
-        embed.set_thumbnail(url=poster)
-    seen = sum(1 for i in items if i['status'] != 'missed')
-    embed.set_footer(text=f"{plural(seen, 'screening', 'screenings')}" + (f" · {plural(len(films), 'other film', 'other films')}" if films else '') + " · ✅ checked in · 🎟️ RSVP'd going"
-                          + (' · ❌ missed' if you else ''))
-    return embed
-
-
-def _when(iso):
-    return f"{_fmt_day(iso)} {_fmt_time(iso)}"
-
-
-def _screening(item, after_title=''):
-    """'**TITLE** — Sat 10/10 9:00 PM @ AFI · 70mm'"""
-    fmt = f" · {item['format_label']}" if item.get('format_label') else ''
-    return f"**{item['title']}**{after_title} — {_when(item['start_time'])} @ {item['theatre']}{fmt}"
 
 
 def _add_field(embed, name, lines, limit=10):
@@ -828,9 +668,6 @@ def poll_answers_embed(a, idx, note=None):
     embed.set_footer(text=f"Question {idx + 1} of {len(cats)} · {a['decided']} answered · {POLL_STATUS.get(poll['status'], '')}")
     _sheet(embed, cat.get('sheet'))
     return embed
-
-
-
 
 
 def poll_call_embed(p):
@@ -1094,7 +931,7 @@ HELP_SECTIONS = [
         ('Say so', '“saw Heat at AFI last night”, or a photo of the ticket or the marquee. It counts, if your club has that on'),
         ('Tap 🎟️', "on someone's post: you were there too"),
         ('Fix this film', 'press and hold (or right-click) the post, then Apps: where, when, which film, or that you didn\'t'),
-        ('/letterboxd', 'connect yours, and the films you log there count too'),
+        ('Letterboxd', 'connect yours in `/profile`, and the films you log there count too'),
         ('/leaderboard', "who's seen the most this month (`by:` kernels, `period:` this year, all time)"),
     ]),
     ('🎬 Find a film', [
@@ -1107,7 +944,6 @@ HELP_SECTIONS = [
         ('Going', "in `/films`, pick a film, then a showing: Going, Maybe or Can't go. Only you see it, with a button to post it"),
         ('Discuss', "on a showing: its thread. Ask who's in is there too"),
         ('My plans', "in `/films`: what you're going to"),
-        ('/notifications', 'what alerts you get and where, and if milestones can name you'),
     ]),
     ('🎮 Play', [
         ('/play today', "what's waiting on you, and every game a tap away"),
@@ -1122,10 +958,10 @@ HELP_SECTIONS = [
         ('/poll answers', 'mark the answers, close and finalize (whoever runs it)'),
     ]),
     ('👤 You and the club', [
-        ('/profile', "yours, or @someone's: stubs, watchlist, compare, give kernels"),
+        ('/profile', "yours: stubs (check in, fix one), watchlist, taste, Letterboxd, alerts, your site account"),
+        ('Someone else', "`/profile member:` their stubs and watchlist, compare, give kernels"),
         ('/club', 'the club at a glance'),
         ('/quote', 'a line from a film (`action:` add, fix, remove, find)'),
-        ('/link', 'optional: connect an existing site account'),
         ('/announcements', "which theatres' new showtimes post in the channel (organizers change it)"),
     ]),
 ]
@@ -1135,32 +971,6 @@ ADMIN_HELP = ('🔧 For server admins (members don\'t see these)', [
     ('/llm', "the chatbot's AI models"),
     ('Edit member', 'press and hold (or right-click) someone, then Apps: their Letterboxd and watches'),
 ])
-
-
-GIVE_DID = {'went': 'checked in', 'going': 'going', 'maybe': 'maybe going', 'commented': 'commented',
-            'reacted': 'reacted'}
-
-
-def give_embed(data, showtime_id=None):
-    """🍿 Give kernels on someone's /profile: their screenings from lately,
-    what you've given for each this week, and your allowance."""
-    name, cards, a = data['name'], data.get('cards') or [], data['allowance']
-    embed = discord.Embed(title=f"🍿 Give {name} kernels", colour=AMBER, url=f'{SITE_URL}/feed')
-    if not cards:
-        embed.description = (f"Nothing to give for yet. Kernels go to what {name} does on a screening "
-                             "(going, checking in, commenting).")
-        return embed
-    lines = []
-    for c in cards[:10]:
-        sc = c['screening']
-        given = f" · you: {'+' if c['mine'] > 0 else ''}{c['mine']}" if c['mine'] else ''
-        here = '▶ ' if sc['showtime_id'] == showtime_id else ''
-        lines.append(f"{here}**{sc['title']}** — {short_day(sc['start_time'])} @ {sc['theatre']} · "
-                     f"{GIVE_DID.get(c['did'], c['did'])}{given}")
-    embed.description = ('Pick a screening, then **+1** (or −1 to take one back). Up to 3 per screening a week.\n\n'
-                         + '\n'.join(lines))[:4000]
-    embed.set_footer(text=f"This week you have {a['give_left']} to give · {a['take_left']} to take (resets Monday)")
-    return embed
 
 
 def announced_embed(items, title):
@@ -1237,29 +1047,7 @@ def alerts_embed(items, title=None):
             embed.description += f'\n…and {len(items) - 15} more on the site.'
     if poster := _image_url(items[0].get('poster_url')):
         embed.set_thumbnail(url=poster)
-    embed.set_footer(text='Change what you get and where: /notifications')
-    return embed
-
-
-NOTIFY_CHANNELS = (('discord', 'Discord DMs'), ('email', 'Email'), ('push', 'Push'))
-
-
-def notify_settings_embed(s):
-    """/notifications: where your alerts reach you, and which you get."""
-    embed = discord.Embed(title='🔔 Your notifications', colour=AMBER, url=SITE_URL,
-                          description='The same setting as on the site. Every alert also shows in the bell there.')
-    where = [f"{'✅' if s['channels'][k] else '⬜'} {label}" for k, label in NOTIFY_CHANNELS if s['available'].get(k)]
-    if not s['available'].get('email'):
-        where.append('*Email: add an address to your account on the site to get alerts by email.*')
-    embed.add_field(name='Where', value='\n'.join(where), inline=False)
-    embed.add_field(name='What', inline=False, value='\n'.join(
-        f"{'✅' if s['types'][t['key']] else '⬜'} {t['label']}" for t in s['types_info']))
-    embed.add_field(name='In the channel', inline=False, value=(
-        f"{'✅' if s['milestones'] else '⬜'} Milestones can name you: your 25th film of the year, the most visits to a theatre"))
-    searches = s.get('searches') or []
-    embed.add_field(name=f'Saved searches ({len(searches)})', inline=False, value=(
-        '\n'.join(f"• [{x['label']}]({SITE_URL}{x['path']})" for x in searches)[:1000] if searches
-        else '*None yet. In `/films`, press Find, pick a kind of film, then Alert me.*'))
+    embed.set_footer(text='Change what you get and where: /profile, Alerts')
     return embed
 
 
@@ -1281,7 +1069,7 @@ def kernels_embed(k):
     embed.add_field(name='Going out', inline=False, value=(
         f"Checked in +{d['went']} · at home +{d['home']} · planned it +{d['planned']} · trailblazer +{d['trailblazer']} · crew nights +{d['crew']}"))
     embed.add_field(name='This week', inline=False, value=(
-        f"{a['give_left']} to give, {a['take_left']} to take. 🍿 Give kernels on someone's `/profile`, "
+        f"{a['give_left']} to give, {a['take_left']} to take. Give kernels on someone's `/profile`, "
         f"or the feed at {SITE_URL}/feed (resets Monday)"))
     embed.add_field(name='How to earn', inline=False, value='\n'.join([
         f"• Check in after a screening: **+{r['went']}** (+{r['planned']} more if you'd said you were going)",

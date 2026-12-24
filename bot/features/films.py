@@ -306,14 +306,14 @@ async def save_search(interaction, params):
     r = await api.post('/api/internal/searches', {**discord_identity(interaction), 'params': params})
     fits = r['fitting_now']
     now = f" ({embeds.plural(fits, 'film fits', 'films fit')} already; those won't alert)" if fits else ''
-    how = "I'll DM you" if r.get('dm') else "it'll show in the bell on the site (`/notifications` turns on DMs)"
+    how = "I'll DM you" if r.get('dm') else "it'll show in the bell on the site (`/profile`, Alerts, turns on DMs)"
 
     async def after():
         if r.get('alert_prompt'):
             await interaction.followup.send(alerts.ASK_SEARCH, ephemeral=True, view=alerts.AskView(
                 discord_identity(interaction), [('DM me', {'channels': {'discord': True}})]))
     return (f"Saved **{r['search']['label']}**{now}. When a theatre books a film that fits, {how}. "
-            'Stop it any time in `/notifications`.'), after
+            'Stop it any time in `/profile`, under Alerts.'), after
 
 
 @menu.action('alert')

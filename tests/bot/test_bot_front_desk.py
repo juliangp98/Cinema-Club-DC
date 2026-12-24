@@ -87,7 +87,7 @@ def labels(m):
 def test_cinemabot_is_for_whoever_asks(w):
     bo = Phone('bo', uid=72).type(w.desk.cinemabot)
     assert bo.menu.private and bo.channel.up == [] and bo.also == []
-    assert bo.labels == ["What's on tonight", 'For you', 'Films', 'My plans', 'My watchlist', 'My stubs', 'My Letterboxd', 'Leaderboard',
+    assert bo.labels == ["What's on tonight", 'For you', 'Films', 'My plans', 'My stubs', 'My watchlist', 'My profile', 'Leaderboard',
                          'Our theatres', 'Games', 'Polls', 'Help', 'Where answers start', 'Open the site']
     assert bo.embed.description == 'Only you see this menu.' and not bo.embed.footer.text
     shared_servers(w)[900]['counts'] = True
@@ -99,7 +99,7 @@ def test_its_buttons_leave_the_menu_as_it_is(w):
     """The ones that answer in a message of their own."""
     bo = Phone('bo', uid=72).type(w.desk.cinemabot)
     was = bo.menu.text
-    bo.press('My stubs')
+    bo.press('Our theatres')
     assert len(bo.also) == 1 and bo.menu.text == was and bo.channel.up == []
 
 
@@ -118,8 +118,7 @@ def test_its_buttons_answer_only_whoever_presses(w):
         assert it.sent[0][0] == 'defer' and all(kw.get('ephemeral') for _, _, kw in it.sent), what
         text, kw = it.last[1], it.last[2]
         answers[what] = str(text or '') + str(kw['embed'].to_dict() if kw.get('embed') else kw.get('content') or '')
-    assert 'home 0' in answers['stubs'] and 'Bo' in answers['board'] and 'GILDA' in answers['watchlist'].upper()
-    assert 'Letterboxd' in answers['letterboxd'] and 'Play' in answers['play'] and 'No open polls' in answers['polls']
+    assert 'Bo' in answers['board'] and 'Play' in answers['play'] and 'No open polls' in answers['polls']
     assert 'Nobody holds a key yet. 3 visits' in answers['map']
 
 
@@ -290,12 +289,7 @@ def test_the_invite_asks_for_what_setup_checks():
 
 
 def test_keeping_your_name_out_from_discord(w):
-    from features import alerts
-    it = FakeInteraction(uid=72, name='bo')
-    asyncio.run(alerts.notifications_cmd.callback(it))
-    button = next(i for i in items_of(it.last[2]['view']) if getattr(i, 'label', '') == 'Milestones: on')
-    asyncio.run(button.callback(it))
-    assert 'Milestones: off' in [getattr(i, 'label', '') for i in items_of(it.last[2]['view'])] and '⬜ Milestones' in str(it.last[2]['embed'].to_dict())
+    assert 'Milestones never name you.' in Phone('bo', uid=72).open('alerts').press('Milestones: never name me').text
     from app import app, db, User, share_prefs
     with app.app_context():
         assert share_prefs(db.session.get(User, w.c['Bo']))['milestones'] == 'never'
@@ -304,9 +298,10 @@ def test_keeping_your_name_out_from_discord(w):
 # ─── How the channel's posts read ─────────────────────────────────────────────
 
 def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
-    """Everything the bot posts or sends by itself, as embeds or text. `ana`: who's in them, with Bo; `film`: what
+    """Everything the bot posts or sends by itself, and the cards about people that members can post, as embeds or text. `ana`: who's in them, with Bo; `film`: what
     they're about; `n`: how many of whatever there's a list of."""
     import embeds
+    import people_embeds
     import wording
     when = {'start_time': '2031-06-20T21:30:00', 'theatre': 'AFI Silver', 'format_label': '35mm'}
     show_ = {**when, 'showtime_id': 1, 'movie_id': 1, 'title': film, 'site_path': '/x', 'note': None, 'open': True, 'going': [ana, 'Bo'], 'going_more': 2, 'maybe': ['Cy'],
@@ -334,6 +329,10 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
     card = {'title': 'June', 'films': 26, 'together': 9, 'lines': [['Most films', f'{ana} and Bo, 8'], ['Oldest', f'{film}, 1927'], ['Keys taken', f'AFI Silver by {ana}']]}
     share = lambda **kw: embeds.rsvp_share_message({'user': ana, 'items': [{**when, 'title': film, 'status': 'going', **kw}]})
     asks = lambda **kw: {'by': ana, 'note': 'Rush line?', 'card': {**show_, 'going': [{'name': ana}] * n, 'maybe': []}, 'started': False, **kw}
+    seen = [{**when, 'showtime_id': i, 'title': film, 'status': 'went', 'poster_url': None} for i in range(n)]
+    wants_ = [{'movie_id': i, 'title': film, 'year': '1953', 'source': None, 'next_showtime': {'start_time': when['start_time'], 'theatre': {'name': 'AFI Silver'}}} for i in range(n)]
+    pair = {'name': 'Bo', 'user_id': 2, 'both_going': [{**when, 'title': film}] * n, 'they_go_you_want': [{**when, 'title': film}] * n, 'you_go_they_want': [{**when, 'title': film}] * n,
+            'seen_together': [{**when, 'title': film}] * n, 'both_want': [{'movie': {'title': film}, 'next': {**when}}] * n, 'taste': {'score': 50, 'shared': ['Horror'] * n}}
     places = [{'place': i + 1, 'user': {'name': ana}, 'films': 30 - i, 'theatre': 9} for i in range(min(n, 10))]
     return {
         'tonight': embeds.tonight_embed([show_] * n, wording.tonight([show_, {**show_, 'title': 'Heat'}])[1]),
@@ -365,6 +364,11 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
         'leaderboard': embeds.leaderboard_embed({'rows': places, 'hidden': 0}, 'films', 'month', datetime(2031, 6, 18), wording.board({'rows': places, 'hidden': 0}, 'films', 'month')[0][1]),
         'keys': embeds.keys_text({'held': [{'name': ana, 'theatres': ['Suns', 'AFI Silver']}] * n, 'takes': 3, 'closest': {'name': 'Bo', 'holder': ana, 'theatre': 'Suns', 'behind': 1}}),
         'keys, none': embeds.keys_text({'held': [], 'takes': 3}),
+        'a profile': people_embeds.profile_embed({'user': {'id': 1, 'name': ana, 'letterboxd_username': 'x'}, 'genres': [{'label': 'Horror'}] * n, 'kernels': {'kernels': 9},
+                                                  'watchlist_count': 1, 'upcoming_rsvps': 2}),
+        'stubs': people_embeds.stubs_embed({'name': ana, 'user_id': 1, 'own': False, 'items': seen, 'films': [], 'counts': {'films': n, 'year': 2031, 'top': {'name': 'AFI', 'visits': 3}}}),
+        'a watchlist': people_embeds.watchlist_embed(wants_, ana),
+        'compared': people_embeds.compare_embed(pair, by=ana), 'compared, nothing in common': people_embeds.compare_embed({'name': 'Bo'}, by=ana),
         'an alert': embeds.alerts_embed([{'headline': f'{film} is playing', 'detail': 'Fri 6/20 at AFI Silver', 'url': 'https://x.test/1', 'kind': 'watchlist'}]),
         'did you make it': __import__('features.alerts', fromlist=['x']).attendance_text([{**when, 'title': film}]),
         'did you make it, two': __import__('features.alerts', fromlist=['x']).attendance_text([{**when, 'title': film, 'letterboxd': {'rating': 4}}] * 2),
@@ -387,7 +391,7 @@ def test_posts_are_plain(w):
         assert not re.search(r'—|!|\b(?:exciting|don\'t miss|amazing|dive in|unlock|journey|celebrate|congrat)', text, re.I), (name, text)
         assert not re.search(r'(?<!\d )🍿|[\U0001F000-\U0001F37E\U0001F380-\U0001FAFF\u2600-\u2712\u2714-\u27BF]', text), (name, text)
         assert not re.search(r'\bNone\b|\bno of\b|  |\.\.| ,|(?<!as )(?<!everyone gets )\b(?:they|their|he|she|his|her)\b', text), (name, text)
-        assert len(text) < (1600 if name == 'digest' else 500), (name, len(text))
+        assert len(text) < (1600 if name == 'digest' else 700 if name == 'compared' else 500), (name, len(text))
 
 
 @pytest.mark.parametrize('ana, film, n', [

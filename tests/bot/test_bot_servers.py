@@ -121,7 +121,7 @@ def test_each_server_is_its_clubs(two):
 
 def test_an_unconnected_server_gets_only_the_public_commands(two):
     from features import shared
-    it = interaction(803, 4040, 'profile')
+    it = interaction(803, 4040, 'Edit member')
     assert run(check_then_club(it)) == (False, None)
     assert it.log[0][1] == shared.NOT_CONNECTED_MSG and it.log[0][3] is True
     assert run(check_then_club(interaction(803, 4040, 'films')))[0] is True
@@ -328,12 +328,11 @@ def test_a_drop_the_site_couldnt_mark_isnt_posted_again(two, site_down):
 
 
 def test_a_members_profile_is_looked_up_in_that_servers_club(two):
-    from features import shared
-    shared.use_club(two.G2)
-    it = interaction(802, OTHER, 'profile')
-    run(two.bot.profile.callback(it, types.SimpleNamespace(id=803, display_name='Fay')))      # Fay's only in Film Friends
-    _, content, embed, ephemeral = it.log[-1]
-    assert ephemeral and embed and 'Fay' in (embed.title or '') + (embed.author.name or ''), content
+    from discord_phone import Phone, Room
+    from features import profile
+    fay = types.SimpleNamespace(id=803, display_name='Fay')                                   # Fay's only in Film Friends
+    look = lambda guild: Phone('di', uid=802, guild_id=guild, channel=Room(guild_id=guild)).type(profile.profile, member=fay)
+    assert look(OTHER).embed.title == 'Fay' and "hasn't used Cinema Club yet" in look(HOME).text
 
 
 def test_every_menu_and_form_runs_in_its_servers_club(two):
@@ -344,7 +343,7 @@ def test_every_menu_and_form_runs_in_its_servers_club(two):
     def all_of(cls):
         return {c for s in cls.__subclasses__() for c in {s, *all_of(s)} if c.__module__.startswith('features.')}
     found = all_of(discord.ui.View) | all_of(discord.ui.Modal)
-    assert {c.__name__ for c in found} >= {'AskView', 'NotifyView', 'ProfileView', 'ProfileModal', 'DiscussModal', 'QuoteModal'}
+    assert {c.__name__ for c in found} >= {'AskView', 'EditView', 'KernelsForm', 'DiscussModal', 'QuoteModal'}
     for cls in found - {servers.ClubPicker}:
         assert cls.interaction_check is not discord.ui.View.interaction_check \
             and cls.interaction_check is not discord.ui.Modal.interaction_check, cls

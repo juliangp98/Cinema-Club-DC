@@ -11,16 +11,16 @@ import discord
 import embeds
 import wording
 from .shared import NOT_CONNECTED_MSG, SITE_URL, api, channel_for, client, club, counts_posts, marked, register, reply_failure, send_once
-from . import games, menu, polls, profile, threads      # used at call time, so the order they load in doesn't matter
+from . import games, menu, polls, threads      # used at call time, so the order they load in doesn't matter
 
 _said = {}                       # milestones sent, but not marked yet: post id → message id
 
 
 # ─── /cinemabot ───────────────────────────────────────────────────────────────
 
-DESK = {'watchlist': 'My watchlist', 'stubs': 'My stubs', 'letterboxd': 'My Letterboxd', 'board': 'Leaderboard', 'map': 'Our theatres',
-        'play': 'Games', 'polls': 'Polls'}                                          # the ones that aren't screens yet: what each button says
-SCREENS = {'tonight': 'on?w=tonight', 'foryou': 'foryou'}                         # the ones that are (menu addresses): menus from before have a button for them too
+DESK = {'board': 'Leaderboard', 'map': 'Our theatres', 'play': 'Games', 'polls': 'Polls'}      # the ones that aren't screens yet: what each button says
+SCREENS = {'tonight': 'on?w=tonight', 'foryou': 'foryou', 'watchlist': 'watchlist', 'stubs': 'stubs',
+           'letterboxd': 'letterboxd'}                                              # the ones that are (menu addresses): menus from before have a button for them too
 
 
 class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P<what>{'|'.join([*DESK, *SCREENS])})"):
@@ -44,8 +44,7 @@ class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P
         if self.what == 'board':
             await games.send_leaderboard(interaction, private=True)
             return
-        await {'watchlist': profile.send_watchlist, 'stubs': profile.send_history,
-               'letterboxd': profile.send_letterboxd, 'map': send_map, 'play': games.send_play}[self.what](interaction)
+        await {'map': send_map, 'play': games.send_play}[self.what](interaction)
 
 
 def _file(picture, name, words):
@@ -77,7 +76,7 @@ async def home(m):
                          [[tonight, films, help_]], site=('Open the site', SITE_URL))
     return menu.Card(embeds.desk_embed(channel_for(club()) if counts_posts() else None), [
         [tonight, menu.button('For you', SCREENS['foryou']), films, menu.button('My plans', menu.to('plans'))],
-        [DeskButton('watchlist'), DeskButton('stubs'), DeskButton('letterboxd')],
+        [menu.button('My stubs', menu.to('stubs')), menu.button('My watchlist', menu.to('watchlist')), menu.button('My profile', menu.to('profile'))],
         [DeskButton('board'), DeskButton('map'), DeskButton('play'), DeskButton('polls')],
         [help_] + ([] if m.dm else [menu.button('Where answers start', menu.to('starts'))])], site=('Open the site', SITE_URL))
 

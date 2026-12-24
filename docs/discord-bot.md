@@ -7,7 +7,7 @@ and the bot serves each for that club. It talks only to the backend's internal A
 `INTERNAL_API_TOKEN`) and never touches the database itself.
 
 Nobody needs a site account to use it: the first personal command a member uses in a connected server
-makes them a Discord-only account in that server's club. "Sign in with Discord" on the site (or `/link`)
+makes them a Discord-only account in that server's club. "Sign in with Discord" on the site (or a code from there, in `/profile`)
 joins it to a site account later.
 
 ## What it does
@@ -47,14 +47,13 @@ joins it to a site account later.
 
 | | |
 |---|---|
-| **Start here** | `/cinemabot` a menu only you see: what's on tonight, For you, films, your plans, your watchlist, your stubs, the leaderboard, your Letterboxd, theatres, games and polls, and where the club's answers start |
+| **Start here** | `/cinemabot` a menu only you see: what's on tonight, For you, films, your plans, your watchlist, your stubs, your profile, the leaderboard, theatres, games and polls, and where the club's answers start |
 | **Find something to see, make plans** | `/films`, a menu: What's on (the days, a theatre or part of the city, tickets, only where someone's going, coming soon) · Find: For you (picks from Your taste), My watchlist, Surprise me (one random pick), any film by name, or a kind of film (Alert me saves the search) · Theatres: where each is, what's on, members' notes · My plans. A film has its showings and + Watchlist; a showing has Going / Maybe / Can't go, who's going, Discuss (its thread) and Ask who's in. `film:`, `theatre:` and `when:` go straight to the right one, and `show:` picks who sees it |
-| **Alerts** | `/notifications` your alerts and where they go, and whether milestones can name you |
 | **Play, polls & kernels** | `/play today` the games hub (what's waiting on you, a button for each game) · `/play solo game:` straight into trivia (`level:` easy, medium or hard for an anytime question), your bingo card or a quiz game (Higher or lower: `decade:`, the club's decades with enough films) · `/play challenge start game:` one game, 🎲 a random one or a 🧩 gauntlet (`games:`), with `opponent`…`opponent3`, `questions` (1–10), `stake`, `seats`, `closes`, `scores`, `club`, `post` · `/play challenge list which:` yours or the club's open ones · `/play challenge scout` who you should challenge, with 🔥 Roast and ⚔️ Challenge buttons · `/play tournament start format:` double elimination or round robin + final, with `game`, `player`…`player5`, `entry`, `seats`, `prizes`, `closes`, `match_time`, the rest as a challenge · `/play tournament list` ([challenges.md](challenges.md)) · `/poll vote poll:` your private ballot (`post:True` puts the open polls in the channel) · `/poll make request:` describe it and the AI drafts it, or pick one of the season's ready-made awards ballots (organizers; `scoring`, `wrong_picks` lose points or cost nothing, `answers` all at once or live, `in_discord` for a live poll: its post updates, a reply per answer, or both) · `/poll answers poll:` mark the answers, close, reopen and finalize (whoever runs it: organizers, admins, its maker) · `/leaderboard` films watched this month, with `period:` this year or all time and `by:` kernels; 🍿 My kernels under it is yours alone |
-| **You and the club** | `/profile` yours or @someone's (stubs, watchlist, compare, give kernels; take films off your own watchlist there) · `/letterboxd username:` connect your diary, or see, change and disconnect it · `/club` the club at a glance · `/link` connect an existing site account |
+| **You and the club** | `/profile`, a menu: your card, Stubs (check in, put one right), Watchlist (take one off), Taste (genres, bio), Letterboxd (connect, change or disconnect it, and which films were at a theatre), Alerts (where, which, saved searches, whether milestones name you), Site account (enter a code from the site) and Someone else. `member:` goes straight to anyone's: stubs, watchlist, compare, give kernels, and Edit member for a club admin. Profiles, stubs, watchlists and Compare can be posted, the rest never · `/club` the club at a glance |
 | **Extras** | `/quote` a random line, or `action:` add, fix, remove and find quotes |
 | **Organizers** | `/announcements` which theatres' new showtimes post in the channel (server admins can change it too; anyone can look) |
-| **Club admins** | Edit member, on someone's `/profile` or in the Apps menu of a person or a message: their Letterboxd, watches, kernels, role and name in the club · `/letterboxd username: member:` connect theirs in one go. Who's an admin is the club's say, not Discord's |
+| **Club admins** | Edit member, on someone's `/profile` or in the Apps menu of a person or a message: their Letterboxd, watches, kernels, role and name in the club. Who's an admin is the club's say, not Discord's |
 | **Server admins** | `/setup` connect this server to your club (with a code from Club settings), or move the bot's channel (it asks first) · `/digest` this week's digest (if the club has it on), or a private preview · `/llm` (`action:` show or set) the AI models — the whole site's, so only in the home server. Members don't see these: they're for Manage Server by default (grant them to other roles in Server Settings → Integrations) |
 
 Filters depend on each other: pick a film and the days and theatres narrow to where it's showing.
@@ -68,6 +67,13 @@ channel it was pressed in; it changes if they change their mind, and goes if the
 first, that line is the one that changes. Can't go is never posted, and nothing pressed in a DM is said anywhere.
 Someone who chose Never for their plans isn't named in any list the bot posts, only counted; on your own screen you see who's going, as on
 the site.
+
+**Cards about people, in the channel:** posting your own profile, stubs or watchlist is your say-so for that one card.
+Someone else's follows what they chose under Privacy and sharing on the site: My milestones (profile and stubs), My
+watchlist (their list). Compare needs one of those or My RSVPs, and leaves out the parts they said Never to. With Never,
+the card is still there for whoever looks, with no Post button, and it says why. A posted card has less on it than your
+own screen: someone else's stubs are only the ones the channel already heard about, kernels are a total, and a film kept
+out of Discord isn't named. The backend decides (`person_cards.py`), never the bot.
 
 **Cities:** a club is in a city, and the bot keeps its clock (the digest, game posts, dates in its
 menus). Theatre choices list the club's first; once the site has more than one city, other cities'
@@ -216,12 +222,12 @@ bot/
 │   │                #   and the registry of buttons and loops
 │   ├── servers.py   # which club a command is for (the DM menu), /setup, joining and leaving servers
 │   ├── chat.py      # quotes, the @-mention chatbot and its rate limits, /quote
-│   ├── alerts.py    # schedule drops, the digest, "did you go?", alerts by DM
+│   ├── alerts.py    # schedule drops, the digest, "did you go?", alerts by DM, and Alerts in /profile
 │   ├── films.py     # /films: what's on, Find, theatres, a film, a showing, your plans
-│   ├── schedule.py  # /link, + Watchlist on a film's card, and the buttons on lists from before /films
+│   ├── schedule.py  # + Watchlist on a film's card, and the buttons on lists from before /films
 │   ├── threads.py   # screening threads, and what members share: from the site, or said from Discord
-│   ├── profile.py   # /profile and giving kernels
-│   ├── members.py   # /letterboxd, a club admin's Edit member, and telling someone what an admin changed for them
+│   ├── profile.py   # /profile: you, your stubs, watchlist and taste, and anyone else in the club
+│   ├── members.py   # Letterboxd in /profile, a club admin's Edit member, and telling someone what an admin changed for them
 │   ├── stubs.py     # films people watched: Filmlinkd's posts, what members type and photograph, the emojis, Fix this film
 │   ├── polls.py     # /poll vote|make|answers: ballots, drafts, and running a poll (answers, close, finalize)
 │   ├── games.py     # trivia, bingo, quiz games, the /play tree, /leaderboard, game posts
@@ -236,6 +242,7 @@ bot/
 ├── api.py           # the backend's internal API client (autocompletes answer from its cache; one retry; slow calls logged)
 ├── embeds.py        # the messages and embeds the bot builds (and HELP_SECTIONS for /help)
 ├── film_embeds.py   # the ones only /films' screens use
+├── people_embeds.py # the ones only /profile's screens use
 ├── wording.py       # the sentences in the posts it makes by itself, when there's something to say, and the rules for them
 ├── llm.py           # the chatbot's model choice (lives in the backend; shared with the site)
 └── quotes.py        # the original quote list (seeds an empty database)

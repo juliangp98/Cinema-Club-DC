@@ -225,20 +225,6 @@ def test_the_button_on_cards_already_in_the_channel(dune):
     assert press(bot.WatchlistButton, 'film:add:999999', FakeInteraction(uid=501, name='ana')).last[1] == "That film isn't listed anymore."
 
 
-def test_your_watchlist_on_your_profile_takes_films_off(dune):
-    bot, mid = dune
-    me = lambda **kw: FakeInteraction(uid=501, name='ana', **kw)
-    press(bot.WatchlistButton, f'film:add:{mid}', me())
-    it = me()
-    run(bot.send_watchlist(it))
-    [pick] = items_of(it.last[2]['view'])
-    assert [(o.label, o.value) for o in pick.options] == [('DUNE (1984)', str(mid))]
-    assert press(bot.WatchlistOffSelect, pick.custom_id, me(), values=[str(mid)]).last[1] == '**DUNE** is off your watchlist.'
-    it = me()
-    run(bot.send_watchlist(it))
-    assert not items_of(it.last[2]['view']) and it.last[2]['embed'].description == 'Watchlist is empty.'
-
-
 def test_not_playing_there_says_where_you_looked(busy):
     e = Phone().open('film', f='THE RARE ONE', p='t.suns').embed
     assert e.title == 'THE RARE ONE' and e.footer.text == 'Not playing at SUNS in the next 30 days'

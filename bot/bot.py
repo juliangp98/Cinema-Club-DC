@@ -5,8 +5,8 @@ tags, rare screenings, new showtimes), announces schedule drops for theatres
 turned on with /announcements, DMs the owner about scraper errors and chatbot
 model changes, and serves slash commands — /cinemabot (the menu everything is
 reached from), /films (what's on, any film, theatres, who's going and your plans),
-/notifications, games (/play today|solo|challenge|tournament, /leaderboard,
-/poll vote|make|answers), people (/profile, /letterboxd, /club, /link), /quote,
+games (/play today|solo|challenge|tournament, /leaderboard,
+/poll vote|make|answers), people (/profile: yours, with Letterboxd and alerts, or anyone's; /club), /quote,
 /help, and the server admins'
 (/setup, /digest, /announcements, /llm) — and DMs members "did you go?" after
 screenings they RSVP'd to.
@@ -36,7 +36,6 @@ from features.chat import *                    # noqa: F401,F403
 from features.alerts import *                  # noqa: F401,F403
 from features.schedule import *                # noqa: F401,F403
 from features.threads import *                 # noqa: F401,F403
-from features.profile import *                 # noqa: F401,F403
 from features.polls import *                   # noqa: F401,F403
 from features.admin import *                   # noqa: F401,F403
 from features.games import *                   # noqa: F401,F403
