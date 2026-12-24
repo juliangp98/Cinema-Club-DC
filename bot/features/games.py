@@ -1,44 +1,14 @@
 """Games: trivia, bingo, quiz games, the /play tree (its challenge and tournament
-groups call features/challenges.py and tournaments.py), /leaderboard, and game posts in
-the channel.
+groups call features/challenges.py and tournaments.py), and game posts in the channel.
 """
 
 import discord
 from discord import app_commands
 from discord.ext import tasks
 import embeds
-import wording
-from .shared import (SITE_URL, api, channel_for, client, club, club_now, connected_clubs, discord_identity, marked, register,
+from .shared import (SITE_URL, api, channel_for, client, club, connected_clubs, discord_identity, marked, register,
                      reply_failure, send_once, use_club)
 from . import challenges, front_desk, polls, threads, tournaments      # used at call time, so the order they load in doesn't matter
-
-
-LEADERBOARD_PERIODS = [app_commands.Choice(name=n, value=v) for v, n in (
-    ('month', 'This month'), ('year', 'This year'), ('all', 'All time'))]
-LEADERBOARD_BY = [app_commands.Choice(name=n, value=v) for v, n in (('films', 'Films watched'), ('kernels', 'Kernels'))]
-
-
-@client.tree.command(name='leaderboard', description="Who's seen the most films, or has the most kernels")
-@app_commands.describe(by='What to count (default: films watched)', period='Since when (default: this month)')
-@app_commands.choices(by=LEADERBOARD_BY, period=LEADERBOARD_PERIODS)
-async def leaderboard(interaction: discord.Interaction, by: app_commands.Choice[str] = None,
-                      period: app_commands.Choice[str] = None):
-    await interaction.response.defer()
-    await send_leaderboard(interaction, by.value if by else 'films', period.value if period else 'month')
-
-
-async def send_leaderboard(interaction, by='films', period='month', private=False):
-    """After a defer (as public as it was)."""
-    try:
-        board = await api.get('/api/internal/leaderboard', group_id=club(), by=by, period=period)
-    except Exception as e:
-        await reply_failure(interaction, e, '/leaderboard', ephemeral=private)
-        return
-    view = discord.ui.View(timeout=None)
-    view.add_item(PlayButton('kernels'))
-    under = wording.board(board, by, period)
-    line = wording.pick(under)[1] if private else wording.pick_in(interaction.channel_id, under)
-    await interaction.followup.send(embed=embeds.leaderboard_embed(board, by, period, club_now(), line), view=view, ephemeral=private)
 
 
 # ─── Trivia (R10d) ────────────────────────────────────────────────────────────
@@ -261,7 +231,7 @@ def quiz_round_view(r):
 
 
 async def kernels_flow(interaction):
-    """🍿 My kernels (under /leaderboard and /play today), after a defer: your total,
+    """🍿 My kernels (under /play today, and leaderboards posted before the menus), after a defer: your total,
     where it came from, this week's allowance, and how to earn more."""
     try:
         k = await api.get('/api/internal/kernels', **discord_identity(interaction))
@@ -281,7 +251,7 @@ PLAY_BUTTONS = {'trivia': ('🧠 Play trivia', discord.ButtonStyle.primary),
 
 
 class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=r'play:(?P<what>trivia|bingo|kernels)'):
-    """🧠 Play trivia / 🎱 My bingo card / 🍿 My kernels under /play today; the last under /leaderboard too."""
+    """🧠 Play trivia / 🎱 My bingo card / 🍿 My kernels under /play today; the last under older leaderboards too."""
     def __init__(self, what, row=None):
         label, style = PLAY_BUTTONS[what]
         super().__init__(discord.ui.Button(label=label, style=style, row=row, custom_id=f'play:{what}'))

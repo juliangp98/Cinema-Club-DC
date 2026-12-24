@@ -1,5 +1,5 @@
-"""/club: the club at a glance, the leaderboard, the month, theatres and keys, members, and the
-club's settings for the bot. Screens on the menus' frame (menu.py); Quotes are in chat.py, New
+"""/club: the club at a glance, the leaderboard (/leaderboard goes straight to it), the month,
+theatres and keys, members, and the club's settings for the bot. Screens on the menus' frame (menu.py); Quotes are in chat.py, New
 showtimes and the Monday digest in alerts.py. Also /help, and who's in the server (joins,
 leaves, the sync with the site).
 
@@ -67,6 +67,14 @@ async def the_club_card(_):
 
 BY = [('Films watched', 'films'), ('Kernels', 'kernels')]
 SINCE = [('This month', 'month'), ('This year', 'year'), ('All time', 'all')]
+
+
+@menu.command('leaderboard', "Who's seen the most films, or has the most kernels")
+@app_commands.describe(by='What to count (default: films watched)', period='Since when (default: this month)')
+@app_commands.choices(by=[app_commands.Choice(name=n, value=v) for n, v in BY], period=[app_commands.Choice(name=n, value=v) for n, v in SINCE])
+async def leaderboard(interaction: discord.Interaction, by: app_commands.Choice[str] = None, period: app_commands.Choice[str] = None,
+                      show: menu.SHOW = None):
+    await menu.open(interaction, 'leaderboard', show, by=by.value if by else 'films', period=period.value if period else 'month')
 
 
 async def _board(by, period, public=None):

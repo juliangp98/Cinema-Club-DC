@@ -1,12 +1,12 @@
 """Kernels in Discord (R10b): 🍿 My kernels on /play (your total, where it
-came from, this week's allowance, how to earn), the breakdown on /leaderboard
-and /profile. (Giving them to someone: test_bot_profile.py.)"""
+came from, this week's allowance, how to earn), the breakdown under /leaderboard
+and on /profile. (Giving them to someone: test_bot_profile.py.)"""
 import asyncio
 from datetime import datetime, timedelta
 
 import pytest
 
-from helpers import items_of, press as tap, FakeInteraction, all_linked_present, client, patch_bot_api, setup_db
+from helpers import press as tap, FakeInteraction, all_linked_present, client, patch_bot_api, setup_db
 
 
 @pytest.fixture
@@ -65,14 +65,26 @@ def choice(value):
 
 def test_a_leaderboard_is_names_and_numbers(bot):
     """Films this month unless you say otherwise; My kernels under it says where yours came from."""
-    it = FakeInteraction(uid=9402, name='bo')
-    asyncio.run(bot.leaderboard.callback(it, by=choice('kernels'), period=choice('all')))
-    kw = it.last[2]
-    assert kw['embed'].title == 'Kernels · All time' and kw['embed'].description == '1. **Ana** 9'
-    [mine] = [i.custom_id for i in items_of(kw['view'])]
-    it = FakeInteraction(uid=9401, name='ana')
-    tap(bot.PlayButton, mine, it)
-    assert it.last[2]['embed'].title == '🍿 Your kernels: 9' and it.last[2]['ephemeral']
+    from discord_phone import Phone
+    from features import posting
+    asyncio.run(posting.load_kinds())
+    bo = Phone('bo', uid=9402).type(bot.leaderboard, by=choice('kernels'), period=choice('all'))
+    [post] = bo.channel.up                                                                  # it starts in the channel
+    assert post.said['embed'].title == 'Kernels · All time' and post.said['embed'].description == '1\\. **Ana** 9' and post.labels == ['My kernels']
+    ana = Phone('ana', uid=9401, channel=bo.channel).press('My kernels', on=post)
+    assert ana.embed.title == '🍿 Your kernels: 9' and ana.menu.private and len(bo.channel.up) == 1
+    alone = Phone('bo', uid=9402).type(bot.leaderboard, show=choice('me'))                  # or not
+    assert alone.channel.up == [] and alone.at == 'leaderboard' and alone.chosen('What to count') == ['Films watched']
+
+
+def test_two_in_first_are_both_first():
+    """Discord numbers a list again as it draws it ("1. 1. 3." comes out 1, 2, 3), so none of these may be one."""
+    import re
+
+    import embeds
+    rows = [{'user': {'name': n}, 'place': place, 'kernels': k} for n, place, k in (('Ana', 1, 9), ('Bo', 1, 9), ('Cy', 3, 4))]
+    lines = embeds.leaderboard_embed({'rows': rows}, 'kernels', 'all', datetime(2026, 12, 23)).description.split('\n')
+    assert lines == ['1\\. **Ana** 9', '1\\. **Bo** 9', '3\\. **Cy** 4'] and not [x for x in lines if re.match(r'\s*\d+[.)] ', x)]
 
 
 def test_the_film_leaderboard():
@@ -82,10 +94,10 @@ def test_the_film_leaderboard():
     board = {'rows': [{'user': {'name': 'Ben'}, 'place': 1, 'films': 12, 'theatre': 7}, {'user': {'name': 'Ana'}, 'place': 2, 'films': 3, 'theatre': 3}],
              'hidden': 2}
     e = embeds.leaderboard_embed(board, 'films', 'month', now)
-    assert (e.title, e.description) == ('December', '1. **Ben** 12 (7 at the theatre)\n2. **Ana** 3 (3 at the theatre)')
+    assert (e.title, e.description) == ('December', '1\\. **Ben** 12 (7 at the theatre)\n2\\. **Ana** 3 (3 at the theatre)')
     assert e.footer.text == '+2 on the site'
     out = embeds.leaderboard_embed({'rows': board['rows'][1:]}, 'films', 'year', now)
-    assert (out.title, out.description) == ('2026', '2. **Ana** 3')                       # all at a theatre: just the number
+    assert (out.title, out.description) == ('2026', '2\\. **Ana** 3')                       # all at a theatre: just the number
     assert 'Post a ticket' in embeds.leaderboard_embed({}, 'films', 'all', now).description
 
 

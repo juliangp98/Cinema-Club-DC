@@ -55,7 +55,7 @@ def test_commands_with_options_and_the_two_trees():
     from discord import app_commands
     by_name = {c.name: c for c in shared.client.tree.get_commands()}
     assert sorted(n for n, c in by_name.items() if isinstance(c, app_commands.Group)) == ['play', 'poll']
-    for name, option in (('llm', 'action'), ('leaderboard', 'period'), ('leaderboard', 'by'), ('club', 'page')):
+    for name, option in (('llm', 'action'), ('leaderboard', 'period'), ('leaderboard', 'by'), ('leaderboard', 'show'), ('club', 'page')):
         params = {p.name: p for p in by_name[name].parameters}
         assert params[option].choices and not params[option].required, (name, option)
     play = tree(by_name['play'])

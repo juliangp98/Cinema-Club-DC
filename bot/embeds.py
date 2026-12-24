@@ -71,12 +71,13 @@ def plural(n, one, many):
 
 def leaderboard_embed(board, by, period, now, line=None):
     """/leaderboard: names and numbers, and at most a line under them (wording.board). Real places (ties
-    share one); members who aren't in the server keep theirs, and are only counted."""
+    share one); members who aren't in the server keep theirs, and are only counted. The dot is escaped: Discord
+    takes "1." for a list and numbers it again, so two in first came out 1 and 2."""
     title = {'month': now.strftime('%B'), 'year': str(now.year), 'all': 'All time'}[period]
     embed = discord.Embed(title=f'Kernels · {title}' if by == 'kernels' else title, colour=AMBER, url=f'{SITE_URL}/club?tab=leaderboard')
     rows = board.get('rows') or []
     home = by == 'films' and any(r['theatre'] != r['films'] for r in rows)       # say how many were out, once anyone's weren't
-    embed.description = '\n'.join(f"{r['place']}. **{plain(r['user']['name'])}** {r[by]}" + (f" ({r['theatre']} at the theatre)" if home else '')
+    embed.description = '\n'.join(f"{r['place']}\\. **{plain(r['user']['name'])}** {r[by]}" + (f" ({r['theatre']} at the theatre)" if home else '')
                                   for r in rows[:15]) or ('Nothing yet. Post a ticket, or type “saw Heat at AFI”, and you\'re on it.' if by == 'films'
                                                           else 'Nothing yet. Films, games and polls all earn them.')
     if line:
@@ -926,7 +927,7 @@ HELP_SECTIONS = [
         ('Tap 🎟️', "on someone's post: you were there too"),
         ('Fix this film', 'press and hold (or right-click) the post, then Apps: where, when, which film, or that you didn\'t'),
         ('Letterboxd', 'connect yours in `/profile`, and the films you log there count too'),
-        ('/leaderboard', "who's seen the most this month (`by:` kernels, `period:` this year, all time)"),
+        ('/leaderboard', "who's seen the most this month (`by:` kernels, `period:` this year, all time), and My kernels"),
     ]),
     ('🎬 Find a film', [
         ('/films', "what's on, Find, theatres and your plans, a button each"),
