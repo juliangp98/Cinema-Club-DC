@@ -77,7 +77,7 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
   third. Members not playing back an entrant to win it all until the first real match is decided
   (parimutuel, as challenges). Titles show in Records.
 - **Hearing about it** — the same settings as challenges: an invite (I'm in / Decline by DM if chosen),
-  "your match is ready" (it waits in the bell until you play; ▶ Play by DM if chosen), the results;
+  "your match is ready" (it waits in the bell until you play; Play by DM if chosen), the results;
   "new tournaments to join or back" with "new challenges to back". The channel post shows the bracket so
   far and updates as matches are decided.
 

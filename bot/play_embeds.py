@@ -11,6 +11,7 @@ import discord
 import embeds
 import wording
 from embeds import AMBER, SITE_URL, plural
+from icon_set import place, square
 from wording import both, no_icon, number, plain, start
 
 
@@ -109,8 +110,7 @@ def score_card(s):
 # ─── Bingo ────────────────────────────────────────────────────────────────────
 
 def _grid(squares):
-    mark = lambda s: '■' if s['done'] else '□'
-    return '\n'.join(' '.join(mark(s) for s in squares[r * 3:r * 3 + 3]) for r in range(3))
+    return '\n'.join(' '.join(square(s['done']) for s in squares[r * 3:r * 3 + 3]) for r in range(3))
 
 
 def _so_far(b):
@@ -433,7 +433,7 @@ def cup_embed(t, note=None):
         lines += ['', *(_match(x) for x in shown[:10])]
     if t.get('standings'):                                       # in words too: a picture here can't be read aloud
         lines += ['', 'Won, lost and scored so far:' if t['status'] == 'running' else 'Won, lost and scored:',
-                  *(f"{n}. {plain(r['user']['name'])}: {r['won']}, {r['lost']}, {r['score']}" for n, r in enumerate(t['standings'], 1) if r.get('user'))]
+                  *(f"{place(n)} {plain(r['user']['name'])}: {r['won']}, {r['lost']}, {r['score']}" for n, r in enumerate(t['standings'], 1) if r.get('user'))]
     lines += backing(t['backing'], t['players'], 'the first match is decided')
     return embeds._sheet(card(cup_title(t), '\n'.join(lines), f"{SITE_URL}/tournaments/{t['id']}"), sheet)
 

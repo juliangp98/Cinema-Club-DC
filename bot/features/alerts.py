@@ -297,7 +297,7 @@ async def notify_loop():
             ('review', p.get('reviews'), games.send_review),                        # game posts waiting for this admin (R14)
             ('invite', p.get('challenges'), challenges.send_invite),                # challenge invites: Accept / Decline
             ('cup', p.get('tournaments'), tournaments.send_tournament_invite),      # tournament invites: I'm in / Decline
-            ('match', p.get('matches'), challenges.send_match),                     # a tournament match is ready: ▶ Play
+            ('match', p.get('matches'), challenges.send_match),                     # a tournament match is ready: Play
         ) for ref in refs or [] if ref]
         try:
             user = await client.fetch_user(int(uid))
@@ -348,7 +348,7 @@ class AskView(InItsClub, discord.ui.View):
                 print(f'opt-in save failed: {e}')
                 await tell(interaction, f"Couldn't save that. {WHERE_ALERTS}")
                 return
-            button.disabled, button.label = True, f'✓ {button.label}'
+            button.disabled, button.label = True, f'{button.label}: on'
             await interaction.edit_original_response(view=self)
         return callback
 

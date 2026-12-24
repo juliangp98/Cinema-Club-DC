@@ -4,7 +4,8 @@
   "backend/notes.py": "the tags people pick for a note on a screening",
   "bot/stub_emoji.py": "the bot's reactions to a posted ticket",
   "frontend/src/jsx/roomy.js": "finds emoji, to give them room",
-  "frontend/src/ui/ScreeningNotes.jsx": "the tags people pick for a note on a screening"
+  "frontend/src/ui/ScreeningNotes.jsx": "the tags people pick for a note on a screening",
+  "bot/icon_set.py": "plain signs, for while Discord doesn't have the bot's own"
  },
  "limits": {
   "backend/ai.py": 1,
@@ -27,12 +28,8 @@
   "backend/scrapers/sync.py": 1,
   "backend/taste.py": 8,
   "backend/tournaments.py": 4,
-  "bot/bot.py": 1,
-  "bot/embeds.py": 26,
-  "bot/features/chat.py": 1,
-  "bot/features/members.py": 3,
-  "bot/features/stubs.py": 7,
-  "bot/features/threads.py": 1,
+  "bot/embeds.py": 1,
+  "bot/features/stubs.py": 1,
   "frontend/src/components/AttendancePrompt.jsx": 2,
   "frontend/src/components/ChallengeScout.jsx": 12,
   "frontend/src/components/Challenges.jsx": 26,

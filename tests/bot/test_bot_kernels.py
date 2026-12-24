@@ -1,4 +1,4 @@
-"""Kernels in Discord (R10b): 🍿 My kernels on /play (your total, where it
+"""Kernels in Discord (R10b): My kernels on /play (your total, where it
 came from, this week's allowance, how to earn), the breakdown under /leaderboard
 and on /profile. (Giving them to someone: test_bot_profile.py.)"""
 import asyncio
@@ -44,7 +44,7 @@ def test_kernels_shows_the_total_and_how_to_earn(bot):
     tap(bot.PlayButton, 'play:kernels', it)
     _, _, kw = it.last
     e = kw['embed']
-    assert it.sent[0] == ('defer', None, {'ephemeral': True, 'thinking': True}) and e.title == '🍿 Your kernels: 9'
+    assert it.sent[0] == ('defer', None, {'ephemeral': True, 'thinking': True}) and e.title == 'Your kernels: 9'
     assert e.description == 'polls 0 · going out 7 · from members 2'
     fields = {f.name: f.value for f in e.fields}
     assert fields['Going out'].startswith('Checked in +5 · at home +0 · planned it +2')
@@ -72,7 +72,7 @@ def test_a_leaderboard_is_names_and_numbers(bot):
     [post] = bo.channel.up                                                                  # it starts in the channel
     assert post.said['embed'].title == 'Kernels · All time' and post.said['embed'].description == '1\\. **Ana** 9' and post.labels == ['My kernels']
     ana = Phone('ana', uid=9401, channel=bo.channel).press('My kernels', on=post)
-    assert ana.embed.title == '🍿 Your kernels: 9' and ana.menu.private and len(bo.channel.up) == 1
+    assert ana.embed.title == 'Your kernels: 9' and ana.menu.private and len(bo.channel.up) == 1
     alone = Phone('bo', uid=9402).type(bot.leaderboard, show=choice('me'))                  # or not
     assert alone.channel.up == [] and alone.at == 'leaderboard' and alone.chosen('What to count') == ['Films watched']
 
@@ -85,6 +85,18 @@ def test_two_in_first_are_both_first():
     rows = [{'user': {'name': n}, 'place': place, 'kernels': k} for n, place, k in (('Ana', 1, 9), ('Bo', 1, 9), ('Cy', 3, 4))]
     lines = embeds.leaderboard_embed({'rows': rows}, 'kernels', 'all', datetime(2026, 12, 23)).description.split('\n')
     assert lines == ['1\\. **Ana** 9', '1\\. **Bo** 9', '3\\. **Cy** 4'] and not [x for x in lines if re.match(r'\s*\d+[.)] ', x)]
+
+
+def test_the_first_three_are_in_gold():
+    """All three or none of them, and two in first both have the 1."""
+    import embeds
+    import icon_set
+    rows = [{'user': {'name': n}, 'place': place, 'kernels': 9 - place} for n, place in (('Ana', 1), ('Bo', 1), ('Cy', 3), ('Di', 4))]
+    board = lambda: embeds.leaderboard_embed({'rows': rows}, 'kernels', 'all', datetime(2026, 12, 23)).description.split('\n')
+    icon_set._have.update(place_1='<:cc_place_1_0000:1>', place_3='<:cc_place_3_0000:3>')
+    assert board() == ['1\\. **Ana** 8', '1\\. **Bo** 8', '3\\. **Cy** 6', '4\\. **Di** 5']
+    icon_set._have.update(place_2='<:cc_place_2_0000:2>')
+    assert board() == ['<:cc_place_1_0000:1> **Ana** 8', '<:cc_place_1_0000:1> **Bo** 8', '<:cc_place_3_0000:3> **Cy** 6', '4\\. **Di** 5']
 
 
 def test_the_film_leaderboard():

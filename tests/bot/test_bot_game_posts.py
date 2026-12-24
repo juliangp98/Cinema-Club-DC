@@ -57,6 +57,8 @@ def run(coro):
 
 
 def test_an_approved_question_goes_up_once_without_pinging(bot):
+    import icon_set
+    icon_set._have.update(trivia='<:cc_trivia_0000:1>')
     switch(bot, trivia_enabled=True)
     run(bot.games_loop.coro())
     assert bot.sent == []                                                     # on, but the club didn't say post
@@ -69,6 +71,7 @@ def test_an_approved_question_goes_up_once_without_pinging(bot):
     run(bot.games_loop.coro())
     [(embed, view, kw)] = bot.sent
     assert embed.title.startswith('Question of the day: ') and 2 <= len(items_of(view)) <= 4
+    assert embed.description.startswith('<:cc_trivia_0000:1> ')                  # so you can tell which game it is, in the channel
     assert kw['allowed_mentions'].everyone is False and kw['allowed_mentions'].roles is False
 
 

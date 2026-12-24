@@ -209,7 +209,7 @@ def test_a_round_robin_and_starting_it_early(club):
     ana = club.ana.open('cup', c=c)
     assert ana.press('Start it now').words == 'Started. The first matches are open.' and '**Dot**' not in ana.text
     play_match(club, c, 'ana')
-    assert 'Won, lost and scored so far:\n1. ' in club.ana.open('cup', c=c).text
+    assert 'Won, lost and scored so far:\n1\\. ' in club.ana.open('cup', c=c).text
 
 
 def test_a_match_leads_back_to_its_bracket(club):
@@ -268,8 +268,10 @@ def test_the_channel_post():
     async def render():
         return tournaments.tournament_post_content(p)
     embed, view = asyncio.run(render())
-    assert embed.title == "Ana's tournament is under way" and '✓ Round 1: **Ana** vs a member' in embed.description
+    assert embed.title == "Ana's tournament is under way" and 'Round 1: **Ana** beat a member' in embed.description
     assert '<@' not in embed.description and ids(view)[:2] == ['tour:view:4', 'tour:back:4']
+    lost = embeds.tournament_post_embed({**p, 'matches': [{**p['matches'][0], 'b': 'Bo', 'winner': 'b'}, {**p['matches'][0], 'winner': 'b'}]}).description
+    assert 'Round 1: **Bo** beat Ana\nRound 1: a member beat Ana' in lost                          # the winner first, whichever side they were on
     done = embeds.tournament_post_embed({**p, 'status': 'done', 'places': ['Ana', None, None]})
     assert done.title == 'Ana wins the tournament' and 'Second' not in done.description
 
@@ -285,7 +287,7 @@ def test_the_bracket_picture_takes_over_from_the_list(club):
     said = lambda e: [i for i in range(1, 6) if f"Winners' round {i}:" in e.description]
     plain, drawn = embeds.tournament_post_embed(p), embeds.tournament_post_embed({**p, 'sheet': '/api/brackets/4p-ab-cd.png'})
     assert not plain.image.url and said(plain) == [1, 2, 3, 4, 5]
-    assert drawn.image.url == f'{embeds.SITE_URL}/api/brackets/4p-ab-cd.png' and said(drawn) == [4, 5] and 'Grand final: Ana vs Cy' in drawn.description
+    assert drawn.image.url == f'{embeds.SITE_URL}/api/brackets/4p-ab-cd.png' and said(drawn) == [4, 5] and 'Grand final: Ana and Cy, on now' in drawn.description
 
 
 def test_an_invite_by_dm_works_from_there(club):

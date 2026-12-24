@@ -636,7 +636,7 @@ async def on_message(message: discord.Message):
             mins = max(1, round(e.retry_after_sec / 60))
             when = f" Back in ~{mins} min." if mins > 1 else " Back in a minute."
         await message.reply(
-            f"🎬 That's a wrap for now. The club talked my ear off and I'm out of "
+            f"That's a wrap for now. The club talked my ear off and I'm out of "
             f"brain juice for the day.{when}", mention_author=False)
     except Exception as e:
         print(f'chatbot reply failed: {e}')

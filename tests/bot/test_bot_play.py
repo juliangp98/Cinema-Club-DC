@@ -117,7 +117,7 @@ def test_typing_a_game_goes_right_to_it(club):
 def test_buttons_from_before_the_menus_still_work(club):
     """On messages already up: they open the menu on the right screen."""
     club.switch(trivia_enabled=True, bingo_enabled=True)
-    for cid, title in (('play:trivia', 'Question of the day'), ('play:bingo', 'Bingo, '), ('play:kernels', '🍿 Your kernels')):
+    for cid, title in (('play:trivia', 'Question of the day'), ('play:bingo', 'Bingo, '), ('play:kernels', 'Your kernels')):
         it = FakeInteraction(uid=ANA, name='ana')
         press(club.bot.PlayButton, cid, it)
         assert it.last[2]['embed'].title.startswith(title), cid
@@ -237,7 +237,7 @@ def test_a_bingo_square_filled_at_home_says_so():
     b = {'squares': sq, 'month_label': 'October 2026', 'full': False, 'line': False, 'filled': 2, 'kernels': 0, 'club': [],
          'rules': {'line': 5, 'full': 15, 'home': True, 'home_line': 3, 'home_full': 10}}
     e = play_embeds.bingo_embed(b)
-    assert e.description.splitlines()[0] == '□ ■ ■' and '**B**: OLD DOC, at home' in e.description
+    assert e.description.splitlines()[0] == '⬜ 🟩 🟩' and '**B**: OLD DOC, at home' in e.description
     assert '**C**: VERTIGO' in e.description and 'A: any' in e.description and '(+3 and +10)' in e.footer.text
     post = play_embeds.bingo_card({'name': 'Ana', **b})
     assert 'Filled: B and C.' in post.description and 'VERTIGO' not in post.description

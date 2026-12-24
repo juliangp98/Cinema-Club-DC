@@ -338,7 +338,7 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
         'news': embeds.news_message([{'what': 'films', 'name': ana, 'n': 25, 'year': None, 'film': film, 'at': 'AFI Silver'},
                                      {'what': 'key', 'theatre': 'Suns', 'people': [['Bo', 4], [ana, 3]]}] * (n // 2)),
         'month': wording.month(card), 'month, in words': embeds.recap_text(card),
-        'question of the day': embeds.trivia_embed(q, was, title='Question of the day'), 'the first question': embeds.trivia_embed(q, None, title='Question of the day'),
+        'question of the day': embeds.trivia_embed(q, was, posted=True), 'the first question': embeds.trivia_embed(q, None, posted=True),
         'bingo card': embeds.bingo_card_post_embed({'month_label': 'June', 'squares': [{'label': 'On film', 'hint': 'Anything on 35mm or 70mm'}], 'rules': {'line': 5, 'full': 15}}),
         'bingo win': embeds.bingo_win_embed({'name': ana, 'which': 'line', 'month_label': 'June', 'kernels': 5, 'first': True, 'square': 'On film'}),
         'bingo win, full': embeds.bingo_win_embed({'name': None, 'which': 'full', 'month_label': 'June', 'kernels': 10, 'days_left': 9}),
@@ -396,6 +396,29 @@ def test_posts_are_plain(w):
         assert not re.search(r'(?<!\d )🍿|[\U0001F000-\U0001F37E\U0001F380-\U0001FAFF\u2600-\u2712\u2714-\u27BF]', text), (name, text)
         assert not re.search(r'\bNone\b|\bno of\b|  |\.\.| ,|(?<!as )(?<!everyone gets )\b(?:they|their|he|she|his|her)\b', text), (name, text)
         assert len(text) < (1600 if name == 'digest' else 700 if name == 'compared' else 500), (name, len(text))
+
+
+WHICH = {'question of the day': 'trivia', 'the first question': 'trivia', 'poll': 'poll', 'results': 'poll', 'challenge': 'challenge', 'tournament': 'tournament'}
+
+
+def test_a_games_post_starts_with_its_icon(w):
+    """One a post, before the first line, so you can tell in the channel which game it is. Everything else has none, but the
+    first three on a board. While Discord doesn't have them, the same words without."""
+    import icon_set
+    from discord_phone import OWN_ICON, check
+    plain = the_posts()
+    icon_set._have.update({p.stem: f'<:cc_{p.stem}_0000:{i}>' for i, p in enumerate(sorted(icon_set.FOLDER.glob('*.png')), 1410000000000000001)})
+    for name, post in the_posts().items():
+        text, which = in_full(post), WHICH.get(name.split(',')[0])
+        if name == 'leaderboard':
+            assert [x.split(' ')[0] for x in post.description.split('\n')[:2]] == [icon_set.icon('place_1'), icon_set.icon('place_2')], text
+        elif which:
+            assert post.description.startswith(icon_set.icon(which) + ' ') and len(OWN_ICON.findall(text)) == 1, (name, text)
+            assert OWN_ICON.sub('', text).replace('\n ', '\n') == in_full(plain[name]), (name, text)
+        elif not name.startswith('bingo'):
+            assert not OWN_ICON.search(text), (name, text)
+        if not isinstance(post, str):
+            check(embed=post)
 
 
 @pytest.mark.parametrize('ana, film, n', [

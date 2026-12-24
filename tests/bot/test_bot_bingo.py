@@ -51,7 +51,7 @@ def test_your_card(bot):
     _, _, kw = it.last
     e = kw['embed']
     assert e.title.startswith('Bingo, ')
-    assert e.description.startswith('■ ■ ■\n□ ■ □\n□ □ □')                # the top row: a line
+    assert e.description.startswith('🟩 🟩 🟩\n⬜ 🟩 ⬜\n⬜ ⬜ ⬜')                # the top row: a line
     assert 'Bingo. Next, the full card.' in e.description and '**On film**: NOSFERATU' in e.description
     assert 'First line +5 🍿, full card +15 🍿.' in e.footer.text
 
@@ -83,7 +83,7 @@ def test_your_card_has_the_posters_of_what_filled_it(bot, monkeypatch):
     it = FakeInteraction(uid=9701, name='ana')
     tap(bot.PlayButton, 'play:bingo', it)
     e = it.last[2]['embed']
-    assert '■' not in e.description and '**On film**: NOSFERATU' in e.description      # the picture has the grid
+    assert '🟩' not in e.description and '**On film**: NOSFERATU' in e.description      # the picture has the grid
     card = picture(bot, e.image.url)
     (w, h), gap, edge = poll_sheets.SQUARE, poll_sheets.GAP, poll_sheets.EDGE
     poster = lambda n: card.getpixel((edge + (n % 3) * (w + gap) + 40, edge + (n // 3) * (h + gap) + 40))

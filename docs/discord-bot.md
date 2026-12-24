@@ -273,6 +273,8 @@ bot/
 ├── play_embeds.py   # the ones only /play's screens use
 ├── people_embeds.py # the ones only /profile's screens use
 ├── club_embeds.py  # the ones only /club's screens use
+├── icon_set.py      # the bot's own icons: uploads what's missing from icons/ as it starts, and how a message uses one
+├── icons/           # the drawings, as pictures (frontend/brand/ui-icons.mjs makes them)
 ├── wording.py       # the sentences in the posts it makes by itself, when there's something to say, and the rules for them
 ├── llm.py           # the chatbot's model choice (lives in the backend; shared with the site)
 └── quotes.py        # the original quote list (seeds an empty database)
@@ -286,6 +288,16 @@ and `backend/discord_servers.py` (codes, connecting, the home server, status).
 the club: being in one server never names you in another club's. In the bot, a command's club is `club()`
 (set before it runs), and loops go `for group_id, _ in connected_clubs()` with `use_club(group_id)` and
 `channel_for(group_id)`.
+
+**Icons:** the bot has its own (`bot/icons`), kept by Discord as emoji that belong to the bot. They need no permission and
+no setup: as it starts, the bot asks which ones Discord has and uploads the rest, so a restart sends nothing and a new drawing
+goes up by itself. It waits 10 seconds at most, then starts and finishes in the background; if Discord won't have it, it tries
+again in 10 minutes, in 2 hours, and at the next start. Until then messages go out in words, with a plain sign where one says something alone
+(✅ ❌ 🔒 ⬜ 🟩, and 1. 2. 3. for places). Use one through `icon_set` (`lead`, `sign`, `place`, `square`), in a message's words, an embed's
+description or a field's value, and nowhere else: titles aren't sure to show it, footers and lists don't, and a button with an icon Discord
+doesn't know gets the whole message refused. `tests/discord_phone.py` checks every message for that. Most messages need none.
+What has one: the question of the day, polls, challenges and tournaments start with theirs, so you can tell them apart in
+the channel, and the first three on a leaderboard or in a tournament's standings are numbers in gold. Everything else is words, with 🍿 next to an amount.
 
 **Adding to a menu:** a thing with something to show is a screen (`@menu.screen`), a thing that changes something is
 an action (`@menu.action`), and words to type are a form (`@menu.form`). Whoever adds a screen that can be posted

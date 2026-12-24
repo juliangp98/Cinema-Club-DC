@@ -106,9 +106,9 @@ class EditView(InItsClub, discord.ui.View):
         elif data['can_connect']:
             self._button('Connect Letterboxd', self.letterboxd)
         if data['can_give']:                             # not to yourself
-            self._button('Kernels', self.kernels, '🍿')
-        self._button('Add a watch', self.find_watch, '🎟️')
-        self._button('Name here', self.name, '✏️')
+            self._button('Kernels', self.kernels)
+        self._button('Add a watch', self.find_watch)
+        self._button('Name here', self.name)
         self._select('Role', self.role, [discord.SelectOption(label=label, value=key, default=key == data['role'], description=what)
                                          for key, label, what in embeds.ROLES])
         if data['watches'] or data['films']:
@@ -122,8 +122,8 @@ class EditView(InItsClub, discord.ui.View):
             self._select('Undo a change', self.undo, [discord.SelectOption(
                 label=e['text'][:100], description=f"by {e['by']}"[:100], value=str(e['id'])) for e in undo])
 
-    def _button(self, label, callback, emoji=None):
-        b = discord.ui.Button(label=label, emoji=emoji, style=LINK_STYLE, row=0)
+    def _button(self, label, callback):
+        b = discord.ui.Button(label=label, style=LINK_STYLE, row=0)
         b.callback = callback
         self.add_item(b)
 

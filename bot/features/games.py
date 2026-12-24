@@ -107,7 +107,7 @@ class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=r'play:(?P<
 def game_post_message(post):
     """(embed, view) for a game post in #movies."""
     if post['kind'] == 'trivia':
-        return (embeds.trivia_embed(post['question'], post.get('yesterday'), title='Question of the day'),
+        return (embeds.trivia_embed(post['question'], post.get('yesterday'), posted=True),
                 trivia_view(post['question']))
     if post['kind'] == 'bingo_card':
         return embeds.bingo_card_post_embed(post), None
