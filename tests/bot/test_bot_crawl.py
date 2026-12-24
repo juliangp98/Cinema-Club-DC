@@ -12,6 +12,8 @@ the channel, why that's fine (PUTS_UP). Each is asked for by a failure that says
 import os
 import time
 
+import pytest
+
 from crawler import PEOPLE, PLACES, Crawl, Stage, everything, form_page, page
 
 # What's typed in each box of a form: something good first, then what's wrong with it. (An empty box is tried wherever it may be.)
@@ -42,27 +44,37 @@ ALL = [(who, where) for where in PLACES for who in PEOPLE if (who == 'runs the s
 def test_everywhere(monkeypatch, capsys):
     only = os.environ.get('CRAWL', '')
     rounds = ALL if only == 'all' else [tuple(only.split(', '))] if only else QUICK
-    stage, wrong, puts_up = Stage(monkeypatch), [], {}
+    stage, found, puts_up = Stage(monkeypatch), {}, {}
+
+    def wrong(path, what, more, who=None):
+        found.setdefault((path[-1], what), ([], ' > '.join(path), more))[0].append(who)          # (the same thing in another round is the same thing)
     for who, where in rounds:
         began = time.time()
         crawl = Crawl(stage, who, where, TYPED, much='all' if only else 'little')
         crawl.start()
         crawl.go()
-        wrong += [f'{who}, {where}: {path}\n    {what}\n    {more}' for _, _, path, what, more in crawl.wrong]
+        for problem in crawl.wrong:
+            wrong(*problem, f'{who}, {where}')
+        for path, _, said in crawl.offered_and_refused() if who not in ('read-only', 'removed', 'left') else ():        # (they're told why, on the first press)
+            wrong(path, "it's offered to them, and then it isn't theirs to do", said, f'{who}, {where}')
         puts_up.update(crawl.put_up)
-        if who not in ('read-only', 'removed', 'left'):                                              # (they're offered what they can't do, and told why)
-            wrong += [f"{who}, {where}: {' > '.join(path)}\n    it's offered to them, and then: {said}" for path, _, said in crawl.offered_and_refused()]
         with capsys.disabled():
             print(f'\n  {who}, {where}: {crawl.presses} presses, {len(crawl.screens)} screens, {time.time() - began:.0f} s', end='')
         if folder := os.environ.get('CRAWL_PAGES'):
             _write_down(crawl, folder)
-    wrong += [f'{path}\n    puts this in the channel, and they never asked it to: say why in PUTS_UP, or make it a Post button\n    {post}'
-              for what, (path, post) in puts_up.items() if what not in PUTS_UP]
+    for what, (path, post) in puts_up.items():
+        if what not in PUTS_UP:
+            wrong((path,), 'puts this in the channel, and they never asked for that: say why in PUTS_UP, or make it a Post button', post)
     if rounds in (ALL, QUICK):
-        wrong += [f'{name}\n    nothing leads there: put in the made-up club what it takes to see it (tests/club_posts.py), or take it out of the bot'
-                  for name in dict.fromkeys(everything()) if not stage.reached[name]]
-        wrong += [f"PUTS_UP: {what} doesn't put anything in the channel anymore" for what in PUTS_UP if what not in puts_up]
-    assert not wrong, f'{len(wrong)} things:\n\n' + '\n\n'.join(wrong)
+        for name in dict.fromkeys(everything()):
+            if not stage.reached[name]:
+                wrong((name,), 'nothing leads there: put in the made-up club what it takes to see it (tests/club_posts.py), or take it out of the bot', '')
+        for what in PUTS_UP:
+            if what not in puts_up:
+                wrong((what,), "is in PUTS_UP, and doesn't put anything in the channel anymore", '')
+    said = ['\n    '.join([path, what + (f" ({'; '.join(dict.fromkeys(whose))})" if whose[0] else ''), more]) for (_, what), (whose, path, more) in found.items()]
+    if said:
+        pytest.fail(f'{len(said)} things wrong:\n\n' + '\n\n'.join(said), pytrace=False)
 
 
 def _write_down(crawl, folder):

@@ -158,9 +158,14 @@ def name_of(at):
 
 
 def short(at):
-    """An address without which film, person or poll it's about."""
+    """An address without which film, person or poll it's about; and with a lot set (`much_set`), only which they are."""
     name, _, args = at.partition('?')
-    return name + '?' * bool(args) + '&'.join(k + ('=' + v if v[:1].isalpha() and len(v) < 12 else '') for k, _, v in (a.partition('=') for a in args.split('&') if a))
+    return name + '?' * bool(args) + '&'.join(k + ('=' + v if v[:1].isalpha() and len(v) < 12 and not much_set(at) else '') for k, _, v in (a.partition('=') for a in args.split('&') if a))
+
+
+def much_set(at):
+    """Three things or more: a search with a day, a theatre and a format, say. Every two of them are tried together, and not every three."""
+    return at.count('=') > 2
 
 
 def shape(item, fine):
@@ -402,16 +407,17 @@ class Crawl:
         except Exception as e:
             self.bad(path, f'{type(e).__name__}: {str(e)[:300]}', out.getvalue())
             return None
+        printed = ' / '.join(line for line in out.getvalue().splitlines() if PRINTED.search(line))[:400]
         if not phone.log:
-            self.bad(path, 'no answer', out.getvalue())
-        if printed := [line for line in out.getvalue().splitlines() if PRINTED.search(line)]:
-            self.bad(path, 'printed: ' + ' / '.join(printed)[:400])
+            return self.bad(path, 'no answer', out.getvalue())
         for shown in phone.shown:
             if m := BROKE.search(shown):
-                self.bad(path, 'said: ' + m[0], shown[:400])
+                return self.bad(path, f'said "…{m[0]}…"', printed or shown[:400])                      # (and that's as far as this one goes)
             self._inside(path, shown)
             if m := REFUSED.search(shown):
                 self.refused.append((path, m[0], shown[:300]))
+        if printed:
+            self.bad(path, 'it worked, and the bot printed this', printed)
         phone.changed = self.world.changed()
         phone.new = [p for r in self.world._rooms() for p in r.up[before.get(id(r), 0):] if r is not self.room or r.guild]
         return phone
@@ -422,7 +428,7 @@ class Crawl:
             self.bad(path, f'told somebody outside the club: {", ".join(words)}', text)
 
     def bad(self, path, what, more=''):
-        self.wrong.append((self.who, self.where, ' > '.join(path), what, more.strip()[:800]))
+        self.wrong.append((path, what, more.strip()[:800]))
 
     def offered_and_refused(self):
         """What a menu or a post offered them, and then said wasn't theirs to do. (Not what they typed, or a button from long ago.)"""
@@ -588,10 +594,11 @@ class Crawl:
         return self
 
     def _first(self, at, item, which):
-        """Whether to press it (or pick the first, the second… of what `_choices` gives): with 'little', not if they have on this screen before."""
+        """Whether to press it (or pick the first, the second… of what `_choices` gives): not if they have on this screen before,
+        with 'little' or with so much set on it that there's no end to them."""
         game = re.search(r'[?&]g=(\w+)', at.here or '')                                              # (each game asks its own way)
         what = at.how, name_of(at.here), game and game[1], shape(item, False), which
-        new = self.much != 'little' or what not in self.pressed
+        new = what not in self.pressed or self.much != 'little' and not much_set(at.here or '')
         self.pressed.add(what)
         return new
 
