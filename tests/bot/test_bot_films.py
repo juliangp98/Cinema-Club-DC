@@ -736,7 +736,7 @@ def test_every_films_screen_can_be_reached_from_home(town):
         for item in page.menu.items:
             inner = getattr(item, 'item', item)
             to = getattr(item, 'at', None)
-            if not isinstance(item, (menu.MenuButton, menu.MenuPick)):
+            if not isinstance(item, (menu.MenuButton, menu.MenuPick)) or inner.disabled:
                 continue
             there = menu._places[menu._name(to)]
             next_ = phone()

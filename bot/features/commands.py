@@ -29,7 +29,10 @@ MOVED = {
     'play challenge': ('/play', 'press Challenge someone, or fill in `against`'),
     'challenge list': ('/play', "press Challenges: yours, or the club's"),
     'challenge': ('/play', 'press Challenge someone, or fill in `against`'),
-    'play tournament': ('/tournament start', 'and `/tournament list`'),
+    'play tournament list': ('/play', "press Tournaments: yours, or the club's"),
+    'play tournament': ('/play', 'press Tournaments, then Start a tournament'),
+    'tournament list': ('/play', "press Tournaments: yours, or the club's"),
+    'tournament': ('/play', 'press Tournaments, then Start a tournament'),
     'play kernels': ('/leaderboard', 'My kernels is the button under it'),
     'poll list': ('/poll vote', 'leave `poll` empty to see them all'),
 }

@@ -15,7 +15,7 @@ import embeds
 import play_embeds
 from wording import both, no_icon
 from .shared import ApiError, SITE_URL, api, club, no_account, server_words, tell
-from . import challenges, films, games, menu, polls, tournaments      # used at call time, so the order they load in doesn't matter
+from . import challenges, films, games, menu, polls      # used at call time, so the order they load in doesn't matter
 
 LEVELS = ('easy', 'medium', 'hard')
 BINGO_OFF = 'Bingo is off for this club. A club admin can turn it on in Club settings on the site.'
@@ -33,7 +33,7 @@ async def hub(m):
                ] if t.get('to_answer') or t.get('waiting') else []
     if ch:
         waiting += [menu.button(f"{c['by']}'s challenge"[:80], menu.to('challenge', c=c['id']), 'main') for c in ch['invites'][:3]]
-        waiting += [tournaments.TournamentButton('view', x['id'], label=f"{x['by']}'s tournament"[:80]) for x in ch['tournaments'][:2]]
+        waiting += [menu.button(f"{x['by']}'s tournament"[:80], menu.to('cup', c=x['id']), 'main') for x in ch['tournaments'][:2]]
         waiting += [menu.button(f"Your turn: {no_icon(c['game'])}"[:80], menu.to('challenge', c=c['id']), 'main') for c in ch['your_turn'][:3]]
     waiting += [polls.VoteButton('open', x['id'], label=f"Vote: {x['title']}"[:80]) for x in p['polls'] if not x['you_voted']]
     return menu.Card(play_embeds.hub_embed(p), films.rows_of(
@@ -41,7 +41,7 @@ async def hub(m):
         [t and menu.button('Trivia', menu.to('trivia')), p.get('bingo') and menu.button('Bingo card', menu.to('bingo')),
          p['games'] and menu.button('Quiz games', menu.to('games'))],
         ch is not None and [menu.button('Challenge someone', menu.to('new')), menu.button('Challenges', menu.to('challenges')),
-                            menu.button('Who to challenge', menu.to('scout'))],
+                            menu.button('Tournaments', menu.to('cups')), menu.button('Who to challenge', menu.to('scout'))],
         [games.kernels_button()]), site=SITE)
 
 

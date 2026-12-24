@@ -9,7 +9,7 @@ import embeds
 import wording
 from .shared import (api, channel_for, client, club, club_now, connected_clubs, discord_identity, marked, register, reply_failure,
                      send_once, use_club)
-from . import challenges, front_desk, menu, threads, tournaments      # used at call time, so the order they load in doesn't matter
+from . import front_desk, menu, threads      # used at call time, so the order they load in doesn't matter
 
 
 LEADERBOARD_PERIODS = [app_commands.Choice(name=n, value=v) for v, n in (
@@ -145,58 +145,6 @@ class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=r'play:(?P<
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         await kernels_flow(interaction)
-
-
-V, T = challenges, tournaments
-
-tournament_group = app_commands.Group(name='tournament', description='Tournaments for 3 or more: start one, yours and '
-                                      'the club\'s')
-
-
-@tournament_group.command(name='start', description='A tournament for 3 or more: double elimination, or round robin + a final')
-@app_commands.describe(
-    fmt='Double elimination (3–16 players) or round robin + a final (3–6)',
-    game='The game every match plays: one, 🎲 random (drawn for each match), or a 🧩 gauntlet',
-    player='Who you invite', player2='Another player', player3='Another player', player4='Another player',
-    player5='Another player',
-    entry='Kernels each player puts in the prize pot (0 = for bragging rights)',
-    seats='Open seats anyone in the club can take',
-    questions='Questions in each game, 1–10 (Higher or lower is one run)',
-    games='Gauntlet: how many games, 2–6',
-    closes='When entries close (default: tonight)',
-    match_time='How long each match stays open (default: a day)',
-    prizes='Winner takes all, or 60 / 30 / 10',
-    scores="Show each match's scores as each player finishes, or only once both have",
-    club_visible='The club can see it and back players (default: yes)',
-    post='Post it in the channel (default: yes, unless you said Never to sharing challenges)')
-@app_commands.rename(fmt='format', club_visible='club')
-@app_commands.choices(fmt=T.TOURNAMENT_FORMATS, game=V.VERSUS_GAMES, closes=V.DEADLINES,
-                      match_time=T.TOURNAMENT_MATCH_TIMES, prizes=T.TOURNAMENT_PAYOUTS, scores=V.REVEALS)
-async def tournament_start(interaction: discord.Interaction, fmt: app_commands.Choice[str],
-                           game: app_commands.Choice[str] = None, player: discord.Member = None,
-                           player2: discord.Member = None, player3: discord.Member = None,
-                           player4: discord.Member = None, player5: discord.Member = None,
-                           entry: app_commands.Range[int, 0, 50] = None, seats: app_commands.Range[int, 0, 8] = None,
-                           questions: app_commands.Range[int, 1, 10] = None, games: app_commands.Range[int, 2, 6] = None,
-                           closes: app_commands.Choice[str] = None, match_time: app_commands.Choice[str] = None,
-                           prizes: app_commands.Choice[str] = None, scores: app_commands.Choice[str] = None,
-                           club_visible: bool = None, post: bool = None):
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    await T.tournament_flow(interaction, fmt.value, game.value if game else None,
-                            [player, player2, player3, player4, player5], entry, seats, questions, games,
-                            closes.value if closes else None, match_time.value if match_time else None,
-                            prizes.value if prizes else None, scores.value if scores else None, club_visible, post)
-
-
-@tournament_group.command(name='list', description="Your tournaments, or the club's open and running ones")
-@app_commands.describe(which="Yours (default) or the club's open ones")
-@app_commands.choices(which=V.LISTS)
-async def tournament_list(interaction: discord.Interaction, which: app_commands.Choice[str] = None):
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    await T.list_flow(interaction, which.value if which else 'mine')
-
-
-client.tree.add_command(tournament_group)
 
 
 # ─── Game posts in #movies (R14) ───────────────────────────────────────────────

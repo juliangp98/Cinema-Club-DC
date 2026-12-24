@@ -9,33 +9,19 @@ chosen: `g` the game (GAME_CODES), `w` who (pack()), `k` kernels, `c` when it cl
 questions, `n` how many games, `e` open seats, `r` scores live, `v` only the players see it, `t`
 telling the channel, `i` this one's own key: Send carries it, so pressed twice it's one challenge.
 """
+import asyncio
 import secrets
 
 import discord
-from discord import app_commands
 
 import embeds
 import play_embeds
 from api import ApiError
+from wording import both, plain
+from . import films, menu, play, posting, threads
 from .shared import AI_WAIT, SITE_URL, api, club, no_account, register, server_words, use_club
 
-GAMES = (('higher_lower', '↕️ Higher or lower'), ('who_said', '🗣️ Who said it'), ('still', '🖼️ Guess the still'),
-         ('reviews', '📝 Guess from the reviews'), ('emoji', '🎭 Emoji plot'), ('trivia', '🧠 Trivia'))
-VERSUS_GAMES = [app_commands.Choice(name=n, value=v) for v, n in (
-    ('random', '🎲 A random game'), ('gauntlet', '🧩 Gauntlet: several games'), *GAMES)]
-DEADLINES = [app_commands.Choice(name=n, value=v) for v, n in (('hour', 'In an hour'), ('tonight', 'Tonight'),
-                                                               ('days', 'In 3 days'))]
-REVEALS = [app_commands.Choice(name='Sealed until everyone has played', value='sealed'),
-           app_commands.Choice(name='Live: as each player finishes', value='live')]
-LISTS = [app_commands.Choice(name='Mine', value='mine'), app_commands.Choice(name="The club's open ones", value='open')]
-AMOUNTS = (1, 2, 3, 5, 10)
-
-from . import films, menu, play, posting, threads, tournaments      # noqa: E402 — after the lists: features that load while these do read them
-from wording import both, plain                                      # noqa: E402
-
-
-def _error(err, fallback):
-    return server_words(err) or fallback
+AMOUNTS = (1, 2, 3, 5, 10)       # to back somebody with
 
 
 # ─── Setting one up ───────────────────────────────────────────────────────────
@@ -45,6 +31,7 @@ CLOSES = {'h': 'hour', '': 'tonight', 'd': 'days'}
 STEPS = (0, 1, 2, 3, 5, 10, 20, 50)
 MOST = 3                         # people picked by name; open seats make room for more
 OFF = 'Challenges are off in this club. An organizer can turn them on in Club settings on the site.'
+NO_GAMES = "There's no game on in this club to play. An organizer turns them on in Club settings on the site."
 _DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 
@@ -76,10 +63,10 @@ def a_key():
     return ''.join(secrets.choice(_DIGITS) for _ in range(4))
 
 
-def asked(m, name):
-    """What's been chosen so far on the screen this was pressed on ({}: that isn't `name`)."""
+def asked(m, *names):
+    """What's been chosen so far on the screen this was pressed on ({}: that's none of `names`)."""
     at, args = menu.read(m.here or '')
-    return args if at == name else {}
+    return args if at in names else {}
 
 
 def telling(m, kind, me, t=''):
@@ -102,13 +89,15 @@ async def setup(m, path, who, key):
                          key=key, **({'members': '1'} if m.dm else {}))
 
 
-def who_list(m, s, who, at, most):
-    """The list of people: the server's, or in a DM the club's members."""
+def who_list(m, s, who, at, most, says=None):
+    """The list of people: the server's, or in a DM the club's members. `says`: how many it says, if that's fewer
+    than are in it already."""
+    says = says or most
     if m.dm:
         first = ', of the first 25 by name' if len(s['members']) == 25 else ''
-        return s['members'] and menu.pick(f'Who, up to {most}{first}', [(x['name'], x['key']) for x in s['members']], at,
+        return s['members'] and menu.pick(f'Who, up to {says}{first}', [(x['name'], x['key']) for x in s['members']], at,
                                           chosen=who, least=0, most=most)
-    return menu.people(f'Who, up to {most}', at, least=0, most=most, chosen=[p for p in (s['ids'].get(p, p) for p in who) if p[0] != '-'])
+    return menu.people(f'Who, up to {says}', at, least=0, most=most, chosen=[p for p in (s['ids'].get(p, p) for p in who) if p[0] != '-'])
 
 
 def who_picked(m):
@@ -122,33 +111,33 @@ def who_picked(m):
 
 async def invited(m, who):
     """Those people as the backend takes them. Only this server's: being invited makes somebody a member of the club."""
-    out, guild = [], getattr(m.interaction, 'guild', None)
-    for p in who:
+    guild = getattr(m.interaction, 'guild', None)
+
+    async def one(p):
         if p[0] == '-':
-            out.append({'user_id': int(p[1:])})
-        elif m.dm:
-            out.append({'discord_user_id': p})
-        else:
-            try:
-                them = guild.get_member(int(p)) or await guild.fetch_member(int(p))
-            except discord.NotFound:
-                raise menu.Sorry("Somebody you picked isn't in this server anymore. Pick again.")
-            out.append({'discord_user_id': p, 'discord_name': them.display_name})
-    return out
+            return {'user_id': int(p[1:])}
+        if m.dm:
+            return {'discord_user_id': p}
+        try:
+            them = guild.get_member(int(p)) or await guild.fetch_member(int(p))
+        except discord.NotFound:
+            raise menu.Sorry("Somebody you picked isn't in this server anymore. Pick again.")
+        return {'discord_user_id': p, 'discord_name': them.display_name}
+    return list(await asyncio.gather(*(one(p) for p in who)))
 
 
-def amounts(top, now):
+def amounts(top, now, say=play_embeds.each):
     """The kernels to pick from, up to the club's limit, and any other amount (`now`: the one that's chosen)."""
     on = sorted({n for n in (*STEPS, top, now) if n <= top or n == now})
-    return [(play_embeds.each(n), str(n or '')) for n in on]
+    return [(say(n), str(n or '')) for n in on]
 
 
-def _chosen(s, a):
-    """What the screen's address asks for, for its words and for sending it."""
+def chosen(s, a, usual='trivia'):
+    """What the screen's address asks for, for its words and for sending it. `usual`: the game it starts on."""
     on = {x['value']: x['label'] for x in s['games']}
     kind = next((k for k in on if a.get('g') in (GAME_CODES.get(k), k)), None)
     if kind is None:
-        kind = 'trivia' if 'trivia' in on else next(iter(on), None)
+        kind = usual if usual in on else next(iter(on), None)
     return {'kind': kind, 'label': on.get(kind), 'who': unpack(a.get('w', '')), 'stake': int(a.get('k') or 0), 'closes': CLOSES.get(a.get('c', ''), 'tonight'),
             'questions': int(a.get('q') or 5), 'games': int(a.get('n') or 3), 'seats': int(a.get('e') or 0),
             'reveal': 'live' if a.get('r') else 'sealed', 'visibility': 'players' if a.get('v') else 'club'}
@@ -164,10 +153,10 @@ async def new(m, g='', w='', k='', c='', q='', n='', e='', r='', v='', t='', i='
     if not s['enabled']:
         raise menu.Sorry(OFF)
     if not s['games']:
-        raise menu.Sorry("There's no game on in this club to play. An organizer turns them on in Club settings on the site.")
+        raise menu.Sorry(NO_GAMES)
     if s['used']:                                                # sent already, and they came back: this is another one
         return m.same(i=a_key())
-    b = _chosen(s, menu.read(m.at)[1])
+    b = chosen(s, menu.read(m.at)[1])
     if g and g not in (GAME_CODES.get(b['kind']), b['kind']):
         m.say(f"That game isn't on in this club, so this is {b['label']}.")
     wrong = (f"That's more than {s['max_players']} players." if 1 + len(who) + b['seats'] > s['max_players'] else
@@ -233,7 +222,7 @@ async def new_send(m, i=''):
     """Send what's on the screen. Pressed twice, the second press gets the challenge the first one made."""
     a = asked(m, 'new')
     s = await setup(m, '/api/internal/challenges/setup', [], '')
-    b = _chosen(s, a)
+    b = chosen(s, a)
     tell_ = b['visibility'] == 'club' and telling(m, 'challenges', s, a.get('t', ''))
     c = await api.post('/api/internal/challenges', {
         **m.who, 'action': 'create', 'key': i, 'kind': b['kind'], 'opponents': await invited(m, b['who']), 'stake': b['stake'],
@@ -243,10 +232,11 @@ async def new_send(m, i=''):
     return menu.to('challenge', c=c['id'])
 
 
-async def told(m, head, x):
-    """Put a new one in the channel, if that was the choice, and say how that went."""
+async def told(m, head, x, more=None):
+    """Put a new one in the channel, if that was the choice, and say how that went (and `more` about it)."""
     wrong = await threads.do_now(m.interaction, x.get('posts'))
-    m.say("That one's already on, so here it is." if x.get('again') else f'{sent_note(head, {**x, "posted": x.get("posted") and not wrong})} {wrong or ""}'.strip())
+    m.say("That one's already on, so here it is." if x.get('again') else
+          ' '.join(filter(None, [sent_note(head, {**x, 'posted': x.get('posted') and not wrong}), wrong, more])))
 
 
 def sent_note(head, c):
@@ -303,7 +293,7 @@ def doing(c):
         [*([do(f'Rematch{stake}', 'rematch'), c['stake'] and do(f"Double or nothing ({c['double']} 🍿)", 'double')]
            if you['can_rematch'] and not c.get('rematch') else []),
          c.get('rematch') and menu.button('The rematch', menu.to('challenge', c=c['rematch'])),
-         c.get('tournament') and tournaments.TournamentButton('view', c['tournament']['id'], label='The bracket'),
+         c.get('tournament') and menu.button('The bracket', menu.to('cup', c=c['tournament']['id'])),
          you['can_end'] and do('End it now', 'end'), you['can_cancel'] and do('Call it off', 'cancel')],
         you.get('can_set_games') and c.get('gauntlet') and len(c.get('game_choices') or []) > 1 and menu.pick(
             'Pick the games instead, in this order', [(g['label'], g['kind']) for g in c['game_choices']], menu.to('chal-games', c=cid, n=each),

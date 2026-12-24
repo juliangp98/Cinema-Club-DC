@@ -716,11 +716,11 @@ def needs_playing(user_id, payload):
 
 # ─── Discord ──────────────────────────────────────────────────────────────────
 
-def post_payload(t):
+def post_payload(t, theirs=True):
     """The tournament's post in the club's Discord: the bracket so far and
-    each open match — names only, never pings."""
+    each open match — names only, never pings. `theirs`: stakes.post_basics."""
     from app import User, db
-    basics = stakes.post_basics(t, betting_open(t))
+    basics = stakes.post_basics(t, betting_open(t), theirs)
     name = lambda uid: (basics['by'] if uid == t.created_by else stakes.named(db.session.get(User, uid), t.group_id)) if uid else None
     top = places_of(t) if t.status == 'done' else [None, None, None]
     matches = []

@@ -286,16 +286,14 @@ def scene_refund(bot, chan):
 
 def scene_tournament(bot, chan):
     say('\n▶ F. A tournament started in Discord: 5 players (byes), accepted on both sides, a forfeit, a champion')
-    from discord import app_commands
-    m = lambda who: type('M', (), {'id': DISCORD[who], 'display_name': who.title(), 'name': who, 'bot': False})()
-    it = discord('ana')
-    run(bot.tournament_start.callback(it, fmt=app_commands.Choice(name='Double elimination', value='double'),
-                                      game=app_commands.Choice(name='Trivia', value='trivia'), player=m('ben'), player2=m('dee'),
-                                      player3=m('cam'), player4=m('morgan'), questions=1, entry=0,
-                                      prizes=app_commands.Choice(name='60/30/10', value='top3')))
-    kw = it.last[2]
-    check('Ana starts a double elimination in Discord', 'Tournament set up' in text_of(kw), text_of(kw)[:90])
-    tid = int(kw['embed'].url.rsplit('/', 1)[1])
+    ana, others = phone('ana'), ('ben', 'dee', 'cam', 'morgan')
+    ana.channel.people.update({DISCORD[who]: who.title() for who in others})
+    ana.open('play').press('Tournaments').press('Start a tournament').pick('Which game', 'Trivia').pick('Who, up to 15', *[DISCORD[who] for who in others])
+    ana.press('More options').press('Times and prizes').fill(p='1')
+    ana.press('More options').press('The games').fill(q='1')
+    ana.press('Set it up')
+    check('Ana starts a double elimination in Discord', ana.embed.title == 'Ana started a tournament', f'{ana.words} {ana.text[:90]}')
+    tid = int(ana.embed.url.rsplit('/', 1)[1])
     press(bot.TournamentButton, f'tour:accept:{tid}', discord('ben'))
     press(bot.TournamentButton, f'tour:accept:{tid}', discord('morgan'))
     site('dee').post(f'/api/tournaments/{tid}/respond', json={'accept': True})

@@ -19,10 +19,26 @@ def _who(data):
     return user, group, None
 
 
-def _key(user, data):
-    """The key a menu's Send button carries, for this person (sent_once.py)."""
+def _key(user, data, what=''):
+    """The key a menu's Send button carries, for this person and `what` it makes (sent_once.py)."""
     said = str(data.get('key') or '')
-    return f'{user.id}:{said[:20]}' if said else None
+    return f'{user.id}:{what}{said[:20]}' if said else None
+
+
+def people_ids(group, said):
+    """(user ids, error) for the people a new one names: [{discord_user_id, discord_name}] (members of the server:
+    their account is made like any first command's) or [{user_id}]."""
+    out = []
+    for o in said or []:
+        if o.get('user_id'):
+            out.append(_as_int(o['user_id']))
+            continue
+        u, err = resolve_discord_user({**o, 'create': '1', 'group_id': group.id})
+        if err:
+            return None, (jsonify({'error': "Couldn't find one of those members."}), 400)
+        out.append(u.id)
+    db.session.commit()
+    return out, None
 
 
 def people_named(group, user, args):
@@ -46,20 +62,24 @@ def people_named(group, user, args):
     return named, also, (first + [m for m in rest if m['key'] not in named])[:25]
 
 
+def for_setup(group, user, what=''):
+    """What a screen that makes one needs (nothing about anybody's challenges): the games, the club's limit, what
+    you have, when it would close, whether it can go in the channel, who's named in it, and whether its key's been used."""
+    names, ids, members = people_named(group, user, request.args)
+    key = _key(user, request.args, what)
+    return {**stakes.for_starting(group, user), 'games': challenges.versus(group),
+            'closes': {k: challenges._deadline(group, k).isoformat() + '+00:00' for k in challenges.DEADLINES},
+            'names': names, 'ids': ids, 'members': members, 'used': bool(key and sent_once.used(key))}
+
+
 @app.route('/api/internal/challenges/setup')
 @require_internal
 def internal_challenge_setup():
-    """What the Challenge someone screen needs (nothing about anybody's challenges): the games, the club's limit,
-    what you have, when it would close, whether it can go in the channel, who's named in it, and whether its
-    key's been used."""
+    """What the Challenge someone screen needs."""
     user, group, err = _who(request.args)
     if err:
         return err
-    names, ids, members = people_named(group, user, request.args)
-    key = _key(user, request.args)
-    return jsonify({**stakes.for_starting(group, user), 'games': challenges.versus(group), 'max_players': challenges.MAX_PLAYERS,
-                    'closes': {k: challenges._deadline(group, k).isoformat() + '+00:00' for k in challenges.DEADLINES},
-                    'names': names, 'ids': ids, 'members': members, 'used': bool(key and sent_once.used(key))})
+    return jsonify({**for_setup(group, user), 'max_players': challenges.MAX_PLAYERS})
 
 
 @app.route('/api/internal/challenges')
@@ -88,8 +108,13 @@ def internal_challenge(challenge_id):
         return jsonify({'error': 'not_found'}), 404
     if ch.status == 'open' and ch.closes_at <= stakes.now():
         challenges.settle(ch)
-    post = stakes.its_post(ch)
-    return jsonify({**challenges.as_dict(ch, user.id), 'share': share_prefs(user)['challenge'], 'post_url': post and post.jump_url, 'posted': bool(post)})
+    return jsonify({**challenges.as_dict(ch, user.id), **posting(ch, user)})
+
+
+def posting(x, user):
+    """Where one's post is, and what they've said about sharing (Always or Never)."""
+    post = stakes.its_post(x)
+    return {'share': share_prefs(user)['challenge'], 'post_url': post and post.jump_url, 'posted': bool(post)}
 
 
 @app.route('/api/internal/challenges/<int:challenge_id>/card')
@@ -116,17 +141,10 @@ def internal_challenge_action():
         user, group, err = _who(data)
         if err:
             return err
-        opponents = []
-        for o in data.get('opponents') or []:
-            if o.get('user_id'):
-                opponents.append(_as_int(o['user_id']))
-                continue
-            u, err = resolve_discord_user({**o, 'create': '1', 'group_id': group.id})
-            if err:
-                return jsonify({'error': "Couldn't find one of those members."}), 400
-            opponents.append(u.id)
-        db.session.commit()
-        return _made(_key(user, data), user, lambda: challenges.create(group, user, {**data, 'opponents': opponents}),
+        opponents, err = people_ids(group, data.get('opponents'))
+        if err:
+            return err
+        return made(_key(user, data), user, lambda: challenges.create(group, user, {**data, 'opponents': opponents}),
                      lambda ch: stakes.announce(ch, user, data.get('announce'), data.get('channel_id')))
 
     user, err = resolve_discord_user(data)
@@ -157,7 +175,7 @@ def internal_challenge_action():
         if open_:                                                    # there's one on: that one, not another
             return jsonify({**challenges.as_dict(open_, user.id), 'posted': bool(stakes.its_post(open_)), 'again': True, 'posts': []})
         old = stakes.its_post(ch)                                    # posted like the first one was, and where
-        return _made(f'rematch:{ch.id}:{n}', user, lambda: challenges.rematch(ch, user, bool(data.get('double'))),
+        return made(f'rematch:{ch.id}:{n}', user, lambda: challenges.rematch(ch, user, bool(data.get('double'))),
                      lambda new: stakes.announce(new, user, 'now' if old else 'none', old and old.channel_id))
     err = {'respond': lambda: challenges.respond(ch, user, bool(data.get('accept'))),
            'join': lambda: stakes.join(ch, user),
@@ -171,20 +189,20 @@ def internal_challenge_action():
     return jsonify(challenges.as_dict(ch, user.id))
 
 
-def _made(key, user, make, tell):
-    """Make a challenge once per `key`, tell the channel if that was chosen, and say how it stands."""
+def made(key, user, make, tell, model=Challenge, as_dict=challenges.as_dict):
+    """Make a challenge (or a tournament) once per `key`, tell the channel if that was chosen, and say how it stands."""
     if key:
-        made, err, again = sent_once.make_once(key, make)
-        ch = made and db.session.get(Challenge, made)
+        ref, err, again = sent_once.make_once(key, make)
+        x = ref and db.session.get(model, ref)
     else:
-        ch, err = make()
+        x, err = make()
         again = False
     if err:
         return jsonify({'error': err}), 400
-    if not ch:                                                       # the first press's, and it's been deleted since
+    if not x:                                                        # the first press's, and it's been deleted since
         return jsonify({'error': 'not_found'}), 404
-    post = stakes.its_post(ch) if again else tell(ch)
-    return jsonify({**challenges.as_dict(ch, user.id), 'posted': bool(post), 'again': again,
+    post = stakes.its_post(x) if again else tell(x)
+    return jsonify({**as_dict(x, user.id), 'posted': bool(post), 'again': again,
                     'posts': _to_do([post]) if post and not again else []}), 201
 
 

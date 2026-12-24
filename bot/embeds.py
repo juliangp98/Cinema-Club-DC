@@ -1113,9 +1113,8 @@ HELP_SECTIONS = [
         ('/play', "what's waiting on you, and every game a button away"),
         ('Quicker', 'fill in `game:` and it opens right there, or `against:` to challenge someone'),
         ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there too"),
+        ('Tournaments', 'in `/play`: a bracket for 3 or more, with everyone you want in it picked at once'),
         ('Post it', 'how a round went, your bingo card or a roast: only you see it until you post it, and never the answers'),
-        ('/tournament start', 'a bracket for 3 or more'),
-        ('/tournament list', "yours, or the club's"),
         ('/poll vote', "what's open, and your ballot (`post:True` puts them in the channel)"),
         ('/poll make', 'describe one, or pick an awards ballot (organizers)'),
         ('/poll answers', 'mark the answers, close and finalize (whoever runs it)'),
@@ -1438,61 +1437,6 @@ def _backing(p, until):
         return []
     return ['', '. '.join(([f"{b['total']} 🍿 backing from {b['count']}"] if b['count'] else [])
                           + ([f'You can back a player until {until}'] if b['open'] else [])) + '.']
-
-
-TOURNAMENT_STATUS = {'open': '🏆 Taking entries', 'running': '⚔️ Under way', 'done': '🏆 Decided', 'cancelled': '✖️ Called off'}
-PLACES = {1: '🥇', 2: '🥈', 3: '🥉'}
-
-
-def _match_line(m, name=lambda side: side['user']['name'] if side and side.get('user') else ('bye' if side else '?')):
-    a, b = m['a'], m['b']
-    win = m.get('winner_id')
-    mark = lambda side: f"**{name(side)}**" if side and side.get('user') and side['user']['id'] == win else name(side)
-    score = lambda side: (f" {m['scores'][str(side['user']['id'])]}" if side and side.get('user')
-                          and str(side['user']['id']) in m.get('scores', {}) else '')
-    state = {'open': '▶', 'done': '✓', 'waiting': '…', 'bye': '↷'}[m['status']]
-    return f"{state} {m['label']}: {mark(a)}{score(a)} vs {mark(b)}{score(b)}"
-
-
-def tournament_embed(t, note=None):
-    """A tournament as one member sees it (tournaments.as_dict): entrants,
-    the pot and prizes, the matches so far, your match."""
-    people = [p for p in t['players'] if p['status'] not in ('declined', 'expired')]
-    lines = [f"Started by **{t['created_by']['name']}** · {t['games_line']} · each match: {t['match_time_label'].lower()}",
-             (f"**{t['stake']} 🍿** entry · pot **{t['pot']} 🍿** · {t['payout_label']}" if t['stake'] else 'For bragging rights (no kernels)')]
-    if t['status'] == 'open':
-        lines.append(closes_line(t['closes_at']).replace('Voting closes', 'Entries close'))
-        lines.append(f"Needs {t['min_players']}–{t['max_players']} players"
-                     + (f" · 🪑 {t['seats_left']} open seat{'s' if t['seats_left'] != 1 else ''}" if t['seats_left'] else ''))
-    elif t['status'] == 'cancelled':
-        lines.append('Called off. Nothing changed hands.')
-    rows = []
-    for p in sorted(people, key=lambda p: (p['place'] or 9, p['seed'] or 99)):
-        seed = f"#{p['seed']} " if p['seed'] else ''
-        medal = PLACES.get(p['place'], '')
-        net = f" ({_signed(p['net'])} 🍿)" if p.get('net') is not None and t['stake'] else ''
-        state = '' if t['status'] != 'open' else f" · {STATUS_WORDS.get(p['status'], p['status'])}"
-        out = ' · out' if t['status'] == 'running' and not p['alive'] else ''
-        rows.append(f"{medal}{seed}{p['user']['name']}{state}{out}{net}")
-    lines += ['', '**Players**', *rows]
-    played = [m for sec in ('winners', 'losers', 'league', 'final') for m in t['bracket'][sec] if m['status'] in ('open', 'done')]
-    if played:
-        shown = [m for m in played if m['status'] == 'open'] + [m for m in played if m['status'] == 'done'][-6:]
-        lines += ['', '**Matches**', *[_match_line(m) for m in shown[:10]]]
-    if t.get('standings'):
-        lines += ['', '**Standings**', *[f"{n}. {r['user']['name']}: {r['won']}–{r['lost']} ({r['score']} 🍿 scored)"
-                                         for n, r in enumerate(t['standings'], 1) if r.get('user')]]
-    b = t['backing']
-    if b['allowed'] and (b['count'] or b['open']):
-        lines += ['', f"🍿 **Backing:** {b['total']} 🍿 from {b['count']}" + (' · open until the first match is decided' if b['open'] else '')]
-    if t['you'].get('match'):
-        lines += ['', '▶ **Your match is ready.** 30 seconds a question.']
-    if note:
-        lines += ['', note]
-    embed = discord.Embed(title=f"{TOURNAMENT_STATUS.get(t['status'], '🏆')}: {t['format_label']}"[:256], colour=AMBER,
-                          description='\n'.join(lines)[:4000], url=f"{SITE_URL}/tournaments/{t['id']}")
-    embed.set_footer(text='Only you see this · the bracket is on the site')
-    return embed
 
 
 def tournament_post_embed(p):

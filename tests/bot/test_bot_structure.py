@@ -26,7 +26,7 @@ def test_every_button_and_loop_is_registered():
 def test_every_command_is_on_the_tree():
     names = {c.name for c in shared.client.tree.get_commands(type=AppCommandType.chat_input)}
     assert {'cinemabot', 'films', 'profile', 'poll', 'play', 'llm', 'help', 'quote', 'setup', 'letterboxd'} <= names
-    assert len(names) == 17
+    assert len(names) == 16
     menus = [c for kind in (AppCommandType.user, AppCommandType.message) for c in shared.client.tree.get_commands(type=kind)]
     assert {c.name for c in menus} == {'Edit member', "Edit this member's watches", 'Fix this film'}
     assert all(c.guild_only for c in menus)
@@ -48,23 +48,18 @@ def tree(c):
     return {p.display_name for p in c.parameters}
 
 
-def test_commands_with_options_and_the_two_trees():
+def test_commands_with_options_and_the_tree():
     """Most commands are one command, its choices as options Discord shows
-    (action:, period:…), like /leaderboard. /tournament and /poll do many different
-    things, so they're trees: each subcommand carries only its own options."""
+    (action:, period:…), like /leaderboard. /poll does many different
+    things, so it's a tree: each subcommand carries only its own options."""
     from discord import app_commands
     by_name = {c.name: c for c in shared.client.tree.get_commands()}
-    assert sorted(n for n, c in by_name.items() if isinstance(c, app_commands.Group)) == ['poll', 'tournament']
+    assert sorted(n for n, c in by_name.items() if isinstance(c, app_commands.Group)) == ['poll']
     for name, option in (('quote', 'action'), ('llm', 'action'), ('leaderboard', 'period'), ('leaderboard', 'by'),
                          ('announcements', 'action')):
         params = {p.name: p for p in by_name[name].parameters}
         assert params[option].choices and not params[option].required, (name, option)
     assert tree(by_name['play']) == {'game', 'against', 'show'}
-    cups = tree(by_name['tournament'])
-    assert set(cups) == {'start', 'list'}
-    cup = cups['start']
-    assert {'format', 'game', 'player', 'player5', 'entry', 'prizes', 'match_time', 'club'} <= cup and 'opponent' not in cup
-    assert cups['list'] == {'which'}
     poll = tree(by_name['poll'])
     assert poll == {'vote': {'poll', 'post'}, 'answers': {'poll'},
                     'make': {'request', 'based_on', 'scoring', 'wrong_picks', 'answers', 'in_discord'}}

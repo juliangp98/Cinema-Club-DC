@@ -114,7 +114,7 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
 | `frontend/src/pages/ChallengePage.jsx` | A challenge's page: actions, the ballot and clock (the quiz games' round components), backing, results |
 | `frontend/src/pages/TournamentPage.jsx` | A tournament's page: entries, your match, backing, the bracket |
 | `bot/features/challenges.py` | In `/play`: Challenge someone, the lists, one challenge and its rounds, backing, Who to challenge and roasts; the channel post, invite and match DMs, and the old buttons |
-| `bot/features/tournaments.py` | `/tournament start`'s flow, a tournament's buttons and channel post, invite DMs |
+| `bot/features/tournaments.py` | In `/play`: Start a tournament, the lists, one tournament, backing; the channel post, invite DMs, and the old buttons |
 
 Tables: `challenge` (its games and questions in `state_json`; `tournament_id` for a match),
 `challenge_player` (each player's status, progress, score, time, `net` once decided), `challenge_bet`;

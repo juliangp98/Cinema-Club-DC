@@ -5,7 +5,7 @@ tags, rare screenings, new showtimes), announces schedule drops for theatres
 turned on with /announcements, DMs the owner about scraper errors and chatbot
 model changes, and serves slash commands — /cinemabot (the menu everything is
 reached from), /films (what's on, any film, theatres, who's going and your plans),
-/notifications, games (/play with challenges in it, /tournament, /leaderboard,
+/notifications, games (/play with challenges and tournaments in it, /leaderboard,
 /poll vote|make|answers), people (/profile, /letterboxd, /club, /link), /quote,
 /help, and the server admins'
 (/setup, /digest, /announcements, /llm) — and DMs members "did you go?" after

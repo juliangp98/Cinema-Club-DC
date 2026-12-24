@@ -4,6 +4,8 @@ challenge. (What the bot posts by itself, and a question in play, are in embeds.
 A `*_card` is what everyone sees when somebody posts theirs. It's built from its own payload,
 which never has the question, the answer or what's still secret in it.
 """
+from datetime import datetime
+
 import discord
 
 import embeds
@@ -185,9 +187,9 @@ def roast_card(r):
 
 # ─── Challenges ───────────────────────────────────────────────────────────────
 
-def each(n):
+def each(n, what='each'):
     """What everyone puts in, as one of the choices."""
-    return f"{plural(n, 'kernel', 'kernels')} each" if n else 'No kernels, for bragging rights'
+    return f"{plural(n, 'kernel', 'kernels')} {what}" if n else 'No kernels, for bragging rights'
 
 
 def closes(at, what='Closes'):
@@ -323,3 +325,115 @@ def back_embed(c, on=None, what='challenges'):
     top = c['backing']['max']
     said = f"How much on **{plain(on)}**? It's {top} 🍿 at most." if on else f'Up to {top} 🍿 on one player. It comes back with more if they win.'
     return card('Back a player', said, f"{SITE_URL}/{what}/{c['id']}")
+
+
+# ─── Tournaments ──────────────────────────────────────────────────────────────
+
+OPEN_FOR = {'hour': 'an hour', 'tonight': 'till tonight', 'day': 'a day'}
+PLACES = {1: 'Won', 2: 'Second', 3: 'Third'}
+
+
+def _prize(label):
+    return 'Winner takes all.' if 'all' in label else f'Split {label} between the top three.'
+
+
+def new_cup_embed(b, s, names, wrong=None):
+    """A tournament being set up: the format, what's played, who, and what it takes to enter, and what's wrong with it."""
+    fmt, seats = b['format'], f"{number(b['seats'])} open seat{'s' if b['seats'] != 1 else ''}" if b['seats'] else ''
+    who = both(names + ([seats] if seats else [])) if names else seats and start(seats)
+    what, fresh = length(b['kind'], b['label'], b['questions'], b['games']), ''
+    if b['kind'] in ('random', 'gauntlet'):
+        what, fresh = what[0].lower() + what[1:], ', drawn again for each match'
+    lines = [f'With {who}.' if names else f'{who}, for anyone in the club.' if who else 'Nobody yet.', '',
+             f"{fmt['label']}, for {fmt['min']} to {fmt['max']} players.",
+             f"Each match: {what}{fresh}. It stays open {OPEN_FOR[b['match_time']]}.",
+             f"{each(b['stake'], 'to enter')}.{' ' + _prize('60 / 30 / 10' if b['payout'] == 'top3' else 'all') if b['stake'] else ''}",
+             closes(s['closes'][b['closes']], 'Entries close')]
+    if b['reveal'] == 'live':
+        lines.append('Scores show as each player finishes.')
+    if b['visibility'] == 'players':
+        lines.append('Only the players can see it.')
+    said = wrong or costs(b['stake'], s['available'], 'Setting it up')
+    return card('Start a tournament', '\n'.join([*lines, *(['', said] if said else [])]))
+
+
+def _side(x):
+    return plain(x['user']['name']) if x and x.get('user') else None
+
+
+def _until(at):
+    return f', closes <t:{int(datetime.fromisoformat(at).timestamp())}:R>' if at else ''
+
+
+def _match(x):
+    """A match in the bracket: who won it and by how much (level, the faster one did), or until when it's open."""
+    a, b, scores = x['a'], x['b'], x.get('scores') or {}
+    if x['status'] == 'open':
+        return f"{x['label']}: {_side(a)} and {_side(b)}{_until(x.get('closes_at'))}"
+    if x['winner_id'] == ((b or {}).get('user') or {}).get('id'):
+        a, b = b, a
+    said = [scores.get(str(p['user']['id'])) for p in (a, b)]
+    by = '' if None in said else f' by being faster, {said[0]} each' if said[0] == said[1] else f', {said[0]} to {said[1]}'
+    return f"{x['label']}: **{_side(a)}** beat {_side(b)}{by}"
+
+
+def cup_title(t):
+    if t['status'] == 'cancelled':
+        return f"Called off: {t['format_label']}"
+    first = next((p['user']['name'] for p in t['players'] if p.get('place') == 1), None)
+    return wording.cup_title({'by': t['created_by']['name'], 'status': t['status'], 'places': [first]})
+
+
+def _entrant(t, p):
+    out, seed = '', f"#{p['seed']} " if p['seed'] else ''
+    if t['status'] == 'open':
+        out = f", {embeds.STATUS_WORDS.get(p['status'], p['status'])}"
+    elif t['status'] == 'running' and not p['alive']:
+        out = ', out'
+    place = f"{PLACES[p['place']]}: " if p.get('place') in PLACES else ''
+    return f"{place}{seed}**{plain(p['user']['name'])}**{out}{net(p.get('net'), t['stake'])}"
+
+
+def cup_embed(t, note=None):
+    """A tournament as one member sees it (tournaments.as_dict): how it works, everyone in it, and the matches so far."""
+    lines = [note, ''] if note else ['Your match is ready. 30 seconds a question.', ''] if t['you'].get('match') else []
+    lines += [f"{t['format_label']}. Each match: {no_icon(t['games_line'])}, open {OPEN_FOR[t['match_time']]}.",
+              f"{t['stake']} 🍿 to enter, pot {t['pot']} 🍿. {_prize(t['payout_label'])}" if t['stake'] else 'For bragging rights.']
+    if t['status'] == 'open':
+        lines += [closes(t['closes_at'], 'Entries close'), f"It takes {t['min_players']} to {t['max_players']} players.",
+                  *([wording.seats(t['seats_left'])] if t['seats_left'] else [])]
+    elif t['status'] == 'cancelled':
+        lines.append('Nothing changed hands.')
+    people = sorted((p for p in t['players'] if p['status'] not in ('declined', 'expired')), key=lambda p: (p['place'] or 99, p['seed'] or 99))
+    lines += ['', *(_entrant(t, p) for p in people)]
+    played = [x for part in ('winners', 'losers', 'league', 'final') for x in t['bracket'][part] if x['status'] in ('open', 'done')]
+    shown = [x for x in played if x['status'] == 'open'] + [x for x in played if x['status'] == 'done'][-6:]
+    if shown:
+        lines += ['', *(_match(x) for x in shown[:10])]
+    if t.get('standings'):
+        lines += ['', 'Won, lost and scored so far:' if t['status'] == 'running' else 'Won, lost and scored:',
+                  *(f"{n}. {plain(r['user']['name'])}: {r['won']}, {r['lost']}, {r['score']}" for n, r in enumerate(t['standings'], 1) if r.get('user'))]
+    lines += backing(t['backing'], t['players'], 'the first match is decided')
+    return card(cup_title(t), '\n'.join(lines), f"{SITE_URL}/tournaments/{t['id']}")
+
+
+def _cup_standing(t):
+    """Where one is, for whoever's looking at the list."""
+    if t['status'] == 'open':
+        return {'invited': 'waiting for your answer', 'accepted': "you're in"}.get(t['you']['status'], 'taking entries')
+    if t['status'] == 'running':
+        return 'your match is ready' if t['you'].get('match') else 'under way'
+    first = next((p['user']['name'] for p in t['players'] if p.get('place') == 1), None)
+    return f'{plain(first)} won' if first else 'called off'
+
+
+def cup_option(t):
+    """One in a list to pick from: (what, its id, how it stands)."""
+    return f"{t['created_by']['name']}'s: {t['format_label']}", t['id'], f'{start(_cup_standing(t))}, {no_icon(t["games_line"])}'
+
+
+def cups_embed(rows, clubs):
+    lines = [f"**{plain(t['created_by']['name'])}'s {t['format_label'].lower()}**: {no_icon(t['games_line'])}"
+             f"{', ' + each(t['stake'], 'to enter') if t['stake'] else ''}. {start(_cup_standing(t))}." for t in rows]
+    none = 'The club has no tournaments on.' if clubs else "You aren't in any tournaments."
+    return card("The club's tournaments" if clubs else 'Your tournaments', embeds.fit_lines(lines, 3800) or none, f'{SITE_URL}/play/challenges')

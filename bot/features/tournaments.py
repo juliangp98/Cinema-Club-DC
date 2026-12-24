@@ -1,226 +1,372 @@
-"""Tournaments in Discord: /tournament start (make one) and list, the
-buttons on a tournament (accept, take a seat, back a player, start it), the
-channel post (the bracket so far), and invite DMs. Each match is a
-challenge: ▶ Play is the challenge's own button. The rules live in the
-backend (tournaments.py), the same as the site's.
+"""Tournaments, under /play: Start a tournament (one screen, and More options), the lists, one
+tournament, and backing somebody to win it all. Each match is a challenge, played with its own
+screens (challenges.py). The rules live in the backend (tournaments.py), the same as the site's.
+
+In an address: `c` which tournament, `a` what to do, `u` a player, `w` whose list. Start a
+tournament holds everything you've chosen: `f` the format (`r` round robin), `g` the game, `w` who
+(hold()), `k` the entry, `c` when entries close, `l` how long a match stays open, `p` prizes for the
+top three, `e` open seats, `q` how many questions, `n` how many games, `r` scores live, `v` only the
+players see it, `t` telling the channel, `i` this one's own key (challenges.py).
 """
+import collections
 
 import discord
-from discord import app_commands
 
 import embeds
+import play_embeds
 from api import ApiError
-from . import challenges      # used at call time, so the order they load in doesn't matter
-from .shared import SITE_URL, api, api_failure, discord_identity, register, reply_failure, tell
+from wording import plain
+from . import challenges, films, menu      # challenges is used at call time, so the order they load in doesn't matter
+from .shared import SITE_URL, api, club, no_account, register, server_words, use_club
 
-TOURNAMENT_FORMATS = [app_commands.Choice(name='Double elimination (3–16 players)', value='double'),
-           app_commands.Choice(name='Round robin + final (3–6 players)', value='round_robin')]
-TOURNAMENT_PAYOUTS = [app_commands.Choice(name='Winner takes all', value='all'),
-           app_commands.Choice(name='60 / 30 / 10 to the top three', value='top3')]
-TOURNAMENT_MATCH_TIMES = [app_commands.Choice(name=n, value=v) for v, n in (('hour', 'An hour'), ('tonight', 'Till tonight'),
-                                                                 ('day', 'A day'))]
+FORMATS = {'': 'double', 'r': 'round_robin'}
+MATCH_TIMES = {'h': 'hour', 't': 'tonight', '': 'day'}
+SETUP = '/api/internal/tournaments/setup'
+LOST = "I've restarted since you picked who's in it, so pick them again."
 
-
-def tournament_view(t):
-    """The buttons for one member: what they can do with this tournament now."""
-    view = discord.ui.View(timeout=None)
-    you, tid = t['you'], t['id']
-    if you['can_accept']:
-        view.add_item(TournamentButton('accept', tid, label=f"✓ I'm in ({t['stake']} 🍿)" if t['stake'] else "✓ I'm in",
-                                       style=discord.ButtonStyle.success))
-        view.add_item(TournamentButton('decline', tid, label='Decline'))
-    if you['can_join']:
-        view.add_item(TournamentButton('join', tid, label='🪑 Take a seat', style=discord.ButtonStyle.success))
-    if you.get('match'):
-        view.add_item(challenges.ChallengeButton('play', you['match'], label='▶ Play your match', style=discord.ButtonStyle.primary))
-    if you['can_back']:
-        view.add_item(TournamentButton('back', tid, label='🍿 Back a player'))
-    if you['can_start']:
-        view.add_item(TournamentButton('start', tid, label='🏁 Start it now'))
-    if you['can_cancel']:
-        view.add_item(TournamentButton('cancel', tid, label='Call it off'))
-    view.add_item(discord.ui.Button(label='The bracket', url=f"{SITE_URL}/tournaments/{tid}"))
-    return view
+# Everybody picked for a tournament doesn't fit in a button's address, so past ROOM they're kept here under
+# a short name, until the bot restarts. (Then it says so, and everything else that was chosen is still there.)
+ROOM = 11                        # one person: with every option changed, that's what's left (test_bot_tournaments.py)
+_held = collections.OrderedDict()
 
 
-def tournament_post_view(p):
-    """Under a tournament's post: anyone opens it for themselves, takes a seat, or backs a player."""
-    view = discord.ui.View(timeout=None)
-    if p['status'] in ('open', 'running'):
-        view.add_item(TournamentButton('view', p['tournament_id'], label='Open it', style=discord.ButtonStyle.primary))
-        if p['status'] == 'open' and p['seats_left']:
-            view.add_item(TournamentButton('join', p['tournament_id'], label='Join'))
-        if p['backing']['open']:
-            view.add_item(TournamentButton('back', p['tournament_id'], label='Back a player'))
-    view.add_item(discord.ui.Button(label='The bracket', url=f"{SITE_URL}/tournaments/{p['tournament_id']}"))
-    return view
+def hold(people):
+    said = challenges.pack(people)
+    if len(said) <= ROOM:
+        return said
+    name = '!' + challenges.a_key()
+    _held[name] = list(people)
+    while len(_held) > 500:
+        _held.popitem(last=False)
+    return name
 
 
-async def list_flow(interaction, which):
-    """Your tournaments, or the club's open and running ones."""
+def held(said):
+    """Who that was; None when it's from before a restart."""
+    return _held.get(said) if said.startswith('!') else challenges.unpack(said)
+
+
+# ─── Setting one up ───────────────────────────────────────────────────────────
+
+def _chosen(s, a):
+    b = challenges.chosen(s, {**a, 'w': ''}, usual='random')     # (who's in it: held())
+    fmt = FORMATS.get(a.get('f', ''), 'double')
+    return {**b, 'format': next(f for f in s['formats'] if f['value'] == fmt), 'match_time': MATCH_TIMES.get(a.get('l', ''), 'day'),
+            'payout': 'top3' if a.get('p') else 'all'}
+
+
+async def _building(m, a):
+    """(what the screen's address asks for, what the backend says about it, who's in it, its card, whether it can be made)."""
+    who = held(a.get('w', ''))
+    s = await challenges.setup(m, SETUP, who or [], a['i'])
+    if not s['enabled']:
+        raise menu.Sorry(challenges.OFF)
+    if not s['games']:
+        raise menu.Sorry(challenges.NO_GAMES)
+    b = _chosen(s, a)
+    fmt, count = b['format'], 1 + len(who or []) + b['seats']
+    wrong = (LOST if who is None else
+             f"{fmt['label']} takes {fmt['max']} players at most, and that's {count}." if count > fmt['max'] else
+             f"The most here is {s['max_stake']} 🍿 each." if b['stake'] > s['max_stake'] else
+             f"You have {s['available']} 🍿 to put in right now." if b['stake'] > s['available'] else
+             f"It needs {fmt['min']} players, you included: pick more, or leave open seats under More options." if count < fmt['min'] else None)
+    names = [s['names'].get(p) or f'<@{p}>' for p in who or []]
+    return b, s, who or [], play_embeds.new_cup_embed(b, s, names, wrong), not wrong
+
+
+@menu.screen('cup-new', parent='play')
+async def cup_new(m, f='', g='', w='', k='', c='', l='', p='', e='', q='', n='', r='', v='', t='', i=''):      # noqa: E741 (its letter in the address)
+    """Start a tournament: the format, the game, who and the entry, with what it costs before it's made."""
+    if not i:
+        return m.same(i=challenges.a_key())
+    a = menu.read(m.at)[1]
+    b, s, who, card, ready = await _building(m, a)
+    if s['used']:                                                # made already, and they came back: this is another one
+        return m.same(i=challenges.a_key())
+    if g and g not in (challenges.GAME_CODES.get(b['kind']), b['kind']):
+        m.say(f"That game isn't on in this club, so this is {b['label']}.")
+    top = b['format']['max'] - 1
+    entry = lambda x: play_embeds.each(x, 'to enter')
+    return menu.Card(card, films.rows_of(
+        [menu.pick('Which format', [(x['label'], 'r' if x['value'] == 'round_robin' else '', f"{x['min']} to {x['max']} players") for x in s['formats']],
+                   m.same(f=menu.PICK), chosen=f)],
+        [menu.pick('Which game', [(x['label'], challenges.GAME_CODES.get(x['value'], x['value'])) for x in s['games']], m.same(g=menu.PICK),
+                   chosen=challenges.GAME_CODES.get(b['kind'], b['kind']))],
+        [challenges.who_list(m, s, who, menu.to('cup-who'), max(top, len(who)), top)],
+        [menu.pick('Entry', [*challenges.amounts(s['max_stake'], b['stake'], entry), ('Other amount', '@' + menu.to('cup-amount'))],
+                   m.same(k=menu.PICK), chosen=k)]),
+        last=[menu.button('Set it up', menu.to('cup-make', i=i), 'main', disabled=not ready), menu.button('More options', menu.to('cup-more', **a)),
+              challenges.switch(m, challenges.telling(m, 'challenges', s, t) if not v else None)])
+
+
+@menu.screen('cup-more', parent='cup-new')
+async def cup_more(m, f='', g='', w='', k='', c='', l='', p='', e='', q='', n='', r='', v='', t='', i=''):     # noqa: E741
+    """The rest of it, in two forms: there are more than one can hold."""
+    if not i:
+        return menu.to('cup-new')
+    _, _, _, card, _ = await _building(m, menu.read(m.at)[1])
+    return menu.Card(card, [[menu.button('Times and prizes', menu.to('cup-times')), menu.button('The games', menu.to('cup-games'))]])
+
+
+def _with(m, **changes):
+    """Start a tournament as it was, with this changed."""
+    return menu.to('cup-new', **{**challenges.asked(m, 'cup-new', 'cup-more'), **changes})
+
+
+@menu.action('cup-who')
+async def cup_who(m):
+    """Who's invited (nobody picked: nobody)."""
+    return _with(m, w=hold(challenges.who_picked(m)))
+
+
+async def _amount_field(m):
+    s = await challenges.setup(m, SETUP, [], '')
+    return [menu.Field('k', 'Kernels to enter', f"0 to {s['max_stake']}. You have {s['available']} to put in.", value=challenges.asked(m, 'cup-new').get('k'), max=4)]
+
+
+@menu.form('cup-amount', 'Other amount', _amount_field)
+async def cup_amount(m, k):
+    if not k.isdigit():
+        m.say('A whole number of kernels, like 4.')
+        return _with(m)
+    return _with(m, k=str(int(k)) if int(k) else '')
+
+
+async def _times_fields(m):
+    b = challenges.asked(m, 'cup-more')
+    return [menu.Field('c', 'Entries close', None, b.get('c'), options=[('In an hour', 'h'), ('Tonight', ''), ('In 3 days', 'd')]),
+            menu.Field('l', 'Each match stays open', None, b.get('l'), options=[('An hour', 'h'), ('Till tonight', 't'), ('A day', '')]),
+            menu.Field('p', 'Prizes', None, b.get('p'), options=[('Winner takes all', ''), ('60 / 30 / 10 to the top three', '1')]),
+            menu.Field('e', 'Open seats', 'Anyone in the club can take one', b.get('e'), options=[('None', ''), *challenges.counts(1, 8, 0)])]
+
+
+@menu.form('cup-times', 'Times and prizes', _times_fields)
+async def cup_times(m, c, l, p, e):                               # noqa: E741
+    return _with(m, c=c, l=l, p=p, e=e)
+
+
+async def _games_fields(m):
+    b = challenges.asked(m, 'cup-more')
+    return [menu.Field('q', 'Questions', 'In each game. Higher or lower is one run.', b.get('q'), options=challenges.counts(1, 10, 5)),
+            menu.Field('n', 'Games in a gauntlet', None, b.get('n'), options=challenges.counts(2, 6, 3)),
+            menu.Field('r', 'Scores', None, b.get('r'), options=[('Sealed until both have played', ''), ('Live, as each player finishes', '1')]),
+            menu.Field('v', 'Who can see it', "Only the players: it's never in the channel", b.get('v'), options=challenges.SEEN)]
+
+
+@menu.form('cup-games', 'The games', _games_fields)
+async def cup_games(m, q, n, r, v):
+    return _with(m, q=q, n=n, r=r, v=v)
+
+
+@menu.action('cup-make')
+async def cup_make(m, i=''):
+    """Make what's on the screen. Pressed twice, the second press gets the tournament the first one made."""
+    a = challenges.asked(m, 'cup-new')
+    who = held(a.get('w', ''))
+    s = await challenges.setup(m, SETUP, [], i)
+    if who is None and not s['used']:
+        raise menu.Sorry(LOST)
+    b = _chosen(s, a)
+    tell_ = b['visibility'] == 'club' and challenges.telling(m, 'challenges', s, a.get('t', ''))
+    t = await api.post('/api/internal/tournaments', {
+        **m.who, 'action': 'create', 'key': i, 'format': b['format']['value'], 'kind': b['kind'], 'players': [] if s['used'] else await challenges.invited(m, who),
+        'stake': b['stake'], 'seats': b['seats'], 'questions': b['questions'], 'games': b['games'], 'deadline': b['closes'],
+        'match_time': b['match_time'], 'payout': b['payout'], 'reveal': b['reveal'], 'visibility': b['visibility'],
+        'announce': 'now' if tell_ else 'none', 'channel_id': str(m.interaction.channel_id)})
+    await challenges.told(m, 'Set up', t, "It starts once everyone's answered and the seats are taken, or when you press Start it now.")
+    return menu.to('cup', c=t['id'])
+
+
+# ─── The lists ────────────────────────────────────────────────────────────────
+
+@menu.screen('cups', parent='play')
+async def cups(m, w=''):
+    """Your tournaments, or (`w`) the club's: open ones and the ones being played."""
+    got = await api.get('/api/internal/challenges', **m.who)
+    if not got['enabled']:
+        raise menu.Sorry(challenges.OFF)
+    rows = [t for t in got['tournaments'] if (t['status'] in ('open', 'running') if w else t['you']['status'])]
+    return menu.Card(play_embeds.cups_embed(rows, bool(w)), films.rows_of(
+        rows and menu.pick('Open one', [play_embeds.cup_option(t) for t in rows[:25]], menu.to('cup', c=menu.PICK)),
+        [menu.button('Yours', m.same(w=''), None if w else 'main'), menu.button("The club's", m.same(w='club'), 'main' if w else None)],
+        [menu.button('Start a tournament', menu.to('cup-new'))]),
+        site=('Tournaments on the site', f'{SITE_URL}/play/challenges'))
+
+
+# ─── One tournament ───────────────────────────────────────────────────────────
+
+async def _one(m, c):
     try:
-        got = await api.get('/api/internal/challenges', **discord_identity(interaction))
-    except Exception as e:
-        await reply_failure(interaction, e, '/tournament list')
-        return
-    cups = [t for t in got['tournaments'] if (t['you']['status'] if which == 'mine' else t['status'] in ('open', 'running'))]
-    if not cups:
-        await interaction.followup.send('Nothing here right now. Start one with `/tournament start`.', ephemeral=True)
-        return
-    view = discord.ui.View(timeout=None)
-    for t in cups[:5]:
-        view.add_item(TournamentButton('view', t['id'], label=t['format_label'][:80]))
-    await interaction.followup.send('\n'.join(f"**{t['format_label']}**, {t['games_line']}" for t in cups[:5]), view=view, ephemeral=True)
-
-
-async def _send(interaction, embed, view):
-    await interaction.followup.send(embed=embed, view=view, ephemeral=True)
-
-
-async def tournament_show(interaction, tid, note=None):
-    try:
-        t = await api.get(f'/api/internal/tournaments/{tid}', **discord_identity(interaction))
-    except Exception as e:
-        await reply_failure(interaction, e, 'tournament', missing="That tournament isn't one you can see.")
-        return
-    await _send(interaction, embeds.tournament_embed(t, note), tournament_view(t))
-
-
-async def tournament_act(interaction, tid, action, note, **body):
-    """A tournament action; then the tournament as it now stands, privately."""
-    try:
-        t = await api.post('/api/internal/tournaments', {**discord_identity(interaction), 'action': action,
-                                                         'tournament_id': tid, **body})
+        t = await api.get(f'/api/internal/tournaments/{int(c)}', **m.who)
     except ApiError as e:
-        await tell(interaction, challenges._error(e, api_failure(e, "Couldn't do that ({status}).")))
-        return
-    except Exception as e:
-        await reply_failure(interaction, e, 'tournament')
-        return
-    await _send(interaction, embeds.tournament_embed(t, note), tournament_view(t))
+        if e.status == 404 and not no_account(e):
+            raise menu.Sorry("That tournament isn't one you can see.")
+        raise
+    if m.dm:                                                     # an invite's buttons can be about any club of theirs
+        use_club(t['group_id'])
+    return t
+
+
+def doing(t):
+    """What a member can do with one now, a button each."""
+    you, tid, entry = t['you'], t['id'], f" ({t['stake']} 🍿)" if t['stake'] else ''
+    do = lambda label, a, style=None: menu.button(label, menu.to('cup-do', c=tid, a=a), style)
+    return films.rows_of(
+        [*([do(f'Accept{entry}', 'accept', 'yes'), do('Decline', 'decline')] if you['can_accept'] else []),
+         you['can_join'] and do(f'Take a seat{entry}', 'join', 'yes'),
+         you.get('match') and menu.button('Play your match', menu.to('chal-play', c=you['match']), 'main'),
+         you['can_back'] and menu.button('Back a player', menu.to('cup-back', c=tid))],
+        [you['can_start'] and do('Start it now', 'start'), you['can_cancel'] and do('Call it off', 'cancel')])
+
+
+def site_of(t):
+    return 'The bracket', f"{SITE_URL}/tournaments/{t['id']}"
+
+
+@menu.screen('cup', parent='cups', kind='challenges')
+async def cup(m, c=''):
+    """One: who's in, the matches so far, and what you can do about it."""
+    if not c:
+        return menu.to('cups')
+    t = await _one(m, c)
+    rows = doing(t)
+    if t['post_url'] and not m.dm:                               # in the channel already, and it keeps itself up to date
+        rows = [*rows, [menu.link('See the post', t['post_url'])]]
+    return menu.Card(play_embeds.cup_embed(t), rows, site=site_of(t), own=t['share'],
+                     post=t['visibility'] == 'club' and t['status'] != 'cancelled' and not t['posted'])
+
+
+@cup.public
+async def cup_card(p, c=''):
+    try:
+        got = await api.get(f'/api/internal/tournaments/{int(c)}/card', group_id=club())
+    except ApiError as e:
+        raise menu.Sorry("Only its players can see that one, so it can't be posted.") if e.status == 404 else e
+    return menu.Card(embeds.tournament_post_embed(got), [post_buttons(got)])
+
+
+async def _act(m, c, **body):
+    """Do something about one: how it stands now, or None when it wouldn't (they're told why, above it)."""
+    try:
+        return await api.post('/api/internal/tournaments', {**m.who, 'tournament_id': int(c), **body})
+    except ApiError as e:
+        if no_account(e) or not (server_words(e) or e.status == 404):
+            raise
+        if server_words(e):
+            m.say(server_words(e))
+        return None
+
+
+DONE = {'accept': "You're in. Your first match comes once it starts.", 'decline': 'Declined.', 'join': 'You have a seat. Your first match comes once it starts.',
+        'start': 'Started. The first matches are open.', 'cancel': 'Called off.'}
+
+
+@menu.action('cup-do')
+async def cup_do(m, c='', a=''):
+    """Accept, decline, take a seat, start it or call it off. A second press is told how it stands."""
+    body = {'action': 'respond', 'accept': a == 'accept'} if a in ('accept', 'decline') else {'action': a}
+    t = await _act(m, c, **body)
+    if t:
+        m.say("You're in, and it's started." if a in ('accept', 'join') and t['status'] == 'running' else DONE[a])
+    return menu.to('cup', c=c)
+
+
+# ─── Backing somebody to win it all ───────────────────────────────────────────
+
+@menu.screen('cup-back', parent='cup')
+async def cup_back(m, c='', u=''):
+    """Put kernels on somebody: who, then how much."""
+    t = await _one(m, c)
+    if not t['you']['can_back']:
+        m.say("You can't back a player in this one now: it's closed, you're in it, or you've backed someone already.")
+        return menu.to('cup', c=c)
+    options = [(p['user']['name'], str(p['user']['id'])) for p in t['players'] if p['status'] == 'accepted'][:25]
+    return menu.Card(play_embeds.back_embed(t, next((n for n, v in options if v == u), None), 'tournaments'), films.rows_of(
+        options and menu.pick('Who wins it all?', options, m.same(u=menu.PICK), chosen=u),
+        u and [menu.button(f'{n} 🍿', menu.to('cup-bet', c=c, u=u, n=n)) for n in challenges.AMOUNTS if n <= t['backing']['max']]))
+
+
+@menu.action('cup-bet')
+async def cup_bet(m, c='', u='', n=''):
+    """Once: the backend refuses a second one."""
+    t = await _act(m, c, action='back', user_id=int(u), amount=int(n))
+    if t:
+        m.say(f"{n} 🍿 on {next((plain(p['user']['name']) for p in t['players'] if str(p['user']['id']) == u), 'them')}.")
+    return menu.to('cup', c=c)
+
+
+# ─── In the channel, and buttons from before the menus ────────────────────────
+
+def post_buttons(p):
+    """Under a tournament in the channel: anyone opens it for themselves, takes a seat, or backs a player."""
+    on = p['status'] in ('open', 'running')
+    return [*([TournamentButton('view', p['tournament_id'], label='Open it', style=discord.ButtonStyle.primary)] if on else []),
+            *([TournamentButton('join', p['tournament_id'], label='Join')] if p['status'] == 'open' and p['seats_left'] else []),
+            *([TournamentButton('back', p['tournament_id'], label='Back a player')] if on and p['backing']['open'] else []),
+            menu.link('The bracket', f"{SITE_URL}/tournaments/{p['tournament_id']}")]
 
 
 class TournamentButton(discord.ui.DynamicItem[discord.ui.Button],
                        template=r'tour:(?P<act>view|accept|decline|join|back|start|cancel):(?P<tid>[0-9]+)'):
-    """Everything a tournament's buttons do, for whoever taps them."""
-    def __init__(self, act, tid, label='🏆 Open it', style=discord.ButtonStyle.secondary, row=None):
+    """On a tournament's post, and on messages from before the menus: opens it for whoever pressed."""
+    def __init__(self, act, tid, label='Open it', style=discord.ButtonStyle.secondary, row=None):
         super().__init__(discord.ui.Button(label=label[:80], style=style, custom_id=f'tour:{act}:{tid}', row=row))
         self.act, self.tid = act, int(tid)
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        return cls(match['act'], match['tid'], label=getattr(item, 'label', None) or match['act'],
-                   style=getattr(item, 'style', None) or discord.ButtonStyle.secondary)
+        return cls(match['act'], match['tid'])
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        a, tid = self.act, self.tid
-        if a == 'view':
-            await tournament_show(interaction, tid)
-        elif a == 'back':
-            await tournament_back_flow(interaction, tid)
-        elif a in ('accept', 'decline'):
-            await tournament_act(interaction, tid, 'respond', "✓ You're in. Your first match comes once it starts." if a == 'accept'
-                      else 'Declined.', accept=a == 'accept')
-        elif a == 'join':
-            await tournament_act(interaction, tid, 'join', '🪑 You took a seat. Your first match comes once it starts.')
-        elif a == 'start':
-            await tournament_act(interaction, tid, 'start', '🏁 Started. The first matches are open.')
-        else:
-            await tournament_act(interaction, tid, 'cancel', 'Called off. Nothing changed hands.')
+        at = {'view': 'cup', 'back': 'cup-back'}.get(self.act)
+        await menu.press(interaction, menu.to(at, c=self.tid) if at else menu.to('cup-do', c=self.tid, a=self.act))
 
 
 class TournamentBackSelect(discord.ui.DynamicItem[discord.ui.Select], template=r'tback:(?P<tid>[0-9]+)'):
-    """Backing, step one: who wins it all."""
-    def __init__(self, tid, options=None):
-        super().__init__(discord.ui.Select(custom_id=f'tback:{tid}', placeholder='Who wins it all?',
-                                           options=options or [discord.SelectOption(label='—', value='0')]))
+    """Backing from before the menus, step one: who."""
+    def __init__(self, tid):
+        super().__init__(discord.ui.Select(custom_id=f'tback:{tid}', options=[discord.SelectOption(label='…', value='0')]))
         self.tid = int(tid)
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        return cls(match['tid'], getattr(item, 'options', None))
+        return cls(match['tid'])
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer()
-        uid = int(((interaction.data or {}).get('values') or ['0'])[0])
-        view = discord.ui.View(timeout=None)
-        for n in challenges.AMOUNTS:
-            view.add_item(TournamentBet(self.tid, uid, n))
-        await interaction.edit_original_response(content='How much? (It comes back with more if they win it all.)', view=view)
+        await menu.press(interaction, menu.to('cup-back', c=self.tid, u=((interaction.data or {}).get('values') or [''])[0]))
 
 
 class TournamentBet(discord.ui.DynamicItem[discord.ui.Button], template=r'tbet:(?P<tid>[0-9]+):(?P<uid>[0-9]+):(?P<amount>[0-9]+)'):
-    """Backing, step two: how much."""
+    """Step two: how much."""
     def __init__(self, tid, uid, amount):
         super().__init__(discord.ui.Button(label=f'{amount} 🍿', custom_id=f'tbet:{tid}:{uid}:{amount}'))
-        self.tid, self.uid, self.amount = int(tid), int(uid), int(amount)
+        self.at = menu.to('cup-bet', c=tid, u=uid, n=amount)
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
         return cls(match['tid'], match['uid'], match['amount'])
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        await tournament_act(interaction, self.tid, 'back', f'🍿 You backed them with {self.amount} 🍿.', user_id=self.uid, amount=self.amount)
+        await menu.press(interaction, self.at)
 
 
-async def tournament_back_flow(interaction, tid):
-    try:
-        t = await api.get(f'/api/internal/tournaments/{tid}', **discord_identity(interaction))
-    except Exception as e:
-        await reply_failure(interaction, e, 'tournament')
-        return
-    if not t['you']['can_back']:
-        await tell(interaction, "Backing is closed for this one (or you're playing in it, or you've backed someone).")
-        return
-    options = [discord.SelectOption(label=p['user']['name'][:100], value=str(p['user']['id']))
-               for p in t['players'] if p['status'] == 'accepted'][:25]
-    view = discord.ui.View(timeout=None)
-    view.add_item(TournamentBackSelect(tid, options))
-    await interaction.followup.send(f"Back someone to win **{t['title']}** ({t['backing']['max']} 🍿 at most).",
-                                    view=view, ephemeral=True)
-
-
-async def tournament_flow(interaction, fmt, kind, people, stake=None, seats=None, questions=None, games=None, deadline=None,
-                          match_time=None, payout=None, reveal=None, club_visible=None, post=None):
-    """Make a tournament (after the command's defer): the game (one, random,
-    or a gauntlet of `games` random ones), invitees and seats."""
-    invited = [{'discord_user_id': str(m.id), 'discord_name': getattr(m, 'display_name', None) or m.name}
-               for m in people if m is not None and not getattr(m, 'bot', False) and m.id != interaction.user.id]
-    body = {**discord_identity(interaction), 'action': 'create', 'format': fmt, 'kind': kind or 'random',
-            'players': invited, 'stake': stake if stake is not None else 0, 'seats': seats or 0,
-            'questions': questions or 5, 'games': games or 3, 'deadline': deadline or 'tonight',
-            'match_time': match_time or 'day', 'payout': payout or 'all', 'reveal': reveal or 'sealed',
-            'visibility': 'players' if club_visible is False else 'club',
-            'announce': None if post is None else ('now' if post else 'none')}
-    try:
-        t = await api.post('/api/internal/tournaments', body)
-    except ApiError as e:
-        await interaction.followup.send(challenges._error(e, api_failure(e, "Couldn't start that ({status}).")), ephemeral=True)
-        return
-    except Exception as e:
-        await reply_failure(interaction, e, '/tournament start')
-        return
-    note = challenges.sent_note('🏆 Tournament set up', t) + \
-        ' It starts once everyone has answered and the seats are taken, or when you tap 🏁 Start.'
-    await interaction.followup.send(embed=embeds.tournament_embed(t, note), view=tournament_view(t), ephemeral=True)
-
+# ─── In a DM ──────────────────────────────────────────────────────────────────
 
 async def send_tournament_invite(user, discord_user_id, tid):
-    """DM an invite (members who chose Discord for challenge invites) with I'm in / Decline."""
+    """An invite (members who chose Discord for challenge invites), with Accept and Decline."""
     try:
         t = await api.get(f'/api/internal/tournaments/{tid}', discord_user_id=str(discord_user_id))
     except Exception as e:
-        print(f'tournament invite {tid}: {e}')
+        print(f'tournament {tid}, for a DM: {e}')
         return
     if t['you']['can_accept']:
-        await user.send(embed=embeds.tournament_embed(t, "You're invited to a tournament."), view=tournament_view(t))
+        use_club(t['group_id'])                                  # in a DM its buttons have to say which club's it is
+        await user.send(embed=play_embeds.cup_embed(t, "You're invited to a tournament."), view=menu.view_of([*doing(t), [menu.link(*site_of(t))]]))
 
 
-def tournament_post_content(data):
+def tournament_post_content(p):
     """(embed, view) for a tournament's post in the channel (the shared-posts queue)."""
-    return embeds.tournament_post_embed(data), tournament_post_view(data)
+    return embeds.tournament_post_embed(p), menu.view_of([post_buttons(p)])
 
 
 register(items=(TournamentButton, TournamentBackSelect, TournamentBet))
