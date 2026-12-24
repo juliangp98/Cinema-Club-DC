@@ -39,6 +39,7 @@ def put_everything_up(stage):
         _posts_about_films(stage)
         _run_the_loops(stage)
         _ask_about_tickets(stage)
+        _drop_a_zip(stage)
     wrong = [line for line in out.getvalue().splitlines() if ('fail' in line.lower() or 'error' in line.lower() or 'games_loop' in line) and 'tests stay offline' not in line]
     assert not wrong, wrong
 
@@ -269,3 +270,14 @@ def _ask_about_tickets(stage):
                                     member=member(i.d['Wilhelmina'], 'Wilhelmina')), True))
         assert len(room.up) == before + 1, f'no question about {mid}'
 
+
+def _drop_a_zip(stage):
+    """Letterboxd's file, in a channel where everybody can download it: whoever put it there is told so by DM. (Everybody does, for the walk.)"""
+    from features import diary_file, shared
+    for name, uid in stage.ids.d.items():
+        room = stage.dm(int(uid))
+        before = len(room.up)
+        shared._club.set(shared._UNSET)
+        asyncio.run(diary_file.dropped(NS(guild=NS(id=GUILD), channel=NS(mention='#movies'), author=NS(id=int(uid), send=room.send),
+                                          attachments=[NS(filename='letterboxd-export.zip')])))
+        assert len(room.up) == before + 1, f'{name} was never told'

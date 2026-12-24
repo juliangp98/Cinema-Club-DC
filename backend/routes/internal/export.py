@@ -1,8 +1,10 @@
 """Somebody's Letterboxd export, sent to the bot in a DM (letterboxd_export.py)."""
+from datetime import datetime, timedelta
+
 import letterboxd
 import letterboxd_export
 import photos
-from app import DiscordServer, DiscordServerMember, GroupMembership, app, jsonify, request
+from app import BotSetting, DiscordServer, DiscordServerMember, GroupMembership, _utcnow_naive, app, db, jsonify, request
 from refused import Refused
 from routes.internal.common import require_internal, resolve_discord_user
 
@@ -40,3 +42,28 @@ def internal_letterboxd_export():
         raise Refused(f"I couldn't open that file. If it's over {photos.MAX_BYTES // 1024 ** 2} MB, bring it in on the site instead.")
     done = letterboxd_export.bring_in(user, file, str(data.get('name') or ''))
     return jsonify({'said': done['said']})
+
+
+TELL_AGAIN = timedelta(days=30)
+
+
+@app.route('/api/internal/letterboxd/dropped', methods=['POST'])
+@require_internal
+def internal_letterboxd_dropped():
+    """Somebody dropped their export in a channel, where everybody can download it: {tell: whether to say so in a DM}, once a month at
+    most, and never to somebody who's pressed "Don't tell me again" there. With `quiet` (true or false): that button, and taking it back.
+    Kept by their Discord id (they may have no account here): "never", or when they were last told."""
+    data = request.json or {}
+    who = str(data.get('discord_user_id') or '')
+    if not who.isdigit():
+        return jsonify({'error': 'discord_user_id required'}), 400
+    key, now = f'zip-told:{who}'[:60], _utcnow_naive()
+    kept = db.session.get(BotSetting, key)
+    if isinstance(data.get('quiet'), bool):
+        tell, value = not data['quiet'], 'never' if data['quiet'] else now.isoformat()
+    else:
+        tell = not kept or kept.value != 'never' and now - datetime.fromisoformat(kept.value) >= TELL_AGAIN
+        value = now.isoformat() if tell else kept.value
+    db.session.merge(BotSetting(key=key, value=value))
+    db.session.commit()
+    return jsonify({'tell': tell})

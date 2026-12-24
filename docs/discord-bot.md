@@ -212,8 +212,8 @@ somebody who's in the club's server but has never used the bot gets their accoun
   (`stubs.counts_from`). Older films earn nothing.
 - **Again, and undone:** a newer file brings it up to date and never counts a film twice. **Remove what I brought in**, under
   the bot's answer and in `/profile`, takes out only what the file said.
-- **In a channel:** a `letterboxd….zip` somebody drops there isn't read. The bot tells them in a DM, once a day at most,
-  that everybody can download it; if they don't take DMs, it says nothing.
+- **In a channel:** a `letterboxd….zip` somebody drops there isn't read. The bot tells them in a DM, once a month at most,
+  that everybody can download it, with a **Don't tell me again** button; if they don't take DMs, it says nothing.
 
 Reading an attachment in a DM needs no permission or intent of its own.
 

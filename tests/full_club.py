@@ -41,9 +41,12 @@ def kept():
 
 def changed(before, besides=None):
     """What's different since `kept()`: the rows, old and new. `besides`: not the ones that are this user's own.
-    (Nor what the bot may do in a server, which it writes down whenever /setup is looked at.)"""
+    (Nor what the bot may do in a server, which it writes down whenever /setup is looked at, nor that somebody has heard enough
+    about zips in channels: that's kept by the Discord id of whoever pressed, and says nothing of a club.)"""
     def own(row):
         table, values = row[0], dict(row[1])
+        if table == 'bot_setting' and values['key'].startswith('zip-told:'):
+            return True
         return besides is not None and (values['id'] if table == 'user' else values.get('user_id')) == besides
     return [row for row in before ^ kept() if row[0] != 'discord_server' and not own(row)]
 

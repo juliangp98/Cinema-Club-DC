@@ -49,9 +49,8 @@ ZIP = ('letterboxd-ana-2026-12-24-10-20-utc.zip', 'https://cdn.discordapp.com/x.
 @pytest.fixture
 def room(channel, monkeypatch):
     import photos
-    from features import diary_file, shared
+    from features import shared
     patch_bot_api()
-    diary_file._told.clear()
     files = {ZIP[1]: whole(line('Heat', 1995, ago(3)), line('Ran', 1985, ago(4000)), watchlist=[line('Stalker', 1979)])}
     monkeypatch.setattr(photos, 'fetch', lambda url: files.get(url))
     monkeypatch.setattr(type(shared.client), 'user', property(lambda self: NS(id=1)))
@@ -151,7 +150,49 @@ def test_one_dropped_in_a_channel_isnt_read(room, monkeypatch):
     said = there.hands(ZIP)
     assert "I haven't read it" in said.content and '#movies' in said.content and rows(room) == [] and asked == []
     assert [s.where for s in there.said] == ['a DM']                              # and nothing in the channel
-    assert there.hands(ZIP) is None                                               # once is enough for a day
+    assert there.hands(ZIP) is None                                               # once is enough
+
+
+def in_channel():
+    there = Dm(ANA, guild=NS(id=900, me=NS(id=1), get_member=lambda i: None))
+    there.permissions_for = lambda me: NS(read_message_history=True, send_messages=True)
+    return there
+
+
+def a_month_goes_by():
+    from datetime import datetime, timedelta
+    from app import app, db, BotSetting
+    with app.app_context():
+        kept = db.session.get(BotSetting, f'zip-told:{ANA}')
+        if kept.value != 'never':
+            kept.value = (datetime.fromisoformat(kept.value) - timedelta(days=31)).isoformat()
+            db.session.commit()
+
+
+def test_dont_tell_me_again(room):
+    """Under that message: it's kept for good, through a restart of the bot, and can be taken back."""
+    said = in_channel().hands(ZIP)
+    [button] = said.view.children
+    assert button.item.label == "Don't tell me again"
+    a_month_goes_by()
+    assert in_channel().hands(ZIP) is not None and in_channel().hands(ZIP) is None                    # after a month, once more
+    who = Phone('Ana', uid=ANA, guild_id=None)
+    who.open(button.item.custom_id.split(':', 2)[2].split('?')[0], off='1')
+    assert "I won't message you about a Letterboxd zip" in who.text
+    a_month_goes_by()
+    assert in_channel().hands(ZIP) is None
+    who.press('Tell me after all')
+    a_month_goes_by()
+    assert in_channel().hands(ZIP) is not None
+
+
+def test_nothing_is_said_when_it_cant_be_asked(room, monkeypatch):
+    from features import diary_file
+
+    async def down(*a, **k):
+        raise RuntimeError('no answer')
+    monkeypatch.setattr(diary_file, 'api', NS(post=down))
+    assert in_channel().hands(ZIP) is None
 
 
 def test_somebody_who_takes_no_dms_hears_nothing(room, monkeypatch):
