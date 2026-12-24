@@ -7,7 +7,7 @@ from app import (DiscordPost, Group, GroupMembership, Poll, RSVP, Showtime, Show
     _as_int, _live_post, _parse_post_at, app, current_user, db, discord_clubs, discord_group, jsonify,
     on_discord, post_dict, queue_poll_post, queue_rsvp_share, request, require_auth, require_role,
     role_at_least, set_share_pref, share_prefs, unshare_rsvp)
-from sharing import ask_whos_in, post_bingo, post_stat
+from sharing import ask_whos_in, post_bingo, post_recap, post_stat
 
 
 def _can_manage_post(user, p):
@@ -42,7 +42,7 @@ def discord_prefs():
 @require_auth
 def create_share():
     """Share to #movies: kind rsvp (your going/maybe), invite ("who's in?"),
-    poll / poll_results (group admins), stat, bingo (your card as it stands), or thread
+    poll / poll_results (group admins), stat, recap (your month or year: `period`), bingo (your card as it stands), or thread
     (start a screening's thread). Optional post_at (local time) schedules invites and polls;
     remember=true makes "always" your choice for that kind."""
     user = current_user()
@@ -62,9 +62,11 @@ def create_share():
     if post_at is None:
         return jsonify({'error': 'Pick a time in the next 60 days'}), 400
 
-    if kind in ('stat', 'bingo'):
+    if kind in ('stat', 'recap', 'bingo'):
+        import recaps
         group = db.session.get(Group, group_id)
-        post, new = post_stat(user, group, str(data.get('stat') or '')[:100]) if kind == 'stat' else post_bingo(user, group)
+        post, new = (post_stat(user, group, str(data.get('stat') or '')[:100]) if kind == 'stat' else
+                     post_recap(user, group, recaps.asked(group, str(data.get('period') or ''))) if kind == 'recap' else post_bingo(user, group))
         db.session.commit()
         return jsonify(post_dict(post)), 201 if new else 200
     if kind in ('rsvp', 'invite', 'thread'):

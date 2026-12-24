@@ -835,7 +835,7 @@ HELP_SECTIONS = [
         ('/films', "what's on, Find, theatres and your plans, a button each"),
         ('Quicker', 'fill in `film:`, `theatre:` or `when:` (tonight, this weekend, Friday, 12/25) and it opens right there'),
         ('Find', 'in `/films`: For you, My watchlist, Surprise me, or a kind: rare, a mood, a genre… Alert me saves the search'),
-        ('@CinemaBot', "ask for a rec, what you or the club have seen, or just talk movies. In a DM, no need to tag me"),
+        ('@CinemaBot', "ask for a rec, what you or the club have seen, or just talk movies. In a DM, no need to tag me. Good bot, bad bot: I hear those too"),
     ]),
     ('Go with people', [
         ('Going', "in `/films`, pick a film, then a showing: Going, Maybe or Can't go. Only you see it, with a button to post it"),
@@ -853,8 +853,8 @@ HELP_SECTIONS = [
         ('Polls', "in `/play`: what's open, and your ballot. Organizers make them there, and whoever runs one marks its answers"),
     ]),
     ('You and the club', [
-        ('/profile', "yours: stubs (check in, fix one), stats, watchlist, taste, Letterboxd, your site account, and alerts: what I send you, and what of yours I post by myself"),
-        ('Someone else', "`/profile member:` their stubs, stats and watchlist, compare, give kernels"),
+        ('/profile', "yours: stubs (check in, fix one), stats, your month on a card, watchlist, taste, Letterboxd, your site account, and alerts: what I send you, and what of yours I post by myself"),
+        ('Someone else', "`/profile member:` their stubs, stats, month and watchlist, compare, give kernels"),
         ('/club', "the club at a glance: the leaderboard, the month's card and the year's, stats, theatres and keys, members"),
         ('Invite someone', "in `/club`, Members: a link of your own for a friend who isn't in this server. Organizers answer whoever asks there too"),
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
@@ -1311,8 +1311,9 @@ def milestones_embed(posts):
 
 
 def recap_text(card):
-    """A month's card (or a year's) in words."""
-    head = f"**{card['title']}**: {card['films']} film{'' if card['films'] == 1 else 's'}" + (f", {card['together']} together" if card['together'] else '')
+    """A month's card (or a year's) in words: the club's, or somebody's own, which comes with its first sentence."""
+    head = plain(card['says']) if card.get('says') else (f"**{card['title']}**: {card['films']} film{'' if card['films'] == 1 else 's'}"
+                                                         + (f", {card['together']} together" if card['together'] else ''))
     return '\n'.join([head, *(f'{what}: {plain(who)}' for what, who in card['lines'])])
 
 

@@ -6,8 +6,6 @@ leaves, the sync with the site).
 What's posted names only people the bot may name in the channel (`public=1`, or always, for the
 month and the keys: club_news.nameable on the backend). Everyone else is counted.
 """
-from datetime import timedelta
-
 import discord
 from discord import app_commands
 from discord.ext import tasks
@@ -16,7 +14,7 @@ import embeds
 import people_embeds
 import wording
 from .shared import (DEFAULT_GROUP_ID, PUBLIC, SITE_URL, api, backend_ready, channel_for, client, club, club_for_guild, club_now,
-                     connected_clubs, is_home_guild, movies_channel, refresh_servers, register)
+                     connected_clubs, is_home_guild, movies_channel, recap_periods, refresh_servers, register)
 from . import films, front_desk, menu, profile      # used at call time, so the order they load in doesn't matter
 
 
@@ -107,14 +105,6 @@ async def my_kernels(m):
 
 # ─── The month, and who holds which key ───────────────────────────────────────
 
-def _periods():
-    """This month, the one before, and the year (in January, last year's: it's just finished)."""
-    now = club_now()
-    before = now.replace(day=1) - timedelta(days=1)
-    return [(f'{now:%B} so far', f'{now:%Y-%m}'), (f'{before:%B}', f'{before:%Y-%m}'),
-            (f'{now:%Y} so far', f'{now:%Y}') if now.month > 1 else (f'{before:%Y}', f'{before:%Y}')]
-
-
 async def _month(p, asker, rows=()):
     asked = {'group_id': club(), **asker, 'period': p}
     card = await api.get('/api/internal/recap', **asked)
@@ -128,8 +118,8 @@ async def _month(p, asker, rows=()):
 async def the_month(m, p=''):
     """The club's month (or year) on one card: how many films, who saw the most, whose keys are new."""
     if not p:
-        return menu.to('month', p=_periods()[0][1])
-    return await _month(p, m.who, [menu.pick('Which month, or the year', _periods(), m.same(p=menu.PICK), chosen=p),
+        return menu.to('month', p=recap_periods()[0][1])
+    return await _month(p, m.who, [menu.pick('Which month, or the year', recap_periods(), m.same(p=menu.PICK), chosen=p),
                                    [menu.button('One at a time', menu.to('club-stats'))]])
 
 
