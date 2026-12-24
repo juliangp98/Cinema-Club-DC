@@ -89,7 +89,7 @@ export default function HelpPage({ apiBase = "" }) {
       <PageHeader title="Help" />
       <div className="help-tools">
         <SearchField className="help-search" label="Search help" value={q} onSubmit={ask}
-                     placeholder={canAsk ? "Search, or ask a question and tap Ask" : "Search help (kernels, Discord, alerts…)"}
+                     placeholder={canAsk ? "Search, or ask a question" : "Search help (kernels, Discord, alerts…)"}
                      onChange={v => { setQ(v); if (!v) setAsked(null); }}
                      action={canAsk && (
                        <SearchAction onClick={ask} disabled={words(q).length < 2 || asked?.loading} busy={asked?.loading}

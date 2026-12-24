@@ -5,7 +5,6 @@ import ActionError from "../ui/ActionError";
 import Avatar from "../ui/Avatar";
 import Icon from "../ui/Icon";
 import NumberInput from "../ui/NumberInput";
-import Place from "../ui/Place";
 import Sheet, { SheetTitle } from "../ui/Sheet";
 import { Segmented } from "../ui/TicketRow";
 import { untilText } from "./PollList";
@@ -43,7 +42,7 @@ function nextStep(t) {
 // A tournament in a list or the Feed. `marked`: with its cup, where it's among challenges (Play).
 export function TournamentCard({ t, onOpen, marked }) {
   const step = nextStep(t);
-  const people = t.players.filter(p => !["declined", "expired"].includes(p.status));
+  const people = t.players.filter(p => !["declined", "expired"].includes(p.status)).sort((a, b) => (a.place || 99) - (b.place || 99));
   return (
     <article className={`ch-card tournament-card status-${t.status === "running" ? "open" : t.status}`}>
       <button type="button" className="ch-card-main" onClick={onOpen}>
@@ -60,7 +59,8 @@ export function TournamentCard({ t, onOpen, marked }) {
           {people.map(p => (
             <span key={p.user.id} className={`ch-person${p.place === 1 ? " winner" : ""}${t.status === "running" && !p.alive ? " out" : ""}`}>
               <Avatar user={p.user} size={22} />
-              <span>{p.place ? <Place n={p.place} /> : p.seed && t.status !== "done" ? `#${p.seed}` : ""} {p.user.name}</span>
+              <span>{p.seed && t.status !== "done" ? `#${p.seed} ` : ""}{p.user.name}</span>
+              {p.place && <strong>{PLACES[p.place - 1]}</strong>}
             </span>
           ))}
         </span>

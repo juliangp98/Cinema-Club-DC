@@ -122,6 +122,11 @@ test("the style guide shows the kit to admins", () => {
   expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this card.");
 });
 
+test("a long page title wraps rather than running off a phone", () => {
+  const rule = css.flatMap(([, text]) => [...text.matchAll(/([^{}]+)\{([^}]*)\}/g)]).filter(([, sel]) => sel.includes(".ui-page-title .deco"));
+  expect(rule.some(([, , body]) => /white-space:\s*normal/.test(body))).toBe(true);
+});
+
 test("less motion is one rule for the whole site", () => {
   const rules = css.flatMap(([, text]) => [...text.matchAll(/@media \(prefers-reduced-motion: reduce\)\s*\{([^{}]*)\{([^{}]*)\}/g)]);
   expect(rules).toHaveLength(1);

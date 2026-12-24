@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import ChallengesSection from "../src/components/Challenges";
 import TournamentPage from "../src/pages/TournamentPage";
-import { prizes } from "../src/components/Tournaments";
+import { TournamentCard, prizes } from "../src/components/Tournaments";
 import { mockApi, renderPage, reply } from "./support";
 
 // Play's Challenges arena (scout.py, tournaments.py): your record and the
@@ -172,6 +172,15 @@ test("decided: the round robin's standings, places and prizes", async () => {
   expect(within(screen.getByRole("region", { name: "Final" })).getByRole("link", { name: "Results" })).toHaveAttribute("href", "/challenges/40");
   expect(prizes(16, "top3")).toEqual([11, 4, 1]);
   expect(prizes(9, "all")).toEqual([9]);
+});
+
+test("a decided tournament's card: who finished where, first to last, and its cup only where it's among challenges", () => {
+  const t = tournament({ status: "done", players: [entrant(ana, { seed: 1, place: 3 }), entrant(bo, { seed: 2, place: 1 }), entrant(cy, { seed: 3 })] });
+  renderPage(<TournamentCard t={t} onOpen={() => {}} />);
+  expect([...document.querySelectorAll(".ch-person")].map(e => e.textContent.replace(/^[A-Z]{2}/, ""))).toEqual(["Bo1st", "Ana3rd", "Cy"]);
+  expect(screen.queryByRole("img", { name: "Tournament:" })).toBeNull();
+  renderPage(<TournamentCard t={t} onOpen={() => {}} marked />);
+  expect(screen.getByRole("img", { name: "Tournament:" })).toBeInTheDocument();
 });
 
 test("called off before it started: says so, with no empty bracket", async () => {

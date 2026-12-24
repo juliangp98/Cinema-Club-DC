@@ -136,7 +136,7 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
   let i = -1;
   return (
     <div className="searchbox-wrap">
-      <SearchField value={q} label="Search films" placeholder={canAi ? "Search, or describe what you want and tap Ask" : placeholder}
+      <SearchField value={q} label="Search films" placeholder={canAi ? "Search, or describe what you want" : placeholder}
                    onSubmit={submit} onChange={v => { typed.current = true; setQ(v); setError(""); }}
                    onClear={() => { setQ(""); setResults(null); setNote(""); typed.current = false; onSearch?.(""); }}
                    inputProps={{

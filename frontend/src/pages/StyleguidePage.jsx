@@ -214,7 +214,7 @@ export default function StyleguidePage() {
 
       <SectionTitle>Search</SectionTitle>
       <p className="ui-hint">One search bar everywhere (ui/SearchField): Discover, Browse, the Calendar, Help, Your taste, Find a club. Enter searches; a button at the end ("Ask") is optional.</p>
-      <SearchField label="Search (sample)" placeholder="Search, or describe what you want and tap Ask" value={find} onChange={setFind}
+      <SearchField label="Search (sample)" placeholder="Search, or describe what you want" value={find} onChange={setFind}
                    action={<SearchAction aria-label="Ask the AI (sample)" disabled={find.trim().length < 3}>Ask</SearchAction>} />
 
       <SectionTitle>Poll answers</SectionTitle>

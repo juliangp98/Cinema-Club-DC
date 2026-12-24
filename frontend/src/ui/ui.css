@@ -226,9 +226,10 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
 .ui-section-title h2 { min-width: 0; }
 /* The same narrow letters as .deco, drawn smaller then stretched up, so the box is as wide as the
    words and every title sits the same distance from its line (scaleX left a gap that grew with the title). */
-.ui-section-title h2 .deco {
-  white-space: normal; font-size: 0.88em; line-height: 1.3636; transform: scaleY(1.1364); transform-origin: left center;
+.ui-section-title h2 .deco, .ui-page-title .deco {
+  white-space: normal; overflow-wrap: anywhere; font-size: 0.88em; line-height: 1.3636; transform: scaleY(1.1364); transform-origin: left center;
 }
+.ui-page-title .deco { line-height: 1.25; }   /* 1.1 of the title's own size */
 .ui-section-title > :last-child:not(.ui-section-rule) { flex-shrink: 0; white-space: nowrap; }
 /* The gold "See all →" at a heading's end (SectionTitle link) — a link or a button */
 .ui-section-link {
