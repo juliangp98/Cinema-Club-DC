@@ -58,7 +58,7 @@ def test_the_start_says_whats_waiting_and_leads_everywhere(club):
     ana = typed(phone())
     assert ana.menu.private and ana.embed.title == 'Waiting on you'
     assert ana.embed.description.splitlines()[0] == 'Your ballot for **Best of fall**.' and 'You have 0 🍿' in ana.text
-    assert ana.labels == ['Vote: Best of fall', 'Quiz games', 'Challenge someone', 'Challenges', 'Tournaments', 'Who to challenge', 'My kernels',
+    assert ana.labels == ['Vote: Best of fall', 'Quiz games', 'Challenge someone', 'Challenges', 'Tournaments', 'Who to challenge', 'Polls', 'My kernels',
                           'Back', 'Home', 'Play on the site']
     club.switch(trivia_enabled=True, bingo_enabled=True)
     ana = typed(phone())
@@ -92,7 +92,7 @@ def test_nothing_waiting(club):
     club.switch(challenges_enabled=False, quizzes={'who_said': False, 'higher_lower': False})
     ana = typed(phone())
     assert ana.embed.title == 'Play' and ana.embed.description.startswith("Nothing's waiting on you.")
-    assert ana.labels == ['My kernels', 'Back', 'Home', 'Play on the site']                        # nothing the club has off
+    assert ana.labels == ['Polls', 'My kernels', 'Back', 'Home', 'Play on the site']               # nothing the club has off
 
 
 def test_home_opens_it(club):

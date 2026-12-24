@@ -6,23 +6,12 @@ import json
 import types
 
 import pytest
-from discord import app_commands
 
 from discord_phone import Phone, Room
 from helpers import FakeInteraction, all_linked_present, items_of, press
 
 
-def pick(v):
-    return app_commands.Choice(name=v, value=v)
-
-
 BEA = types.SimpleNamespace(id=502, display_name='Bea', name='bea', bot=False)
-
-
-def play(cmd, it, **kw):
-    """Run a typed command (bot.poll_vote_cmd…) as a member."""
-    asyncio.run(cmd.callback(it, **kw))
-    return it.last
 
 
 def ids(view):

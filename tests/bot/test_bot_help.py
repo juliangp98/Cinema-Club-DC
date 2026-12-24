@@ -14,7 +14,7 @@ def ana():
 
 
 def commands():
-    """Every command as members type it: /films, /poll vote…"""
+    """Every command as members type it: /films, /play…"""
     import bot
     from discord import app_commands
 

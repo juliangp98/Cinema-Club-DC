@@ -11,16 +11,15 @@ import discord
 import embeds
 import wording
 from .shared import NOT_CONNECTED_MSG, SITE_URL, api, channel_for, client, club, counts_posts, marked, register, reply_failure, send_once
-from . import games, menu, polls, profile, threads      # used at call time, so the order they load in doesn't matter
+from . import games, menu, profile, threads      # used at call time, so the order they load in doesn't matter
 
 _said = {}                       # milestones sent, but not marked yet: post id → message id
 
 
 # ─── /cinemabot ───────────────────────────────────────────────────────────────
 
-DESK = {'watchlist': 'My watchlist', 'stubs': 'My stubs', 'letterboxd': 'My Letterboxd', 'board': 'Leaderboard', 'map': 'Our theatres',
-        'polls': 'Polls'}                                                           # the ones that aren't screens yet: what each button says
-SCREENS = {'tonight': 'on?w=tonight', 'foryou': 'foryou', 'play': 'play'}         # the ones that are (menu addresses): menus from before have a button for them too
+DESK = {'watchlist': 'My watchlist', 'stubs': 'My stubs', 'letterboxd': 'My Letterboxd', 'board': 'Leaderboard', 'map': 'Our theatres'}       # the ones that aren't screens yet: what each button says
+SCREENS = {'tonight': 'on?w=tonight', 'foryou': 'foryou', 'play': 'play', 'polls': 'polls'}         # the ones that are (menu addresses): menus from before have a button for them too
 
 
 class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P<what>{'|'.join([*DESK, *SCREENS])})"):
@@ -34,9 +33,6 @@ class DeskButton(discord.ui.DynamicItem[discord.ui.Button], template=rf"desk:(?P
         return cls(match['what'])
 
     async def callback(self, interaction: discord.Interaction):
-        if self.what == 'polls':
-            await polls.poll_vote(interaction)               # (says it's thinking by itself)
-            return
         if self.what in SCREENS:
             await menu.press(interaction, SCREENS[self.what], new=True)
             return
@@ -78,7 +74,7 @@ async def home(m):
     return menu.Card(embeds.desk_embed(channel_for(club()) if counts_posts() else None), [
         [tonight, menu.button('For you', SCREENS['foryou']), films, menu.button('My plans', menu.to('plans'))],
         [DeskButton('watchlist'), DeskButton('stubs'), DeskButton('letterboxd')],
-        [DeskButton('board'), DeskButton('map'), menu.button('Games', menu.to('play')), DeskButton('polls')],
+        [DeskButton('board'), DeskButton('map'), menu.button('Games', menu.to('play')), menu.button('Polls', menu.to('polls'))],
         [help_] + ([] if m.dm else [menu.button('Where answers start', menu.to('starts'))])], site=('Open the site', SITE_URL))
 
 

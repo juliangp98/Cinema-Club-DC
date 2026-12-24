@@ -34,7 +34,9 @@ MOVED = {
     'tournament list': ('/play', "press Tournaments: yours, or the club's"),
     'tournament': ('/play', 'press Tournaments, then Start a tournament'),
     'play kernels': ('/leaderboard', 'My kernels is the button under it'),
-    'poll list': ('/poll vote', 'leave `poll` empty to see them all'),
+    'poll make': ('/play', 'press Polls, then New poll'),
+    'poll answers': ('/play', 'press Polls, pick the poll, then Answers'),
+    'poll': ('/play', "press Polls: what's open, and your ballot"),
 }
 
 

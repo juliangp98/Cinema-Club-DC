@@ -223,6 +223,10 @@ class Phone:
                 else:
                     assert inner.max_length is None or len(value) <= inner.max_length, 'Discord stops them typing that much'
                     inner._value = value
+            elif isinstance(inner, discord.ui.Select):                  # left as it was: Discord sends what was filled in already
+                inner._values = inner._values or [o.value for o in inner.options if o.default]
+            elif isinstance(inner, discord.ui.TextInput):
+                inner._value = inner._value or inner.default
         assert not typed, f'no box for {typed}'
         self.form = None
         it = self._interaction(on)

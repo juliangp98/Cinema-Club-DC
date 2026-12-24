@@ -375,21 +375,11 @@ def scene_poll(bot, chan):
     cats = p['categories']
     site('dee').post(f'/api/polls/{pid}/vote', json={'votes': [{'category_id': cats[0]['id'], 'option_id': cats[0]['options'][1]['id']},
                                                                {'category_id': cats[1]['id'], 'option_id': cats[1]['options'][0]['id']}]})
-    it = discord('ana')
-    run(bot.poll_vote_cmd.callback(it, poll=str(pid)))
-    view = it.last[2].get('view') if len(it.last) > 2 else None
-    sel = next((i for i in items_of(view) if isinstance(getattr(i, 'options', None), list) and (i.custom_id or '').startswith('vote:s:')), None)
-    if sel:
-        blue = next(o.value for o in sel.options if 'Blue' in o.label)
-        press(bot.VoteSelect, sel.custom_id, discord('ana'), item=sel, values=[blue])
+    phone('ana').open('play').press('Polls').pick('Which poll', pid).pick('Pick a nominee', 'Blue')
     me = site('ana').get(f'/api/polls/{pid}').json
     check('Ana votes Blue for Senate: PA in Discord (and skips the rest)',
           me['categories'][0].get('user_vote', {}) and me['categories'][0]['user_vote']['option_id'] == cats[0]['options'][1]['id'])
-    it = discord('morgan')
-    run(bot.poll_answers_cmd.callback(it, poll=str(pid)))
-    sel = next(i for i in items_of(it.last[4] if len(it.last) > 4 else it.last[2].get('view')) if (i.custom_id or '').startswith('pollans:'))
-    blue = next(o.value for o in sel.options if 'Blue' in o.label)
-    press(bot.AnswerSelect, sel.custom_id, discord('morgan'), item=sel, values=[blue])
+    phone('morgan').open('play').press('Polls').pick('Which poll', pid).press('Answers').pick('The answer', 'Blue')
     asyncio.run(bot.share_loop.coro())
     call = chan.last()
     check('Morgan calls Senate: PA in Discord: a reply goes up under the poll, no pings',
@@ -397,11 +387,7 @@ def scene_poll(bot, chan):
     a.put(f"/api/polls/{pid}/categories/{cats[1]['id']}/winner", json={'option_id': cats[1]['options'][1]['id']})
     asyncio.run(bot.share_loop.coro())
     check('Governor: VA called on the site: its reply follows', 'Governor' in (chan.last().embed.title or ''), chan.last().embed.title)
-    it = discord('morgan')
-    run(bot.poll_answers_cmd.callback(it, poll=str(pid)))
-    fin = [i for i in ids(it.last[4] if len(it.last) > 4 else it.last[2].get('view')) if (i or '').startswith('pollrun:finalize')]
-    if fin:
-        press(bot.RunButton, fin[0], discord('morgan'))
+    phone('morgan').open('answers', p=pid).press('Finalize')
     res = site('dee').get(f'/api/polls/{pid}').json
     check('finalized in Discord with House never called (it scores nothing)', res['status'] == 'scored', res['status'])
     check("Dee's score: 1 of the 2 called (Senate right, Governor wrong)",

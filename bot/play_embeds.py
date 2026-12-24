@@ -437,3 +437,154 @@ def cups_embed(rows, clubs):
              f"{', ' + each(t['stake'], 'to enter') if t['stake'] else ''}. {start(_cup_standing(t))}." for t in rows]
     none = 'The club has no tournaments on.' if clubs else "You aren't in any tournaments."
     return card("The club's tournaments" if clubs else 'Your tournaments', embeds.fit_lines(lines, 3800) or none, f'{SITE_URL}/play/challenges')
+
+
+# ─── Polls ────────────────────────────────────────────────────────────────────
+# A ballot, a draft and the answers are only ever for the person looking. What the channel gets is
+# embeds.poll_post_embed, and open_polls_embed for several at once.
+
+TIERS = {1: 'Hunch', 2: 'Likely', 3: 'Lock'}          # poll_rules.TIERS, as a pick's confidence is kept
+
+
+def _poll_state(p):
+    """Where a poll is, and how far you've got with it."""
+    if p['status'] != 'open':
+        return 'finalized' if p['status'] == 'scored' else 'voting is closed'
+    of, n = p['questions'], p['answered']
+    return 'open, ' + ("you haven't voted" if not n else "you've voted" if n >= of else f"you've answered {n} of {of}")
+
+
+def poll_option(p):
+    """One in a list to pick from: (what, its id, how it stands)."""
+    return p['title'], p['id'], start(_poll_state(p))
+
+
+def polls_embed(rows):
+    lines = [f"**{plain(p['title'])}**: {_poll_state(p)}{_until(p['closes_at']) if p['status'] == 'open' else ''}." for p in rows]
+    return card('Polls', embeds.fit_lines(lines, 3800) or 'No polls are open, and none closed in the last 60 days.', f'{SITE_URL}/play/polls')
+
+
+def open_polls_embed(rows):
+    """Several open polls, for the channel."""
+    lines = [f"**[{plain(p['title'])}]({SITE_URL}/polls/{p['id']})**: {plural(p['category_count'], 'question', 'questions')}{_until(p['closes_at'])}" for p in rows]
+    return card('Open polls', embeds.fit_lines(lines, 3800) + '\n\nTap **Vote** for a ballot only you see.', f'{SITE_URL}/play/polls')
+
+
+def poll_embed(p):
+    """A poll itself, for one member: what its post says, and how far they've got."""
+    embed = embeds.poll_post_embed(p)
+    if p['answered']:
+        embed.description += f"\n\nYou've answered {p['answered']} of {p['categories']}."
+    return embed
+
+
+def locks_left(poll):
+    """How many more picks this member can call a Lock (None: no limit, or not that kind of poll)."""
+    limit = (poll.get('rules') or {}).get('locks')
+    return None if poll.get('scoring_mode') != 'tiers' or limit is None else max(0, limit - (poll.get('locks_used') or 0))
+
+
+def _your_pick(cat, mode, rules):
+    names, picks = {o['id']: plain(o['text']) for o in cat['options']}, cat['picks']
+    if not picks:
+        return 'No pick yet.'
+    if mode == 'ranked':
+        return 'Your picks: ' + ', '.join(f"{p['rank']}. **{names.get(p['option_id'], '?')}**" for p in picks)
+    p = picks[0]
+    tier = min(max(p.get('confidence') or 1, 1), 3)
+    sure = f", {p['confidence']} 🍿" if mode == 'confidence' else f", {TIERS[tier]} ({rules['points'][tier - 1]} 🍿)" if mode == 'tiers' else ''
+    return f"Your pick: **{names.get(p['option_id'], '?')}**{sure}"
+
+
+def _nominee(cat, n, o):
+    """A nominee, numbered when there's a picture that numbers them, with the line under it."""
+    return f"{f'`{n}` ' if cat.get('sheet') else ''}{plain(embeds.answer_text(o))}"
+
+
+def _split(cat):
+    """How everyone voted: the most picked first, the answer in bold once there is one, and which is yours."""
+    picked, win, rows = {p['option_id'] for p in cat['picks']}, cat.get('correct_option_id'), []
+    count = lambda o: cat['split'].get(str(o['id']), 0)
+    for n, o in sorted(enumerate(cat['options'], 1), key=lambda x: -count(x[1])):
+        won, yours = o['id'] == win, o['id'] in picked
+        said = f'**{_nominee(cat, n, o)}**, the answer' if won else _nominee(cat, n, o)
+        rows.append(f"{said}{' and your pick' if won and yours else ', your pick' if yours else ''}: {round(100 * count(o) / (cat['voters'] or 1))}%")
+    return [f"How everyone voted, {plural(cat['voters'], 'ballot', 'ballots')}:", *rows[:15]]
+
+
+def ballot_embed(ballot, i):
+    """One question of your ballot. Open: your pick, and once you've picked, how everyone voted. Closed: how everyone
+    voted. An answer members can see (all at the end, or one by one in a live poll) is in bold, with what yours earned."""
+    poll, cats = ballot['poll'], ballot['categories']
+    cat, mode, is_open = cats[i], poll['scoring_mode'], poll['status'] == 'open'
+    where, locks = f'{i + 1} of {len(cats)}. ' if len(cats) > 1 else '', locks_left(poll)
+    lines = [f"### {plain(cat['title'])}"]
+    if is_open:
+        so_far = f"You've answered {ballot['answered']}." if where else ''
+        lines += [' '.join(x for x in (where.strip(), so_far, locks is not None and f"{plural(locks, 'Lock', 'Locks')} left.") if x),
+                  "Its answer is in, so picks are locked." if cat.get('locked') else '', _your_pick(cat, mode, poll.get('rules') or {})]
+    else:
+        lines += [f"{where}{'Finalized.' if poll['status'] == 'scored' else 'Voting is closed.'}"]
+    lines = [x for x in lines if x]
+    if 'split' in cat:
+        lines += ['', *_split(cat)]
+    elif is_open:
+        lines += ['', *([_nominee(cat, n, o) for n, o in list(enumerate(cat['options'], 1))[:25]] + [''] if cat.get('sheet') else []),
+                  'You see how everyone voted once you pick.']
+    if cat.get('kernels') is not None:
+        lines += ['', f"You {'lost' if cat['kernels'] < 0 else 'earned'} {abs(cat['kernels']) or 'no'} 🍿 here."]
+    if ballot.get('score'):
+        s = ballot['score']
+        partly = '' if poll['status'] == 'scored' else f", with {ballot['decided']} of {len(cats)} answers in"
+        lines += ['', f"Your score: {s['kernels']} 🍿, {s['correct']} of {s['total']} right, #{s['place']} of {s['of']}{partly}."]
+    if is_open and poll.get('closes_at'):
+        lines += ['', embeds.closes_line(poll['closes_at'])]
+    embed = card(plain(poll['title']), '\n'.join(lines), f"{SITE_URL}/polls/{poll['id']}")
+    live = poll.get('reveal') == 'live' and mode != 'none'
+    if is_open:
+        embed.set_footer(text=f"{poll.get('how') or ''} Picks save as you go.{' Answers show as they come in.' if live else ''}".strip())
+    elif poll['status'] == 'closed' and mode != 'none':
+        embed.set_footer(text='Answers show as they come in.' if live else "Results come once it's finalized.")
+    embeds._sheet(embed, cat.get('sheet'))
+    return embed
+
+
+def new_poll_embed(ballots):
+    return card('New poll', f"{'Pick an awards ballot, or describe' if ballots else 'Describe'} any poll and the AI drafts it. You see the draft first.")
+
+
+LIVE_IN_DISCORD = {'post': "the poll's post updates", 'feed': 'each is posted under it', 'both': "the poll's post updates and each is posted under it"}
+
+
+def draft_embed(d):
+    """A poll that isn't made yet: its questions, how it's scored, when answers show and when it closes."""
+    mode, live = d.get('scoring_mode') or 'none', d.get('reveal') == 'live'
+    lines = [f"Check this first: {d['notes']}" if d.get('notes') else None, d.get('description'), d.get('how'),
+             None if mode == 'none' else f"Answers show as you set them, and {LIVE_IN_DISCORD.get(d.get('live_discord') or 'both')}." if live
+             else "Answers show when it's finalized.",
+             f"Voting closes {datetime.fromisoformat(d['closes_at']).strftime('%a, %b %-d at %-I:%M %p')}." if d.get('closes_at') else None,
+             'From all films.' if d.get('scope') == 'all' else "From what's showing locally."]
+    embed = card(f"Draft: {plain(d['title'])}", '\n'.join(x for x in lines if x))
+    for c in d['categories'][:8]:
+        names = [embeds.answer_text({'text': o['text'], 'detail': (o.get('extra') or {}).get('detail')}) for o in c['options']]
+        embed.add_field(name=c['title'][:256], inline=False,
+                        value=plain(', '.join(names[:8]))[:480] + (f' and {len(names) - 8} more' if len(names) > 8 else '') or 'Nobody yet')
+    if len(d['categories']) > 8:
+        embed.add_field(name='And', value=f"{len(d['categories']) - 8} more questions", inline=False)
+    embeds._sheet(embed, d.get('sheet'))
+    return embed
+
+
+def answers_embed(a, i, here):
+    """Marking a poll's answers: one question's nominees (`here`: this page of them, numbered), with how many picked each."""
+    poll, cat = a['poll'], a['categories'][i]
+    rows = [f"{f'**{_nominee(cat, n, o)}**, the answer' if cat['answer'] == o['id'] else _nominee(cat, n, o)}: {plural(o['picks'], 'pick', 'picks')}" for n, o in here]
+    when = ('Members see each answer as you set it, and that question locks.' if poll['live'] else
+            'A plain vote, so nothing is scored.' if poll['scoring_mode'] == 'none' else
+            "It's finalized, so a change counts right away." if poll['status'] == 'scored' else 'Members see the answers when you finalize.')
+    state = {'open': 'Voting is open', 'closed': 'Voting is closed', 'scored': 'Finalized'}[poll['status']]
+    embed = card(f"Answers: {plain(poll['title'])}", '\n'.join([
+        f"### {plain(cat['title'])}", f"{i + 1} of {len(a['categories'])}. {state}, {plural(a['decided'], 'answer', 'answers')} set.", '', *rows, '', when]),
+        f"{SITE_URL}/polls/{poll['id']}")
+    embeds._sheet(embed, cat.get('sheet'))
+    return embed

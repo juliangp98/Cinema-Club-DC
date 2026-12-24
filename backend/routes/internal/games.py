@@ -11,13 +11,15 @@ from app import (Group, HOME_GROUP_ID, Poll, PollCategory, PollDraft, PollVote, 
 import places
 import poll_rules
 import poll_sheets
+import sent_once
 from routes.internal.common import require_internal, resolve_discord_user
+from routes.internal.plans import _to_do
 
 
 @app.route('/api/internal/polls/draft', methods=['POST'])
 @require_internal
 def internal_draft_poll():
-    """The bot's /poll make: — organizers only, same rules as the site."""
+    """/play's New poll: organizers only, the same rules as the site."""
     data = request.json or {}
     user, err = resolve_discord_user(data)
     if err:
@@ -27,8 +29,8 @@ def internal_draft_poll():
     if err:
         return err
     body, status = _draft_poll(user, db.session.get(Group, group_id), data.get('prompt'), data.get('scope') or 'playing')
-    # /poll make's own choices — how it's scored, answers all at once or live,
-    # and a live poll in Discord — over the AI's.
+    # What was picked in the form (how it's scored, answers all at once or live,
+    # and a live poll in Discord) wins over the AI's.
     picked = {k: data[k] for k, allowed in (('scoring_mode', SCORING_MODES), ('reveal', REVEALS), ('live_discord', LIVE_DISCORD))
               if data.get(k) in allowed}
     if status < 300:
@@ -41,16 +43,52 @@ def internal_draft_poll():
         if picked:
             d.data_json = _json.dumps({**_json.loads(d.data_json), **picked})
             db.session.commit()
-            body.update(picked)
-        body['how'] = poll_rules.describe(mode, poll_rules.clean(mode, body.get('rules')))
-        body['sheet'] = poll_sheets.of_draft(d.id, body['categories'])
+        body = _draft(d, user)
     return jsonify(body), status
+
+
+def _draft(d, user):
+    """A draft as the bot shows it: the poll it would make, how it's scored in words, and its pictures."""
+    body = _json.loads(d.data_json)
+    mode = body.get('scoring_mode') or 'none'
+    rules = poll_rules.clean(mode, body.get('rules'))
+    return {'id': d.id, 'group_id': d.group_id, 'prompt': d.prompt, **body, 'how': poll_rules.describe(mode, rules),
+            'wrong': bool(mode != 'none' and rules.get('wrong')), 'sheet': poll_sheets.of_draft(d.id, body['categories']),
+            'poll_id': d.poll_id if d.poll_id and db.session.get(Poll, d.poll_id) else None,
+            'can_share': bool(can_share(user, d.group_id)), 'share': share_prefs(user)['poll']}
+
+
+def _draft_of(draft_id, data):
+    """(user, draft, error) for an organizer of the club it's for."""
+    user, err = resolve_discord_user(data)
+    if err:
+        return None, None, err
+    d = db.session.get(PollDraft, draft_id)
+    if not d:
+        return None, None, (jsonify({'error': 'draft_not_found'}), 404)
+    _, err = require_role(user, d.group_id, 'organizer')
+    return (None, None, err) if err else (user, d, None)
+
+
+@app.route('/api/internal/poll-drafts/<int:draft_id>', methods=['GET', 'POST'])
+@require_internal
+def internal_poll_draft(draft_id):
+    """A draft again, or {wrong} (POST): whether a wrong pick loses points."""
+    data = (request.json or {}) if request.method == 'POST' else request.args
+    user, d, err = _draft_of(draft_id, data)
+    if err:
+        return err
+    if request.method == 'POST' and isinstance(data.get('wrong'), bool):
+        kept = _json.loads(d.data_json)
+        d.data_json = _json.dumps({**kept, 'rules': {**(kept.get('rules') or {}), 'wrong': data['wrong']}})
+        db.session.commit()
+    return jsonify(_draft(d, user))
 
 
 @app.route('/api/internal/polls/ready-made')
 @require_internal
 def internal_ready_made_polls():
-    """/poll make's suggestions: this season's awards ballots."""
+    """New poll's suggestions: this season's awards ballots."""
     import awards
     import places
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
@@ -60,28 +98,32 @@ def internal_ready_made_polls():
 @app.route('/api/internal/poll-drafts/<int:draft_id>/create', methods=['POST'])
 @require_internal
 def internal_create_from_draft(draft_id):
-    """Discord's "Create now": the draft becomes an open poll, announced in #movies."""
+    """Discord's "Create now": the draft becomes an open poll, once however often it's pressed. `announce`: now | none
+    (left out: unless their "Polls I create" setting says Never), in `channel_id` (none: the club's channel)."""
     data = request.json or {}
-    user, err = resolve_discord_user(data)
-    if err:
-        return err
-    d = db.session.get(PollDraft, draft_id)
-    if not d:
-        return jsonify({'error': 'draft_not_found'}), 404
-    _, err = require_role(user, d.group_id, 'organizer')
+    user, d, err = _draft_of(draft_id, data)
     if err:
         return err
     if d.poll_id and db.session.get(Poll, d.poll_id):
         return jsonify({'error': 'already_created', 'poll_id': d.poll_id}), 409
-    draft = _json.loads(d.data_json)
-    poll, err = build_poll(d.group_id, user, draft)
+
+    def make():
+        poll, err = build_poll(d.group_id, user, _json.loads(d.data_json))
+        if poll:
+            d.poll_id = poll.id
+            db.session.commit()
+        return poll, err
+    poll_id, err, again = sent_once.make_once(f'poll-draft:{draft_id}', make)
     if err:
-        return err
-    d.poll_id = poll.id
-    db.session.commit()
-    # Announced like the site's form does by default: unless their "Polls I create" setting says Never.
-    announce_new_poll(poll, user, {'announce': 'none' if share_prefs(user)['poll'] == 'never' else 'now'})
-    return jsonify({**poll.to_dict(include_categories=True), 'announced': _live_post('poll', poll.id, poll.group_id) is not None}), 201
+        return (jsonify({'error': err}), 409) if isinstance(err, str) else err
+    if again:
+        return jsonify({'error': 'already_created', 'poll_id': poll_id}), 409
+    poll, choice = db.session.get(Poll, poll_id), data.get('announce')
+    if choice not in ('now', 'none'):
+        choice = 'none' if share_prefs(user)['poll'] == 'never' else 'now'
+    announce_new_poll(poll, user, {'announce': choice}, data.get('channel_id'))
+    post = _live_post('poll', poll.id, poll.group_id)
+    return jsonify({**poll.to_dict(include_categories=True), 'announced': bool(post), 'posts': _to_do([post]) if post else []}), 201
 
 
 def _answer(option):
@@ -139,8 +181,8 @@ def internal_poll_answers(poll_id):
 @app.route('/api/internal/polls/<int:poll_id>/run', methods=['POST'])
 @require_internal
 def internal_poll_run(poll_id):
-    """{action: close | reopen | finalize, post_results?} — the rest of
-    running a poll from Discord. Returns the answers view."""
+    """{action: close | reopen | finalize, post_results?, channel_id?} — the rest of
+    running a poll from Discord. Returns the answers view, and `posts`: what the bot posts right away."""
     data = request.json or {}
     user, poll, err = _poll_runner(poll_id, data)
     if err:
@@ -150,12 +192,13 @@ def internal_poll_run(poll_id):
         set_poll_status(poll, 'closed' if action == 'close' else 'open')
         db.session.commit()
     elif action == 'finalize':
-        err = finalize_poll(poll, user, None, data.get('post_results'))
+        err = finalize_poll(poll, user, None, data.get('post_results'), data.get('channel_id'))
         if err:
             return jsonify({'error': err}), 400
     else:
         return jsonify({'error': 'Unknown action'}), 400
-    return jsonify({**poll_answers(user, poll), 'results_posted': _live_post('poll_results', poll.id, poll.group_id) is not None})
+    post = _live_post('poll_results', poll.id, poll.group_id)
+    return jsonify({**poll_answers(user, poll), 'results_posted': bool(post), 'posts': _to_do([post]) if post else []})
 
 
 def poll_ballot(user, poll):
@@ -209,15 +252,70 @@ def internal_polls():
     close_due_polls(force=True)
     q = Poll.query.filter_by(group_id=group_id)
     if request.args.get('include_closed'):
-        # /poll vote's picker: open polls, then ones that closed in the last 60 days
-        # (to check your picks and results).
-        recent = _utcnow_naive() - timedelta(days=60)
-        ended = db.func.coalesce(Poll.scored_at, Poll.closed_at, Poll.created_at)
-        polls = q.filter(db.or_(Poll.status == 'open', ended >= recent)).all()
-        polls.sort(key=lambda p: (p.status != 'open', -(p.scored_at or p.closed_at or p.created_at).timestamp()))
+        polls = _lately(group_id)
     else:
         polls = q.filter_by(status='open').all()
     return jsonify([p.to_dict() for p in polls])
+
+
+def _lately(group_id):
+    """Open polls, then the ones that closed in the last 60 days (to check your picks and results)."""
+    recent = _utcnow_naive() - timedelta(days=60)
+    ended = db.func.coalesce(Poll.scored_at, Poll.closed_at, Poll.created_at)
+    polls = Poll.query.filter_by(group_id=group_id).filter(db.or_(Poll.status == 'open', ended >= recent)).all()
+    return sorted(polls, key=lambda p: (p.status != 'open', -(p.scored_at or p.closed_at or p.created_at).timestamp()))
+
+
+@app.route('/api/internal/polls/mine')
+@require_internal
+def internal_polls_mine():
+    """/play's list of polls, for one member: what's open and what closed lately, how many questions they've
+    answered in each and whether they run it, and whether they can make one."""
+    user, err = resolve_discord_user(request.args)
+    if err:
+        return err
+    group_id = _as_int(request.args.get('group_id'))
+    member = _active_membership(user, group_id)
+    if not member:
+        return jsonify({'error': 'not_member'}), 403
+    close_due_polls(force=True)
+    polls = _lately(group_id)
+    answered = dict(db.session.query(PollCategory.poll_id, db.func.count(db.distinct(PollCategory.id)))
+                    .join(PollVote, PollVote.category_id == PollCategory.id)
+                    .filter(PollCategory.poll_id.in_([p.id for p in polls]), PollVote.user_id == user.id)
+                    .group_by(PollCategory.poll_id).all())
+    return jsonify({'can_make': role_at_least(member, 'organizer'),
+                    'polls': [{'id': p.id, 'title': p.title, 'status': p.status, 'closes_at': utc_iso(p.closes_at), 'questions': len(p.categories),
+                               'answered': answered.get(p.id, 0), 'you_run': runs_poll(user, p, member)} for p in polls]})
+
+
+@app.route('/api/internal/polls/<int:poll_id>/about')
+@require_internal
+def internal_poll_about(poll_id):
+    """A poll itself, for one member: what its post says, how far they've got with it, and where the post is."""
+    from polls import poll_payload
+    user, poll, err = _internal_poll_voter(poll_id, request.args)
+    if err:
+        return err
+    poll_open(poll)
+    post = _live_post('poll', poll.id, poll.group_id)
+    return jsonify({**poll_payload(poll), 'you_run': runs_poll(user, poll), 'share': share_prefs(user)['poll'],
+                    'answered': PollVote.query.join(PollCategory).filter(PollCategory.poll_id == poll.id, PollVote.user_id == user.id)
+                    .with_entities(PollVote.category_id).distinct().count(), 'posted': bool(post), 'post_url': post and post.jump_url})
+
+
+@app.route('/api/internal/polls/<int:poll_id>/card')
+@require_internal
+def internal_poll_card(poll_id):
+    """An open poll as everyone sees it when somebody posts it: whoever made it isn't named if they never share theirs."""
+    from polls import poll_payload
+    poll = db.session.get(Poll, poll_id)
+    if not poll or poll.group_id != _as_int(request.args.get('group_id')) or not poll_open(poll):
+        return jsonify({'error': 'poll_not_found'}), 404
+    p = poll_payload(poll)
+    if poll.creator and share_prefs(poll.creator)['poll'] == 'never':
+        p['creator'] = None
+    return jsonify(p)
 
 
 def _internal_poll_voter(poll_id, data):
