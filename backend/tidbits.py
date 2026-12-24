@@ -49,6 +49,11 @@ class Film(NamedTuple):
     poster: str | None
     movie: object                # ours, if it is
 
+    @property
+    def same(self):
+        """The same for a film we've listed twice."""
+        return ('tmdb', self.movie.tmdb_id) if self.movie and self.movie.tmdb_id else self.key
+
 
 class View(NamedTuple):
     """One person seeing one film once."""
@@ -107,6 +112,12 @@ class Facts:
     def quiet(self, uid):
         """They've turned these off (User.stats_shown): the club's don't name them either."""
         return self.people[uid].stats_shown is False
+
+    @cached_property
+    def viewings(self):
+        """Each person's viewings of each film, with the stars they gave it (second_looks)."""
+        import second_looks
+        return second_looks.viewings(self)
 
     @cached_property
     def low_points(self):
@@ -174,10 +185,11 @@ def _films(rows, logged):
 
 class Look:
     """A month or a year of one person's films (`who`), or of the whole club's. `mine`: they're looking at
-    their own, so what nobody else knows about is there too."""
+    their own, so what nobody else knows about is there too. `named`: for the bot, the only people it can name (None:
+    anyone), and `heard` (person, screening): whether the channel knows they were there."""
 
-    def __init__(self, facts, period, who=None, mine=False):
-        self.facts, self.period, self.who, self.mine = facts, period, who, mine
+    def __init__(self, facts, period, who=None, mine=False, named=None, heard=None):
+        self.facts, self.period, self.who, self.mine, self.named, self.heard = facts, period, who, mine, named, heard
         self.start, self.end = bounds(period)
         self.over = self.end <= facts.now
         self.now = min(self.end, facts.now)
@@ -185,14 +197,31 @@ class Look:
     def may_say(self, views):
         return [v for v in views if (v.known or self.mine) and (self.who is None or v.who == self.who)]
 
+    def may_name(self, uid, show=None):
+        """In a line about the club: they haven't turned these off, and the bot can name them (and say they saw `show`)."""
+        return not self.facts.quiet(uid) and (self.named is None or uid in self.named and (show is None or self.heard(uid, show)))
+
     @cached_property
     def views(self):
         return self.may_say(self.facts.between(self.start, self.end))
 
     @cached_property
+    def seconds(self):
+        """The films rated again in that time (second_looks.Second). A line about the club has only stars its channel has seen."""
+        import second_looks
+        found = second_looks.looks(self.facts, self.start, self.end, self.who, self.mine, posted=self.who is None)
+        return [s for s in found if self.who or self.may_name(s.who)]
+
+    @cached_property
     def ever(self):
         """Up to the end of it: what began before."""
         return self.may_say(self.facts.between(None, self.end))
+
+    @cached_property
+    def seconds_ever(self):
+        """…and every one there was before."""
+        import second_looks
+        return second_looks.looks(self.facts, datetime.min, self.end, self.who, self.mine)
 
     @cached_property
     def others(self):
@@ -256,6 +285,37 @@ def hours(minutes):
     return f'{minutes // 60}h {minutes % 60:02d}m'
 
 
+def stars(n):
+    """'four and a half', to go before "stars": {.5: 'half a star', 1: 'one'}."""
+    whole = int(n)
+    return 'half a star' if n == .5 else f'{number(whole)} and a half' if n % 1 else number(whole)
+
+
+def _near(n):
+    """To the quarter star, or from one up to the half."""
+    return round(n * 4) / 4 if n < 1 else round(n * 2) / 2
+
+
+def a_star(n):
+    """How far a rating moved: 'half a star', 'about a star and a half', 'two stars'."""
+    near = _near(n)
+    said = {.25: 'a quarter of a star', .5: 'half a star', .75: 'three quarters of a star', 1: 'a star', 1.5: 'a star and a half'}.get(near) or f'{stars(near)} stars'
+    return said if abs(near - n) < .01 else f'about {said}'
+
+
+QUARTERS = {0: '', .25: '¼', .5: '½', .75: '¾'}
+
+
+def figure(n):
+    """4.5 → '4½', for where there's only room for that."""
+    return f"{int(n) or ''}{QUARTERS[n % 1]}"
+
+
+def moved(change):
+    """'+1½', '−¼'"""
+    return ('+' if change > 0 else '−') + figure(_near(abs(change)))
+
+
 # ─── The stats ────────────────────────────────────────────────────────────────
 
 class Found(NamedTuple):
@@ -263,7 +323,6 @@ class Found(NamedTuple):
     value: float
     view: View                   # the latest film in it: when it last changed, and its poster
     more: object = None          # whatever else its words need
-    names: tuple = ()            # people it names who aren't who it's about
     subject: object = None       # what it's about, if that isn't the film: nothing's said twice about one thing
     ahead: bool = False          # of everyone in the club
 
@@ -422,7 +481,7 @@ def _again(look):
     by = {}
     for v in look.ever:
         if v.sure:
-            days = by.setdefault(v.film.key, [])
+            days = by.setdefault(v.film.same, [])
             if not days or (v.at.date() - days[-1].at.date()).days >= (1 if v.show and days[-1].show else 2):
                 days.append(v)
     seen = [vs for vs in by.values() if len(vs) > 1 and vs[-1].at >= look.start]
@@ -439,7 +498,89 @@ def _say_again(look, f):
     return Words(text, 'Went back', f'{title}, {times(f.value)}', str(f.value), 'times')
 
 
+# …and what they made of a film the next time
+
+def _most_moved(seconds):
+    """The biggest move, up or down; level, the latest."""
+    return max(seconds, key=lambda s: (abs(s.change), s.view.at), default=None)
+
+
+def _changed(look):
+    s = _most_moved(look.seconds)
+    return s and Found(abs(s.change), s.view, s)
+
+
+def _say_changed(look, f):
+    s, title = f.more, f.view.film.title
+    who = 'you' if look.mine else look.facts.names[s.who]
+    first = stars(s.first) if s.first == .5 else f"{stars(s.first)} star{'' if s.first == 1 else 's'}"
+    text = f'{title} went from {first} to {stars(s.last)} for {who} '
+    text += ('the second time.' if s.times == 2 else 'on a rewatch.' if not look.mine or not s.whole else
+             f"over {number(s.times)} viewings: {', '.join(figure(v.stars) for v in s.ratings)}.")
+    return Words(text, 'Second look', f'{start(who)} went from {figure(s.first)} to {figure(s.last)} on {title}', moved(s.change), 'star' if f.value <= 1 else 'stars')
+
+
+REWATCHED = 3                    # films with two ratings, before it's a habit
+
+
+def _second_time(look):
+    if len(look.seconds_ever) < REWATCHED or not look.seconds:
+        return None
+    average = sum(s.change for s in look.seconds_ever) / len(look.seconds_ever)
+    return Found(abs(average), max(look.seconds, key=lambda s: s.view.at).view, average, subject='second time')
+
+
+def _say_second_time(look, f):
+    up, who = f.more > 0, 'you go' if look.mine else f'{look.facts.names[look.who]} goes'
+    move = a_star(f.value)
+    return Words(f"Films {'gain' if up else 'lose'} {move} on average when {who} back to them.", 'Rewatches', f"{'Up' if up else 'Down'} {move}",
+                 moved(f.more), 'on average')
+
+
+def _holds_up(look):
+    same = [s for s in look.seconds if s.whole and len({v.stars for v in s.ratings}) == 1]
+    s = max(same, key=lambda s: (s.times, s.last, s.view.at), default=None)
+    return s and Found(s.times, s.view, s)
+
+
+def _say_holds_up(look, f):
+    s, title = f.more, f.view.film.title
+    gave = f"{stars(s.last) if s.last == .5 else stars(s.last) + (' star' if s.last == 1 else ' stars')} every time"
+    text = (f"{look.they('saw')} {title} for the {_nth(s.times)} time {look.when} and gave it {gave}." if look.over else
+            f"{look.have('seen', 'saw')} {title} {times(s.times)} and given it {gave}.")
+    return Words(text, 'Holds up', f"{figure(s.last)} star{'' if s.last <= 1 else 's'} every time, {title}", str(s.times), 'times')
+
+
+def _nth(n):
+    return {3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth', 7: 'seventh', 8: 'eighth', 9: 'ninth', 10: 'tenth'}.get(n) or f"{n}{'th' if 10 < n % 100 < 14 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
 # The club's
+
+GREW = 2                         # people, before it's the club's
+
+
+def _grew(look):
+    """Or wore off: the film whose rewatchers moved the furthest, on average."""
+    by = {}
+    for s in look.seconds:
+        by.setdefault(s.view.film.same, []).append(s)
+    moved = [(abs(sum(s.change for s in ss) / len(ss)), max(s.view.at for s in ss), ss) for ss in by.values() if len(ss) >= GREW]
+    if not moved:
+        return None
+    value, _, ss = max(moved, key=lambda m: m[:2])
+    return Found(value, max(ss, key=lambda s: s.view.at).view, sorted(ss, key=lambda s: look.facts.names[s.who]))
+
+
+def _say_grew(look, f):
+    ss, title = f.more, f.view.film.title
+    up, move, n = sum(s.change for s in ss) > 0, a_star(f.value), len(ss)
+    names = [look.facts.names[s.who] for s in ss] if n < TOGETHER else [f'{number(n)} of you']
+    alike = len({s.change for s in ss}) == 1
+    who = f'both {both(names)}' if n == 2 and alike else both(names)
+    return Words(f"{title} {'grows on you' if up else 'wears off'}: {'up' if up else 'down'} {move}{'' if alike else ' on average'} for {who} on a rewatch.",
+                 'Grew on you' if up else 'Wore off', f"{'Up' if up else 'Down'} {move} for {n} of you, {title}", moved(sum(s.change for s in ss) / n), 'star' if f.value <= 1 else 'stars')
+
 
 TOGETHER = 4                     # people, before it's a crowd
 
@@ -527,14 +668,14 @@ def _only_one(look):
     alone = lambda mine: len(set().union(*(who for other, who in seen.items() if begins(other, mine) or begins(mine, other)))) == 1
     found = []
     for v in look.views:
-        if v.show and v.sure and not look.facts.quiet(v.who) and len(seen[name(v)]) == 1 and alone(name(v)):
+        if v.show and v.sure and len(seen[name(v)]) == 1 and alone(name(v)) and look.may_name(v.who, v.row):
             n, last = look.facts.showings.get(v.film.movie.tmdb_id or -v.film.movie.id, (0, None))
             if 0 < n <= FEW and last < look.facts.now:
                 found.append((FEW + 1 - n, v.at, v, n))
     if not found:
         return None
     value, _, v, n = max(found, key=lambda f: f[:2])
-    return Found(value, v, n, names=(v.who,))
+    return Found(value, v, n)
 
 
 def _say_only_one(look, f):
@@ -610,6 +751,10 @@ METRICS = {m.key: m for m in (
     Metric('longest_sit', 'oddities', 'clock', 150, 330, _longest_sit, _say_longest_sit),
     Metric('again', 'oddities', 'stub', 2, 4, _again, _say_again),
     Metric('on_film', 'format', 'theatre', 3, 8, _on_film, _say_on_film),
+    Metric('changed', 'ratings', 'edit', .5, 2, _changed, _say_changed),
+    Metric('second_time', 'ratings', 'edit', .25, 1, _second_time, _say_second_time),
+    Metric('holds_up', 'ratings', 'check', 3, 6, _holds_up, _say_holds_up),
+    Metric('grew', 'ratings', 'edit', .5, 2, _grew, _say_grew),
     Metric('running_into', 'people', 'user', 3, 6, _running_into, _say_running_into),
     Metric('most_seen', 'together', 'users', TOGETHER, 8, _most_seen, _say_most_seen),
     Metric('biggest_night', 'together', 'users', TOGETHER, 8, _biggest_night, _say_biggest_night),
@@ -619,12 +764,13 @@ METRICS = {m.key: m for m in (
     Metric('longest', 'oddities', 'clock', 120, 240, _longest, _say_longest),
     Metric('low_point', 'theatres', 'warning', 1, 4, _low_point, _say_low_point),
 )}
-THEIRS = ('genre', 'age', 'weeks', 'time_of_day', 'longest_sit', 'again', 'on_film')
-CLUBS = ('running_into', 'most_seen', 'biggest_night', 'only_one', 'nights')
-CARD = (*CLUBS, 'oldest', 'longest', 'low_point')        # in the order a card has them
+THEIRS = ('genre', 'age', 'weeks', 'time_of_day', 'longest_sit', 'again', 'on_film', 'changed', 'second_time', 'holds_up')
+CLUBS = ('running_into', 'most_seen', 'biggest_night', 'only_one', 'nights', 'grew')
+CARD = (*CLUBS, 'changed', 'oldest', 'longest', 'low_point')        # in the order a card has them
+YEARS = ('grew', 'changed'), ('oldest', 'longest', 'low_point')      # the year's: the better of the first, and all of the rest
 
 
-NOT_A_FILM = {'age', 'weeks', 'time_of_day', 'nights'}   # one film's poster beside these would say it's about that film
+NOT_A_FILM = {'age', 'weeks', 'time_of_day', 'nights', 'second_time'}   # one film's poster beside these would say it's about that film
 
 
 def find(look, key):
@@ -638,14 +784,14 @@ def find(look, key):
 NEWS = timedelta(days=7)         # it changed this week: that's a point
 
 
-def pick(look, keys, n, may=None, turns=False):
+def pick(look, keys, n, new=None, turns=False):
     """[(which, Found)], the best `n` of these: how far past the least it takes, whether it's news, and whether
-    nobody else comes near. Never two of a family, nor two about one film unless there's room left. `may`: (Found) →
-    whether it can be said here. `turns`: the first is another of the best each week."""
+    nobody else comes near. Never two of a family, nor two about one film unless there's room left. `new`: (Found) →
+    whether it's worth saying here. `turns`: the first is another of the best each week."""
     ranked = []
     for key in keys:
         m, f = METRICS[key], find(look, key)
-        if f and (not may or may(f)):
+        if f and (not new or new(f)):
             score = 2 * min((f.value - m.least) / (m.wow - m.least), 1) + (look.now - f.view.at <= NEWS) + f.ahead / 2
             ranked.append((score, crc32(f'{key}:{look.who}'.encode()), key, f))       # (level: always the same one)
     ranked.sort(key=lambda r: r[:2], reverse=True)
@@ -704,9 +850,9 @@ def of_club(group, period):
     return [tidbit(look, key, f) for key, f in pick(look, CLUBS, ON_THE_CLUBS, turns=not look.over)]
 
 
-def one(group, name, viewer=None):
+def one(group, name, viewer=None, named=None, heard=None):
     """The one with this name (tidbit's), as it is now, to `viewer` or to the whole club; None if it no longer stands,
-    or isn't theirs to see."""
+    or isn't theirs to see. `named`, `heard`: a Look's, for one about the club that the bot says."""
     from app import db, User
     key, whose, period = (name.split(':') + ['', ''])[:3]
     f = facts(group)
@@ -717,7 +863,7 @@ def one(group, name, viewer=None):
     if user and not mine and user.stats_shown is False:
         return None
     try:
-        look = Look(f, period, user and user.id, mine)
+        look = Look(f, period, user and user.id, mine, named, heard)
     except ValueError:
         return None
     found = find(look, key)
@@ -725,9 +871,16 @@ def one(group, name, viewer=None):
 
 
 def lines(group, period, keys):
-    """[[label, which]] for a list: these ones, in this order, if they've something to say."""
+    """[[label, which]] for a list: these ones, if they've something to say."""
     look = Look(facts(group), period)
     return _as_lines(look, {key: f for key in keys if (f := find(look, key))})
+
+
+def year_card(group, period, named=None, heard=None):
+    """The lines for a year's card: the same ones every time, and one about ratings if there's one to say."""
+    best, always = YEARS
+    look = Look(facts(group), period, named=named, heard=heard)
+    return _as_lines(look, {**dict(pick(look, best, 1)), **{key: f for key in always if (f := find(look, key))}})
 
 
 def _as_lines(look, found):
@@ -744,8 +897,8 @@ def card(group, period, named=None, heard=None):
     for _ in range(MONTHS_BACK):                         # (what the last one said depends on the one before it)
         months.insert(0, (bounds(months[0])[0] - timedelta(days=1)).strftime('%Y-%m'))
     for month in months:
-        look, said = Look(f, month), {about(g) for g in chosen.values()}
-        chosen = dict(pick(look, CARD, ON_A_CARD, lambda g: about(g) not in said and all(named is None or uid in named and heard(uid, g.view.row) for uid in g.names)))
+        look, said = Look(f, month, named=named, heard=heard), {about(g) for g in chosen.values()}
+        chosen = dict(pick(look, CARD, ON_A_CARD, lambda g: about(g) not in said))
     return _as_lines(look, chosen)
 
 

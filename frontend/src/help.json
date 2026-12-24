@@ -415,7 +415,7 @@
     {
      "id": "film-stats",
      "q": "What are the lines over my stubs?",
-     "a": "Up to three things [the films you've seen this year](me-stubs) add up to: your longest sit, a film you went back for, your weeks in a row. They change as you see more, and there's nothing there until there's something worth saying. Yours count every film on your list. On your page, members of your clubs see one or two, from films the club already knows about: one that's only in your diary is never named or counted there. [The Club page](club) has a couple for the club's month. To keep yours to yourself, and your name out of the club's, turn off “Show what my films add up to” in [Settings → Privacy and sharing](settings-privacy)."
+     "a": "Up to three things [the films you've seen this year](me-stubs) add up to: your longest sit, a film you went back for, one you rated differently the second time, your weeks in a row. They change as you see more, and there's nothing there until there's something worth saying. Yours count every film on your list. On your page, members of your clubs see one or two, from films the club already knows about: one that's only in your diary is never named or counted there, and a rating is only there if your club can [already see it](help:ratings-shown). [The Club page](club) has a couple for the club's month. To keep yours to yourself, and your name out of the club's, turn off “Show what my films add up to” in [Settings → Privacy and sharing](settings-privacy)."
     }
    ]
   },
@@ -497,7 +497,7 @@
     {
      "id": "month-card",
      "q": "What's the month's card?",
-     "a": "The club's month in one picture: how many films, how many of them together, who saw the most, whose keys are new and up to four things that stood out (the oldest film, a big night, an actor you all kept seeing), over the map of where everyone went. It doesn't say the same thing two months running. The number is of different films; who saw the most goes by viewings, so a second time counts again. On [the Club page](club), See the card has this month so far, any of the last 12, or a whole year, to save or send on. On the 1st the bot posts the last one in Discord if the club has that on, and in January the year's with it ([Club settings → Discord](club-settings-server))."
+     "a": "The club's month in one picture: how many films, how many of them together, who saw the most, whose keys are new and up to four things that stood out (the oldest film, a big night, an actor you all kept seeing, a rating that moved on a rewatch), over the map of where everyone went. It doesn't say the same thing two months running. The number is of different films; who saw the most goes by viewings, so a second time counts again. On [the Club page](club), See the card has this month so far, any of the last 12, or a whole year, to save or send on. On the 1st the bot posts the last one in Discord if the club has that on, and in January the year's with it ([Club settings → Discord](club-settings-server))."
     },
     {
      "id": "leaderboard",
@@ -746,7 +746,7 @@
     {
      "id": "ratings-shown",
      "q": "Will people see my ratings?",
-     "a": "The ones Filmlinkd posts in your club's channel show on the site too, in the feed and your stubs: your club has seen them already. A review with spoilers stays in Discord. The rest of your diary's ratings show only to you, unless you turn on “Show my star ratings with my check-ins” in [Settings → Privacy and sharing](settings-privacy); then a rating and a link to your review appear on that screening in the feed. Disconnecting forgets your username and everything we read from your diary; films posted in the channel stay in your stubs until you take them off."
+     "a": "The ones Filmlinkd posts in your club's channel show on the site too, in the feed and your stubs: your club has seen them already. A review with spoilers stays in Discord. The rest of your diary's ratings show only to you, unless you turn on “Show my star ratings with my check-ins” in [Settings → Privacy and sharing](settings-privacy); then a rating and a link to your review appear on that screening in the feed. When you rate a film again, your page can say how it changed, if your club can see both ratings. The month's and year's cards can too, only from ratings posted in the channel. Disconnecting forgets your username and everything we read from your diary; films posted in the channel stay in your stubs until you take them off."
     }
    ]
   },

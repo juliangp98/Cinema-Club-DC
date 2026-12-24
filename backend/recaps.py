@@ -25,7 +25,7 @@ def of(group, period, people=None, card=True):
     more saw at the same screening, a person's `films` every viewing. `since`: the month a year's films start
     in, if that isn't January (most clubs start counting later). Its map is as big as the visits in that time, with whoever held each
     key at the end of it (map.people). `people`: only these are named. A film from someone's diary counts,
-    but it's only named if the club knows about it (tidbits.Look). `card`: a month's lines are the best of them (tidbits.card);
+    but it's only named if the club knows about it (tidbits.Look). `card`: a month's lines are the best of them (tidbits.card, year_card);
     without it they're the same few every time, for a page."""
     import club_news
     import theatre_map
@@ -46,7 +46,7 @@ def of(group, period, people=None, card=True):
             'since': views[0].at.strftime('%B') if len(period) == 4 and views and views[0].at.month > 1 else None,
             'people': [{'user': _brief_user(users[uid]), 'films': n} for uid, n in sorted(count.items(), key=lambda c: (-c[1], c[0])) if uid in users],
             'lines': [line for line in (_most(count, users), _keys(before, held, len(period) == 4, users)) if line]
-            + (tidbits.card(group, period, people, heard) if card and len(period) == 7 else tidbits.lines(group, period, ('oldest', 'longest', 'low_point'))),
+            + ((tidbits.card if len(period) == 7 else tidbits.year_card)(group, period, may if people is not None else None, heard) if card else tidbits.lines(group, period, ('oldest', 'longest', 'low_point'))),
             'map': {'city': places.club_city(group), 'size': shape['size'] if shape else None, 'theatres': theatres,
                     'people': {t['key']: _brief_user(users[t['key']]) for t in theatres if t['key']}}}
 

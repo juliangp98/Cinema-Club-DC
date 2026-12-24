@@ -367,7 +367,7 @@ export default function MeSettings({ user, apiBase }) {
           {lb && (
             <>
               <SwitchRow label="Show my star ratings with my check-ins" checked={!!lb.ratings} disabled={noLb}
-                         hint={noLb ? "Connect Letterboxd (Connections) first." : "In the club feed, with a link to your review."}
+                         hint={noLb ? "Connect Letterboxd (Connections) first." : "In the club feed, with a link to your review, and on your page when one changes on a rewatch."}
                          onChange={v => lbCall("PUT", { ratings: v })} />
               <SwitchRow label="Let a line from my reviews be a quiz clue" checked={lb.clues !== false} disabled={noLb}
                          hint={noLb ? "Connect Letterboxd (Connections) first."
