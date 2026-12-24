@@ -50,6 +50,7 @@ ON_THE_WAY = timedelta(hours=3)           # of several films on a marquee, their
 JUST_BEEN = timedelta(hours=5)            # …or started this recently
 AHEAD = timedelta(days=92)                # a ticket can be for a film this far off
 SHOWN = 200                               # of someone's films, in a list
+TMDB_IS_DOWN = 3                          # films in a row it doesn't answer about: the rest wait for the next time
 OLDER = ('typed', 'photos')               # what people posted themselves before the bot counted it (read_older)
 STILL_THAT_ONE = timedelta(days=7)        # "saw Heat", with no day: the time they saw it this recently
 MIDNIGHT = time(23, 0)
@@ -178,8 +179,8 @@ def ours(stubs):
 
 def fill_posters(limit=150):
     """TMDB's posters for films we don't list, newest first (Filmlinkd's posts give a title
-    and a year, no id). '' is one TMDB hasn't got. Which film it's of is kept, so it's renewed
-    with the rest (tmdb_terms.py). Returns how many were found. Commits."""
+    and a year, no id). '' is one TMDB hasn't got, and isn't asked about again. Which film it's of
+    is kept, so it's renewed with the rest (tmdb_terms.py). Returns how many were found. Commits."""
     import enrich
     from app import Stub, db
     wanted = db.or_(Stub.poster_url.is_(None), db.and_(Stub.poster_url != '', Stub.poster_of.is_(None), Stub.tmdb_id.is_(None)))
@@ -190,13 +191,19 @@ def fill_posters(limit=150):
             films.setdefault((s.title, s.year), []).append(s.id)
     films = dict(list(films.items())[:limit])
     db.session.commit()                                       # nothing open while TMDB is asked
-    found = {film: enrich.tmdb_title(film[0], [film[1]] if film[1] else None) or {} for film in films}
-    if any(f.get('poster_url') for f in found.values()):                                   # none at all: TMDB may be down, so ask again next time
-        for film, ids in films.items():
-            url, of = found[film].get('poster_url'), found[film].get('tmdb_id')
-            Stub.query.filter(Stub.id.in_(ids), wanted if url else Stub.poster_url.is_(None)).update(
-                {'poster_url': url or '', 'poster_of': of}, synchronize_session=False)
-        db.session.commit()
+    found, silent = {}, 0
+    for film in films:
+        try:
+            found[film], silent = enrich.tmdb_title(film[0], [film[1]] if film[1] else None, sure=True) or {}, 0
+        except ConnectionError:                               # asked again next time
+            silent += 1
+            if silent == TMDB_IS_DOWN:
+                break
+    for film, f in found.items():
+        url, of = f.get('poster_url'), f.get('tmdb_id')
+        Stub.query.filter(Stub.id.in_(films[film]), wanted if url or of else Stub.poster_url.is_(None)).update(
+            {'poster_url': url or '', 'poster_of': of}, synchronize_session=False)
+    db.session.commit()
     return sum(1 for f in found.values() if f.get('poster_url'))
 
 

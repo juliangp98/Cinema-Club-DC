@@ -308,17 +308,50 @@ def test_films_we_dont_list_get_tmdbs_poster(channel, monkeypatch):
     import stubs
     from app import Stub, app
     asked, answers = [], {}
-    monkeypatch.setattr(enrich, 'tmdb_title', lambda name, years=None: asked.append((name, years)) or answers.get(name))
+    answer = {'Paddington': {'poster_url': 'https://image.tmdb.org/p.jpg', 'tmdb_id': 116149}}
+
+    def ask(name, years=None, sure=False):
+        asked.append((name, years))
+        if not answers:
+            raise ConnectionError('TMDB did not answer')
+        return answers.get(name)
+    monkeypatch.setattr(enrich, 'tmdb_title', ask)
     post(title='Paddington', year=2014), post('2', title='Nobody Has This', year=2001)
 
     def posters():
         with app.app_context():
             return stubs.fill_posters(), {s.title: s.poster_url for s in Stub.query.filter(Stub.title.in_(['Paddington', 'Nobody Has This']))}
     assert posters() == (0, {'Paddington': None, 'Nobody Has This': None})                         # TMDB may be down: asked again
-    answers['Paddington'] = {'poster_url': 'https://image.tmdb.org/p.jpg', 'tmdb_id': 116149}
+    answers.update(answer)
     assert posters() == (1, {'Paddington': 'https://image.tmdb.org/p.jpg', 'Nobody Has This': ''})
     asked.clear()
     assert posters()[0] == 0 and not asked                                                         # each film once
+
+
+def test_a_film_tmdb_has_no_poster_for_is_asked_about_once(channel, monkeypatch):
+    """Even when it's the only one left, and one TMDB knows but has no picture of keeps which film it is."""
+    import enrich
+    import stubs
+    from app import Stub, app, db
+    asked, said = [], {'results': []}
+    monkeypatch.setattr(enrich, '_tmdb_get', lambda path, **k: asked.append(k['query']) or said)
+    post(title='Nobody Has This', year=2001)
+    left = lambda: {s.title: (s.poster_url, s.poster_of) for s in Stub.query.filter(Stub.title.in_(['Nobody Has This', 'Bare']))}
+    with app.app_context():
+        said.clear()
+        assert stubs.fill_posters() == 0 and left() == {'Nobody Has This': (None, None)} and asked           # no answer: next time again
+        said['results'] = []
+        assert stubs.fill_posters() == 0 and left() == {'Nobody Has This': ('', None)}
+        asked.clear()
+        assert stubs.fill_posters() == 0 and not asked
+    post('2', title='Bare', year=1999)
+    with app.app_context():
+        Stub.query.filter_by(title='Bare').update({'poster_url': 'https://image.tmdb.org/t/p/w342/old.jpg'})
+        db.session.commit()
+        said['results'] = [{'id': 8, 'title': 'Bare', 'release_date': '1999-01-01'}]
+        stubs.fill_posters()
+        asked.clear()
+        assert left()['Bare'] == ('', 8) and stubs.fill_posters() == 0 and not asked
 
 
 # ─── Looking back ─────────────────────────────────────────────────────────────
