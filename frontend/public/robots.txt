@@ -4,6 +4,7 @@ Disallow: /api/
 Disallow: /signin
 Disallow: /auth/
 Disallow: /invite/
+Disallow: /join/
 Disallow: /me
 Disallow: /club
 Disallow: /groups

@@ -168,10 +168,12 @@ def _clash(mine, theirs, keep):
             mine.status = 'active'
         elif mine.status != 'active':                      # being out goes along: asking from the other account isn't a way back in
             mine.removed_at, mine.left_at = mine.removed_at or theirs.removed_at, mine.left_at or theirs.left_at
+            mine.ignored_at = mine.ignored_at or theirs.ignored_at
         # An organizer or admin stays one. Plain membership never lifts "Read-only".
         if ROLE_RANK.get(theirs.role, 1) > ROLE_RANK.get(mine.role, 1) and theirs.role in ('organizer', 'admin'):
             mine.role = theirs.role
         mine.club_name = mine.club_name or theirs.club_name
+        mine.invited_by = mine.invited_by or theirs.invited_by
     elif kind == 'EmojiSuggestion' and theirs.ok and not mine.ok:        # both wrote one for the same film: the one that's in the game stays in it
         mine.emojis, mine.ok, mine.decided_by, mine.decided_at = theirs.emojis, theirs.ok, theirs.decided_by, theirs.decided_at
     elif kind == 'Attendance' and theirs.status and (mine.status is None or mine.source == 'lb_admin'):      # their word over a guess
@@ -241,8 +243,9 @@ def _redraw(game):
 
 def _to_yourself(keep):
     """Kernels between the two accounts come back, and so does backing anyone
-    (yourself or an opponent) in an undecided game you're playing in."""
-    from app import Challenge, ChallengeBet, ChallengePlayer, KernelGift, Tournament, TournamentBet, TournamentPlayer, db
+    (yourself or an opponent) in an undecided game you're playing in. Nobody asked themselves along."""
+    from app import Challenge, ChallengeBet, ChallengePlayer, GroupMembership, KernelGift, Tournament, TournamentBet, TournamentPlayer, db
+    GroupMembership.query.filter(GroupMembership.user_id == keep.id, GroupMembership.invited_by == keep.id).update({'invited_by': None})
     KernelGift.query.filter(KernelGift.giver_id == keep.id, KernelGift.recipient_id == keep.id).delete()
     for bet, player, game, key in ((ChallengeBet, ChallengePlayer, Challenge, 'challenge_id'),
                                    (TournamentBet, TournamentPlayer, Tournament, 'tournament_id')):

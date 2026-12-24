@@ -22,6 +22,13 @@ def test_a_shared_link_to_the_home_page_gets_the_site_s_card():
     assert home.index('/api/og/showtimes/') < home.index('/api/og/site')         # a screening's own card first
 
 
+def test_an_invite_links_preview_is_the_same_for_every_club():
+    link = CONF[CONF.index('location ~ ^/join/'):].split('\n    }', 1)[0]
+    assert '$og_bot' in link and '/api/og/join/$1' in link
+    robots = (Path(__file__).resolve().parents[2] / 'frontend' / 'public' / 'robots.txt').read_text()
+    assert 'Disallow: /join/' in robots
+
+
 def logged(address):
     for anycase, pattern, shown in re.findall(r'"~(\*?)\^(.+?)(?<!\\)" "\$shown(.*?)";', block('map $request_uri $logged_uri')):
         m = re.match(pattern.replace('\\\\', '\\').replace('(?<shown>', '(?P<shown>'), address, re.I if anycase else 0)
@@ -33,9 +40,10 @@ def logged(address):
 def test_nothing_that_opens_an_account_is_logged():
     for address in ('/invite/SECRET', '/api/auth/invite/SECRET', '/auth/verify?token=SECRET', '/signin?next=%2Finvite%2FSECRET',
                     '/signin?next=/invite/SECRET', '/signin?next=%2finvite%2fSECRET', '/api/auth/discord/callback?code=SECRET&state=SECRET', '/api/calendar/SECRET.ics',
-                    '/api/calendar/club/SECRET.ics'):
+                    '/api/calendar/club/SECRET.ics', '/join/SECRET', '/api/join/SECRET', '/api/og/join/SECRET', '/signin?next=%2Fjoin%2FSECRET', '/signin?next=/join/SECRET',
+                    '/api/auth/discord/start?next=%2Fjoin%2FSECRET'):
         assert 'SECRET' not in logged(address) and logged(address).endswith('...'), address
-    for plain in ('/films/12', '/browse?q=heat', '/api/groups/3/leaderboard?period=month'):
+    for plain in ('/films/12', '/browse?q=heat', '/browse?q=joint', '/api/groups/3/leaderboard?period=month', '/api/groups/film-club/join'):
         assert logged(plain) == plain
     assert re.search(r'^\s*error_log \S+ crit;', CONF, re.M)            # that one can't leave the address out of a failed request
 

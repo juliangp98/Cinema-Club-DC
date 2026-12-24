@@ -112,9 +112,11 @@ def _client_ip():
     return (request.headers.get('CF-Connecting-IP') or forwarded or request.remote_addr or '')[:64]
 
 
-def _issue_signin_link(email, purpose, name=None):
+def _issue_signin_link(email, purpose, name=None, join=None):
     """Create a one-time token and email its link. Returns an error response
-    when rate-limited or the email couldn't be sent, otherwise None."""
+    when rate-limited or the email couldn't be sent, otherwise None. `join`: a
+    member's invite link they're signing in to ask with; it's kept here because
+    the email is often opened in another browser."""
     now = _utcnow_naive()
     since = now - SIGNIN_RATE_WINDOW
     ip = _client_ip()
@@ -125,13 +127,14 @@ def _issue_signin_link(email, purpose, name=None):
 
     token = secrets.token_urlsafe(32)
     asker = current_user()
-    db.session.add(LoginToken(token_hash=_hash_token(token), email=email, purpose=purpose,
+    join = join if isinstance(join, str) and re.fullmatch(r'[A-Za-z0-9_-]{20,64}', join) else None
+    db.session.add(LoginToken(token_hash=_hash_token(token), email=email, purpose=purpose, join_token=join,
                               name=name, request_ip=ip, expires_at=now + SIGNIN_LINK_TTL,
                               guest_user_id=asker.id if asker and asker.is_guest else None))
     # Old rows only matter for rate limiting; keep the table small.
     LoginToken.query.filter(LoginToken.created_at < now - timedelta(days=1), LoginToken.expires_at < now).delete()
     db.session.commit()
-    if not core.email_signin_link(email, f"{FRONTEND_URL}/auth/verify?token={token}", purpose):
+    if not core.email_signin_link(email, f"{FRONTEND_URL}/auth/verify?token={token}{'&join=1' if join else ''}", purpose):
         other = ' or sign in with Discord' if _discord_oauth_enabled() else ''
         return jsonify({'error': f"We couldn't send the email just now. Try again in a few minutes{other}."}), 503
     return None
@@ -164,12 +167,13 @@ def accept_invite():
 def login():
     """Step 1 of sign-in: email a one-time link. There's no password — opening
     the link proves the person controls the address. Step 2 is /api/auth/verify."""
-    email = ((request.json or {}).get('email') or '').strip().lower()
+    data = request.json or {}
+    email = (data.get('email') or '').strip().lower()
     if not email:
         return jsonify({'error': 'Email required'}), 400
     if not User.query.filter_by(email=email, is_active=True).first():
         return jsonify({'error': 'No active account for this email. Sign up or ask for an invite!'}), 404
-    err = _issue_signin_link(email, 'login')
+    err = _issue_signin_link(email, 'login', join=data.get('join'))
     if err:
         return err
     return jsonify({'sent': True, 'email': email})
@@ -189,7 +193,7 @@ def signup():
     if User.query.filter_by(email=email, is_active=True).first():
         return jsonify({'error': 'Account already exists. Try logging in!'}), 409
 
-    err = _issue_signin_link(email, 'signup', name=name)
+    err = _issue_signin_link(email, 'signup', name=name, join=data.get('join'))
     if err:
         return err
     return jsonify({'sent': True, 'email': email})
@@ -233,9 +237,10 @@ def verify_signin():
 
     if guest and guest.id != user.id:
         accounts.absorb_guest(user, guest)
+    join = rec.join_token
     db.session.commit()
     _start_session(user)
-    return jsonify({'user': user.own_dict()})
+    return jsonify({'user': user.own_dict(), **({'join': join} if join else {})})      # the page asks from here (/join/…)
 
 
 @app.route('/api/auth/logout', methods=['POST'])
