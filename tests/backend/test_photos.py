@@ -287,7 +287,7 @@ def test_a_showing_we_dont_have(camera, later, hours):
 def test_a_plan_for_another_showing(camera, later, theatre):
     """Going to one, and then a ticket for another, there or elsewhere: they were at one."""
     from app import app, db, Showtime
-    plan, _ = soon(1)
+    plan, first = soon(1)
     ours, printed = soon(3)
     with app.app_context():
         from app import Theatre
@@ -297,7 +297,7 @@ def test_a_plan_for_another_showing(camera, later, theatre):
     going(camera.c['Ana'], plan)
     snap(camera, titles=['HEAT'], theatre=name, **printed)
     later(4)
-    if printed['date'] == soon(1)[1]['date']:               # (not when midnight's between them)
+    if printed['date'] == first['date']:               # (not when midnight's between them)
         assert attendance(camera.c['Ana'], plan)[0] == 'missed'
     assert attendance(camera.c['Ana'], ours) == ('went', 'photo') and gone() == 1
     assert (attendance(camera.c['Ana'], plan) or (None,))[0] is None and (attendance(camera.c['Ana'], ours) or (None,))[0] is None
