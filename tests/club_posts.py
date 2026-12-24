@@ -12,13 +12,16 @@ from all_buttons import member
 from discord_phone import Post
 from full_club import GUILD, INSIDE
 from helpers import H, client, keep_reviews, keep_stills
+from wording import both
 
 # Emoji plots, which the bot shows as they are
 PLOTS = ('👴🌹🐴🛏️🔫', '💵🚗🌧️🏨🚿🔪', '✍️🏙️⚰️👣🎡', '🛁🧳🎳🥛😎', '🐟👧🌊👦🍜')
 # What TMDB's people say about every film, for "Guess from the reviews"
 REVIEWS = ['A director at the peak of their powers, I think, and the best of them.', 'The camera never stops moving, and neither does the dread of it.',
            'I have seen it four times and I still hold my breath at the end.', 'Nobody in it is who they say they are, which is the fun of it.']
-# Who said yes to DMs. (The others are still to be asked: that's a screen too.)
+# The month's bingo card: a comedy at a matinee is its middle row
+SQUARES = ['horror', 'film', 'long', 'matinee', 'comedy', 'late', 'documentary', 'pre1960']
+# Who said yes to DMs, about everything. (The others are still to be asked: that's a screen too.)
 DMS = ('Orsolya', 'Wilhelmina', 'Thaddeus')
 
 
@@ -28,6 +31,7 @@ def put_everything_up(stage):
     with contextlib.redirect_stdout(out):
         _two_months_of_going_out(stage)
         _turn_it_all_on(stage)
+        _something_for_every_dm(stage)
         keep_stills(stage.monkeypatch)
         keep_reviews(lambda film: REVIEWS)
         _connect_a_diary(stage)
@@ -90,7 +94,7 @@ def _turn_it_all_on(stage):
         db.session.add(ScrapeEvent(theatre_id=afi.id, event_type='new_drop', payload_json=json.dumps(
             {'theatre_slug': 'afi', 'theatre_name': afi.name, 'new_showtime_count': 12})))
         for name in DMS:
-            notify.set_prefs(db.session.get(User, i.u[name]), {'channels': {'discord': True}, 'types': {'attendance': True}})
+            notify.set_prefs(db.session.get(User, i.u[name]), {'channels': {'discord': True}, 'types': dict.fromkeys(notify.TYPES, True)})
         # Tonight: one showing with two going. And one that's over, for "did you make it?"
         tonight = datetime.now().replace(hour=23, minute=30, second=0, microsecond=0)
         on = Showtime(movie_id=Movie.query.filter_by(title='ALPHA').one().id, theatre_id=afi.id, start_time=tonight, end_time=tonight + timedelta(hours=2))
@@ -102,6 +106,44 @@ def _turn_it_all_on(stage):
             db.session.add_all([RSVP(user_id=i.u[name], showtime_id=s.id, group_id=1, status='going') for s in (on, over)])
         db.session.commit()
         i.tonight, i.over = on.id, over.id
+
+
+def _something_for_every_dm(stage):
+    """What there is to tell somebody by DM: a line on the month's card this morning (Wilhelmina's, who keeps those out of
+    the channel, and Thaddeus's, who doesn't), yesterday's question, and a Monday digest with
+    plans to make."""
+    import bingo
+    import digest
+    from app import Attendance, BingoCard, Group, Movie, Showtime, Theatre, TriviaAnswer, TriviaQuestion, User, Watchlist, app, db, set_share_pref
+    i, today = stage.ids, datetime.now().replace(minute=0, second=0, microsecond=0)
+    with app.app_context():
+        db.session.add(BingoCard(group_id=1, month=bingo.month_of(today), squares_json=json.dumps(SQUARES)))
+        film = Movie(title='KILO', release_year='1999', tmdb_id=969005, genres='comedy', runtime_minutes=80)
+        db.session.add(film)
+        db.session.flush()
+        this_morning = Showtime(movie_id=film.id, theatre_id=Theatre.query.filter_by(slug='afi').one().id, start_time=today.replace(hour=10), end_time=today.replace(hour=11))
+        db.session.add_all([Watchlist(user_id=i.u[who], movie_id=Movie.query.filter_by(title='CHARLIE').one().id) for who in ('Wilhelmina', 'Orsolya')])     # something to make plans about
+        before = TriviaQuestion(group_id=1, slot='daily', day=today.date() - timedelta(days=1), kind='year', prompt='When did THE BIG EVENING come out?',
+                                options_json=json.dumps(['1946', '1955', '1961', '1984']), answer=0, movie_id=i.film, difficulty='easy')
+        db.session.add_all([this_morning, before])
+        db.session.flush()
+        db.session.add_all([Attendance(user_id=i.u[who], showtime_id=this_morning.id, status='went', source='site', answered_at=datetime.utcnow())
+                            for who in ('Wilhelmina', 'Thaddeus')])
+        db.session.add_all([TriviaAnswer(question_id=before.id, user_id=i.u[who], choice=n, correct=not n) for n, who in enumerate(('Wilhelmina', 'Thaddeus'))])
+        set_share_pref(db.session.get(User, i.u['Wilhelmina']), 'games', 'never')
+        db.session.commit()
+        assert digest.publish(db.session.get(Group, 1), today)
+
+
+def _booked(stage, *titles):
+    """Films on Wilhelmina's watchlist are booked. (One is a card of its own, more are a list.)"""
+    from app import Movie, Notification, app, db
+    with app.app_context():
+        for title in titles:
+            film = Movie.query.filter_by(title=title).one()
+            db.session.add(Notification(user_id=stage.ids.u['Wilhelmina'], kind='showings', movie_id=film.id, channels='discord', ready_at=datetime.utcnow(), payload_json=json.dumps(
+                {'title': title, 'theatre': 'AFI Silver', 'theatre_slug': 'afi', 'first': (datetime.now() + timedelta(days=2)).isoformat(), 'count': 1})))
+        db.session.commit()
 
 
 def _connect_a_diary(stage):
@@ -194,10 +236,26 @@ def _run_the_loops(stage):
     async def digest():
         shared.use_club(1)
         assert await alerts.post_digest(stage.movies, tag_watchers=True) is True
+
+    sent = set()                                                                       # which of the cards somebody got
+
+    def noted(what, send):
+        async def _(user, uid, *about):
+            before = len(stage.dm(int(uid)).up)
+            await send(user, uid, *about)
+            sent.update([what] if len(stage.dm(int(uid)).up) > before else [])
+        return _
+    cards = dict(alerts.CARDS)
+    alerts.CARDS.update({what: noted(what, send) for what, send in cards.items()})
+    _booked(stage, 'ALPHA')
     for loop in (*[threads.share_loop.coro] * 3, threads.discussion_loop.coro, games.games_loop.coro, alerts.announce_loop.coro, alerts.attendance_loop.coro,
-                 alerts.notify_loop.coro, digest):
+                 alerts.notify_loop.coro, digest, alerts.notify_loop.coro):
         shared._club.set(shared._UNSET)
+        if loop is digest:
+            _booked(stage, 'BRAVO', 'CHARLIE')
         asyncio.run(loop())
+    alerts.CARDS.update(cards)
+    assert not (missing := set(cards) - sent), f'nobody was sent {both(sorted(missing))} by DM: put what it takes in the made-up club (_something_for_every_dm)'
 
 
 def _ask_about_tickets(stage):

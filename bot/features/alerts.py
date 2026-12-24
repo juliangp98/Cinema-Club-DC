@@ -540,7 +540,7 @@ async def the_digest(m):
     _, embed, _, plans = embeds.digest_message(digest, line=line)
     up, on = posting.is_up(m.interaction, 'digest'), digest.get('enabled')
     return menu.Card(embed, [
-        plans and list(threads.plans_view(plans).children),
+        threads.plans_row(plans),
         [menu.link('See it', up.url), menu.MenuTakeDown(up.channel_id, up.message_id)] if up and up.by == m.interaction.user.id
         else [menu.button(posting.label(m.interaction), menu.to('digest-post'))] if on else [menu.button('What the bot posts', menu.to('bot-posts'))]],
         text=None if on else DIGEST_OFF_MSG)

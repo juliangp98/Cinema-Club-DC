@@ -579,7 +579,7 @@ class Crawl:
 
     def _way_back(self, was, step, there):
         """Where Back should lead from `there`, as whoever's pressing sees it: the screens they came through."""
-        if was is None or was.how == 'post' or there in (None, 'home'):
+        if was is None or was.how == 'post' or was.how == 'aside' and step == 'beside' or there in (None, 'home'):
             return []
         if step == 'mb':
             return self._steps(was)[:-1]
@@ -655,7 +655,8 @@ class Crawl:
             phone = self._do(at.then, path, act, seed=again)
             if phone is None:
                 return
-            if self._came(phone, path, was=at, step=kind, nothing_new=self._on_already(at, item, values)) is not None:
+            beside = (getattr(item, 'custom_id', None) or '').startswith('mo:')                     # it stays, and what it opens is another message
+            if self._came(phone, path, was=at, step='beside' if beside else kind, nothing_new=self._on_already(at, item, values)) is not None:
                 break
         else:
             self.bad(path, 'nothing happened', (at.said or {}).get('content') or '')

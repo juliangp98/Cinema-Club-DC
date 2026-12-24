@@ -31,7 +31,7 @@ TYPED = {
 PUTS_UP = {
     'new-send': 'Send it, on a challenge, with "Tell the channel: yes" above it', 'chal-do': 'a rematch: the channel heard about the first one',
     'cup-make': 'Send it, on a tournament, the same way', 'draft-make': 'opens a poll: voting is the point of it', 'DraftCreateButton': 'the same, on a post from before',
-    'poll-run': 'Finalize and post the results', 'digest-post': "it's its own Post it here", 'go': 'their plan, from somebody who shares those',
+    'poll-run': 'Finalize and post the results', 'bingo-post': "it's called Post it in #movies: in a DM there's no channel to post it here in", 'digest-post': "it's its own Post it here", 'go': 'their plan, from somebody who shares those',
     'ask': "Ask who's in", 'talk': "a comment goes in the showing's thread", 'DiscussModal': 'the same, on a post from before',
 }
 
