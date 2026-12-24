@@ -78,8 +78,9 @@ def switch_everything_on():
     g.trivia_enabled = g.trivia_anytime = g.bingo_enabled = g.bingo_home = g.challenges_enabled = True
     g.trivia_source = 'both'
     g.quizzes_json = json.dumps({k: True for k in ('higher_lower', 'who_said', 'still', 'reviews', 'emoji')})
-    from app import EmojiPlot, ReviewClues, _utcnow_naive
+    from app import EmojiPlot, EmojiSuggestion, ReviewClues, _utcnow_naive
     db.session.add_all([EmojiPlot(key=f'tmdb:{tid}', emojis=e) for tid, e in PUZZLES.items()])
+    db.session.add(EmojiSuggestion(group_id=G, user_id=U['ana'], key='tmdb:571', emojis='🎁🦜🚤🏡🐦🐦🐦'))        # The Birds, waiting for a yes
     db.session.add_all([ReviewClues(tmdb_id=tid, lines_json=json.dumps(LINES), count=len(LINES), asked_at=_utcnow_naive()) for tid in PUZZLES])
     db.session.commit()
     print('games: all on; trivia from our films and the TMDB pool')

@@ -49,6 +49,7 @@ GAMES = {
 }
 STEP_PAY = {1: 3, 2: 2, 3: 1}       # still / reviews: kernels for a right answer at each reveal
 BY_STEP = ('still', 'reviews')      # the games that pay by how much you needed to see
+BY_MEMBERS = ('reviews', 'emoji')   # the games made of what members wrote too: `players` is who's asked, and never about their own
 STILL_SECONDS = 8                   # no more films tried after this long: TMDB's pictures are having a bad day
 DAILY_CAP = 5                       # kernels a day from each game
 RECENT_ROUNDS = 30                  # a new round skips the films (and quotes) of your last this-many of that game
@@ -489,10 +490,10 @@ def _reviews_view(state, done, round_id=None):
 
 # ─── Emoji plot ───────────────────────────────────────────────────────────────
 
-def _emoji_start(group, rng, avoid=frozenset()):
-    """One of the puzzles made ahead (emoji_plots.stock) that this club may use."""
+def _emoji_start(group, rng, avoid=frozenset(), players=None):
+    """One of the puzzles made ahead (emoji_plots.stock) that this club may use, or a member's own. `players`: emoji_plots.for_club's."""
     films, everyone = _films(group)
-    puzzles = emoji_plots.for_club(group)
+    puzzles = emoji_plots.for_club(group, players)
     have = {f.key: emoji_plots.kept_for(f, puzzles) for f in films}
     films = _fresh([f for f in films if have[f.key]], avoid)
     for f in rng.sample(films, len(films)):
@@ -596,10 +597,11 @@ def _check(group, user, kind):
     return "Only club members can play." if err else None
 
 
-def nothing_yet(group, kind):
-    """Why a game that's on has nothing to play with, for its card to say; None if it has."""
-    made = {'emoji': emoji_plots, 'reviews': review_clues}.get(kind)
-    return made.nothing_yet(group) if made else None
+def nothing_yet(group, kind, user=None):
+    """Why a game that's on has nothing to play with (for `user`, or for anyone), for its card to say; None if it has."""
+    if kind == 'emoji':
+        return emoji_plots.nothing_yet(group, user and {user.id})
+    return review_clues.nothing_yet(group) if kind == 'reviews' else None
 
 
 def start(group, user, kind, source='site', rng=None, mode=''):
@@ -614,11 +616,11 @@ def start(group, user, kind, source='site', rng=None, mode=''):
         return r, None
     rng = rng or random.Random()
     avoid = recent(user.id, group.id, kind)
-    how = {'mode': mode} if mode and mode in {m['value'] for m in modes(group, kind)} else {'players': {user.id}} if kind == 'reviews' else {}
+    how = {'mode': mode} if mode and mode in {m['value'] for m in modes(group, kind)} else {'players': {user.id}} if kind in BY_MEMBERS else {}
     state = (RULES[kind][0](group, rng, avoid=avoid, **how)
              or (avoid and RULES[kind][0](group, rng, **how)))          # a repeat beats nothing
     if not state:
-        return None, nothing_yet(group, kind) or "There's nothing to play with yet. Try again later."
+        return None, nothing_yet(group, kind, user) or "There's nothing to play with yet. Try again later."
     r = QuizRound(group_id=group.id, user_id=user.id, kind=kind, day=today(group), state_json=json.dumps(state), source=source)
     db.session.add(r)
     db.session.commit()
@@ -677,7 +679,8 @@ def summary(group, user):
         best = max((x.score for x in QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind)), default=0)
         out.append({'kind': kind, 'emoji': emoji, 'label': label, 'blurb': blurb, 'each': each, 'cap': DAILY_CAP,
                     'by_step': kind in BY_STEP, 'modes': modes(group, kind) if kind == 'who_said' else [],
-                    'nothing': None if r else nothing_yet(group, kind),
+                    'nothing': None if r else nothing_yet(group, kind, user),
+                    **({'suggest': _check(group, user, kind) is None} if kind == 'emoji' else {}),      # may you write one for it
                     'earned_today': earned_today(user.id, group.id, kind), 'best': best,
                     'round': as_dict(r) if r else None})
     return out

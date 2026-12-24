@@ -161,7 +161,9 @@ def _make(ch, group, r, i):
         lately = [(q['kind'], False) for rr, rd in enumerate(rounds(ch)) if rd['kind'] == kind for q in _made(state, rr)]
         return trivia.make_question(group, places.today_in(places.club_city(group)), rng=rng, recent=used,
                                     lately=lately[::-1][:trivia.APART], where=question_kinds.CHALLENGE)
-    how = {'players': {p.user_id for p in ch.players}} if kind == 'reviews' else {}
+    # Whoever takes an open seat later may have written a puzzle: none of the members' own until everyone's known.
+    known = kind == 'reviews' or not seats_left(ch)
+    how = {'players': {p.user_id for p in ch.players}} if kind in quizzes.BY_MEMBERS and known else {}
     return quizzes.RULES[kind][0](group, rng, avoid=used, **how) or quizzes.RULES[kind][0](group, rng, **how)
 
 

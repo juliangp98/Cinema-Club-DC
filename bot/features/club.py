@@ -275,7 +275,7 @@ async def post_mode(m, k='', v=''):
 
 @menu.screen('puzzles', parent='club-settings')
 async def puzzles(m):
-    """The Emoji plot puzzles waiting for a yes, one at a time. For the club's organizers and admins, as on the site."""
+    """The Emoji plot puzzles waiting for a yes, members' own first, one at a time. For the club's organizers and admins, as on the site."""
     _in_a_server(m)
     p = await api.get('/api/internal/quizzes/puzzles', **m.who)
     say = lambda label, ok, style=None: menu.button(label, menu.to('puzzle-say', p=p['waiting'][0]['id'], ok=ok), style)
@@ -285,7 +285,7 @@ async def puzzles(m):
 
 @menu.action('puzzle-say')
 async def puzzle_say(m, p='', ok=''):
-    await api.post('/api/internal/quizzes/puzzles', {**m.who, 'ids': [int(p)], 'ok': ok == '1'})
+    await api.post('/api/internal/quizzes/puzzles', {**m.who, 'ids': [int(p) if p.isdigit() else p], 'ok': ok == '1'})
     return menu.to('puzzles')
 
 

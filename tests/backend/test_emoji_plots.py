@@ -400,6 +400,290 @@ def test_the_rest_wait_their_turn(game, monkeypatch):
     assert len(now['waiting']) == 1 and now['more'] == 2
 
 
+# ─── A member's own ───────────────────────────────────────────────────────────
+
+SUGGESTED = '/api/quizzes/suggested'
+CHECK = '/api/groups/emoji-club/emoji-plots'
+
+
+@pytest.fixture
+def ana(game):
+    return member('member')
+
+
+@pytest.fixture
+def org(game):
+    return member('organizer')
+
+
+def write(uid, film='tmdb:1', emojis='🎩🐇🪄'):
+    """Suggest one of ours: Vertigo is tmdb:1, then Psycho, The Birds and Marnie."""
+    return client(uid).post(SUGGESTED, json={'group_id': gid(), 'film': film, 'emojis': emojis})
+
+
+def waiting(uid):
+    return client(uid).get(CHECK).json['waiting']
+
+
+def decide(org, *ids, ok=True):
+    return client(org).post(CHECK, json={'ids': list(ids), 'ok': ok}).json
+
+
+def change(uid, **what):
+    """Their membership (role, status) or account (is_active)."""
+    from app import app, db, GroupMembership, User
+    with app.app_context():
+        for k, v in what.items():
+            setattr(db.session.get(User, uid) if k == 'is_active' else GroupMembership.query.filter_by(user_id=uid, group_id=gid()).one(), k, v)
+        db.session.commit()
+
+
+def asked(uid, times=6):
+    """The puzzles of so many rounds in a row, or the reason there isn't one."""
+    from app import app, db, QuizRound
+    out = set()
+    for _ in range(times):
+        r = client(uid).post('/api/quizzes/start', json={'group_id': gid(), 'kind': 'emoji'}).json
+        out.add(r.get('emojis') or r['error'])
+        with app.app_context():
+            QuizRound.query.delete()
+            db.session.commit()
+    return out
+
+
+def test_nobodys_sent_anything_about_one(game, ana, org):
+    from app import app, DiscordPost, Notification
+    write(ana)
+    decide(org, waiting(org)[0]['id'])
+    with app.app_context():
+        assert not Notification.query.count() and not DiscordPost.query.count()
+
+
+def test_a_members_puzzle_waits_for_a_yes_whatever_the_setting(game, ana, org):
+    assert write(ana).json == {'left': 2, 'puzzles': [{'id': 1, 'emojis': '🎩🐇🪄', 'ok': None, 'says': 'Waiting for a yes',
+                                                      'film': {'title': 'Vertigo', 'year': 1958, 'poster_url': None}}]}
+    assert asked(org) == {'No puzzles yet. A few are made every day, so try again tomorrow.'}
+    now = client(org).get(CHECK).json                                             # approval is off, and it's there all the same
+    assert now['on'] is False and [(p['by'], p['film']['title'], p['emojis']) for p in now['waiting']] == [('Member', 'Vertigo', '🎩🐇🪄')]
+    assert client(org).get('/api/groups/emoji-club/game-posts').json['puzzles'] == 1
+    assert not decide(org, now['waiting'][0]['id'])['waiting']
+    assert asked(org) == {'🎩🐇🪄'}
+    assert client(ana).get(SUGGESTED, query_string={'group_id': gid()}).json['puzzles'][0]['says'] == 'In the game'
+
+
+def test_theirs_come_before_the_ais_and_the_ais_dont_say_who(game, ana, org):
+    approval(True)
+    stock(tmdb2='🚿🔪😱')
+    write(ana)
+    now = waiting(org)
+    assert [(p['emojis'], p.get('by')) for p in now] == [('🎩🐇🪄', 'Member'), ('🚿🔪😱', None)] and len({p['id'] for p in now}) == 2
+    now = decide(org, *(p['id'] for p in now), ok=False)
+    assert not now['waiting'] and [p['emojis'] for p in now['left_out']] == ['🎩🐇🪄', '🚿🔪😱']
+    assert asked(org) == {'No puzzles yet. A few are made every day, so try again tomorrow.'}
+    assert client(ana).get(SUGGESTED, query_string={'group_id': gid()}).json['puzzles'][0]['says'] == 'Left out'
+    assert decide(org, now['left_out'][0]['id'])['left_out'][0]['emojis'] == '🚿🔪😱' and asked(org) == {'🎩🐇🪄'}       # after all
+
+
+def test_whoever_wrote_it_is_never_asked_it(game, ana, org):
+    """It pays, and they know the answer. The AI's puzzle of the same film is another matter."""
+    write(ana)
+    decide(org, waiting(org)[0]['id'])
+    mine = lambda uid: next(g for g in client(uid).get('/api/quizzes', query_string={'group_id': gid()}).json['games'])
+    assert mine(org)['nothing'] is None and mine(ana)['nothing'].startswith('No puzzles yet.')
+    assert asked(ana) == {mine(ana)['nothing']}
+    stock(tmdb1='🌀👩🗼')
+    assert asked(ana) == {'🌀👩🗼'} and asked(org) == {'🎩🐇🪄'}
+
+
+def test_trivia_never_uses_them(game, ana, org):
+    """Its questions are the whole club's, whoever wrote what."""
+    import emoji_plots
+    from app import app, Group
+    write(ana)
+    decide(org, waiting(org)[0]['id'])
+    assert may_use() == {}
+    with app.app_context():
+        assert emoji_plots.nothing_yet(Group.query.filter_by(slug='emoji-club').one())
+
+
+def test_a_challenge_leaves_out_its_players_own(game, ana, org):
+    """And everyone's while a seat is open: whoever takes it may have written one."""
+    import challenges
+    from app import app, db, Challenge, ChallengePlayer, Group
+    write(ana)
+    decide(org, waiting(org)[0]['id'])
+    bo = member('viewer')
+
+    def first(*players, seats=0):
+        with app.app_context():
+            ch = Challenge(group_id=gid(), created_by=org, kind='emoji', seats=seats, closes_at=challenges._now())
+            db.session.add(ch)
+            db.session.flush()
+            db.session.add_all([ChallengePlayer(challenge_id=ch.id, user_id=u) for u in players])
+            db.session.commit()
+            q = challenges._make(ch, db.session.get(Group, gid()), 0, 0)
+            return q and q['emojis']
+    assert first(org, bo) == '🎩🐇🪄'
+    assert first(org, ana) is None
+    assert first(org, seats=1) is None
+
+
+def test_only_emojis_get_through(game, ana, org):
+    for text in ('', 'Vertigo', '🎩🐇', 'ⓋⒺⓇⓉⒾⒼⓄ', '🅰🅱🅾', '🎩' * 11, None, ['🎩', '🐇', '🪄']):
+        r = write(ana, emojis=text)
+        assert r.status_code == 400 and r.json['error'] == 'Write it with 3 to 10 emojis.', text
+    write(ana, emojis='Vertigo: 🎩\u202e🐇 \U000e0041🪄 **1958** \ue000')            # what turns or hides the text by it, too
+    assert [p['emojis'] for p in waiting(org)] == ['🎩🐇🪄']
+    write(ana, emojis='👩🏽‍🚀❤️🇫🇷')                                                   # one emoji made of several stays whole
+    assert waiting(org)[0]['emojis'] == '👩🏽‍🚀❤️🇫🇷'
+
+
+def test_who_may_suggest(game, ana):
+    from app import app, db, Group, User
+    with app.app_context():
+        out = User(name='Out', email='out@emoji.test', is_active=True)
+        db.session.add(out)
+        db.session.commit()
+        out = out.id
+    films = lambda uid: client(uid).get(f'{SUGGESTED}/films', query_string={'group_id': gid(), 'q': 'psycho'}).status_code
+    look = lambda uid: client(uid).get(SUGGESTED, query_string={'group_id': gid()}).status_code
+    for uid in (member('viewer'), out):
+        assert (write(uid).status_code, films(uid), look(uid)) == (403, 403, 403)
+    assert write(ana, film='tmdb:100').json['error'] == 'Pick a film first.'          # not one this club plays with
+    assert write(ana, film=None).status_code == 400
+    change(ana, status='removed')
+    assert write(ana).status_code == 403
+    change(ana, status='active')
+    with app.app_context():
+        Group.query.filter_by(slug='emoji-club').update({'quizzes_json': '{}'})
+        db.session.commit()
+    assert write(ana).json['error'] == 'Emoji plot is off for this club.'
+
+
+@pytest.mark.parametrize('gone,back', [({'status': 'removed'}, {'status': 'active'}), ({'role': 'viewer'}, {'role': 'member'}),
+                                       ({'is_active': False}, {'is_active': True})])
+def test_one_from_somebody_whos_gone_waits_until_theyre_back(game, ana, org, gone, back):
+    """Out of the club, read-only, or their account's off: nobody sees it or says yes to it. One that got its yes before stays."""
+    write(ana, 'tmdb:2', '🚿🔪😱')
+    decide(org, waiting(org)[0]['id'])
+    write(ana)
+    one = waiting(org)[0]['id']
+    change(ana, **gone)
+    assert write(ana, 'tmdb:3').status_code in (401, 403)
+    assert not waiting(org) and client(org).get('/api/groups/emoji-club/game-posts').json['puzzles'] == 0
+    decide(org, one)
+    assert asked(org) == {'🚿🔪😱'}
+    change(ana, **back)
+    assert [p['id'] for p in waiting(org)] == [one]
+    decide(org, one)
+    assert asked(org, 20) == {'🚿🔪😱', '🎩🐇🪄'}
+
+
+def test_three_can_wait_at_once(game, ana, org):
+    for i, left in ((1, 2), (2, 1), (3, 0)):
+        assert write(ana, f'tmdb:{i}').json['left'] == left
+    assert write(ana, 'tmdb:4').json['error'].startswith('You have 3 waiting for a yes.') and len(waiting(org)) == 3
+    assert write(ana, 'tmdb:1', '🌀👩🗼').json['left'] == 0                          # another for the same film takes its place
+    now = waiting(org)
+    assert len(now) == 3 and [p['emojis'] for p in now if p['film']['title'] == 'Vertigo'] == ['🌀👩🗼']
+    decide(org, now[0]['id'], ok=False)
+    assert write(ana, 'tmdb:4').json['left'] == 0
+    assert write(org).json['left'] == 2                                            # each has their own three
+
+
+def test_one_of_a_film_thats_gone_from_the_games_doesnt_count(game, ana, org):
+    """Nobody can say yes to it, so it mustn't use up one of the three."""
+    from app import app, db, Group
+
+    def source(what):
+        with app.app_context():
+            Group.query.filter_by(slug='emoji-club').update({'trivia_source': what})
+            db.session.commit()
+    source('both')
+    assert write(ana, 'tmdb:100').status_code == 200 and len(waiting(org)) == 1
+    source('local')
+    assert not waiting(org) and write(ana).json['left'] == 2
+    assert [write(ana, f'tmdb:{i}').status_code for i in (2, 3, 4)] == [200, 200, 400]
+
+
+def test_two_of_one_film(game, ana, org):
+    """The newest is the one that's asked, and its writer gets the other."""
+    write(ana)
+    write(org, emojis='🌀👩🗼')
+    decide(org, *(p['id'] for p in waiting(org)))
+    assert asked(member('admin')) == asked(ana) == {'🌀👩🗼'} and asked(org) == {'🎩🐇🪄'}
+
+
+def test_a_yes_is_to_what_was_on_the_screen(game, ana, org):
+    """Changed since an organizer opened the page: that yes isn't to the new one."""
+    write(ana)
+    seen = waiting(org)[0]['id']
+    write(ana, emojis='🌀👩🗼')
+    now = decide(org, seen)
+    assert [p['emojis'] for p in now['waiting']] == ['🌀👩🗼'] and now['waiting'][0]['id'] != seen
+    decide(org, now['waiting'][0]['id'])
+    r = write(ana, emojis='🚿🔪😱')                                                # and nothing takes the place of one that has it
+    assert r.json['error'] == "You've already suggested one for Vertigo. Try another film." and asked(org) == {'🌀👩🗼'}
+
+
+def test_a_clubs_own_puzzles_stay_in_it(game, ana, org):
+    from app import app, db, Group
+    with app.app_context():
+        db.session.add(Group(name='Next Door', slug='next-door', trivia_source='local', quizzes_json='{"emoji": true}'))
+        db.session.commit()
+    next_door = member('organizer', 'next-door')
+    write(ana)
+    one = waiting(org)[0]['id']
+    url = '/api/groups/next-door/emoji-plots'
+    assert not client(next_door).get(url).json['waiting']
+    client(next_door).post(url, json={'ids': [one], 'ok': True})
+    assert [p['id'] for p in waiting(org)] == [one]
+    decide(org, one)
+    r = client(next_door).post('/api/quizzes/start', json={'group_id': gid('next-door'), 'kind': 'emoji'})
+    assert r.status_code == 400 and r.json['error'].startswith('No puzzles yet.')
+
+
+def test_they_go_with_the_account_and_follow_it(game, ana, org):
+    """Two accounts made one: the puzzle is still theirs, so they still aren't asked it."""
+    import accounts
+    from app import app, db, EmojiSuggestion, User
+    write(ana)
+    decide(org, waiting(org)[0]['id'])
+    keep = member('admin')
+    with app.app_context():
+        accounts.merge(db.session.get(User, keep), db.session.get(User, ana))
+        db.session.commit()
+        assert EmojiSuggestion.query.one().user_id == keep
+    assert asked(keep) != {'🎩🐇🪄'} and asked(org) == {'🎩🐇🪄'}
+    with app.app_context():
+        accounts.delete_account(db.session.get(User, org))                         # whoever said yes: it's still in
+        db.session.commit()
+        assert EmojiSuggestion.query.one().ok
+        accounts.delete_account(db.session.get(User, keep))
+        db.session.commit()
+        assert not EmojiSuggestion.query.count()
+
+
+def test_finding_the_film(game, ana):
+    import emoji_plots
+    from app import app, db, Group, Movie
+    with app.app_context():
+        db.session.add_all([Movie(id=950, title='Psycho', release_year='1998', tmdb_id=50, genres='mystery'),
+                            Movie(id=951, title='Psycho Killer', release_year='2025', tmdb_id=51, genres='mystery')])
+        db.session.commit()
+        g = Group.query.filter_by(slug='emoji-club').one()
+        said = lambda text: (lambda f, why: f.label if f else why)(*emoji_plots.film_named(g, text))
+        assert said('vertigo') == 'Vertigo (1958)' and said(' Psycho (1998) ') == 'Psycho (1998)'
+        assert said('Psycho') in (f"Which film? Type one of these as it's written here: {a}, {b}." for a, b in
+                                  (('Psycho (1960)', 'Psycho (1998)'), ('Psycho (1998)', 'Psycho (1960)')))
+        assert said('killer') == "Which film? Type one of these as it's written here: Psycho Killer (2025)."
+        for text in ('Adaptation 100', '', '???', 'Vertigo (1999)'):              # (the pool's: this club plays with its own)
+            assert said(text).startswith("That isn't one of the films"), text
+    found = client(ana).get(f'{SUGGESTED}/films', query_string={'group_id': gid(), 'q': 'psycho'}).json['films']
+    assert [f['title'] for f in found] == ['Psycho', 'Psycho', 'Psycho Killer'] and set(found[0]) == {'key', 'title', 'year', 'poster_url'}
+    assert write(ana, film=found[2]['key']).status_code == 200
+
+
 def test_tmdbs_plots_are_gone_from_the_database():
     from app import app, db, migrate
     setup_db()

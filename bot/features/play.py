@@ -9,6 +9,8 @@ question, `u` whose card.
 A question of any kind is drawn by embeds.quiz_round_embed (its words, its picture) over the
 answers it can take (answers()), so a new kind of question needs nothing here.
 """
+import re
+
 import discord
 from discord import app_commands
 
@@ -216,7 +218,9 @@ async def trivia_more(m, c=''):
 async def quiz_games(m):
     on = (await api.get('/api/internal/quizzes', **m.who))['games']
     buttons = [menu.button(g['label'], way_in(g['kind']), 'main' if g['round'] else None) for g in on if not g['nothing']]
-    return menu.Card(play_embeds.games_embed(on), [buttons[n:n + 5] for n in range(0, len(buttons[:20]), 5)],
+    may = any(g.get('suggest') for g in on)                       # an emoji puzzle of your own
+    return menu.Card(play_embeds.games_embed(on), [*(buttons[n:n + 5] for n in range(0, len(buttons[:15]), 5)),
+                                                   may and [menu.button('Suggest a puzzle', menu.to('suggest'))]],
                      site=('Games on the site', f'{SITE_URL}/play/games'))
 
 
@@ -260,6 +264,30 @@ async def quiz_go(m, g='', d=''):
     if d and r['mode'] != d:
         m.say("That isn't the one you picked: you were in the middle of this, or there isn't enough to play that with yet.")
     return menu.to('quiz', g=r['kind'])
+
+
+@menu.screen('suggest', parent='games')
+async def suggest(m, f='', e=''):
+    """The emoji puzzles you've suggested, and one more. `f`, `e`: what you typed, when it couldn't go in as it was."""
+    mine = await api.get('/api/internal/quizzes/suggested', **m.who)
+    return menu.Card(play_embeds.suggested_embed(mine), [[menu.button('Write it again' if f or e else 'Write one', menu.fit('suggest-one', 'f', f=f, e=e), 'main')]],
+                     site=('Quiz games on the site', f'{SITE_URL}/play/games'))
+
+
+@menu.form('suggest-one', 'Suggest a puzzle', [
+    menu.Field('f', 'Film', 'Like Solaris (1972)', max=200),
+    menu.Field('e', 'Its story in emojis', '3 to 10 of them. Words and numbers are left out', max=60)])
+async def suggest_one(m, f, e):
+    e = re.sub(r'[\s%&=?|~]', '', e)                             # none is an emoji, and each is longer in an address
+    try:
+        await api.post('/api/internal/quizzes/suggested', {**m.who, 'title': f, 'emojis': e})
+    except ApiError as err:
+        if err.status != 400:
+            raise
+        m.say(server_words(err) or "That one can't go in.")
+        return menu.fit('suggest', 'f', f=f, e=e)
+    m.say('Sent. An organizer or admin will have a look.')
+    return menu.to('suggest')
 
 
 @menu.action('quiz-say')

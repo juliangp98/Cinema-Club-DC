@@ -4,13 +4,13 @@ import ActionError from "../ui/ActionError";
 import { CardState } from "../ui/Loading";
 import { SettingRow } from "../ui/Settings";
 
-// Emoji plot's puzzles, for a club that approves its own (Club settings → Games): the ones waiting, a few
-// at a time, each with its film, and the ones left out, which can still be used after all. A yes or
-// no counts for this club only. The bot has the same under /club, Club settings.
+// Emoji plot's puzzles waiting for a yes (Club settings → Games): the ones members suggest, which always do, and
+// the AI's in a club that approves them. A few at a time, each with its film, then the ones left out, which can still
+// be used after all. A yes or no counts for this club only. The bot has the same under /club, Club settings.
 const film = p => `${p.film.title}${p.film.year ? ` (${p.film.year})` : ""}`;
 
-function Puzzle({ p, children }) {
-  return <SettingRow label={<span className="puzzle-emojis">{p.emojis}</span>} hint={film(p)}>{children}</SettingRow>;
+export function Puzzle({ p, children }) {
+  return <SettingRow label={<span className="puzzle-emojis">{p.emojis}</span>} hint={<>{film(p)}{p.by && <><br />Suggested by {p.by}</>}</>}>{children}</SettingRow>;
 }
 
 export default function EmojiPuzzles({ apiBase, slug }) {
@@ -32,6 +32,7 @@ export default function EmojiPuzzles({ apiBase, slug }) {
   if (lost) return <CardState what="the puzzles waiting for your OK" error={lost} onRetry={reload} />;
   if (!d) return null;
   const { waiting, more, left_out: out } = d;
+  if (!d.on && !waiting.length && !out.length) return null;
   return (
     <section id="emoji-puzzles" aria-label="Emoji puzzles to check">
       <ActionError>{error}</ActionError>
