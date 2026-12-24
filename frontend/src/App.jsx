@@ -46,7 +46,7 @@ const DISCORD_NOTICES = {
   taken: "That Discord account is already connected to a different Cinema Club account.",
   inactive: "That account has been deactivated.",
   unavailable: "Discord sign-in isn't set up on this site yet.",
-  signed_out: "Sign in first, then connect Discord from your profile menu.",
+  signed_out: "Sign in first, then connect Discord in Settings.",
 };
 
 function readDiscordNotice() {

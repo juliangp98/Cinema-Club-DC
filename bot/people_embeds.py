@@ -256,7 +256,7 @@ CHANNELS = (('discord', 'Discord DMs'), ('email', 'Email'), ('push', 'Push'))
 
 
 # What of yours can go in the club's channel without you pressing anything (the site has the same, and more, in Privacy and sharing).
-BY_ITSELF = [('rsvp', 'My RSVPs', 'Going and Maybe, as you say so. Not ticked: only you see it, with a button to post it.'),
+BY_ITSELF = [('rsvp', 'My RSVPs', "As you say Going or Maybe. Not ticked: What's on tonight only counts you, unless you post it."),
              ('games', 'My game wins', "Getting bingo, or filling the card, with a picture of it."),
              ('milestones', 'My milestones', "Your 25th film, a theatre's key, eight weeks in a row, or a film you rate differently the next time.")]
 
@@ -265,8 +265,7 @@ def alert_settings_embed(s):
     """Where your alerts reach you, and which you get."""
     embed = _card('My alerts', 'The same settings as on the site. Every alert also shows in the bell there.', f'{SITE_URL}/me?tab=settings#settings-notify')
     where = [label for key, label in CHANNELS if s['available'].get(key) and s['channels'][key]]
-    embed.add_field(name='Where', inline=False, value=(', '.join(where) or 'Only the bell on the site.')
-                    + ('' if s['available'].get('email') else '\nFor email, add an address to your account on the site.'))
+    embed.add_field(name='Where', inline=False, value=', '.join(where) or 'Only the bell on the site.')
     embed.add_field(name='Which', inline=False, value='\n'.join(t['label'] for t in s['types_info'] if s['types'][t['key']])[:1024] or 'None.')
     embed.add_field(name="In the club's channel, by itself", inline=False,
                     value='\n'.join(label for key, label, _ in BY_ITSELF if key in s['posts']) or 'Nothing of yours.')
@@ -289,4 +288,4 @@ def account_embed(p, site):
     if p.get('site_account'):
         return _card('Site account', f"You're **{plain(p['user']['name'])}** on {site}. Signing in there with Discord opens the same account.", f'{SITE_URL}/me')
     return _card('Site account', f"You don't need one: everything here works without it. To see it all on the site, sign in there with Discord.\n\n"
-                                 f"Had an account on {site} before you used the bot? Get a code from your profile menu there, and enter it here to join the two.", SITE_URL)
+                                 f"Had an account on {site} before you used the bot? Get a code there (Settings, beside Discord), and enter it here to join the two.", SITE_URL)

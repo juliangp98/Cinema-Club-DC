@@ -37,7 +37,7 @@ export const SETTINGS_SECTIONS = [
 const AVATAR_COLORS = ["#e8a838", "#c45c3a", "#4a7c6f", "#7b5ea7", "#3a6bb5", "#b5503a"];
 
 const SHARE_KINDS = [
-  ["rsvp", "My RSVPs", "Never: the bot doesn't post them, or name you in what's on tonight or any list in the channel. Members still see who's going on the site, and in menus only they see. Each screening keeps its Share button."],
+  ["rsvp", "My RSVPs", "Ask me: you get a button to post each one. What's on tonight names you only for the ones you've posted, and counts you for the rest; the Monday digest and a showing's card still say you're going. Always: they go up as you say so. Never: you're only counted, everywhere in the channel. Members see who's going on the site either way."],
   ["poll", "Polls I create", "Announcements and results (organizers and admins)."],
   ["comment", "My comments", "Only where a screening has a Discord thread. Ask = remember my last choice."],
   ["watchlist", "My watchlist", "Whether the weekly digest names (and pings) you when a film you want is playing, and whether others can post your watchlist there. You can always post it yourself."],
@@ -117,9 +117,9 @@ function DiscordRow({ user, apiBase }) {
                 hint={user.discord_linked ? `Linked${user.discord_username ? ` as @${user.discord_username}` : ""}. Your site and Discord activity are one.`
                   : code ? <>In Discord, open <code>/profile</code>, press Site account, then Enter a code: <code>{code}</code>. It runs out in 10 minutes.</>
                   : "Link it to RSVP, vote and get DMs in the club's server."}>
-      {!user.discord_linked && !code && (oauth
-        ? <a className="btn btn-sm" href={`${apiBase}/api/auth/discord/start?mode=connect`}>Connect Discord</a>
-        : <button type="button" className="btn btn-sm" disabled={busy} onClick={linkCode}>{busy ? "…" : "Link Discord"}</button>)}
+      {!user.discord_linked && !code && oauth && <a className="btn btn-sm" href={`${apiBase}/api/auth/discord/start?mode=connect`}>Connect Discord</a>}
+      {!user.discord_linked && !code && (
+        <button type="button" className={`btn btn-sm${oauth ? " btn-ghost" : ""}`} disabled={busy} onClick={linkCode}>{busy ? "…" : "Get a code"}</button>)}
       <ActionError>{error}</ActionError>
     </SettingRow>
   );

@@ -1282,6 +1282,15 @@ def _clocks(shows):
     return [t.strftime('%-I:%M' if evening else '%-I:%M %p') for t in at], evening or all(t.hour >= 17 or t.hour < 5 for t in at)
 
 
+def _who_is(s, key, label, only_counted):
+    """'Going: Ana, Bo and 2 more', or '2 going' when nobody's named: only who said so in the channel themselves is (club_news.tonight)."""
+    named, rest = s[key][:NAMES_SHOWN], len(s[key][NAMES_SHOWN:]) + s[f'{key}_more']
+    return f"{label}: {', '.join(map(plain, named))}{f' and {rest} more' if rest else ''}" if named else only_counted(rest) if rest else None
+
+
+WHO = (('going', 'Going', '{} going'.format), ('maybe', 'Maybe', '{} maybe'.format), ('watch', 'Watchlist', lambda n: f"On {plural(n, 'watchlist', 'watchlists')}"))
+
+
 def tonight_embed(shows, line=None, posters=None):
     """What's on tonight that someone here is going to, or wants to see, and the films' posters. `line`: what it says over them,
     if anything (wording.tonight)."""
@@ -1289,8 +1298,7 @@ def tonight_embed(shows, line=None, posters=None):
     rows = []
     for s, clock in zip(shows, clocks):
         what = [f"[{plain(s['title'])}]({SITE_URL}/calendar?showtime={s['showtime_id']})", s['theatre'], s['format_label'], s['note']]
-        who = [f'{label}: ' + more_on_site([plain(n) for n in s[key][:NAMES_SHOWN]], s[f'{key}_more'], len(s[key][NAMES_SHOWN:]))
-               for key, label in (('going', 'Going'), ('maybe', 'Maybe'), ('watch', 'Watchlist')) if s[key] or s[f'{key}_more']]
+        who = [said for row in WHO if (said := _who_is(s, *row))]
         rows.append(f"**{clock}** " + ', '.join(w for w in what if w) + ('\n' + '. '.join(who) + '\n' if who else '\n'))
     return with_posters(discord.Embed(title='Tonight' if evening else 'Today', colour=AMBER,
                                       description=(f'{line}\n\n' if line else '') + _fit(rows, 3800).strip()), posters)

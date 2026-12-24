@@ -702,7 +702,7 @@
     {
      "id": "link-discord",
      "q": "How do I link Discord?",
-     "a": "[Settings → Connections](profile-discord) → Connect Discord (or sign in with Discord). Linking puts your site and Discord activity together."
+     "a": "[Settings → Connections](profile-discord) → Connect Discord (or sign in with Discord). Or press Get a code there, and enter it in Discord: `/profile`, Site account, Enter a code. Linking puts your site and Discord activity together."
     },
     {
      "id": "connect-server",
@@ -712,12 +712,12 @@
     {
      "id": "discord-shows",
      "q": "What shows up in the club's Discord?",
-     "a": "Only what you choose. In [Settings → Privacy and sharing](profile-sharing), pick Ask, Always or Never for your RSVPs, the polls you create, your comments and the Monday digest naming you, and Always or Never for [your bingo wins](help:bingo-win-name) and [milestones](help:milestones), which goes for [new stats](help:new-stats) too (both start at Always). In Discord, /profile, Alerts has your RSVPs, wins and milestones too. Each club's Discord server shows only that club, and only members who've linked Discord and are in that server ever appear there."
+     "a": "Only what you choose. In [Settings → Privacy and sharing](profile-sharing), pick Ask, Always or Never for your RSVPs, the polls you create, your comments and the Monday digest naming you, and Always or Never for [your bingo wins](help:bingo-win-name) and [milestones](help:milestones), which goes for [new stats](help:new-stats) too (both start at Always). With Ask for your RSVPs, what's on tonight names you only for the plans you've posted in the channel yourself, and counts you for the rest; the Monday digest and a showing's own card still say you're going. With Never you're only counted. In Discord, /profile, Alerts has your RSVPs, wins and milestones too. Each club's Discord server shows only that club, and only members who've linked Discord and are in that server ever appear there."
     },
     {
      "id": "channel-posts",
      "q": "What does the bot post by itself?",
-     "a": "Only what your club has on. In [Club settings → Discord](club-settings-server): what's on tonight, once a day, when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them); [milestones](help:milestones); [new stats](help:new-stats), three a day at most; and [the month's card](help:month-card), on the 1st. They all go out between 9 AM and 2 AM, and none of them pings anyone. It also [drops a quote](help:quote-replies) into the talk now and then. The rest is set elsewhere: new showtimes (same hours) and the Monday digest in [Theatres](club-settings-digest), each game's posts in [Games](club-settings-discord)."
+     "a": "Only what your club has on. In [Club settings → Discord](club-settings-server): what's on tonight, once a day, when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them). It names only people who posted their plan in the channel themselves, or always do, and counts everybody else. Then there are [milestones](help:milestones); [new stats](help:new-stats), three a day at most; and [the month's card](help:month-card), on the 1st. They all go out between 9 AM and 2 AM, and none of them pings anyone. It also [drops a quote](help:quote-replies) into the talk now and then. The rest is set elsewhere: new showtimes (same hours) and the Monday digest in [Theatres](club-settings-digest), each game's posts in [Games](club-settings-discord)."
     },
     {
      "id": "quote-replies",

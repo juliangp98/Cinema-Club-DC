@@ -77,11 +77,12 @@ export function PushDevice({ apiBase, onSettings }) {
 // Your one notification setting (R8): where alerts reach you, and which you
 // get, grouped (7g: Your films / Going out / Games / Running a club — the
 // backend's notify.TYPE_GROUPS), and your saved searches. The same setting
-// as Alerts in /profile in Discord. Saved as you change it (`save`: the page's
+// as Alerts in /profile in Discord. Email is only there for an account that has
+// an address: there's no way to add one. Saved as you change it (`save`: the page's
 // useSaveStatus, so it says "Saved" in one place).
 const CHANNELS = [
   ["discord", "Discord DMs", "Link Discord (Settings → Connections) to get alerts as DMs."],
-  ["email", "Email", "Add an email address to your account to get alerts by email."],
+  ["email", "Email"],
   ["push", "Push notifications", "Pop-ups on your phone or computer, even with the site closed."],
 ];
 
@@ -104,7 +105,7 @@ export default function NotifySettings({ apiBase, save = fn => fn() }) {
     <div className="notify-settings">
       <SettingsGroup title="Where alerts reach you">
         <SwitchRow label="Site bell" hint="Always on: every alert is kept here." checked disabled onChange={() => {}} />
-        {CHANNELS.filter(([key]) => key !== "push" || s.push_ready).map(([key, name, missing]) => (
+        {CHANNELS.filter(([key]) => (key === "push" ? s.push_ready : key !== "email" || s.available.email)).map(([key, name, missing]) => (
           <div key={key}>
             <SwitchRow label={name} hint={s.available[key] ? null : missing} checked={s.channels[key]} disabled={!s.available[key]}
                        onChange={v => put({ channels: { [key]: v } })} />

@@ -24,7 +24,8 @@ joins it to a site account later.
   thread mirrored both ways with the site's discussion: site comments appear under the commenter's name
   through a webhook, messages in the thread become site comments, edits and deletions follow.
 - **What's on tonight** — once a day between 9 AM and 2 AM on the club's clock, as soon as someone's Going or Maybe, or a watchlisted film has just a few
-  showings left (`FEW_LEFT`). "I'm in" buttons; later answers change the same post. Nothing to say: no post.
+  showings left (`FEW_LEFT`). "I'm in" buttons; later answers change the same post. Nothing to say: no post. It names only who has put that plan in the
+  club's channel themselves (`sharing.told_plans`) or has "My RSVPs" on Always; everybody else is counted ("2 going").
 - **Milestones** — someone's 10th, 25th, 50th, 100th film of the year (then every 50), and who's been to a theatre the most
   this year (`backend/club_news.py`). 9 AM to 2 AM too, several in one message, and only for a film seen in the last two days: old
   posts, newly connected diaries and what an admin adds are counted without a word. Members can keep their name out ("My milestones": Never).
@@ -84,7 +85,8 @@ them. If the bot can't read one, it says so privately instead of showing other d
 (Where answers start) chose the channel; then the showing says so before they press, and a button switches it off. What's said is one line per person per showing, in the same words as a share from the site, in the
 channel it was pressed in; it changes if they change their mind, and goes if they can't make it. Said from the site
 first, that line is the one that changes. Can't go is never posted, and nothing pressed in a DM is said anywhere.
-Someone who chose Never for their plans isn't named in any list the bot posts, only counted; on your own screen you see who's going, as on
+Someone who chose Never for their plans isn't named in any list the bot posts, only counted, and with Ask What's on tonight names them only for a plan they've
+posted; on your own screen you see who's going, as on
 the site.
 
 **Cards about people, in the channel:** posting your own profile, stubs or watchlist is your say-so for that one card.

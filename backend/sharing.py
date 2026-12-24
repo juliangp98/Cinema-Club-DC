@@ -145,6 +145,15 @@ def quiet_ids(user_ids):
             if share_prefs(u)['rsvp'] == 'never'} if ids else set()
 
 
+def told_plans(group_id, showtime_ids):
+    """{(person, screening)}: the plans people put in the club's own channel themselves, and that are still up. One said in
+    another channel or a thread isn't among them."""
+    server = discord_server(group_id)
+    here = [DiscordPost.channel_id.is_(None), *([DiscordPost.channel_id == server.channel_id] if server and server.channel_id else [])]
+    return set(SharedRsvp.query.join(DiscordPost).filter(SharedRsvp.showtime_id.in_(set(showtime_ids)), DiscordPost.group_id == group_id, DiscordPost.kind == 'rsvp',
+                                                         DiscordPost.status == 'posted', db.or_(*here)).with_entities(SharedRsvp.user_id, SharedRsvp.showtime_id).tuples())
+
+
 def watch_shared(w, group_id=None):
     """May the digest name or ping this watchlist entry's owner — in this
     club's server (or, with no club, any of theirs)? Only if they're there,

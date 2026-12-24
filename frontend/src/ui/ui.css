@@ -1006,6 +1006,8 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 .game-setting .ui-panel-aside { margin-left: auto; }
 .game-setting > .ui-hint { margin: 0 0 0.25rem; }
 .ui-save-status { min-height: 1.3em; margin: 0 0 0.5rem; font-size: var(--fs-sm); }
+/* On a page longer than the screen, what just happened stays in sight, under the top bar. */
+.club-settings-main > .ui-save-status, .me-settings-main > .ui-save-status { position: sticky; top: var(--topbar-h); z-index: 2; background: var(--bg); }
 .ui-save-status.ok { color: var(--green); }
 .ui-save-status.err { color: var(--red); }
 /* In a sheet you scroll, what just happened stays in sight. */

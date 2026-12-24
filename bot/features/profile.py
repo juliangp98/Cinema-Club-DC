@@ -306,7 +306,7 @@ async def account(m):
     return menu.Card(people_embeds.account_embed(p, SITE_NAME), [[menu.button('Enter a code', menu.to('code'))]], site=('Open the site', SITE_URL))
 
 
-@menu.form('code', 'Your code from the site', [menu.Field('code', 'Code', 'The six characters from your profile menu on the site', max=12)])
+@menu.form('code', 'Your code from the site', [menu.Field('code', 'Code', 'The six characters, from Settings on the site, beside Discord', max=12)])
 async def code(m, code):
     code = ''.join(c for c in code if c.isalnum())[:12]
     await _code(m, code, look=True)                                     # (a wrong one is said here, over the form's own screen)
@@ -318,7 +318,7 @@ async def _code(m, code, **how):
         return await api.post('/api/internal/link/verify', {'code': code, 'discord_user_id': m.uid, 'discord_username': m.interaction.user.name, **how})
     except Exception as e:
         raise menu.Sorry({404: "That code isn't right. Check it on the site and try again.",
-                          410: 'That code has run out. Get a new one from your profile menu on the site.'}[e.status]) if getattr(e, 'status', None) in (404, 410) else e
+                          410: 'That code has run out. Get a new one on the site, in Settings, beside Discord.'}[e.status]) if getattr(e, 'status', None) in (404, 410) else e
 
 
 @menu.screen('whose-code', parent='account')

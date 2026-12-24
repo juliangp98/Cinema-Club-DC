@@ -10,7 +10,7 @@ import pytest
 
 from discord_phone import Phone
 from helpers import FakeInteraction, items_of, patch_bot, patch_bot_api, press
-from news_club import c, clock, saw, says, shares, seen, show, wants  # noqa: F401 — fixtures
+from news_club import c, clock, heard as tells, saw, says, shares, seen, show, wants  # noqa: F401 — fixtures
 
 
 def gone():
@@ -155,17 +155,17 @@ def test_whats_on_tonight_runs_past_midnight(w):
 def test_tonight_goes_up_and_keeps_up(w):
     red = show('THE RED SHOES', format_label='35mm')
     show('ERASERHEAD', hour=20, minute=0, theatre='suns')
-    says(w.c, 'Bo', red), says(w.c, 'Cy', red, 'maybe'), wants(w.c, 'Ana', 'ERASERHEAD')
+    says(w.c, 'Bo', red), tells(w.c, 'Bo', red), says(w.c, 'Cy', red, 'maybe'), wants(w.c, 'Ana', 'ERASERHEAD')
     w.passes(3)
     [m] = w.ch.up.values()
     assert m.edits == 0 and m.said['embed'].title == 'Tonight'
     assert re.sub(r'\(http\S+\)', '', m.said['embed'].description) == (
-        '**7:15** [THE RED SHOES], AFI, 35mm\nGoing: Bo. Maybe: Cy\n\n**8:00** [ERASERHEAD], SUNS\nWatchlist: Ana')
+        '**7:15** [THE RED SHOES], AFI, 35mm\nGoing: Bo. 1 maybe\n\n**8:00** [ERASERHEAD], SUNS\nWatchlist: Ana')
     assert labels(m) == ["I'm in, 7:15", "I'm in, 8:00"]
     from features import threads
     press(threads.ThreadRsvpButton, items_of(m.said['view'])[0].custom_id, FakeInteraction(uid=71, name='ana'))
     w.passes(2)
-    assert m.edits == 1 and 'Going: Bo, Ana. Maybe: Cy' in m.said['embed'].description
+    assert m.edits == 1 and 'Going: Bo and 1 more. 1 maybe' in m.said['embed'].description         # (pressing I'm in posts nothing: Ana's only counted)
     w.clock(hour=19, minute=30)
     w.passes(2)
     assert m.edits == 2 and labels(m) == ["I'm in, 8:00"] and w.ch.sent == 1
@@ -186,7 +186,7 @@ def test_tonight_stays_right_where_it_went_up(w):
         says(w.c, 'Bo' if n == 2 else 'Cy', red, 'maybe')
         w.passes(2)
         assert m.edits == n and w.channels[78].sent == 0
-    assert 'Maybe: ' in m.said['embed'].description and 'Going' not in m.said['embed'].description
+    assert '2 maybe' in m.said['embed'].description and 'oing' not in m.said['embed'].description
 
 
 def test_how_tonight_reads():
@@ -196,7 +196,8 @@ def test_how_tonight_reads():
     two = [row('A *STAR*', '18T14:00', going=[f'P{i}' for i in range(10)], going_more=2), row('B', '18T19:00', note='sold out', watch_more=3), row('C' * 90, '18T19:00')]
     e = embeds.tonight_embed(two)
     assert e.title == 'Today' and '**2:00 PM** [A \\*STAR\\*]' in e.description
-    assert 'Going: P0, P1, P2, P3, P4, P5, P6, P7 +2 · +2 on the site' in e.description and ', AFI, sold out\nWatchlist: 3 on the site' in e.description
+    assert 'Going: P0, P1, P2, P3, P4, P5, P6, P7 and 4 more\n' in e.description and ', AFI, sold out\nOn 3 watchlists\n' in e.description
+    assert embeds.tonight_embed([row('B', '18T19:00', going_more=2, maybe_more=1, watch=['Ana'], watch_more=1)]).description.endswith('2 going. 1 maybe. Watchlist: Ana and 1 more')
     assert embeds.im_in(two)[:2] == ["I'm in, 2:00 PM", "I'm in, B"] and len(embeds.im_in(two)[2]) == 80      # two at seven: by name
     late = [row('A', '18T21:00'), row('B', '19T00:30')]
     assert embeds.tonight_embed(late).title == 'Tonight' and embeds.im_in(late) == ["I'm in, 9:00 PM", "I'm in, 12:30 AM"]

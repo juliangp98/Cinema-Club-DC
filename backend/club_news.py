@@ -114,11 +114,12 @@ def _tonight_due(group, now):
 def tonight(group, now, day, posted=()):
     """That day's screenings worth a line, by time: [{showtime_id, title, start_time, theatre,
     format_label, note, open, going, going_more, maybe, maybe_more, watch, watch_more, minutes (how
-    long it is, if that's known), last (it's the film's last showing)}]. Names are only people this
-    club's Discord may see; the rest are counted. `posted`: the ones already on the post, which stay on it."""
+    long it is, if that's known), last (it's the film's last showing)}]. Going and Maybe name only who said so in the club's
+    channel themselves, or has "My RSVPs" on Always; everybody else is counted. `posted`: the ones already on the post, which stay on it."""
     import digest
     import notify
     from app import RSVP, Showtime, Watchlist, db, member_ids, share_prefs, split_present, watch_shared
+    from sharing import told_plans
     until, members, posted = datetime.combine(day, datetime.min.time()) + timedelta(days=1, hours=places.NIGHT_ENDS), member_ids(group.id), set(posted)
     said = {}
     for r in (RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id)
@@ -148,12 +149,17 @@ def tonight(group, now, day, posted=()):
         there, more = split_present(users, group.id)
         yes = [u.name for u in there if may(u)]
         return yes, more + len(there) - len(yes)
+    told = told_plans(group.id, on_it) if on_it else set()
+
+    def says_so(u, sid):
+        choice = share_prefs(u)['rsvp']
+        return choice == 'always' or choice == 'ask' and (u.id, sid) in told
     out = []
     for s in Showtime.query.filter(Showtime.id.in_(on_it)):
         by, row = said.get(s.id, {}), {**digest.showtime_brief(s), 'open': s.start_time > now and not s.is_cancelled,
                                        'note': 'cancelled' if s.is_cancelled else 'sold out' if s.is_sold_out else None}
         for key in ('going', 'maybe'):
-            row[key], row[f'{key}_more'] = named(by.get(key, []), lambda u: share_prefs(u)['rsvp'] != 'never')
+            row[key], row[f'{key}_more'] = named(by.get(key, []), lambda u: says_so(u, s.id))
         answered = {u.id for users in by.values() for u in users}
         want = {w.user_id: w for w in wanted.get(s.movie_id, []) if w.user_id not in answered}
         row['watch'], row['watch_more'] = named([w.user for w in want.values()], lambda u: watch_shared(want[u.id], group.id))

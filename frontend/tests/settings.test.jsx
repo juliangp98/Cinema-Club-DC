@@ -76,6 +76,22 @@ test("your settings: a section menu, alerts by category, privacy in one place, s
   expect(setUser).toHaveBeenCalledWith(expect.objectContaining({ name: "Ana B." }));
 });
 
+test("an account with no email isn't offered email, nor told to add one: there's no way to", async () => {
+  mockApi({ ...settingsRoutes, "GET /api/me/letterboxd": noLists, "GET /api/me/notifications": { ...notify, available: { discord: true, email: false, push: false } } });
+  renderPage(<MeSettings user={{ ...user, email: null, discord_linked: true }} apiBase="" />);
+  expect(await screen.findByRole("switch", { name: "Discord DMs" })).toBeEnabled();
+  expect(screen.queryByRole("switch", { name: "Email" })).toBeNull();
+  expect(screen.queryByText(/[Aa]dd an (email )?address/)).toBeNull();
+});
+
+test("linking Discord: signing in there, or the code the bot asks for", async () => {
+  mockApi({ ...settingsRoutes, "GET /api/me/letterboxd": noLists, "GET /api/auth/providers": { discord: true }, "POST /api/me/discord-link-code": { code: "ABC234" } });
+  renderPage(<MeSettings user={user} apiBase="" />);
+  expect(await screen.findByRole("link", { name: "Connect Discord" })).toHaveAttribute("href", "/api/auth/discord/start?mode=connect");
+  await userEvent.click(screen.getByRole("button", { name: "Get a code" }));
+  expect(await screen.findByText("ABC234")).toBeInTheDocument();
+});
+
 test("a club's theatres: follow them, and choose which announce new showtimes in Discord", async () => {
   const group = { id: 1, slug: "club", name: "Club", discord: true, theatres: ["afi", "suns"], announce_theatres: ["suns"],
                   trivia: { enabled: false }, bingo: { enabled: false }, notes: { enabled: false }, quizzes: {} };
@@ -301,6 +317,7 @@ test("whether films people post in Discord count is a club admin's choice", asyn
   unmount();
   renderPage(<ClubDiscord group={{ ...group, count_posts: true }} apiBase="" isAdmin={false} run={fn => fn()} onSwitch={onSwitch} />);
   expect(await screen.findByRole("switch", { name: "Count films people post" })).toBeDisabled();
+  expect(screen.getByText(/is for the club's admins to turn on or off/)).toBeInTheDocument();                // and an organizer's told why
 });
 
 test("organizers choose what the bot posts by itself", async () => {
@@ -328,8 +345,8 @@ test("organizers choose where the bot's answers start", async () => {
   const group = { id: 2, slug: "film-friends", name: "Film Friends", show: { films: "me", lists: "me" } };
   renderPage(<ClubDiscord group={group} apiBase="" isAdmin={false} run={fn => fn()} onSwitch={field => v => saved(field, v)} />);
   const films = await screen.findByRole("group", { name: "Film cards" });
-  expect(within(films).getByRole("button", { name: "Only me" })).toHaveAttribute("aria-pressed", "true");       // the club's choice, not where it starts
-  await userEvent.click(within(films).getByRole("button", { name: "Only me" }));                                // already that: nothing to save
+  expect(within(films).getByRole("button", { name: "Only them" })).toHaveAttribute("aria-pressed", "true");       // the club's choice, not where it starts
+  await userEvent.click(within(films).getByRole("button", { name: "Only them" }));                                // already that: nothing to save
   await userEvent.click(within(films).getByRole("button", { name: "The channel" }));
   await userEvent.click(within(screen.getByRole("group", { name: "Lists" })).getByRole("button", { name: "The channel" }));
   expect(saved.mock.calls).toEqual([["show", { films: "channel" }], ["show", { lists: "channel" }]]);

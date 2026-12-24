@@ -15,7 +15,7 @@ import { Segmented } from "../ui/TicketRow";
 // (the kinds come from the backend: backend/showing.py). `onSwitch(field)`:
 // what saves one of the club's choices.
 const WATCH_EVERY = 5000;
-const STARTS = [{ status: "me", label: "Only me" }, { status: "channel", label: "The channel" }];
+const STARTS = [{ status: "me", label: "Only them" }, { status: "channel", label: "The channel" }];
 
 export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected, onSwitch }) {
   const base = `${apiBase}/api/groups/${group.slug}/discord`;
@@ -56,6 +56,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
       <SwitchRow label="Count films people post" checked={!!group.count_posts} onChange={onSwitch("count_posts")} disabled={!isAdmin}
                  hint="“Saw Heat at AFI last night”, or a photo of the ticket or the marquee, goes in their stubs, and the bot answers with emojis.
                        Photos in the channel, and titles it doesn't know, are read by an AI service (Groq). The site doesn't keep the pictures. What was posted before counts too: it's read a bit each day, with no emojis." />
+      {!isAdmin && <p className="ui-hint">Counting films people post is for the club's admins to turn on or off, since the photos go to that service.</p>}
       <SettingsGroup title="What the bot posts by itself">
         <SwitchRow label="What's on tonight" checked={!!group.tonight_post} onChange={onSwitch("tonight_post")}
                    hint="Once a day, between 9 AM and 2 AM, and only when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left." />

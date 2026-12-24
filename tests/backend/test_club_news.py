@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 
 from helpers import H, client
-from news_club import NOON, c, change, clock, saw, says, shares, show, wants  # noqa: F401 — fixtures
+from news_club import NOON, c, change, clock, heard as tells, saw, says, shares, show, wants  # noqa: F401 — fixtures
 
 
 def tick():
@@ -47,7 +47,7 @@ def test_it_waits_for_something_to_say(c, clock):
     assert due('tonight') == []
     says(c, 'Bo', sid)
     [post] = due('tonight')
-    assert lines(post) == [('THE RED SHOES', ('going', ['Bo'], 0))]
+    assert lines(post) == [('THE RED SHOES', ('going', [], 1))]
 
 
 def test_from_nine_in_the_morning_until_two(c, clock):
@@ -81,6 +81,7 @@ def test_who_is_going_and_who_wants_to(c, clock):
     red, eraser = show('THE RED SHOES', format_label='35mm'), show('ERASERHEAD', hour=20, minute=0, theatre='suns')
     show('NOBODY ASKED'), show('TOMORROW', day=1)
     says(c, 'Bo', red), says(c, 'Cy', red, 'maybe'), says(c, 'Vi', red), says(c, 'Ana', eraser, 'not_going')
+    tells(c, 'Bo', red), tells(c, 'Vi', red), shares(c, 'Cy', 'rsvp', 'always')
     wants(c, 'Ana', 'ERASERHEAD'), wants(c, 'Bo', 'ERASERHEAD'), wants(c, 'Cy', 'ERASERHEAD', share=False), wants(c, 'Bo', 'THE RED SHOES')
     [post] = due('tonight')
     assert lines(post) == [('THE RED SHOES', ('going', ['Bo'], 1), ('maybe', ['Cy'], 0)), ('ERASERHEAD', ('watch', ['Bo'], 1))]      # Vi isn't in the server; Cy keeps it private; Ana can't go
@@ -88,6 +89,35 @@ def test_who_is_going_and_who_wants_to(c, clock):
     shares(c, 'Bo', 'rsvp', 'never')
     [post] = due('tonight')
     assert lines(post)[0] == ('THE RED SHOES', ('going', [], 2), ('maybe', ['Cy'], 0))
+
+
+@pytest.mark.parametrize('choice, told, named', [
+    ('ask', None, False), ('ask', {}, True), ('ask', {'channel_id': '4242'}, True),
+    ('ask', {'channel_id': '5'}, False),                       # said in another channel, or a thread
+    ('ask', {'status': 'pending'}, False), ('ask', {'status': 'removed'}, False), ('ask', {'group_id': 2}, False),
+    ('ask', {'sid': 'another'}, False), ('ask', {'who': 'Cy'}, False),
+    ('always', None, True), ('never', {}, False)])
+@pytest.mark.parametrize('status', ['going', 'maybe'])
+def test_only_who_said_so_in_the_channel_is_named(c, clock, choice, told, named, status):
+    """Going and Maybe: whoever posted that plan in the club's channel themselves, or always does. Everybody else is counted, and
+    a post that's up already goes by the same when it's next changed."""
+    from app import app, db, DiscordPost, DiscordServer, SharedRsvp
+    red, other = show('THE RED SHOES'), show('GILDA', hour=21)
+    says(c, 'Bo', red, status), shares(c, 'Bo', 'rsvp', choice)
+    [post] = due('tonight')
+    assert lines(post) == [('THE RED SHOES', (status, *((['Bo'], 0) if choice == 'always' else ([], 1))))]
+    up(post)
+    with app.app_context():
+        db.session.add(DiscordServer(guild_id='900', group_id=1, channel_id='4242', home=True))
+        if told is not None:
+            told = dict(told)
+            db.session.add(DiscordPost(group_id=told.pop('group_id', 1), kind='rsvp', user_id=c['Bo'], status=told.pop('status', 'posted'), post_at=NOON,
+                                       channel_id=told.pop('channel_id', None),
+                                       rsvps=[SharedRsvp(user_id=c[told.pop('who', 'Bo')], showtime_id={'another': other}.get(told.pop('sid', None), red))]))
+        db.session.commit()
+    says(c, 'Ana', red, status)
+    [post] = due('tonight')
+    assert post['edit'] == '555' and lines(post) == [('THE RED SHOES', (status, *((['Bo'], 1) if named else ([], 2))))]
 
 
 def test_a_new_release_on_a_watchlist_is_not_news(c):
@@ -112,7 +142,7 @@ def test_the_plans_come_first_when_there_is_a_lot_on(c):
 
 def test_later_answers_change_the_same_post(c, clock):
     red = show('THE RED SHOES')
-    says(c, 'Bo', red)
+    says(c, 'Bo', red), tells(c, 'Bo', red)
     [post] = due('tonight')
     assert 'edit' not in post
     up(post)
@@ -120,7 +150,7 @@ def test_later_answers_change_the_same_post(c, clock):
     gilda = show('GILDA', hour=21)
     says(c, 'Cy', gilda, 'maybe')
     [post] = due('tonight')
-    assert post['edit'] == '555' and lines(post) == [('THE RED SHOES', ('going', ['Bo'], 0)), ('GILDA', ('maybe', ['Cy'], 0))]
+    assert post['edit'] == '555' and lines(post) == [('THE RED SHOES', ('going', ['Bo'], 0)), ('GILDA', ('maybe', [], 1))]
     up(post)
     says(c, 'Bo', red, 'not_going'), change('is_cancelled', gilda, True)
     [post] = due('tonight')
@@ -147,7 +177,7 @@ def test_a_bot_that_stopped_before_putting_it_up(c, clock):
     tick()
     clock(hour=22)
     [post] = due('tonight')
-    assert lines(post) == [('GILDA', ('going', ['Cy'], 0))]
+    assert lines(post) == [('GILDA', ('going', [], 1))]
     clock(hour=23, minute=30)
     assert due('tonight') == []                      # they've all started
     clock(day=1, hour=3)
