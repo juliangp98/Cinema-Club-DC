@@ -438,8 +438,9 @@ class Crawl:
         return phone
 
     def _inside(self, path, text):
-        """Nothing of the club's, to somebody outside it. (What they typed or picked is no news to them, and /setup says whose server it is.)"""
-        if self.outside and (words := [w for w in told(re.sub('Connected to [^"]*', '', text)) if w not in ' '.join(path).lower()]):
+        """Nothing of the club's, to somebody outside it. (What they typed or picked is no news to them, nor is their own name, and /setup says whose server it is.)"""
+        theirs = ' '.join([*path, *(name for name, (uid, _) in THEM.items() if uid == self.uid)]).lower()
+        if self.outside and (words := [w for w in told(re.sub('Connected to [^"]*', '', text)) if w not in theirs]):
             self.bad(path, f'told somebody outside the club: {", ".join(words)}', text)
 
     def bad(self, path, what, more=''):
