@@ -76,13 +76,14 @@ def _two_months_of_going_out(stage):
 def _turn_it_all_on(stage):
     from app import Group, Movie, RSVP, ScrapeEvent, Showtime, Theatre, User, app, db
     import bot_posts as site_posts
+    import game_switches
     import notify
-    import quizzes
     i = stage.ids
     with app.app_context():
         g = db.session.get(Group, 1)
         g.digest_enabled = g.tonight_post = g.milestones_post = g.recap_post = True
-        g.quizzes_json = json.dumps(dict.fromkeys(quizzes.GAMES, True))
+        game_switches.choose(g, {row['key']: True for row in game_switches.rows(g)})
+        assert all(row['on'] for row in game_switches.rows(g))
         g.trivia_post, g.bingo_card_post, g.bingo_wins_post = 'always', 'ask', 'always'
         site_posts.announce(g, ['afi'])
         afi = Theatre.query.filter_by(slug='afi').one()

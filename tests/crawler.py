@@ -5,11 +5,11 @@ well and badly), and Back and Home from wherever that leads. bot/test_bot_crawl.
     crawl = Crawl(stage, 'a member', 'the server')   # PEOPLE, PLACES
     crawl.start()                                    # everything they can type, everything in the channel, every old button
     crawl.go()                                       # and everything from there
-    crawl.wrong, crawl.screens, crawl.presses        # what broke; what there was to read; how much of it there was
+    crawl.wrong, crawl.screens, crawl.presses        # what broke; what there was to read; how much was pressed
 
 Every press is made on how things were when its screen was drawn (`Then`: the database, the channels and what the bot
 remembers), so nothing one press does is there for the next. Screens that are alike (the same place, with the same
-things to press) are walked once: `fine=True` tells apart the same screen about different things, too.
+things to press) are walked once; how much counts as alike is `Crawl`'s `much`.
 """
 import asyncio
 import contextlib
@@ -36,7 +36,7 @@ from helpers import forget_answers, patch_bot
 # Who presses: their Discord id, and whether they run the server.
 PEOPLE = {'an admin': (THEM['Orsolya'][0], True), 'a member': (THEM['Wilhelmina'][0], False), 'an organizer': (THEM['Benedek'][0], False),
           'read-only': (THEM['Ingrith'][0], False), 'runs the server': (RUNS_SERVER, True), 'new there': (NEWCOMER, False),
-          'removed': (THEM['Remigius'][0], False)}
+          'removed': (THEM['Remigius'][0], False), 'left': (THEM['Severin'][0], False)}
 # Where: the server, and the channel ('the server': where the bot posts).
 CLUB_ROOM, SIDE_ROOM, OTHER_ROOM = 901, 903, 902
 PLACES = {'the server': (GUILD, CLUB_ROOM), 'another channel': (GUILD, SIDE_ROOM), 'a server with no club': (OTHER_GUILD, OTHER_ROOM), 'a DM': (None, None)}
@@ -373,18 +373,16 @@ class Finger(Watched):
 
 class Crawl:
     """`typed`: what may be typed in each box of a form, the good one first. `much`: 'all', every screen about everything, and every
-    choice of a list; 'some', every kind of screen (HOW MUCH, above), and of a long list the first, the last and one between; 'little',
-    that, and the same press on the same screen once, whatever else is on it. `posts`: what others put in the channel on
-    their way, to press as well."""
-    def __init__(self, stage, who, where, typed, much='some', posts=(), most=None):
-        self.stage, self.world, self.who, self.where, self.typed, self.much, self.most = stage, stage.world, who, where, typed, much, most
+    choice of a list; 'some', the same screen about another film or person once, and of a long list the first, the last and one
+    between; 'little', that, and the same press on the same screen once, whatever else is on it."""
+    def __init__(self, stage, who, where, typed, much='some'):
+        self.stage, self.world, self.who, self.where, self.typed, self.much = stage, stage.world, who, where, typed, much
         self.fine, self.pressed = much == 'all', set()
         (self.uid, self.manages), (self.guild, room) = PEOPLE[who], PLACES[where]
         self.room = stage.rooms[room] if room else stage.dm(self.uid)
-        self.todo, self.seen, self.wrong, self.refused, self.screens, self.presses, self.posted = deque(), set(), [], [], OrderedDict(), 0, []
+        self.todo, self.seen, self.wrong, self.refused, self.screens, self.presses = deque(), set(), [], [], OrderedDict(), 0
         self.put_up = {}                                       # what puts something in a channel without being a Post button or `show:channel` → how to get there
-        self.others = list(posts)
-        self.outside = who == 'removed' or self.guild == OTHER_GUILD or self.guild is None and who in ('runs the server', 'new there')      # nothing of the club's is theirs to see
+        self.outside = who in ('removed', 'left') or self.guild == OTHER_GUILD or self.guild is None and who in ('runs the server', 'new there')      # nothing of the club's is theirs to see
 
     def phone(self):
         phone = Finger(self.who, uid=self.uid, guild_id=self.guild, channel=self.room, manages=self.manages)
@@ -426,6 +424,10 @@ class Crawl:
     def bad(self, path, what, more=''):
         self.wrong.append((self.who, self.where, ' > '.join(path), what, more.strip()[:800]))
 
+    def offered_and_refused(self):
+        """What a menu or a post offered them, and then said wasn't theirs to do. (Not what they typed, or a button from long ago.)"""
+        return [r for r in self.refused if len(r[0]) > 1 and not r[0][0].startswith('an old ')]
+
     # ── starts ──
     def start(self):
         for command, options, words in typed_commands(self.stage.ids, self.uid):
@@ -441,8 +443,6 @@ class Crawl:
             for thread in self.stage.movies.threads.values():
                 for post in thread.up:
                     self.see(post, f'in a thread: {title(post.said)}')
-            for at in self.others:
-                self._add(At('post', at.said, at.path), at.then)
         if self.guild is None:
             for post in self.stage.dm(self.uid).up:
                 self.see(post, f'a DM: {title(post.said)}', how='aside')
@@ -529,8 +529,6 @@ class Crawl:
             return None
         for at in found:
             self._add(at)
-            if at.how == 'post' and at.then is not None:
-                self.posted.append(at)
         mine = [a for a in found if a.how != 'post']
         only_words = was is None and not phone.menu.said.get('embed') if redrawn else True          # (an answer to what was typed: they can type again)
         if not only_words and not (was and was.how == 'aside') and not any(a.leads_on() for a in mine):
@@ -555,7 +553,8 @@ class Crawl:
             self.bad(path, 'a private menu, in the channel', str(held))
         self._inside(path, page(at.said))
         if not asked:
-            self.put_up.setdefault(name_of(pressed), (' > '.join(path), page(at.said)))
+            old = re.match(r'an old (\w+)', pressed)
+            self.put_up.setdefault(old[1] if old else name_of(pressed), (' > '.join(path), page(at.said)))
 
     def _way_back(self, was, step, there):
         """Where Back should lead from `there`, as whoever's pressing sees it: the screens they came through."""
@@ -575,7 +574,7 @@ class Crawl:
 
     # ── everything on it ──
     def go(self):
-        while self.todo and (self.most is None or self.presses < self.most):
+        while self.todo:
             at = self.todo.popleft()
             if at.form is not None:
                 self._fill(at)
@@ -590,7 +589,8 @@ class Crawl:
 
     def _first(self, at, item, which):
         """Whether to press it (or pick the first, the second… of what `_choices` gives): with 'little', not if they have on this screen before."""
-        what = at.how, short(at.here or ''), shape(item, False), which                                # (short: each game's own)
+        game = re.search(r'[?&]g=(\w+)', at.here or '')                                              # (each game asks its own way)
+        what = at.how, name_of(at.here), game and game[1], shape(item, False), which
         new = self.much != 'little' or what not in self.pressed
         self.pressed.add(what)
         return new
@@ -731,6 +731,7 @@ def typed_commands(ids, uid):
         yield command, {}, f'/{command.name}'
         for name, p in params.items():
             choices = p.choices if isinstance(p.choices, list) else []
+            assert choices or name in could, f'say what may be typed for /{command.name} {name}: (`could`, in tests/crawler.py)'
             for v in [choice(c.value) for c in choices] or could[name]:
                 shown = getattr(v, 'value', None) or getattr(v, 'name', None) or v
                 yield command, {name: v}, f'/{command.name} {name}:{shown}'
