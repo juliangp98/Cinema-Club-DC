@@ -792,8 +792,8 @@ class MemberEdit(db.Model):
 
 
 class LetterboxdEntry(db.Model):
-    """A diary entry read from a member's Letterboxd feed (R10f) — kept so it
-    isn't read twice, and (when it matched a screening) for the "Did you make
+    """A diary entry from a member's Letterboxd feed (R10f), as the feed has it now — kept so it
+    isn't a new one the next time it's read, and (when it matched a screening) for the "Did you make
     it?" hint and the rating shown with the check-in. status: 'checked_in' |
     'suggested' | 'ignored' | 'already' (answered before) | 'unmatched' |
     'elsewhere' (it was playing here that day, but they saw it somewhere else)."""
@@ -814,6 +814,9 @@ class LetterboxdEntry(db.Model):
     runtime = db.Column(db.Integer)                 # from our films or TMDB (letterboxd.fill_details)
     language = db.Column(db.String(8))              # …and its language, since January 2027
     details_at = db.Column(db.DateTime)             # when they were looked up
+    liked = db.Column(db.Boolean)                   # None: the feed didn't say
+    spoilers = db.Column(db.Boolean)                # there's a review, and Letterboxd marks it as having spoilers (so it isn't in `review`)
+    taken_back = db.Column(db.String(40))           # what it said once and doesn't now ('rating,review'): nothing older fills those in (stubs.tell)
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     __table_args__ = (db.UniqueConstraint('user_id', 'guid'),)
 

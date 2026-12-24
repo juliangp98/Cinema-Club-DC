@@ -15,7 +15,12 @@ What happens then is your choice, like the Discord sharing ones:
   always  you're checked in ("Went") automatically
   never   the diary isn't used for check-ins, or to count films
 The other films in it count as watched somewhere else, at home or out (stubs.py).
-Entries that match nothing are kept so they're not read twice — and (R15)
+
+The feed has someone's last 50 entries as they are now, so each reading also brings what they've
+changed since: the rating, the review, whether it was a rewatch, the day. Only that changes here: a new
+rating doesn't ask "Did you make it?" again. What the feed says goes before anything else that tells
+us about the same film (stubs.tell).
+Entries that match nothing are kept so they're not new twice — and (R15)
 in clubs that turn it on, the month's entries fill bingo's film squares
 ("home viewing"), so each recent one gets its film's genres and runtime
 (fill_details: from our films, or TMDB by id).
@@ -62,8 +67,8 @@ def fetch(username):
 
 
 def parse(xml_bytes):
-    """Diary entries (lists and other items are skipped):
-    [{guid, watched_on, title, year, tmdb_id, rating, rewatch, link}]."""
+    """Diary entries (lists and other items are skipped): [{guid, watched_on, title, year, tmdb_id, rating, liked,
+    rewatch, link, review, spoilers}]. None is what the feed doesn't say."""
     try:
         root = ET.fromstring(xml_bytes)
     except ET.ParseError:
@@ -87,11 +92,20 @@ def parse(xml_bytes):
             'year': int(year) if year and year.strip().isdigit() else None,
             'tmdb_id': int(tmdb) if tmdb and tmdb.strip().isdigit() else None,
             'rating': float(rating) if rating and re.fullmatch(r'\d(\.\d)?', rating.strip()) else None,
-            'rewatch': (it.findtext('lb:rewatch', namespaces=NS) or '').strip().lower() == 'yes',
+            'rewatch': _yes(it.findtext('lb:rewatch', namespaces=NS)),
+            'liked': _yes(it.findtext('lb:memberLike', namespaces=NS)),
             'link': (it.findtext('link') or '').strip()[:300],
             'review': review_text(it.findtext('description')),
+            'spoilers': SPOILERS in (it.findtext('description') or '').lower(),
         })
     return [e for e in out if e['guid'] and e['title']]
+
+
+def _yes(said):
+    return {'yes': True, 'no': False}.get((said or '').strip().lower())
+
+
+SPOILERS = 'may contain spoilers'
 
 
 def review_text(html):
@@ -99,7 +113,7 @@ def review_text(html):
     no "Watched on…" line; None when there's no review or Letterboxd marks it
     as having spoilers."""
     import html as htmllib
-    if not html or 'may contain spoilers' in html.lower():
+    if not html or SPOILERS in html.lower():
         return None
     text = re.sub(r'<img[^>]*>', ' ', html)
     text = re.sub(r'</p>\s*<p>', '\n', text)
@@ -232,11 +246,14 @@ def unlink(user):
 
 
 def drop_diary(user):
-    """The entries read from someone's diary go, and which bingo squares each filled."""
+    """The entries read from someone's diary go, with which bingo squares each filled and what they said about films that stay."""
     import bingo
-    from app import LetterboxdEntry
+    import stubs
+    from app import LetterboxdEntry, Stub
+    days = {day for day, in LetterboxdEntry.query.filter_by(user_id=user.id).with_entities(LetterboxdEntry.watched_on)}
     LetterboxdEntry.query.filter_by(user_id=user.id).delete()
     bingo.forget_diary(user.id)
+    stubs.tell(Stub.query.filter(Stub.user_id == user.id, Stub.logged_on.in_(days)).all())
 
 
 def counts_in(group_id):
@@ -245,20 +262,25 @@ def counts_in(group_id):
     return db.or_(User.letterboxd_club_id.is_(None), User.letterboxd_club_id == group_id)
 
 
+def that_night(show, day):
+    """Whether a film logged for `day` could be this screening: that day's, the night before's (people log it when they get
+    home), or one that began after midnight."""
+    late = (day - show.start_time.date()).days
+    return late in (0, 1) or late == -1 and show.start_time.hour < places.NIGHT_ENDS
+
+
 def match(user, entry):
-    """The screening this diary entry is — one `user` said they were going to,
-    that day or the day before — or None."""
+    """The screening this diary entry is — one `user` said they were going to, that night — or None."""
     from app import RSVP, Showtime
-    day = entry['watched_on']
-    start = datetime.combine(day - timedelta(days=1), datetime.min.time())
-    end = datetime.combine(day + timedelta(days=1), datetime.min.time())
+    day = datetime.combine(entry['watched_on'], datetime.min.time())
     rows = (RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id)
-            .filter(RSVP.user_id == user.id, RSVP.status == 'going', Showtime.start_time >= start,
-                    Showtime.start_time < end, Showtime.start_time <= places.now_in(places.person_city(user)))
+            .filter(RSVP.user_id == user.id, RSVP.status == 'going', Showtime.start_time >= day - timedelta(days=1),
+                    Showtime.start_time < day + timedelta(days=1, hours=places.NIGHT_ENDS), Showtime.start_time <= places.now_in(places.person_city(user)))
             .order_by(Showtime.start_time.desc()))
     if user.letterboxd_club_id:                          # connected by that club's admin: only plans made there
         rows = rows.filter(RSVP.group_id == user.letterboxd_club_id)
-    return next((r.showtime for r in rows if r.showtime.movie and same_film(r.showtime.movie, entry)), None)
+    those = sorted((r.showtime for r in rows), key=lambda s: s.start_time.date() != entry['watched_on'])      # (that day's first)
+    return next((s for s in those if s.movie and same_film(s.movie, entry)), None)
 
 
 def fill_details(user, now=None):
@@ -312,12 +334,11 @@ def posters(entries):
 
 
 def sync(user, entries=None, now=None):
-    """Read `user`'s diary (or the given entries) and act on new matches by
-    their choice; every film in it counts as one they watched (stubs.py), unless
+    """Read `user`'s diary (or the given entries): act on new matches by their choice, and bring up to date the ones
+    we've had (_heard_again). Every film in it counts as one they watched (stubs.py), unless
     they said not to use it. Returns {'new', 'checked_in', 'suggested'} (or {'error'})."""
-    import check_ins
     import stubs
-    from app import db, LetterboxdEntry, _utcnow_naive, set_attendance
+    from app import db, LetterboxdEntry, _utcnow_naive
     if entries is None:
         entries, error = fetch(user.letterboxd_username)
         if error:
@@ -325,43 +346,94 @@ def sync(user, entries=None, now=None):
             db.session.commit()
             return {'error': error}
     now = now or places.person_now(user)
-    seen = {e.guid for e in LetterboxdEntry.query.filter_by(user_id=user.id)}
-    before = set(seen)
+    have, heard, fresh = _entries(user), set(), set()
     counts = {'new': 0, 'checked_in': 0, 'suggested': 0}
     choice = user.letterboxd_checkin if user.letterboxd_checkin in CHOICES else 'ask'
     for e in entries:
-        if e['guid'] in seen:
-            continue
-        seen.add(e['guid'])
-        s = match(user, e) if e['watched_on'] >= (now - MATCH_WINDOW).date() else None
-        status = 'unmatched'
-        if s:
-            if check_ins.answers([user.id], showtime_id=s.id):
-                status = 'already'
-            elif choice == 'always':
-                status = 'checked_in'
-            elif choice == 'ask':
-                status = 'suggested'
-            else:
-                status = 'ignored'
-        db.session.add(LetterboxdEntry(user_id=user.id, guid=e['guid'], watched_on=e['watched_on'], title=e['title'],
-                                       year=e['year'], tmdb_id=e['tmdb_id'], rating=e['rating'], rewatch=e['rewatch'],
-                                       link=e['link'], review=e.get('review'), showtime_id=s.id if s else None,
-                                       status=status))
-        counts['new'] += 1
-        if status == 'checked_in':
-            db.session.flush()
-            set_attendance(user, s.id, 'went', 'lb_admin' if user.letterboxd_club_id else 'letterboxd')      # commits
-            counts['checked_in'] += 1
-        elif status == 'suggested':
-            counts['suggested'] += 1
+        row = have.get(_number(e['guid']))
+        if row is None:
+            row = have[_number(e['guid'])] = LetterboxdEntry(user_id=user.id, status='unmatched', **{
+                k: e.get(k) for k in ('guid', 'watched_on', 'title', 'year', 'tmdb_id', *SAYS)})
+            db.session.add(row)
+            fresh.add(row.guid)
+            counts['new'] += 1
+            status = _at_screening(user, row, now, choice)
+        else:
+            status = _heard_again(user, row, e, now, choice)
+            if status:
+                fresh.add(row.guid)
+        heard.add(row.guid)
+        if status in counts:
+            counts[status] += 1
     db.session.commit()                                       # before TMDB: an open write keeps everyone waiting
     if choice != 'never':
-        stubs.from_diary(user, new=seen - before, sure=choice == 'always')
+        stubs.from_diary(user, heard, fresh, sure=choice == 'always')
     fill_details(user, now)
     user.letterboxd_synced_at = _utcnow_naive()
     db.session.commit()
     return counts
+
+
+SAYS = ('rating', 'liked', 'rewatch', 'review', 'spoilers', 'link')      # what an entry can say another time, besides its day
+
+
+def _number(guid):
+    """What stays the same about an entry: 'letterboxd-watch-12' is 'letterboxd-review-12' once they've reviewed it."""
+    m = re.fullmatch(r'letterboxd-(?:watch|review)-(\d+)', guid or '')
+    return m[1] if m else guid
+
+
+def _entries(user):
+    """{_number: the entry we have}. (One we'd read as two, before and after its review, is one from here on.)"""
+    from app import db, LetterboxdEntry
+    out = {}
+    for row in LetterboxdEntry.query.filter_by(user_id=user.id).order_by(LetterboxdEntry.id).all():
+        first = out.setdefault(_number(row.guid), row)
+        if first is not row:
+            if row.showtime_id and not first.showtime_id:
+                first.showtime_id, first.status = row.showtime_id, row.status
+            db.session.delete(row)
+    return out
+
+
+def _at_screening(user, row, now, choice):
+    """Which screening an entry is, if it's one they were going to, and what comes of that. Returns its status. May commit."""
+    import check_ins
+    from app import db, set_attendance
+    s = match(user, row.film) if row.watched_on >= (now - MATCH_WINDOW).date() else None
+    row.showtime_id = s.id if s else None
+    row.status = ('unmatched' if not s else 'already' if check_ins.answers([user.id], showtime_id=s.id) else
+                  {'always': 'checked_in', 'ask': 'suggested'}.get(choice, 'ignored'))
+    if row.status == 'checked_in':
+        db.session.flush()
+        set_attendance(user, s.id, 'went', 'lb_admin' if user.letterboxd_club_id else 'letterboxd')      # commits
+    return row.status
+
+
+def _heard_again(user, row, e, now, choice):
+    """An entry we've had, as the feed has it now (`e`). Only what they've changed changes; its film never does. With another day it's
+    the same viewing then (stubs.moved), and maybe another screening: a check-in the diary made goes along, one they made themselves
+    stays, and so does "that wasn't at a theatre here". Returns its new status if it's been matched again. May commit."""
+    import stubs
+    gone = {c for c in SAYS if getattr(row, c) is not None and e.get(c) is None}
+    back = (set((row.taken_back or '').split(',')) | gone) - {c for c in SAYS if e.get(c) is not None} - {''}
+    row.taken_back, row.tmdb_id = ','.join(sorted(back)) or None, row.tmdb_id or e['tmdb_id']
+    for c in SAYS:
+        setattr(row, c, e.get(c))
+    was, row.watched_on = row.watched_on, e['watched_on']
+    if row.watched_on == was:
+        return None
+    from app import Attendance, db, Showtime, set_attendance
+    show = db.session.get(Showtime, row.showtime_id) if row.showtime_id else None
+    theirs = show and Attendance.query.filter_by(user_id=user.id, showtime_id=show.id, status='went').first()
+    made = theirs if theirs and row.status == 'checked_in' and theirs.source in ('letterboxd', 'lb_admin') else None
+    stays = row.status == 'elsewhere' or show and that_night(show, row.watched_on) or theirs and not made
+    stubs.moved(user, row, was, leaving=show.id if made and not stays else None)
+    if stays:
+        return None
+    if made:
+        set_attendance(user, show.id, None, 'letterboxd')     # commits
+    return _at_screening(user, row, now, choice)
 
 
 def sync_due(now=None):
@@ -457,7 +529,7 @@ def _their_theatres(user):
 
 def playing(user, entries, begun=True):
     """For each of these ({title, year, tmdb_id, watched_on}), the screenings of the film
-    at one of their theatres that day (or late the night before), soonest first. `begun`:
+    at one of their theatres that day (after midnight too, or late the night before), soonest first. `begun`:
     only those that have started."""
     from app import db, Movie, Showtime
     if not entries:
@@ -472,14 +544,15 @@ def playing(user, entries, begun=True):
     if not films:
         return [[] for _ in entries]
     days = [e['watched_on'] for e in entries]
-    first, last = min(days) - timedelta(days=1), max(days) + timedelta(days=1)
+    first, last = min(days) - timedelta(days=1), max(days) + timedelta(days=2)
     shows = {}
     for s in (places.started if begun else lambda q: q)(Showtime.query.filter(
             Showtime.movie_id.in_(films), Showtime.theatre_id.in_(_their_theatres(user)), Showtime.is_cancelled.isnot(True),
             Showtime.start_time >= datetime.combine(first, datetime.min.time()),
             Showtime.start_time < datetime.combine(last, datetime.min.time()))).order_by(Showtime.start_time):
         shows.setdefault(s.start_time.date(), []).append(s)
-    return [[s for s in shows.get(e['watched_on'], []) if same_film(films[s.movie_id], e)]
+    after = lambda day: [s for s in shows.get(day + timedelta(days=1), []) if s.start_time.hour < places.NIGHT_ENDS]
+    return [[s for s in (*shows.get(e['watched_on'], []), *after(e['watched_on'])) if same_film(films[s.movie_id], e)]
             or [s for s in shows.get(e['watched_on'] - timedelta(days=1), []) if s.start_time.hour >= LATE and same_film(films[s.movie_id], e)]
             for e in entries]
 

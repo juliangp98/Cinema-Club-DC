@@ -171,6 +171,9 @@ layout (`backend/filmlinkd.py`, `backend/stubs.py`).
   as home.
 - **What the bot says:** emojis on the post, never a message or a DM (one exception: they tap 🎟️ and two theatres
   had it, so it asks which, and deletes the question). **Fix this film** in the post's Apps menu changes the rest.
+- **With a diary connected:** the member's own Letterboxd feed comes first (`stubs.tell`): its rating, like, rewatch,
+  review and day are what their stub says, and follow what they change on Letterboxd. The post fills in what the feed
+  doesn't say. Everybody else goes on seeing what was posted. Whichever comes first, it's one watch.
 - **Older posts:** read once, from the start of the channel, and again each day for any missed while the bot was off.
   They count the same, kernels included, with no emojis and nothing posted or sent.
 

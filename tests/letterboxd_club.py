@@ -15,12 +15,15 @@ def feed(*entries):
                          f"<guid>letterboxd-list-{e['guid']}</guid></item>")
             continue
         rating = f"<letterboxd:memberRating>{e['rating']}</letterboxd:memberRating>" if e.get('rating') else ''
+        liked = f"<letterboxd:memberLike>{e['liked']}</letterboxd:memberLike>" if e.get('liked') else ''
         tmdb = f"<tmdb:movieId>{e['tmdb']}</tmdb:movieId>" if e.get('tmdb') else ''
+        warning = '<p><em>This review may contain spoilers.</em></p>' if e.get('spoilers') else ''
+        words = f"<description><![CDATA[<p><img src='x'/></p> {warning}<p>{e['review']}</p>]]></description>" if e.get('review') else ''
         items.append(f"""<item><title>{e['title']}</title><link>https://letterboxd.com/ana/film/{e['guid']}/</link>
-          <guid isPermaLink="false">letterboxd-review-{e['guid']}</guid>
-          <letterboxd:watchedDate>{e['day'].isoformat()}</letterboxd:watchedDate><letterboxd:rewatch>No</letterboxd:rewatch>
+          <guid isPermaLink="false">letterboxd-{e.get('kind', 'review')}-{e['guid']}</guid>
+          <letterboxd:watchedDate>{e['day'].isoformat()}</letterboxd:watchedDate><letterboxd:rewatch>{e.get('rewatch', 'No')}</letterboxd:rewatch>
           <letterboxd:filmTitle>{e['title']}</letterboxd:filmTitle><letterboxd:filmYear>{e['year']}</letterboxd:filmYear>
-          {rating}{tmdb}</item>""")
+          {rating}{liked}{tmdb}{words}</item>""")
     return ("""<?xml version='1.0' encoding='utf-8'?><rss version="2.0" xmlns:letterboxd="https://letterboxd.com"
       xmlns:tmdb="https://themoviedb.org"><channel><title>Letterboxd - ana</title>""" + ''.join(items)
             + '</channel></rss>').encode()

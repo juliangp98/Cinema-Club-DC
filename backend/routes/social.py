@@ -223,7 +223,7 @@ def _screening_cards(viewer, group_id, sids, member_ids):
     # What people who went wrote on Letterboxd: ratings they chose to show with their
     # check-ins, or posted in the club's channel.
     said = letterboxd.ratings(gone, sids, group_id)
-    said.update({k: {f: s[f] for f in ('rating', 'link', 'review', 'liked')}
+    said.update({k: {**{f: s[f] for f in ('rating', 'link', 'review', 'liked')}, **said.get(k, {})}
                  for k, s in stubs.said_of_screenings(gone, set(sids), group_id).items() if s['rating'] or s['review']})
     # Who can get kernels from the viewer (R10b): each member with activity here (not them),
     # what they did, their kernels from members on it, and what the viewer gave them this week.
@@ -330,7 +330,7 @@ def hydrate_feed(viewer, group_id, skeletons, member_ids):
             card = _feed_watchlist(viewer, int(ref), c['events'], users, member_ids, films)
         elif kind == 'f':
             card = {'type': 'films', 'user': _feed_user(users[c['events'][0][3]]),
-                    'films': stubs.feed_films([e[4] for e in c['events']])} if c['events'][0][3] in users else None
+                    'films': stubs.feed_films([e[4] for e in c['events']], group_id)} if c['events'][0][3] in users else None
         elif kind == 'p':
             card = _feed_poll(viewer, int(ref))
         elif kind == 'c':

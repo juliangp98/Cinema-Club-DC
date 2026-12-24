@@ -739,7 +739,7 @@
     {
      "id": "letterboxd-connect",
      "q": "How do I connect Letterboxd?",
-     "a": "[Settings → Connections](profile-letterboxd) → Letterboxd has a row for each thing you can connect. Diary: enter your username and we read your public diary feed every few hours: every film in it goes in [your stubs](me-stubs) with your rating and review, and earns kernels, older ones too. If the Filmlinkd bot posts about you in your club's channel and your Letterboxd has your name, it may be [connected for you](help:letterboxd-by-admin). Watchlist: [bring it in from Letterboxd's export](help:letterboxd-watchlist). In Discord, Letterboxd in /profile does the same, no site account needed. We never post to Letterboxd. One member per Letterboxd account; a club admin can disconnect a wrong one."
+     "a": "[Settings → Connections](profile-letterboxd) → Letterboxd has a row for each thing you can connect. Diary: enter your username and we read your public diary feed every few hours: every film in it goes in [your stubs](me-stubs) with your rating and review, and earns kernels, older ones too. Change a rating, a review or the day on Letterboxd and it changes here the next time we read it, for about your last 50 entries. However many ways we hear about a film (your diary, Filmlinkd, [what you post yourself](help:post-a-film)), it counts once, and what your diary says goes first. If the Filmlinkd bot posts about you in your club's channel and your Letterboxd has your name, it may be [connected for you](help:letterboxd-by-admin). Watchlist: [bring it in from Letterboxd's export](help:letterboxd-watchlist). In Discord, Letterboxd in /profile does the same, no site account needed. We never post to Letterboxd. One member per Letterboxd account; a club admin can disconnect a wrong one."
     },
     {
      "id": "letterboxd-by-admin",
@@ -779,7 +779,7 @@
     {
      "id": "ratings-shown",
      "q": "Will people see my ratings?",
-     "a": "The ones Filmlinkd posts in your club's channel show on the site too, in the feed and your stubs: your club has seen them already. A review with spoilers stays in Discord. The rest of your diary's ratings show only to you, unless you turn on “Show my star ratings with my check-ins” in [Settings → Privacy and sharing](settings-privacy); then a rating and a link to your review appear on that screening in the feed. When you rate a film again, your page can say how it changed, if your club can see both ratings. The month's and year's cards can too, only from ratings posted in the channel. Disconnecting forgets your username and everything we read from your diary; films posted in the channel stay in your stubs until you take them off."
+     "a": "The ones Filmlinkd posts in your club's channel show on the site too, in the feed and your stubs, as they were posted: your club has seen them already. If you change one on Letterboxd later, only you see the new one until it's posted. A review with spoilers stays in Discord. The rest of your diary's ratings show only to you, unless you turn on “Show my star ratings with my check-ins” in [Settings → Privacy and sharing](settings-privacy); then a rating and a link to your review appear on that screening in the feed. When you rate a film again, your page can say how it changed, if your club can see both ratings. The month's and year's cards can too, only from ratings posted in the channel. Disconnecting forgets your username and everything we read from your diary; films posted in the channel stay in your stubs until you take them off."
     }
    ]
   },

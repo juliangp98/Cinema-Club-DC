@@ -147,16 +147,9 @@ def _clash(mine, theirs, keep):
         mine.club_name = mine.club_name or theirs.club_name
     elif kind == 'Attendance' and theirs.status and (mine.status is None or mine.source == 'lb_admin'):      # their word over a guess
         mine.status, mine.source, mine.answered_at = theirs.status, theirs.source, theirs.answered_at
-    elif kind == 'Stub':                                    # both logged the same film: posts and changes follow it
-        from app import MemberEdit, StubPost
-        for model in (StubPost, MemberEdit):
-            model.query.filter_by(stub_id=theirs.id).update({'stub_id': mine.id}, synchronize_session='fetch')
-        if theirs.told and not mine.told or not mine.place:
-            for col in ('place', 'told', 'theatre_id', 'theatre_name', 'format'):
-                setattr(mine, col, getattr(theirs, col))
-        for col in ('rating', 'liked', 'rewatch', 'review', 'link', 'poster_url', 'poster_of'):
-            if getattr(mine, col) is None:
-                setattr(mine, col, getattr(theirs, col))
+    elif kind == 'Stub':                                    # both logged the same film
+        import stubs
+        stubs.fold(mine, theirs)
     elif kind == 'KernelGift':
         mine.amount += theirs.amount
     elif kind in ('ChallengePlayer', 'ChallengeBet', 'TournamentPlayer', 'TournamentBet'):
