@@ -132,7 +132,7 @@ export default function ChallengePage({ apiBase }) {
                   meta={[{ label: CHALLENGE_STATUS[c.status], gold: c.status === "open" }, { label: lengthLine(c) },
                          { label: tour ? tour.title : stakesLine(c) }, { label: c.reveal === "live" ? "Scores live" : "Scores sealed" },
                          { label: c.visibility === "club" ? "The club sees it" : "Just the players" }]} />
-      {tour && <p className="pv-desc">A match in the <Link to={`/tournaments/${tour.id}`}>{tour.title}</Link> tournament. One winner goes on; a tie goes to the faster player, then the higher seed.</p>}
+      {tour && <p className="pv-desc">A match in the <Link to={`/tournaments/${tour.id}`}>{tour.title}</Link> tournament. A tie goes to the faster player, then the higher seed.</p>}
       {c.gauntlet && <p className="pv-desc">{c.rounds.map(r => r.label).join(" → ")}. Most games won takes it.</p>}
       {c.status === "open" && (
         <p className="pv-closes">Closes {dayDateAt(c.closes_at)} ({untilText(c.closes_at)}). Started by {c.created_by.name}.</p>

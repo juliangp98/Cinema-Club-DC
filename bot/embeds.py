@@ -351,9 +351,12 @@ def edit_member_embed(d):
                     else 'Not connected' if d['can_connect'] else 'Not connected here (only they can connect one now)')
     embed.add_field(name='Role', value=next(label for key, label, _ in ROLES if key == d['role']))
     embed.add_field(name='Kernels here', value=str(d['kernels']))
-    seen = [w for w in all_watched(d['watches'], d['films']) if not w.get('taken_off')]
+    watched = all_watched(d['watches'], d['films'])
+    seen = [w for w in watched if not w.get('taken_off')][:5]
+    more = (f"\n-# The list below has the latest 25. More are on the site: {SITE_URL}/club?tab=settings#settings-members"
+            if len(watched) > 25 else '')                    # what a Discord list holds
     embed.add_field(name='Last seen', inline=False, value='\n'.join(
-        f"{w['title']} · {watched_when(w)}" for w in seen[:5])[:1024] or 'Nothing yet')
+        f"{w['title']} · {watched_when(w)}" for w in seen)[:1024 - len(more)] + more or 'Nothing yet')
     if d['log']:
         embed.add_field(name='Changes', inline=False, value='\n'.join(
             (f"~~{e['text']}~~ {e['undone']}" if e['undone'] else f"{e['text']} · {e['by']}") for e in d['log'][:6])[:1024])

@@ -283,7 +283,7 @@ def challenge_embed(c, note=None):
     t, on = c.get('tournament'), c['status'] == 'open'
     lines = [note, ''] if note else []
     if t:
-        lines.append(f"{t['title']}. One winner goes on.")
+        lines.append(f"{t['title']}. A tie goes to the faster player.")
     if c.get('gauntlet'):
         what = f"{start(plural(len(c['rounds']), 'game', 'games'))}: {', '.join(r['label'] for r in c['rounds'])}. Most games won takes it."
     else:
