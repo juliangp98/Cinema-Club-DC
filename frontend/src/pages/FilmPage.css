@@ -48,6 +48,7 @@
 .film-club-label { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .film-club-people { display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; }
 .film-club-names { margin-left: 0.35rem; font-size: var(--fs-sm); }
+.film-stars { color: var(--amber-bright); line-height: 28px; }     /* level with the faces beside it */
 
 .film-none { color: var(--muted); }
 .film-days { display: flex; flex-direction: column; gap: 1rem; }

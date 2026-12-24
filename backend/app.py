@@ -626,10 +626,10 @@ from screenings import (_group_showtime_query, club_showings, EVENT_WORDS, inter
 from attendance import (_screening_item, ATTENDANCE_LOOKBACK, attended_by, attended_showtime_ids, compare_members,  # noqa: E402,F401
                         history_items, pending_attendance, set_attendance, upcoming_rsvps, viewable_groups)
 from polls import (_draft_poll, announce_new_poll, apply_votes, build_poll, clear_poll_results, close_poll,  # noqa: E402,F401
-                   edit_poll_categories, finalize_poll, LIVE_DISCORD, locks_used, notify_poll_results, open_polls,
+                   edit_poll_categories, finalize_poll, latest_results, LIVE_DISCORD, locks_used, notify_poll_results, open_polls,
                    parse_closes_at, poll_kernels, poll_open, poll_posts_changed, poll_scores, POLL_TYPES,
                    poll_your_score, queue_poll_call, queue_poll_post, RANKED_PICKS, REVEALS, runs_poll, SCORING_MODES,
-                   set_poll_answer, set_poll_status, TooManyLocks)
+                   set_poll_answer, set_poll_status, TooManyLocks, winners_sheet)
 from warming import _warm_urls, start_warming  # noqa: E402,F401
 from migrations import migrate, prepare_db, seed_theatres  # noqa: E402,F401 — re-exported
 

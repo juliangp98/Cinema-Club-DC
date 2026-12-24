@@ -54,7 +54,8 @@ function tiles(s, canRun) {
     (b || canRun) && { key: "bingo", icon: "🎱", label: "Bingo",
                        line: !b ? "Off in this club" : b.full ? "Full card! 🎉" : `${b.filled} of 8${b.line ? ", a line! 🎉" : ""}` },
     { key: "polls", icon: "🗳️", label: "Polls", hot: toVote > 0,
-      line: toVote ? `${toVote} to vote in` : s.polls.length ? "You've voted in every open poll" : "No open polls right now" },
+      line: toVote ? `${toVote} to vote in` : s.poll_results ? `The results are in: ${s.poll_results.title}`
+        : s.polls.length ? "You've voted in every open poll" : "No open polls right now" },
     { key: "games", icon: "🎮", label: "Games", hot: left > 0, line: left ? `${left} 🍿 left to earn today` : "Every game kernel earned today" },
     { key: "records", icon: "📊", label: "Records", line: "Yours, everyone's and the club's" },
     { key: "kernels", icon: "🍿", label: "Kernels", phone: true, line: `${s.kernels.kernels} 🍿, this month's board and this week's movers` },

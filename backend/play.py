@@ -2,6 +2,7 @@
 feed's rail (desktop) and chip strip (phones), the Play page's header and
 Discord's /play — today's trivia, this month's bingo, polls waiting for your
 vote, and your kernels."""
+from datetime import timedelta
 
 
 def summary(group, user):
@@ -10,7 +11,7 @@ def summary(group, user):
     import bingo
     import kernels
     import trivia
-    from app import open_polls
+    from app import latest_results, open_polls
     out = {'trivia': None, 'bingo': None}
 
     t = trivia.today_for(group, user)
@@ -28,6 +29,8 @@ def summary(group, user):
                         'cells': [i == bingo.FREE or bool(cell and cell[2]) for i, cell in enumerate(p['squares'])]}
 
     polls = out['polls'] = open_polls(group.id, user.id, 5)
+    done = latest_results(group.id, timedelta(days=7))
+    out['poll_results'] = {'id': done.id, 'title': done.title} if done else None
 
     out['challenges'] = None
     if group.challenges_enabled:                      # invites waiting for you, and challenges where it's your turn

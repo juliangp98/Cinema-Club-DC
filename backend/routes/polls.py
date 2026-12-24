@@ -7,11 +7,11 @@ from flask import send_file
 import places
 import poll_rules
 import poster_colors
-from app import (DiscordPost, Group, Poll, PollCategory, PollDraft, PollVote, POLL_TYPES, REVEALS, SCORING_MODES,
+from app import (DiscordPost, Group, latest_results, Poll, PollCategory, PollDraft, PollVote, POLL_TYPES, REVEALS, SCORING_MODES,
                  _active_membership, _as_int, _draft_poll, _live_post, announce_new_poll, app, apply_votes,
                  LIVE_DISCORD, TooManyLocks, finalize_poll, runs_poll, set_poll_answer, set_poll_status, build_poll,
                  can_share, clear_poll_results, close_due_polls, current_user, db, edit_poll_categories, jsonify,
-                 parse_closes_at, poll_open, poll_posts_changed, poll_scores, poll_suggestions, poll_your_score,
+                 parse_closes_at, poll_open, poll_posts_changed, poll_scores, poll_suggestions, poll_your_score, winners_sheet,
                  post_dict, request, require_auth, require_group_member, require_role, role_at_least)
 
 
@@ -38,8 +38,9 @@ def get_group_polls(group_id):
         voters.setdefault(pid, set()).add(uid)
         if uid == user.id:
             mine.setdefault(pid, set()).add(cat_id)
-    return jsonify([{**p.to_dict(), 'voters': len(voters.get(p.id, ())), 'you_picked': len(mine.get(p.id, ()))}
-                    for p in polls])
+    latest = latest_results(group_id)
+    return jsonify([{**p.to_dict(), 'voters': len(voters.get(p.id, ())), 'you_picked': len(mine.get(p.id, ())),
+                     'results': winners_sheet(p) if latest and p.id == latest.id else None} for p in polls])
 
 
 @app.route('/api/groups/<int:group_id>/polls', methods=['POST'])
@@ -112,6 +113,20 @@ def poll_sheet(name):
         return jsonify({'error': 'Not found'}), 404
     resp = send_file(path, mimetype='image/jpeg')
     resp.headers['Cache-Control'] = 'public, max-age=300' if path.endswith('.part') else 'public, max-age=31536000, immutable'
+    return resp
+
+
+@app.route('/api/brackets/<string:name>.png')
+def bracket_picture(name):
+    """A tournament's bracket, for Discord (bracket_pictures.py). Public, by signed link."""
+    import re
+    import bracket_pictures
+    m = re.fullmatch(r'(\d{1,9})([aps])-([0-9a-f]{24})-([0-9a-f]{20})', name)
+    path = bracket_pictures.render(*m.groups()) if m else None
+    if not path:
+        return jsonify({'error': 'Not found'}), 404
+    resp = send_file(path, mimetype='image/png')
+    resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
     return resp
 
 

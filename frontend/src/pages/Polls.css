@@ -9,10 +9,12 @@
 .pv-cards { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1rem; }
 .pv-past-title { margin: 0.5rem 0 0.6rem; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .pv-card {
-  display: flex; align-items: center; gap: 0.75rem; padding: 0.8rem 0.9rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.8rem 0.9rem;
   background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--card-radius);
 }
 .pv-card.status-open { border-left: 3px solid var(--amber); }
+.pv-winners { order: 1; flex: 1 0 100%; }
+.pv-winners .ui-hint { margin: 0.6rem 0 0; }
 .pv-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; text-align: left;
   background: none; border: none; padding: 0; color: var(--cream); cursor: pointer; font: inherit; }
 .pv-card-title { font-weight: 600; font-size: var(--fs-md); }
@@ -156,5 +158,6 @@
   .pv-ask-row { flex-direction: column; }
   .pv-edit-opt-fields { flex-direction: column; gap: 0.25rem; }
   .pv-edit-opt-fields > .pv-edit-more { align-self: flex-start; }
-  .pv-card { flex-direction: column; align-items: stretch; }
+  .pv-card { flex-flow: column; align-items: stretch; }
+  .pv-winners { order: 0; }
 }

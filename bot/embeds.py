@@ -505,9 +505,11 @@ def digest_message(digest, tag_watchers=False, line=None):
 # ─── Polls in the channel (your ballot and the rest: play_embeds.py) ───────────
 
 def _sheet(embed, sheet):
-    """A question's pictures (poll_sheets.py: made by the site, at its public address)."""
+    """A question's pictures, or a tournament's bracket (poll_sheets.py, bracket_pictures.py: made by the site, at its
+    public address)."""
     if sheet:
         embed.set_image(url=f'{SITE_URL}{sheet}')
+    return embed
 
 
 def answer_text(o):
@@ -1107,11 +1109,11 @@ def tournament_post_embed(p):
         def line(m):                                       # the winner in bold
             a, b = (_who(n) if m['winner'] == side else plain(n) or 'a member' for side, n in (('a', m['a']), ('b', m['b'])))
             return f"{'▶' if m['status'] == 'open' else '✓' if m['status'] == 'done' else '…'} {m['label']}: {a} vs {b}"
-        recent = [m for m in ms if m['status'] == 'open'] + [m for m in ms if m['status'] == 'done'][-5:]
+        recent = [m for m in ms if m['status'] == 'open'] + [m for m in ms if m['status'] == 'done'][-2 if p.get('sheet') else -5:]      # the picture has the rest
         rows += ['', *[line(m) for m in recent[:8]]]
     rows += _backing(p, 'the first match is decided')
-    return discord.Embed(title=_short(wording.cup_title(p)), colour=AMBER, description=_fit(rows, 4000),
-                         url=f"{SITE_URL}/tournaments/{p['tournament_id']}")
+    return _sheet(discord.Embed(title=_short(wording.cup_title(p)), colour=AMBER, description=_fit(rows, 4000),
+                                url=f"{SITE_URL}/tournaments/{p['tournament_id']}"), p.get('sheet'))
 
 
 def challenge_question_embed(q):

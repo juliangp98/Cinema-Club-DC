@@ -264,3 +264,92 @@ def test_a_length_nobody_gave_stays_unknown(suns, monkeypatch):
         monkeypatch.setattr(enrich, 'enrich_movie', lambda *a, **k: None)
     [unknown] = rows('UNKNOWN')
     assert unknown['end'] == unknown['start'] + datetime.timedelta(minutes=140)          # its end is still a guess
+
+
+# ─── A film TMDB dropped, and a later one with its title (tmdb_terms.forget) ──
+
+def dropped(**more):
+    """Solaris (1972), which TMDB said twice it hasn't got: its label is known, its year is still there."""
+    from app import app, db, Movie, MovieAlias
+    from scrapers.base import normalize_title
+    with app.app_context():
+        m = Movie(**{'title': 'Solaris', 'title_normalized': normalize_title('Solaris'), 'release_year': '1972', 'tmdb_fields': 'release_year',
+                     'year_until': NOW + datetime.timedelta(days=20), **more})
+        db.session.add(m)
+        db.session.flush()
+        db.session.add(MovieAlias(title='SOLARIS', movie_id=m.id))
+        db.session.commit()
+        return m.id
+
+
+def solaris(year, tmdb_id):
+    return {'tmdb_id': tmdb_id, 'tmdb_title': 'Solaris', 'matched_query': 'Solaris', 'release_year': year, 'description': f'The one from {year}.'}
+
+
+def films_called(title):
+    from app import app, Movie
+    with app.app_context():
+        return {m.id: (m.release_year, m.tmdb_id, len(m.showtimes)) for m in Movie.query.filter(Movie.title.ilike(title))}
+
+
+@pytest.mark.parametrize('was', [{}, {'tmdb_fields': None}, {'release_year': None, 'tmdb_fields': ''}], ids=['its year', 'from before', 'its year gone'])
+def test_a_later_film_with_the_title_gets_its_own_page(suns, monkeypatch, was):
+    import enrich
+    old = dropped(**was)
+    monkeypatch.setattr(enrich, 'enrich_movie', lambda *a, **k: solaris('2028', 77))
+    sync([film('Solaris', day(1), release_year='2028')])                            # a label we haven't seen
+    now = films_called('solaris')
+    assert now.pop(old) == (was.get('release_year', '1972'), None, 0) and list(now.values()) == [('2028', 77, 1)]
+
+
+def test_its_own_label_never_makes_it_the_later_film(suns, monkeypatch):
+    import enrich
+    asked, old = [], dropped()
+    monkeypatch.setattr(enrich, 'enrich_movie', lambda t, year=None, **k: asked.append(year) or solaris('2028', 77))
+    sync([film('SOLARIS', day(1), release_year='2026')])                            # the venue's year is the re-release's
+    assert asked[0] == '1972' and films_called('solaris') == {old: ('1972', None, 1)}
+
+
+def test_a_dropped_film_thats_found_under_another_id_is_itself_again(suns, monkeypatch):
+    import enrich
+    from app import app, db, Movie
+    old = dropped()
+    monkeypatch.setattr(enrich, 'enrich_movie', lambda *a, **k: solaris('1972', 78))
+    sync([film('SOLARIS', day(1))])
+    assert films_called('solaris') == {old: ('1972', 78, 1)}
+    with app.app_context():
+        m = db.session.get(Movie, old)
+        assert m.year_until is None and m.description == 'The one from 1972.' and set(m.tmdb_fields.split(',')) == {'release_year', 'description'}
+
+
+def test_one_whose_time_ran_out_isnt_taken_for_a_later_one(suns, monkeypatch):
+    """TMDB was silent for six months: the film keeps its TMDB id, and lost its year."""
+    import enrich
+    old = dropped(release_year=None, tmdb_fields='', year_until=None, tmdb_id=593)
+    monkeypatch.setattr(enrich, 'enrich_movie', lambda *a, **k: solaris('2028', 77))
+    sync([film('Solaris in 35mm', day(1))])
+    now = films_called('solaris')
+    assert now.pop(old) == (None, 593, 0) and list(now.values()) == [('2028', 77, 1)]
+
+
+def test_the_cleanup_doesnt_make_them_one_either(suns):
+    from app import app, db, Movie
+    from scrapers.sync import consolidate_catalog
+    old = dropped(release_year=None, tmdb_fields='')
+    with app.app_context():
+        db.session.add(Movie(title='Solaris', release_year='2028', tmdb_id=77))
+        db.session.commit()
+    consolidate_catalog()
+    assert old in films_called('solaris') and len(films_called('solaris')) == 2
+
+
+@pytest.mark.parametrize('fields, year', [('release_year', None), ('', '1972'), (None, '1972')], ids=["TMDB's", "a theatre's", 'from before'])
+def test_a_dropped_films_year_goes_when_its_six_months_are_up(suns, fields, year):
+    import tmdb_terms
+    from app import app, db, Movie, _utcnow_naive
+    old = dropped(year_until=_utcnow_naive() - datetime.timedelta(days=1), description='The theatre wrote this.', tmdb_fields=fields)
+    with app.app_context():
+        tmdb_terms._unclaimed(_utcnow_naive() - tmdb_terms.GONE)
+        db.session.commit()
+        m = db.session.get(Movie, old)
+        assert (m.release_year, m.tmdb_fields or '', m.description) == (year, '', 'The theatre wrote this.') and m.year_until

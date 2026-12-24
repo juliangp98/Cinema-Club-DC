@@ -7,6 +7,7 @@ import Poster from "./Poster";
 //   AnswerGrid + AnswerCard   answers to pick from (`badge`: ✓, #1…)
 //   AnswerPic                 just the picture, for rows and lists
 //   AnswerStrip               a question's pictures in one short row
+//   AnswerWinners             a finished poll's winners side by side, each under its question
 //   AnswerWinner              the answer, once it's in, on its film's color (`option.color`); `fresh`: just called
 export const answerImage = extra => extra?.photo_url || extra?.poster_url || null;
 export const answerLine = extra => extra?.detail || (extra?.year ? String(extra.year) : "");
@@ -41,6 +42,20 @@ export default function AnswerCard({ option, on, badge, onClick }) {
       <span className="answer-card-name">{option.text}</span>
       {line && <span className="answer-card-line">{line}</span>}
     </button>
+  );
+}
+
+export function AnswerWinners({ winners, label = "The winners" }) {
+  return (
+    <ul className={pictured(winners) ? "answer-grid answer-winners" : "answer-winners plain"} aria-label={label}>
+      {winners.map(w => (
+        <li key={w.id}>
+          {pictured(winners) && <span className="answer-card-frame"><AnswerPic option={w} big /></span>}
+          <span className="answer-card-line">{w.question}</span>
+          <strong className="answer-card-name">{w.text}</strong>
+        </li>
+      ))}
+    </ul>
   );
 }
 

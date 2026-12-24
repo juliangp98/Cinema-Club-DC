@@ -69,6 +69,8 @@ def migrate():
         "ALTER TABLE stub ADD COLUMN poster_of INTEGER",
         "ALTER TABLE film_facts ADD COLUMN genres TEXT",
         "ALTER TABLE film_facts ADD COLUMN imdb_id VARCHAR(20)",
+        "ALTER TABLE film_facts ADD COLUMN missing_at DATETIME",
+        "ALTER TABLE movie ADD COLUMN year_until DATETIME",
         "ALTER TABLE user ADD COLUMN avatar_url TEXT",
         "ALTER TABLE movie ADD COLUMN genres TEXT DEFAULT ''",
         "ALTER TABLE rsvp ADD COLUMN group_id INTEGER REFERENCES 'group'(id)",
