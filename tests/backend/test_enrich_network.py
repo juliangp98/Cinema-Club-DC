@@ -9,7 +9,7 @@ from helpers import setup_db
 def test_one_pooled_session_that_retries():
     import enrich
     adapter = enrich._http.get_adapter('https://api.themoviedb.org/3/movie/1')
-    assert enrich._http.get_adapter('http://www.omdbapi.com/') is adapter          # one pool for both
+    assert enrich._http.get_adapter('https://www.omdbapi.com/') is adapter          # one pool for both
     r = adapter.max_retries
     assert r.connect == 3 and 429 in r.status_forcelist and r.backoff_factor == 1
 

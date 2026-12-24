@@ -390,7 +390,7 @@ def _omdb(title, year=None, imdb_id=None, timeout=10, **more):
         return OMDB_FAILED
     which = {'i': imdb_id} if imdb_id else {'t': title, **({'y': year} if year else {})}
     try:
-        r = _http.get('http://www.omdbapi.com/', params={'apikey': _omdb_key(), **which, **more}, timeout=timeout)
+        r = _http.get('https://www.omdbapi.com/', params={'apikey': _omdb_key(), **which, **more}, timeout=timeout)
         if r.status_code == 401:                       # the daily limit (or a bad key)
             _omdb_refused_at[0] = time.monotonic()
             print(f"  [enrich] OMDb refused ({(r.json() if r.content else {}).get('Error', 'HTTP 401')}) — "
