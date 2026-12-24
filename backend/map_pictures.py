@@ -17,7 +17,7 @@ from pathlib import Path
 import map_shapes
 import theatre_map
 
-VERSION = 3                      # what a picture looks like: a change here makes them all again
+VERSION = 4                      # what a picture looks like: a change here makes them all again
 TWICE = 2
 # The site's colors (index.css)
 BG, RAY, HOME, WATER, PANEL = '#270910', '#2f0e17', '#4a1723', '#28535c', '#1f070c'
@@ -122,11 +122,20 @@ def _dotted(sheet, points, gap=9, r=1.1):
         left -= long
 
 
-def _bubbles(sheet, m, view, at, k, people, size, chosen=None):
+def _bubbles(sheet, m, view, at, k, people, size, chosen=None, bottom=None):
     """Each theatre, in the color of whoever holds its key (or how many visits it's had). The ones somebody's
-    been to have their names, big enough to read in a chat, on whichever side of them is free."""
-    on = [{**t, 'r': {'who': t['r']['who']}, 'x': t['x'] - view[0], 'y': t['y'] - view[1]} for t in m['theatres'] if not t['off']]
-    theatre_map.name_sides(on, sheet.w / k, (sheet.h - at(0, view[1])[1]) / k, size * .56 / k, size * 1.25 / k, [t for t in on if t.get('visits')])
+    been to have their names, big enough to read in a chat, on whichever side of them is free. In a crowd the
+    bubbles, then the names, are smaller, until no name's covered. `bottom`: where the map stops on the sheet."""
+    tries, high = [], ((bottom or sheet.h) - at(0, view[1])[1]) / k
+    for name, small in ((size, 1), (size, .85), (size, .7), (size * .9, .7), (size * .9, .55), (size * .8, .55)):
+        on = [{**t, 'r': {'who': t['r']['who'] * small}, 'x': t['x'] - view[0], 'y': t['y'] - view[1]} for t in m['theatres'] if not t['off']]
+        covered = theatre_map.name_sides(on, sheet.w / k, high, name * 1.25 / k, [t for t in on if t.get('visits')],
+                                         lambda label: (sheet.wide(_plain(label), name) + 8) / k)
+        tries.append((covered, len(tries), name, on))
+        if not covered:
+            break
+    _, _, size, on = min(tries)
+    names = []
     for t in sorted(on, key=lambda t: -t['r']['who']):
         x, y = at(t['x'] + view[0], t['y'] + view[1])
         r, picked = t['r']['who'] * k, t['slug'] == chosen
@@ -139,7 +148,9 @@ def _bubbles(sheet, m, view, at, k, people, size, chosen=None):
         if t.get('visits'):
             gap = r + 9 + (9 if picked else 0)
             dx, dy, anchor = {'right': (gap, 0, 'lm'), 'left': (-gap, 0, 'rm'), 'under': (0, gap, 'ma'), 'over': (0, -gap, 'md')}[t['side']]
-            sheet.text(x + dx, y + dy, _plain(t['label']), size, CREAM, 'bold' if picked else 'body', anchor, 4)
+            names.append((x + dx, y + dy, _plain(t['label']), size, CREAM, 'bold' if picked else 'body', anchor, 4))
+    for name in names:                                       # (over every bubble)
+        sheet.text(*name)
 
 
 def only(m):
@@ -225,7 +236,7 @@ def card(c):
         shade = Image.linear_gradient('L').resize((1080 * TWICE, 150 * TWICE)).point(lambda v: 255 - v)      # the map fades in under the title
         sheet.im.paste(PANEL, (0, 0, 1080 * TWICE, 230 * TWICE))
         sheet.im.paste(PANEL, (0, 230 * TWICE), shade)
-        _bubbles(sheet, m, view, at, k, m['people'], 28)
+        _bubbles(sheet, m, view, at, k, m['people'], 28, bottom=room)
         sheet.im.paste(PANEL, (0, room * TWICE, 1080 * TWICE, 1350 * TWICE))
         for y in (room, room + 6):
             sheet.pen.line([v * TWICE for v in (0, y, 1080, y)], fill=LINE, width=TWICE)

@@ -135,13 +135,13 @@ def _push_apart(on, w, h):
             return
 
 
-def name_sides(on, w, h, letter=LETTER, line=LINE, named=None):
-    """Each name to the right of its bubble or the left (or under or over it), wherever it covers least.
-    `letter`, `line`: how big the names are (map_pictures.py has bigger ones). `named`: only these have one."""
+def name_sides(on, w, h, line=LINE, named=None, wide=lambda label: len(label) * LETTER):
+    """Each name to the right of its bubble or the left (or under or over it), wherever it covers least. How much is
+    covered, all told. `line`, `wide`: how big the names are (map_pictures.py has bigger ones). `named`: only these have one."""
     bubbles = [(t, max(t['r'].values())) for t in on]
-    names = []
+    names, covered = [], 0
     for t, r in sorted((b for b in bubbles if named is None or b[0] in named), key=lambda b: -b[1]):
-        long = len(t['label']) * letter
+        long = wide(t['label'])
         spots = {'right': (t['x'] + r + 8, t['y'] - line / 2), 'left': (t['x'] - r - 8 - long, t['y'] - line / 2),
                  'under': (t['x'] - long / 2, t['y'] + r + 4), 'over': (t['x'] - long / 2, t['y'] - r - 4 - line)}
 
@@ -152,8 +152,10 @@ def name_sides(on, w, h, letter=LETTER, line=LINE, named=None):
             return (outside * line + sum(_overlap(box, (o['x'] - q, o['y'] - q, o['x'] + q, o['y'] + q)) for o, q in bubbles if o is not t)
                     + sum(_overlap(box, n) for n in names))
         t['side'] = min(spots, key=covers)                  # (a tie: the first)
+        covered += covers(t['side'])
         x, y = spots[t['side']]
         names.append((x, y, x + long, y + line))
+    return covered
 
 
 def _overlap(a, b):

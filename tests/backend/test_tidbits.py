@@ -495,9 +495,29 @@ def test_six_lines_leave_the_map_room(words, monkeypatch):
     spots = [(995, 125, 92), (983, 947, 46), (1218, 524, 65), (151, 869, 59)]
     theatres = [{'slug': str(x), 'label': 'Suns', 'x': x, 'y': y, 'off': None, 'visits': 3, 'key': None, 'r': {'who': r}} for x, y, r in spots]
     placed = []
-    monkeypatch.setattr(map_pictures, '_bubbles', lambda sheet, m, view, at, k, *_: placed.extend((at(x, y), r * k) for x, y, r in spots))
+    monkeypatch.setattr(map_pictures, '_bubbles', lambda sheet, m, view, at, k, *_, **__: placed.extend((at(x, y), r * k) for x, y, r in spots))
     map_pictures.card({'title': 'November', 'club': 'Suns', 'films': 110, 'together': 23, 'since': None, 'lines': [['Oldest', words]] * 6,
                        'map': {'city': 'dc', 'size': [1760, 1428], 'people': {}, 'theatres': theatres}})
     long = 6 * len(map_pictures._wrap(map_pictures._Sheet(9, 9), words, 462, 30))
     foot = 1350 - max(6 * 15 + 36 * long, 260) - 100
     assert len(placed) == 4 and all(0 <= x - r and x + r <= 1080 and y - r >= 230 and y + r <= foot for (x, y), r in placed), (placed, foot)
+
+
+def test_a_crowded_map_covers_no_name(monkeypatch):
+    """Ten busy theatres, half of them in one corner: every name is on the map, over the bubbles, and none's on another."""
+    import map_pictures
+    import theatre_map
+    spots = [('AFI Silver', 590, 90), ('Majestic', 660, 92), ('Avalon', 520, 160), ('Suns', 585, 225), ('Alamo DC', 662, 230), ('Gallery Place', 620, 290),
+             ('Angelika Pop-Up', 700, 292), ('National Gallery', 660, 330), ('Air and Space IMAX', 610, 350), ('Alamo Crystal City', 575, 400), ('Angelika Mosaic', 260, 360)]
+    at = [{'slug': n, 'label': n, 'x': x, 'y': y, 'off': None, 'visits': 40, 'key': None, 'r': {'who': 34}} for n, x, y in spots]
+    left, sides = [], theatre_map.name_sides
+    monkeypatch.setattr(theatre_map, 'name_sides', lambda *a, **k: left.append(sides(*a, **k)) or left[-1])
+    drawn = []
+    monkeypatch.setattr(map_pictures._Sheet, 'dot', lambda self, *a, **k: drawn.append('dot'))
+    text = map_pictures._Sheet.text
+    monkeypatch.setattr(map_pictures._Sheet, 'text', lambda self, x, y, said, *a, **k: drawn.append(said) or text(self, x, y, said, *a, **k))
+    map_pictures.card({'club': 'Club', 'title': '2026', 'films': 874, 'together': 87, 'since': None, 'lines': [['Most films', 'Ana, 272']] * 4,
+                       'map': {'city': 'dc', 'size': (1000, 760), 'people': {}, 'theatres': at}})
+    assert left[0] > 0 == left[-1]                            # it had to make room, and did
+    names = {n for n, *_ in spots}
+    assert names <= set(drawn) and max(i for i, d in enumerate(drawn) if d == 'dot') < min(i for i, d in enumerate(drawn) if d in names)
