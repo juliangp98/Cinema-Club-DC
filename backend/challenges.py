@@ -172,7 +172,8 @@ def question(ch, r, i):
     from app import db, Group
     if rounds(ch)[r]['kind'] == 'higher_lower':
         return {'i': i}
-    state = _state(ch)
+    old = ch.state_json                                       # before _make, which can let another player's question in
+    state = json.loads(old or '{}')
     have = _made(state, r)
     if i < len(have):
         return have[i]
@@ -182,7 +183,7 @@ def question(ch, r, i):
     new = json.dumps({**state, 'sets': {**state.get('sets', {}), str(r): [*have, made]}} if made else
                      {**state, 'ended': {**state.get('ended', {}), str(r): i}})
     done = db.session.execute(db.text('UPDATE challenge SET state_json = :new WHERE id = :id AND state_json = :old'),
-                              {'new': new, 'old': ch.state_json, 'id': ch.id}).rowcount
+                              {'new': new, 'old': old, 'id': ch.id}).rowcount
     db.session.commit()
     db.session.refresh(ch)
     return question(ch, r, i) if not done else made or None

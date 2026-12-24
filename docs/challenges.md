@@ -11,6 +11,9 @@ who aren't playing can back a player. Off until an organizer turns it on (Club s
 - **Everyone gets the identical set.** Each question is made the first time any player reaches it
   (`quizzes.RULES` / `trivia.make_question`) and kept in the challenge, so the others get the same one
   (a compare-and-swap on `challenge.state_json` makes two players arriving at once agree).
+- **Trivia** has every kind of question the site does (`question_kinds.CHALLENGE`) but three: a plot, which is a lot to
+  read in 30 seconds; what's playing in town, which goes out of date; and the quiz games, which are games here
+  themselves. The kinds take turns within a challenge. Films to put in order pay only when all four are in place.
 - **30 seconds a question.** The clock starts when the question is first shown; an answer after the
   time (plus a 3-second network allowance) is a miss, and a question left open counts as a miss when the
   player comes back.

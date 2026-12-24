@@ -335,6 +335,48 @@ def test_a_double_press_answers_once_and_says_nothing(club):
     assert not ana.words and ana.at == f'challenge?c={c}' and '**Ana**: 2' in ana.text
 
 
+def test_before_or_after_in_a_challenge(club):
+    c = sent(club.ana, club.bea, game='higher_lower')
+    ana = club.ana.open('challenge', c=c).press('Play')
+    assert [x.split()[0] for x in ana.labels[:2]] == ['Before', 'After'] and 'came out' not in ana.words
+    ana.press(ana.labels[0])
+    assert 'Question 2.' in ana.text or "You've played." in ana.words
+
+
+def test_films_put_in_order_against_the_clock(club, monkeypatch):
+    """Pressed one after another, each in the next one's address. Once time's up, what was pressed isn't for the next question."""
+    from datetime import timedelta
+    from app import app, db, ChallengePlayer, Group
+    import trivia
+    with app.app_context():
+        db.session.get(Group, 1).trivia_enabled = True
+        db.session.commit()
+    monkeypatch.setattr(trivia, 'make_question', lambda *a, **k: {
+        'kind': 'order', 'prompt': 'Put these in order, oldest first.', 'shape': 'order', 'answer': 0, 'options': ['Vertigo', 'Stalker', 'Alien', 'Heat'],
+        'ref': str(k.get('recent')), 'movie_id': None, 'tmdb_id': None, 'difficulty': 'hard', 'show': None})
+    ana = club.ana
+    ana.open('play').press('Challenge someone').pick('Which game', 'Trivia').pick('Who, up to 3', club.bea.uid)
+    c = cid(ana.press('Send it'))
+    ana.press('Play')
+    assert ana.embed.title == 'Trivia: put in order' and 'Undo' not in ana.labels
+    ana.press('A').press('C')
+    assert '**C.** Alien (2nd)' in ana.text and "Time's up <t:" in ana.text
+    ana.press('Undo').press('B').press('C')
+    assert 'One' not in ana.text and 'Three placed, one to go. The last one sends it.' in ana.text
+    ana.press('D')
+    assert 'Right. +3' in ana.text and '(1st)' not in ana.text and 'Question 2 of' in ana.text
+    ana.press('A').press('B')
+    with app.app_context():
+        p = ChallengePlayer.query.filter_by(challenge_id=c).order_by(ChallengePlayer.id).first()
+        prog = json.loads(p.progress_json)
+        from datetime import datetime
+        prog['shown_at'] = (datetime.fromisoformat(prog['shown_at']) - timedelta(minutes=1)).isoformat()
+        p.progress_json = json.dumps(prog)
+        db.session.commit()
+    ana.press('C')
+    assert 'Time ran out on that one.' in ana.text and '(1st)' not in ana.text and 'Question 3 of' in ana.text
+
+
 def test_a_gauntlet_and_picking_its_games(club):
     c = sent(club.ana, club.bea, game='gauntlet', more={'n': '2', 'q': '3'})
     assert club.ana.embed.title == 'Ana challenged Bea to a gauntlet' and '2 games: ' in club.ana.text

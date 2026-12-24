@@ -501,6 +501,40 @@ def test_what_is_sent_doesnt_give_it_away(films, kind):
     assert told >= 5
 
 
+# A challenge's question has the game's place in the challenge around it, and nothing yet of how it went.
+AROUND = {'challenge', 'emoji', 'label', 'done', 'turn', 'round', 'rounds', 'q', 'of', 'score', 'round_score', 'last', 'each', 'by_step', 'left_today', 'picked',
+          'worth', 'ends_at', 'left_ms'}
+
+
+@pytest.mark.parametrize('kind', [k for k in CHECKED if k in NEW and not k.startswith('daily') and k not in ('plot', 'town')]
+                         + ['director', 'cast', 'first', 'tagline', 'quote'])
+def test_what_a_challenge_sends_doesnt_give_it_away(films, kind):
+    from app import db, Challenge, ChallengePlayer, Group, GroupMembership, User
+    group = Group.query.filter_by(slug='checkers').one()
+    group.trivia_enabled = group.challenges_enabled = True
+    ana, bo = (User(name=n, email=f'{n}@checkers.test', is_active=True, discord_user_id=d) for n, d in (('Ana', '9700'), ('Bo', '9701')))
+    db.session.add_all([ana, bo])
+    db.session.flush()
+    db.session.add_all([GroupMembership(user_id=u.id, group_id=group.id, status='active', role='member') for u in (ana, bo)])
+    db.session.commit()
+    uid, told = ana.id, 0
+    cid = client(uid).post('/api/challenges', json={'group_id': group.id, 'kind': 'trivia', 'opponents': [bo.id], 'stake': 0, 'questions': 1, 'deadline': 'tonight',
+                                                    'visibility': 'club', 'reveal': 'sealed'}).json['id']
+    for q in filter(None, (films(kind, n) for n in range(25))):
+        ch = db.session.get(Challenge, cid)
+        ch.state_json = json.dumps({**json.loads(ch.state_json), 'sets': {'0': [q]}})
+        ChallengePlayer.query.filter_by(challenge_id=cid, user_id=uid).one().progress_json = '{}'
+        db.session.commit()
+        page = client(uid).get(f'/api/challenges/{cid}/play').json['question']
+        bot = client().post('/api/internal/challenges', json={'action': 'play', 'challenge_id': cid, 'discord_user_id': '9700'}, headers=H).json['question']
+        for sent in (page, bot):
+            assert (sent['done'], sent['last'], sent['picked'], sent['score']) == (False, None, None, 0)
+            sent = {k: v for k, v in sent.items() if k not in AROUND}
+            assert sent['options'] == q['options'] and given_away(q, sent) is None, (given_away(q, sent), q, sent)
+        told += 1
+    assert told >= 5
+
+
 # ── A year of them ──
 
 def a_year_of_films():

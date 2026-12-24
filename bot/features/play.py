@@ -116,8 +116,10 @@ async def _challenge(interaction, game, against, show):
 
 def placed(q, o):
     """The answers put in order so far, from an address. (None, if that's not this question's.)"""
-    order = [int(i) for i in o] if o.isdigit() and q.get('shape') == 'order' else []
-    return order if len(set(order)) == len(order) < len(q['options']) and all(i < len(q['options']) for i in order) else []
+    if q.get('shape') != 'order' or not o.isdigit():
+        return []
+    order, n = [int(i) for i in o], len(q['options'])
+    return order if len(set(order)) == len(order) < n and all(i < n for i in order) else []
 
 
 def choices(q, at, more=None, order=()):

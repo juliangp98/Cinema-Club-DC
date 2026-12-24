@@ -634,7 +634,7 @@ KINDS = {
     'lie': Kind('Two truths and a lie', _lie, pictures=True),
     'face': Kind('Who’s in the photo', _face, pictures=True, alt='Photo of an actor'),
     'role': Kind('Who plays them', _role, pictures=True),
-    'plot': Kind('Name that plot', _plot),
+    'plot': Kind('Name that plot', _plot, where=(DAILY, ANYTIME)),          # too much to read in a challenge's 30 seconds
     'odd': Kind('Odd one out', _odd, pictures=True),
     'link': Kind('Connect two films', _link),
     'names': Kind('Film from its characters', _names),
