@@ -18,7 +18,7 @@ PLACES = (ME, CHANNEL)
 KINDS = {
     'films': ('Film cards', 'One film and when it plays.', CHANNEL, None),
     'lists': ('Lists', "What's on, what a search finds, a theatre, Surprise me.", ME, None),
-    'rsvp': ('Going and Maybe', "Can't go is never posted.", CHANNEL, 'rsvp'),
+    'rsvp': ('Going and Maybe', "Private, with a button to post it. Can't go is never posted.", ME, 'rsvp'),
     'board': ('Leaderboard, the month, keys', 'Who has seen the most, the month so far, and who holds which theatre.', CHANNEL, None),
     'games': ('Game scores', 'How a solo game went, your bingo card and roasts. Never an answer.', ME, None),
     'challenges': ('Challenges and tournaments', 'Being challenged, and how it ended.', CHANNEL, 'challenge'),

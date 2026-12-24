@@ -86,6 +86,20 @@ def test_reading_filmlinkds_posts():
     assert read(description=STAR)['watched_on'] is None and read(description='**Feb 30**')['watched_on'] is None
     r = read(author_name='Ana reviewed...', title=':underage: Showgirls (1995)', description='**Jan 1** ★\n┈┈┈┈┈┈\n||Loud at the AFI||')
     assert (r['title'], r['review']) == ('Showgirls', 'Loud at the AFI')
+    # Two as they were in the club's channel (December 23, 2026), and their code's zero-width space before each line's end
+    r = read(author_name='Ana Maria reviewed...', title='Paint Your Wagon (1969)', url='https://boxd.it/abc',
+             description=f"**Dec 23**{STAR * 3}{HALF} {LIKED}\u200b\n{'┈' * 12}\nThis year, I didn't think I'd watch a Western from 1969.")
+    assert r == {'username': 'ana', 'name': 'Ana Maria', 'title': 'Paint Your Wagon', 'year': 1969, 'watched_on': date(2026, 12, 23), 'rating': 3.5, 'liked': True,
+                 'rewatch': False, 'spoilers': False, 'link': 'https://boxd.it/abc', 'review': "This year, I didn't think I'd watch a Western from 1969."}
+    r = read(author_name='Ana watched...', title='The Odyssey (2026)', description=f'**Dec 23**{STAR * 3}{HALF} {AGAIN}\u200b\n')
+    assert (r['title'], r['year'], r['rating'], r['rewatch'], r['liked'], r['review']) == ('The Odyssey', 2026, 3.5, True, False, '')
+    r = read(author_name='Ana reviewed...', description='No date, no stars, just this.')
+    assert (r['review'], r['rating'], r['watched_on']) == ('No date, no stars, just this.', None, None)
+    for sent, wrote in (('A _proper_ musical, **really**.', 'A proper musical, really.'), (r'Five \*\*\*\*\* from me', 'Five ***** from me'),
+                        ('_**Both**_ at once', 'Both at once'), (r'snake\_case and \_this\_', 'snake_case and _this_'), (r'1\. The hats', '1. The hats'),
+                        ('> I talk to the trees\nHe does.', 'I talk to the trees\nHe does.'), ('[A list](https://boxd.it/x) of these', 'A list of these'),
+                        (r'¯\\\_(ツ)\_/¯', r'¯\_(ツ)_/¯'), ('2 * 3 and a_b', '2 * 3 and a_b'), ('No marks at all.', 'No marks at all.')):
+        assert read(description=f'**Jan 1**{STAR}\u200b\n┈┈┈┈┈┈\n{sent}')['review'] == wrote
     for other in ({'author_name': 'Ana follows'}, {'author_url': 'https://evil.test/ana/'}, {'title': 'Following 12 people'},
                   {'author_url': 'https://letterboxd.com/ana/list/x/'}, {'author_name': None}):
         assert read(**other) is None

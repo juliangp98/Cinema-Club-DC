@@ -44,7 +44,7 @@ def asked(channel, uid=500, name='ana', guild_id=900):
     return it
 
 
-KINDS = {'films': 'channel', 'lists': 'me', 'rsvp': 'channel', 'board': 'channel', 'games': 'me',
+KINDS = {'films': 'channel', 'lists': 'me', 'rsvp': 'me', 'board': 'channel', 'games': 'me',
          'challenges': 'channel', 'polls': 'channel', 'quotes': 'channel'}
 
 

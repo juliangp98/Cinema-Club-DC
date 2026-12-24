@@ -1104,7 +1104,7 @@ HELP_SECTIONS = [
         ('@CinemaBot', 'ask for a rec, or just talk movies'),
     ]),
     ('📅 Go with people', [
-        ('Going', "in `/films`, pick a film, then a showing: Going, Maybe or Can't go. It says first if it'll tell the channel"),
+        ('Going', "in `/films`, pick a film, then a showing: Going, Maybe or Can't go. Only you see it, with a button to post it"),
         ('Discuss', "on a showing: its thread. Ask who's in is there too"),
         ('My plans', "in `/films`: what you're going to"),
         ('/notifications', 'what alerts you get and where, and if milestones can name you'),

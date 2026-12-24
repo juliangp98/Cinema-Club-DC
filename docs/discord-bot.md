@@ -61,8 +61,9 @@ Filters depend on each other: pick a film and the days and theatres narrow to wh
 Days can be typed too (`when:`, and Pick dates in the menu): today, Friday, 12/25, Dec 25, or two with "to" between
 them. If the bot can't read one, it says so privately instead of showing other days.
 
-**Going, from Discord:** a showing says before you press whether it'll tell the channel you're in, and a button
-switches that. What's said is one line per person per showing, in the same words as a share from the site, in the
+**Going, from Discord:** Going, Maybe, "I'm in too" and the digest's Going buttons answer only whoever pressed, with
+"Post it here" under it. Nothing goes in the channel unless they press that, or they (My RSVPs: Always) or the club
+(Where answers start) chose the channel; then the showing says so before they press, and a button switches it off. What's said is one line per person per showing, in the same words as a share from the site, in the
 channel it was pressed in; it changes if they change their mind, and goes if they can't make it. Said from the site
 first, that line is the one that changes. Can't go is never posted, and nothing pressed in a DM is said anywhere.
 Someone who chose Never for their plans isn't named in any list the bot posts, only counted; on your own screen you see who's going, as on
