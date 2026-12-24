@@ -109,6 +109,31 @@ def test_one_screen_to_set_it_up(club, kernels):
     assert post.labels == ['Open it', 'Back a player', 'On the site']
 
 
+def test_picking_yourself_says_so(club, kernels):
+    ana = club.ana.open('new').pick('Who, up to 3', 501)
+    assert ana.words == "You're in it already." and 'Nobody yet.' in ana.text
+
+
+def test_read_only_people_are_told_before_they_set_one_up(club):
+    from app import app, db, GroupMembership, User
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=User.query.filter_by(discord_user_id='503').one().id, group_id=1).one().role = 'viewer'
+        db.session.commit()
+    for at in ('new', 'cup-new'):
+        assert club.bot.READ_ONLY_MSG in club.cal.open(at).text and club.cal.labels == ['Back', 'Home']
+    assert "You're read-only in this club." in club.cal.open('quiz', g='higher_lower').press(club.cal.labels[0]).text
+
+
+def test_a_tie_opens(club, kernels):
+    """Everybody's kernels came back, and the screen says so."""
+    c = sent(club.ana, club.bea, more={'q': '1'}, kernels='1 kernel each')
+    club.bea.open('challenge', c=c).press('Accept (1 🍿)')
+    for p in (club.ana, club.bea):
+        p.open('challenge', c=c).press('Play')
+        answer(p, c, 0)
+    assert club.ana.open('challenge', c=c).embed.title == 'Ana and Bea tied at 1, so everyone gets their kernels back'
+
+
 def test_what_wont_work_is_said_before_its_sent(club, kernels):
     ana = club.ana.open('new')
     ana.pick('Who, up to 3', 502).pick('Kernels each', '@new-amount')

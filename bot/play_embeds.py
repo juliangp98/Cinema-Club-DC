@@ -226,7 +226,7 @@ def _payload(c):
     """A challenge as one member sees it, in the shape its titles are made from (wording.challenge_opens, challenge_result)."""
     by = c['created_by']
     return {'game': c['games_line'], 'games': len(c['rounds']), 'kind': c['kind'], 'status': c['status'], 'by': by['name'], 'stake': c['stake'], 'pot': c['pot'],
-            'players': [{**p, 'name': p['user']['name'], 'invited': p['user']['id'] != by['id'] and not p.get('seat')}
+            'backing': c['backing'], 'players': [{**p, 'name': p['user']['name'], 'invited': p['user']['id'] != by['id'] and not p.get('seat')}
                         for p in c['players'] if p['status'] not in ('declined', 'expired')]}
 
 

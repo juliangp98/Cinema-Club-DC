@@ -59,8 +59,8 @@ def window(w):
 
 
 def day_label(iso):
-    day, today = datetime.fromisoformat(iso).date(), club_now().date()
-    return {0: 'Today', 1: 'Tomorrow'}.get((day - today).days, day.strftime('%a, %b %-d'))
+    """A day by its date: the list it goes in has Tonight and Tomorrow already."""
+    return datetime.fromisoformat(iso).strftime('%a, %b %-d')
 
 
 def pick_when(same, w, dates=()):

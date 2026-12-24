@@ -469,7 +469,7 @@ def create(group, user, data, now=None, rematch_of=None):
     Returns (challenge, error)."""
     from app import db, Challenge
     now = now or _now()
-    err = stakes.may_start(group, user, 'challenge')
+    err = stakes.may_start(group, user)
     if err:
         return None, err
     plan, err = plan_rounds(group, data)

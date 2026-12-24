@@ -65,7 +65,7 @@ def test_only_people_who_were_there_add_notes(club):
         Attendance.query.filter_by(user_id=club['Bo']).delete()
         db.session.commit()
     assert 'Check in' in note(club, 'Bo', 'print').json['error'] and view(club, 'Bo')['can_add'] is False
-    assert 'members' in note(club, 'Vi', 'print').json['error']
+    assert 'read-only' in note(club, 'Vi', 'print').json['error']
     assert 'Pick one' in note(club, 'Ana', 'nonsense').json['error']
 
 

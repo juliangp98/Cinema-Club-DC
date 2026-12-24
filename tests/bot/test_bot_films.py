@@ -147,6 +147,8 @@ def test_a_film_on_some_dates_at_one_theatre(town):
     ana = films(phone(), film='psycho', when=SAME_TIME.strftime('%-m/%-d'), theatre='afi')
     assert [v for _, v in ana.options('Pick a showing')] == [str(town.psycho)]
     assert {str(SAME_TIME.date()), str((SAME_TIME + timedelta(days=1)).date())} & {v for _, v in ana.options('When')}      # the days it's on
+    said = [label for label, _ in ana.options('When')]
+    assert len(set(said)) == len(said)                                                       # tomorrow by its date: "Tomorrow" is in the list already
     assert {v for _, v in ana.options('Where')} >= {'-', 't.afi'} and 't.suns' not in {v for _, v in ana.options('Where')}   # and where
     assert ana.press('Pick dates').fill(first='tonight').embed.footer.text.startswith('Not playing')
 

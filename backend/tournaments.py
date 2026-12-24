@@ -167,7 +167,7 @@ def create(group, user, data, now=None):
     Returns (tournament, error)."""
     from app import Tournament
     now = now or _now()
-    err = stakes.may_start(group, user, 'tournament')
+    err = stakes.may_start(group, user)
     if err:
         return None, err
     fmt = data.get('format') if data.get('format') in FORMATS else 'double'
