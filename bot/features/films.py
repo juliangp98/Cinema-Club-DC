@@ -523,9 +523,11 @@ def _telling(m, me, t=''):
 
 @menu.screen('show', parent='plans')
 async def show(m, s='', t=''):
-    """A showing: whether you're going, who is, its thread. Says what it'll tell the channel before it does."""
+    """A showing: whether you're going, who is, its thread. Going is only yours to see, with a button to post it;
+    where they or the club chose the channel, it says so before you press."""
     d = await _showing(m, s)
     me, tell_, there = d['me'], _telling(m, d['me'], t), 'this thread' if posting.in_thread(m.interaction) else 'the channel'
+    usually = _telling(m, d['me'])
     open_ = not d['started'] and not d['cancelled']
     going = [menu.button(label, menu.to('go', s=s, a=a, t=None if tell_ is None else '1' if tell_ else '0'),
                          'yes' if me['status'] == ANSWERS[a] else None) for a, label in (('g', 'Going'), ('m', 'Maybe'), ('n', "Can't go"))]
@@ -534,9 +536,9 @@ async def show(m, s='', t=''):
     elif tell_ is None:
         said = []
     elif me['status'] in ('going', 'maybe'):
-        said = [menu.button(f'Tell {there}', menu.to('go', s=s, a=me['status'][0], t='1'))]
-    else:
-        said = [menu.button(f"Tell {there}: {'yes' if tell_ else 'no'}", menu.to('show', s=s, t='0' if tell_ else '1'))]
+        said = [menu.button(posting.label(m.interaction), menu.to('go', s=s, a=me['status'][0], t='1'))]
+    else:                                                            # only where going would post it: a way not to, this time
+        said = [usually and menu.button(f"Tell {there}: {'yes' if tell_ else 'no'}", menu.to('show', s=s, t='0' if tell_ else '1'))]
     asked = (d['invite'] or {}).get('jump_url')
     return menu.Card(film_embeds.showing_embed(d, me), rows_of(
         going if open_ else [], said if open_ else [],

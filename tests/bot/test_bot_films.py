@@ -387,12 +387,15 @@ def to_showing(who, town, key='psycho'):
     return who.open('show', s=getattr(town, key))
 
 
-def test_going_is_said_where_it_was_pressed(town):
+def test_going_is_yours_until_you_post_it(town):
     room = Room(cid=55)
     ana = to_showing(phone(channel=room), town)
-    assert 'Tell the channel: yes' in ana.labels and room.up == []                                     # it says so first
+    assert not any('Tell' in label for label in ana.labels) and 'Post it here' not in ana.labels       # nothing to switch off, nothing to post
     ana.press('Going')
-    assert status(ANA, town.psycho) == 'going' and "**You're going.** It's in the channel." in ana.text
+    assert status(ANA, town.psycho) == 'going' and "**You're going.**" in ana.text and "It's in the channel" not in ana.text
+    assert room.up == [] and 'Post it here' in ana.labels
+    ana.press('Post it here')
+    assert "**You're going.** It's in the channel." in ana.text
     [line] = room.up
     assert 'Ana' in line.text and 'PSYCHO' in line.text and 'going' in line.text
     assert "I'm in too" in line.labels and 'See it' in ana.labels and 'Take it down' in ana.labels
@@ -401,11 +404,26 @@ def test_going_is_said_where_it_was_pressed(town):
     ana.press("Can't go")
     assert room.up == [] and status(ANA, town.psycho) == 'not_going' and "You can't make it." in ana.text
     ana.press('Going')
+    assert room.up == []                                                                               # asked again each time
+    ana.press('Post it here')
     assert len(room.up) == 1
     ana.press('Take it down')
     assert room.up == [] and ana.words == 'Taken down.' and status(ANA, town.psycho) == 'going'        # still going
-    ana.press('Tell the channel')
+    ana.press('Post it here')
     assert len(room.up) == 1 and 'See it' in ana.labels
+
+
+def test_im_in_too_and_the_digest_are_private_too(town):
+    from features import threads
+    ana = to_showing(phone(), town).press('Going').press('Post it here')
+    line = ana.channel.up[0]
+    bo = phone('bo', BO, channel=ana.channel).press("I'm in too", on=line)
+    assert len(ana.channel.up) == 1 and bo.menu.private and "You're going." in bo.text
+    bo.press('Post it here')
+    assert len(ana.channel.up) == 2 and 'Bo' in ana.channel.up[1].text
+    digest = old(ana, threads.im_in(town.later, 'Going · PSYCHO'))
+    ana.press('Going · PSYCHO', on=digest)
+    assert len(ana.channel.up) == 2 and status(ANA, town.later) == 'going' and 'Post it here' in ana.labels
 
 
 def test_cant_go_is_never_said(town):
@@ -415,27 +433,30 @@ def test_cant_go_is_never_said(town):
 
 
 @pytest.mark.parametrize('own, club, says, told', [
-    ('ask', None, 'yes', 1), ('ask', 'me', 'no', 0), ('ask', 'channel', 'yes', 1),
-    ('never', None, 'no', 0), ('never', 'channel', 'no', 0), ('always', 'me', 'yes', 1)])
+    ('ask', None, None, 0), ('ask', 'me', None, 0), ('ask', 'channel', 'yes', 1),
+    ('never', None, None, 0), ('never', 'channel', None, 0), ('always', None, 'yes', 1), ('always', 'me', 'yes', 1)])
 def test_whose_choice_wins(town, own, club, says, told):
     share(ANA, own)
     if club:
         club_says(rsvp=club)
     ana = to_showing(phone(), town)
-    assert f'Tell the channel: {says}' in ana.labels
+    assert [x for x in ana.labels if 'Tell' in x] == ([f'Tell the channel: {says}'] if says else [])    # it says so first
     assert len(ana.press('Going').channel.up) == told
-    other = 'no' if says == 'yes' else 'yes'                                                           # and this time's pick beats them all
-    ana = to_showing(phone(), town, 'later').press(f'Tell the channel: {says}')
-    assert f'Tell the channel: {other}' in ana.labels
-    assert len(ana.press('Going').channel.up) == 1 - told
+    ana = to_showing(phone(), town, 'later')                                                           # and this time's pick beats them all
+    if says:
+        ana.press('Tell the channel: yes')
+        assert 'Tell the channel: no' in ana.labels and ana.press('Going').channel.up == []
+    else:
+        assert len(ana.press('Going').press('Post it here').channel.up) == 1
 
 
 def test_someone_who_never_shares_presses_im_in_too(town):
     share(BO, 'never')
+    club_says(rsvp='channel')
     ana = to_showing(phone(), town).press('Going')
     line = ana.channel.up[0]
     bo = phone('bo', BO, channel=ana.channel).press("I'm in too", on=line)
-    assert len(ana.channel.up) == 1 and bo.menu.private and "You're going." in bo.text and 'Tell the channel' in bo.labels
+    assert len(ana.channel.up) == 1 and bo.menu.private and "You're going." in bo.text and 'Post it here' in bo.labels
     share(BO, 'ask')
     phone('bo', BO, channel=ana.channel).press("I'm in too", on=line)
     assert len(ana.channel.up) == 2 and 'Bo' in ana.channel.up[1].text
@@ -452,22 +473,24 @@ def test_in_a_dm_nothing_is_said_anywhere(town):
 
 
 def test_a_channel_the_bot_cant_post_in(town):
-    ana = to_showing(phone(), town)
+    ana = to_showing(phone(), town).press('Going')
     ana.channel.closed = True
-    ana.press('Going')
+    ana.press('Post it here')
     assert "can't post in this channel" in ana.words and status(ANA, town.psycho) == 'going' and 'See it' not in ana.labels
     from app import app, DiscordPost
     with app.app_context():
         assert not [p for p in DiscordPost.query.filter_by(kind='rsvp') if p.status in ('pending', 'posted')]       # and it isn't tried again
     ana.channel.closed = False
-    ana.press('Tell the channel')
+    ana.press('Post it here')
     assert len(ana.channel.up) == 1
 
 
 def test_a_thread_is_named_for_what_it_is(town, monkeypatch):
     from features import posting
     monkeypatch.setattr(posting, 'in_thread', lambda it: True)
-    assert 'Tell this thread: yes' in to_showing(phone(), town).labels
+    assert 'Post in this thread' in to_showing(phone(), town).press('Going').labels
+    club_says(rsvp='channel')
+    assert 'Tell this thread: yes' in to_showing(phone(), town, 'later').labels
 
 
 def test_what_the_bot_missed_the_queue_does(town, monkeypatch):
@@ -596,7 +619,7 @@ def test_nobody_who_never_shares_is_named_in_the_channel(town):
 
 
 def test_your_own_facts_stay_off_the_card(town):
-    to_showing(phone(), town).press('Tell the channel: yes').press('Going')
+    to_showing(phone(), town).press('Going')
     ana = films(phone()).press('Find').pick('A genre', 'Horror')
     assert "you're going" in ana.text
     ana.press('Post it here')

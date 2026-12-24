@@ -32,7 +32,7 @@ def stored():
 
 def test_what_starts_where_until_a_club_says():
     import showing
-    assert showing.places_for(None) == {'films': 'channel', 'lists': 'me', 'rsvp': 'channel', 'board': 'channel', 'games': 'me',
+    assert showing.places_for(None) == {'films': 'channel', 'lists': 'me', 'rsvp': 'me', 'board': 'channel', 'games': 'me',
                                         'challenges': 'channel', 'polls': 'channel', 'quotes': 'channel'}
     from sharing import SHARE_KINDS
     kinds = showing.kinds()

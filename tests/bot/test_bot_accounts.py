@@ -120,7 +120,8 @@ def test_from_a_dm_without_an_account(bot):
 
 def test_going_in_the_server_needs_no_account(bot):
     who = going(bot)
-    [line] = who.channel.up
+    assert who.channel.up == []                                                       # hers alone, until she posts it
+    [line] = who.press('Post it here').channel.up
     assert '<@9101> is going to' in line.text or 'Zoe' in line.text                   # public, no linking needed
     assert any('log whether you made it' in p.text for p in who.also)                 # first Going: asked privately
 

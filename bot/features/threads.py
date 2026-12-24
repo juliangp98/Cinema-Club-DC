@@ -97,8 +97,8 @@ def plans_view(plans):
 
 
 def im_in(showtime_id, label):
-    """Going, on a post in the channel. It says so there too, if that's what they or the club chose (films.go),
-    and opens the showing for whoever pressed."""
+    """Going, on a post in the channel. Opens the showing for whoever pressed, only for them, with a button to
+    post it (it's posted at once only if that's what they or the club chose: films.go)."""
     return menu.button(label[:80], menu.to('go', s=showtime_id, a='g'), 'yes')
 
 

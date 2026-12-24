@@ -383,7 +383,7 @@
     {
      "id": "rsvp",
      "q": "How do I RSVP?",
-     "a": "Tap a screening and choose Going or Maybe. Your club sees who's going; tap again to change or remove it. From the screening you can also discuss it with the club (and its Discord thread, if it has one). In Discord, /films has every showing with the same choices. It says first whether it'll tell the channel you're in, and you can switch that off; Can't go is never posted, and changing your mind changes the line."
+     "a": "Tap a screening and choose Going or Maybe. Your club sees who's going; tap again to change or remove it. From the screening you can also discuss it with the club (and its Discord thread, if it has one). In Discord, /films has every showing with the same choices. Only you see your answer there, with a “Post it here” button if you want the channel to know. If you post it, changing your mind changes the line; Can't go is never posted."
     },
     {
      "id": "check-in",
