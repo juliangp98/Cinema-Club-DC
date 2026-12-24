@@ -43,7 +43,7 @@ const SHARE_KINDS = [
   ["watchlist", "My watchlist", "Whether the weekly digest names (and pings) you when a film you want is playing, and whether others can post your watchlist there. You can always post it yourself."],
   ["games", "My game wins", "Getting bingo, or filling the card: your club's Discord hears about it by itself, with a picture of your card (if the club posts wins). You can always post your card yourself.", ALWAYS_NEVER],
   ["challenge", "Challenges and tournaments I start or play", "The ones you start are posted in the channel, so the people you invite see them, unless you say Never here or don't post that one. Never also keeps your name out of others' posts."],
-  ["milestones", "My milestones", "In clubs that post them: your 25th film of the year, the most visits to a theatre, what your films add up to (eight weeks in a row), and a reply when your stars for a film change on a rewatch. Never also stops others posting your profile, stubs or stats there.", ALWAYS_NEVER],
+  ["milestones", "My milestones", "In clubs that post them: your 25th film of the year, the most visits to a theatre, what your films add up to (eight weeks in a row), and a reply when your stars for a film change on a rewatch. Never also keeps you off the year's line for everyone, and stops others posting your profile, stubs or stats there.", ALWAYS_NEVER],
 ];
 // Why sharing isn't on offer: only members who've linked Discord and are in
 // the club's server ever appear there.
