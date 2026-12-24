@@ -11,9 +11,10 @@ import club_embeds
 import embeds
 import people_embeds
 import wording
-from .shared import (DEFAULT_GROUP_ID, DIGEST_OFF_MSG, GONE_MSG, PUBLIC, SITE_URL, InItsClub, _unmarked, api, channel_for, client, club, club_now,
+from api import ApiError
+from .shared import (DIGEST_OFF_MSG, GONE_MSG, PUBLIC, SITE_URL, InItsClub, _unmarked, api, channel_for, client, club, club_now,
                      connected_clubs, discord_identity, dm_owner, marked, register, reply_failure, send_once, tell, use_club, zone_now)
-from . import challenges, club as club_screens, games, menu, posting, threads, tournaments      # used at call time, so the order they load in doesn't matter
+from . import challenges, club as club_screens, games, menu, play, posting, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
 
 # ─── Announce loop ────────────────────────────────────────────────────────────
@@ -55,13 +56,13 @@ async def announce_loop():
                     except Exception as e:    # one club's channel can't stop the others', or have theirs posted again
                         print(f"announce_loop: event {event.get('id')} for club {gid} failed: {e}")
             elif event['event_type'] == 'scrape_error':
-                await send_once(key, lambda: dm_owner(embeds.error_message(event)))   # not channel news
+                await send_once(key, lambda: dm_owner(embeds.error_embed(event)))   # not channel news
             await api.post(f"/api/internal/scrape-events/{event['id']}/announced")
             marked(key, *((*key, gid) for gid in clubs))
         except Exception as e:
             print(f"announce_loop: failed for event {event.get('id')}: {e}")
 
-    # Site activity — RSVPs and other actions taken on the website.
+    # Notes for the owner: the AI changed models, a key works.
     try:
         activity = await api.get('/api/internal/activity-events', unannounced=1)
     except Exception as e:
@@ -71,13 +72,9 @@ async def announce_loop():
     for ev in activity:
         key = ('activity', ev.get('id'))
         try:
-            p = ev.get('payload') or {}
-            if ev['kind'] in ('llm_switch', 'owner_note'):      # the AI changed models, a key works: owner only
-                await send_once(key, lambda: dm_owner(p.get('message') or 'The AI models changed.'))
-            elif msg := embeds.activity_message(ev):
-                channel = channel_for(p.get('group_id') or DEFAULT_GROUP_ID)
-                if channel is not None:
-                    await send_once(key, lambda: channel.send(msg))
+            if ev['kind'] in ('llm_switch', 'owner_note'):
+                await send_once(key, lambda: dm_owner(embeds.owner_embed((ev.get('payload') or {}).get('message') or 'The AI models changed.',
+                                                                         *(['The chatbot changed models'] if ev['kind'] == 'llm_switch' else []))))
             await api.post(f"/api/internal/activity-events/{ev['id']}/announced")
             marked(key)
         except Exception as e:
@@ -191,15 +188,18 @@ def _when_short(iso):
     return datetime.fromisoformat(iso).strftime('%a %-m/%-d')
 
 
-def attendance_text(screenings, tz=None):
-    """"Did you make it to **Psycho** last night?" (`tz`: their clock's), or a list if there are more."""
+def attendance_embed(screenings, tz=None, posters=None):
+    """"Did you make it to Psycho last night?" (`tz`: their clock's), or a list if there are more, with the posters."""
     diary = lambda s: " It's in your Letterboxd diary." if s.get('letterboxd') else ''
+    where = lambda s, *when: ', '.join(x for x in (*when, embeds.plain(s['theatre']), s.get('format_label')) if x)
+    one = screenings[0]
     if len(screenings) == 1:
-        s = screenings[0]
-        return f"Did you make it to **{embeds.plain(s['title'])}** {wording.when_it_was(datetime.fromisoformat(s['start_time']), zone_now(tz))}?{diary(s)}"
-    rows = [f"• **{embeds.plain(s['title'])}**, {_when_short(s['start_time'])}, {s['theatre']}"
-            + (f", {s['format_label']}" if s.get('format_label') else '') + (f'.{diary(s)}' if diary(s) else '') for s in screenings]
-    return 'Did you make it to these?\n' + '\n'.join(rows)
+        title = f"Did you make it to {embeds.plain(one['title'])} {wording.when_it_was(datetime.fromisoformat(one['start_time']), zone_now(tz))}?"
+        embed = discord.Embed(title=embeds._short(title), description=f'{where(one)}.{diary(one)}', colour=embeds.at_theatre(one.get('theatre_color')),
+                              url=f"{SITE_URL}/calendar?showtime={one['showtime_id']}")
+        return embeds.with_posters(embed, {'poster_url': one.get('poster_url')})
+    return embeds.with_posters(discord.Embed(title='Did you make it to these?', colour=embeds.AMBER, description='\n'.join(
+        f"**{embeds.plain(s['title'])}**, {where(s, _when_short(s['start_time']))}{f'.{diary(s)}' if diary(s) else ''}" for s in screenings)), posters)
 
 
 def attendance_view(screenings):
@@ -256,7 +256,7 @@ async def attendance_loop():
         try:
             user = await client.fetch_user(int(uid))
             if new:
-                await user.send(attendance_text(new, p.get('tz')), view=attendance_view(new))
+                await user.send(embed=attendance_embed(new, p.get('tz'), p.get('posters') if len(new) == len(asked) else None), view=attendance_view(new))
                 _unmarked.update(dict.fromkeys(asked, True))
         except discord.Forbidden:
             _dm_fallback[uid] = p   # DMs closed: ask on their next command
@@ -291,32 +291,77 @@ async def notify_loop():
     for p in pending:
         if not awake(p, ALERT_HOURS):
             continue
-        uid = p['discord_user_id']
-        new = [(i, item) for i, item in zip(p['ids'], p['items']) if ('alert', i) not in _unmarked]     # not DMed yet
-        more = [((kind, uid, ref), send, ref) for kind, refs, send in (
-            ('review', p.get('reviews'), games.send_review),                        # game posts waiting for this admin (R14)
-            ('invite', p.get('challenges'), challenges.send_invite),                # challenge invites: Accept / Decline
-            ('cup', p.get('tournaments'), tournaments.send_tournament_invite),      # tournament invites: I'm in / Decline
-            ('match', p.get('matches'), challenges.send_match),                     # a tournament match is ready: Play
-        ) for ref in refs or [] if ref]
+        told = [i['id'] for i in p['items']]
         try:
-            user = await client.fetch_user(int(uid))
-            if new:
-                await user.send(embed=embeds.alerts_embed([item for _, item in new],
-                                                          p.get('title') if len(new) == len(p['items']) else None))
-                _unmarked.update({('alert', i): True for i, _ in new})
-            for key, send, ref in more:
-                await send_once(key, lambda: send(user, uid, ref))
+            user = await client.fetch_user(int(p['discord_user_id']))
+            told = await _tell(user, p)
         except discord.Forbidden:
             pass                                   # DMs closed: the bell has it
         except Exception as e:
-            print(f"notify_loop: DM to {uid} failed: {e}")
+            print(f"notify_loop: DM to {p['discord_user_id']} failed: {e}")
             continue                               # try again next run (only what didn't go out)
         try:
-            await api.post('/api/internal/notifications/dm-sent', {'ids': p['ids']})
-            marked(*(('alert', i) for i in p['ids']), *(key for key, _, _ in more))
+            if told:
+                await api.post('/api/internal/notifications/dm-sent', {'ids': told})
+                marked(*(('alert', i) for i in told))
         except Exception as e:
             print(f'notify_loop: marking sent failed: {e}')
+
+
+# Alerts that are a card of their own (notify._card says which, and what about): the thing itself, with what there is to do about it.
+CARDS = {'game_review': lambda *a: games.send_review(*a), 'challenge_invite': lambda *a: challenges.send_invite(*a),
+         'tournament_invite': lambda *a: tournaments.send_tournament_invite(*a), 'tournament_match': lambda *a: challenges.send_match(*a),
+         'bingo_win': lambda *a: play.dm_bingo_win(*a), 'bingo_card': lambda *a: play.dm_bingo_card(*a),
+         'trivia_daily': lambda *a: play.dm_question(*a), 'trivia_result': lambda *a: play.dm_answer(*a), 'digest': lambda *a: dm_digest(*a)}
+
+
+async def _tell(user, p):
+    """Everything new for one person: the cards, one at a time, and the rest in one message. The ids that are done with:
+    sent, or not theirs to answer any more (whoever sends a card looks first). One that fails is tried again next run,
+    and doesn't hold up the others."""
+    done, words = [], []
+    for item in p['items']:
+        what, *about = item['card'] or [None]
+        if ('alert', item['id']) in _unmarked:
+            done.append(item['id'])
+        elif what not in CARDS:
+            words.append(item)
+        else:
+            try:
+                await send_once(('alert', item['id']), lambda: CARDS[what](user, p['discord_user_id'], *about))
+                done.append(item['id'])
+            except discord.Forbidden:
+                raise
+            except ApiError as e:
+                if e.status in (400, 403, 404):                        # it's gone since, or they've left
+                    done.append(item['id'])
+                print(f"notify_loop: {what} {about}: {e}")
+            except Exception as e:
+                print(f"notify_loop: {what} {about} to {p['discord_user_id']}: {e!r}")
+    if words:
+        every = len(words) == sum(not i['card'] for i in p['items'])
+        await menu.dm(user, None, embeds.alerts_embed(words, *((p['title'], p['sheet']) if every else ())), lambda: film_rows(words))
+        ids = [i['id'] for i in words]
+        _unmarked.update({('alert', i): True for i in ids})
+        done += ids
+    return done
+
+
+def film_rows(items):
+    """Under alerts about films: when it's playing, or a list to pick one from."""
+    films = {i['movie_id']: i['title'] for i in items if i['movie_id'] and i['title']}
+    if len(films) > 1:
+        return [menu.pick('See when one is playing', [(title, mid) for mid, title in list(films.items())[:25]], menu.to('film', f=menu.PICK))]
+    return [[menu.button("When it's playing", menu.to('film', f=mid), 'main') for mid in films]]
+
+
+async def dm_digest(user, uid, group_id):
+    """The Monday digest, for whoever asked for it by DM too: the same as the channel's, and nobody's tagged."""
+    use_club(group_id)
+    digest, _, line = await _digest({'discord_user_id': uid})
+    if digest.get('enabled'):
+        _, embed, _, plans = embeds.digest_message(digest, line=line)
+        await menu.dm(user, group_id, embed, lambda: [list(threads.plans_view(plans).children) if plans else []])
 
 
 @notify_loop.before_loop
@@ -391,7 +436,7 @@ SETTINGS = '/api/internal/notifications/settings'
 
 @menu.screen('alerts', parent='profile')
 async def your_alerts(m):
-    """Where they reach you, which you get, the saved searches, and whether milestones name you."""
+    """Where they reach you, which you get, the saved searches, and what of yours goes in the channel by itself."""
     s = await api.post(SETTINGS, m.who)
     ways = [(label, key) for key, label in people_embeds.CHANNELS if s['available'].get(key)]
     which, searches = s['types_info'], s.get('searches') or []
@@ -400,7 +445,8 @@ async def your_alerts(m):
         menu.pick('Which: tick any', [(t['label'], t['key'], t['hint']) for t in which], menu.to('al-which'),
                   chosen=[t['key'] for t in which if s['types'][t['key']]], least=0, most=len(which)),
         searches and menu.pick('Stop a saved search', [(x['label'], x['id']) for x in searches[:25]], menu.to('al-stop', x=menu.PICK)),
-        [menu.button('Milestones: never name me' if s['milestones'] else 'Milestones: you can name me', menu.to('al-named', on='0' if s['milestones'] else '1'))]],
+        menu.pick('Goes in the channel by itself: tick any', [(label, key, about) for key, label, about in people_embeds.BY_ITSELF], menu.to('al-posts'),
+                  chosen=[key for key, _, _ in people_embeds.BY_ITSELF if key in s['posts']], least=0, most=len(people_embeds.BY_ITSELF))],
         site=('On the site', f'{SITE_URL}/me?tab=settings#settings-notify'))
 
 
@@ -427,9 +473,9 @@ async def alerts_stop(m, x=''):
     return await _change(m, remove_search=int(x))
 
 
-@menu.action('al-named')
-async def alerts_named(m, on='0'):
-    return await _change(m, milestones=on == '1')
+@menu.action('al-posts')
+async def alerts_posts(m):
+    return await _change(m, posts={key: key in m.picked for key, _, _ in people_embeds.BY_ITSELF})
 
 
 @client.event
@@ -444,7 +490,7 @@ async def ask_waiting(interaction):
     if not ask:
         return
     try:
-        await interaction.followup.send(attendance_text(ask['screenings'], ask.get('tz')), view=attendance_view(ask['screenings']),
+        await interaction.followup.send(embed=attendance_embed(ask['screenings'], ask.get('tz'), ask.get('posters')), view=attendance_view(ask['screenings']),
                                         ephemeral=True)
     except Exception as e:                        # e.g. the command answered with a form
         _dm_fallback[str(interaction.user.id)] = ask

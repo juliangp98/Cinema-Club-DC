@@ -17,8 +17,8 @@ from discord import app_commands
 import embeds
 import play_embeds
 from wording import both
-from .shared import HOW_ON, PUBLIC, SITE_URL, ApiError, api, club, no_account, server_words, tell
-from . import challenges, films, games, menu      # used at call time, so the order they load in doesn't matter
+from .shared import HOW_ON, PUBLIC, SITE_URL, ApiError, api, channel_for, club, no_account, server_words, tell
+from . import challenges, films, games, menu, threads      # used at call time, so the order they load in doesn't matter
 
 LEVELS = ('easy', 'medium', 'hard')
 BINGO_OFF = f"Bingo is off in this club. {HOW_ON.format('it')}"
@@ -336,17 +336,75 @@ async def over_card(p, r=''):
 # ─── Bingo ────────────────────────────────────────────────────────────────────
 
 @menu.screen('bingo', parent='play', kind='games')
-async def bingo(m, u=''):
-    """Your card for the month."""
+async def bingo(m, u='', n=''):
+    """Your card for the month (`n`: one that's over, from a DM about it)."""
     if u != m.uid:                                               # a card in the channel is somebody's: its address says whose
         return menu.to('bingo', u=m.uid)
-    b = await api.get('/api/internal/bingo', **m.who)
+    b = await _my_bingo(m.who, n)
     if not b.get('enabled'):
         raise menu.Sorry(BINGO_OFF)
-    return menu.Card(play_embeds.bingo_embed(b), site=('Bingo on the site', f'{SITE_URL}/play/bingo'))
+    return menu.Card(play_embeds.bingo_embed(b), [_to_channel(b)] if m.dm else [], site=BINGO_SITE)
+
+
+BINGO_SITE = ('Bingo on the site', f'{SITE_URL}/play/bingo')
 
 
 @bingo.public
-async def bingo_card(p, u=''):
-    return menu.Card(play_embeds.bingo_card(await api.get('/api/internal/bingo/card', **PUBLIC, group_id=club(), member=u)),
+async def bingo_card(p, u='', n=''):
+    return menu.Card(play_embeds.bingo_card(await api.get('/api/internal/bingo/card', **PUBLIC, group_id=club(), member=u, **({'month': n} if n else {}))),
                      [[menu.button('My card', menu.to('bingo'))]])
+
+
+async def _my_bingo(who, month=''):
+    return await api.get('/api/internal/bingo', **who, **({'month': month} if month else {}))
+
+
+def _to_channel(b):
+    """In a DM, where nothing's posted from: a button that puts their card in the club's channel, or the way to it."""
+    up, channel = b['posted'], channel_for(club())
+    if up:
+        return [menu.link('See it', up['url'])] if up['url'] else []
+    if not (b['can_post'] and b['filled'] and channel):
+        return []
+    post = menu.button(f"Post it in #{getattr(channel, 'name', 'the channel')}"[:80], menu.to('bingo-post', n=b['month']), 'main')
+    said_never = b['win'] and b['club_posts'] and not b['by_itself']
+    return [post, menu.button('Always post my wins', menu.to('bingo-post', n=b['month'], a='1'))] if said_never else [post]
+
+
+@menu.action('bingo-post')
+async def bingo_post(m, n='', a=''):
+    got = await api.post('/api/internal/bingo/post', {**m.who, 'month': n or None, 'always': a == '1'})
+    m.say(await threads.do_now(m.interaction, got['posts']) or ("It's in the channel." if got['new'] else "It's in the channel already.")
+          + (' From now on your wins go up by themselves.' if a == '1' else ''))
+    return menu.to('bingo', u=m.uid, n=n)
+
+
+# ─── What an alert is, by DM (alerts.notify_loop) ─────────────────────────────
+
+async def dm_bingo_win(user, uid, group_id, month):
+    """They got bingo, or filled the card: the card, and a button to put it in the channel."""
+    b = await _my_bingo({'discord_user_id': uid, 'group_id': group_id}, month)
+    if b.get('enabled') and b['win']:
+        await menu.dm(user, group_id, play_embeds.bingo_won_embed(b), lambda: [
+            [*_to_channel(b), menu.button('My card', menu.to('bingo', u=uid, n=month)), menu.link(*BINGO_SITE)]])
+
+
+async def dm_bingo_card(user, uid, group_id, month):
+    """A new month's card: theirs."""
+    b = await _my_bingo({'discord_user_id': uid, 'group_id': group_id}, month)
+    if b.get('enabled'):
+        await menu.dm(user, group_id, play_embeds.bingo_embed(b), lambda: [[menu.button('My card', menu.to('bingo', u=uid, n=month)), menu.link(*BINGO_SITE)]])
+
+
+async def dm_question(user, uid, group_id, question_id):
+    """The question of the day, to answer right there. (Answered already: there's nothing to say.)"""
+    q = await api.get(f'/api/internal/trivia/{question_id}', discord_user_id=uid, group_id=group_id)
+    if q['open']:
+        card = lambda: _question(q, 'Question of the day')
+        await menu.dm(user, group_id, card().embed, lambda: [*card().rows, [menu.link(*card().site)]])
+
+
+async def dm_answer(user, uid, group_id, question_id):
+    """Yesterday's question: its answer, whether they had it, and how the club did."""
+    q = await api.get(f'/api/internal/trivia/{question_id}', discord_user_id=uid, group_id=group_id)
+    await menu.dm(user, group_id, play_embeds.trivia_yesterday_embed(q), lambda: [[menu.button("Today's question", menu.to('trivia'), 'main')]])

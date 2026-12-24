@@ -4,7 +4,7 @@ self.addEventListener("push", event => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch { d = { body: event.data && event.data.text() }; }
   event.waitUntil(self.registration.showNotification(d.title || "Cinema Club DC", {
-    body: d.body || "", tag: d.tag, icon: "/icon-192.png", badge: "/icon-badge-96.png", data: { url: d.url || "/" },
+    body: d.body || "", tag: d.tag, icon: "/icon-192.png", badge: "/icon-badge-96.png", ...(d.image && { image: d.image }), data: { url: d.url || "/" },
   }));
 });
 

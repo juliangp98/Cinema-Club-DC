@@ -51,7 +51,7 @@ def test_your_card(bot):
     _, _, kw = it.last
     e = kw['embed']
     assert e.title.startswith('Bingo, ')
-    assert e.description.startswith('🟩 🟩 🟩\n⬜ 🟩 ⬜\n⬜ ⬜ ⬜')                # the top row: a line
+    assert e.image.url and '🟩' not in e.description                                # the picture has the squares
     assert 'Bingo. Next, the full card.' in e.description and '**On film**: NOSFERATU' in e.description
     assert 'First line +5 🍿, full card +15 🍿.' in e.footer.text
 
@@ -98,20 +98,20 @@ def test_a_square_with_no_poster_says_which_film(bot, monkeypatch):
     said = []
     monkeypatch.setattr(poll_sheets, '_fetch', lambda url: Image.new('RGB', poll_sheets.CELL) if 'here' in url else None)
     monkeypatch.setattr(poll_sheets, '_wrap', lambda sheet, text, *a: said.append(text) or [text])
-    urls, _, squares = poll_sheets._bingo([
+    urls, _, squares = poll_sheets._bingo([{**s, 'line': False} for s in (
         {'label': 'On film', 'done': True, 'by': {'title': 'VERTIGO', 'poster_url': 'https://p.test/gone.jpg'}},
         {'label': 'A comedy', 'done': True, 'home': {'title': 'OLD DOC', 'poster_url': None}},
         {'label': 'Horror', 'done': True, 'by': {'title': 'ALIEN', 'poster_url': 'https://p.test/here.jpg'}},
-        {'label': 'A late show', 'done': False, 'by': None}])
+        {'label': 'A late show', 'done': False, 'by': None})])
     whole, _ = poll_sheets._card(urls, squares)
     assert not whole and said == ['On film', 'VERTIGO', 'A comedy', 'OLD DOC', 'Horror', '', 'A late show', '']
 
 
-def test_no_posters_no_picture(bot):
+def test_no_posters_a_picture_all_the_same(bot):
     bot.on()
     it = FakeInteraction(uid=9701, name='ana')
     tap(bot.PlayButton, 'play:bingo', it)
-    assert not it.last[2]['embed'].image
+    assert picture(bot, it.last[2]['embed'].image.url).size == (944, 530)
 
 
 def test_somebody_elses_card_cant_be_guessed(bot, monkeypatch):

@@ -41,7 +41,7 @@ class Channel:
 
     async def send(self, content=None, *, allowed_mentions, **said):
         assert allowed_mentions.everyone is False and allowed_mentions.users is False
-        if self.refuses and said.get('files'):
+        if self.refuses and (said.get('files') or said.get('file')):
             raise self.refuses
         self.sent += 1
         m = Message(self, next(self.ids), content=content, **said)
@@ -195,9 +195,9 @@ def test_milestones_in_one_message(w, monkeypatch):
     monkeypatch.setattr(w.bot.api, '_send', send)
     w.passes(3)
     [m] = w.ch.up.values()
-    assert m.said['content'] == 'Bo just saw film number 10 this year.\nFirst key of the year: Cy, AFI Silver, three visits.' and w.ch.sent == 1
-    [file] = m.said['files']
-    assert png(file) and file.description == m.said['content']
+    assert m.said['embed'].description == 'Bo just saw film number 10 this year.\nFirst key of the year: Cy, AFI Silver, three visits.' and w.ch.sent == 1
+    file = m.said['file']
+    assert png(file) and file.description == m.said['embed'].description and m.said['embed'].image.url == f'attachment://{file.filename}'
 
 
 def png(file):
@@ -209,11 +209,13 @@ def test_a_milestone_without_a_key_has_no_picture(w, monkeypatch):
     w.passes()
     saw(w.c, 'Bo')
     w.passes()
-    assert [m.said.keys() for m in w.ch.up.values()] == [{'content'}]
+    [m] = w.ch.up.values()
+    assert not m.said['embed'].image and 'file' not in m.said
     saw(w.c, 'Cy', theatre='afi', day=-2)
     monkeypatch.setattr(w.bot.api, 'picture', nothing)                 # it couldn't be drawn: the words go out anyway
     w.passes()
-    assert [m.said for m in w.ch.up.values()][1:] == [{'content': 'First key of the year: Cy, AFI Silver, three visits.'}]
+    [m] = [m.said for m in w.ch.up.values()][1:]
+    assert not m['content'] and 'file' not in m and m['embed'].description == 'First key of the year: Cy, AFI Silver, three visits.' and not m['embed'].image
 
 
 async def nothing(path, **params):
@@ -258,7 +260,8 @@ def test_where_the_bot_cannot_attach_files_the_words_go_out(w):
     w.ch.refuses = discord.Forbidden(SimpleNamespace(status=403, reason=''), 'Missing Permissions')
     saw(w.c, 'Bo', theatre='afi', day=-2)
     w.passes(2)
-    assert [m.said for m in w.ch.up.values()] == [{'content': 'First key of the year: Bo, AFI Silver, three visits.'}]
+    [m] = [m.said for m in w.ch.up.values()]
+    assert not m['content'] and m['embed'].description == 'First key of the year: Bo, AFI Silver, three visits.' and not m['embed'].image
     w.clock(day=13)
     w.passes(2)
     assert [m.said for m in w.ch.up.values()][1:] == [{'content': '**June**: 3 films\nMost films: Bo, 3\nKeys taken: AFI Silver by Bo'}]
@@ -284,7 +287,8 @@ def test_the_invite_asks_for_what_setup_checks():
 
 
 def test_keeping_your_name_out_from_discord(w):
-    assert 'Milestones never name you.' in Phone('bo', uid=72).open('alerts').press('Milestones: never name me').text
+    bo = Phone('bo', uid=72).open('alerts').pick('Goes in the channel by itself', 'games')
+    assert 'My milestones' not in bo.text and bo.chosen('Goes in the channel by itself') == ['My game wins']
     from app import app, db, User, share_prefs
     with app.app_context():
         assert share_prefs(db.session.get(User, w.c['Bo']))['milestones'] == 'never'
@@ -323,7 +327,7 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
             'watchlist': [{**show_, 'watchers': [{'watchlist_id': 1, 'name': ana, 'discord_user_id': None, 'fresh': True}], 'more': 1, 'quiet_ids': [], 'planned': False}] * n,
             'recap': {'films': 14, 'top_film': {'title': film, 'count': 3}, 'discussed': {'title': film, 'comments': 5, 'url': None}, 'poll': {'title': film, 'winner': ana, 'kernels': 12}}}
     card = {'title': 'June', 'films': 26, 'together': 9, 'lines': [['Most films', f'{ana} and Bo, 8'], ['Oldest', f'{film}, 1927'], ['Keys taken', f'AFI Silver by {ana}']]}
-    share = lambda **kw: embeds.rsvp_share_message({'user': ana, 'items': [{**when, 'title': film, 'status': 'going', **kw}]})
+    share = lambda **kw: embeds.rsvp_share_embed({'user': ana, 'items': [{**when, 'title': film, 'status': 'going', **kw}]})
     asks = lambda **kw: {'by': ana, 'note': 'Rush line?', 'card': {**show_, 'going': [{'name': ana}] * n, 'maybe': []}, 'started': False, **kw}
     seen = [{**when, 'showtime_id': i, 'title': film, 'status': 'went', 'poster_url': None} for i in range(n)]
     wants_ = [{'movie_id': i, 'title': film, 'year': '1953', 'source': None, 'next_showtime': {'start_time': when['start_time'], 'theatre': {'name': 'AFI Silver'}}} for i in range(n)]
@@ -335,17 +339,17 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
     places = [{'place': i + 1, 'user': {'name': ana}, 'films': 30 - i, 'theatre': 9} for i in range(min(n, 10))]
     return {
         'tonight': embeds.tonight_embed([show_] * n, wording.tonight([show_, {**show_, 'title': 'Heat'}])[1]),
-        'news': embeds.news_message([{'what': 'films', 'name': ana, 'n': 25, 'year': None, 'film': film, 'at': 'AFI Silver'},
+        'news': embeds.milestones_embed([{'what': 'films', 'name': ana, 'n': 25, 'year': None, 'film': film, 'at': 'AFI Silver'},
                                      {'what': 'key', 'theatre': 'Suns', 'people': [['Bo', 4], [ana, 3]]}] * (n // 2)),
         'month': wording.month(card), 'month, in words': embeds.recap_text(card),
         'question of the day': embeds.trivia_embed(q, was, posted=True), 'the first question': embeds.trivia_embed(q, None, posted=True),
         'bingo card': embeds.bingo_card_post_embed({'month_label': 'June', 'squares': [{'label': 'On film', 'hint': 'Anything on 35mm or 70mm'}], 'rules': {'line': 5, 'full': 15}}),
         'bingo win': embeds.bingo_win_embed({'name': ana, 'which': 'line', 'month_label': 'June', 'kernels': 5, 'first': True, 'square': 'On film'}),
-        'bingo win, full': embeds.bingo_win_embed({'name': None, 'which': 'full', 'month_label': 'June', 'kernels': 10, 'days_left': 9}),
+        'bingo win, full': embeds.bingo_win_embed({'name': ana, 'which': 'full', 'month_label': 'June', 'kernels': 10, 'days_left': 9}),
         'digest': embeds.digest_message(week, line=wording.digest(week)[1])[1],
         'new showtimes': embeds.drop_embed({'payload': drop}), 'new showtimes, first': embeds.drop_embed({'payload': {**drop, 'first_scrape': True}}),
         'rsvp': share(), 'rsvp, not alone': share(makes=4), 'rsvp, maybe': share(status='maybe'),
-        'rsvps': embeds.rsvp_share_message({'user': ana, 'items': [{**when, 'title': film, 'status': s} for s in ('going', 'maybe')] * (n // 2)}),
+        'rsvps': embeds.rsvp_share_embed({'user': ana, 'items': [{**when, 'title': film, 'status': s} for s in ('going', 'maybe')] * (n // 2)}),
         "who's in": embeds.invite_message(asks(going=True)), "who's in, asked": embeds.invite_message(asks()), "who's in, over": embeds.invite_message(asks(started=True)),
         "who's in, the card": embeds.invite_embed(asks()),
         'poll': embeds.poll_post_embed(poll), 'poll, live': embeds.poll_post_embed({**poll, 'decided': 3, 'live_top': scores[:5]}), 'poll, closed': embeds.poll_post_embed({**poll, 'status': 'closed'}),
@@ -374,8 +378,10 @@ def the_posts(ana='Ana', film='The Hitch-Hiker', n=2):
         'a watchlist': people_embeds.watchlist_embed(wants_, ana),
         'compared': people_embeds.compare_embed(pair, by=ana), 'compared, nothing in common': people_embeds.compare_embed({'name': 'Bo'}, by=ana),
         'an alert': embeds.alerts_embed([{'headline': f'{film} is playing', 'detail': 'Fri 6/20 at AFI Silver', 'url': 'https://x.test/1', 'kind': 'watchlist'}]),
-        'did you make it': __import__('features.alerts', fromlist=['x']).attendance_text([{**when, 'title': film}]),
-        'did you make it, two': __import__('features.alerts', fromlist=['x']).attendance_text([{**when, 'title': film, 'letterboxd': {'rating': 4}}] * 2),
+        'did you make it': __import__('features.alerts', fromlist=['x']).attendance_embed([{**when, 'showtime_id': 1, 'title': film}]),
+        'did you make it, two': __import__('features.alerts', fromlist=['x']).attendance_embed([{**when, 'showtime_id': 1, 'title': film, 'letterboxd': {'rating': 4}}] * 2),
+        'the owner, a theatre': embeds.error_embed({'payload': {'theatre_name': 'AFI Silver', 'error': 'timed out'}}), 'the owner': embeds.owner_embed('AMC accepted the API key.'),
+        'missing something': embeds.missing_permissions_embed(film, SimpleNamespace(mention='#movies'), ['Send Messages', 'Attach Files']),
         'hello': embeds.joined_server_embed(),
         '/cinemabot': embeds.desk_embed(SimpleNamespace(mention='#movies')), '/cinemabot, quiet': embeds.desk_embed(),
     }
@@ -398,7 +404,8 @@ def test_posts_are_plain(w):
         assert len(text) < (1600 if name == 'digest' else 700 if name == 'compared' else 500), (name, len(text))
 
 
-WHICH = {'question of the day': 'trivia', 'the first question': 'trivia', 'poll': 'poll', 'results': 'poll', 'challenge': 'challenge', 'tournament': 'tournament'}
+WHICH = {'question of the day': 'trivia', 'the first question': 'trivia', 'poll': 'poll', 'results': 'poll', 'challenge': 'challenge', 'tournament': 'tournament',
+         'news': 'stub', 'the owner, a theatre': 'warning', 'missing something': 'lock'}
 
 
 def test_a_games_post_starts_with_its_icon(w):
@@ -409,12 +416,12 @@ def test_a_games_post_starts_with_its_icon(w):
     plain = the_posts()
     icon_set._have.update({p.stem: f'<:cc_{p.stem}_0000:{i}>' for i, p in enumerate(sorted(icon_set.FOLDER.glob('*.png')), 1410000000000000001)})
     for name, post in the_posts().items():
-        text, which = in_full(post), WHICH.get(name.split(',')[0])
+        text, which = in_full(post), WHICH.get(name) or WHICH.get(name.split(',')[0])
         if name == 'leaderboard':
             assert [x.split(' ')[0] for x in post.description.split('\n')[:2]] == [icon_set.icon('place_1'), icon_set.icon('place_2')], text
         elif which:
             assert post.description.startswith(icon_set.icon(which) + ' ') and len(OWN_ICON.findall(text)) == 1, (name, text)
-            assert OWN_ICON.sub('', text).replace('\n ', '\n') == in_full(plain[name]), (name, text)
+            assert OWN_ICON.sub('', text).replace('\n ', '\n').strip() == in_full(plain[name]).strip(), (name, text)
         elif not name.startswith('bingo'):
             assert not OWN_ICON.search(text), (name, text)
         if not isinstance(post, str):

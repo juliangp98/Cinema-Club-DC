@@ -41,7 +41,7 @@ const SHARE_KINDS = [
   ["poll", "Polls I create", "Announcements and results (organizers and admins)."],
   ["comment", "My comments", "Only where a screening has a Discord thread. Ask = remember my last choice."],
   ["watchlist", "My watchlist", "Whether the weekly digest names (and pings) you when a film you want is playing, and whether others can post your watchlist there. You can always post it yourself."],
-  ["games", "My game wins", "Whether a bingo win posted in your club's Discord names you (if the club posts wins).", ALWAYS_NEVER],
+  ["games", "My game wins", "Getting bingo, or filling the card: your club's Discord hears about it by itself, with a picture of your card (if the club posts wins). You can always post your card yourself.", ALWAYS_NEVER],
   ["challenge", "Challenges and tournaments I start or play", "The ones you start are posted in the channel, so the people you invite see them, unless you say Never here or don't post that one. Never also keeps your name out of others' posts."],
   ["milestones", "My milestones", "Your 25th film of the year, or the most visits to a theatre, in clubs that post them. Never also stops others posting your profile or stubs there.", ALWAYS_NEVER],
 ];

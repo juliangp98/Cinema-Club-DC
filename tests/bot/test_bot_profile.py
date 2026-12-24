@@ -308,11 +308,11 @@ def test_alerts_are_off_until_you_say(pair):
 def test_whether_milestones_name_you(pair):
     from app import app, User, share_prefs
     bo = phone().open('alerts')
-    bo.press('Milestones: never name me')
-    assert 'Milestones never name you.' in bo.text and 'Milestones: you can name me' in bo.labels
+    bo.pick('Goes in the channel by itself', 'games')
+    assert bo.words == 'Saved.' and 'My milestones' not in bo.text
     with app.app_context():
         assert share_prefs(User.query.filter_by(discord_user_id=str(BO)).one())['milestones'] == 'never'
-    assert 'Milestones can name you' in bo.press('Milestones: you can name me').text
+    assert 'My milestones' in bo.pick('Goes in the channel by itself', 'games', 'milestones').text
 
 
 def test_stopping_a_saved_search(pair):
@@ -477,7 +477,7 @@ def test_everything_the_old_commands_did_is_still_here(pair):
         assert old not in names and commands.MOVED[old][0] == '/profile', old
     assert [x.name for x in p.profile.parameters] == ['member', 'show']
     bo = profile(phone())
-    ways = {'Letterboxd': ['Connect Letterboxd'], 'Alerts': ['[Where: tick any]', '[Which: tick any]', 'Milestones: never name me'], 'Site account': ['Enter a code'],
+    ways = {'Letterboxd': ['Connect Letterboxd'], 'Alerts': ['[Where: tick any]', '[Which: tick any]', '[Goes in the channel by itself: tick any]'], 'Site account': ['Enter a code'],
             'Taste': ['[Genres you like: tick any]', 'Edit your bio'], 'Watchlist': ['[Pick a film]', '[Take one off]'], 'Stubs': ['Went: SIRÂT', '[Fix one]']}
     for button, there in ways.items():
         bo = profile(phone()).press(button)

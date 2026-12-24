@@ -276,6 +276,7 @@ def internal_attendance_prompts():
     users = (User.query.filter(User.id.in_(candidates - recently_asked), User.discord_user_id.isnot(None),
                                User.is_active.is_(True)).all() if candidates - recently_asked else [])
     import notify
+    import poll_sheets
     for user in users:
         if not notify.wants_dm(user, 'attendance'):
             continue
@@ -284,7 +285,8 @@ def internal_attendance_prompts():
             import letterboxd
             hints = letterboxd.suggestions(user, [s.id for s in pending])
             out.append({'discord_user_id': user.discord_user_id, 'name': user.name, 'tz': places.person_zone(user),
-                        'screenings': [{**_screening_item(s), 'letterboxd': hints.get(s.id)} for s in pending]})
+                        'screenings': [{**_screening_item(s), 'letterboxd': hints.get(s.id)} for s in pending],
+                        'posters': poll_sheets.of_films([s.movie_id for s in pending])})
     return jsonify(out)
 
 

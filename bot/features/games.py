@@ -109,9 +109,12 @@ def game_post_message(post):
     if post['kind'] == 'trivia':
         return (embeds.trivia_embed(post['question'], post.get('yesterday'), posted=True),
                 trivia_view(post['question']))
-    if post['kind'] == 'bingo_card':
-        return embeds.bingo_card_post_embed(post), None
-    return embeds.bingo_win_embed(post), None
+    return (embeds.bingo_card_post_embed if post['kind'] == 'bingo_card' else embeds.bingo_win_embed)(post), my_card()
+
+
+def my_card():
+    """Under anything about bingo in the channel: your own card, for whoever presses."""
+    return menu.view_of([[menu.button('My card', menu.to('bingo'))]], public=True)
 
 
 @tasks.loop(minutes=1)
@@ -170,11 +173,7 @@ def review_view(post):
 
 async def send_review(user, discord_user_id, post_id):
     """DM an admin a waiting game post exactly as it'll look, with the buttons."""
-    try:
-        post = await api.get(f'/api/internal/games/post/{post_id}', discord_user_id=str(discord_user_id))
-    except Exception as e:
-        print(f'review {post_id}: {e}')
-        return
+    post = await api.get(f'/api/internal/games/post/{post_id}', discord_user_id=str(discord_user_id))
     embed, _ = game_post_message(post)
     await user.send(embeds.review_note(post), embed=embed, view=review_view(post))
 

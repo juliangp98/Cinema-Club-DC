@@ -97,13 +97,25 @@ async def send_pictures(channel, files, words, over):
     return await channel.send(words, allowed_mentions=threads.NO_PINGS)
 
 
+async def _send_card(channel, embed, file=None):
+    """Send a card, with a picture of ours in it. Where Discord won't take that (the bot may not attach files there), without."""
+    if file:
+        try:
+            return await channel.send(embed=embed.copy().set_image(url=f'attachment://{file.filename}'), file=file, allowed_mentions=threads.NO_PINGS)
+        except discord.HTTPException as e:
+            if e.status >= 500:                                       # Discord's own trouble: it may have gone up
+                raise
+            print(f"front_desk: Discord wouldn't take a picture (club {club()}): {e!r}")
+    return await channel.send(embed=embed, allowed_mentions=threads.NO_PINGS)
+
+
 async def show_news(channel, news):
     """Milestones and keys, all in one message; a key brings the map around its theatre."""
     fresh = [p for p in news if p['id'] not in _said]
     if fresh:
-        words, key = embeds.news_message(fresh), next((p['slug'] for p in fresh if p['what'] == 'key'), None)
-        file = key and _file(await api.picture('/api/internal/pictures/map', **PUBLIC, group_id=club(), key=key), 'map', words)
-        msg = await send_pictures(channel, [file] if file else [], words, words)
+        embed, key = embeds.milestones_embed(fresh), next((p['slug'] for p in fresh if p['what'] == 'key'), None)
+        file = key and _file(await api.picture('/api/internal/pictures/map', **PUBLIC, group_id=club(), key=key), 'map', '\n'.join(map(wording.milestone, fresh)))
+        msg = await _send_card(channel, embed, file)
         _said.update({p['id']: msg.id for p in fresh})
     for p in news:
         await api.post('/api/internal/games/posted', {'post_id': p['id'], 'message_id': str(_said[p['id']])})
@@ -126,7 +138,7 @@ async def show_recap(channel, post):
 
 async def show_tonight(channel, post):
     said, line = wording.tonight(post['shows'], post.get('said'))
-    embed, view, key = embeds.tonight_embed(post['shows'], line), tonight_view(post['shows']), ('game', post['id'])
+    embed, view, key = embeds.tonight_embed(post['shows'], line, post.get('posters')), tonight_view(post['shows']), ('game', post['id'])
     now_up = {**post['shown'], 'line': said}
     if post.get('edit'):
         channel = client.get_channel(int(post['channel_id'] or 0)) or channel        # where it went up: the bot may have moved since

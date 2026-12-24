@@ -189,7 +189,7 @@ export function BingoPage({ apiBase, groupId, role, viewerId }) {
   const you = data?.you;
   return (
     <div className="game-page">
-      <BingoCard apiBase={apiBase} groupId={groupId} role={role} offNote />
+      <BingoCard apiBase={apiBase} groupId={groupId} role={role} me={viewerId} offNote />
       <ClubBingo apiBase={apiBase} groupId={groupId} viewerId={viewerId} />
       {data?.enabled && (
         <Numbers data={data} error={error} reload={reload} what="your bingo">

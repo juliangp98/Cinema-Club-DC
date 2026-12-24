@@ -78,7 +78,7 @@ def test_the_first_start_sends_them_all(start):
     async def go():
         async with FakeDiscord() as there:
             bot = await start(there)
-            assert sorted(icon_set._have) == ALL and len(there.sent) == len(set(there.sent)) == len(ALL) == 17
+            assert sorted(icon_set._have) == ALL and len(there.sent) == len(set(there.sent)) == len(ALL) == 15
             assert bot.began == [icon_set._have]                       # they're there before the first loop can post
             assert (await works(bot, there)).startswith(f'<:{next(n for n in there.names if n.startswith("cc_place_1_"))}:')
     asyncio.run(go())
@@ -300,9 +300,9 @@ def test_an_icon_discord_doesnt_know():
 
 
 def test_the_plain_ones():
-    assert [icon_set.sign(n) for n in ('check', 'cross', 'lock')] == ['✅', '❌', '🔒'] and [icon_set.square(d) for d in (True, False)] == ['🟩', '⬜']
+    assert [icon_set.sign(n) for n in ('check', 'cross', 'lock')] == ['✅', '❌', '🔒']
     assert [icon_set.place(n) for n in (1, 2, 3, 4, 12)] == ['1\\.', '2\\.', '3\\.', '4\\.', '12\\.'] and icon_set.lead('poll', 'Vote.') == 'Vote.'
-    icon_set._have.update(square='<:cc_square_1111:1>', place_1='<:cc_place_1_1111:2>', lock='<:cc_lock_1111:3>')
-    assert icon_set.square(False) == '⬜' and icon_set.place(1) == '1\\.' and icon_set.sign('lock') == '<:cc_lock_1111:3>'
-    icon_set._have.update(square_punched='<:cc_square_punched_1111:4>', place_2='<:cc_place_2_1111:5>', place_3='<:cc_place_3_1111:6>')
-    assert icon_set.square(False) == '<:cc_square_1111:1>' and icon_set.place(1) == '<:cc_place_1_1111:2>' and icon_set.place(4) == '4\\.'
+    icon_set._have.update(place_1='<:cc_place_1_1111:2>', lock='<:cc_lock_1111:3>')
+    assert icon_set.place(1) == '1\\.' and icon_set.sign('lock') == '<:cc_lock_1111:3>'
+    icon_set._have.update(place_2='<:cc_place_2_1111:5>', place_3='<:cc_place_3_1111:6>')
+    assert icon_set.place(1) == '<:cc_place_1_1111:2>' and icon_set.place(4) == '4\\.'

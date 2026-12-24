@@ -212,6 +212,12 @@ def at_theatre_embed(items):
 CHANNELS = (('discord', 'Discord DMs'), ('email', 'Email'), ('push', 'Push'))
 
 
+# What of yours can go in the club's channel without you pressing anything (the site has the same, and more, in Privacy and sharing).
+BY_ITSELF = [('rsvp', 'My RSVPs', 'Going and Maybe, as you say so. Not ticked: only you see it, with a button to post it.'),
+             ('games', 'My game wins', "Getting bingo, or filling the card, with a picture of it."),
+             ('milestones', 'My milestones', "Your 25th film of the year, or the most visits to a theatre.")]
+
+
 def alert_settings_embed(s):
     """Where your alerts reach you, and which you get."""
     embed = _card('My alerts', 'The same settings as on the site. Every alert also shows in the bell there.', f'{SITE_URL}/me?tab=settings#settings-notify')
@@ -219,8 +225,8 @@ def alert_settings_embed(s):
     embed.add_field(name='Where', inline=False, value=(', '.join(where) or 'Only the bell on the site.')
                     + ('' if s['available'].get('email') else '\nFor email, add an address to your account on the site.'))
     embed.add_field(name='Which', inline=False, value='\n'.join(t['label'] for t in s['types_info'] if s['types'][t['key']])[:1024] or 'None.')
-    embed.add_field(name='In the channel', inline=False, value='Milestones can name you: your 25th film of the year, the most visits to a theatre.' if s['milestones']
-                    else 'Milestones never name you.')
+    embed.add_field(name="In the club's channel, by itself", inline=False,
+                    value='\n'.join(label for key, label, _ in BY_ITSELF if key in s['posts']) or 'Nothing of yours.')
     searches = s.get('searches') or []
     embed.add_field(name=f'Saved searches ({len(searches)})', inline=False, value=embeds.fit_lines(
         [f"[{plain(x['label'])}]({SITE_URL}{x['path']})" for x in searches], 1000) or 'None yet. In `/films`, press Find, pick a kind of film, then Alert me.')

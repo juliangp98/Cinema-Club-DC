@@ -82,6 +82,7 @@ def table(i):
         ('POST', '/api/internal/trivia/answer'): (PEOPLE, {'question_id': i.question, 'choice': 0}),
         ('POST', '/api/internal/trivia/another'): (PEOPLE, {}),
         ('GET', '/api/internal/bingo'): (PEOPLE, {}),
+        ('POST', '/api/internal/bingo/post'): (PEOPLE, {}),
         ('GET', '/api/internal/bingo/card'): (PEOPLE, {'member': W['member_discord_id']}),
         ('GET', '/api/internal/quizzes'): (PEOPLE, {}),
         ('POST', '/api/internal/quizzes'): (PEOPLE, {'action': 'start', 'kind': 'higher_lower'}),

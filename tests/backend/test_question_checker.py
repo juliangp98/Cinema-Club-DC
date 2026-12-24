@@ -473,6 +473,9 @@ def given_away(q, sent):
     return None
 
 
+ALL_ON = json.dumps(dict.fromkeys(('still', 'emoji', 'who_said', 'higher_lower'), True))       # one that's a game's own comes up only with it on
+
+
 def in_discord(sent):
     """What Discord would refuse of a question the bot was sent, or what its message has besides the question, or None: the
     words are all in `sent`, and a button's address says only which question it's for and which answer it is."""
@@ -482,12 +485,14 @@ def in_discord(sent):
 
     async def drawn():
         card = play._question(sent, 'Question of the day')
-        return card.embed, [b.item.custom_id for row in card.rows for b in row], [b.item.custom_id for b in games.trivia_view(sent).children]
+        return card.embed, [[b.item.custom_id for b in row] for row in card.rows], [b.item.custom_id for b in games.trivia_view(sent).children]
     embed, menu, posted = asyncio.run(drawn())
     check(embed=embed)
     if sent['prompt'].split('\n')[0][:20] not in embed.description.replace('\\', ''):
         return 'not what it asks'
-    ids = [re.sub(r'^m:\d*:', '', x) for x in menu]
+    ids, *under = [[re.sub(r'^m:\d*:', '', x) for x in row] for row in menu]
+    if sum(under, []) != ([f"asked?q={sent['id']}", f"trivia-say?q={sent['id']}"] if sent['shape'] == 'order' else []):      # Undo and Submit, nothing placed yet
+        return f'buttons {under}'
     way = r'asked\?q=(\d+)&o=(\d)' if sent['shape'] == 'order' else r'trivia-say\?q=(\d+)&c=(\d)'
     each = [(str(sent['id']), str(i)) for i in range(len(sent['options']))]
     if [re.fullmatch(way, x).groups() for x in ids] != each or [re.fullmatch(r'trivia:(\d+):(\d)o?', x).groups() for x in posted] != each:
@@ -507,7 +512,7 @@ def test_what_is_sent_doesnt_give_it_away(films, kind):
     import trivia
     from app import db, Group, GroupMembership, TriviaQuestion, User
     group = Group.query.filter_by(slug='checkers').one()
-    group.trivia_enabled = True
+    group.trivia_enabled, group.quizzes_json = True, ALL_ON
     ana = User(name='Ana', email='ana@checkers.test', is_active=True, discord_user_id='9700')
     db.session.add(ana)
     db.session.flush()
@@ -595,7 +600,7 @@ def year():
     setup_db()
     with app.app_context():
         a_year_of_films()
-        group = Group(name='Yearlong', slug='yearlong', trivia_source='pool', trivia_enabled=True)
+        group = Group(name='Yearlong', slug='yearlong', trivia_source='pool', trivia_enabled=True, quizzes_json=ALL_ON)
         db.session.add(group)
         db.session.commit()
         def still(group, rng, avoid):                         # the game's own, without fetching the picture

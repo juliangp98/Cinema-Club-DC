@@ -12,7 +12,7 @@ import invites
 import member_edits
 from app import (BotSetting, FRONTEND_URL, Group, GroupMembership, REMOVED, RSVP, SITE_NAME,
     ShowtimeThread, Theatre, User, _active_membership, _as_int, _screening_item, _upload, app, current_user, datetime,
-    db, email_button, email_page, guest_blocked, jsonify, request, require_auth, require_role, role_at_least,
+    db, email_button, email_page, email_small, guest_blocked, jsonify, request, require_auth, require_role, role_at_least,
     rsvp_changed, take_plans_along, timezone, upcoming_rsvps)
 from routes import auth
 
@@ -23,7 +23,7 @@ def email_invite(to_email, group_name, invite_url):
         f"""<p>You've been invited to join <strong>{esc(group_name)}</strong> on {esc(SITE_NAME)}. You're only in
         if you say yes.</p>
         {email_button(invite_url, 'See the invite')}
-        <p style="color:#888;font-size:13px;">Or copy this link: {invite_url}<br>Don't know this club? Ignore this email.</p>"""))
+        {email_small(f"Or copy this link: {invite_url}<br>Don't know this club? Ignore this email.")}"""))
 
 
 def email_join_request(admin_email, requester_name, group_name):

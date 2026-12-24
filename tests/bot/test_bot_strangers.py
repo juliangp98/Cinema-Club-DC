@@ -175,8 +175,11 @@ def test_typing_to_it_in_a_dm_tells_them_nothing(club, who):
 
 
 @pytest.mark.parametrize('name', ['Remigius', 'Severin'])
-def test_typing_in_the_server_after_being_removed_or_leaving(club, name):
+def test_typing_in_the_server_after_being_removed_or_leaving(club, name, monkeypatch):
     """Whoever's in the channel can talk to it there. It's told nothing about the club, or about them, to answer with."""
+    from features import chat
+    for chance in ('NAMED_CHANCE', 'WRITTEN_CHANCE', 'TRIGGER_CHANCE'):
+        monkeypatch.setattr(chat, chance, 0)                    # (a line nobody asked for, now and then: whoever's talking)
     before = kept()
     said_ = [a for text in TYPED[1:] for a in say(club, PEOPLE[name][0], text, GUILD)]
     assert not told('\n'.join(map(str, said_))) and club.asked_ai

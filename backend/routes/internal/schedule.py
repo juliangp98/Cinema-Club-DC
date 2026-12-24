@@ -2,7 +2,6 @@
 watchlists, saved searches, account linking and the weekly digest.
 """
 import app as core
-import html as _html
 import accounts
 import cities
 import listings
@@ -357,6 +356,7 @@ def internal_digest():
       said            — which line the last one opened with (the bot's wording.py), so this one has another."""
     import digest
     import discover
+    import poll_sheets
     days = request.args.get('days', 7, type=int)
     group = request_scope()
     now = places.club_now(group)
@@ -443,6 +443,7 @@ def internal_digest():
         'new_on_calendar': digest.new_on_calendar(days, group),
         'repertory': repertory,
         'said': digest.last_line(group) if group else None,
+        'posters': poll_sheets.of_films([x['movie_id'] for x in (*plans, *rare, *opening, *last_chance, *whos_going)]),
     })
 
 
@@ -458,7 +459,7 @@ def internal_digest_delivered():
     if 'line' in (request.json or {}):
         digest.keep_line(request_group(), request.json['line'])
     ids = [i for i in (request.json or {}).get('watchlist_ids') or [] if isinstance(i, int)]
-    now = _utcnow_naive()
+    now, group = _utcnow_naive(), db.session.get(Group, request_group() or 0)
     by_user = {}
     for w in (Watchlist.query.filter(Watchlist.id.in_(ids)).all() if ids else []):
         w.last_notified_at = now
@@ -468,10 +469,12 @@ def internal_digest_delivered():
     db.session.commit()
 
     for user, movies in by_user.values():
-        items = ''.join(f'<li><strong>{_html.escape(m.title)}</strong></li>' for m in movies)
-        core.send_email(user.email, 'Your watchlist is playing this week',
-            core.email_page(f"""<p>Films on your watchlist are showing this week:</p><ul>{items}</ul>
-            {core.email_button(FRONTEND_URL, 'See showtimes')}"""))
+        soonest = {}
+        for s in _group_showtime_query(group).filter(Showtime.movie_id.in_([m.id for m in movies]), Showtime.start_time > places.club_now(group)).order_by(Showtime.start_time):
+            soonest.setdefault(s.movie_id, f"{notify._when(s.start_time.isoformat())} at {s.theatre.short_name or s.theatre.name}")
+        core.send_email(user.email, 'Your watchlist is playing this week', core.email_page(core.email_rows([
+            {'headline': m.title, 'detail': soonest.get(m.id), 'url': f'{FRONTEND_URL}/films/{m.id}', 'poster_url': m.poster_url} for m in movies])
+            + core.email_button(FRONTEND_URL, 'See showtimes')))
     return jsonify({'marked': len(ids), 'emailed': len(by_user)})
 
 

@@ -225,7 +225,10 @@ def migrate():
             db.session.commit()
         except Exception:
             db.session.rollback()   # already added
-    for done, on in (('club_news_home_done', 'tonight_post = 1, milestones_post = 1'), ('recap_home_done', 'recap_post = 1')):
+    for done, on in (('club_news_home_done', 'tonight_post = 1, milestones_post = 1'), ('recap_home_done', 'recap_post = 1'),
+                     # The games' posts too: what was off goes up by itself, and Ask first stays Ask first.
+                     ('game_posts_home_done', "bingo_wins_post = 'always', " + ', '.join(
+                         f"{c} = CASE WHEN {c} = 'ask' THEN 'ask' ELSE 'always' END" for c in ('trivia_post', 'bingo_card_post')))):
         if not db.session.get(BotSetting, done):
             db.session.execute(db.text(f"UPDATE 'group' SET {on} WHERE id = :g"), {'g': HOME_GROUP_ID})
             db.session.add(BotSetting(key=done, value='1'))

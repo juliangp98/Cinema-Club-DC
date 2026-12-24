@@ -21,9 +21,9 @@ from app import (Challenge, db, DiscordPost, DiscordServer, DiscordServerMember,
 SHARE_KINDS = ('rsvp', 'poll', 'comment', 'watchlist', 'games', 'challenge', 'milestones')
 SHARE_CHOICES = ('ask', 'always', 'never')
 # Kinds where Ask makes no sense (it happens on its own) — and what they start as.
-SHARE_ONLY = {'games': ('always', 'never'),        # R14: a game win posted in #movies naming you
+SHARE_ONLY = {'games': ('always', 'never'),        # R14: your bingo, posted in #movies
               'milestones': ('always', 'never')}   # your 25th film of the year, the most visits to a theatre (club_news.py)
-SHARE_DEFAULT = {'games': 'never', 'milestones': 'always'}
+SHARE_DEFAULT = {'games': 'always', 'milestones': 'always'}
 RSVP_BATCH_WAIT = timedelta(seconds=60)    # quick RSVPs in a row become one post...
 RSVP_BATCH_MAX = timedelta(minutes=5)      # ...but none waits longer than this
 SAID_WAIT = timedelta(seconds=30)          # said from Discord: the bot posts it there and then; after this, the queue does
@@ -32,12 +32,16 @@ SAME_STAT = timedelta(days=1)              # the same stat again within a day: h
 MAX_SCHEDULE = timedelta(days=60)
 
 
-def share_prefs(user):
+def _chosen(user):
     import json
     try:
-        raw = json.loads(user.share_prefs or '{}')
+        return json.loads(user.share_prefs or '{}')
     except ValueError:
-        raw = {}
+        return {}
+
+
+def share_prefs(user):
+    raw = _chosen(user)
     return {k: raw[k] if raw.get(k) in SHARE_ONLY.get(k, SHARE_CHOICES) else SHARE_DEFAULT.get(k, 'ask')
             for k in SHARE_KINDS}
 
@@ -45,9 +49,7 @@ def share_prefs(user):
 def set_share_pref(user, kind, value):
     import json
     if kind in SHARE_KINDS and value in SHARE_ONLY.get(kind, SHARE_CHOICES):
-        prefs = share_prefs(user)
-        prefs[kind] = value
-        user.share_prefs = json.dumps(prefs)
+        user.share_prefs = json.dumps({**_chosen(user), kind: value})       # only what they've picked: the rest is whatever it starts as
 
 
 def _request_cache(name):
@@ -225,6 +227,32 @@ def post_stat(user, group, name):
     return post, True
 
 
+def _as_it_stands(month, filled):
+    """What a posted bingo card is known by: the same card can go up again once there's more on it."""
+    return f'{month}:{filled}'
+
+
+def bingo_post(user, group_id, month, filled):
+    """The post with somebody's bingo card for a month, as it stands, if they've put it up."""
+    return (DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.kind == 'bingo', DiscordPost.user_id == user.id,
+                                     DiscordPost.note == _as_it_stands(month, filled), DiscordPost.status.in_(LIVE_POSTS)).first())
+
+
+def post_bingo(user, group, month=None, wait=timedelta(0)):
+    """Put their own bingo card in the club's channel (this month's, if they don't say): (post, whether it's new). `wait`: the
+    press posts it there and then, and the queue after this."""
+    import bingo
+    from refused import Refused
+    card = bingo.score_card(group, user, month)
+    if not card:
+        raise Refused('There’s no card to post.', 404)
+    if up := bingo_post(user, group.id, card['month'], card['filled']):
+        return up, False
+    post = DiscordPost(group_id=group.id, kind='bingo', user_id=user.id, note=_as_it_stands(card['month'], card['filled']), post_at=places.server_now() + wait)
+    db.session.add(post)
+    return post, True
+
+
 def unshare_rsvp(user_id, showtime_id, group_id):
     """Take one screening out of someone's RSVP posts: dropped before it goes
     out, or edited out of the Discord post (deleted if it was the last)."""
@@ -277,7 +305,7 @@ def rsvp_changed(user_id, showtime_id, group_id, status):
 def _brief_screening(s):
     return {'showtime_id': s.id, 'title': s.movie.title, 'start_time': s.start_time.isoformat(),
             'starts_at': places.starts_at(s),
-            'theatre': s.theatre.short_name or s.theatre.name, 'format_label': s.format_label}
+            'theatre': s.theatre.short_name or s.theatre.name, 'theatre_color': s.theatre.color, 'format_label': s.format_label}
 
 
 def render_post(p, now=None):
@@ -304,7 +332,9 @@ def _render_post(p, now=None):
         items.sort(key=lambda x: x['start_time'])
         if len(items) == 1 and items[0]['status'] == 'going':
             items[0]['makes'] = _makes(said[items[0]['showtime_id']])
-        return {'user': p.user.name, 'items': items} if items and on_discord(p.user, p.group_id) else None
+        import poll_sheets
+        films = {sid: r.showtime.movie_id for sid, r in said.items()}
+        return {'user': p.user.name, 'items': items, 'posters': poll_sheets.of_films([films[i['showtime_id']] for i in items])} if items and on_discord(p.user, p.group_id) else None
     if p.kind in ('invite', 'thread'):
         s = db.session.get(Showtime, p.ref_id or 0)
         if not s or s.is_cancelled:
@@ -324,6 +354,10 @@ def _render_post(p, now=None):
             return {**person_cards.stat(db.session.get(Group, p.group_id), p.note, p.user), 'by': p.user.name} if on_discord(p.user, p.group_id) else None
         except Refused:
             return None
+    if p.kind == 'bingo':
+        import bingo
+        card = bingo.score_card(db.session.get(Group, p.group_id), p.user, (p.note or '').partition(':')[0]) if on_discord(p.user, p.group_id) else None
+        return card and {**card, 'by': p.user.name}
     if p.kind == 'challenge':
         import challenges
         ch = db.session.get(Challenge, p.ref_id or 0)

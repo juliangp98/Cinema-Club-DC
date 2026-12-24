@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from helpers import client, setup_db
+from helpers import all_linked_present, client, setup_db
 
 # The grid reads keys[:4] + FREE + keys[4:]: 0 film · 1 pre1960 · 2 horror · 3 long · 4 FREE ·
 # 5 late · 6 watchlist · 7 documentary · 8 comedy.
@@ -184,12 +184,14 @@ def test_the_notice_says_what_the_card_paid(card, monkeypatch):
     """E17: 3 for a line that took a film at home, in the bell and in the club's post; 5 when none was needed."""
     import game_posts
     import notify
-    from app import app, db, Attendance, GamePost, Group, Notification
+    from app import app, db, Attendance, GamePost, Group, Notification, User
     monkeypatch.setattr(game_posts, '_local_now', lambda *_: datetime.now().replace(hour=12))
     with app.app_context():
         g = db.session.get(Group, 1)
+        db.session.get(User, card['ana']).discord_user_id = '6101'                 # (the channel only names people in it)
         g.bingo_home, g.bingo_wins_post = True, 'always'
         db.session.commit()
+        all_linked_present()
         for how, worth in ((lambda: diary(card['ana'], 'OLD DOC', 1950, 'documentary'), 3),
                            (lambda: went(card['ana'], 'OLD PRINT', 1948, 'documentary'), 5)):
             Notification.query.delete()
@@ -200,7 +202,7 @@ def test_the_notice_says_what_the_card_paid(card, monkeypatch):
             game_posts.tick()
             n = Notification.query.filter_by(user_id=card['ana'], kind='bingo_win').one()
             assert json.loads(n.payload_json)['kernels'] == worth
-            assert notify.describe(n)['detail'].startswith(f'+{worth} kernels')
+            assert f'+{worth} kernels' in notify.describe(n)['detail']
             [post] = [game_posts.preview(p) for p in GamePost.query.filter_by(kind='bingo_win')]
             assert (post['which'], post['kernels']) == ('line', worth)
 

@@ -127,7 +127,7 @@ def test_the_discord_dm_mentions_the_diary_too(club):
     [ask] = client().get('/api/internal/attendance/prompts', headers=H).json
     hints = {s['title']: s['letterboxd'] for s in ask['screenings']}
     assert hints['VERTIGO'] == {'rating': 4.5, 'link': 'https://letterboxd.com/ana/film/1/'}
-    text = patch_bot_api().attendance_text(ask['screenings'])
+    text = patch_bot_api().attendance_embed(ask['screenings']).description
     assert text.count("It's in your Letterboxd diary.") == 2 and 'VERTIGO' in text
 
 

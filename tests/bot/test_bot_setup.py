@@ -142,8 +142,8 @@ def test_looking_at_it_sends_no_dm(places):
     """Whoever connected it hears about a lost permission by DM, but not while they're reading it here."""
     sent = []
 
-    async def send(words):
-        sent.append(words)
+    async def send(embed):
+        sent.append(embed.description)
     places.bot.client.get_user = lambda uid: NS(id=uid, send=send)
     places.films.cant = ('attach_files',)
     fay(places.films).type(places.bot.setup_cmd)                                                       # Fay connected it

@@ -813,6 +813,7 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 .stat-stubs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); margin-bottom: 1.25rem; }
 .stats-more { display: block; margin: -0.5rem auto 1.25rem; }
 .share-sheet .stat-stub { width: 100%; }
+.share-picture { display: block; width: 100%; height: auto; border-radius: var(--radius); }
 .club-month-body + .stat-stubs { margin: 1.25rem 0 0; }
 
 /* Who's going, as overlapping faces (Avatar inside). */

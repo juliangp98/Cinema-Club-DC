@@ -522,7 +522,7 @@ def _notify_settings(user):
     import notify
     roles = {m.role for m in GroupMembership.query.filter_by(user_id=user.id, status='active')}
     return {**notify.prefs(user), 'available': notify.available(user), 'push_ready': bool(VAPID_PUBLIC_KEY),
-            'milestones': share_prefs(user)['milestones'] == 'always',
+            'posts': [k for k, v in share_prefs(user).items() if v == 'always'],           # what goes in the channel by itself
             'types_info': [{'key': k, 'label': label, 'hint': hint, 'group': notify.GROUP_OF[k][0], 'group_label': notify.GROUP_OF[k][1],
                             'needs': notify.NEEDS.get(k)}
                            for k, (label, hint) in notify.TYPES.items()
@@ -624,7 +624,7 @@ def enable_wal():
 
 # ─── The rest, by area ────────────────────────────────────────────────────────
 # What the routes and the bot's API use, re-exported, so `from app import build_poll` works.
-from emails import email_button, email_failure, email_page, email_signin_link, send_email  # noqa: E402,F401
+from emails import email_button, email_failure, email_page, email_rows, email_signin_link, email_small, send_email  # noqa: E402,F401
 from ai_shared import _ai, _ai_claim_check, _ai_spend_search, start_ai_check  # noqa: E402,F401
 from sharing import (_live_post, _parse_post_at, _present, can_share, discord_clubs, discord_group, discord_server,  # noqa: E402,F401
                      on_discord, post_dict, present_user_ids, queue_rsvp_share, render_post, rsvp_changed,

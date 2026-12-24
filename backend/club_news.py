@@ -168,9 +168,10 @@ def _last_showings(group, now, until, films):
 
 
 def _to_show(post, group, now):
-    """{shows, shown, said} for a Tonight post that isn't up, or isn't right any more; None: leave it.
+    """{shows, posters, shown, said} for a Tonight post that isn't up, or isn't right any more; None: leave it.
     The bot sends `shown` back with its answer, so we know what's up there. `said`: which line the one
     before had (the bot's wording.py), so this one has another."""
+    import poll_sheets
     day, was = date.fromisoformat(post.ref), json.loads(post.payload_json or '{}')
     up = post.status == 'posted'
     if now >= datetime.combine(day, datetime.min.time()) + timedelta(days=1, hours=places.NIGHT_ENDS):
@@ -179,7 +180,7 @@ def _to_show(post, group, now):
     stamp = hashlib.sha1(json.dumps(shows, sort_keys=True).encode()).hexdigest()[:16]
     if not shows or (up and stamp == was.get('stamp')):
         return None
-    return {'shows': shows, 'shown': {'ids': [s['showtime_id'] for s in shows], 'stamp': stamp}, 'said': _said_before(post)}
+    return {'shows': shows, 'posters': poll_sheets.of_films([s['movie_id'] for s in shows]), 'shown': {'ids': [s['showtime_id'] for s in shows], 'stamp': stamp}, 'said': _said_before(post)}
 
 
 def _said_before(post):
@@ -265,8 +266,8 @@ def quietly(user=None):
 
 
 def news(post, group, now):
-    """A milestone as the bot says it: {what: films, name, n, year (if it isn't this one), film and at (which it
-    was, and its theatre: _which_film)}, or {what: key, theatre, slug, people: [[name, visits]], first (of the
+    """A milestone as the bot says it: {what: films, name, n, year (if it isn't this one), film, at and poster_url
+    (which it was, and its theatre: _which_film)}, or {what: key, theatre, slug, people: [[name, visits]], first (of the
     year)}. None: the person isn't one to name."""
     from app import Theatre, User, db
     p = json.loads(post.payload_json or '{}')
@@ -282,7 +283,7 @@ def news(post, group, now):
 
 
 def _which_film(group, who, p, now):
-    """{film, at}: which was somebody's 25th film of the year. {} unless that's certain (two diary entries on one day
+    """{film, at, poster_url}: which was somebody's 25th film of the year. {} unless that's certain (two diary entries on one day
     are in no order) and the channel has heard of it already (heard, stubs.posted_in)."""
     import stubs
     from app import Showtime
@@ -295,10 +296,11 @@ def _which_film(group, who, p, now):
     if len(that_day) > 1 and not all(isinstance(s, Showtime) for s in that_day):
         return {}
     if ours:
-        return heard(group, who, [it]).get(it.id, {})
+        said = heard(group, who, [it]).get(it.id)
+        return {**said, 'poster_url': it.movie.poster_url} if said else {}
     if not stubs.posted_in([it], [group.id]):
         return {}
-    return {'film': it.title, 'at': places.map_name(it.theatre) if it.theatre else None}
+    return {'film': it.title, 'at': places.map_name(it.theatre) if it.theatre else None, 'poster_url': it.poster_url or (it.movie.poster_url if it.movie else None)}
 
 
 def heard(group, who, shows):

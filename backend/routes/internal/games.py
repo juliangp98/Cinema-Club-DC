@@ -3,10 +3,10 @@ poll drafts, quotes.
 """
 import json as _json
 from flask import send_file
-from app import (Group, HOME_GROUP_ID, Poll, PollCategory, PollDraft, PollVote, Quote, RANKED_PICKS, GamePost, discord_group,
+from app import (BingoCard, Group, HOME_GROUP_ID, Poll, PollCategory, PollDraft, PollVote, Quote, RANKED_PICKS, GamePost, discord_group,
     LIVE_DISCORD, REVEALS, SCORING_MODES, can_share, finalize_poll, runs_poll, set_poll_answer, set_poll_status,
     role_at_least, _active_membership, _as_int, _draft_poll, _utcnow_naive, announce_new_poll, app, apply_votes,
-    _live_post, build_poll, close_due_polls, db, jsonify, poll_open, poll_your_score, request, require_role, share_prefs, timedelta,
+    _live_post, build_poll, close_due_polls, db, jsonify, poll_open, poll_your_score, only_looks_on, request, require_role, set_share_pref, share_prefs, timedelta,
     TooManyLocks, User, locks_used, utc_iso)
 import places
 import poll_rules
@@ -465,11 +465,11 @@ def internal_games_on():
 @require_internal
 @club_or_channel
 def internal_bingo_card():
-    """A member's card as everyone sees it, when they post it (bingo.score_card)."""
+    """A member's card (for the month, or an earlier `month`) as everyone sees it, when they post it (bingo.score_card)."""
     import bingo
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
     user = User.query.filter_by(discord_user_id=request.args.get('member') or '').first()
-    card = bingo.score_card(group, user) if user and group and _active_membership(user, group.id) else None
+    card = bingo.score_card(group, user, request.args.get('month')) if user and group and _active_membership(user, group.id) else None
     return jsonify(card) if card else (jsonify({'error': 'not_found'}), 404)
 
 
@@ -477,13 +477,52 @@ def internal_bingo_card():
 @require_internal
 @club_only
 def internal_bingo():
-    """This member's card for the month."""
+    """This member's card for the month, or for the `month` a DM was about, and `win`: the bingo or full card on it
+    (game_posts.my_win), if there is one. `posted`: the channel has it as it stands."""
     import bingo
+    import game_posts
+    from sharing import bingo_post
     user, err = resolve_discord_user(request.args)
     if err:
         return err
-    b = bingo.view(db.session.get(Group, request.args.get('group_id', type=int) or 0), user)
-    return jsonify({**b, 'sheet': poll_sheets.of_bingo(b['id'], user.id, b['squares'])} if b['enabled'] else b)
+    group, month = db.session.get(Group, request.args.get('group_id', type=int) or 0), request.args.get('month')
+    if month and not BingoCard.query.filter_by(group_id=group.id, month=month).first():
+        month = None
+    b = bingo.view(group, user, month)
+    if b['enabled']:
+        b['sheet'] = poll_sheets.of_bingo(b['id'], user.id, b['squares'])
+        b['win'] = game_posts.my_win(group, user, b['month'], 'full' if b['full'] else 'line') if b['line'] else None
+        up = bingo_post(user, group.id, b['month'], b['filled'])
+        b['posted'] = {'url': up and up.jump_url} if up or (b['win'] or {}).get('up') else None
+        b['can_post'] = bool(can_share(user, group.id)) and not only_looks_on(user, group.id)
+        b['by_itself'] = share_prefs(user)['games'] == 'always'            # their wins go up on their own, where the club posts them
+        b['club_posts'] = game_posts.mode(group, 'bingo_win') == 'always'
+    return jsonify(b)
+
+
+@app.route('/api/internal/bingo/post', methods=['POST'])
+@require_internal
+@club_only
+def internal_bingo_post():
+    """Their card in the club's channel, from a DM: {group_id, month}, and with `always` their wins from now on too.
+    `posts`: what the bot does about it now; `new` False: it was up."""
+    from sharing import SAID_WAIT, post_bingo
+    data = request.json or {}
+    user, err = resolve_discord_user(data)
+    if err:
+        return err
+    group = db.session.get(Group, _as_int(data.get('group_id')) or 0)
+    if wrong := only_looks_on(user, group.id):
+        return jsonify({'error': wrong}), 403
+    if not can_share(user, group.id):
+        return jsonify({'error': "Only members in the club's Discord server can post there"}), 403
+    post, new = post_bingo(user, group, data.get('month'), SAID_WAIT)
+    if data.get('always') is True:
+        set_share_pref(user, 'games', 'always')
+    db.session.flush()
+    out = {'new': new, 'jump_url': post.jump_url, 'posts': _to_do([post]) if new else []}
+    db.session.commit()
+    return jsonify(out)
 
 
 # ─── Game posts in #movies (R14, game_posts.py) ────────────────────────────────

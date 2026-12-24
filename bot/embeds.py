@@ -99,6 +99,16 @@ def map_url(t):
     return f'https://www.google.com/maps/search/?api=1&query={quote(where)}'
 
 
+def with_posters(embed, d):
+    """The films a post is about (poll_sheets.of_films): their posters in a row under it, or the one beside the words."""
+    d = d or {}
+    if d.get('sheet'):
+        return _sheet(embed, d['sheet'])
+    if poster := _image_url(d.get('poster_url')):
+        embed.set_thumbnail(url=poster)
+    return embed
+
+
 def drop_embed(event):
     """A theatre's new showtimes, for the channel: how many, when, and of what."""
     p = event['payload']
@@ -124,24 +134,20 @@ def drop_embed(event):
         colour=at_theatre(event.get('theatre_color')),
         url=f"{SITE_URL}/calendar?theatre={p.get('theatre_slug', '')}",
     )
-    posters = [_image_url(m.get('poster_url')) for m in p.get('movie_summaries', [])]
-    posters = [p for p in posters if p]
-    if posters:
-        embed.set_thumbnail(url=posters[0])
     embed.set_footer(text='Tap the title to open the calendar')
-    return embed
+    return with_posters(embed, event.get('posters'))
 
 
-def error_message(event):
+def owner_embed(words, title='For you, as the owner', colour=AMBER):
+    """A note to the site's owner: a theatre that can't be read, a change of AI model, a key that works."""
+    return discord.Embed(title=_short(title), description=words[:4000], colour=colour)
+
+
+def error_embed(event):
     p = event['payload']
-    name = p.get('theatre_name') or p.get('theatre_slug', 'a theatre')
-    return f"Scraper trouble at **{name}**: `{(p.get('error') or 'unknown')[:180]}` (I'll keep retrying)"
-
-
-def actor_ref(name, discord_user_id):
-    """@-mention when we know the person's Discord id, else fall back to their
-    site display name so unlinked members still get a readable callout."""
-    return f"<@{discord_user_id}>" if discord_user_id else f"**{name}**"
+    name = plain(p.get('theatre_name') or p.get('theatre_slug', 'a theatre'))
+    return owner_embed(lead('warning', f"The site couldn't get its showtimes, and will keep trying.\n`{(p.get('error') or 'unknown')[:180]}`"),
+                       f"Trouble with {name}'s schedule", at_theatre(event.get('theatre_color')))
 
 
 def more_on_site(names, on_site=0, extra=0):
@@ -152,21 +158,6 @@ def more_on_site(names, on_site=0, extra=0):
     if on_site:
         text += f" · +{on_site} on the site" if text else f"{on_site} on the site"
     return text
-
-
-def activity_message(event):
-    """Plain-text announcement for a site action (currently RSVPs)."""
-    if event.get('kind') != 'rsvp':
-        return None
-    p = event['payload']
-    verb = {'going': 'is going to', 'maybe': 'might go to'}.get(p.get('status'), 'RSVP’d to')
-    when = ''
-    if p.get('start_time'):
-        when = ', ' + datetime.fromisoformat(p['start_time']).strftime('%a %-m/%-d %-I:%M %p')
-    theatre = f" at {p['theatre_name']}" if p.get('theatre_name') else ''
-    link = f"\n{SITE_URL}/calendar?showtime={p['showtime_id']}" if p.get('showtime_id') else ''
-    who = actor_ref(p.get('user_name'), p.get('discord_user_id'))
-    return f"{who} {verb} **{p.get('movie_title')}**{when}{theatre}.{link}"
 
 
 def group_showtimes_by_day(showtimes):
@@ -491,6 +482,7 @@ def digest_message(digest, tag_watchers=False, line=None):
     new_line = ('New on the calendar: ' + ', '.join(f"{d['theatre']} +{d['showtimes']}" for d in drops[:5]) + '\n') \
         if drops else ''
     embed.set_footer(text=f'{new_line}Full calendar: {SITE_URL}/calendar')
+    with_posters(embed, digest.get('posters'))
     while len(embed) > 6000:                                           # Discord's limit for all of it
         embed.remove_field(len(embed.fields) - 1)
 
@@ -760,8 +752,14 @@ def _show_when(item):
     return f"{at.strftime('%a %-m/%-d at %-I:%M %p')}, {item['theatre']}" + (f", {item['format_label']}" if item.get('format_label') else '')
 
 
-def rsvp_share_message(d):
-    """"Ana's going to **Psycho**, Fri 10/9 at 9:30 PM, SUNS.", or one post for several RSVPs made in a row."""
+def rsvp_share_embed(d):
+    """"Ana's going to **Psycho**, Fri 10/9 at 9:30 PM, SUNS." and its poster, or one post for several RSVPs made in a row."""
+    one = d['items'][0]
+    single = len(d['items']) == 1
+    return with_posters(discord.Embed(description=_rsvp_words(d), colour=at_theatre(one.get('theatre_color')) if single else AMBER), d.get('posters'))
+
+
+def _rsvp_words(d):
     items = d['items']
     if len(items) == 1:
         makes = items[0].get('makes')
@@ -843,7 +841,7 @@ HELP_SECTIONS = [
         ('Polls', "in `/play`: what's open, and your ballot. Organizers make them there, and whoever runs one marks its answers"),
     ]),
     ('You and the club', [
-        ('/profile', "yours: stubs (check in, fix one), stats, watchlist, taste, Letterboxd, alerts, your site account"),
+        ('/profile', "yours: stubs (check in, fix one), stats, watchlist, taste, Letterboxd, your site account, and alerts: what I send you, and what of yours I post by myself"),
         ('Someone else', "`/profile member:` their stubs, stats and watchlist, compare, give kernels"),
         ('/club', "the club at a glance: the leaderboard, the month's card and stats, theatres and keys, members"),
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
@@ -895,9 +893,9 @@ def theatre_embed(t):
     return embed
 
 
-def alerts_embed(items, title=None):
+def alerts_embed(items, title=None, sheet=None):
     """Your alerts (R8), bundled: everything new for you from one scrape run
-    (`title`: what the server calls several at once)."""
+    (`title`: what the server calls several at once, `sheet`: their films' posters)."""
     one = len(items) == 1
     embed = discord.Embed(title=_short(items[0]['headline'] if one else title or f'{len(items)} updates on your watchlist'),
                           colour=at_theatre(items[0].get('theatre_color')) if one else AMBER, url=items[0]['url'] if one else SITE_URL)
@@ -907,7 +905,9 @@ def alerts_embed(items, title=None):
         embed.description = '\n'.join(f"**[{it['headline']}]({it['url']})**\n{it['detail']}" for it in items[:15])[:4000]
         if len(items) > 15:
             embed.description += f'\n…and {len(items) - 15} more on the site.'
-    if poster := _image_url(items[0].get('poster_url')):
+    if sheet and not one:
+        _sheet(embed, sheet)
+    elif poster := _image_url(items[0].get('poster_url')):
         embed.set_thumbnail(url=poster)
     embed.set_footer(text='Change what you get and where: /profile, Alerts')
     return embed
@@ -1022,23 +1022,21 @@ def trivia_embed(q, yesterday=None, title='Question of the day', placed=(), post
 
 
 def bingo_card_post_embed(post):
-    """The month's card in the channel (R14): its eight squares around the free middle."""
+    """The month's card in the channel (R14): its eight squares around the free middle, drawn, and what each one asks for."""
     rules = post['rules']
     embed = discord.Embed(title=f"{post['month_label']}'s bingo card", colour=AMBER, url=f'{SITE_URL}/play/bingo',
                           description='Fills in by itself as you see films this month. The middle is free.\n\n'
                                       + '\n'.join(f"**{s['label']}**: {s['hint']}" for s in post['squares']))
-    embed.set_footer(text=f"A line of three is bingo, +{rules['line']} 🍿. The full card is +{rules['full']} 🍿. Your own card: /play")
-    return embed
+    embed.set_footer(text=f"A line of three is bingo, +{rules['line']} 🍿. The full card is +{rules['full']} 🍿.")
+    return _sheet(embed, post.get('sheet'))
 
 
 def bingo_win_embed(post):
-    """A win in the channel (R14), naming them only if they said Always."""
+    """A win in the channel (R14): who, what did it, and their card."""
     what = [f"The “{post['square']}” square did it." if post.get('square') else None,
             f"+{post['kernels']} 🍿" if post.get('kernels') else None]                  # (a post from before Dec 2026 doesn't say)
-    embed = discord.Embed(title=_short(wording.bingo_win(post)), colour=AMBER, url=f'{SITE_URL}/play/bingo',
-                          description=' '.join(w for w in what if w) or None)
-    embed.set_footer(text='Your own card: /play')
-    return embed
+    return _sheet(discord.Embed(title=_short(wording.bingo_win(post)), colour=AMBER, url=f'{SITE_URL}/play/bingo',
+                                description=' '.join(w for w in what if w) or None), post.get('sheet'))
 
 
 LEVELS = {'easy': 'Easy', 'medium': 'Medium', 'hard': 'Hard'}
@@ -1270,8 +1268,9 @@ def _clocks(shows):
     return [t.strftime('%-I:%M' if evening else '%-I:%M %p') for t in at], evening or all(t.hour >= 17 or t.hour < 5 for t in at)
 
 
-def tonight_embed(shows, line=None):
-    """What's on tonight that someone here is going to, or wants to see. `line`: what it says over them, if anything (wording.tonight)."""
+def tonight_embed(shows, line=None, posters=None):
+    """What's on tonight that someone here is going to, or wants to see, and the films' posters. `line`: what it says over them,
+    if anything (wording.tonight)."""
     clocks, evening = _clocks(shows)
     rows = []
     for s, clock in zip(shows, clocks):
@@ -1279,7 +1278,8 @@ def tonight_embed(shows, line=None):
         who = [f'{label}: ' + more_on_site([plain(n) for n in s[key][:NAMES_SHOWN]], s[f'{key}_more'], len(s[key][NAMES_SHOWN:]))
                for key, label in (('going', 'Going'), ('maybe', 'Maybe'), ('watch', 'Watchlist')) if s[key] or s[f'{key}_more']]
         rows.append(f"**{clock}** " + ', '.join(w for w in what if w) + ('\n' + '. '.join(who) + '\n' if who else '\n'))
-    return discord.Embed(title='Tonight' if evening else 'Today', colour=AMBER, description=(f'{line}\n\n' if line else '') + _fit(rows, 3800).strip())
+    return with_posters(discord.Embed(title='Tonight' if evening else 'Today', colour=AMBER,
+                                      description=(f'{line}\n\n' if line else '') + _fit(rows, 3800).strip()), posters)
 
 
 def im_in(shows):
@@ -1288,9 +1288,11 @@ def im_in(shows):
     return [f"I'm in, {clock if clocks.count(clock) == 1 else s['title']}"[:80] for s, clock in zip(shows, clocks)]
 
 
-def news_message(posts):
-    """Milestones, a line each: somebody's 25th film, or a theatre's key with someone new."""
-    return _fit([wording.milestone(p) for p in posts], 2000)
+def milestones_embed(posts):
+    """Milestones, a line each: somebody's 25th film, with its poster, or a theatre's key with someone new."""
+    posters = [p['poster_url'] for p in posts if p.get('poster_url')]
+    return with_posters(discord.Embed(colour=AMBER, description=lead('key' if posts[0]['what'] == 'key' else 'stub', _fit([wording.milestone(p) for p in posts], 3900))),
+                        {'poster_url': posters[0]} if len(posters) == 1 else None)
 
 
 def recap_text(card):
@@ -1309,11 +1311,12 @@ def keys_text(keys):
 
 # ─── Servers (/setup) ─────────────────────────────────────────────────────────
 
-def missing_permissions_message(server_name, channel, missing):
+def missing_permissions_embed(server_name, channel, missing):
     """A DM to whoever connected a server when the bot loses something it needs."""
     where = getattr(channel, 'mention', None) or 'its channel'
-    return (f"Heads up: in **{server_name}** I can't do everything in {where} anymore. "
-            f"I need: {', '.join(missing)}. (Server Settings → Integrations, or the channel's permissions.)")
+    return discord.Embed(title=_short(f"Something's missing in {plain(server_name)}"), colour=AMBER, description=lead('lock', (
+        f"I can't do everything in {where} anymore. Turn these on for me again:\n"
+        + '\n'.join(f'• {m}' for m in missing) + "\n\nThey're in the channel's permissions, or Server Settings, Integrations.")))
 
 
 def joined_server_embed():

@@ -1409,15 +1409,15 @@ class ShowtimeThread(db.Model):
 class DiscordPost(db.Model):
     """Something a member chose to post in Discord: their RSVPs (from the site,
     batched, in the club's channel; from Discord, one line each, where they
-    pressed it), one of their stats, a "who's in?" invite for a screening, a poll announcement or
+    pressed it), one of their stats, their bingo card, a "who's in?" invite for a screening, a poll announcement or
     its results, or a request to start a screening's thread. The bot posts it once `post_at` passes, keeps it up to date while
     `dirty`, and deletes it when what it shows is gone."""
     id = db.Column(db.Integer, primary_key=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
-    kind = db.Column(db.String(16), nullable=False)        # rsvp | invite | stat | poll | poll_results | poll_call | thread | …
+    kind = db.Column(db.String(16), nullable=False)        # rsvp | invite | stat | bingo | poll | poll_results | poll_call | thread | …
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     ref_id = db.Column(db.Integer)                          # showtime (invite, thread) or poll id
-    note = db.Column(db.String(200))                        # what they added to it; for a stat, which one
+    note = db.Column(db.String(200))                        # what they added to it; for a stat or a bingo card, which one
     status = db.Column(db.String(12), default='pending')    # pending | posted | removed | cancelled
     post_at = db.Column(db.DateTime, nullable=False)        # local time, like showtimes
     dirty = db.Column(db.Boolean, default=False)

@@ -598,14 +598,9 @@ class ScoutButton(discord.ui.DynamicItem[discord.ui.Button],
 
 async def _dm(user, discord_user_id, cid, note, when):
     """DM one, with its buttons, if they can still do (`when`) what it's about."""
-    try:
-        c = await api.get(f'/api/internal/challenges/{cid}', discord_user_id=str(discord_user_id))
-    except Exception as e:
-        print(f'challenge {cid}, for a DM: {e}')
-        return
+    c = await api.get(f'/api/internal/challenges/{cid}', discord_user_id=str(discord_user_id))
     if c['you'][when]:
-        use_club(c['group_id'])                                  # in a DM its buttons have to say which club's it is
-        await user.send(embed=play_embeds.challenge_embed(c, note(c)), view=menu.view_of([*doing(c), [menu.link(*site_of(c))]]))
+        await menu.dm(user, c['group_id'], play_embeds.challenge_embed(c, note(c)), lambda: [*doing(c), [menu.link(*site_of(c))]])
 
 
 async def send_match(user, discord_user_id, cid):

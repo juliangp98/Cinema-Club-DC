@@ -20,7 +20,7 @@ WAIT = 10                            # seconds a start waits for them, then it g
 AGAIN = (10 * 60, 2 * 60 * 60)       # when Discord is in trouble: two more tries, and then the next start's
 # Signs that say something by themselves. Each group is ours or plain together: a gold 1 above a typed 2 looks broken.
 # (The dot is escaped: Discord takes "1." for a list and numbers it again.)
-PLAIN = ({'check': '✅', 'cross': '❌'}, {'lock': '🔒'}, {'square': '⬜', 'square_punched': '🟩'},
+PLAIN = ({'check': '✅', 'cross': '❌'}, {'lock': '🔒'},
          {'place_1': '1\\.', 'place_2': '2\\.', 'place_3': '3\\.'})
 
 _have = {}                           # its name here → how it's written in a message, for those Discord has
@@ -38,11 +38,6 @@ def sign(name):
     """One that says something by itself: check, cross, lock."""
     group = next(g for g in PLAIN if name in g)
     return _have[name] if all(n in _have for n in group) else group[name]
-
-
-def square(done):
-    """A square of a bingo card: punched, or still empty."""
-    return sign('square_punched' if done else 'square')
 
 
 def place(n):
