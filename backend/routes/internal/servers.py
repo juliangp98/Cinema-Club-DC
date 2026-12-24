@@ -103,21 +103,23 @@ def internal_clubs():
 @app.route('/api/internal/showing', methods=['GET', 'POST'])
 @require_internal
 def internal_showing():
-    """Where answers start. GET: the kinds, [{key, label, about, start, own}]. POST
-    {group_id, show: {kind: place}, …who}: a club's choice, by an organizer or an
-    admin; `is_admin`: the bot saw they manage the Discord server. {show}"""
-    if request.method == 'GET':
-        return jsonify(showing.kinds())
-    data = request.json or {}
+    """Where answers start: {kinds: [{key, label, about, start, own}]}, and with a
+    group_id, what that club chose (`show`) and whether whoever's asking may change
+    it (`may`). POST {group_id, show: {kind: place}, …who}: change it. Organizers and
+    admins may; `is_admin`: the bot saw they manage the Discord server."""
+    data = (request.json or {}) if request.method == 'POST' else request.args
     group = db.session.get(Group, data.get('group_id')) if data.get('group_id') else None
     if not group:
-        return jsonify({'error': 'Group not found'}), 404
-    if data.get('is_admin') is not True:
+        return (jsonify({'error': 'Group not found'}), 404) if request.method == 'POST' else jsonify({'kinds': showing.kinds()})
+    err = None
+    if data.get('is_admin') not in (True, '1'):
         user, err = resolve_discord_user(data)
         if not err:
             _, err = require_role(user, group.id, 'organizer')
-        if err:
-            return err
+    if request.method == 'GET':
+        return jsonify({'kinds': showing.kinds(), 'show': showing.places_for(group), 'may': err is None})
+    if err:
+        return err
     problem = showing.choose(group, data.get('show'))
     if problem:
         return jsonify({'error': problem}), 400

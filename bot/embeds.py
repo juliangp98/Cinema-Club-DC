@@ -1766,11 +1766,22 @@ NAMES_SHOWN = 8
 
 def desk_embed(channel=None):
     """/cinemabot, over its buttons. `channel`: where films people type about or photograph count, if they do."""
-    embed = discord.Embed(title='CinemaBot', colour=AMBER, description='Only you see this, and what the buttons show. `/help` has the rest.')
+    embed = discord.Embed(title='CinemaBot', colour=AMBER, description='Only you see this menu.')
     if channel:
         embed.description = f'Saw something? Post the ticket in {channel.mention}, or just type it.\n' + embed.description
         embed.set_footer(text='Photos are read by an AI service (Groq) and not kept. Cover barcodes and anything private.')
     return embed
+
+
+def starts_embed(now):
+    """Where answers start: which kinds go in the channel when they're typed, and which are private first."""
+    lines = ['What people type the command for goes where it says here. They can pick each time, and their own Always or Never comes first.', '']
+    for place, words in (('channel', 'In the channel'), ('me', 'Only them')):
+        kinds = [k['label'] for k in now['kinds'] if now['show'][k['key']] == place]
+        lines.append(f"**{words}:** {', '.join(kinds) or 'nothing'}")
+    if not now['may']:
+        lines += ['', "The club's organizers and admins change this, and whoever runs the server."]
+    return discord.Embed(title='Where answers start', colour=AMBER, description='\n'.join(lines))
 
 
 def _clocks(shows):

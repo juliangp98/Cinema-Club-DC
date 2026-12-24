@@ -56,13 +56,18 @@ def test_organizers_and_admins_change_it_on_the_site(club):
 
 def test_the_bot_reads_and_changes_the_same_copy(club):
     c = client()
-    assert [k['key'] for k in c.get('/api/internal/showing', headers=H).json][:2] == ['films', 'lists']
+    assert [k['key'] for k in c.get('/api/internal/showing', headers=H).json['kinds']][:2] == ['films', 'lists']
     c.post('/api/internal/servers/hello', headers=H, json={'home': {'guild_id': '900', 'channel_id': '901'}})
 
     def say(**who):
         return c.post('/api/internal/showing', headers=H, json={'group_id': 1, 'show': {'quotes': 'me'}, **who})
     assert say(discord_user_id='9103').status_code == 403 and stored() in (None, '{}')
     assert say(discord_user_id='9102').json['show']['quotes'] == 'me'
+
+    def may(**who):
+        return c.get('/api/internal/showing', headers=H, query_string={'group_id': 1, **who}).json['may']
+    assert [may(discord_user_id=d) for d in ('9101', '9102', '9103', '404')] == [True, True, False, False]
+    assert may(discord_user_id='9103', is_admin='1')
     row = next(s for s in c.get('/api/internal/servers', headers=H).json if s['group_id'] == 1)
     assert row['show']['quotes'] == 'me' and len(row['show']) == 8
     assert client(club['Ada']).get(f"/api/groups/{club['slug']}").json['show']['quotes'] == 'me'

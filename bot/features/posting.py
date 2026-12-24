@@ -32,7 +32,7 @@ async def load_kinds():
     """The eight kinds, once (with the server map)."""
     if not _kinds:
         try:
-            _kinds.update({k['key']: k for k in await api.get('/api/internal/showing')})
+            _kinds.update({k['key']: k for k in (await api.get('/api/internal/showing'))['kinds']})
         except Exception as e:
             print(f'posting: kinds: {e}')
 

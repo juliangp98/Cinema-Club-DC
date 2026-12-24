@@ -10,8 +10,8 @@ from datetime import datetime, time, timedelta
 import discord
 
 import embeds
-from .shared import SITE_URL, api, channel_for, client, club, club_now, counts_posts, marked, register, reply_failure, send_once, where_args
-from . import games, polls, profile, schedule, threads      # used at call time, so the order they load in doesn't matter
+from .shared import NOT_CONNECTED_MSG, SITE_URL, api, channel_for, client, club, club_now, counts_posts, marked, register, reply_failure, send_once, where_args
+from . import games, menu, polls, profile, schedule, threads      # used at call time, so the order they load in doesn't matter
 
 _said = {}                       # milestones sent, but not marked yet: post id → message id
 
@@ -80,18 +80,20 @@ async def send_map(interaction):
     await interaction.followup.send(embed=embed, ephemeral=True, **({'file': file} if file else {}))
 
 
-def desk_view():
-    view = discord.ui.View(timeout=None)
-    for what in DESK:
-        view.add_item(DeskButton(what))
-    view.add_item(discord.ui.Button(label='Open the site', url=SITE_URL, row=2))
-    return view
+@menu.screen(menu.HOME, anywhere=True)
+async def home(m):
+    """The start: a button each for the main things. The ones that aren't screens yet answer in a message of their own."""
+    if club() is None and not m.dm:                          # a server with no club: what works there, and how to connect it
+        return menu.Card(discord.Embed(title='CinemaBot', colour=embeds.AMBER, description=NOT_CONNECTED_MSG),
+                         [[menu.button('Help', menu.to('help'))]], site=('Open the site', SITE_URL))
+    desk = [[DeskButton(what) for what, (_, row) in DESK.items() if row == n] for n in range(3)]
+    last = [menu.button('Help', menu.to('help'))] + ([] if m.dm else [menu.button('Where answers start', menu.to('starts'))])
+    return menu.Card(embeds.desk_embed(channel_for(club()) if counts_posts() else None), [*desk, last], site=('Open the site', SITE_URL))
 
 
-@client.tree.command(name='cinemabot', description="Start here: tonight, picks for you, your stubs, the leaderboard, theatres, games and polls")
+@menu.command('cinemabot', "Start here: tonight, picks for you, your stubs, the leaderboard, theatres, games and polls")
 async def cinemabot(interaction: discord.Interaction):
-    channel = channel_for(club()) if counts_posts() else None
-    await interaction.response.send_message(embed=embeds.desk_embed(channel), view=desk_view(), ephemeral=True)
+    await menu.open(interaction, menu.HOME)
 
 
 # ─── Tonight, and milestones ──────────────────────────────────────────────────

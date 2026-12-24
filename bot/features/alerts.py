@@ -456,8 +456,12 @@ async def notifications_cmd(interaction: discord.Interaction):
 
 @client.event
 async def on_app_command_completion(interaction: discord.Interaction, command):
+    await ask_waiting(interaction)
+
+
+async def ask_waiting(interaction):
     """Members with DMs closed get the "did you go?" prompt privately after
-    their next command instead."""
+    their next command, or their next press in a menu, instead."""
     screenings = _dm_fallback.pop(str(interaction.user.id), None)
     if not screenings:
         return

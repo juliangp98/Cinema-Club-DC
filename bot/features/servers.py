@@ -17,7 +17,7 @@ from .shared import (DEFAULT_GROUP_ID, NOT_CONNECTED_MSG, UNREACHABLE_MSG, _dm_l
                      club_for_guild, club_of, connected_clubs, fetch_theatres, fetch_titles, movies_channel, refresh_servers,
                      register, tell, use_club)
 
-from . import commands, posting, shared     # used at call time, so the order they load in doesn't matter
+from . import commands, menu, posting, shared     # used at call time, so the order they load in doesn't matter
 
 # Work in a server that isn't connected yet (everything they show is public).
 PUBLIC_COMMANDS = {'showtimes', 'movie', 'find', 'theatre', 'help', 'setup'}
@@ -81,7 +81,8 @@ class ClubPicker(discord.ui.View):
 
 async def interaction_check(interaction: discord.Interaction) -> bool:
     """Before every command (and its autocomplete): which club it's for. In a
-    server, its club — or, not connected, only the public commands. In DMs,
+    server, its club — or, not connected, only the public commands and the ones that
+    open a menu (each screen says for itself where it works). In DMs,
     your one connected club, or a menu when you're in several."""
     name = (interaction.data or {}).get('name')
     is_command = interaction.type is discord.InteractionType.application_command
@@ -99,7 +100,7 @@ async def interaction_check(interaction: discord.Interaction) -> bool:
     if interaction.guild_id:
         group_id = club_for_guild(interaction.guild_id)
         use_club(group_id)
-        if group_id is None and name not in PUBLIC_COMMANDS:
+        if group_id is None and name not in PUBLIC_COMMANDS | menu.COMMANDS:
             if is_command:
                 await interaction.response.send_message(NOT_CONNECTED_MSG, ephemeral=True)
             return False
