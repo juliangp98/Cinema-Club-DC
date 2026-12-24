@@ -34,24 +34,26 @@ class TriviaMoreButton(discord.ui.DynamicItem[discord.ui.Button], template=r'tri
 
 def trivia_view(q):
     view = discord.ui.View(timeout=None)
-    for i in range(len(q['options'])):
-        view.add_item(TriviaButton(q['id'], i))
+    for i, says in enumerate(embeds.letters(q)):
+        view.add_item(TriviaButton(q['id'], i, says, first=q.get('shape') == 'order'))
     return view
 
 
-class TriviaButton(discord.ui.DynamicItem[discord.ui.Button], template=r'trivia:(?P<qid>[0-9]+):(?P<i>[0-3])'):
-    """A / B / C / D under the question of the day in the channel: answers privately (one try)."""
-    def __init__(self, question_id, choice):
-        super().__init__(discord.ui.Button(label=embeds.LETTERS[choice], style=discord.ButtonStyle.secondary,
-                                           custom_id=f'trivia:{question_id}:{choice}'))
-        self.question_id, self.choice = question_id, choice
+class TriviaButton(discord.ui.DynamicItem[discord.ui.Button], template=r'trivia:(?P<qid>[0-9]+):(?P<i>[0-3])(?P<first>o?)'):
+    """A / B / C / D under the question of the day in the channel: answers privately (one try). One to put in order
+    opens privately (`first`), with this one first."""
+    def __init__(self, question_id, choice, says=None, first=False):
+        super().__init__(discord.ui.Button(label=says or embeds.LETTERS[choice], style=discord.ButtonStyle.secondary,
+                                           custom_id=f"trivia:{question_id}:{choice}{'o' if first else ''}"))
+        self.question_id, self.choice, self.first = question_id, choice, first
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        return cls(int(match['qid']), int(match['i']))
+        return cls(int(match['qid']), int(match['i']), first=bool(match['first']))
 
     async def callback(self, interaction: discord.Interaction):
-        await menu.press(interaction, menu.to('trivia-say', q=self.question_id, c=str(self.choice)))
+        await menu.press(interaction, menu.to('asked', q=self.question_id, o=str(self.choice)) if self.first
+                         else menu.to('trivia-say', q=self.question_id, c=str(self.choice)))
 
 
 # ─── Quiz games (R15) ─────────────────────────────────────────────────────────

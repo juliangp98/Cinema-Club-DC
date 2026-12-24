@@ -290,7 +290,8 @@ def doing(c):
          you['can_join'] and do(f'Take a seat{stake}', 'join', 'yes'),
          you['can_play'] and menu.button('Play', menu.to('chal-play', c=cid), 'main'),
          you['can_back'] and menu.button('Back a player', menu.to('chal-back', c=cid))],
-        [*([do(f'Rematch{stake}', 'rematch'), c['stake'] and do(f"Double or nothing ({c['double']} 🍿)", 'double')]
+        [bool(c.get('results')) and menu.button('Question by question', menu.to('chal-asked', c=cid)),
+         *([do(f'Rematch{stake}', 'rematch'), c['stake'] and do(f"Double or nothing ({c['double']} 🍿)", 'double')]
            if you['can_rematch'] and not c.get('rematch') else []),
          c.get('rematch') and menu.button('The rematch', menu.to('challenge', c=c['rematch'])),
          c.get('tournament') and menu.button('The bracket', menu.to('cup', c=c['tournament']['id'])),
@@ -324,6 +325,28 @@ async def challenge_card(p, c=''):
     except ApiError as e:
         raise menu.Sorry("Only its players can see that one, so it can't be posted.") if e.status == 404 else e
     return menu.Card(embeds.challenge_post_embed(got), [post_buttons(got)])
+
+
+@menu.screen('chal-asked', parent='challenge', kind='challenges')
+async def chal_asked(m, c=''):
+    """One that's been decided, question by question: the right answer, and who got it."""
+    ch = await _one(m, c)
+    if not ch.get('results'):
+        return menu.to('challenge', c=c)
+    again = [b for row in doing(ch) if isinstance(row, list) for b in row if b.at.startswith('chal-do')]      # a rematch
+    return menu.Card(play_embeds.asked_embed(ch, play_embeds.challenge_title(ch)), [again], site=site_of(ch), own=ch['share'],
+                     post=ch['visibility'] == 'club')
+
+
+@chal_asked.public
+async def chal_asked_card(_, c=''):
+    try:
+        got = await api.get(f'/api/internal/challenges/{int(c)}/card', group_id=club(), asked=1)
+    except ApiError as e:
+        raise menu.Sorry("Only its players can see that one, so it can't be posted.") if e.status == 404 else e
+    if not got.get('results'):
+        raise menu.Sorry("It isn't decided yet.")
+    return menu.Card(play_embeds.asked_embed(got, embeds.wording.challenge_result(got)[0], posted=True), [post_buttons(got)])
 
 
 async def _act(m, c, **body):
@@ -367,22 +390,25 @@ async def chal_games(m, c='', n=''):
 # ─── Playing it ───────────────────────────────────────────────────────────────
 
 @menu.screen('chal-play', parent='challenge')
-async def chal_play(m, c=''):
-    """The question you're on, whose clock starts when you first see it. None left: how it stands."""
+async def chal_play(m, c='', t='', o=''):
+    """The question you're on, whose clock starts when you first see it. None left: how it stands. `o`: what's put in
+    order so far, for the question `t`."""
     r = await _act(m, c, action='play')
     if not r or not r['question']:
         return menu.to('challenge', c=c)
     if m.dm:
         use_club(r['challenge']['group_id'])
     q = r['question']
-    return menu.Card(embeds.challenge_question_embed(q), play.answers(q, lambda a: menu.to('chal-say', c=c, t=q.get('turn'), a=a)))
+    order = play.placed(q, o if t == q['turn'] else '')
+    return menu.Card(embeds.challenge_question_embed(q, order), play.answers(
+        q, lambda a: menu.to('chal-say', c=c, t=q['turn'], a=a), lambda o: menu.to('chal-play', c=c, t=q['turn'], o=o), order))
 
 
 @menu.action('chal-say')
 async def chal_say(m, c='', t='', a=''):
     """An answer (or `more`: see more of it). `t` is what they were looking at, so a double press can't answer the next one too."""
     try:
-        r = await api.post('/api/internal/challenges', {**m.who, 'action': 'answer', 'challenge_id': int(c), 'choice': int(a) if a.isdigit() else a,
+        r = await api.post('/api/internal/challenges', {**m.who, 'action': 'answer', 'challenge_id': int(c), 'choice': play.said(a),
                                                         **({'turn': t} if t else {})})
     except ApiError as e:
         if e.status not in (400, 409):

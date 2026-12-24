@@ -835,16 +835,17 @@ HELP_SECTIONS = [
     ('🎮 Play', [
         ('/play', "what's waiting on you, and every game a button away"),
         ('Quicker', 'fill in `game:` and it opens right there, or `against:` to challenge someone'),
-        ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there too"),
+        ('Trivia', "in `/play`: today's question, then more at any level. For films to put in order, press the letters first to last"),
+        ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there too, and decided ones question by question"),
         ('Tournaments', 'in `/play`: a bracket for 3 or more, with everyone you want in it picked at once'),
         ('Post it', 'how a round went, your bingo card or a roast: only you see it until you post it, and never the answers'),
         ('Polls', "in `/play`: what's open, and your ballot. Organizers make them there, and whoever runs one marks its answers"),
     ]),
     ('👤 You and the club', [
-        ('/profile', "yours: stubs (check in, fix one), watchlist, taste, Letterboxd, alerts, your site account"),
-        ('Someone else', "`/profile member:` their stubs and watchlist, compare, give kernels"),
-        ('/club', "the club at a glance: the leaderboard, the month's card, theatres and keys, members"),
-        ('Quotes', 'in `/club`: a line from a film, and add, find or fix one'),
+        ('/profile', "yours: stubs (check in, fix one), stats, watchlist, taste, Letterboxd, alerts, your site account"),
+        ('Someone else', "`/profile member:` their stubs, stats and watchlist, compare, give kernels"),
+        ('/club', "the club at a glance: the leaderboard, the month's card and stats, theatres and keys, members"),
+        ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in the channel and I might say one'),
         ('Club settings', "in `/club`, for organizers: what I post, where answers start, new showtimes, the Monday digest, emoji puzzles to check"),
     ]),
 ]
@@ -951,13 +952,63 @@ def kernels_embed(k):
 LETTERS = 'ABCD'
 
 
-def trivia_embed(q, yesterday=None, title='Question of the day'):
-    """The question of the day (R10d): the options lettered, how hard it is
-    and what it's worth (R15), and yesterday's answer underneath when there was one."""
-    embed = discord.Embed(title=title, colour=AMBER, url=f'{SITE_URL}/play/trivia', description='\n'.join(
-        [q['prompt'], ''] + [f"**{LETTERS[i]}.** {o}" for i, o in enumerate(q['options'])]))
+def letters(q):
+    """What the buttons under a question say: a letter for each answer, or just Before and After."""
+    return q['options'] if q['options'] == ['Before', 'After'] else LETTERS[:len(q['options'])]
+
+
+def question_title(q, name):
+    """'Question of the day: pick the poster'."""
+    what = q.get('what')                                        # (none on a question from before there were kinds)
+    return f'{name}: {what[0].lower()}{what[1:]}' if what else name
+
+
+def question_words(q, placed=()):
+    """A trivia question in words (questions.view): what it asks and its answers, lettered. To put in order, with the
+    places given so far (`placed`); once it's answered, the right one in bold, theirs, and a word about each."""
+    asked, _, clue = q['prompt'].partition('\n')
+    out = [plain(asked), *([f'# {clue}' if q['kind'] == 'emoji' else plain(clue)] if clue else [])]
+    if q.get('instead'):                                        # its picture can't be shown: a hint
+        out.append(f"-# {plain(q['instead'])}.")
+    done, notes, yours = q.get('answer') is not None, q.get('notes') or [None] * len(q['options']), q.get('yours')
+    if done and q.get('order'):
+        rows = [f"**{n + 1}.** {plain(q['options'][i])}{f', {plain(notes[i])}' if notes[i] else ''}"
+                f"{f' (you had it {wording.nth(yours.index(i) + 1)})' if yours and yours[n] != i else ''}" for n, i in enumerate(q['order'])]
+        return '\n'.join([*out, '', *rows])
+    if not done and letters(q) == q['options']:                 # the buttons say them
+        return '\n'.join(out)
+    picked = (q.get('mine') or {}).get('choice')
+    rows = [f"{f'**{x}.** ' if x != o else ''}{f'**{plain(o)}**' if done and i == q['answer'] else plain(o)}"
+            f"{f' ({wording.nth(placed.index(i) + 1)})' if i in placed else ' (yours)' if done and i == picked else ''}"
+            f"{chr(10) + '-# ' + plain(notes[i]) if done and notes[i] else ''}" for i, (x, o) in enumerate(zip(letters(q), q['options']))]
+    if q.get('shape') == 'order':
+        left = len(rows) - len(placed)
+        rows += ['', f"{wording.start(wording.number(len(placed)))} placed, {wording.number(left)} to go.{' The last one sends it.' if left == 1 else ''}"
+                 if placed else 'Press the letters in order. The last one sends it.']
+    return '\n'.join([*out, '', *rows])
+
+
+def question_picture(embed, q):
+    """Its picture: the answers' posters as one, or what it's asking about; beside the words, the film or person it was
+    about. None there, or one that won't load: Discord shows the words by themselves."""
+    above, after = q.get('above') or [], q.get('after') or []
+    asked = bool(above) and above[0].get('asked')
+    big = q.get('sheet') or asked and above[0]['url']
+    if big:
+        embed.set_image(url=big if _image_url(big) else f'{SITE_URL}{big}')
+    small = _image_url(after[0]['url'] if after else None if big else above[0]['url'] if above else (q.get('movie') or {}).get('poster_url'))
+    if small:
+        embed.set_thumbnail(url=small)
+    return embed
+
+
+def trivia_embed(q, yesterday=None, title='Question of the day', placed=()):
+    """The question of the day (R10d), or one somebody asked for: how hard it is and what it's worth (R15), and
+    yesterday's answer underneath when there was one."""
+    embed = question_picture(discord.Embed(title=question_title(q, title), colour=AMBER, url=f'{SITE_URL}/play/trivia',
+                                           description=question_words(q, placed)), q)
     if yesterday and yesterday.get('answer') is not None:
-        embed.add_field(name='Yesterday', inline=False, value=f"{_short(yesterday['prompt'], 300)}\n{wording.yesterday(yesterday)}"[:1024])
+        embed.add_field(name='Yesterday', inline=False, value=f"{plain(_short(yesterday['prompt'], 300))}\n{wording.yesterday(yesterday)}"[:1024])
     left = q.get('kernels_left_today')
     worth = f"{q.get('kernels', 2)} 🍿" if left is None or left > 0 else "just for fun (today's anytime kernels are used up)"
     level = LEVELS.get(q.get('difficulty'))
@@ -1033,11 +1084,13 @@ def _run(r, said):
             f"{cur['year']}?\n-# {r['score']} in a row")
 
 
-def quiz_round_embed(r):
-    """A quiz round (R15): what to answer — or, once it's over, how it went."""
+def quiz_round_embed(r, placed=()):
+    """A quiz round (R15): what to answer, or once it's over, how it went. (Trivia is only in a challenge; `placed`: question_words.)"""
     said = said_last(r.get('last'))
     if r['kind'] == 'higher_lower':
         body = _run(r, said)
+    elif r['kind'] == 'trivia':
+        body = f"{said + chr(10) if said else ''}{question_words(r, placed)}"
     else:
         right, yours = (r.get('answer'), r.get('picked')) if r['done'] else (None, None)
         played = [f", played by {p['name']}" for p in r.get('players') or []] or [''] * 4
@@ -1049,8 +1102,6 @@ def quiz_round_embed(r):
             body = f"{said + chr(10) if said else ''}“{r['quote']}”\n\nWho says it in {_year_film(r['film'])}?\n\n{opts}"
         elif r['kind'] == 'emoji':
             body = f"{said + chr(10) if said else ''}# {r['emojis']}\n\nWhich film is this?\n\n{opts}"
-        elif r['kind'] == 'trivia':
-            body = f"{said + chr(10) if said else ''}**{r['prompt']}**\n\n{opts}"
         elif r['kind'] == 'reviews':
             frm = {'club': "from a club member's diary", 'tmdb': 'from a review on TMDB'}
             clues = '\n'.join(f"> {c['text']}\n-# {wording.start(frm.get(c['from'], ''))}" for c in r['clues'])
@@ -1059,8 +1110,11 @@ def quiz_round_embed(r):
             body = f"{said + chr(10) if said else ''}Which film is this still from?\n\n{opts}"
         if r['done'] and r.get('film') and r['kind'] != 'who_said':
             body += f"\n\nIt's {_year_film(r['film'])}."
-    embed = discord.Embed(title=game_title(r), colour=AMBER, url=f'{SITE_URL}/play/games', description=body)
-    _sheet(embed, r.get('sheet'))
+    embed = discord.Embed(title=question_title(r, game_title(r)), colour=AMBER, url=f'{SITE_URL}/play/games', description=body)
+    if r['kind'] == 'trivia':
+        question_picture(embed, r)
+    else:
+        _sheet(embed, r.get('sheet'))
     if r.get('image'):
         embed.set_image(url=f"{SITE_URL}{r['image']}")
     poster = r['done'] and _image_url((r.get('film') or {}).get('poster_url'))
@@ -1145,9 +1199,9 @@ def tournament_post_embed(p):
                                 url=f"{SITE_URL}/tournaments/{p['tournament_id']}"), p.get('sheet'))
 
 
-def challenge_question_embed(q):
+def challenge_question_embed(q, placed=()):
     """A challenge question: the solo round's look, with the clock and where you are."""
-    embed = quiz_round_embed(q)
+    embed = quiz_round_embed(q, placed)
     if not q['done'] and q.get('ends_at'):
         ts = int(datetime.fromisoformat(q['ends_at'].replace('Z', '+00:00')).timestamp())
         embed.description = f"{embed.description}\n\nTime's up <t:{ts}:R>"[:4000]
@@ -1170,8 +1224,7 @@ def review_note(post, error=None):
         return error
     if status == 'waiting':
         what = "today's trivia question" if post['kind'] == 'trivia' else 'the bingo card'
-        extra = (f" The answer: **{post['question']['options'][post['answer']]}**."
-                 if post['kind'] == 'trivia' and post.get('answer') is not None else '')
+        extra = f" The answer: **{plain(post['checked']['right'])}**." if post.get('checked') else ''
         return f"Waiting for your OK: here's {what} as it'll look in the club's channel.{extra}"
     if status == 'skipped' and post.get('until'):
         return f"Skipped, so nothing was posted. Changed your mind? You can post it after all until {post['until']}."

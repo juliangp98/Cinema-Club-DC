@@ -7,8 +7,8 @@ import { mockApi, renderPage, reply } from "./support";
 // The games' Discord posts (R14): Never / Ask first / Always in Club
 // settings, and posts waiting for an admin's OK, shown as they'll look.
 
-const QUESTION = { kind: "trivia", id: 3, status: "waiting", can_swap: true, answer: 1,
-  question: { id: 9, prompt: "Who directed VERTIGO?", options: ["Lang", "Hitchcock", "Wilder", "Ford"] } };
+const QUESTION = { kind: "trivia", id: 3, status: "waiting", can_swap: true,
+  checked: { id: 9, prompt: "Who directed VERTIGO?", options: ["Lang", "Hitchcock", "Wilder", "Ford"], answer: 1, right: "Hitchcock" } };
 const CARD = { kind: "bingo_card", id: 4, status: "waiting", month_label: "October 2026",
   squares: [{ key: "film", emoji: "🎞️", label: "On film", hint: "35mm, 16mm or 70mm" }] };
 
@@ -16,11 +16,12 @@ test("a waiting question: the answer shown for checking; post, swap or skip", as
   const calls = mockApi({
     "GET /api/groups/club/game-posts": { waiting: [QUESTION, CARD] },
     "POST /api/groups/club/game-posts/3": body => (body.action === "another"
-      ? { ...QUESTION, question: { ...QUESTION.question, prompt: "Who's in PSYCHO?" } } : { ...QUESTION, status: "approved" }),
+      ? { ...QUESTION, checked: { ...QUESTION.checked, prompt: "Who's in PSYCHO?" } } : { ...QUESTION, status: "approved" }),
   });
   renderPage(<GamePostsWaiting apiBase="" slug="club" />);
   const q = await screen.findByRole("region", { name: /question of the day/ });
-  expect(within(q).getByText("Hitchcock").closest("li")).toHaveClass("right");
+  expect(within(q).getByRole("button", { name: /Hitchcock/ })).toHaveClass("right");
+  expect(within(q).getByRole("button", { name: /Lang/ })).toBeDisabled();
   await userEvent.click(within(q).getByRole("button", { name: "Try another" }));
   expect(calls.at(-1).body).toEqual({ action: "another" });
   expect(await within(q).findByText("Who's in PSYCHO?")).toBeInTheDocument();

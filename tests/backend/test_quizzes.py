@@ -457,7 +457,7 @@ def test_another_clubs_quotes_stay_out_of_the_games(club):
         assert quizzes._ws_start(db.session.get(Group, club['G']), random.Random(1)) is None
         assert quizzes._ws_start(db.session.get(Group, other.id), random.Random(1))['quote'].startswith('Here')
         for n in range(40):
-            q = trivia.make_question(db.session.get(Group, club['G']), None, rng=random.Random(n), recent=set())
+            q = trivia.make_question(db.session.get(Group, club['G']), trivia.today(), rng=random.Random(n), recent=set())
             assert not q or q['kind'] != 'quote'
 
 

@@ -10,7 +10,7 @@ import discord
 
 import embeds
 import wording
-from embeds import AMBER, LETTERS, SITE_URL, plural
+from embeds import AMBER, SITE_URL, plural
 from wording import both, no_icon, number, plain, start
 
 
@@ -38,31 +38,15 @@ def hub_embed(p):
 
 # ─── Trivia ───────────────────────────────────────────────────────────────────
 
-def _options(options, right=None, yours=None):
-    """The answers, lettered. Once it's over, the right one is in bold, and yours says so."""
-    out = []
-    for i, o in enumerate(options):
-        words = f'**{plain(o)}**' if i == right else plain(o)
-        out.append(f'**{LETTERS[i]}.** {words}' + (' (yours)' if i == yours else ''))
-    return out
-
-
 def trivia_result_embed(q):
-    """A question they've answered: right or not, the answer, and for the day's how everyone's doing."""
-    right, st = q['options'][q['answer']], q.get('stats') or {}
-    if q['mine']['correct']:
-        said = f"Right, it's **{plain(right)}**." + (f" +{q['earned']} 🍿" if q.get('earned') else '')
-    else:
-        said = f'Not quite. It was **{plain(right)}**.'
+    """A question they've answered: right or not, the answer and a fact, and for the day's how everyone's doing."""
+    st, won = q.get('stats') or {}, f" +{q['earned']} 🍿" if q.get('earned') else ''
+    said = f'Right.{won}' if q['mine']['correct'] else plain(q['missed'])
     got, of = st.get('correct', 0), st.get('answered', 0)
     how = "You're the first to answer." if of <= 1 else f'{start(number(got))} of {number(of)} got it so far.' if got else f'Nobody of {number(of)} has got it so far.'
     tally = [] if q.get('anytime') else [f"{how} There's a new one tomorrow."]
-    embed = card('Trivia' if q.get('anytime') else 'Question of the day',
-                 '\n'.join([plain(q['prompt']), '', *_options(q['options'], q['answer'], q['mine']['choice']), '', said, *tally]), f'{SITE_URL}/play/trivia')
-    poster = embeds._image_url((q.get('movie') or {}).get('poster_url'))
-    if poster:
-        embed.set_thumbnail(url=poster)
-    return embed
+    return embeds.question_picture(card(embeds.question_title(q, 'Trivia' if q.get('anytime') else 'Question of the day'), '\n'.join(
+        [embeds.question_words(q), '', said, *([plain(q['more'])] if q.get('more') else []), *tally]), f'{SITE_URL}/play/trivia'), q)
 
 
 def trivia_more_embed(t):
@@ -290,6 +274,35 @@ def challenge_embed(c, note=None):
     if c['you']['can_rematch'] and not c.get('rematch') and c.get('posted') and c.get('share') != 'never':
         lines += ['', 'A rematch goes up in the channel, like this one did.']
     return card(challenge_title(c), '\n'.join(x for x in lines if x is not None), f"{SITE_URL}/challenges/{c['id']}")
+
+
+def asked_embed(c, title, posted=False):
+    """A decided challenge, question by question: what was asked, the right answer and who got it. `posted`: in the channel,
+    where some of them may have no name."""
+    names = {p['user']['id']: p['user']['name'] for p in c['players'] if p.get('user')}
+    lines, several = [], len(c['results']) > 1
+    for n, game in enumerate(c['results'], 1):
+        won = [w if posted else names.get(w) for w in game['winners']]
+        if several:
+            lines += ['', f"**Game {n}, {game['label']}**: {_got(won, 'nobody')}"]
+        for i, q in enumerate(game['questions'], 1):
+            got = q['right'] if posted else [names.get(int(uid)) for uid, a in q['answers'].items() if a['right']]
+            what = plain(q['what'] or '') or embeds._short(plain(q['prompt'] or ''), 90)
+            lines.append(f"{i}. {f'{what}: ' if what else ''}**{embeds._short(plain(q['answer'] or '?'), 120)}**. {_got(got, 'Nobody')}")
+    embed = card(title, embeds.fit_lines(lines[1:] if several else lines, 3900), f"{SITE_URL}/challenges/{c.get('id') or c['challenge_id']}")
+    pictures = [q['picture']['poster_url'] for game in c['results'] for q in game['questions'] if embeds._image_url(q['picture'].get('poster_url'))]
+    if pictures:
+        embed.set_thumbnail(url=pictures[0])
+    return embed
+
+
+def _got(who, nobody):
+    """Who got one: those with a name, then how many more."""
+    named = [plain(n) for n in who if n]
+    more = len(who) - len(named)
+    if more:
+        named.append(f'{number(more)} more' if named else plural(more, 'member', 'members'))
+    return both(named) if named else nobody
 
 
 def _standing(c):

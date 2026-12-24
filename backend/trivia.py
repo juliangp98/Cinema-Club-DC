@@ -8,18 +8,23 @@
                         unanswered at a time; right = +1, at most 5 a day
 
 Questions come from what we already know, so the answer is always right:
-the films (who directed it, who's in it, which came first, whose tagline —
-favoring films on the club's calendar) and the bot's quote collection.
+the films (favoring those on the club's calendar) and the bot's quote
+collection. What can be asked, and how each kind looks: questions.py.
 One try each.
+
+The kinds take turns, in the club's daily question and in each member's own
+run of anytime ones: the kind is picked first, then a film for it at the
+level asked for. None comes back until APART others have been asked, and of
+any seven daily questions in a row at least two have pictures.
 """
 import json
 import random
 from datetime import timedelta
 
-import film_facts
 import film_pool
 import places
-import quote_facts
+import questions
+from question_kinds import ANYTIME, DAILY
 
 # Kernels for a right answer by difficulty (R15; questions from before it count as medium).
 DAILY_KERNELS = {'easy': 1, 'medium': 2, 'hard': 3}        # the question of the day
@@ -33,7 +38,6 @@ def worth(slot, difficulty):
     return table.get(difficulty or 'medium', table['medium'])
 REPEAT_AFTER = timedelta(days=90)      # the same film / quote isn't asked again for this long
 CALENDAR_DAYS = 21                     # "on the calendar": playing at the club's theatres this soon
-FAVOR_CALENDAR = 0.7
 
 
 def today(group=None):
@@ -42,150 +46,73 @@ def today(group=None):
     return places.post_day(places.club_now(group))
 
 
-def _choose(rng, subjects, c, ok=lambda f: True):
-    """A film not asked about recently (and passing `ok`): from the club's
-    calendar most of the time when the club asks about its own films, a
-    third of the time when it asks about both, never for the TMDB pool."""
-    fresh = [f for f in subjects if f.key not in c['recent'] and ok(f)]
-    playing = [f for f in fresh if f.movie_id in c['on_calendar']]
-    favor = {'local': FAVOR_CALENDAR, 'both': 0.35}.get(c['source'], 0)
-    pool = playing if playing and rng.random() < favor else fresh
-    return rng.choice(pool) if pool else None
+APART = 6                              # other kinds between two questions of one kind
+PICTURES = 2                           # of a daily question and the APART before it, this many have pictures
+LEVELS = ('easy', 'medium', 'hard')
+LEVEL_TRIES = 4                        # questions made of one kind, at most, looking for the level asked for
 
 
-def _choose_detailed(rng, c, has):
-    """A film with the people a question needs (`has`): pool films' are
-    looked up (a few tries at most) when one comes up without them."""
-    tried = set()
-    for _ in range(film_pool.DETAILS_PER_QUESTION + 1):
-        f = _choose(rng, c['subjects'], c, ok=lambda x: x.key not in tried and (has(x) or (x.pool and not x.pool.details_at
-                                                                                          and not x.movie_id)))
-        if not f:
-            return None
-        film_pool.ensure_details(f)
-        if has(f):
-            return f
-        tried.add(f.key)
-    return None
+def _lately(asked):
+    """[(kind, whether it had pictures)] of the latest questions, the newest first, from a query of them."""
+    from app import TriviaQuestion
+    rows = asked.order_by(TriviaQuestion.day.desc(), TriviaQuestion.id.desc()).limit(APART)
+    return [(q.kind, questions.pictured(made_of(q))) for q in rows]
 
 
-def _alike_people(rng, f, c, people_of, exclude, k=3, top=15):
-    """k different people (directors, actors) from the films most like `f` —
-    none of them in `exclude` — each with the film they're from."""
-    who = film_pool.same_title                                    # "Bong Joon-ho", "Bong Joon Ho"
-    seen = {who(p) for p in exclude}
-    ranked = sorted((x for x in c['everyone'] if x.key != f.key and people_of(x)),
-                    key=lambda x: -film_pool.similarity(f, x))
-    order = rng.sample(ranked[:top], min(top, len(ranked))) + ranked[top:]
-    picks = []
-    for x in order:
-        for p in people_of(x):
-            if p and who(p) not in seen:
-                seen.add(who(p))
-                picks.append((p, x))
+def _dailies(group, before):
+    from app import TriviaQuestion
+    return TriviaQuestion.query.filter(TriviaQuestion.group_id == group.id, TriviaQuestion.slot == 'daily', TriviaQuestion.day < before)
+
+
+def _turns(rng, kinds, lately):
+    """The kinds that may come now, in the order to try them: shuffled. After them, for a club whose films don't do for
+    enough kinds, those asked lately, the longest ago first."""
+    waiting = [k for k, _ in lately]
+    order = rng.sample(sorted(kinds), len(kinds))
+    return [k for k in order if k not in waiting], sorted((k for k in order if k in waiting), key=waiting.index, reverse=True)
+
+
+def _off(q, level):
+    """How far a question is from the level asked for."""
+    return abs(LEVELS.index(q['difficulty']) - LEVELS.index(level)) if level else 0
+
+
+def _pick(rng, c, kinds, lately, level, pictures):
+    """The first kind in turn that has a question, at `level` if one of them does (else the nearest); with `pictures`,
+    one that has some, if any does."""
+    for k in [k for k in kinds if kinds[k].first]:
+        if q := kinds[k].make(rng, c):
+            return q
+    fresh, again = _turns(rng, {k: kind for k, kind in kinds.items() if not kind.first}, lately)
+    best = None
+    miss = lambda q: (pictures and not questions.pictured(q), _off(q, level))
+    for k in sorted(fresh, key=lambda k: pictures and not kinds[k].pictures):
+        if best and pictures and not kinds[k].pictures and not miss(best)[1]:
+            break                                             # no more kinds with pictures, and this will do
+        for _ in range(LEVEL_TRIES if level or pictures else 1):
+            q = kinds[k].make(rng, c)
+            if not q:
                 break
-        if len(picks) == k:
-            return picks
-    return None
+            if not any(miss(q)):
+                return q
+            best = min(best or q, q, key=miss)
+    return best or next(filter(None, (kinds[k].make(rng, c) for k in again)), None)
 
 
-def _known(f, c):
-    """-1 for a film on the club's calendar (members have seen it listed: a step easier)."""
-    return -1 if f.movie_id and f.movie_id in c['on_calendar'] else 0
-
-
-def _question(rng, kind, prompt, right, wrong, film=None, ref=None, difficulty=film_pool.MEDIUM):
-    options = [right, *wrong]
-    rng.shuffle(options)
-    return {'kind': kind, 'prompt': prompt, 'options': options, 'answer': options.index(right),
-            'ref': ref or film.key, 'movie_id': film.movie_id if film else None,
-            'tmdb_id': film.tmdb_id if film and not film.movie_id else None, 'difficulty': difficulty}
-
-
-def _director(rng, c):
-    f = _choose_detailed(rng, c, lambda x: bool(x.directors))
-    picks = f and _alike_people(rng, f, c, lambda x: x.directors[:1], f.directors)      # no co-director as a wrong answer
-    return picks and _question(rng, 'director', f'Who directed {f.label}?', f.director, [p for p, _ in picks], f,
-                               difficulty=film_pool.difficulty(f, [x for _, x in picks], _known(f, c)))
-
-
-def _cast_q(rng, c):
-    f = _choose_detailed(rng, c, lambda x: len(x.cast) >= 3)
-    if not f:
-        return None
-    right = rng.choice(f.cast[:3])                                # the top billed: fair to know
-    picks = _alike_people(rng, f, c, lambda x: x.cast[:3], film_facts.everyone_in(f))
-    return picks and _question(rng, 'cast', f'Who’s in {f.label}?', right, [p for p, _ in picks], f,
-                               difficulty=film_pool.difficulty(f, [x for _, x in picks], _known(f, c)))
-
-
-def _first(rng, c, top=20):
-    twice = film_pool.shared_titles(c['everyone'])                # which Superman? The choices don't say
-    clear = lambda x: bool(x.year) and film_pool.same_title(x.title) not in twice
-    f = _choose(rng, c['subjects'], c, ok=clear)
-    if not f:
-        return None
-    ranked = sorted((x for x in c['everyone'] if x.key != f.key and clear(x)), key=lambda x: -film_pool.similarity(f, x))
-    picks, years = [f], {f.year}
-    for x in rng.sample(ranked[:top], min(top, len(ranked))) + ranked[top:]:
-        if x.year not in years:
-            picks.append(x)
-            years.add(x.year)
-            if len(picks) == 4:
-                break
-    if len(picks) < 4:
-        return None
-    oldest = min(picks, key=lambda x: x.year)
-    close = 1 if max(years) - min(years) <= 8 else 0              # years this close are hard to call
-    return _question(rng, 'first', 'Which came out first?', oldest.title, [x.title for x in picks if x is not oldest],
-                     oldest, ref=f.key, difficulty=film_pool.difficulty(f, picks[1:], extra=close + _known(f, c)))
-
-
-def _others(rng, f, c):
-    """Wrong answers for a line from `f`: none from its own series, which could have the same one."""
-    return film_pool.lookalikes(f, c['everyone'], rng, ok=lambda x: not film_pool.same_series(f.title, x.title))
-
-
-def _tagline(rng, c):
-    f = _choose_detailed(rng, c, lambda x: bool(x.tagline) and not film_pool.giveaway(x.title, x.year)(x.tagline))
-    others = f and _others(rng, f, c)
-    return others and _question(rng, 'tagline', f'Which film’s tagline is “{f.tagline}”?', f.label,
-                                [x.label for x in others], f, difficulty=film_pool.difficulty(f, others, _known(f, c)))
-
-
-def _quote(rng, c):
-    fresh = [x for x in c['quotes'] if x.movie and quote_facts.for_games(x) and f'quote:{x.id}' not in c['recent']
-             and not film_pool.giveaway(x.movie)(x.text)]
-    if not fresh:
-        return None
-    q = rng.choice(fresh)
-    f = quote_facts.film_of(q, quote_facts.by_title(c['everyone']))
-    prompt = f'Which film is this line from? “{q.text}”'
-    if f:
-        others = _others(rng, f, c)
-        return others and _question(rng, 'quote', prompt, f.label, [x.label for x in others], f, ref=f'quote:{q.id}',
-                                    difficulty=film_pool.difficulty(f, others))
-    names = sorted({x.movie for x in c['quotes'] if x.movie and not film_pool.same_series(q.movie, x.movie)})
-    wrong = rng.sample(names, 3) if len(names) >= 3 else None
-    return wrong and _question(rng, 'quote', prompt, q.movie, wrong, ref=f'quote:{q.id}')
-
-
-BUILDERS = (_director, _cast_q, _first, _tagline, _quote)
-
-
-def make_question(group, day, rng=None, recent=None):
+def make_question(group, day, rng=None, recent=None, lately=None, level=None, where=DAILY):
     """A question for a club (not saved). The question of the day: the same
     club and day always give the same one, and nothing about the same film or
     quote as the club's other recent daily questions (REPEAT_AFTER). Anytime
-    questions pass their own `rng` and `recent`. Its film comes from the
-    club's source (film_pool: our films, TMDB's best known, or both); its
-    wrong answers are look-alikes from both, and it carries a difficulty."""
+    questions and challenges (`where`) pass their own `rng`, `recent` and
+    `lately` (_lately). Its film comes from the club's source (film_pool: our
+    films, TMDB's best known, or both); its wrong answers are look-alikes from
+    both, and it carries a difficulty: `level`, or the nearest there is."""
     from app import Quote, Showtime, TriviaQuestion, _group_showtime_query
     rng = rng or random.Random(f'{group.id}:{day.isoformat()}')
     if recent is None:
-        recent = {q.ref for q in TriviaQuestion.query.filter(TriviaQuestion.group_id == group.id,
-                                                             TriviaQuestion.slot == 'daily',
-                                                             TriviaQuestion.day >= day - REPEAT_AFTER)}
+        recent = {q.ref for q in _dailies(group, day).filter(TriviaQuestion.day >= day - REPEAT_AFTER)}
+    if lately is None:
+        lately = _lately(_dailies(group, day)) if where == DAILY else []
     now = places.club_now(group)
     on_calendar = {mid for (mid,) in _group_showtime_query(group).with_entities(Showtime.movie_id).filter(
         Showtime.start_time >= now, Showtime.start_time < now + timedelta(days=CALENDAR_DAYS)).distinct()}
@@ -194,15 +121,12 @@ def make_question(group, day, rng=None, recent=None):
     if not subjects:                                          # the pool isn't filled yet: our films for now
         source = 'local'
         subjects, everyone = film_pool.films('local')
+    level = level if level in LEVELS else None
     c = {'subjects': subjects, 'everyone': everyone, 'on_calendar': on_calendar, 'recent': recent, 'source': source,
-         'quotes': Quote.seen_by(group.id).order_by(Quote.id).all()}
-    builders = list(BUILDERS)
-    rng.shuffle(builders)
-    for build in builders:
-        q = build(rng, c)
-        if q:
-            return q
-    return None
+         'quotes': Quote.seen_by(group.id).order_by(Quote.id).all(), 'group': group, 'now': now, 'level': level}
+    kinds = {k: kind for k, kind in questions.KINDS.items() if where in kind.where}
+    pictures = where == DAILY and sum(had for _, had in lately) < PICTURES
+    return _pick(rng, c, kinds, lately, level, pictures)
 
 
 def question_for(group, day=None):
@@ -237,22 +161,38 @@ def swap(q):
     group = db.session.get(Group, q.group_id)
     recent = {x.ref for x in TriviaQuestion.query.filter(TriviaQuestion.group_id == group.id,
                                                          TriviaQuestion.day >= q.day - REPEAT_AFTER)}
-    made = make_question(group, q.day, rng=random.Random(), recent=recent | {q.ref})
+    lately = [(q.kind, False), *_lately(_dailies(group, q.day))]             # and another kind than this one
+    made = make_question(group, q.day, rng=random.Random(), recent=recent | {q.ref}, lately=lately)
     if not made:
         return "There isn't another question to ask today."
-    q.kind, q.prompt, q.options_json, q.answer = made['kind'], made['prompt'], json.dumps(made['options']), made['answer']
-    q.movie_id, q.ref = made['movie_id'], made['ref']
-    q.tmdb_id, q.difficulty = made.get('tmdb_id'), made.get('difficulty')
+    _put(q, made)
     db.session.commit()
     return None
 
 
+ALIKE = ('kind', 'prompt', 'answer', 'shape', 'ref', 'movie_id', 'tmdb_id', 'difficulty')      # kept as questions.py makes them
+
+
+def _put(q, made):
+    for k in ALIKE:
+        setattr(q, k, made[k])
+    q.options_json, q.show_json = json.dumps(made['options']), json.dumps(made['show']) if made['show'] else None
+
+
+def made_of(q):
+    """A saved question as questions.py made it. One from before a detail was kept has None for it."""
+    return {**{k: getattr(q, k) for k in ALIKE}, 'options': json.loads(q.options_json), 'show': json.loads(q.show_json or 'null')}
+
+
+def in_words(q, choice):
+    """An answer to a saved question, in words."""
+    return questions.in_words(made_of(q), choice)
+
+
 def _save(group, day, slot, made, asked_by=None):
     from app import db, TriviaQuestion
-    q = TriviaQuestion(group_id=group.id, day=day, slot=slot, asked_by=asked_by, kind=made['kind'],
-                       prompt=made['prompt'], options_json=json.dumps(made['options']), answer=made['answer'],
-                       movie_id=made['movie_id'], ref=made['ref'], tmdb_id=made.get('tmdb_id'),
-                       difficulty=made.get('difficulty'))
+    q = TriviaQuestion(group_id=group.id, day=day, slot=slot, asked_by=asked_by)
+    _put(q, made)
     db.session.add(q)
     return q
 
@@ -264,10 +204,6 @@ def waiting_anytime(group, user):
     return (TriviaQuestion.query.filter(TriviaQuestion.group_id == group.id, TriviaQuestion.asked_by == user.id,
                                         TriviaQuestion.day == today(group), ~TriviaQuestion.id.in_(answered))
             .order_by(TriviaQuestion.id.desc()).first())
-
-
-LEVELS = ('easy', 'medium', 'hard')
-LEVEL_TRIES = 12                       # questions made, at most, looking for the level asked for (a quarter come out hard)
 
 
 def another(group, user, level=None):
@@ -289,14 +225,9 @@ def another(group, user, level=None):
     mine = TriviaQuestion.query.filter(TriviaQuestion.group_id == group.id, TriviaQuestion.day >= day - REPEAT_AFTER,
                                        (TriviaQuestion.asked_by == user.id) | (TriviaQuestion.slot == 'daily')).all()
     n = sum(1 for q in mine if q.asked_by == user.id and q.day == day) + 1
-    made = None
-    for attempt in range(LEVEL_TRIES if level in LEVELS else 1):
-        tried = make_question(group, day, rng=random.Random(f'{group.id}:{user.id}:{day.isoformat()}:{n}:{attempt}'),
-                              recent={q.ref for q in mine})
-        if tried and (not made or _closer(tried, made, level)):
-            made = tried
-        if not tried or level not in LEVELS or made.get('difficulty') == level:
-            break
+    made = make_question(group, day, rng=random.Random(f'{group.id}:{user.id}:{day.isoformat()}:{n}'), recent={q.ref for q in mine},
+                         lately=_lately(TriviaQuestion.query.filter_by(group_id=group.id, asked_by=user.id)), level=level,
+                         where=ANYTIME)
     if not made:
         return None, "We're out of questions for now. Try again tomorrow."
     q = _save(group, day, f'{user.id}:{n}', made, asked_by=user.id)
@@ -308,29 +239,53 @@ def another(group, user, level=None):
     return q, None
 
 
-def _closer(a, b, level):
-    """Whether question `a` is nearer the asked-for level than `b`."""
-    at = lambda m: abs(LEVELS.index(m.get('difficulty') or 'medium') - LEVELS.index(level))
-    return at(a) < at(b)
+CLOSE, WHOLE = 2, 3                     # how much of a still shows (quizzes.STILL_ZOOM) before it's answered, and after
+
+
+def _still(q, step):
+    """The address of a question's still, cut to what may be seen: signed, so the whole one can't be guessed from this
+    one. Discord fetches them too, without a session."""
+    import poll_sheets
+    name = f'{q.id}-{step}'
+    return f"/api/trivia/still/{name}-{poll_sheets._sign(f'still:{name}')}.jpg"
+
+
+def still_image(question_id, step, signed):
+    """A question's still at a step as JPEG bytes, or None if the address isn't one of ours. When TMDB's having a bad day,
+    what the question says in its place is written on it: there's still something to go by."""
+    import hmac
+    import poll_sheets
+    import question_pictures
+    import quizzes
+    from app import db, TriviaQuestion
+    if not hmac.compare_digest(poll_sheets._sign(f'still:{question_id}-{step}'), signed):
+        return None
+    q = db.session.get(TriviaQuestion, question_id)
+    show = (q and made_of(q)['show']) or {}
+    if not show.get('still'):
+        return None
+    db.session.commit()                                       # nothing's held open while it's fetched
+    return quizzes.crop_still(show['still'], step) or question_pictures.card(show['instead'])
 
 
 def as_dict(q, user=None, reveal=False):
     """A question for showing: how hard it is and what it's worth; the right
     answer, the tally and the film only once you've answered (or it's an
     earlier day's)."""
+    import poll_sheets
     from app import db, Movie, PoolFilm, TriviaAnswer
     anytime = q.slot != 'daily'
-    out = {'id': q.id, 'day': q.day.isoformat(), 'kind': q.kind, 'prompt': q.prompt, 'anytime': anytime,
-           'options': json.loads(q.options_json), 'kernels': worth(q.slot, q.difficulty),
-           'difficulty': q.difficulty or film_pool.MEDIUM}
+    mine = TriviaAnswer.query.filter_by(question_id=q.id, user_id=user.id).first() if user else None
+    done = bool(mine or reveal)
+    out = {'id': q.id, 'day': q.day.isoformat(), 'anytime': anytime, 'kernels': worth(q.slot, q.difficulty),
+           **questions.view(made_of(q), done, choice=mine and mine.choice, still=lambda: _still(q, WHOLE if done else CLOSE))}
+    out['sheet'] = poll_sheets.of_trivia(f't{q.id}', out)      # for Discord, where they're one picture
     if anytime and user:
         out['kernels_left_today'] = max(0, ANYTIME_DAILY_CAP - _anytime_today(user.id, q.group_id))
-    mine = TriviaAnswer.query.filter_by(question_id=q.id, user_id=user.id).first() if user else None
     if mine:
         out['mine'] = {'choice': mine.choice, 'correct': mine.correct}
-    if mine or reveal:
+    if done:
         answers = TriviaAnswer.query.filter_by(question_id=q.id).all()
-        out['answer'] = q.answer
         out['stats'] = {'answered': len(answers), 'correct': sum(a.correct for a in answers)}
         m = db.session.get(Movie, q.movie_id) if q.movie_id else None
         p = PoolFilm.query.filter_by(tmdb_id=q.tmdb_id).first() if q.tmdb_id and not m else None
@@ -364,7 +319,7 @@ def today_for(group, user):
 
 
 def answer(group, user, question_id, choice, source='site'):
-    """Record `user`'s one answer to today's question. Returns (result, error)."""
+    """Record `user`'s one answer to today's question (`choice`: questions.read_choice). Returns (result, error)."""
     from sqlalchemy.exc import IntegrityError
     from app import db, TriviaAnswer, TriviaQuestion, require_role
     q = db.session.get(TriviaQuestion, question_id) if isinstance(question_id, int) else None
@@ -377,8 +332,9 @@ def answer(group, user, question_id, choice, source='site'):
         return None, "That question isn't yours to answer."
     if q.day != today(group):
         return None, "That was an earlier day's question. Try today's."
-    if not isinstance(choice, int) or not 0 <= choice < len(json.loads(q.options_json)):
-        return None, 'Pick one of the answers.'
+    choice = questions.read_choice(made_of(q), choice)
+    if choice is None:
+        return None, questions.refused(made_of(q))
     if TriviaAnswer.query.filter_by(question_id=q.id, user_id=user.id).first():
         return None, 'You already answered that one.'
     right = choice == q.answer

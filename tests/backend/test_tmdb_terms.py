@@ -17,6 +17,7 @@ class Tmdb:
     def __init__(self):
         self.asked, self.gone, self.bad, self.down, self.round = [], set(), set(), False, 'v1'
         self.lost, self.no_plot = set(), set()                                      # a 404 that isn't TMDB's own; films without an overview
+        self.found, self.searched = [], []                                          # films a search finds: (number, title, year); what was searched for
 
     def get(self, url, headers=None, params=None, timeout=None):
         import requests
@@ -28,6 +29,10 @@ class Tmdb:
         r.status_code = 404 if path in self.gone | self.lost else 200
         if r.status_code == 404:
             r._content = json.dumps({'success': False, 'status_code': 34, 'status_message': 'Not found.'} if path in self.gone else {'error': 'no route'}).encode()
+            return r
+        if path == '/search/movie':
+            self.searched.append((params['query'], params['year']))
+            r._content = json.dumps({'results': [{'id': n, 'title': title, 'release_date': f'{year}-02-03'} for n, title, year in self.found]}).encode()
             return r
         kind, tid = path.strip('/').split('/')[:2]
         person = lambda name, **k: {'id': 5, 'name': name, 'profile_path': f'/{name[:3]}-{v}.jpg', **k}
@@ -289,7 +294,36 @@ def test_without_a_token_the_time_still_runs_out(world, monkeypatch):
     world.later(days=179)
     look(), world.days(1)
     assert not world.asked and not film('All theirs')['description']
-    assert len(notes()) == 1 and "hasn't answered in time" in notes()[0]            # nobody asked, so it isn't TMDB that's silent
+    assert len(notes()) == 2 and 'is missing' in notes()[0] and "hasn't answered in time" in notes()[1]
+
+
+def test_a_missing_key_is_said_before_anything_goes(world, monkeypatch):
+    """The first start after the update, without one: a month until the first of it goes, and the owner hears after a day."""
+    monkeypatch.setenv('TMDB_API_TOKEN', '')
+    from_before(details_refreshed_at=None)
+    assert look() and not notes()
+    world.days(1)
+    said, = notes()
+    assert "key for TMDB" in said and 'is missing' in said and 'TMDB_API_TOKEN on the server is empty' in said and 'January 31' in said
+    assert "hasn't answered" not in said and film('All theirs')['poster_url']
+    world.days(20)
+    assert notes() == [said]
+    monkeypatch.setenv('TMDB_API_TOKEN', 'x')
+    look()
+    monkeypatch.setenv('TMDB_API_TOKEN', '')
+    look(), world.days(1)
+    assert len(notes()) == 2                                                        # another time, another note
+
+
+def test_a_site_that_never_had_a_key_isnt_told_about_it(world, monkeypatch):
+    from app import app, db, Movie, PoolFilm
+    monkeypatch.setenv('TMDB_API_TOKEN', '')
+    with app.app_context():
+        Movie.query.update({'tmdb_id': None})
+        PoolFilm.query.delete()
+        db.session.commit()
+    look(), world.days(3)
+    assert not notes()
 
 
 # ─── TMDB says it hasn't got a film ───────────────────────────────────────────
@@ -312,10 +346,12 @@ def test_a_film_tmdb_dropped_goes_the_second_time_it_says_so(world, capsys):
     world.later(hours=2)
     look()
     m = film('All theirs')
-    assert (m['tmdb_id'], m['enrich_attempted_at'], m['description'], m['poster_url']) == (None, None, None, None) and m['awards'] == 'Won 2 Oscars'
+    assert (m['tmdb_id'], m['tmdb_was'], m['description'], m['poster_url']) == (None, 1, None, None) and m['awards'] == 'Won 2 Oscars'
     assert own_words() == words and rows('LetterboxdEntry')[0]['genres'] is None and film('Venue poster')['tagline'] == 'Tagline v1'
     said = capsys.readouterr().out
-    assert 'TMDB no longer has "All theirs" (1)' in said and 'TMDB no longer has "Film 7" (7)' in said and not notes()
+    assert 'TMDB no longer has "All theirs" (1)' in said and 'TMDB no longer has "Film 7" (7)' in said
+    note, = notes()
+    assert "TMDB doesn't have All theirs anymore" in note and 'Film 7' not in note   # (that one has no page here)
 
 
 def test_one_wrong_404_changes_nothing(world):
@@ -379,6 +415,189 @@ def test_several_really_gone_get_their_turn_a_couple_at_a_time(world):
     for _ in range(3):
         assert look()
     assert not seen() and [f['tries'] for f in rows('FilmFacts') if f['tmdb_id'] > 19] == [1] * 6
+
+
+# ─── A film it dropped, looked for again ──────────────────────────────────────
+
+def drop(world, *numbers):
+    """TMDB says twice, a day apart, that it hasn't got these."""
+    look()
+    world.later(days=151)
+    weekly()
+    world.gone = {f'/movie/{n}' for n in numbers}
+    look()
+    world.later(days=1, minutes=1)
+    look()
+    assert all(m['tmdb_id'] is None for m in rows('Movie') if m['tmdb_was'] in numbers) and world.gone
+
+
+def fans():
+    """A stub and a diary entry of All theirs, that say TMDB's number for it."""
+    from app import LetterboxdEntry, Stub
+    day, made = date(2026, 12, 1), datetime(2027, 1, 1)
+    add(LetterboxdEntry(user_id=1, guid='g9', title='All theirs', year=1990, tmdb_id=1, watched_on=day, rating=4, genres='drama', runtime=88, details_at=made),
+        Stub(user_id=1, title='All theirs', title_key='all theirs', year=1990, tmdb_id=1, seen_on=day, source='letterboxd', rating=4,
+             poster_url=f'{IMG}w342/1-v0.jpg', created_at=made))
+
+
+def test_a_dropped_film_no_theatre_lists_is_found_under_its_new_number(world, capsys):
+    import stubs
+    from app import app, Stub
+    fans()
+    drop(world, 1)
+    was = film('All theirs')
+    assert world.searched == [('All theirs', '1990')] and not was['poster_url']     # at once
+    look(), world.days(6)
+    assert len(world.searched) == 1
+    world.found, world.round = [(76, 'All Theirs Too', 1990), (77, 'All theirs', 2028), (78, 'ALL THEIRS', 1990)], 'v3'
+    world.days(2)                                                                   # and a week later
+    m = film('All theirs')
+    assert len(world.searched) == 2 and (m['id'], m['tmdb_id'], m['year_until'], m['tmdb_was']) == (was['id'], 78, None, None)
+    assert (m['description'], m['poster_url'], m['release_year'], m['awards']) == ('Plot v3', f'{IMG}w500/78-v3.jpg', '1990', 'Won 2 Oscars')
+    assert [e['genres'] for e in rows('LetterboxdEntry')] == ['comedy,musical'] and rows('FilmFacts', tmdb_id=78)[0]['cast_names'] == 'Ann Actor'
+    with app.app_context():                                                         # what people did with it is still its own
+        s = Stub.query.one()
+        assert s.tmdb_id == 78 and stubs.ours([s])[s.id].id == m['id']
+    assert 'TMDB has "All theirs" as 78 now' in capsys.readouterr().out
+    world.asked.clear()
+    world.days(9)
+    assert not world.asked and len(world.searched) == 2
+
+
+def test_one_thats_back_under_its_own_number_is_itself_again(world):
+    drop(world, 1)
+    world.found = [(1, 'All theirs', 1990)]                                         # the search still knows it, and TMDB doesn't
+    world.days(8)
+    assert film('All theirs')['tmdb_id'] is None and len(notes()) == 1
+    world.gone = set()
+    world.days(7)
+    m = film('All theirs')
+    assert m['tmdb_id'] == 1 and m['description'] == 'Plot v1' and m['year_until'] is None and len(notes()) == 1
+
+
+def test_its_old_number_goes_first(world):
+    """TMDB said twice it had no such film, and has it again: a namesake the search puts first isn't it."""
+    fans()
+    drop(world, 1)
+    world.gone, world.found = set(), [(50, 'All theirs', 1990), (1, 'All theirs', 1990)]
+    world.days(8)
+    m = film('All theirs')
+    assert (m['tmdb_id'], m['year_until']) == (1, None) and {s['tmdb_id'] for s in rows('Stub')} == {1} and len(notes()) == 1
+
+
+def test_two_films_with_the_title_and_year_are_the_owners_to_tell_apart(world, monkeypatch, capsys):
+    import backfill_enrichment
+    fans()
+    drop(world, 1)
+    world.found = [(50, 'All theirs', 1990), (78, 'All theirs', 1990), (79, 'All theirs', 1991)]
+    world.days(16)
+    m = film('All theirs')
+    assert (m['tmdb_id'], m['tmdb_was']) == (None, 1) and {s['tmdb_id'] for s in rows('Stub')} == {1}
+    told, = [n for n in notes() if '2 films with that title and year' in n]
+    assert 'themoviedb.org/movie/50, https://www.themoviedb.org/movie/78.' in told and f"--film {m['id']} --tmdb NUMBER" in told and '/79' not in told
+
+    def run(page, number):
+        monkeypatch.setattr('sys.argv', ['backfill_enrichment.py', '--film', str(page), '--tmdb', str(number)])
+        monkeypatch.setattr(backfill_enrichment, 'consolidate_catalog', lambda: pytest.fail('the rest of the catalog was gone over'))
+        backfill_enrichment.main()
+        return capsys.readouterr().out
+    world.gone.add('/movie/404')
+    assert 'TMDB has no film 404' in run(m['id'], 404) and "isn't of a film TMDB dropped" in run(9999, 78)
+    assert "isn't of a film TMDB dropped" in run(film('Venue poster')['id'], 78) and film('All theirs')['tmdb_id'] is None
+    assert 'All theirs is film 78 at TMDB now, with its details back.' in run(m['id'], 78)
+    now = film('All theirs')
+    assert (now['id'], now['tmdb_id'], now['year_until'], now['tmdb_was']) == (m['id'], 78, None, None) and now['description'] == 'Plot v1'
+    assert {s['tmdb_id'] for s in rows('Stub')} == {78}
+
+
+def test_the_owner_cant_link_a_film_from_another_year(world):
+    import film_facts
+    from app import app, db, Movie
+    drop(world, 1)
+    with app.app_context():
+        m = Movie.query.filter_by(title='All theirs').one()
+        m.release_year = '1960'
+        db.session.commit()
+        assert film_facts.link(m.id, 78) == 'Nothing changed: film 78 is from 1990, and All theirs is from 1960.' and m.tmdb_id is None
+
+
+def test_its_looked_for_until_its_year_has_gone(world):
+    """Its year was TMDB's, so it goes six months after TMDB last answered; from then on nothing says it's the same film."""
+    drop(world, 1)
+    until = film('All theirs')['year_until']
+    assert until == datetime(2027, 1, 1, 12) + timedelta(days=178)
+    world.found = [(77, 'All theirs', 2028)]                                        # a later one, all along
+    while world.now + timedelta(days=1) < until:
+        world.days(1)
+    n = len(world.searched)
+    assert n == 4 and film('All theirs')['release_year'] == '1990'
+    world.days(1)
+    world.found = [(78, 'All theirs', 1990)]
+    world.days(20)
+    assert film('All theirs')['release_year'] is None and film('All theirs')['tmdb_id'] is None and len(world.searched) == n
+
+
+def test_a_few_at_a_time_and_no_answer_isnt_a_look(world):
+    from app import Movie
+    look()
+    add(*[Movie(title=f'Gone {n}', release_year='1950', tmdb_fields='release_year', year_until=world.now + timedelta(days=20), tmdb_was=n) for n in range(50, 55)])
+    world.down = True
+    assert not look()
+    world.down = False
+    look()
+    assert [q for q, _ in world.searched] == ['Gone 50', 'Gone 51', 'Gone 52']
+    look(), look()
+    assert [q for q, _ in world.searched] == [f'Gone {n}' for n in range(50, 55)]
+
+
+def test_trouble_with_one_of_them_doesnt_hold_up_the_rest(world, monkeypatch, capsys):
+    import film_facts
+    from app import Movie
+    look()
+    add(*[Movie(title=f'Gone {n}', release_year='1950', tmdb_fields='release_year', year_until=world.now + timedelta(days=20), tmdb_was=n) for n in (50, 51)])
+    ask = film_facts._numbers
+    monkeypatch.setattr(film_facts, '_numbers', lambda names, year: int('x') if names == ['Gone 50'] else ask(names, year))
+    assert look() and look() and world.searched == [('Gone 51', '1950')]
+    assert 'looking for "Gone 50" again: ValueError' in capsys.readouterr().out
+
+
+def test_two_pages_for_one_film_are_the_owners_to_make_one(world, monkeypatch):
+    import backfill_enrichment
+    import stubs
+    from app import app, Movie, Stub
+    fans()
+    drop(world, 1)
+    new, = add(Movie(title='All theirs', title_normalized='all theirs', tmdb_id=78, release_year='1990', tmdb_fields='release_year', poster_url=f'{IMG}w500/78.jpg'))
+    world.found = [(78, 'All theirs', 1990)]
+    world.days(16)
+    pages = lambda: {m['id']: m['tmdb_id'] for m in rows('Movie', title='All theirs')}
+    old, = [i for i in pages() if i != new]
+    assert pages() == {old: None, new: 78} and len(world.searched) == 3
+    told, = [n for n in notes() if 'two pages' in n]
+    assert f'/films/{old} ' in told and f'/films/{new} ' in told and f'backfill_enrichment.py --film {old} --tmdb 78' in told and "can't be undone" in told
+    monkeypatch.setattr('sys.argv', ['backfill_enrichment.py', '--film', str(old), '--tmdb', '78'])
+    backfill_enrichment.main()                                                      # what the note says to run
+    assert list(pages().values()) == [78]
+    with app.app_context():
+        s = Stub.query.one()
+        assert s.tmdb_id == 78 and stubs.ours([s])[s.id].tmdb_id == 78
+
+
+def test_the_owner_hears_of_dropped_films_once_a_day_at_most(world):
+    from app import Movie
+    look()
+    gone = lambda *titles: add(*[Movie(title=t, release_year='1950', tmdb_fields='release_year', year_until=world.now + timedelta(days=20)) for t in titles])
+    gone('Gone 1', 'Gone 2')
+    look()
+    assert len(notes()) == 1 and "TMDB doesn't have Gone 1, Gone 2 anymore" in notes()[0] and 'by title and year every week' in notes()[0]
+    gone('Gone 3')
+    world.later(hours=3)
+    look()                                                                          # a restart, say: every start has a sweep
+    assert len(notes()) == 1
+    world.days(1)
+    assert len(notes()) == 2 and "doesn't have Gone 3 anymore" in notes()[1] and 'Gone 1' not in notes()[1]
+    world.days(4)
+    assert len(notes()) == 2
 
 
 # ─── A film from before we kept whose is whose ────────────────────────────────
@@ -495,6 +714,70 @@ def test_the_first_time_theres_a_copy_from_before_or_nothing_goes(world, monkeyp
     world.later(days=179)
     look(), world.days(1)
     assert len(made) == 2 and not film('All theirs')['poster_url']
+
+
+def late(world, n=120):
+    """That many of the pool's films, and ours, all out of time and past the day it holds."""
+    from app import PoolFilm
+    add(*[PoolFilm(tmdb_id=1000 + i, title=f'Pool {i}', year=1990, vote_count=9000, refreshed_at=world.now) for i in range(n)])
+    look()
+    world.down = True
+    world.later(days=179)
+    look()
+    world.later(days=1)
+
+
+def test_the_sites_own_writes_get_their_turn_during_a_sweep(world, monkeypatch):
+    """Every film goes at once, and somebody checks in meanwhile: a write that waits for nothing gets through between each few."""
+    import sqlite3
+    import tmdb_terms
+    from app import app, db
+    late(world)
+    with app.app_context():
+        path = db.engine.url.database
+    left, wrote = [], []
+
+    def breath(seconds):
+        con = sqlite3.connect(path, timeout=0)
+        con.execute("INSERT OR REPLACE INTO bot_setting (key, value) VALUES ('checked_in', 'yes')")
+        con.commit()
+        left.append(con.execute("SELECT COUNT(*) FROM pool_film WHERE tagline IS NOT NULL").fetchone()[0])
+        con.close()
+        wrote.append(seconds)
+    monkeypatch.setattr(tmdb_terms.time, 'sleep', breath)
+    look()
+    assert len(wrote) == 4 and min(wrote) > .1 and left == sorted(left, reverse=True) and len(set(left)) == 4 and left[-1] <= 25
+    assert not any(p['tagline'] for p in rows('PoolFilm'))
+
+
+def test_a_sweep_that_stops_halfway_goes_on_the_next_time(world, monkeypatch, tmp_path):
+    import backup
+    import tmdb_terms
+    made, forget, asked = [], tmdb_terms.forget, []
+    monkeypatch.setenv('BACKUP_DIR', str(tmp_path))
+    monkeypatch.setattr(backup, 'save', lambda kind: made.append(sum(bool(p['tagline']) for p in rows('PoolFilm'))) or 'copy.db.gz')
+    late(world)
+
+    class Killed(BaseException):
+        pass
+
+    def killed(tid, *a, **k):
+        asked.append(tid)
+        if len(asked) == 25 + 60:                                                   # (the first few twice: before the copy, and after)
+            raise Killed
+        return forget(tid, *a, **k)
+    monkeypatch.setattr(tmdb_terms, 'forget', killed)
+    with pytest.raises(Killed):
+        look()
+    left = lambda: sum(bool(p['tagline']) for p in rows('PoolFilm')) + sum(bool(m['tagline']) for m in rows('Movie') if m['tmdb_id'])
+    assert left() == 123 - 50 and made == [121] and not any('in time' in n for n in notes())      # two saves, and the copy from before them
+    monkeypatch.setattr(tmdb_terms, 'forget', forget)
+    look()
+    assert left() == 0 and made == [121]
+    told, = [n for n in notes() if 'in time' in n]
+    assert 'and 114 more' in told                                                   # all 124 of them, once
+    world.days(3)
+    assert len([n for n in notes() if 'in time' in n]) == 1
 
 
 def test_a_clock_that_was_wrong_takes_nothing(world):

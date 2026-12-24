@@ -62,6 +62,8 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
                    hint="Someone's 10th, 25th or 50th film of the year, and anyone taking a theatre's keys. Between 9 AM and 2 AM. Members can keep their name out of these in their own settings." />
         <SwitchRow label="The month's card" checked={!!group.recap_post} onChange={onSwitch("recap_post")}
                    hint="On the 1st, last month in one picture: how many films, who saw the most, whose keys are new. In January, the year's too. Only when there's enough to show." />
+        <SwitchRow label="Quotes in the talk" checked={group.quote_replies !== false} onChange={onSwitch("quote_replies")}
+                   hint="Now and then, a line when someone names a film, a character, an actor or a director in the channel, or is just talking movies. At most one every 90 seconds, never in threads. An AI service (Groq) may read the message, to choose one that fits or to say something about a film with no quotes." />
       </SettingsGroup>
       {info.show_kinds?.length > 0 && (
         <SettingsGroup title="Where answers start">

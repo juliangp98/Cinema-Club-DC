@@ -11,6 +11,9 @@ who aren't playing can back a player. Off until an organizer turns it on (Club s
 - **Everyone gets the identical set.** Each question is made the first time any player reaches it
   (`quizzes.RULES` / `trivia.make_question`) and kept in the challenge, so the others get the same one
   (a compare-and-swap on `challenge.state_json` makes two players arriving at once agree).
+- **Trivia** has every kind of question the site does (`question_kinds.CHALLENGE`) but three: a plot, which is a lot to
+  read in 30 seconds; what's playing in town, which goes out of date; and the quiz games, which are games here
+  themselves. The kinds take turns within a challenge. Films to put in order pay only when all four are in place.
 - **30 seconds a question.** The clock starts when the question is first shown; an answer after the
   time (plus a 3-second network allowance) is a miss, and a question left open counts as a miss when the
   player comes back.
@@ -113,7 +116,8 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
 | `frontend/src/components/Challenges.jsx` | Play's Challenges arena, the card (also the Feed's), the new-challenge sheet; the shared game set, people picker, Discord choice and backing panel |
 | `frontend/src/components/ChallengeScout.jsx` | The stats and "Who should you challenge?" — roasts, habits, a challenge pre-filled |
 | `frontend/src/components/Tournaments.jsx` | The tournament card, the new-tournament sheet, the bracket |
-| `frontend/src/pages/ChallengePage.jsx` | A challenge's page: actions, the ballot and clock (the quiz games' round components), backing, results |
+| `backend/challenge_results.py` | A decided one, question by question: its picture, the right answer, what everyone said (its page and Discord's screen), and the card for the channel, which has no wrong answers and only the names the bot may say |
+| `frontend/src/pages/ChallengePage.jsx` | A challenge's page: actions, the ballot and clock (the quiz games' round components), backing, results (`components/ChallengeResults.jsx`) |
 | `frontend/src/pages/TournamentPage.jsx` | A tournament's page: entries, your match, backing, the bracket |
 | `bot/features/challenges.py` | In `/play`: Challenge someone, the lists, one challenge and its rounds, backing, Who to challenge and roasts; the channel post, invite and match DMs, and the old buttons |
 | `bot/features/tournaments.py` | In `/play`: Start a tournament, the lists, one tournament, backing; the channel post, invite DMs, and the old buttons |

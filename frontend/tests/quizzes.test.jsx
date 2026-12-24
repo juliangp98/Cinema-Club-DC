@@ -157,7 +157,7 @@ test("who said it: the actors beside their characters, once it's over", async ()
   const { container } = renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
   expect((await screen.findAllByRole("button", { name: /Ilsa|Rick|Sam|Ugarte/ })).map(b => b.querySelector("img"))).toEqual([null, null, null, null]);
   await userEvent.click(screen.getByRole("button", { name: /Rick/ }));
-  expect(await screen.findByRole("button", { name: "B Rick Ann" })).toHaveClass("right");
+  expect(await screen.findByRole("button", { name: "B Rick Ann The answer" })).toHaveClass("right");
   expect(container.querySelectorAll(".trivia-option img")).toHaveLength(4);
 });
 
@@ -165,7 +165,7 @@ test("who said it: names alone when a photo's missing", async () => {
   mockApi({ "GET /api/quizzes": { games: [{ ...whoGame, round: said({ done: true, answer: 1, picked: 0, last: { right: false, paid: 0 },
                                                                       players: ["Bea", "Ann", "Cy", "Di"].map(name => ({ name, photo: null })) }) }] } });
   const { container } = renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
-  expect(await screen.findByRole("button", { name: "A Ilsa Bea" })).toHaveClass("wrong");
+  expect(await screen.findByRole("button", { name: "A Ilsa Bea Your pick" })).toHaveClass("wrong");
   expect(container.querySelector(".trivia-option img, .answer-pic")).toBeNull();
 });
 

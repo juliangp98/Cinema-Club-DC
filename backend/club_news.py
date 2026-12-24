@@ -329,6 +329,12 @@ def _recap(post, group, now):
     return {'cards': [{k: c[k] for k in ('period', 'title', 'films', 'together', 'lines')} for c in cards]} if cards else None
 
 
+def knows(group):
+    """(person, screening) → whether the channel has heard they were at it."""
+    from app import db, User
+    return lambda uid, show: heard(group, db.session.get(User, uid), [show])
+
+
 def may_name(user, group):
     """Whether the bot may say this about them by name."""
     from app import member_ids, on_discord, share_prefs

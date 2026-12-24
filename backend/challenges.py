@@ -141,9 +141,15 @@ def _made(state, r):
     return state.get('sets', {}).get(str(r), [])
 
 
+def made(ch, r, i):
+    """Question `i` of game `r`, if somebody's got to it."""
+    return next(iter(_made(_state(ch), r)[i:]), None)
+
+
 def _make(ch, group, r, i):
     """Question `i` of round `r`, made fresh (not yet saved) — nothing the
     challenge has already asked in that game, and no quote it has asked in any."""
+    import question_kinds
     import quizzes
     import trivia
     kind = rounds(ch)[r]['kind']
@@ -152,7 +158,9 @@ def _make(ch, group, r, i):
             for q in _made(state, rr) for key in _keys(q)}
     rng = random.Random(f'{ch.id}:{r}:{i}:{secrets.token_hex(4)}')
     if kind == 'trivia':
-        return trivia.make_question(group, places.today_in(places.club_city(group)), rng=rng, recent=used)
+        lately = [(q['kind'], False) for rr, rd in enumerate(rounds(ch)) if rd['kind'] == kind for q in _made(state, rr)]
+        return trivia.make_question(group, places.today_in(places.club_city(group)), rng=rng, recent=used,
+                                    lately=lately[::-1][:trivia.APART], where=question_kinds.CHALLENGE)
     return quizzes.RULES[kind][0](group, rng, avoid=used) or quizzes.RULES[kind][0](group, rng)
 
 
@@ -164,7 +172,8 @@ def question(ch, r, i):
     from app import db, Group
     if rounds(ch)[r]['kind'] == 'higher_lower':
         return {'i': i}
-    state = _state(ch)
+    old = ch.state_json                                       # before _make, which can let another player's question in
+    state = json.loads(old or '{}')
     have = _made(state, r)
     if i < len(have):
         return have[i]
@@ -174,7 +183,7 @@ def question(ch, r, i):
     new = json.dumps({**state, 'sets': {**state.get('sets', {}), str(r): [*have, made]}} if made else
                      {**state, 'ended': {**state.get('ended', {}), str(r): i}})
     done = db.session.execute(db.text('UPDATE challenge SET state_json = :new WHERE id = :id AND state_json = :old'),
-                              {'new': new, 'old': ch.state_json, 'id': ch.id}).rowcount
+                              {'new': new, 'old': old, 'id': ch.id}).rowcount
     db.session.commit()
     db.session.refresh(ch)
     return question(ch, r, i) if not done else made or None
@@ -208,6 +217,8 @@ def round_points(p):
 def _view(ch, p, r, i, q, step, answered, last):
     """Question `i` of round `r`, shaped like a solo round (quizzes.as_dict), so
     the site's and the bot's round displays show it as they are."""
+    import poll_sheets
+    import questions
     import quizzes
     kind = rounds(ch)[r]['kind']
     emoji, name = label(kind)
@@ -222,10 +233,8 @@ def _view(ch, p, r, i, q, step, answered, last):
         return {**out, 'current': chain[i], 'next': {**nxt, 'year': nxt['year'] if answered else None},
                 'history': chain[:i]}
     if kind == 'trivia':
-        out.update(prompt=q['prompt'], options=q['options'], difficulty=q.get('difficulty'), worth=_points(kind, q, 1))
-        if answered:
-            out['answer'] = q['answer']
-        return out
+        asked = questions.view(q, answered, out['picked'])
+        return {**out, **asked, 'kind': kind, 'worth': _points(kind, q, 1), 'sheet': poll_sheets.of_trivia(f'c{ch.id}.{r}.{i}', asked)}
     view = quizzes.RULES[kind][2]
     shown = {**q, 'step': step}
     out.update(view(shown, answered, None) if kind in quizzes.BY_STEP else view(shown, answered))
@@ -318,6 +327,7 @@ def answer(ch, p, choice, now=None, on_turn=None):
     """Answer the current question ('more': see more of a still or the
     reviews). `on_turn` is the turn the player was looking at: an answer to one
     they've moved on from is refused. Returns (view of the answered question, error)."""
+    import questions
     import quizzes
     from app import db
     now = now or _now()
@@ -338,7 +348,11 @@ def answer(ch, p, choice, now=None, on_turn=None):
         p.progress_json = json.dumps(prog)
         db.session.commit()
         return current(ch, p, now), None
-    err = quizzes.refuse(kind, choice, q.get('options', ()))
+    if kind == 'trivia':
+        choice = questions.read_choice(q, choice)
+        err = questions.refused(q) if choice is None else None
+    else:
+        err = quizzes.refuse(kind, choice, q.get('options', ()))
     if err:
         return None, err
     step = prog.get('step', 1)
@@ -795,21 +809,8 @@ def games_line(ch):
     return f"{' '.join(GAUNTLET)}: " + ', '.join(label(rd['kind'])[1] for rd in rs)
 
 
-def _summary(ch, r, q, i):
-    """One question in a line, for the results ("Casablanca (1942)")."""
-    kind = rounds(ch)[r]['kind']
-    if kind == 'higher_lower':
-        f = _state(ch)['chains'][str(r)][i + 1]
-        return f"{f['title']} ({f['year']})"
-    if kind == 'trivia':
-        return f"{q['prompt']} — {q['options'][q['answer']]}"
-    f = q.get('film') or {}
-    year = f" ({f['year']})" if f.get('year') else ''
-    return f"{f.get('title', '?')}{year}"
-
-
-def as_dict(ch, viewer_id):
-    """A challenge as `viewer_id` sees it."""
+def as_dict(ch, viewer_id, asked=True):
+    """A challenge as `viewer_id` sees it. `asked`: with what was asked, once it's decided (its own page; lists don't show it)."""
     from app import db, Challenge, Group
     group = db.session.get(Group, ch.group_id)
     emoji, name = label(ch.kind)
@@ -849,20 +850,9 @@ def as_dict(ch, viewer_id):
         Challenge.query.filter(Challenge.group_id == ch.group_id, Challenge.rematch_of.isnot(None))
         .order_by(Challenge.id).with_entities(Challenge.rematch_of, Challenge.id).all())).get(ch.id)        # the latest one
     out['game_choices'] = games(group) if out['you']['can_set_games'] else None
-    if ch.status == 'done':
-        answers = {p.user_id: {(a.get('r', 0), a['q']): a for a in _progress(p).get('answers', [])} for p in in_game(ch)}
-        won = games_won(ch, state)
-        out['results'] = []
-        for r, rd in enumerate(rs):
-            qs = _made(state, r)
-            asked = sorted({q for by in answers.values() for (rr, q) in by if rr == r})
-            out['results'].append({
-                'round': r, 'kind': rd['kind'], 'emoji': label(rd['kind'])[0], 'label': label(rd['kind'])[1],
-                'winners': won[r] if r < len(won) else [],
-                'questions': [{'q': i, 'summary': _summary(ch, r, qs[i] if i < len(qs) else {}, i),
-                               'answers': {str(uid): {k: a[k] for k in ('right', 'points', 'ms', 'timeout')}
-                                           for uid, by in answers.items() if (a := by.get((r, i)))}}
-                              for i in asked if rd['kind'] == 'higher_lower' or i < len(qs)]})
+    if asked and ch.status == 'done':
+        import challenge_results
+        out['results'] = challenge_results.of(ch)
     return out
 
 
@@ -918,16 +908,19 @@ def notify_results(ch):
 
 # ─── Discord ──────────────────────────────────────────────────────────────────
 
-def post_payload(ch, theirs=True):
+def post_payload(ch, theirs=True, asked=False):
     """What the challenge's post in the club's Discord shows right now (names only, never pings).
-    `theirs`: whoever started it is the one posting (stakes.post_basics)."""
+    `theirs`: whoever started it is the one posting (stakes.post_basics). `asked`: with what was asked, once it's decided."""
+    import challenge_results
     state = _state(ch)
     winners = set(state.get('winners', []))
     basics = stakes.post_basics(ch, betting_open(ch), theirs)
     rs = rounds(ch)
+    names = {p.user_id: basics['by'] if p.user_id == ch.created_by else stakes.named(p.user, ch.group_id) for p in ch.players}
     return {**basics, 'game': games_line(ch), 'kind': ch.kind, 'pot': ch.stake * len(in_game(ch)), 'reveal': ch.reveal,
             'questions': rs[0]['questions'] if len(rs) == 1 else None, 'games': len(rs),
-            'players': [{'name': basics['by'] if p.user_id == ch.created_by else stakes.named(p.user, ch.group_id), 'status': p.status,
+            **({'results': challenge_results.for_channel(ch, names)} if asked and ch.status == 'done' else {}),
+            'players': [{'name': names[p.user_id], 'status': p.status,
                          'invited': p.user_id != ch.created_by and not p.seat,
                          'score': p.score if (ch.status == 'done' or (ch.reveal == 'live' and p.status == 'finished')) else None,
                          'winner': p.user_id in winners, 'net': p.net if ch.status == 'done' else None,

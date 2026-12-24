@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 import app as core
 import club_names
 import places
-from app import (Challenge, db, DiscordPost, DiscordServer, DiscordServerMember, GroupMembership, Poll, RSVP,
+from app import (Challenge, db, DiscordPost, DiscordServer, DiscordServerMember, Group, GroupMembership, Poll, RSVP,
                  SharedRsvp, Showtime, ShowtimeThread, Tournament, User)
 
 SHARE_KINDS = ('rsvp', 'poll', 'comment', 'watchlist', 'games', 'challenge', 'milestones')
@@ -28,6 +28,7 @@ RSVP_BATCH_WAIT = timedelta(seconds=60)    # quick RSVPs in a row become one pos
 RSVP_BATCH_MAX = timedelta(minutes=5)      # ...but none waits longer than this
 SAID_WAIT = timedelta(seconds=30)          # said from Discord: the bot posts it there and then; after this, the queue does
 LIVE_POSTS = ('pending', 'posted')
+SAME_STAT = timedelta(days=1)              # the same stat again within a day: here's the first
 MAX_SCHEDULE = timedelta(days=60)
 
 
@@ -201,6 +202,25 @@ def ask_whos_in(user, showtime, group_id, post_at, note=None, channel_id=None):
     return post, True
 
 
+def stat_posts(group_id, names):
+    """{a stat's name (tidbits.tidbit): its post}, of these that went up from the site in the last day."""
+    since = places.server_now() - SAME_STAT
+    return {p.note: p for p in DiscordPost.query.filter(
+        DiscordPost.group_id == group_id, DiscordPost.kind == 'stat', DiscordPost.note.in_(list(names)), DiscordPost.status.in_(LIVE_POSTS),
+        DiscordPost.post_at >= since).order_by(DiscordPost.id)}
+
+
+def post_stat(user, group, name):
+    """Put a stat in the club's channel: (post, whether it's new). Refused when it can't go there (person_cards.stat)."""
+    import person_cards
+    name = person_cards.stat(group, name, user)['name']      # as we write it: the same one can't go up twice by its spelling
+    if up := stat_posts(group.id, [name]).get(name):
+        return up, False
+    post = DiscordPost(group_id=group.id, kind='stat', user_id=user.id, note=name, post_at=places.server_now())
+    db.session.add(post)
+    return post, True
+
+
 def unshare_rsvp(user_id, showtime_id, group_id):
     """Take one screening out of someone's RSVP posts: dropped before it goes
     out, or edited out of the Discord post (deleted if it was the last)."""
@@ -293,6 +313,13 @@ def _render_post(p, now=None):
         return {'by': p.user.name if on_discord(p.user, p.group_id) else None, 'note': p.note, 'card': card,
                 'started': s.start_time <= (now or places.now_at(s.theatre)),
                 'going': _is_going(p.user, s.id, p.group_id)}
+    if p.kind == 'stat':
+        import person_cards
+        from refused import Refused
+        try:
+            return {**person_cards.stat(db.session.get(Group, p.group_id), p.note, p.user), 'by': p.user.name} if on_discord(p.user, p.group_id) else None
+        except Refused:
+            return None
     if p.kind == 'challenge':
         import challenges
         ch = db.session.get(Challenge, p.ref_id or 0)

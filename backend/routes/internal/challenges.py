@@ -93,7 +93,7 @@ def internal_challenges():
     close_due_polls(force=True)
     return jsonify({'enabled': bool(group.challenges_enabled), 'games': challenges.games(group),
                     'max_stake': group.challenge_max_stake or 10, 'available': stakes.available(user.id, group.id),
-                    'challenges': [challenges.as_dict(c, user.id) for c in challenges.visible(group.id, user.id)],
+                    'challenges': [challenges.as_dict(c, user.id, asked=False) for c in challenges.visible(group.id, user.id)],
                     'tournaments': [tournaments.as_dict(t, user.id) for t in tournaments.visible(group.id, user.id)]})
 
 
@@ -120,11 +120,11 @@ def posting(x, user):
 @app.route('/api/internal/challenges/<int:challenge_id>/card')
 @require_internal
 def internal_challenge_card(challenge_id):
-    """One the club can see, as everyone sees it when somebody posts it (challenges.post_payload)."""
+    """One the club can see, as everyone sees it when somebody posts it (challenges.post_payload); with ?asked=1, what was asked too."""
     ch = db.session.get(Challenge, challenge_id)
     if not ch or ch.group_id != _as_int(request.args.get('group_id')) or ch.visibility != 'club' or ch.status == 'cancelled':
         return jsonify({'error': 'not_found'}), 404
-    return jsonify(challenges.post_payload(ch, theirs=False))
+    return jsonify(challenges.post_payload(ch, theirs=False, asked=request.args.get('asked') == '1'))
 
 
 @app.route('/api/internal/challenges', methods=['POST'])

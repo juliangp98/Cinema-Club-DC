@@ -13,11 +13,16 @@ keep to themselves, or where their kernels came from. And when it's anybody else
     any of those three: Never      no roast, which is made from all of them at once
 
 Posting your own is a yes to that one card. A film they said not to share isn't named on either.
+
+A stat goes up by itself, too (stat: one of tidbits.py's), by the rules of their stubs: your own as your club
+sees it, someone else's from what the channel has heard, and never when they've turned theirs off.
 """
 import club_news
 import stubs
+import tidbits
 import your_stubs
-from app import Showtime, Watchlist, attended_showtime_ids, compare_members, db, history_items, member_ids, on_discord, share_prefs
+from app import Showtime, User, Watchlist, attended_showtime_ids, compare_members, db, history_items, member_ids, on_discord, share_prefs
+from once import once
 from refused import Refused
 
 ASKS = {'profile': ('milestones',), 'stubs': ('milestones',), 'watchlist': ('watchlist',),
@@ -30,7 +35,7 @@ def says_never(user, kind):
 
 def may_post(user, group, what, own=False):
     """Whether a card about them can go in the club's channel."""
-    if not user or not group or user.id not in member_ids(group.id) or not on_discord(user, group.id):
+    if not user or not group or not user.is_active or user.id not in member_ids(group.id) or not on_discord(user, group.id):
         return False
     return own or not all(says_never(user, kind) for kind in ASKS[what])
 
@@ -66,6 +71,43 @@ def history(user, group, own=False):
     if not items and not films:
         raise Refused("There's nothing on it to post yet." if own else "Nothing on it has been in the channel yet, so it can't be posted.")
     return {'name': user.name, 'user_id': user.id, 'own': False, 'items': items, 'films': films, 'counts': counts}
+
+
+def stat(group, name, by):
+    """One true thing about somebody or about the club (`name`: tidbits.tidbit's), as `by` can put it in the channel."""
+    whose = (name.split(':') + [''])[1]
+    about = db.session.get(User, int(whose)) if whose.isdigit() else None
+    if about:
+        own = by is not None and by.id == about.id
+        _allowed(about, group, 'stubs', own)
+        if not own and about.stats_shown is False:
+            raise Refused(f'{about.name} would rather not have that in the channel.', 403)
+        told = tidbits.one(group, name, said=None if own else _heard_of(about, group), own=own)
+    else:
+        told = tidbits.one(group, name, named=set(club_news.nameable(group)), heard=club_news.knows(group))
+    if not told:
+        raise Refused("It doesn't stand anymore, or it counts films the channel hasn't heard about.", 404)
+    return told
+
+
+def _heard_of(user, group):
+    """Which screenings of ours the channel knows they were at, theatre and all (once a request)."""
+    def read():
+        ids = {v.show for v in tidbits.facts(group).views if v.show and v.who == user.id}
+        shows = Showtime.query.options(db.joinedload(Showtime.movie), db.joinedload(Showtime.theatre)).filter(Showtime.id.in_(ids)).all()
+        return {sid for sid, it in club_news.heard(group, user, shows).items() if it['at']}
+    return once(('heard of', group.id, user.id), read)
+
+
+def with_share(group, stats, by):
+    """These (tidbits.tidbit) with `share`, what the channel would be told if `by` posted it (None: it can't go there)."""
+    def told(t):
+        try:
+            return stat(group, t['name'], by)
+        except Refused:
+            return None
+    here = on_discord(by, group.id)
+    return [{**t, 'share': told(t) if here else None} for t in stats]
 
 
 def heard_items(user, group, items):

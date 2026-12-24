@@ -74,6 +74,23 @@ def stubs_embed(data, typed=False, limit=15):
     return _picture(embed, next((i['poster_url'] for i in all_ if embeds._image_url(i.get('poster_url'))), None))      # the newest film's that has one
 
 
+def stats_embed(d):
+    """What somebody's films add up to, or the club's month, a line each."""
+    title = 'My stats' if d.get('own') else f"{plain(d['name'])}'s stats"
+    if not d['items']:
+        return _card(title, "Nothing to say yet. A few more films and there will be." if d.get('own') else 'Nothing to say yet.')
+    return _card(title, embeds.fit_lines([f"- {plain(t['text'])}" for t in d['items']], 3900))
+
+
+def stat_embed(t, alone=False):
+    """One of them by itself: its number, the sentence, and the film's poster if it's about one. `alone`: only they know
+    about a film it counts."""
+    embed = _picture(_card(f"{t['number']} {t['unit']}", f"{plain(t['text'])}"), t['picture'].get('poster'))
+    if alone:
+        embed.set_footer(text="Only for you. It counts a film the club doesn't know you saw.")
+    return embed
+
+
 def showing_stub_embed(s):
     """One of your showings, and whether you went."""
     said = {'went': 'You went.', 'missed': "You didn't go, so it doesn't count."}.get(s['status'], 'You said you were going. Did you make it?')

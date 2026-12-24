@@ -171,6 +171,20 @@ def test_the_month(bot):
     assert a.menu.said['files'][0].filename == '2026.png'
 
 
+def test_the_month_a_line_at_a_time(bot):
+    from app import app, db, Movie
+    with app.app_context():
+        Movie.query.filter_by(title='CLUB NIGHT').one().runtime_minutes = 190
+        Movie.query.filter_by(title='CY 1').one().runtime_minutes = 260
+        db.session.commit()
+    a = ana().open('month', show='me').press('One at a time')
+    assert '- The longest film this month: CY 1, 4h 20m.' in a.text and 'Cy ' not in a.text and 'Post it here' not in a.labels
+    a.pick('Show one', 'Longest')
+    assert a.embed.title == '260 minutes'
+    [card] = a.press('Post it here').channel.up
+    assert card.text == '260 minutes\nThe longest film this month: CY 1, 4h 20m.\nFrom Ana' and card.labels == ['The month']
+
+
 def test_the_month_without_its_picture(bot, monkeypatch):
     async def nothing(path, **params):
         return None
@@ -207,7 +221,7 @@ def test_club_settings_are_the_organizers_and_whoever_runs_the_server(bot):
     for phone in (Phone('oz', uid=9204), Phone('sam', uid=9299, manages=True)):
         phone.open('club').press('Club settings')
         assert phone.labels == ['Where answers start', 'What the bot posts', 'New showtimes', 'Monday digest', 'Back', 'Home', 'All of them, on the site']
-        assert fields(phone.embed)['What I post by myself'] == 'Monday digest' and fields(phone.embed)['New showtimes'] == 'None'
+        assert fields(phone.embed)['What I post by myself'] == 'Monday digest, Quotes in the talk' and fields(phone.embed)['New showtimes'] == 'None'
     assert 'each server\'s own' in Phone('oz', uid=9204, guild_id=None).open('club-settings').text
 
 
@@ -215,11 +229,12 @@ def test_what_the_bot_posts(bot):
     from app import app, db, Group
     group = lambda: db.session.get(Group, 1)
     oz = Phone('oz', uid=9204).open('bot-posts')
-    assert oz.chosen('Posts by itself') == ['Monday digest'] and not [l for l in oz.labels if 'Question' in l]      # trivia's off here
+    assert oz.chosen('Posts by itself') == ['Monday digest', 'Quotes in the talk'] and not [l for l in oz.labels if 'Question' in l]      # trivia's off here
     oz.pick('Posts by itself', 'Milestones', "The month's card")
-    assert oz.words == 'Saved.' and "**On:** Milestones, The month's card\n**Off:** What's on tonight, Monday digest" in oz.text
+    assert oz.words == 'Saved.' and "**On:** Milestones, The month's card\n**Off:** What's on tonight, Monday digest, Quotes in the talk" in oz.text
     with app.app_context():
         assert (group().tonight_post, group().milestones_post, group().recap_post, group().digest_enabled) == (False, True, True, False)
+        assert group().quote_replies is False
         group().trivia_enabled = group().bingo_enabled = True
         db.session.commit()
     oz.open('bot-posts')

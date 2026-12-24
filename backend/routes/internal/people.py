@@ -2,12 +2,14 @@
 leaderboard, comparing members, history and "did you go?".
 """
 import person_cards
+import places
 import stubs
+import tidbits
 import your_stubs
 import taste
 from app import (attended_showtime_ids, ATTENDANCE_LOOKBACK, Attendance, Group, IntegrityError, RSVP, Showtime, User,
     Watchlist, _active_membership, _as_int, _screening_item, _update_profile_fields, _utcnow_naive, app, build_leaderboard,
-    compare_members, db, history_items, jsonify, on_discord, pending_attendance, present_user_ids, request, role_at_least,
+    compare_members, db, history_items, jsonify, member_ids, on_discord, pending_attendance, present_user_ids, request, role_at_least,
     set_attendance, timedelta)
 from routes.internal.common import _discord_member, request_group, require_internal, resolve_discord_user, runs_club
 
@@ -28,7 +30,6 @@ def internal_club():
     members = [m.user for m in group.memberships if m.status == 'active' and m.user and m.user.is_active]
     shown = set(club_news.nameable(group)) if request.args.get('public') else present_user_ids(group.id)
     named = sorted((u.name for u in members if u.id in shown), key=str.lower)
-    import places
     slugs = places.club_slugs(group)
     theatres = [t for t in places.theatres_in() if t.slug in slugs]
     on = bot_posts.announced(group)
@@ -87,7 +88,6 @@ def internal_recap():
 
 def _profile_payload(user, own=True):
     import kernels
-    import places
     k = kernels.breakdown(user.id)
     upcoming = places.upcoming(RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id)
                                .filter(RSVP.user_id == user.id, RSVP.status == 'going')).count()
@@ -131,10 +131,12 @@ def _may_post(user, what):
 @app.route('/api/internal/cards/<what>')
 @require_internal
 def internal_person_card(what):
-    """What a card about somebody says in the channel (person_cards.py): profile, stubs, watchlist, or
-    compare. ?member_discord_id= who it's about; &by= who's posting it, for compare and for their own (then it's
-    as they'd show it themselves)."""
+    """What a card about somebody says in the channel (person_cards.py): profile, stubs, watchlist,
+    compare, or one stat. ?member_discord_id= who it's about; &by= who's posting it, for compare and for their own (then it's
+    as they'd show it themselves). For a stat, &name= is all it takes to say who or what it's about."""
     group = db.session.get(Group, request_group())
+    if what == 'stat' and group:
+        return jsonify(person_cards.stat(group, request.args.get('name') or '', _discord_member(request.args.get('by'), group.id)))
     user, by = (_discord_member(request.args.get(who), request_group()) for who in ('member_discord_id', 'by'))
     if not user or not group:
         return jsonify({'error': "They aren't in this club's server anymore."}), 404
@@ -150,6 +152,28 @@ def internal_person_card(what):
     if what == 'compare' and by and not own:
         return jsonify(person_cards.compare(by, user, group))
     return jsonify({'error': 'There is no card like that.'}), 404
+
+
+@app.route('/api/internal/stats')
+@require_internal
+def internal_stats():
+    """What someone's films add up to, a line each, the best first (tidbits.of_person): the caller's, or
+    ?member_discord_id='s; or with ?of=club, the club's month. Each with `share`, what the channel would be told."""
+    me, err = resolve_discord_user(request.args)
+    if err:
+        return err
+    group = db.session.get(Group, request_group())
+    if not group or me.id not in member_ids(group.id):           # (in its server, but an admin took them out of the club)
+        return jsonify({'error': 'unknown_member'}), 404
+    if request.args.get('of') == 'club':
+        stats = person_cards.with_share(group, tidbits.of_club(group, places.club_now(group).strftime('%Y-%m'), every=True), me)
+        return jsonify({'name': group.name, 'items': [t for t in stats if t['share']]})        # (the rest name somebody the bot can't)
+    other = request.args.get('member_discord_id')
+    user = _discord_member(other, group.id) if other else me
+    if not user:
+        return jsonify({'error': 'unknown_member'}), 404
+    stats = person_cards.with_share(group, tidbits.of_person(group, user, me, every=True), me)
+    return jsonify({'name': user.name, 'user_id': user.id, 'own': user.id == me.id, 'items': stats})
 
 
 @app.route('/api/internal/kernels')
@@ -233,7 +257,6 @@ def internal_attendance_prompts():
     screenings nobody has asked them about, skipping anyone DMed in the last 20
     hours (so it's at most a daily nudge). Up to 5 screenings each — one DM's
     worth of buttons. Quiet hours are the bot's call."""
-    import places
     import stubs
     stubs.started()                                         # a ticket posted before the film already says so
     since = places.now_in() - ATTENDANCE_LOOKBACK - timedelta(days=1)    # pending_attendance trims it per person

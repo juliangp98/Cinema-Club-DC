@@ -104,10 +104,10 @@ def suggest_poll_answers(group_id):
 
 @app.route('/api/poll-sheets/<string:name>.jpg')
 def poll_sheet(name):
-    """A question's pictures as one, for Discord (poll_sheets.py). Public, by signed link."""
+    """A question's pictures as one, a poll's, trivia's or a quiz round's, for Discord (poll_sheets.py). Public, by signed link."""
     import re
     import poll_sheets
-    m = re.fullmatch(r'([qpwr]\d{1,9}|[dr]\d{1,9}\.\d{1,3})-([0-9a-f]{16})-([0-9a-f]{20})', name)
+    m = re.fullmatch(r'([qpwtr]\d{1,9}|[dr]\d{1,9}\.\d{1,3}|c\d{1,9}\.\d\.\d{1,2})-([0-9a-f]{16})-([0-9a-f]{20})', name)
     path = poll_sheets.render(*m.groups()) if m else None
     if not path:
         return jsonify({'error': 'Not found'}), 404
@@ -373,8 +373,13 @@ def group_stats(group_id):
 def group_home(group_id):
     """The Club page's front (club_home.of): tonight, the map, the month so far, the latest films."""
     import club_home
-    err = require_group_member(group_id)
-    return err or jsonify(club_home.of(db.session.get(Group, group_id), current_user()))
+    from routes.tidbits import shareable
+    if err := require_group_member(group_id):
+        return err
+    group, me = db.session.get(Group, group_id), current_user()
+    home = club_home.of(group, me)
+    home['month']['tidbits'] = shareable(home['month']['tidbits'], group, me)
+    return jsonify(home)
 
 
 @app.route('/api/groups/<int:group_id>/map')
@@ -444,6 +449,17 @@ def trivia_today():
     return jsonify(trivia.today_for(db.session.get(Group, group_id), current_user()))
 
 
+@app.route('/api/trivia/still/<int:question_id>-<int:step>-<string:signed>.jpg')
+def trivia_still(question_id, step, signed):
+    """The still in a question of the day, as much of it as this address is for (trivia.still_image). Public, by signed link."""
+    import trivia
+    from flask import Response
+    data = trivia.still_image(question_id, step, signed)
+    if data is None:
+        return jsonify({'error': 'Not found'}), 404
+    return Response(data, mimetype='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
+
+
 @app.route('/api/trivia/another', methods=['POST'])
 @require_auth
 def trivia_another():
@@ -466,15 +482,15 @@ def trivia_another():
 @app.route('/api/trivia/answer', methods=['POST'])
 @require_auth
 def trivia_answer():
-    """{group_id, question_id, choice}: your one answer to a question."""
+    """{group_id, question_id, choice}: your one answer to a question: a choice's index, or to put in order, all
+    of them in yours."""
     import trivia
     data = request.json or {}
     group_id = _as_int(data.get('group_id'))
     err = require_group_member(group_id)
     if err:
         return err
-    result, error = trivia.answer(db.session.get(Group, group_id), current_user(), _as_int(data.get('question_id')),
-                                  data.get('choice') if isinstance(data.get('choice'), int) else None)
+    result, error = trivia.answer(db.session.get(Group, group_id), current_user(), _as_int(data.get('question_id')), data.get('choice'))
     if error:
         return jsonify({'error': error}), 400
     return jsonify(result)

@@ -217,6 +217,8 @@ class Group(db.Model):
     tonight_post = db.Column(db.Boolean, default=False)
     milestones_post = db.Column(db.Boolean, default=False)
     recap_post = db.Column(db.Boolean, default=False)
+    # …and the quotes it drops into the talk there (quote_replies.py): the one that's on until an organizer turns it off
+    quote_replies = db.Column(db.Boolean, default=True)
     show_json = db.Column(db.Text)                           # {kind: me | channel}: where the bot's answers start (showing.py)
     # The Monday digest: in the Feed and the bell, and in the club's Discord
     # server. Off for new clubs; on for the home club, which always had it.
@@ -246,6 +248,7 @@ class Group(db.Model):
             'notes': {'enabled': bool(self.notes_enabled)},
             'count_posts': bool(self.count_posts),
             'tonight_post': bool(self.tonight_post), 'milestones_post': bool(self.milestones_post), 'recap_post': bool(self.recap_post),
+            'quote_replies': self.quote_replies is not False,
             'show': __import__('showing').places_for(self),
             'digest': {'enabled': bool(self.digest_enabled)},
             'quizzes': __import__('quizzes').switches(self), 'emoji_approval': bool(self.emoji_approval),
@@ -365,6 +368,7 @@ class Movie(db.Model):
     original_language = db.Column(db.String(8))   # TMDB's ISO 639-1 code (R13: foreign-language films)
     tmdb_fields = db.Column(db.Text)     # which details are TMDB's, of those a theatre can give too (tmdb_terms.py); None: from before that
     year_until = db.Column(db.DateTime)  # TMDB doesn't have this film anymore: how long its year, if TMDB's, may stay (tmdb_terms.forget)
+    tmdb_was = db.Column(db.Integer)     # and the number it had there, which stubs and diary entries still say
     details_refreshed_at = db.Column(db.DateTime)  # last time TMDB *and* OMDb both answered (backfill --refresh)
     # Last TMDB lookup that found nothing; retried weekly, not every scrape.
     enrich_attempted_at = db.Column(db.DateTime)
@@ -955,13 +959,13 @@ class TriviaQuestion(db.Model):
     """A trivia question (R10d), made from the films and quotes we have (see
     trivia.py): the club's question of the day (slot 'daily'), or one a member
     asked for (asked_by; slot '<user id>:<n>'). `answer` is the right option's
-    index."""
+    index, or to put in order, the right order as one number (questions.py)."""
     id = db.Column(db.Integer, primary_key=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False)
     day = db.Column(db.Date, nullable=False)
     slot = db.Column(db.String(30), nullable=False, default='daily')
     asked_by = db.Column(db.Integer, db.ForeignKey('user.id'))
-    kind = db.Column(db.String(20), nullable=False)           # director | first | cast | tagline | quote
+    kind = db.Column(db.String(20), nullable=False)           # one of questions.KINDS
     prompt = db.Column(db.Text, nullable=False)
     options_json = db.Column(db.Text, nullable=False)
     answer = db.Column(db.Integer, nullable=False)
@@ -971,6 +975,8 @@ class TriviaQuestion(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     difficulty = db.Column(db.String(8))                      # easy | medium | hard (R15; None: before, = medium)
     tmdb_id = db.Column(db.Integer)                           # about a film from the TMDB pool, not one of ours
+    shape = db.Column(db.String(10))                          # 'order'; None: pick one
+    show_json = db.Column(db.Text)                            # its pictures (what they're of, never where) and what's said after
     __table_args__ = (db.UniqueConstraint('group_id', 'day', 'slot'),)
 
 
@@ -1209,6 +1215,13 @@ class StillOut(db.Model):
     __table_args__ = (db.UniqueConstraint('tmdb_id', 'still'),)
 
 
+class FilmPlot(db.Model):
+    """How OMDb's plot of a film begins, for trivia (film_plots.py). text '': it has none worth asking about."""
+    tmdb_id = db.Column(db.Integer, primary_key=True, autoincrement=False)
+    text = db.Column(db.Text, nullable=False)
+    asked_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+
+
 class TriviaAnswer(db.Model):
     """One member's answer to a question of the day — one try each."""
     id = db.Column(db.Integer, primary_key=True)
@@ -1358,15 +1371,15 @@ class ShowtimeThread(db.Model):
 class DiscordPost(db.Model):
     """Something a member chose to post in Discord: their RSVPs (from the site,
     batched, in the club's channel; from Discord, one line each, where they
-    pressed it), a "who's in?" invite for a screening, a poll announcement or
+    pressed it), one of their stats, a "who's in?" invite for a screening, a poll announcement or
     its results, or a request to start a screening's thread. The bot posts it once `post_at` passes, keeps it up to date while
     `dirty`, and deletes it when what it shows is gone."""
     id = db.Column(db.Integer, primary_key=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
-    kind = db.Column(db.String(16), nullable=False)        # rsvp | invite | poll | poll_results | poll_call | thread | …
+    kind = db.Column(db.String(16), nullable=False)        # rsvp | invite | stat | poll | poll_results | poll_call | thread | …
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     ref_id = db.Column(db.Integer)                          # showtime (invite, thread) or poll id
-    note = db.Column(db.String(200))
+    note = db.Column(db.String(200))                        # what they added to it; for a stat, which one
     status = db.Column(db.String(12), default='pending')    # pending | posted | removed | cancelled
     post_at = db.Column(db.DateTime, nullable=False)        # local time, like showtimes
     dirty = db.Column(db.Boolean, default=False)

@@ -41,7 +41,7 @@ def list_challenges():
                     'questions': challenges.QUESTIONS, 'max_rounds': challenges.MAX_ROUNDS, 'deadlines': challenges.DEADLINES,
                     'available': stakes.available(user.id, group_id),
                     'on_the_line': stakes.on_the_line(user.id, group_id),
-                    'challenges': [challenges.as_dict(c, user.id) for c in challenges.visible(group_id, user.id)]})
+                    'challenges': [challenges.as_dict(c, user.id, asked=False) for c in challenges.visible(group_id, user.id)]})
 
 
 @app.route('/api/challenges', methods=['POST'])

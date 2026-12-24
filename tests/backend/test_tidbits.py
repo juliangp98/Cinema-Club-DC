@@ -322,7 +322,7 @@ def test_no_sentence_has_a_hole_in_it():
     with app.app_context():
         first = User.query.order_by(User.id).first().id
     for t in everything() + everything(first):
-        for text in (t['text'], t['short'], t['share'] or ''):
+        for text in (t['text'], t['short']):
             assert not any(bad in text for bad in (' 0 ', 'None', '2h 00m', '  ')), t
 
 
@@ -376,13 +376,14 @@ def busy(c):
 def test_the_best_few_no_two_of_a_kind(c, clock):
     import tidbits
     busy(c)
-    mine = client(c['Ana']).get(f"/api/users/{c['Ana']}/tidbits?group_id=1").json
-    theirs = client(c['Bo']).get(f"/api/users/{c['Ana']}/tidbits?group_id=1").json
+    everyone = client(c['Ana']).get(f"/api/users/{c['Ana']}/tidbits?group_id=1").json
+    mine, theirs = ([t for t in client(c[who]).get(f"/api/users/{c['Ana']}/tidbits?group_id=1").json if not t.get('more')] for who in ('Ana', 'Bo'))
     kinds = [tidbits.METRICS[t['name'].split(':')[0]].family for t in mine]
     assert len(mine) == 3 == len(set(kinds)) and len(theirs) == 2
     assert all(t['text'].startswith(('You', 'The films you')) or 'your' in t['text'] for t in mine) and not any('You' in t['text'] for t in theirs)
-    assert [t['share'] for t in mine] == [told(c, t['name'].split(':')[0], 'Ana') for t in mine]               # what the club would be told
-    assert mine == client(c['Ana']).get(f"/api/users/{c['Ana']}/tidbits?group_id=1").json
+    assert [t['share']['text'] for t in mine] == [told(c, t['name'].split(':')[0], 'Ana') for t in mine]       # what the club would be told
+    assert everyone[:3] == mine and len({t['name'] for t in everyone}) == len(everyone) > 3                    # and the rest, once you ask
+    assert everyone == client(c['Ana']).get(f"/api/users/{c['Ana']}/tidbits?group_id=1").json
 
 
 def test_another_goes_first_each_week(c, clock):
@@ -412,7 +413,7 @@ def test_the_same_words_everywhere(c, clock):
     member(c, 'Di'), out(c, 'Ran', 'Ana', 'Bo', 'Cy', 'Di', year='1985', runtime_minutes=162)
     month = client(c['Ana']).get('/api/groups/1/home').json['month']
     [t] = month['tidbits']
-    assert t['text'] == told(c, t['name'].split(':')[0]) == t['share'] and t['film']['title'] == 'Ran' and t['picture'].keys() == {'poster', 'icon'}
+    assert t['text'] == told(c, t['name'].split(':')[0]) == t['share']['text'] and t['film']['title'] == 'Ran' and t['picture'].keys() == {'poster', 'icon'}
     assert (t['number'], t['unit']) == ('4', 'of you')
     assert month['lines'][-2:] == [['Oldest', 'Ran, 1985'], ['Longest', 'Ran, 2h 42m']]                       # a page's list is the same few every time
     assert [what for what, which in recap(c)['lines'] if 'Ran' in which] == [t['label'], 'Oldest', 'Longest']   # a card has the same, while there's room

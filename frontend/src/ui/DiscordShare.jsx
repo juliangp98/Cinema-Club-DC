@@ -5,6 +5,8 @@ import Sheet, { SheetTitle } from "./Sheet";
 import { dayDateAt } from "../dates";
 import { send } from "../api";
 import Prompt from "./Prompt";
+import StatStub from "./StatStub";
+import { popUp } from "./motion";
 
 // Choosing what goes to the club's Discord (R3d). Nothing posts to the club's Discord
 // unless you share it; shared posts stay in step with the site and never
@@ -98,6 +100,52 @@ function InviteSheet({ showtime, apiBase, groupId, onClose, onDone }) {
         </div>
       </div>
     </Sheet>
+  );
+}
+
+// One stat by itself (StatStub's `action`): Share, then a look at what goes up, which can be less than
+// your own page says (stat.share, from the server; without it there's no button). Once it's up, where it is.
+export function StatShare({ stat, apiBase, groupId, me }) {
+  const [post, setPost] = useState(stat.post);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => setPost(stat.post), [stat.post]);
+  if (!stat.share) return null;
+  const run = async (fn) => {
+    setBusy(true);
+    setError("");
+    try { await fn(); setOpen(false); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const share = () => run(async () => {
+    setPost(await shareToDiscord(apiBase, { kind: "stat", group_id: groupId, stat: stat.name }));
+    popUp("On its way to Discord.");
+  });
+  const remove = () => run(async () => { await unshareFromDiscord(apiBase, post.id); setPost(null); });
+  return (
+    <>
+      <button type="button" className={`btn btn-sm${post ? " selected" : ""}`} aria-label={`${post ? "Shared" : "Share"}: ${stat.text}`} onClick={() => setOpen(true)}>
+        {post ? "Shared" : "Share"}
+      </button>
+      {open && (
+        <Sheet label="Share this" onClose={() => setOpen(false)} className="share-sheet">
+          <div className="share-sheet-body">
+            <SheetTitle>{post ? "In Discord" : "Share this"}</SheetTitle>
+            <StatStub as="div" stat={stat.share} />
+            <p className="share-sheet-lead">
+              {post ? <PostState post={post} label={post.by.id === me ? "You posted it" : `${post.by.name} posted it`} />
+                : "Goes in your club's Discord channel with your name under it. Nobody gets pinged."}
+            </p>
+            <ActionError>{error}</ActionError>
+            <div className="share-sheet-foot">
+              <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>{post ? "Close" : "Cancel"}</button>
+              {!post && <button type="button" className="btn btn-primary" onClick={share} disabled={busy}>{busy ? "Posting…" : "Post in Discord"}</button>}
+              {post?.by.id === me && <button type="button" className="btn" onClick={remove} disabled={busy}>Take it down</button>}
+            </div>
+          </div>
+        </Sheet>
+      )}
+    </>
   );
 }
 

@@ -4,9 +4,9 @@ import ActionError from "../ui/ActionError";
 import Panel from "../ui/Panel";
 import Poster from "../ui/Poster";
 import Select from "../ui/Select";
-import { AnswerPic } from "../ui/AnswerCard";
 import { Segmented } from "../ui/TicketRow";
 import Loading, { LoadError } from "../ui/Loading";
+import Question, { Choices as Answers } from "../ui/Question";
 import { changed, getJson, send, useJson } from "../api";
 
 // The quiz games (R15, quizzes.py): each its own switch in Club settings.
@@ -26,9 +26,6 @@ export const QUIZ_GAMES = [
     hint: "A film's story in emojis: which film is it? +1 kernel, up to 5 a day." },
 ];
 const FROM = { club: "from a club member's diary", tmdb: "from a review on TMDB" };
-const LETTERS = "ABCD";
-// Once it's over: the right answer, and yours if it was another.
-const mark = (r, i) => !r.done ? "" : i === r.answer ? " right" : i === r.picked ? " wrong" : "";
 
 // What a run of Higher or lower goes by (quizzes.APART): what's asked, the two answers, and how a film's own is written.
 const GOES_BY = {
@@ -92,7 +89,7 @@ function WhoSaid({ r, busy, onAnswer }) {
     <>
       <blockquote className="quiz-quote">“{r.quote || `${r.line} …`}”</blockquote>
       <p className="ui-hint">{!r.line ? <>Who says it in {film}?</> : r.done ? <>{r.by}, in {film}</> : <>How does it end, in {film}?</>}</p>
-      <Choices r={r} busy={busy} onAnswer={onAnswer} label={r.line ? "How it ends" : "Characters"} />
+      <Answers q={r} picked={r.picked} off={busy} onPick={onAnswer} label={r.line ? "How it ends" : "Characters"} />
       <Result r={r} />
     </>
   );
@@ -111,21 +108,8 @@ function Reveal({ r }) {
   );
 }
 
-function Choices({ r, busy, onAnswer, label = "Which film?" }) {
-  return (
-    <div className="trivia-options" role="group" aria-label={label}>
-      {r.options.map((o, i) => {
-        const player = r.players?.[i];
-        return (
-          <button key={o} type="button" disabled={r.done || busy} onClick={() => onAnswer(i)}
-                  className={`trivia-option${mark(r, i)}${player ? " played" : ""}`}>
-            {player?.photo && <AnswerPic option={{ text: player.name, extra: { photo_url: player.photo } }} />}
-            <span><span className="trivia-letter">{LETTERS[i]}</span> {o}{player && <span className="trivia-player">{player.name}</span>}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
+function Choices({ r, busy, onAnswer }) {
+  return <Answers q={r} picked={r.picked} off={busy} onPick={onAnswer} label="Which film?" />;
 }
 
 // "Show more" for the games that pay by how much you needed (still, reviews).
@@ -191,8 +175,8 @@ function EmojiPlot({ r, busy, onAnswer }) {
 function Trivia({ r, busy, onAnswer }) {
   return (
     <>
-      <p className="trivia-q">{r.prompt}{r.difficulty && <span className="ui-badge">{r.difficulty}</span>}</p>
-      <Choices r={r} busy={busy} onAnswer={onAnswer} />
+      {r.difficulty && <p className="trivia-what"><span className="ui-badge">{r.what}</span><span className="ui-badge">{r.difficulty}</span></p>}
+      <Question q={r} picked={r.picked} off={busy} onAnswer={onAnswer} keys />
       <Result r={r} />
     </>
   );

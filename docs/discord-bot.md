@@ -29,7 +29,9 @@ joins it to a site account later.
   this year (`backend/club_news.py`). 9 AM to 2 AM too, several in one message, and only for a film seen in the last two days: old
   posts, newly connected diaries and what an admin adds are counted without a word. Members can keep their name out ("My milestones": Never).
 - **Game posts** — the question of the day and bingo cards and wins, as each club
-  chooses (Never / Ask first, where an admin approves each by DM / Always).
+  chooses (Never / Ask first, where an admin approves each by DM / Always). Posters to pick from are one picture, lettered
+  like the buttons (`poll_sheets.of_trivia`); with one missing the question is asked in words. An answer is private, and for
+  films to put in order the first press opens your own copy with that one placed.
 - **What members share** — RSVPs, "who's in?" invites and polls, only for members who choose to share. A poll's
   creator announces it (now, later or not; "Create now" in Discord follows their Never) and posts the results;
   a live poll's announcement keeps its standings as answers come in, and shows the voting deadline. A question
@@ -40,7 +42,7 @@ joins it to a site account later.
 - **Alerts by DM** — for members who chose Discord for their alerts (watchlist, saved searches, favorites).
 - **Chat** — `@CinemaBot what should I see this weekend?`: recommendations grounded in the club's data
   (club members, needs `GROQ_API_KEY`); typing `what is thy wisdom CinemaBot` gets a movie quote, and
-  movie talk in the channel sometimes does too. Never inside screening threads.
+  talk in the club's channel sometimes does too ([how](#quotes-in-the-talk)).
 - **Owner DMs** — scraper failures (once a day per theatre), AI model changes, and a chain's API key
   (AMC's) when it's refused and again when it starts working go to the application's owner, not the channel.
 
@@ -50,8 +52,8 @@ joins it to a site account later.
 |---|---|
 | **Start here** | `/cinemabot` a menu only you see: what's on tonight, For you, films, your plans, your watchlist, your stubs, your profile, the leaderboard, theatres, games and polls, and where the club's answers start |
 | **Find something to see, make plans** | `/films`, a menu: What's on (the days, a theatre or part of the city, tickets, only where someone's going, coming soon) · Find: For you (picks from Your taste), My watchlist, Surprise me (one random pick), any film by name, or a kind of film (Alert me saves the search) · Theatres: where each is, what's on, members' notes · My plans. A film has its showings and + Watchlist; a showing has Going / Maybe / Can't go, who's going, Discuss (its thread) and Ask who's in. `film:`, `theatre:` and `when:` go straight to the right one, and `show:` picks who sees it |
-| **Play, polls & kernels** | `/play`, a menu: what's waiting on you, Trivia (today's question, then any level, Easy, Medium or Hard), Bingo card, Quiz games (Higher or lower and Who said it ask how you want to play first), Challenge someone (the game, up to three people, the kernels each and when it closes on one screen, with what it'll cost you before it's sent; More options has open seats, questions, a gauntlet's games, when scores show and who can see it; Tell the channel starts as the club has it), Challenges (yours and the club's), Tournaments (yours, the club's, and Start a tournament: the format, the game, everyone the format takes, 16 for double elimination and 6 for round robin + final, and the entry on one screen; More options has two forms, Times and prizes and The games) ([challenges.md](challenges.md)), Who to challenge (why, a game to try, and Roast), My kernels. `game:` goes straight to one, and `against:` to a challenge with that person filled in. How a round went, the bingo card and a roast start with only you, and can be posted; a question or an answer never can. Polls: what's open and what closed in the last 60 days, and your ballot, which can never be posted (an open poll can, with a Vote button). New poll is for organizers: one of the season's ready-made awards ballots, or describe it and the AI drafts it (the scoring, and answers at the end or live: the poll's post updates, a reply per answer, or both), then on the draft whether wrong picks cost points and whether the channel is told. Answers is for whoever runs it (organizers, admins, its maker): mark them, close, reopen, finalize, and post the results · `/leaderboard` films watched this month, with `period:` this year or all time and `by:` kernels (the same screen as in `/club`, with both to change there); My kernels under it is yours alone |
-| **You and the club** | `/profile`, a menu: your card, Stubs (check in, put one right), Watchlist (take one off), Taste (genres, bio), Letterboxd (connect, change or disconnect it, and which films were at a theatre), Alerts (where, which, saved searches, whether milestones name you), Site account (enter a code from the site) and Someone else. `member:` goes straight to anyone's: stubs, watchlist, compare, give kernels, and Edit member for a club admin. Profiles, stubs, watchlists and Compare can be posted, the rest never · `/club`, a menu: the club at a glance, Leaderboard, The month (last month's card, this month or the year so far), Theatres and keys, Members, and Quotes (another, find, add, then fix or take one off). `page:` goes straight to one. In the channel these name only members who are in the server and haven't said Never to My milestones; the rest are counted |
+| **Play, polls & kernels** | `/play`, a menu: what's waiting on you, Trivia (today's question, then any level, Easy, Medium or Hard; films to put in order are pressed first to last, with Undo, and the last press sends it), Bingo card, Quiz games (Higher or lower and Who said it ask how you want to play first), Challenge someone (the game, up to three people, the kernels each and when it closes on one screen, with what it'll cost you before it's sent; More options has open seats, questions, a gauntlet's games, when scores show and who can see it; Tell the channel starts as the club has it), Challenges (yours and the club's; a decided one has Question by question: the right answers and who got them, which can be posted), Tournaments (yours, the club's, and Start a tournament: the format, the game, everyone the format takes, 16 for double elimination and 6 for round robin + final, and the entry on one screen; More options has two forms, Times and prizes and The games) ([challenges.md](challenges.md)), Who to challenge (why, a game to try, and Roast), My kernels. `game:` goes straight to one, and `against:` to a challenge with that person filled in. How a round went, the bingo card and a roast start with only you, and can be posted; a question or an answer never can. Polls: what's open and what closed in the last 60 days, and your ballot, which can never be posted (an open poll can, with a Vote button). New poll is for organizers: one of the season's ready-made awards ballots, or describe it and the AI drafts it (the scoring, and answers at the end or live: the poll's post updates, a reply per answer, or both), then on the draft whether wrong picks cost points and whether the channel is told. Answers is for whoever runs it (organizers, admins, its maker): mark them, close, reopen, finalize, and post the results · `/leaderboard` films watched this month, with `period:` this year or all time and `by:` kernels (the same screen as in `/club`, with both to change there); My kernels under it is yours alone |
+| **You and the club** | `/profile`, a menu: your card, Stubs (check in, put one right), Stats (what your films add up to, any one of them to post by itself), Watchlist (take one off), Taste (genres, bio), Letterboxd (connect, change or disconnect it, and which films were at a theatre), Alerts (where, which, saved searches, whether milestones name you), Site account (enter a code from the site) and Someone else. `member:` goes straight to anyone's: stubs, stats, watchlist, compare, give kernels, and Edit member for a club admin. Profiles, stubs, watchlists and Compare can be posted, the rest never · `/club`, a menu: the club at a glance, Leaderboard, The month (last month's card, this month or the year so far, and One at a time for a single line of it), Theatres and keys, Members, and Quotes (another, find, add, then fix or take one off). `page:` goes straight to one. In the channel these name only members who are in the server and haven't said Never to My milestones; the rest are counted |
 | **Organizers** | Club settings, in `/club` (admins and whoever runs the server have it too): Where answers start, What the bot posts, New showtimes (which theatres'), the Monday digest (see it, then post it) and, in a club that approves its own, Emoji puzzles (one at a time, for its organizers and admins only). None of it can be posted but the digest |
 | **Club admins** | Edit member, on someone's `/profile` or in the Apps menu of a person or a message: their Letterboxd, watches, kernels, role and name in the club. Who's an admin is the club's say, not Discord's |
 | **Server admins** | `/setup`, a menu: which club this server is connected to, where the bot posts and what it's missing there, Move me here (it asks first), Club settings (the same as in `/club`), and in the home server the AI models, which are the whole site's. `code:` connects the server, with a code from Club settings. Members don't see this command; granting it to a role (Server Settings → Integrations) shows it to them, but changing the connection or the models still takes Manage Server |
@@ -73,7 +75,10 @@ Someone else's follows what they chose under Privacy and sharing on the site: My
 watchlist (their list). Compare needs one of those or My RSVPs, and leaves out the parts they said Never to. With Never,
 the card is still there for whoever looks, with no Post button, and it says why. A posted card has less on it than your
 own screen: someone else's stubs are only the ones the channel already heard about, kernels are a total, and a film kept
-out of Discord isn't named. The backend decides (`person_cards.py`), never the bot.
+out of Discord isn't named. One stat by itself: yours is told from the films the club knows about, someone else's only from what the channel has
+already heard (and not at all with Never to My milestones, or if they've turned their stats off), the club's names only
+who the bot may name. Shared from the site it's the same card, and the same one again within a day is the post that's
+already up. The backend decides (`person_cards.py`), never the bot.
 
 **Cities:** a club is in a city, and the bot keeps its clock (the digest, game posts, dates in its
 menus). Theatre choices list the club's first; once the site has more than one city, other cities'
@@ -102,6 +107,27 @@ card once per half hour, and whoever posted it can take it down.
 **Quotes:** every server gets the classic quotes; ones a club adds show only in its server. Members
 correct and remove their club's quotes (removing someone else's takes Manage Server); the classics are
 looked after from the home server.
+
+### Quotes in the talk
+
+Name a film, a character, an actor or a director in the club's channel and the bot sometimes answers with a line
+(`backend/quote_replies.py` says what a message names, `chime_in` in `bot/features/chat.py` when). An organizer
+turns all of it off with **Quotes in the talk**, in Club settings on the site or in `/club`; it's on to start with.
+
+- **How often:** one roll a message, and at most one line every 90 seconds. 15% when the club has a quote for who's
+  named. 10% for a line of the AI's own, only about a film there's no quote for, and never made to look like one. 10% for
+  any quote at all when nobody's named and there's a movie word in it (movie, popcorn, 70mm).
+- **What counts:** a film's exact title, however it's typed. One people say anyway (Heat, Up, Home Alone) needs its
+  year, quote marks or film talk right beside it; `backend/everyday_words.txt` decides which those are, and a word added
+  there makes the bot quieter. A character's or a person's full name; a surname only when it's one person's among the
+  films we have quotes for, and isn't a word, a first name or a common surname. Of two films with one title, it's the
+  one whose year is said, then the one on the club's calendar, then the one just talked about, then the best known.
+- **Quiet:** in threads, other channels and DMs, on a film somebody saw (that gets a reaction), on commands, links by
+  themselves, other bots, and `@CinemaBot`, which has its own answer.
+- **The AI** picks which of several quotes suits, from a dozen of ours, or it's a pick at random: when it's slow (6 seconds),
+  over a limit (30 a day for the whole site, both kinds) or down. For that it gets the message without links or tags, and
+  the quotes. A line of its own is written from the film's title and year alone, never the message, and is said only if
+  it's all everyday words, with no names, numbers or "you". Nothing from TMDB goes along.
 
 ## Add the bot to your club's server
 
@@ -173,7 +199,7 @@ when it starts; other clubs on your site then add the bot to their servers as ab
 1. **Create the application.** discord.com/developers/applications → New Application. Under **Bot**,
    reset and copy the token (`DISCORD_BOT_TOKEN`).
 2. **Turn on two privileged intents** (Bot → Privileged Gateway Intents):
-   - **Message Content** — the typed `what is thy wisdom` trigger, ambient quotes, and threads' messages
+   - **Message Content** — the typed `what is thy wisdom` trigger, quotes in the talk, and threads' messages
      reaching the site.
    - **Server Members** — who's in the server, so the site only ever names or pings members who are.
 

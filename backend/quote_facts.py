@@ -2,6 +2,8 @@
 a title), and which lines are for chat only. Also the corrections to the original list, checked by hand in
 December 2026, that put the saved quotes right once (put_right). bot/quotes.py, the list a new install starts
 with, has them already."""
+import re
+
 import discover
 
 LONGEST = 300                       # characters: a longer line doesn't fit a question on a phone
@@ -118,6 +120,10 @@ YEARS = {
 
 
 # ─── In games ─────────────────────────────────────────────────────────────────
+
+# A link or a ping, which no line from a film has: the bot says a quote as it's written, in the channel.
+POINTS = re.compile(r'https?:|www\.|\b[\w-]+\.(?:com|net|org|gg|gift|io|co|ly|me|tv|xyz|ru|app|link)\b|<[@#:]|@(?:everyone|here)\b', re.I)
+
 
 def for_games(q):
     """Whether games may use a quote, or it's for chat only."""

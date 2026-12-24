@@ -168,10 +168,36 @@ test("what they add up to: over your own stubs, and counted again after a change
   const list = await screen.findByRole("list", { name: "What your films add up to" });
   expect(within(list).getAllByRole("listitem").map(li => li.querySelector("p").textContent)).toEqual(["Your longest sit this year: Jeanne Dielman, 3h 21m.", "You've been out five weeks in a row."]);
   expect(within(list).getByRole("link", { name: "Jeanne Dielman" })).toHaveAttribute("href", "/films/12");
-  expect(within(list).queryAllByRole("button")).toHaveLength(0);                     // sending one comes later
+  expect(within(list).queryAllByRole("button")).toHaveLength(0);                     // (not in the club's Discord)
   expect(calls.filter(c => c.path === "/api/users/2/tidbits?group_id=7")).toHaveLength(1);
   await userEvent.click(screen.getByRole("button", { name: "At home" }));
   await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(1));
+});
+
+test("one of them goes to Discord by itself, as the club would be told it, and comes down again", async () => {
+  const told = stat("changed:2:2026", { text: "Heat went from three stars to four for Ana the second time.", number: "+1", unit: "star" });
+  const mine = [{ ...stat("changed:2:2026", { text: "Ran went from one star to five for you the second time." }), share: told, post: null },
+    { ...stat("weeks:2:2026", { text: "You've been out five weeks in a row." }), share: null }, { ...stat("age:2:2026"), text: "The films you see are 40 years old on average.", more: true }];
+  const up = { id: 31, kind: "stat", status: "posted", post_at: "2026-12-23T20:00:00", jump_url: "https://discord.test/31", by: { id: 2, name: "Ana" } };
+  const { calls } = page({}, undefined, { "GET /api/users/2/tidbits": mine, "POST /api/discord/shares": reply(201, up), "DELETE /api/discord/shares/31": {} });
+  const list = await screen.findByRole("list", { name: "What your films add up to" });
+  expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+  await userEvent.click(screen.getByRole("button", { name: "See all 3" }));
+  expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+  expect(within(list).getAllByRole("button")).toHaveLength(1);                         // the others can't go there
+  await userEvent.click(within(list).getByRole("button", { name: /^Share: Ran went/ }));
+  let sheet = screen.getByRole("dialog", { name: "Share this" });
+  expect(sheet).toHaveTextContent("Heat went from three stars to four for Ana");
+  expect(sheet).not.toHaveTextContent("Ran");
+  expect(calls.some(c => c.method === "POST")).toBe(false);
+  await userEvent.click(within(sheet).getByRole("button", { name: "Post in Discord" }));
+  expect(calls.find(c => c.method === "POST").body).toEqual({ kind: "stat", group_id: 7, stat: "changed:2:2026" });
+  await userEvent.click(await within(list).findByRole("button", { name: /^Shared: Ran went/ }));
+  sheet = screen.getByRole("dialog", { name: "Share this" });
+  expect(within(sheet).getByRole("link", { name: /You posted it in Discord/ })).toHaveAttribute("href", "https://discord.test/31");
+  await userEvent.click(within(sheet).getByRole("button", { name: "Take it down" }));
+  expect(await within(list).findByRole("button", { name: /^Share: Ran went/ })).toBeInTheDocument();
+  expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/api/discord/shares/31" });
 });
 
 test("nothing to add up is nothing there", async () => {

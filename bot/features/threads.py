@@ -12,9 +12,10 @@ import discord
 from discord.ext import tasks
 from api import ApiError
 import embeds
+import people_embeds
 from .shared import (DEFAULT_GROUP_ID, GONE_MSG, SITE_URL, InItsClub, api, api_failure, channel_for, client, club, club_of, club_zone,
                      connected_clubs, discord_identity, dm_owner, marked, register, reply_failure, send_once, use_club)
-from . import alerts, challenges, menu, polls, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
+from . import alerts, challenges, menu, polls, posting, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
 
 
 # ─── Screening discussion threads ─────────────────────────────────────────────
@@ -457,6 +458,8 @@ def share_content(kind, data):
             view.add_item(DiscussButton(card['showtime_id']))
         view.add_item(discord.ui.Button(label='On the site', url=f"{SITE_URL}{card['site_path']}"))
         return embeds.invite_message(data), embeds.invite_embed(data), view
+    if kind == 'stat':
+        return None, posting.signed({'embed': people_embeds.stat_embed(data)}, data['by'])['embed'], None
     if kind == 'poll':
         view = (polls.vote_open_view([{'id': data['poll_id'], 'title': data['title']}])
                 if data.get('status', 'open') == 'open' else None)

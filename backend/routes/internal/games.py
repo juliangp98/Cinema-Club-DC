@@ -379,7 +379,7 @@ def internal_trivia_today():
 @app.route('/api/internal/trivia/answer', methods=['POST'])
 @require_internal
 def internal_trivia_answer():
-    """A trivia button in Discord: {discord ident, question_id, choice}."""
+    """An answer in Discord: {discord ident, question_id, choice} (questions.read_choice)."""
     import trivia
     data = request.json or {}
     user, err = resolve_discord_user(data)
@@ -387,7 +387,7 @@ def internal_trivia_answer():
         return err
     group = db.session.get(Group, _as_int(data.get('group_id')) or 0)
     result, error = trivia.answer(group, user, _as_int(data.get('question_id')),
-                                  data.get('choice') if isinstance(data.get('choice'), int) else None, source='discord')
+                                  data.get('choice'), source='discord')
     if error:
         return jsonify({'error': error}), 400
     return jsonify(result)
@@ -592,6 +592,8 @@ def _quote_fields(data):
         return None, (jsonify({'error': 'The quote is empty'}), 400)
     if len(text) > 2000:   # Discord's message limit — the bot posts the line as-is
         return None, (jsonify({'error': "Quotes can't be longer than a Discord message (2,000 characters)"}), 400)
+    if quote_facts.POINTS.search(text):
+        return None, (jsonify({'error': "A quote can't have a link or a ping in it."}), 400)
     return {'text': text,
             'movie': (data.get('movie') or '').strip()[:200] or None,
             'character': (data.get('character') or '').strip()[:200] or None}, None
@@ -626,7 +628,8 @@ def internal_quotes():
     """The quotes a club's server sees (group_id: the classics and its own).
     With `q`: a search over text, movie and character. Without: the whole
     list, which the bot caches per club.
-    `newest=1` puts recent additions first."""
+    `newest=1` puts recent additions first. The whole list is what it says in the
+    channel by itself, so one saved with a link or a ping isn't on it."""
     q = (request.args.get('q') or '').strip()
     limit = min(request.args.get('limit', 5000, type=int), 5000)
     query = Quote.seen_by(_quote_group())
@@ -635,7 +638,24 @@ def internal_quotes():
         query = query.filter(db.or_(Quote.text.ilike(like), Quote.movie.ilike(like),
                                     Quote.character.ilike(like)))
     order = Quote.id.desc() if request.args.get('newest') else Quote.id
-    return jsonify([row.to_dict() for row in query.order_by(order).limit(limit)])
+    rows, whole = query.order_by(order).limit(limit), not (q or request.args.get('newest'))
+    return jsonify([row.to_dict() for row in rows if not (whole and quote_facts.POINTS.search(row.text))])
+
+
+@app.route('/api/internal/quotes/named', methods=['POST'])
+@require_internal
+def internal_quote_named():
+    """Somebody said something in a club's channel, and the bot's roll came up: the line to answer with, if
+    there is one. text; earlier: the channel's last messages, the latest first; write: the roll allows a line
+    of the AI's own. `random`: they named nothing, so any quote will do if they were talking movies."""
+    data = request.json or {}
+    group = db.session.get(Group, _quote_group() or 0)
+    if not group or group.quote_replies is False:
+        return jsonify({'line': None, 'random': False})
+    import quote_replies
+    earlier = [str(t)[:600] for t in data.get('earlier') or []][:quote_replies.EARLIER]
+    line, named = quote_replies.reply(group, str(data.get('text') or ''), earlier, may_write=bool(data.get('write')))
+    return jsonify({'line': line, 'random': not named})
 
 
 @app.route('/api/internal/quotes/<int:quote_id>')

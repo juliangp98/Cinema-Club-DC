@@ -11,6 +11,7 @@ import { Segmented, ASK_ALWAYS_NEVER, POST_MODES } from "../ui/TicketRow";
 import ActionError, { useAction } from "../ui/ActionError";
 import { CardState } from "../ui/Loading";
 import NumberInput from "../ui/NumberInput";
+import Question from "../ui/Question";
 import AnswerCard, { AnswerGrid, AnswerStrip, AnswerWinner, AnswerWinners } from "../ui/AnswerCard";
 import SuggestInput from "../ui/SuggestInput";
 import Avatar, { ClubBadge } from "../ui/Avatar";
@@ -87,6 +88,22 @@ const ANSWERS = [
   { id: 4, text: "Suspiria", extra: { kind: "film", year: 1977, poster_url: `${TMDB}/f4EJQrq5bKCqJK6I5moST9kur2p.jpg` } },
   { id: 5, text: "A film with no poster", extra: { kind: "film", detail: "Shows its name instead" } },
 ];
+
+const FOUR = { options: ["The Thing", "In the Mood for Love", "Suspiria", "Hairspray"],
+               beside: [...ANSWERS.slice(1, 4).map(a => a.extra.poster_url), `${TMDB}/n78VVWG1jsEpMCtcye13wy1RiAx.jpg`] };
+// Each with what it's told once it's answered.
+const QUESTIONS = [
+  [{ prompt: "Which of these did Wong Kar-wai direct?", ...FOUR }, () => ({ answer: 1 })],
+  [{ prompt: "Put these in order, oldest first.", shape: "order", ...FOUR },
+   yours => ({ answer: 13, yours, order: [2, 0, 3, 1], notes: ["1982", "2000", "1977", "1988"] })],
+  [{ prompt: "The Thing: two of these are true. Which is the lie?", options: ["Kurt Russell is in it", "It came out in 1982", "It runs 2h 40m"],
+     above: [{ url: FOUR.beside[0], alt: "The poster of The Thing" }] }, () => ({ answer: 2, notes: [null, null, "The lie. It runs 1h 49m."] })],
+];
+
+function SampleQuestion({ q, told }) {
+  const [mine, setMine] = useState(null);
+  return <Question q={mine === null ? q : { ...q, ...told(mine) }} picked={mine} onAnswer={setMine} />;
+}
 
 export default function StyleguidePage() {
   const shell = useShell();
@@ -212,6 +229,11 @@ export default function StyleguidePage() {
       <AnswerWinners label="Sample winners" winners={[["Best Director", 0], ["Best Horror", 1], ["Best Picture", 2]].map(([question, i]) => ({ ...ANSWERS[i], question }))} />
       <SuggestInput value={typed} onChange={setTyped} onPick={r => setTyped(r.text)} label="Sample answer" placeholder="An answer: a film, a person or anything"
                     search={async q => ANSWERS.filter(a => a.text.toLowerCase().includes(q.toLowerCase())).map(a => ({ ...a, sub: a.extra.detail }))} />
+
+      <SectionTitle>Trivia questions</SectionTitle>
+      <p className="ui-hint">Question: whatever its shape, on the trivia card, in a challenge and for whoever checks today's. It fits the room it's given: four posters are a row, or
+        two by two; three choices stack on a phone. Tap films to put them in order, tap again to take one back. Yours and the right one are marked.</p>
+      {QUESTIONS.map(([q, told]) => <SampleQuestion key={q.prompt} q={q} told={told} />)}
 
       <SectionTitle>Theatres and cities</SectionTitle>
       <p className="ui-hint">TheatrePicker is the one way to choose theatres (a club's, starting a club, Your taste, the Where

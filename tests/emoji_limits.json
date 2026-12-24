@@ -58,7 +58,7 @@
   "frontend/src/kernels.js": 3,
   "frontend/src/pages/BrowsePage.jsx": 2,
   "frontend/src/pages/Calendar.jsx": 3,
-  "frontend/src/pages/ChallengePage.jsx": 12,
+  "frontend/src/pages/ChallengePage.jsx": 11,
   "frontend/src/pages/ClubPage.jsx": 1,
   "frontend/src/pages/DiscoverMore.jsx": 4,
   "frontend/src/pages/DiscoverPage.jsx": 8,
@@ -82,7 +82,7 @@
   "frontend/src/ui/Poster.jsx": 1,
   "frontend/src/ui/SearchBox.jsx": 4,
   "frontend/src/ui/TasteChips.jsx": 3,
-  "frontend/src/ui/TriviaCard.jsx": 8,
+  "frontend/src/ui/TriviaCard.jsx": 3,
   "frontend/src/ui/VersusBar.jsx": 1
  }
 }

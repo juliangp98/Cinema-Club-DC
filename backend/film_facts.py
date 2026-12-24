@@ -11,6 +11,9 @@ owner hears of it.
 One answer that TMDB has no such film changes nothing: it's asked again a day later, along with a film it does have, and
 only then is ours unlinked from it (tmdb_terms.forget). A few of those at once is trouble at TMDB, not that many films
 gone. One it has nothing on is asked about again a month later, and then once more: a new one may just be early.
+
+A film of ours it dropped may be there under another number, so it's looked for by title and year about once a week, even
+when no theatre lists it, for as long as we have its year (_find_again).
 """
 import json
 import os
@@ -33,6 +36,8 @@ NO_SUCH_FILM = 34                   # TMDB's own code for it: a 404 without that
 TOO_MANY = 3                        # films it says it hasn't got, in one batch: that's not the films
 SURE_AFTER = timedelta(days=1)      # between the two times it has to say so
 DOUBTED = 2                         # films asked that second time at a look
+LOST = 3                            # films it dropped, looked for again at a look
+LOOK_AGAIN = timedelta(days=7)      # after the last time
 SWEEP_EVERY = 86400                 # seconds between sweeps for what's too old (tmdb_terms.let_go)
 
 _last = set()                       # films it failed on as it went down: after the rest, in case it's them
@@ -255,6 +260,145 @@ def fill():
     return done
 
 
+# ─── Films it dropped ─────────────────────────────────────────────────────────
+
+def _lost():
+    """Our films TMDB dropped (tmdb_terms.forget)."""
+    from app import Movie
+    return Movie.query.filter(Movie.year_until.isnot(None), Movie.tmdb_id.is_(None))
+
+
+def _told(**now):
+    """What the owner knows of them: {told: films, at: when, twins: films with a second page}. `now`: that's changed.
+    Caller commits."""
+    from app import db, BotSetting
+    row = db.session.get(BotSetting, 'tmdb_dropped')
+    out = {'told': [], 'at': None, 'twins': [], **(json.loads(row.value) if row else {}), **now}
+    if now:
+        db.session.merge(BotSetting(key='tmdb_dropped', value=json.dumps(out)))
+    return out
+
+
+def _numbers(names, year):
+    """TMDB's numbers for the films with one of these titles, word for word, from that year. The likeliest first."""
+    out = []
+    for name in names:
+        for r in (_ask('/search/movie', query=name, year=year) or {}).get('results') or []:
+            if enrich._norm(name) in (enrich._norm(r.get('title')), enrich._norm(r.get('original_title'))) and (r.get('release_date') or '')[:4] == year:
+                out.append(r['id'])
+    return list(dict.fromkeys(out))[:3]
+
+
+def _could_be(names, year, was):
+    """The films at TMDB that could be one it dropped, {number: facts}: the old number's if it has that again, else all
+    those with the title and the year."""
+    def same(numbers):
+        found = {tid: _look_up(tid) for tid in numbers}
+        return {tid: f for tid, f in found.items() if f and f['film'].get('release_year') == year}
+    return (same([was]) if was else {}) or same(_numbers(names, year))
+
+
+def _find_again():
+    """Look for a few of the films TMDB dropped, while we have the year that tells one from a later film with its title.
+    One it has under another number is the page it was, with its details back. If that film has a page here already, or two
+    films there have the title and the year, nothing changes and the owner hears of it once."""
+    from app import db, Movie, MovieAlias, _utcnow_naive
+    from scrapers.base import title_search_variants
+    now = _utcnow_naive()
+    due = _lost().filter(Movie.release_year != '', db.or_(Movie.enrich_attempted_at.is_(None), Movie.enrich_attempted_at <= now - LOOK_AGAIN))
+    for m in due.order_by(Movie.enrich_attempted_at, Movie.id).limit(LOST).all():
+        mid, title, year, was = m.id, m.title, str(m.release_year)[:4], m.tmdb_was
+        labels = [title, *(a.title for a in MovieAlias.query.filter_by(movie_id=mid))]
+        db.session.commit()                                  # nothing open while TMDB is asked
+        try:
+            found = _could_be(list(dict.fromkeys(v for label in labels for v in title_search_variants(label)))[:5], year, was)
+            m = db.session.get(Movie, mid)
+            if not m or m.tmdb_id:                           # the owner was first (link)
+                continue
+            m.enrich_attempted_at = now
+            twin = Movie.query.filter(Movie.tmdb_id.in_(found)).first()
+            if len(found) > 1 or twin:
+                _ask_owner(m, list(found), twin)
+            elif found:
+                (tid, facts), = found.items()
+                _is(m, tid, facts)
+            db.session.commit()
+            if m.tmdb_id:
+                print(f'Film facts: TMDB has "{title}" as {m.tmdb_id} now: its details are back', flush=True)
+        except Unreachable:
+            raise
+        except Exception as e:                               # the others go on, and this one waits its week
+            db.session.rollback()
+            print(f'Film facts: looking for "{title}" again: {type(e).__name__}: {e}', flush=True)
+            Movie.query.filter_by(id=mid).update({'enrich_attempted_at': now}, synchronize_session=False)
+            db.session.commit()
+
+
+def _is(m, tid, facts):
+    """That film at TMDB is this one of ours. Caller commits."""
+    m.tmdb_id = tid
+    tmdb_terms.found_again(m)
+    _save(tid, facts)
+
+
+def _ask_owner(m, numbers, twin):
+    """Which film a dropped one is now is the owner's to say when it isn't plain, as nothing takes it back. Caller commits."""
+    from app import FRONTEND_URL
+    twins = _told()['twins']
+    if m.id in twins:
+        return
+    still = {mid for mid, in _lost().with_entities(type(m).id)}
+    _told(twins=[mid for mid in twins if mid in still] + [m.id])
+    page, run = f'{FRONTEND_URL}/films/{m.id}', f'`sudo docker exec cinemaclub-backend python backfill_enrichment.py --film {m.id} --tmdb %s`'
+    if len(numbers) > 1:
+        tmdb_terms.tell_owner(
+            f'TMDB dropped "{m.title}" ({m.release_year}), and now has {len(numbers)} films with that title and year: '
+            f"{', '.join(f'https://www.themoviedb.org/movie/{n}' for n in numbers)}. Nothing was changed on {page}. If one of them is that film, this "
+            f"puts its details back, with that one's number at the end: {run % 'NUMBER'}")
+    else:
+        tmdb_terms.tell_owner(
+            f'"{m.title}" ({m.release_year}) has two pages on the site: {page} lost its details when TMDB dropped the film, and '
+            f"{FRONTEND_URL}/films/{twin.id} has the ones TMDB gives under its new number. Nothing was merged. If they're the same film, this makes them "
+            f"one page, with the screenings and everything members did on either, and can't be undone: {run % numbers[0]}")
+
+
+def link(movie_id, tid):
+    """The owner says which film at TMDB one that it dropped is (backfill_enrichment.py --film --tmdb). If another page has
+    that number, the two become one. Returns what happened, in words."""
+    from app import db, Movie
+    from references import merge_same_films
+    m = db.session.get(Movie, movie_id)
+    if not m or m.tmdb_id or not m.year_until:
+        return f"Nothing changed: page {movie_id} isn't of a film TMDB dropped."
+    facts, title = _look_up(tid), m.title
+    if not facts:
+        return f'Nothing changed: TMDB has no film {tid}.'
+    year = facts['film'].get('release_year')
+    if m.release_year and year != str(m.release_year)[:4]:
+        return f"Nothing changed: film {tid} is from {year or 'no year TMDB knows'}, and {title} is from {m.release_year}."
+    _is(m, tid, facts)
+    db.session.commit()
+    return f'{title} is film {tid} at TMDB now, with its details back' + (', and its two pages are one.' if merge_same_films() else '.')
+
+
+def _tell_dropped():
+    """The owner hears which of our films TMDB dropped, once and no more than one DM a day. Commits."""
+    from app import db, _utcnow_naive
+    now, lost, was = _utcnow_naive(), _lost().all(), _told()
+    new = [m.title for m in lost if m.id not in was['told']]
+    if not new or (was['at'] and datetime.fromisoformat(was['at']) > now - tmdb_terms.A_DAY):
+        return
+    one = len(new) == 1
+    tmdb_terms.tell_owner(
+        f"TMDB doesn't have {tmdb_terms.named(new)} anymore, so the details and {'poster' if one else 'posters'} from there are gone. Screenings, theatres' "
+        f"own details and everything members wrote are still there. The site looks for {'it' if one else 'them'} at TMDB by title and year every week, "
+        f"for as long as it may keep the year, and {'the page gets its' if one else 'the pages get their'} details back if that finds {'it' if one else 'them'}.")
+    _told(told=[m.id for m in lost], at=now.isoformat())
+    db.session.commit()
+
+
+# ─── In the background ────────────────────────────────────────────────────────
+
 def _only_one():
     """The lock that lets one server process do this, or None if another has it. It's let go when the process ends."""
     import fcntl
@@ -269,8 +413,9 @@ def _only_one():
         return None
 
 
-def _mind_silence(silent):
-    """The owner hears it once when TMDB hasn't answered for a day (`silent`: it didn't just now). Commits."""
+def _mind_silence(silent, no_key=False):
+    """The owner hears it once when TMDB hasn't answered for a day (`silent`: it didn't just now). `no_key`: it couldn't be
+    asked, which only matters if there's something of its to lose. Commits."""
     from app import db, BotSetting, FilmFacts, _utcnow_naive
     row, now = db.session.get(BotSetting, 'tmdb_silent'), _utcnow_naive()          # since when, and 'told'
     if row and not silent:
@@ -281,10 +426,14 @@ def _mind_silence(silent):
         row.value += ' told'
         oldest = db.session.query(db.func.min(FilmFacts.asked_at)).scalar()
         goes = max(now, oldest + tmdb_terms.GONE) if oldest else None
-        tmdb_terms.tell_owner(
-            "TMDB, where film details and posters come from, hasn't answered for a day. The site keeps showing what it has. TMDB's terms let us "
-            "keep that for six months" + (f", so if it stays like this, the first of it goes around {goes:%B} {goes.day}" if goes else '')
-            + ". If its key was changed, TMDB_API_TOKEN on the server needs the new one.")
+        if goes or not no_key:
+            tmdb_terms.tell_owner(
+                ("The site's key for TMDB, where film details and posters come from, is missing, so TMDB can't be asked for anything." if no_key else
+                 "TMDB, where film details and posters come from, hasn't answered for a day.")
+                + " The site keeps showing what it has. TMDB's terms let us keep that for six months"
+                + (f", so if it stays like this, the first of it goes around {goes:%B} {goes.day}" if goes else '')
+                + (". TMDB_API_TOKEN on the server is empty: it needs the key." if no_key else
+                   ". If its key was changed, TMDB_API_TOKEN on the server needs the new one."))
     db.session.commit()
 
 
@@ -295,8 +444,9 @@ def _look():
     import poll_pictures
     from app import db
     silent = trouble = None
-    if enrich._tmdb_token():
-        for ask in (fill, lambda: poll_pictures.renew(_ask)):
+    key = enrich._tmdb_token()
+    if key:
+        for ask in (fill, _find_again, lambda: poll_pictures.renew(_ask)):
             try:
                 ask()
             except Unreachable as e:
@@ -304,8 +454,9 @@ def _look():
             except Exception as e:
                 db.session.rollback()
                 trouble = trouble or e
-        _mind_silence(silent)
+    _mind_silence(silent or not key, no_key=not key)
     if _swept is None or time.monotonic() - _swept >= SWEEP_EVERY:
+        _tell_dropped()
         tmdb_terms.let_go()
         _swept = time.monotonic()
     if silent or trouble:

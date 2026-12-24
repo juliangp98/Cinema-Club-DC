@@ -13,10 +13,11 @@ from discord import app_commands
 from discord.ext import tasks
 import club_embeds
 import embeds
+import people_embeds
 import wording
 from .shared import (DEFAULT_GROUP_ID, SITE_URL, api, backend_ready, channel_for, client, club, club_for_guild, club_now,
                      connected_clubs, is_home_guild, movies_channel, refresh_servers, register)
-from . import front_desk, menu      # used at call time, so the order they load in doesn't matter
+from . import front_desk, menu, profile      # used at call time, so the order they load in doesn't matter
 
 
 @menu.command('help', 'A quick guide to the club bot’s commands')
@@ -127,12 +128,31 @@ async def the_month(m, p=''):
     """The club's month (or year) on one card: how many films, who saw the most, whose keys are new."""
     if not p:
         return menu.to('month', p=_periods()[0][1])
-    return await _month(p, [menu.pick('Which month, or the year', _periods(), m.same(p=menu.PICK), chosen=p)])
+    return await _month(p, [menu.pick('Which month, or the year', _periods(), m.same(p=menu.PICK), chosen=p),
+                            [menu.button('One at a time', menu.to('club-stats'))]])
 
 
 @the_month.public
 async def the_month_card(_, p=''):
     return await _month(p)
+
+
+@menu.screen('club-stats', parent='month')
+async def club_stats(m):
+    """The month so far, a line each, naming only who the bot may."""
+    d = await api.get('/api/internal/stats', **m.who, of='club')
+    return menu.Card(people_embeds.stats_embed({**d, 'items': [t['share'] for t in d['items']]}),
+                     [row for row in (profile.pick_a_stat(d, menu.to('club-stat', n=menu.PICK)),) if row])
+
+
+@menu.screen('club-stat', parent='club-stats', kind='board')
+async def club_stat(_, n=''):
+    return menu.Card(await profile.stat_of(n))
+
+
+@club_stat.public
+async def club_stat_card(_, n=''):
+    return menu.Card(await profile.stat_of(n), [[menu.button('The month', menu.to('month'))]])
 
 
 async def _keys():

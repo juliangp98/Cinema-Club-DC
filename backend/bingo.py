@@ -176,7 +176,7 @@ def keep(films=(), entries=()):
     import letterboxd
     from app import db, Attendance, BingoCard, BingoKept, Group, GroupMembership, LetterboxdEntry, MemberEdit, Movie, Showtime, Watchlist
     read = db.session.query                                 # columns, not objects: an object has the new details already
-    shows = read(Showtime.id, Showtime.start_time, Movie.genres, Movie.release_year, Movie.runtime_minutes).join(
+    shows = read(Showtime.id, Showtime.movie_id, Showtime.start_time, Movie.genres, Movie.release_year, Movie.runtime_minutes).join(
         Movie, Movie.id == Showtime.movie_id).filter(Showtime.movie_id.in_(films), db.or_(
             Showtime.id.in_(db.select(Attendance.showtime_id).where(Attendance.status == 'went')),
             Showtime.id.in_(db.select(MemberEdit.showtime_id).where(MemberEdit.kind == 'watch')))).all() if films else []
@@ -184,7 +184,7 @@ def keep(films=(), entries=()):
     logged = read(E.user_id, E.guid, E.watched_on, E.title, E.year, E.tmdb_id, E.genres, E.runtime).filter(
         E.id.in_(entries), E.showtime_id.is_(None), E.details_at.isnot(None)).all() if entries else []
     months = {month_of(s.start_time) for s in shows} | {month_of(e.watched_on) for e in logged}
-    fills = []                                              # (card, person, watch, squares)
+    fills = []                                              # (card, person, watch, its film, squares)
     for card in BingoCard.query.filter(BingoCard.month.in_(months)) if months else ():
         year, keys = int(card.month[:4]), json.loads(card.squares_json)
         fit = lambda *film: [k for k in keys if film_fits(k, *film, year)]
@@ -192,19 +192,19 @@ def keep(films=(), entries=()):
         for s in shows:
             if month_of(s.start_time) == card.month:
                 squares = fit(_year(s), s.genres, s.runtime_minutes)
-                fills += [(card, a.user_id, _showing(s.id), squares) for a in check_ins.went(members, card.group_id, showtime_id=s.id)]
+                fills += [(card, a.user_id, _showing(s.id), s.movie_id, squares) for a in check_ins.went(members, card.group_id, showtime_id=s.id)]
         for e in logged:
             if month_of(e.watched_on) == card.month and e.user_id in members:
                 squares = fit(e.year, e.genres, e.runtime)
                 if 'watchlist' in keys:                      # (it goes by TMDB's id, which goes with a dropped film)
                     wanted = read(Movie.title, Movie.release_year, Movie.tmdb_id).join(Watchlist).filter(Watchlist.user_id == e.user_id)
                     squares += ['watchlist'] * any(letterboxd.same_film(m, {'tmdb_id': e.tmdb_id, 'title': e.title, 'year': e.year}) for m in wanted)
-                fills.append((card, e.user_id, _diary(e.guid), squares))
+                fills.append((card, e.user_id, _diary(e.guid), None, squares))
     if not fills:
         return
     have = _kept(BingoKept.card_id.in_({card.id for card, *_ in fills}))
-    for card, uid, watch, squares in fills:
-        before, was_over = have.get((card.id, uid, watch), (frozenset(), False))
+    for card, uid, watch, film, squares in fills:
+        before, was_over = _has(have, card.id, uid, watch, film)
         over = card.month < month_of(places.club_now(db.session.get(Group, card.group_id)))
         if not was_over and (over or squares):
             db.session.execute(BingoKept.__table__.insert().prefix_with('OR REPLACE').values(
@@ -218,10 +218,23 @@ def forget_diary(user_id):
 
 
 def _kept(*where):
-    """{(card, person, watch): (its squares, was the month over)}"""
-    from app import db, BingoCard, BingoKept as K
-    return {(card, uid, watch): (frozenset(squares.split(',')) - {''}, over) for card, uid, watch, squares, over in
-            db.session.query(K.card_id, K.user_id, K.watch, K.squares, K.over).join(BingoCard, BingoCard.id == K.card_id).filter(*where)}
+    """{(card, person, watch): (its squares, was the month over)}, and the same by film, (card, person, the film's id)"""
+    from app import db, BingoCard, BingoKept as K, Showtime
+    showing = db.and_(K.watch.startswith(_showing('')), Showtime.id == db.cast(db.func.substr(K.watch, len(_showing('')) + 1), db.Integer))
+    out = {}
+    for card, uid, watch, squares, over, film in db.session.query(K.card_id, K.user_id, K.watch, K.squares, K.over, Showtime.movie_id).join(
+            BingoCard, BingoCard.id == K.card_id).outerjoin(Showtime, showing).filter(*where):
+        out[card, uid, watch] = frozenset(squares.split(',')) - {''}, over
+        if film:
+            others, ended = out.get((card, uid, film), (frozenset(), False))
+            out[card, uid, film] = others | out[card, uid, watch][0], ended or over
+    return out
+
+
+def _has(kept, card_id, user_id, watch, film):
+    """What a watch was written down with. One moved to another showing of its film ("it was the Friday one") keeps what the
+    film filled."""
+    return kept.get((card_id, user_id, watch)) or kept.get((card_id, user_id, film)) or (frozenset(), False)
 
 
 def _pick(group, month, rng):
@@ -292,9 +305,9 @@ class Reads:
         from app import BingoCard, BingoKept
         return _kept(BingoCard.group_id == self.group_id, BingoKept.user_id.in_(self.user_ids))
 
-    def fills(self, card, user_id, watch, key, now):
+    def fills(self, card, user_id, watch, key, now, film=None):
         """Does a watch fill a square the film decides (or, at home, their watchlist)? `now()`: is it so today?"""
-        squares, over = self.kept.get((card.id, user_id, watch), ((), False))
+        squares, over = _has(self.kept, card.id, user_id, watch, film)
         return key in squares or ((not over or key == 'watchlist') and now())
 
     @cached_property
@@ -340,7 +353,7 @@ def progress(card, user_id, home=None, reads=None):
 
             def fits(k):
                 if k in FILM_SQUARES:
-                    return reads.fills(card, user_id, _showing(s.id), k, lambda: show_fits(k, s, start.year))
+                    return reads.fills(card, user_id, _showing(s.id), k, lambda: show_fits(k, s, start.year), s.movie_id)
                 if k in SHOW_SQUARES:
                     return show_fits(k, s, start.year)
                 if k == 'new_theatre':

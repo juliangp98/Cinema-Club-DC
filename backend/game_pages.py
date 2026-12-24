@@ -45,15 +45,15 @@ def trivia(group, user, period='month'):
     q = TriviaQuestion.query.filter(TriviaQuestion.group_id == group.id)
     if since:
         q = q.filter(TriviaQuestion.day >= since.date())
-    questions = {x.id: x for x in q}
+    asked = {x.id: x for x in q}
     mine = {a.question_id: a for a in TriviaAnswer.query.filter(TriviaAnswer.user_id == user.id,
-                                                                 TriviaAnswer.question_id.in_(list(questions) or [0]))}
+                                                                 TriviaAnswer.question_id.in_(list(asked) or [0]))}
     levels = {lv: {'answered': 0, 'correct': 0} for lv in t.LEVELS}
     for qid, a in mine.items():
-        lv = levels[questions[qid].difficulty or 'medium']
+        lv = levels[asked[qid].difficulty or 'medium']
         lv['answered'] += 1
         lv['correct'] += bool(a.correct)
-    daily = [x for x in questions.values() if x.slot == 'daily']
+    daily = [x for x in asked.values() if x.slot == 'daily']
     stats = club_stats._trivia(group, [user.id], since)[user.id]
     you = {**stats, 'best_streak': stats['streak'],
            'streak': _current_streak(daily, {k: a.correct for k, a in mine.items()}, t.today(group)),
@@ -62,11 +62,10 @@ def trivia(group, user, period='month'):
     for a in (TriviaAnswer.query.join(TriviaQuestion, TriviaAnswer.question_id == TriviaQuestion.id)
               .filter(TriviaAnswer.user_id == user.id, TriviaQuestion.group_id == group.id)
               .order_by(TriviaAnswer.answered_at.desc(), TriviaAnswer.id.desc()).limit(HISTORY)):
-        x, options = a.question, json.loads(a.question.options_json)
+        x = a.question
         history.append({'id': x.id, 'day': x.day.isoformat(), 'prompt': x.prompt, 'daily': x.slot == 'daily',
                         'difficulty': x.difficulty or 'medium', 'correct': a.correct,
-                        'yours': options[a.choice] if 0 <= a.choice < len(options) else None,
-                        'answer': options[x.answer]})
+                        'yours': t.in_words(x, a.choice), 'answer': t.in_words(x, x.answer)})
     people = _members(group)
     board_stats = club_stats._trivia(group, [u.id for u in people], since)
     board = sorted(({'user': u.public_dict(), **board_stats[u.id]} for u in people if board_stats[u.id]['answered']),

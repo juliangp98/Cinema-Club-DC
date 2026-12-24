@@ -115,10 +115,10 @@ def _trivia(group, now):
     import places
     import trivia
     from app import TriviaAnswer, TriviaQuestion
-    if not group.trivia_enabled or not places.posting(now):
+    if not group.trivia_enabled:
         return
-    q = trivia.question_for(group)
-    if not q:
+    q = trivia.question_for(group)              # made before anyone's up, so nobody waits for it
+    if not q or not places.posting(now):
         return
     if mode(group, 'trivia') != 'never':
         _post(group, 'trivia', q.day.isoformat())
@@ -131,13 +131,12 @@ def _trivia(group, now):
     if prev:
         answers = {a.user_id: a for a in TriviaAnswer.query.filter_by(question_id=prev.id)}
         told = _told('trivia_result', since, {'day': prev.day.isoformat(), 'group': group.slug})
-        options = json.loads(prev.options_json)
         for u in players:
             if u.id in told:
                 continue
             a = answers.get(u.id)
             _notify([u], 'trivia_result', {'day': prev.day.isoformat(), 'group': group.slug, 'prompt': prev.prompt,
-                                           'answer': options[prev.answer],
+                                           'answer': trivia.in_words(prev, prev.answer),
                                            'you': None if not a else 'right' if a.correct else 'wrong',
                                            'answered': len(answers), 'correct': sum(x.correct for x in answers.values())})
 
@@ -277,8 +276,8 @@ def tick_if_due(now=None):
 
 def preview(post):
     """A post as it'll look (for the bot to post, and for admins to check):
-    {id, kind, status, ...}. Trivia carries its question and — for admins —
-    the right answer; the card its squares; a win who and which."""
+    {id, kind, status, ...}. Trivia carries its question, and for admins
+    the same `checked`, with the right answer; the card its squares; a win who and which."""
     import bingo
     import trivia
     from app import db, Group, TriviaAnswer, TriviaQuestion, User
@@ -292,7 +291,7 @@ def preview(post):
         q = TriviaQuestion.query.filter_by(group_id=group.id, slot='daily', day=datetime.fromisoformat(post.ref).date()).first()
         if q:
             prev = TriviaQuestion.query.filter_by(group_id=group.id, slot='daily', day=q.day - timedelta(days=1)).first()
-            out.update(question=trivia.as_dict(q), answer=q.answer,
+            out.update(question=trivia.as_dict(q), checked=trivia.as_dict(q, reveal=True),
                        yesterday=trivia.as_dict(prev, reveal=True) if prev else None,
                        can_swap=not TriviaAnswer.query.filter_by(question_id=q.id).first())
     elif post.kind == 'bingo_card':

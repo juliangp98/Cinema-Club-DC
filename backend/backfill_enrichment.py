@@ -10,12 +10,17 @@ it stops when OMDb refuses (its 1,000-a-day limit), so re-run it the next day
 to carry on; --refresh --all redoes every matched film. About two API calls
 per film.
 
+--film and --tmdb do one thing only: they say which film at TMDB one that it
+dropped is now, when the site couldn't tell (its owner gets a DM with the line
+to run). If that film has a page already, the two become one for good.
+
 Usage:
     # Local
     cd backend && ./venv/bin/python backfill_enrichment.py [--force] [--refresh [--all]]
 
     # Inside the production container
     sudo docker exec cinemaclub-backend python backfill_enrichment.py [--force] [--refresh [--all]]
+    sudo docker exec cinemaclub-backend python backfill_enrichment.py --film 123 --tmdb 45678
 """
 
 import argparse
@@ -24,10 +29,11 @@ import time
 
 from app import app, db, prepare_db, Movie, MovieAlias, Showtime
 import enrich
+import film_facts
 from enrich import enrich_by_tmdb_id, enrich_movie
 from scrapers.base import event_label, parse_movie_title
 from scrapers.sync import (_apply_movie_fields, adopt_matched_title, consolidate_catalog,
-                           enrichment_due, found_again, lookup_film)
+                           enrichment_due, lookup_film)
 
 
 def _report(stats):
@@ -47,7 +53,7 @@ def lookup_unmatched(force=False):
             labels.sort(key=lambda t: parse_movie_title(t)[1] is None)  # "(YYYY)" labels first
             data = label = None
             for label in labels:
-                data = found_again(movie, lookup_film(enrich_movie, label, movie.release_year))
+                data = lookup_film(enrich_movie, label, movie.release_year)
                 if data:
                     break
             movie.enrich_attempted_at = datetime.datetime.utcnow()
@@ -100,9 +106,17 @@ def main():
     parser.add_argument('--refresh', action='store_true',
                         help='re-download details for matched films not refreshed yet')
     parser.add_argument('--all', action='store_true', help='with --refresh: every matched film')
+    parser.add_argument('--film', type=int, metavar='PAGE', help='a film TMDB dropped, by the number in its page\'s address')
+    parser.add_argument('--tmdb', type=int, metavar='NUMBER', help='with --film: the number it has at TMDB now')
     args = parser.parse_args()
+    if (args.film is None) != (args.tmdb is None):
+        parser.error('--film and --tmdb go together')
 
     prepare_db()                          # a database the new code hasn't started on yet: migrate it first
+    if args.film is not None:
+        with app.app_context():
+            print(film_facts.link(args.film, args.tmdb))
+        return
     print('Cleaning up the catalog…')
     _report(consolidate_catalog())
     lookup_unmatched(force=args.force)

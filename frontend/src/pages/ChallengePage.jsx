@@ -9,6 +9,7 @@ import Avatar from "../ui/Avatar";
 import PersonLink from "../ui/PersonLink";
 import Loading, { LoadError } from "../ui/Loading";
 import { dayDateAt } from "../dates";
+import ChallengeResults from "../components/ChallengeResults";
 import { ROUNDS } from "../components/QuizGames";
 import { untilText } from "../components/PollList";
 import { Backing, CHALLENGE_STATUS, STATUS_ICONS, STATUS_WORDS, lengthLine, netClass, signed, stakesLine } from "../components/Challenges";
@@ -51,35 +52,6 @@ function Ballot({ apiBase, q, busy, onAnswer, onTimeUp }) {
       <Round r={q} busy={busy} apiBase={apiBase} onAnswer={onAnswer} />
     </Panel>
   );
-}
-
-// Each game, question by question, everyone side by side.
-function Results({ c }) {
-  const players = c.players.filter(p => ["finished", "forfeit"].includes(p.status));
-  const name = id => players.find(p => p.user.id === id)?.user.name;
-  return c.results.map(game => (
-    <Panel key={game.round} as="div" tone="plain" className="ch-results" title={`${c.gauntlet ? `Game ${game.round + 1}: ` : ""}${game.emoji} ${game.label}`}
-           hint={game.winners.length ? `Won by ${game.winners.map(name).join(" and ")}` : "Nobody scored"}>
-      <div className="ch-table-wrap">
-        <table className="ch-table">
-          <thead><tr><th scope="col">Question</th>{players.map(p => <th key={p.user.id} scope="col">{p.user.name}</th>)}</tr></thead>
-          <tbody>
-            {game.questions.map(row => (
-              <tr key={row.q}>
-                <th scope="row">{row.summary}</th>
-                {players.map(p => {
-                  const a = row.answers[String(p.user.id)];
-                  return <td key={p.user.id} className={a?.right ? "right" : a ? "wrong" : ""}>
-                    {!a ? "—" : a.timeout ? "⏱️" : a.right ? `✓ +${a.points}` : "✗"}
-                  </td>;
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Panel>
-  ));
 }
 
 // A challenge (/challenges/<id>): who's in and what's on the line, your turn
@@ -221,7 +193,7 @@ export default function ChallengePage({ apiBase }) {
         </Panel>
       )}
 
-      {c.status === "done" && c.results && <Results c={c} />}
+      {c.status === "done" && c.results && <ChallengeResults challenge={c} />}
       {c.status === "cancelled" && <p className="pv-empty">Called off. Nothing changed hands.</p>}
     </div>
   );

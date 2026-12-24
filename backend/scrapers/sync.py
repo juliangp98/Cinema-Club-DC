@@ -20,7 +20,7 @@ ENRICH_RETRY_AFTER = datetime.timedelta(days=7)
 
 
 def enrichment_due(movie, force=False):
-    if movie.tmdb_id:
+    if movie.tmdb_id or movie.year_until:                    # (one TMDB dropped is for film_facts._find_again to look for)
         return False
     return (force or not movie.enrich_attempted_at
             or datetime.datetime.utcnow() - movie.enrich_attempted_at >= ENRICH_RETRY_AFTER)
@@ -84,14 +84,6 @@ def other_film(movie, year):
     return bool(movie.tmdb_id or movie.year_until)
 
 
-def found_again(movie, enriched):
-    """A lookup's answer about a film by its title. For one TMDB dropped, only if the year says it's the same film: a
-    later one with that title mustn't take over its screenings and what people did with it."""
-    if movie.year_until and enriched and (not enriched.get('release_year') or other_film(movie, enriched['release_year'])):
-        return None
-    return enriched
-
-
 def _match_movie(Movie, MovieAlias, m, enrich_movie):
     """Find the Movie for scraped dict `m`.
 
@@ -106,8 +98,7 @@ def _match_movie(Movie, MovieAlias, m, enrich_movie):
     if movie:
         if not enrichment_due(movie):
             return movie, None, False
-        year = (movie.year_until and movie.release_year) or m.get('release_year') or movie.release_year
-        return movie, found_again(movie, lookup_film(enrich_movie, label, year)), True
+        return movie, lookup_film(enrich_movie, label, m.get('release_year') or movie.release_year), True
 
     enriched = lookup_film(enrich_movie, label, m.get('release_year'))
     if enriched:
@@ -121,7 +112,8 @@ def _match_movie(Movie, MovieAlias, m, enrich_movie):
         # Same clean title; require year agreement when both sides have one
         if other_film(cand, year):
             continue
-        return cand, found_again(cand, enriched), True
+        # (a title and a year aren't enough to say TMDB has one it dropped again: film_facts._find_again is choosier)
+        return cand, None if cand.year_until else enriched, True
     return None, enriched, True
 
 
@@ -180,10 +172,9 @@ def consolidate_catalog():
             if mv.tmdb_id and mv.id not in gone:
                 matched.setdefault(mv.title_normalized, []).append(mv)
         for mv in movies:
-            if mv.tmdb_id or mv.id in gone:
+            if mv.tmdb_id or mv.id in gone or mv.year_until:              # (one TMDB dropped is the owner's to join: film_facts.link)
                 continue
-            cands = [c for c in matched.get(mv.title_normalized, [])
-                     if not other_film(c, mv.release_year) and found_again(mv, {'release_year': c.release_year})]
+            cands = [c for c in matched.get(mv.title_normalized, []) if not other_film(c, mv.release_year)]
             if len(cands) == 1:
                 fill_gaps(cands[0], mv)
                 gone.add(mv.id)
@@ -242,7 +233,7 @@ def _apply_movie_fields(movie, m, enriched):
         # Once TMDB has identified the film, scraped data only fills gaps —
         # otherwise every scrape would replace TMDB's details with the venue's
         # (e.g. a 1940 film's year becoming the 2026 re-release date). The year
-        # of one it dropped is what found_again goes by, so nothing fills that.
+        # of one it dropped is what it's found again by, so nothing fills that.
         def scraped(field, current):
             return (current or m.get(field)) if movie.tmdb_id or movie.year_until else (m.get(field) or current)
         movie.director = scraped('director', movie.director)

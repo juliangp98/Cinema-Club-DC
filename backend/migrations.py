@@ -56,6 +56,8 @@ def migrate():
         # R15: trivia difficulty and sources (film_pool.py)
         "ALTER TABLE trivia_question ADD COLUMN difficulty VARCHAR(8)",
         "ALTER TABLE trivia_question ADD COLUMN tmdb_id INTEGER",
+        "ALTER TABLE trivia_question ADD COLUMN shape VARCHAR(10)",
+        "ALTER TABLE trivia_question ADD COLUMN show_json TEXT",
         "ALTER TABLE 'group' ADD COLUMN trivia_source VARCHAR(8) DEFAULT 'both'",
         "ALTER TABLE 'group' ADD COLUMN quizzes_json TEXT",
         "ALTER TABLE 'group' ADD COLUMN show_json TEXT",
@@ -71,6 +73,7 @@ def migrate():
         "ALTER TABLE film_facts ADD COLUMN imdb_id VARCHAR(20)",
         "ALTER TABLE film_facts ADD COLUMN missing_at DATETIME",
         "ALTER TABLE movie ADD COLUMN year_until DATETIME",
+        "ALTER TABLE movie ADD COLUMN tmdb_was INTEGER",
         "ALTER TABLE user ADD COLUMN avatar_url TEXT",
         "ALTER TABLE movie ADD COLUMN genres TEXT DEFAULT ''",
         "ALTER TABLE rsvp ADD COLUMN group_id INTEGER REFERENCES 'group'(id)",
@@ -225,6 +228,12 @@ def migrate():
             db.session.execute(db.text(f"UPDATE 'group' SET {on} WHERE id = :g"), {'g': HOME_GROUP_ID})
             db.session.add(BotSetting(key=done, value='1'))
             db.session.commit()
+    # The quotes it drops into the talk were always on: every club keeps them until an organizer turns them off (Dec 2026).
+    try:
+        db.session.execute(db.text("ALTER TABLE 'group' ADD COLUMN quote_replies BOOLEAN DEFAULT 1"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()   # already added
     # SEO (Oct 2026): with the site open to search engines, the Discord
     # server's club becomes invite-only — not listed on the Clubs page, and
     # strangers can't ask to join (an admin can change it in Club settings).
@@ -512,6 +521,8 @@ def _migrate_trivia_slots():
             created_at DATETIME,
             difficulty VARCHAR(8),
             tmdb_id INTEGER,
+            shape VARCHAR(10),
+            show_json TEXT,
             UNIQUE (group_id, day, slot)
         )
     """))

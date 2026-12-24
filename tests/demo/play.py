@@ -117,8 +117,16 @@ def truth(cid, uid):
         return state['sets'][str(r)][i]['answer']
 
 
-def wrong(choice):
-    return {'before': 'after', 'after': 'before'}.get(choice, (choice + 1) % 4 if isinstance(choice, int) else choice)
+def wrong(choice, q):
+    """Another answer to a question: `q`, as the player sees it."""
+    n = 24 if q.get('shape') == 'order' else len(q.get('options') or ())
+    return {'before': 'after', 'after': 'before'}.get(choice) or (choice + 1) % n
+
+
+def letters(choice, q):
+    """The buttons in Discord that give an answer: one, or to put in order, all four."""
+    import questions
+    return ''.join('ABCD'[i] for i in (questions.order_of(choice, len(q['options'])) if q.get('shape') == 'order' else [choice]))
 
 
 def play_site(who, cid, pattern):
@@ -134,7 +142,7 @@ def play_site(who, cid, pattern):
             n += 1
             continue
         t = truth(cid, U[who])
-        r = c.post(f'/api/challenges/{cid}/play', json={'choice': t if mark == 'R' else wrong(t)})
+        r = c.post(f'/api/challenges/{cid}/play', json={'choice': t if mark == 'R' else wrong(t, q)})
         assert r.status_code == 200, r.json
         n += 1
 
@@ -143,9 +151,10 @@ def play_discord(bot, who, cid, pattern):
     """Answer in Discord: the challenge, Play, then the answer buttons, as `who`."""
     me, n = phone(who).open('chal-play', c=cid), 0
     while 'A' in me.labels or 'Zoom out' in me.labels or any(x.startswith('Before') for x in me.labels):
-        t = truth(cid, U[who])
-        choice = t if (pattern[n] if n < len(pattern) else 'R') == 'R' else wrong(t)
-        me.press('ABCD'[choice] if 'A' in me.labels else next(x for x in me.labels if x.startswith(str(choice).title())))
+        q, t = site(who).get(f'/api/challenges/{cid}/play').json['question'], truth(cid, U[who])
+        choice = t if (pattern[n] if n < len(pattern) else 'R') == 'R' else wrong(t, q)
+        for x in letters(choice, q) if 'A' in me.labels else [next(x for x in me.labels if x.startswith(str(choice).title()))]:
+            me.press(x)
         n += 1
     return n, me
 
@@ -440,9 +449,9 @@ def scene_modes(bot, chan):
     say('\n▶ L. Every solo game in Discord on the full data: a trivia level, a decade, and the rest')
     from app import QuizRound, TriviaQuestion
     ben = phone('ben').open('trivia')                          # today's question first, if Ben hasn't had it
-    if 'A' in ben.labels:
-        ben.press('A').press('Back')
-    ben.press('Hard')
+    while {'A', 'Before'} & set(ben.labels):                    # (one press, or four to put in order)
+        ben.press(next(i.item.label for i in ben.menu.items if not i.item.disabled))
+    ben.open('trivia').press('Hard')
     with app.app_context():
         q = TriviaQuestion.query.filter(TriviaQuestion.asked_by == U['ben']).order_by(TriviaQuestion.id.desc()).first()
     check('Trivia, Hard: a hard anytime question (or the closest)', q and q.difficulty in ('hard', 'medium'),

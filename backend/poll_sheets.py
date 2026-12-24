@@ -1,7 +1,8 @@
 """Picture sheets for Discord, where a message shows one picture, not a row of
 them: a poll question's posters and photos in a grid, numbered like its list of
-answers, the winners of a finished poll side by side, or a quiz round's (the
-actors behind Who said it's answers, once it's over).
+answers, or the winners of a finished poll side by side. A trivia question's
+too, lettered like its buttons, and a quiz round's (the actors behind Who said
+it's answers, once it's over).
 
 Discord fetches a sheet from the site's public address, so its link is signed
 (nobody can walk through other clubs' polls) and names what's in it: change a
@@ -16,7 +17,8 @@ from io import BytesIO
 import poll_pictures
 
 CELL, GAP = (180, 270), 8
-MOST = {'q': 15, 'd': 15, 'p': 6, 'w': 24}     # pictures on a sheet: a question's, a draft's, a poll's, its winners'
+MOST = {'q': 15, 'd': 15, 'p': 6, 'w': 24, 't': 4, 'c': 4}     # pictures on a sheet: a question's, a draft's, a poll's, its winners'; trivia's, a challenge's
+LETTERS = 'ABCD'                 # what a trivia question's are marked with, instead of numbers
 MAX_BYTES = 6 * 1024 * 1024
 KEEP_DAYS = 45
 RETRY_AFTER = 600                # seconds before a sheet with a picture missing is tried again
@@ -72,6 +74,31 @@ def of_winners(poll):
     return _path(f'w{poll.id}', _pictures('w', _winners(poll)), False)
 
 
+def of_trivia(what, seen):
+    """A trivia question's posters in a row, from how it's shown (questions.view): its answers', or the two films it's
+    about. `what`: t<question>, or c<challenge>.<game>.<which question>. None for one with fewer."""
+    return _path(what, *_side_by_side(what[0], seen))
+
+
+def _side_by_side(kind, seen):
+    """(pictures, how they're marked) for of_trivia: every one, or none and it's asked in words."""
+    beside, above = seen.get('beside') or [], [p['url'] for p in seen.get('above') or ()]
+    urls = _pictures(kind, [{'extra': {'poster_url': u}} for u in beside or above])
+    return urls if len(urls) > 1 and all(urls) else [], LETTERS if beside else False
+
+
+def _trivia(what):
+    """What a trivia question's sheet has on it, as things stand now."""
+    import challenges
+    import questions
+    import trivia
+    from app import Challenge, TriviaQuestion, db
+    which, *at = (int(n) for n in what[1:].split('.'))
+    row = db.session.get(Challenge if at else TriviaQuestion, which)
+    q = row and (challenges.made(row, *at) if at else trivia.made_of(row))
+    return _side_by_side(what[0], questions.view(q)) if q else (None, None)
+
+
 def of_round(r, view):
     """A quiz round's pictures, from what its player sees of it (quizzes.as_dict). Higher or lower's two films keep
     theirs once the run has gone on (r12.3: up to the third)."""
@@ -84,7 +111,7 @@ def of_round(r, view):
 def _actors(view):
     """(pictures, how they're marked, names): who plays each of the characters, lettered like them, or nothing."""
     who = view.get('players') or []
-    return [p['photo'] for p in who], 'ABCD', [p['name'] for p in who]
+    return [p['photo'] for p in who], LETTERS, [p['name'] for p in who]
 
 
 def _pair(films):
@@ -92,9 +119,11 @@ def _pair(films):
 
 
 def _asked(what):
-    """(pictures, numbered, and the names to write where a picture doesn't load) for a sheet's name, as things stand now."""
+    """(pictures, how they're marked, and the names to write where one doesn't load) for a sheet's name, as things stand now."""
     import json
     from app import Poll, PollCategory, PollDraft, QuizRound, db
+    if what[0] in 'tc':
+        return _trivia(what)
     kind, _, index = what[1:].partition('.')
     row = db.session.get({'q': PollCategory, 'p': PollCategory, 'd': PollDraft, 'w': Poll, 'r': QuizRound}[what[0]], int(kind))
     if not row:
@@ -121,11 +150,12 @@ def render(what, digest, sig):
         return None
     folder = os.path.join(media.media_dir(app.instance_path), 'sheets')
     path = os.path.join(folder, f'{digest}.jpg')
+    whole_only = lambda half: None if what[0] in 'tc' else half        # one poster missing among four would stand out
     if os.path.exists(path):
         return path
     part = f'{path}.part'
     if os.path.exists(part) and time.time() - os.path.getmtime(part) < RETRY_AFTER:
-        return part
+        return whole_only(part)
     urls, numbered, *names = _asked(what)
     if urls is None or _digest(urls, numbered) != digest:
         return None
@@ -136,7 +166,7 @@ def render(what, digest, sig):
     img.save(tmp, 'JPEG', quality=86, optimize=True)
     if not whole:                    # a picture didn't load: good enough for a while, then tried again
         os.replace(tmp, part)
-        return part
+        return whole_only(part)
     os.replace(tmp, path)
     return path
 

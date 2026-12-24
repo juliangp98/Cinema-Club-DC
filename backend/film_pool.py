@@ -239,16 +239,17 @@ def similarity(a, b):
     return (2 * genre + 2 * era + fame) / 5
 
 
-def lookalikes(subject, candidates, rng, k=3, ok=lambda f: True, top=12):
+def lookalikes(subject, candidates, rng, k=3, ok=lambda f: True, top=12, apart=lambda a, b: True):
     """k films most like `subject` (picked at random among the closest `top`),
-    different titles, none the subject, each passing `ok`."""
+    different titles, none the subject, each passing `ok` and any two of them,
+    `subject` too, `apart`."""
     seen = {subject.title.lower()}
     ranked = sorted((c for c in candidates if c.key != subject.key and c.title.lower() not in seen),
                     key=lambda c: -similarity(subject, c))
     pool = list(islice((c for c in ranked if ok(c)), top))
     out = []
     for c in rng.sample(pool, len(pool)):
-        if c.title.lower() not in seen:
+        if c.title.lower() not in seen and all(apart(c, x) for x in (subject, *out)):
             seen.add(c.title.lower())
             out.append(c)
             if len(out) == k:

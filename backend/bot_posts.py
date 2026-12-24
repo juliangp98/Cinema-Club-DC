@@ -1,5 +1,5 @@
 """What the bot puts up in a club's channel by itself: each one the club's choice, and all off to
-start with. The site (Club settings) and the bot's own menu show and save the same ones, from here.
+start with but the quotes it's always dropped into the talk. The site (Club settings) and the bot's own menu show and save the same ones, from here.
 """
 
 SWITCHES = {                                    # Group's column: (its name, what it is)
@@ -7,6 +7,7 @@ SWITCHES = {                                    # Group's column: (its name, wha
     'milestones_post': ('Milestones', "Someone's 10th, 25th or 50th film of the year, and anyone taking a theatre's keys."),
     'recap_post': ("The month's card", 'On the 1st: how many films, who saw the most, whose keys are new.'),
     'digest_enabled': ('Monday digest', "The week's picks, Mondays at 10 AM. In the Feed on the site, too."),
+    'quote_replies': ('Quotes in the talk', "Now and then, a line when someone names a film, a character or who's in it, or just talks movies."),
 }
 GAMES = {                                       # game_posts.py's kinds, while the club has that game on
     'trivia': ('trivia_enabled', 'Question of the day', 'Around 9 AM. Answers stay private.'),
