@@ -65,7 +65,7 @@ def diaries(group, but=()):
     out = {}
     for e in (LetterboxdEntry.query.join(User, User.id == LetterboxdEntry.user_id)
               .filter(LetterboxdEntry.user_id.in_(member_ids(group.id) - set(but)), LetterboxdEntry.review.isnot(None),
-                      LetterboxdEntry.tmdb_id.isnot(None), User.letterboxd_clues.isnot(False), letterboxd.counts_in(group.id))):
+                      LetterboxdEntry.tmdb_id.isnot(None), User.is_active.isnot(False), User.letterboxd_clues.isnot(False), letterboxd.counts_in(group.id))):
         out.setdefault(e.tmdb_id, []).append(e.review)
     return out
 

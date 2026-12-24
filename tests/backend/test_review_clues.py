@@ -247,7 +247,7 @@ def test_a_random_game_isnt_one_with_nothing_to_play(game):
         assert drawn() == {'still', 'reviews'}
 
 
-@pytest.mark.parametrize('how', ['turned it off', 'left', 'only counts in another club'])
+@pytest.mark.parametrize('how', ['turned it off', 'left', 'only counts in another club', 'has an account that is off'])
 def test_a_member_who_doesnt_want_to_isnt_in_it(game, how):
     from app import app, db, Group, GroupMembership, User
     game.stock()
@@ -257,6 +257,8 @@ def test_a_member_who_doesnt_want_to_isnt_in_it(game, how):
             db.session.get(User, game.Cy).letterboxd_clues = False
         elif how == 'left':
             GroupMembership.query.filter_by(user_id=game.Cy).delete()
+        elif how == 'has an account that is off':
+            db.session.get(User, game.Cy).is_active = False
         else:
             db.session.get(User, game.Cy).letterboxd_club_id = Group.query.filter(Group.id != game.G).first().id
         db.session.commit()
