@@ -853,8 +853,8 @@ HELP_SECTIONS = [
         ('Polls', "in `/play`: what's open, and your ballot. Organizers make them there, and whoever runs one marks its answers"),
     ]),
     ('You and the club', [
-        ('/profile', "yours: stubs (check in, fix one), stats, watchlist, taste, Letterboxd, your site account, and alerts: what I send you, and what of yours I post by myself"),
-        ('Someone else', "`/profile member:` their stubs, stats and watchlist, compare, give kernels"),
+        ('/profile', "yours: stubs (check in, fix one), stats, your month on a card, watchlist, taste, Letterboxd, your site account, and alerts: what I send you, and what of yours I post by myself"),
+        ('Someone else', "`/profile member:` their stubs, stats, month and watchlist, compare, give kernels"),
         ('/club', "the club at a glance: the leaderboard, the month's card and the year's, stats, theatres and keys, members"),
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
         ('By myself', "what's on tonight, milestones, someone's new stats and the month's card, if your club has them on. To keep your name out: `/profile`, Alerts"),
@@ -1310,8 +1310,9 @@ def milestones_embed(posts):
 
 
 def recap_text(card):
-    """A month's card (or a year's) in words."""
-    head = f"**{card['title']}**: {card['films']} film{'' if card['films'] == 1 else 's'}" + (f", {card['together']} together" if card['together'] else '')
+    """A month's card (or a year's) in words: the club's, or somebody's own, which comes with its first sentence."""
+    head = plain(card['says']) if card.get('says') else (f"**{card['title']}**: {card['films']} film{'' if card['films'] == 1 else 's'}"
+                                                         + (f", {card['together']} together" if card['together'] else ''))
     return '\n'.join([head, *(f'{what}: {plain(who)}' for what, who in card['lines'])])
 
 

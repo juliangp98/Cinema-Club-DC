@@ -271,6 +271,26 @@ def post_bingo(user, group, month=None, wait=timedelta(0)):
     return post, True
 
 
+def recap_posts(user_id, group_id, period):
+    """The posts with somebody's month or year on them (person_recaps.py), put up from the site, the latest last."""
+    return DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.kind == 'recap', DiscordPost.user_id == user_id,
+                                    DiscordPost.note.like(f'{period}:%'), DiscordPost.status.in_(LIVE_POSTS)).order_by(DiscordPost.id).all()
+
+
+def post_recap(user, group, period):
+    """Put their own month or year in the club's channel, as their club sees it: (post, whether it's new). The same one can go up again once
+    there's something else on it."""
+    import person_cards
+    import person_recaps
+    note = person_recaps.as_it_stands(person_cards.recap(group, user, period))
+    sent_once.one_at_a_time()
+    if up := next((p for p in recap_posts(user.id, group.id, period) if p.note == note), None):
+        return up, False
+    post = DiscordPost(group_id=group.id, kind='recap', user_id=user.id, note=note, post_at=places.server_now())
+    db.session.add(post)
+    return post, True
+
+
 def unshare_rsvp(user_id, showtime_id, group_id):
     """Take one screening out of someone's RSVP posts: dropped before it goes
     out, or edited out of the Discord post (deleted if it was the last)."""
@@ -372,6 +392,15 @@ def _render_post(p, now=None):
             return {**person_cards.stat(db.session.get(Group, p.group_id), p.note, p.user), 'by': p.user.name} if on_discord(p.user, p.group_id) else None
         except Refused:
             return None
+    if p.kind == 'recap':
+        import person_cards
+        import person_recaps
+        from refused import Refused
+        try:
+            card = person_cards.recap(db.session.get(Group, p.group_id), p.user, (p.note or '').partition(':')[0])
+        except Refused:
+            return None
+        return {**person_recaps.words(card), 'by': p.user.name, 'whose': p.user.discord_user_id}
     if p.kind == 'bingo':
         import bingo
         card = bingo.score_card(db.session.get(Group, p.group_id), p.user, (p.note or '').partition(':')[0]) if on_discord(p.user, p.group_id) else None

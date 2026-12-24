@@ -15,6 +15,7 @@ import places
 import tidbits
 import years
 from once import once
+from refused import Refused
 from tidbits import bounds
 
 LEAST = 3                                # films it takes for a card to be worth posting
@@ -59,6 +60,18 @@ def of(group, period, people=None, card=True):
             'lines': lines,
             'map': {'city': places.club_city(group), 'size': shape['size'] if shape else None, 'theatres': theatres,
                     'people': {t['key']: _brief_user(users[t['key']]) for t in theatres if t['key']}}}
+
+
+def asked(group, text):
+    """The month (2026-12) or year (2026) somebody asked for, written the one way; none given: this month. Raises Refused."""
+    now = places.club_now(group)
+    try:
+        first, _ = bounds(text or now.strftime('%Y-%m'))
+    except ValueError:
+        raise Refused('period must be a month (2026-12) or a year (2026)')
+    if first > now:
+        raise Refused("That hasn't happened yet")
+    return f'{first.year:04}' + ('' if len(text or '') == 4 else f'-{first.month:02}')
 
 
 def how_many(views):

@@ -257,8 +257,8 @@ def _tidy(folder):
             pass
 
 
-def _fetch(url):
-    """A picture from the web, cropped to a cell; None if it doesn't load."""
+def _fetch(url, size=CELL):
+    """A picture from the web, cropped to a cell (or another `size`); None if it doesn't load."""
     import enrich
     from PIL import Image, ImageOps
     try:
@@ -269,7 +269,7 @@ def _fetch(url):
         img = Image.open(BytesIO(r.content))
         if img.width * img.height > 30_000_000:
             return None
-        return ImageOps.fit(img.convert('RGB'), CELL, Image.LANCZOS, centering=(0.5, 0.3))
+        return ImageOps.fit(img.convert('RGB'), size, Image.LANCZOS, centering=(0.5, 0.3))
     except Exception as e:
         print(f'poll sheet: a picture did not load ({type(e).__name__})')
         return None

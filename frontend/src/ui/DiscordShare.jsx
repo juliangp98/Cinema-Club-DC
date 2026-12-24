@@ -104,13 +104,15 @@ function InviteSheet({ showtime, apiBase, groupId, onClose, onDone }) {
 }
 
 // One thing by itself: Share, then a look at what goes up (`children`), which can be less than your own page
-// says. Once it's up, where it is. `body`: what's shared (POST /api/discord/shares); `text`: what it is, in words.
-function ShareOne({ text, body, up, apiBase, groupId, me, children }) {
+// says. Once it's up, where it is. `body`: what's shared (POST /api/discord/shares); `text`: what it is, in words;
+// `button`: what the button says, if it isn't one of a list's; `again`: there's more on it now than when it went up.
+function ShareOne({ text, body, up, again = false, button, apiBase, groupId, me, children }) {
   const [post, setPost] = useState(up);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => setPost(up), [up]);
+  const old = again && post === up, there = post && !old, by = post && (post.by.id === me ? "You" : post.by.name);
   const run = async (fn) => {
     setBusy(true);
     setError("");
@@ -123,23 +125,24 @@ function ShareOne({ text, body, up, apiBase, groupId, me, children }) {
   const remove = () => run(async () => { await unshareFromDiscord(apiBase, post.id); setPost(null); });
   return (
     <>
-      <button type="button" className={`btn btn-sm${post ? " selected" : ""}`} aria-label={`${post ? "Shared" : "Share"}: ${text}`} onClick={() => setOpen(true)}>
-        {post ? "Shared" : "Share"}
+      <button type="button" className={`btn${button ? "" : " btn-sm"}${there ? " selected" : ""}`} aria-label={button ? undefined : `${there ? "Shared" : "Share"}: ${text}`} onClick={() => setOpen(true)}>
+        {there ? (button ? "In Discord" : "Shared") : button || "Share"}
       </button>
       {open && (
         <Sheet label="Share this" onClose={() => setOpen(false)} className="share-sheet">
           <div className="share-sheet-body">
-            <SheetTitle>{post ? "In Discord" : "Share this"}</SheetTitle>
+            <SheetTitle>{there ? "In Discord" : "Share this"}</SheetTitle>
             {children}
             <p className="share-sheet-lead">
-              {post ? <PostState post={post} label={post.by.id === me ? "You posted it" : `${post.by.name} posted it`} />
-                : "Goes in your club's Discord channel with your name under it. Nobody gets pinged."}
+              {post && <PostState post={post} label={`${by} posted ${old ? "an earlier one" : "it"}`} />}
+              {old && ". "}
+              {!there && `${old ? "This one goes" : "Goes"} in your club's Discord channel with your name under it. Nobody gets pinged.`}
             </p>
             <ActionError>{error}</ActionError>
             <div className="share-sheet-foot">
-              <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>{post ? "Close" : "Cancel"}</button>
-              {!post && <button type="button" className="btn btn-primary" onClick={share} disabled={busy}>{busy ? "Posting…" : "Post in Discord"}</button>}
+              <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>{there ? "Close" : "Cancel"}</button>
               {post && post.by.id === me && <button type="button" className="btn" onClick={remove} disabled={busy}>Take it down</button>}
+              {!there && <button type="button" className="btn btn-primary" onClick={share} disabled={busy}>{busy ? "Posting…" : "Post in Discord"}</button>}
             </div>
           </div>
         </Sheet>
@@ -163,6 +166,17 @@ export function BingoShare({ card, me, apiBase, groupId }) {
            alt={`Your bingo card as the channel sees it: ${card.filled} of 8 squares filled`} />
     </ShareOne>
   ) : null;
+}
+
+// Your month, or year, on a card (`recap`, from the server): what goes up is what your club can see of it, so that's the picture here.
+export function RecapShare({ recap: { period, share }, me, apiBase, groupId }) {
+  const what = `your ${period.length === 4 ? "year" : "month"}`;
+  return (
+    <ShareOne text={what} button="Post to Discord" body={{ kind: "recap", period }} up={share.post} again={share.again} me={me} apiBase={apiBase} groupId={groupId}>
+      <img className="share-picture" src={`${apiBase}/api/users/${me}/recap.png?group_id=${groupId}&period=${period}&goes=1`} width="1080" height="1350"
+           alt={[share.says, ...share.lines.map(([label, which]) => `${label}: ${which}.`)].join(" ")} />
+    </ShareOne>
+  );
 }
 
 // A post's state, compactly: "Posting shortly", "Scheduled for …", "In Discord".

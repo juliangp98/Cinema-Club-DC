@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { rsvp, useJson } from "../api";
-import { longWeekday, monthName, shortTime } from "../dates";
+import { longWeekday, shortTime } from "../dates";
 import { count, people } from "../names";
 import ActionError, { useAction } from "../ui/ActionError";
 import Avatar, { initialsStyle } from "../ui/Avatar";
@@ -10,11 +10,10 @@ import { SectionTitle } from "../ui/PageHeader";
 import PaperTicket, { filmTicket } from "../ui/PaperTicket";
 import PersonLink from "../ui/PersonLink";
 import Poster from "../ui/Poster";
-import Select from "../ui/Select";
-import Sheet, { SheetTitle } from "../ui/Sheet";
 import StatStub from "../ui/StatStub";
 import { StatShare } from "../ui/DiscordShare";
 import TheatreMap from "../ui/TheatreMap";
+import CardSheet from "./CardSheet";
 import { past } from "./MapCard";
 
 // The Club page's front: tonight's plan, the map, the month so far and the
@@ -51,7 +50,7 @@ export default function ClubHome({ group, apiBase, user, canParticipate, openSho
           </ul>
         ) : <p className="pv-empty">No films yet. <Link to="/me?tab=stubs">Add one you've seen</Link>, or check in after a screening.</p>}
       </section>
-      {card && <CardSheet group={group} apiBase={apiBase} now={data.month.period} years={data.map.years} onClose={() => setCard(false)} />}
+      {card && <ClubCard group={group} apiBase={apiBase} now={data.month.period} years={data.map.years} onClose={() => setCard(false)} />}
     </div>
   );
 }
@@ -166,33 +165,14 @@ function Year({ year, title }) {
 
 const FilmPoster = ({ film }) => <Poster movie={{ title: film.title, poster_url: film.poster }} className="paper-poster" wide={44} />;
 
-// The month's card (or any month's, or a year's), to look at and save. A year has more to it than its picture.
-function CardSheet({ group, apiBase, now, years, onClose }) {
-  const [period, setPeriod] = useState(now);
-  const url = `${apiBase}/api/groups/${group.id}/recap`;
-  const { data, error, reload } = useJson(`${url}?period=${period}`);
-  const [year, month] = now.split("-").map(Number), first = years.at(-1);
-  const months = Array.from({ length: 12 }, (_, i) => new Date(year, month - 1 - i, 1)).filter(d => d.getFullYear() >= first)
-    .map(d => ({ value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, label: `${monthName(d)}${d.getFullYear() === year ? "" : ` ${d.getFullYear()}`}` }));
-  const whole = period.length === 4;
-  const says = data && [`${data.title}, ${group.name}: ${count(data.films, "film")}${data.since ? ` since ${data.since}` : ""}, ${data.together} together.`,
-                        ...data.people.map(p => `${p.user.name} ${p.films}.`), ...(whole ? ["The rest is under it."] : data.lines.map(l => `${l[0]}: ${l[1]}.`))].join(" ");
-  const src = `${url}.png?period=${period}`;
+// The month's card, or any month's, or a year's, which has more to it than its picture.
+function ClubCard({ group, apiBase, now, years, onClose }) {
+  const says = d => [`${d.title}, ${group.name}: ${count(d.films, "film")}${d.since ? ` since ${d.since}` : ""}, ${d.together} together.`, ...d.people.map(p => `${p.user.name} ${p.films}.`),
+                     ...(d.period.length === 4 ? ["The rest is under it."] : d.lines.map(l => `${l[0]}: ${l[1]}.`))].join(" ");
   return (
-    <Sheet label="The club's card" onClose={onClose} className="share-sheet">
-      <div className="share-sheet-body club-card">
-        <SheetTitle>The card</SheetTitle>
-        <Select label="Which month or year" value={period} onChange={setPeriod}
-                options={[...months, ...years.map(y => ({ value: String(y), label: `All of ${y}` }))]} />
-        {!data ? <CardState what="this card" error={error} onRetry={reload} />
-          : !data.films ? <p className="ui-hint">Nobody saw anything the club knows about then.</p> : (
-            <>
-              <img key={src} src={src} alt={says} width="1080" height="1350" />
-              <a className="btn btn-primary" href={src} download={`${group.slug}-${period}.png`}>Save the picture</a>
-              {whole && <Year year={data} title={now.startsWith(period) ? `${data.title} so far` : data.title} />}
-            </>
-          )}
-      </div>
-    </Sheet>
+    <CardSheet label="The club's card" title={() => "The card"} url={`${apiBase}/api/groups/${group.id}/recap`} now={now} years={years} says={says}
+               nothing={() => "Nobody saw anything the club knows about then."} save={period => `${group.slug}-${period}.png`} onClose={onClose}>
+      {d => d.period.length === 4 && <Year year={d} title={now.startsWith(d.period) ? `${d.title} so far` : d.title} />}
+    </CardSheet>
   );
 }

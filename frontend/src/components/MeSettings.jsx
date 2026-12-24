@@ -388,7 +388,7 @@ export default function MeSettings({ user, apiBase }) {
             </>
           )}
           <SwitchRow label="Show what my films add up to" checked={user.stats_shown !== false} onChange={v => setMine({ stats_shown: v })}
-                     hint="A line or two on your page, like the kinds of film you go to most or your weeks in a row, from films your clubs can already see. The bot may post a new one in the club's Discord, if the club has that on. Off: only you see them, over your stubs, nobody can post yours but you, the ones in the channel come down, and the club's leave your name out." />
+                     hint="A line or two on your page, like the kinds of film you go to most or your weeks in a row, and your month on a card, from films your clubs can already see. The bot may post a new one in the club's Discord, if the club has that on. Off: only you see them, over your stubs, nobody can post yours but you, the ones in the channel come down, and the club's leave your name out." />
           <SwitchRow label="Fair game for challenge scouting" checked={user.roastable !== false} onChange={v => setMine({ roastable: v })}
                      hint="When members look for someone to challenge, they can see your movie habits next to theirs (only what your clubs already see) and get a playful roast of them. Off: only your challenge numbers show." />
           <div id="profile-sharing">
