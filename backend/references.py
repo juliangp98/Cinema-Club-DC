@@ -22,8 +22,10 @@ def merge_film(keep, dup):
     """Fold film `dup` into `keep`: its screenings, watchlists, announcements,
     alerts and everything else move over. Where both have the same thing (one
     person's watchlist), the kept film's stays."""
+    import tmdb_terms
     from app import db
     db.session.flush()
+    tmdb_terms.renumber(dup.tmdb_was, keep.tmdb_id)
     for table, col in pointing_at('movie'):
         db.session.execute(table.update().prefix_with('OR IGNORE').where(col == dup.id).values({col.name: keep.id}))
         db.session.execute(table.delete().where(col == dup.id))              # what couldn't move: `keep` has its own

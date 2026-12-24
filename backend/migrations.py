@@ -70,6 +70,7 @@ def migrate():
         "ALTER TABLE film_facts ADD COLUMN imdb_id VARCHAR(20)",
         "ALTER TABLE film_facts ADD COLUMN missing_at DATETIME",
         "ALTER TABLE movie ADD COLUMN year_until DATETIME",
+        "ALTER TABLE movie ADD COLUMN tmdb_was INTEGER",
         "ALTER TABLE user ADD COLUMN avatar_url TEXT",
         "ALTER TABLE movie ADD COLUMN genres TEXT DEFAULT ''",
         "ALTER TABLE rsvp ADD COLUMN group_id INTEGER REFERENCES 'group'(id)",

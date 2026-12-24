@@ -6,7 +6,7 @@
   · Five months later it's asked again (film_facts.py), the oldest first and a few each time, so films that were first
     looked up in one hour aren't again. People and shows in polls the same way (poll_pictures.renew).
   · If it hasn't answered when the six months are up, all of that goes (forget). So it does when TMDB says, twice and a
-    day apart, that it doesn't have the film (film_facts._save).
+    day apart, that it doesn't have the film (film_facts._save). That one is looked for again each week (_find_again).
   · What was fetched before we kept count goes six months after its date too. If it has none, a month from now.
   · What can't be renewed (a finished game, an old draft or alert) loses TMDB's pictures and texts after a month: they
     may have been five months old when it was made. Names, years, answers and scores stay (let_go).
@@ -16,6 +16,7 @@ wrote or logged. Movie.tmdb_fields says which is which. Where it can't (UNSURE),
 """
 import json
 import math
+import time
 from datetime import datetime, timedelta
 
 import film_pool
@@ -28,6 +29,8 @@ A_DAY = timedelta(days=1)
 LOOK = 600                                  # seconds between looks for what's due (film_facts.py)
 A_LOOK = 4                                  # films asked again at a look: some 570 a day
 OFF_THE_LIST = timedelta(days=30)           # a pool film the weekly list hasn't had for this long
+A_FEW = 25                                  # films whose details go in one save (let_go): all of them would hold up the site's own
+BREATH = .15                                # seconds between those: a write that waits looks every 0.1
 PICTURES = 'https://image.tmdb.org/'
 
 # A film's details only TMDB gives us, and those a theatre may have given instead.
@@ -112,7 +115,21 @@ def looked_up(m, enriched, before):
     if told and enriched.get('director') != _director(enriched.get('crew_json')):
         told.discard('director')                             # OMDb's
     note(m, told | {f for f in was if not enriched.get(f) and getattr(m, f) == had[f]})
-    m.year_until = None
+    found_again(m)
+
+
+def found_again(m):
+    """TMDB has our film, maybe one it had dropped (forget): then it's the film it was."""
+    renumber(m.tmdb_was, m.tmdb_id)
+    m.year_until = m.tmdb_was = None
+
+
+def renumber(was, now):
+    """A film has another number at TMDB: the stubs and diary entries that say the old one are of this one. Caller commits."""
+    from app import LetterboxdEntry, Stub
+    if was and now and was != now:
+        for model, col in ((LetterboxdEntry, 'tmdb_id'), (Stub, 'tmdb_id'), (Stub, 'poster_of')):
+            model.query.filter_by(**{col: was}).update({col: now}, synchronize_session=False)
 
 
 def before(m):
@@ -205,9 +222,9 @@ def renew(tid, d, last=None):
 
 def forget(tid, last=None, dropped=None):
     """What TMDB said about a film goes, everywhere. Returns the film's title, or None if there wasn't anything.
-    `dropped`: TMDB doesn't have it (and when it last did), so our film isn't that one anymore, and the scraper looks for
-    it by its title again. Only its year tells it from a later film with that title, so that stays until the six months
-    are up (_unclaimed), and without it a title isn't enough (scrapers/sync.py)."""
+    `dropped`: TMDB doesn't have it (and when it last did), so our film isn't that one anymore, and it's looked for by its
+    title again (film_facts._find_again, and the scraper). Only its year tells it from a later film with that title, so
+    that stays until the six months are up (_unclaimed), and without it a title isn't enough (scrapers/sync.py)."""
     import poll_pictures
     from app import db, Movie, PoolFilm
     movies, stub = Movie.query.filter_by(tmdb_id=tid).all(), _stubs(tid).first()
@@ -227,7 +244,7 @@ def forget(tid, last=None, dropped=None):
             note(m, year)
         if dropped:
             m.tmdb_id = m.enrich_attempted_at = None
-            m.year_until = dropped + GONE
+            m.year_until, m.tmdb_was = dropped + GONE, tid
     _stubs(tid).update({'poster_url': None, 'poster_of': None}, synchronize_session=False)      # (stubs.fill_posters asks by title)
     polls, p = poll_pictures.of_film(tid, None), PoolFilm.query.filter_by(tmdb_id=tid).first()
     had = bool(had or polls)
@@ -302,9 +319,9 @@ def _unclaimed(gone):
     left = LetterboxdEntry.query.filter(LetterboxdEntry.tmdb_id.is_(None), LetterboxdEntry.details_at < gone, db.or_(
         LetterboxdEntry.genres != '', LetterboxdEntry.runtime.isnot(None))).all()
     others = Movie.query.filter(Movie.tmdb_id.is_(None)).all() if left else []
+    left = [e for e in left if not any(letterboxd.same_film(m, {'tmdb_id': None, 'title': e.title, 'year': e.year}) for m in others)]    # (a theatre's or OMDb's)
     for e in left:
-        if not any(letterboxd.same_film(m, {'tmdb_id': None, 'title': e.title, 'year': e.year}) for m in others):       # (a theatre's or OMDb's)
-            e.genres = e.runtime = None
+        e.genres = e.runtime = None
     years = Movie.query.filter(Movie.tmdb_id.is_(None), Movie.year_until < _now(), Movie.tmdb_fields == 'release_year').update(
         {'release_year': None, 'tmdb_fields': ''}, synchronize_session=False)
     return len(left) + years + Stub.query.filter(Stub.poster_url.startswith(PICTURES), Stub.poster_of.is_(None), Stub.tmdb_id.is_(None), Stub.created_at < gone).update(
@@ -328,56 +345,124 @@ def _all_at_once(over):
     return most
 
 
+class NoCopy(Exception):
+    """The database couldn't be copied, so nothing may go."""
+
+
+def _saved(step):
+    """Do one piece of the sweep and save it, so that what's done stays done. Before the first that ever takes anything
+    there's a copy of the database, once, or nothing goes (NoCopy). What `step` returns: nothing went if that's empty."""
+    from app import db, BotSetting
+    import backup
+    went = step()
+    if went and not db.session.get(BotSetting, 'tmdb_first_gone'):
+        db.session.rollback()                                # nothing open while the copy is made
+        if backup.folder() and not backup.save('before-update'):
+            raise NoCopy
+        db.session.add(BotSetting(key='tmdb_first_gone', value=_now().isoformat()))
+        db.session.commit()
+        went = step()
+    db.session.commit()
+    return went
+
+
+def _clocks():
+    """A film TMDB hasn't answered about yet gets its clock, and one we keep nothing of anymore loses it. Caller commits."""
+    from app import db, FilmFacts
+    have, clocks = kept(), dict(db.session.query(FilmFacts.tmdb_id, db.and_(FilmFacts.tries == 0, FilmFacts.cast_names == '')))
+    for tid in (tid for tid, blank in clocks.items() if blank and tid not in have):
+        db.session.delete(db.session.get(FilmFacts, tid))
+    db.session.add_all(FilmFacts(tmdb_id=tid, cast_names='', asked_at=since, tries=0) for tid, since in have.items() if tid not in clocks)
+
+
+def _forget(tids):
+    """Those films' time is up. ['Title (number)'] of the ones there was anything of. Caller commits."""
+    from app import db, FilmFacts
+    films = {}
+    for tid in tids:
+        row = db.session.get(FilmFacts, tid)
+        if row:
+            films[tid] = forget(tid, row.genres)
+            db.session.delete(row)
+            db.session.flush()
+            db.session.add(FilmFacts(tmdb_id=tid, cast_names='', asked_at=_now(), tries=0))
+    _owe([title for title in films.values() if title])
+    return [f'{title} ({tid})' for tid, title in films.items() if title]
+
+
 def _sweep(gone):
-    """What's out of time goes, and a film TMDB hasn't answered about yet gets its clock. Returns the films' titles, how
-    many pictures of people and shows, and whether there was anything else. Caller commits."""
+    """What's out of time goes, a few films at a time: the site's own writes get their turn in between, and a stop halfway
+    leaves the rest for the next sweep. NoCopy if nothing may."""
     from app import db, FilmFacts
     import poll_pictures
     import poster_colors
-    films, now = {}, _now()
-    for row in FilmFacts.query.filter(FilmFacts.asked_at < gone).all():
-        films[row.tmdb_id] = forget(row.tmdb_id, row.genres)
-        db.session.delete(row)
-    db.session.flush()
-    clocks = {tid for tid, in db.session.query(FilmFacts.tmdb_id)}
-    db.session.add_all(FilmFacts(tmdb_id=tid, cast_names='', asked_at=now if tid in films else since, tries=0)
-                       for tid, since in kept().items() if tid not in clocks)
-    pictures = poll_pictures.let_go(gone)
-    rest = [_unclaimed(gone), _blank_old(), poster_colors.let_go()]
-    return {tid: title for tid, title in films.items() if title}, pictures, any(rest)
+    late = [tid for tid, in db.session.query(FilmFacts.tmdb_id).filter(FilmFacts.asked_at < gone).order_by(FilmFacts.asked_at)]
+    _clocks()                                                # (those start now: TMDB is asked before any of them goes)
+    db.session.commit()
+    for at in range(0, len(late), A_FEW):
+        if at:
+            time.sleep(BREATH)
+        went = _saved(lambda: _forget(late[at:at + A_FEW]))
+        if went:
+            print(f'TMDB: no answer in six months about {went}', flush=True)
+
+    def polls():
+        n = poll_pictures.let_go(gone)
+        _owe([], n)
+        return n
+    for step in (polls, lambda: _unclaimed(gone), _blank_old, poster_colors.let_go):
+        _saved(step)
 
 
 def let_go():
-    """The end of the rule: whatever wasn't renewed in time goes. The first time, there's a copy of the database from
-    before, or nothing does. The owner hears which films. Commits."""
-    from app import db, BotSetting, FilmFacts
-    import backup
+    """The end of the rule: whatever wasn't renewed in time goes, and the owner hears which films. Commits."""
+    from app import FilmFacts
     import poll_sheets
     gone = _now() - GONE
     if _all_at_once(FilmFacts.query.filter(FilmFacts.asked_at < gone).count()):
         print('TMDB: most films are out of time at once. Nothing goes today: is the clock right?', flush=True)
         return
-    films, pictures, more = _sweep(gone)
-    if (films or pictures or more) and not db.session.get(BotSetting, 'tmdb_first_gone'):
-        db.session.rollback()                                # nothing open while the copy is made
-        if backup.folder() and not backup.save('before-update'):
-            print("TMDB: the database couldn't be copied, so nothing goes today", flush=True)
-            return
-        films, pictures, more = _sweep(gone)
-        db.session.add(BotSetting(key='tmdb_first_gone', value=_now().isoformat()))
-    if films or pictures:
-        print(f'TMDB: no answer in six months about {[f"{title} ({tid})" for tid, title in films.items()]} and {pictures} pictures in polls', flush=True)
-        tell_owner(_gone_note(list(films.values()), pictures))
-    db.session.commit()
+    try:
+        _sweep(gone)
+    except NoCopy:
+        print("TMDB: the database couldn't be copied, so nothing goes today", flush=True)
+        return
+    _tell_gone()
     poll_sheets.tidy()
 
 
-def _gone_note(films, pictures):
-    """The owner's DM about them (finished games' pictures go every day, so it doesn't say)."""
-    named = ', '.join(films[:10]) + (f' and {len(films) - 10} more' if len(films) > 10 else '')
-    what = [f"film details and posters for {named}"] if films else []
+def _owe(titles, pictures=0):
+    """The owner is to hear that these went. It's saved with that, so a sweep that stopped halfway is told by the next.
+    Finished games' pictures go every day, so not those."""
+    from app import db, BotSetting
+    if titles or pictures:
+        row = db.session.get(BotSetting, 'tmdb_gone')
+        was = json.loads(row.value) if row else {'films': 0, 'named': [], 'pictures': 0}
+        db.session.merge(BotSetting(key='tmdb_gone', value=json.dumps({
+            'films': was['films'] + len(titles), 'named': (was['named'] + titles)[:NAMED], 'pictures': was['pictures'] + pictures})))
+
+
+NAMED = 10                                                   # films a DM names
+
+
+def named(titles, n=None):
+    n = n or len(titles)
+    return ', '.join(titles[:NAMED]) + (f' and {n - NAMED} more' if n > NAMED else '')
+
+
+def _tell_gone():
+    """The owner's DM about a sweep. Commits."""
+    from app import db, BotSetting
+    row = db.session.get(BotSetting, 'tmdb_gone')
+    if not row:
+        return
+    went = json.loads(row.value)
+    films, pictures = went['films'], went['pictures']
+    what = [f"film details and posters for {named(went['named'], films)}"] if films else []
     if pictures:
         what.append(f"{pictures} {'picture' if pictures == 1 else 'pictures'} of people and shows in polls")
-    return (f"TMDB hasn't answered in time, so the site removed what it had from there: {', and '.join(what)}. Its terms let us keep that for "
-            f"six months. Theatres' own details, screenings and everything members wrote are still there."
-            + (" The films get theirs back when TMDB answers." if films else ''))
+    tell_owner(f"TMDB hasn't answered in time, so the site removed what it had from there: {', and '.join(what)}. Its terms let us keep that for "
+               f"six months. Theatres' own details, screenings and everything members wrote are still there."
+               + (" The films get theirs back when TMDB answers." if films else ''))
+    db.session.delete(row)
+    db.session.commit()
