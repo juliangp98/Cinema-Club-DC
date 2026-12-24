@@ -56,14 +56,14 @@ async def mine(m, u=''):
     return menu.Card(people_embeds.profile_embed(p, own=True), [
         [menu.button('Stubs', menu.to('stubs', u=u)), menu.button('Watchlist', menu.to('watchlist', u=u)), menu.button('Taste', menu.to('taste')),
          menu.button('Letterboxd', menu.to('letterboxd')), menu.button('Alerts', menu.to('alerts'))],
-        [menu.button('Site account', menu.to('account'))] + ([] if m.dm else [menu.button('Someone else', menu.to('someone'))])],
+        [menu.button('Stats', menu.to('stats', u=u)), menu.button('Site account', menu.to('account'))] + ([] if m.dm else [menu.button('Someone else', menu.to('someone'))])],
         site=('Your page', f'{SITE_URL}/me'))
 
 
 def _under(u):
     """Under a profile in the channel, for whoever presses."""
     return [menu.button('Stubs', menu.to('their-stubs', u=u)), menu.button('Watchlist', menu.to('their-list', u=u)),
-            menu.button('Compare', menu.to('compare', u=u))]
+            menu.button('Stats', menu.to('their-stats', u=u)), menu.button('Compare', menu.to('compare', u=u))]
 
 
 @mine.public
@@ -88,7 +88,8 @@ async def my_stubs(m, u=''):
     return menu.Card(people_embeds.stubs_embed(data, typed=counts_posts()), films.rows_of(
         *([menu.button(f"Went: {i['title']}"[:80], menu.to('went', s=i['showtime_id'], a='1'), 'yes'),
            menu.button(f"Didn't go: {i['title']}"[:80], menu.to('went', s=i['showtime_id'], a='0'))] for i in unsaid),
-        here and menu.pick('Fix one', [(i['title'], _which(i), embeds.watched_when(i)) for i in here[:MOST]], menu.to('stub', i=menu.PICK))),
+        here and menu.pick('Fix one', [(i['title'], _which(i), embeds.watched_when(i)) for i in here[:MOST]], menu.to('stub', i=menu.PICK)),
+        here and [menu.button('What they add up to', menu.to('stats', u=u))]),
         site=('All of them', f'{SITE_URL}/me?tab=stubs'))
 
 
@@ -103,6 +104,53 @@ async def went(m, s='', a='1'):
     r = await _about(api.post('/api/internal/attendance', {**m.who, 'showtime_id': int(s), 'status': 'went' if a == '1' else 'missed'}), films.GONE)
     m.say(f"**{plain(r['title'])}** is on your stubs." if a == '1' else f"You didn't go to **{plain(r['title'])}**. It doesn't count.")
     return None if m.here else menu.to('stubs')
+
+
+# ─── What they add up to ──────────────────────────────────────────────────────
+
+async def _stats(m, **of):
+    return await _about(api.get('/api/internal/stats', **m.who, **of))
+
+
+def pick_a_stat(d, at):
+    """One of these, to see by itself (and post)."""
+    return d['items'] and menu.pick('Show one', [(t['label'], t['name'], t['short']) for t in d['items'][:MOST]], at)
+
+
+def the_one(d, n):
+    """The one they picked, while it still stands."""
+    t = next((t for t in d['items'] if t['name'] == n), None)
+    if not t:
+        raise menu.Sorry("That one doesn't stand anymore.")
+    return t
+
+
+async def stat_of(n, by=None):
+    """One as the channel's told it (person_cards.stat)."""
+    return people_embeds.stat_embed(await api.get('/api/internal/cards/stat', name=n, by=by, group_id=club()))
+
+
+@menu.screen('stats', parent='profile', kind=OWN)
+async def my_stats(m, u=''):
+    if u != m.uid:
+        return menu.to('their-stats', u=u) if u else menu.to('stats', u=m.uid)
+    d = await _stats(m)
+    return menu.Card(people_embeds.stats_embed(d), films.rows_of(pick_a_stat(d, menu.to('stat', n=menu.PICK, u=u))),
+                     site=('On your page', f'{SITE_URL}/me?tab=stubs'), post=False)
+
+
+@menu.screen('stat', parent='stats', kind=OWN)
+async def my_stat(m, n='', u=''):
+    """One of yours, as it would go in the channel."""
+    if u != m.uid:
+        return menu.to('their-stats', u=u) if u else menu.to('stats', u=m.uid)
+    t = the_one(await _stats(m), n)
+    return menu.Card(people_embeds.stat_embed(t['share'] or t, alone=not t['share'] and not m.dm), post=bool(t['share']))
+
+
+@my_stat.public
+async def my_stat_card(_, n='', u=''):
+    return menu.Card(await stat_of(n, by=u), [[menu.button('Their stats', menu.to('their-stats', u=u))]])
 
 
 async def _form(m, i):
@@ -309,6 +357,30 @@ async def their_stubs(m, u=''):
 @their_stubs.public
 async def their_stubs_card(_, u=''):
     return menu.Card(people_embeds.stubs_embed(await _card_of('stubs', u)), [_about_them(u)])
+
+
+@menu.screen('their-stats', parent='someone', kind=OWN)
+async def their_stats(m, u=''):
+    if u == m.uid:
+        return menu.to('stats', u=u)
+    d = await _stats(m, member_discord_id=u)
+    return menu.Card(people_embeds.stats_embed(d), films.rows_of(pick_a_stat(d, menu.to('their-stat', n=menu.PICK, u=u)), _about_them(u)),
+                     site=('On the site', f"{SITE_URL}/people/{d['user_id']}"), post=False)
+
+
+@menu.screen('their-stat', parent='someone', kind=OWN)
+async def their_stat(m, n='', u=''):
+    """One of somebody's: the channel gets it only from what it has heard about them."""
+    t = the_one(await _stats(m, member_discord_id=u), n)
+    embed = people_embeds.stat_embed(t['share'] or t)
+    if not t['share'] and not m.dm:
+        embed.set_footer(text="Only for you. It counts something the channel hasn't heard, or they'd rather it stayed out.")
+    return menu.Card(embed, [[menu.button('Their stats', menu.to('their-stats', u=u))]], post=bool(t['share']))
+
+
+@their_stat.public
+async def their_stat_card(_, n='', u=''):
+    return menu.Card(await stat_of(n), [[menu.button('Their stats', menu.to('their-stats', u=u))]])
 
 
 @menu.screen('their-list', parent='someone', kind=OWN)

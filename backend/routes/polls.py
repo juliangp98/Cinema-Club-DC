@@ -373,8 +373,13 @@ def group_stats(group_id):
 def group_home(group_id):
     """The Club page's front (club_home.of): tonight, the map, the month so far, the latest films."""
     import club_home
-    err = require_group_member(group_id)
-    return err or jsonify(club_home.of(db.session.get(Group, group_id), current_user()))
+    from routes.tidbits import shareable
+    if err := require_group_member(group_id):
+        return err
+    group, me = db.session.get(Group, group_id), current_user()
+    home = club_home.of(group, me)
+    home['month']['tidbits'] = shareable(home['month']['tidbits'], group, me)
+    return jsonify(home)
 
 
 @app.route('/api/groups/<int:group_id>/map')

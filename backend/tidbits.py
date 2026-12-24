@@ -186,16 +186,18 @@ def _films(rows, logged):
 class Look:
     """A month or a year of one person's films (`who`), or of the whole club's. `mine`: they're looking at
     their own, so what nobody else knows about is there too. `named`: for the bot, the only people it can name (None:
-    anyone), and `heard` (person, screening): whether the channel knows they were there."""
+    anyone), and `heard` (person, screening): whether the channel knows they were there. `said`: somebody else is telling
+    the channel about `who`, so only these screenings of theirs, and stars, that it has heard about already."""
 
-    def __init__(self, facts, period, who=None, mine=False, named=None, heard=None):
-        self.facts, self.period, self.who, self.mine, self.named, self.heard = facts, period, who, mine, named, heard
+    def __init__(self, facts, period, who=None, mine=False, named=None, heard=None, said=None):
+        self.facts, self.period, self.who, self.mine, self.named, self.heard, self.said = facts, period, who, mine, named, heard, said
         self.start, self.end = bounds(period)
         self.over = self.end <= facts.now
         self.now = min(self.end, facts.now)
 
     def may_say(self, views):
-        return [v for v in views if (v.known or self.mine) and (self.who is None or v.who == self.who)]
+        return [v for v in views if (v.known or self.mine) and (self.who is None or v.who == self.who)
+                and (self.said is None or not v.show or v.show in self.said)]
 
     def may_name(self, uid, show=None):
         """In a line about the club: they haven't turned these off, and the bot can name them (and say they saw `show`)."""
@@ -209,7 +211,7 @@ class Look:
     def seconds(self):
         """The films rated again in that time (second_looks.Second). A line about the club has only stars its channel has seen."""
         import second_looks
-        found = second_looks.looks(self.facts, self.start, self.end, self.who, self.mine, posted=self.who is None)
+        found = second_looks.looks(self.facts, self.start, self.end, self.who, self.mine, posted=self.who is None or self.said is not None)
         return [s for s in found if self.who or self.may_name(s.who)]
 
     @cached_property
@@ -221,7 +223,7 @@ class Look:
     def seconds_ever(self):
         """…and every one there was before."""
         import second_looks
-        return second_looks.looks(self.facts, datetime.min, self.end, self.who, self.mine)
+        return second_looks.looks(self.facts, datetime.min, self.end, self.who, self.mine, posted=self.said is not None)
 
     @cached_property
     def others(self):
@@ -784,21 +786,27 @@ def find(look, key):
 NEWS = timedelta(days=7)         # it changed this week: that's a point
 
 
-def pick(look, keys, n, new=None, turns=False):
-    """[(which, Found)], the best `n` of these: how far past the least it takes, whether it's news, and whether
-    nobody else comes near. Never two of a family, nor two about one film unless there's room left. `new`: (Found) →
-    whether it's worth saying here. `turns`: the first is another of the best each week."""
-    ranked = []
+def ranked(look, keys, new=None):
+    """[(score, which, Found)], the best first: how far past the least it takes, whether it's news, and whether
+    nobody else comes near. `new`: (Found) → whether it's worth saying here."""
+    out = []
     for key in keys:
         m, f = METRICS[key], find(look, key)
         if f and (not new or new(f)):
             score = 2 * min((f.value - m.least) / (m.wow - m.least), 1) + (look.now - f.view.at <= NEWS) + f.ahead / 2
-            ranked.append((score, crc32(f'{key}:{look.who}'.encode()), key, f))       # (level: always the same one)
-    ranked.sort(key=lambda r: r[:2], reverse=True)
+            out.append((score, crc32(f'{key}:{look.who}'.encode()), key, f))          # (level: always the same one)
+    out.sort(key=lambda r: r[:2], reverse=True)
+    return [(score, key, f) for score, _, key, f in out]
+
+
+def pick(look, keys, n, new=None, turns=False):
+    """[(which, Found)], the best `n` of these (ranked): never two of a family, nor two about one film unless there's
+    room left. `turns`: the first is another of the best each week."""
+    found = ranked(look, keys, new)
     best, families, films = [], set(), set()
     for again in (False, True):
-        for score, _, key, f in ranked:
-            if METRICS[key].family not in families and (again or about(f) not in films) and len(best) < (n if again else len(ranked)):
+        for score, key, f in found:
+            if METRICS[key].family not in families and (again or about(f) not in films) and len(best) < (n if again else len(found)):
                 families.add(METRICS[key].family), films.add(about(f))
                 best.append((score, key, f))
     if turns and best:
@@ -814,24 +822,20 @@ def about(found):
 
 def tidbit(look, key, f):
     """One, as it goes anywhere: {name: asks for it again (`one`), text: the sentence, label and short: the same on
-    a card, number, unit, picture: {poster, icon}, film: {id, title} or None, share: the sentence as the club would be told it
-    (None: there isn't one without films only they know about)}."""
+    a card, number, unit, picture: {poster, icon}, film: {id, title} or None}. (What the club's channel would be told
+    is person_cards.stat's.)"""
     m, film = METRICS[key], None if key in NOT_A_FILM else f.view.film
-    w, share = m.say(look, f), None
-    if look.mine:
-        told = Look(look.facts, look.period, look.who)
-        g = find(told, key)
-        share = m.say(told, g).text if g else None
-    return {'name': f"{key}:{look.who or 'club'}:{look.period}", **w._asdict(), 'picture': {'poster': film and film.poster, 'icon': m.icon},
-            'film': film and {'id': film.movie.id if film.movie else None, 'title': film.title}, 'share': share if look.mine else w.text}
+    return {'name': f"{key}:{look.who or 'club'}:{look.period}", **m.say(look, f)._asdict(), 'picture': {'poster': film and film.poster, 'icon': m.icon},
+            'film': film and {'id': film.movie.id if film.movie else None, 'title': film.title}}
 
 
 YOURS, ON_THEIR_PAGE, ON_THE_CLUBS = 3, 2, 2
 
 
-def of_person(group, user, viewer):
+def of_person(group, user, viewer, every=False):
     """What's worth saying about someone's films, for them or for a member of their club: this year's, or until
-    there's something to say about it, last year's. Nothing for others if they've turned it off."""
+    there's something to say about it, last year's. Nothing for others if they've turned it off. `every`: the rest, too,
+    each with `more` True: a page starts without them."""
     mine = user.id == viewer.id
     if not mine and user.stats_shown is False:
         return []
@@ -840,19 +844,23 @@ def of_person(group, user, viewer):
         look = Look(f, str(year), user.id, mine)
         found = pick(look, THEIRS, YOURS if mine else ON_THEIR_PAGE, turns=True)
         if found:
-            return [tidbit(look, key, g) for key, g in found]
+            shown = {key for key, _ in found}
+            rest = [(key, g) for _, key, g in ranked(look, THEIRS) if key not in shown] if every else []
+            return [tidbit(look, key, g) for key, g in found] + [{**tidbit(look, key, g), 'more': True} for key, g in rest]
     return []
 
 
-def of_club(group, period):
+def of_club(group, period, every=False):
     """The same for the club's month."""
     look = Look(facts(group), period)
-    return [tidbit(look, key, f) for key, f in pick(look, CLUBS, ON_THE_CLUBS, turns=not look.over)]
+    found = [(key, f) for _, key, f in ranked(look, CARD)] if every else pick(look, CLUBS, ON_THE_CLUBS, turns=not look.over)
+    return [tidbit(look, key, f) for key, f in found]
 
 
-def one(group, name, viewer=None, named=None, heard=None):
+def one(group, name, viewer=None, named=None, heard=None, said=None, own=False):
     """The one with this name (tidbit's), as it is now, to `viewer` or to the whole club; None if it no longer stands,
-    or isn't theirs to see. `named`, `heard`: a Look's, for one about the club that the bot says."""
+    or isn't theirs to see. `named`, `heard`, `said`: a Look's, for one that goes in the club's channel. `own`: it's them
+    telling the club, so it doesn't matter that they've turned theirs off for others."""
     from app import db, User
     key, whose, period = (name.split(':') + ['', ''])[:3]
     f = facts(group)
@@ -860,10 +868,10 @@ def one(group, name, viewer=None, named=None, heard=None):
     if key not in (THEIRS if user else CARD) or (whose != 'club' and (not user or user.id not in f.members)):
         return None
     mine = bool(user and viewer) and user.id == viewer.id
-    if user and not mine and user.stats_shown is False:
+    if user and not mine and not own and user.stats_shown is False:
         return None
     try:
-        look = Look(f, period, user and user.id, mine, named, heard)
+        look = Look(f, period, user and user.id, mine, named, heard, said)
     except ValueError:
         return None
     found = find(look, key)

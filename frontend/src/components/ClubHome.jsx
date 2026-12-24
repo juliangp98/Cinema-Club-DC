@@ -13,6 +13,7 @@ import Poster from "../ui/Poster";
 import Select from "../ui/Select";
 import Sheet, { SheetTitle } from "../ui/Sheet";
 import StatStub from "../ui/StatStub";
+import { StatShare } from "../ui/DiscordShare";
 import TheatreMap from "../ui/TheatreMap";
 import { past } from "./MapCard";
 
@@ -34,7 +35,9 @@ export default function ClubHome({ group, apiBase, user, canParticipate, openSho
       <section className="club-month">
         <SectionTitle link={{ onClick: () => setCard(true), label: "See the card" }}>{data.month.title} so far</SectionTitle>
         <Month month={data.month} wanted={data.wanted} me={user.id} />
-        {data.month.tidbits?.length > 0 && <ul className="ticket-list stat-stubs" aria-label="What stood out">{data.month.tidbits.map(s => <StatStub key={s.name} stat={s} />)}</ul>}
+        {data.month.tidbits?.length > 0 && <ul className="ticket-list stat-stubs" aria-label="What stood out">
+          {data.month.tidbits.map(s => <StatStub key={s.name} stat={s} action={s.share && <StatShare stat={s} apiBase={apiBase} groupId={group.id} me={user.id} />} />)}
+        </ul>}
       </section>
       <section className="club-latest">
         <SectionTitle link={{ to: "/feed", label: "See the full feed →" }}>Latest stubs</SectionTitle>

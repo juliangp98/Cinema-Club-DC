@@ -7,7 +7,7 @@ from app import (DiscordPost, Group, GroupMembership, Poll, RSVP, Showtime, Show
     _as_int, _live_post, _parse_post_at, app, current_user, db, discord_clubs, discord_group, jsonify,
     on_discord, post_dict, queue_poll_post, queue_rsvp_share, request, require_auth, require_role,
     role_at_least, set_share_pref, share_prefs, unshare_rsvp)
-from sharing import ask_whos_in
+from sharing import ask_whos_in, post_stat
 
 
 def _can_manage_post(user, p):
@@ -62,6 +62,10 @@ def create_share():
     if post_at is None:
         return jsonify({'error': 'Pick a time in the next 60 days'}), 400
 
+    if kind == 'stat':
+        post, new = post_stat(user, db.session.get(Group, group_id), str(data.get('stat') or '')[:100])
+        db.session.commit()
+        return jsonify(post_dict(post)), 201 if new else 200
     if kind in ('rsvp', 'invite', 'thread'):
         showtime = db.session.get(Showtime, _as_int(data.get('showtime_id')) or 0)
         if not showtime:

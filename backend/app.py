@@ -620,7 +620,7 @@ from emails import email_button, email_failure, email_page, email_signin_link, s
 from ai_shared import _ai, _ai_claim_check, _ai_spend_search, start_ai_check  # noqa: E402,F401
 from sharing import (_live_post, _parse_post_at, _present, can_share, discord_clubs, discord_group, discord_server,  # noqa: E402,F401
                      on_discord, post_dict, present_user_ids, queue_rsvp_share, render_post, rsvp_changed,
-                     set_share_pref, share_prefs, split_present, take_plans_along, unshare_rsvp, watch_shared)
+                     set_share_pref, share_prefs, split_present, take_plans_along, stat_posts, unshare_rsvp, watch_shared)
 from screenings import (_group_showtime_query, club_showings, EVENT_WORDS, interest_counts, is_last_chance,  # noqa: E402,F401
                         next_showings, public_reactions, public_showtimes, rarity, schedule_horizons, screening_card)
 from attendance import (_screening_item, ATTENDANCE_LOOKBACK, attended_by, attended_showtime_ids, compare_members,  # noqa: E402,F401

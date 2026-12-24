@@ -171,6 +171,20 @@ def test_the_month(bot):
     assert a.menu.said['files'][0].filename == '2026.png'
 
 
+def test_the_month_a_line_at_a_time(bot):
+    from app import app, db, Movie
+    with app.app_context():
+        Movie.query.filter_by(title='CLUB NIGHT').one().runtime_minutes = 190
+        Movie.query.filter_by(title='CY 1').one().runtime_minutes = 260
+        db.session.commit()
+    a = ana().open('month', show='me').press('One at a time')
+    assert '- The longest film this month: CY 1, 4h 20m.' in a.text and 'Cy ' not in a.text and 'Post it here' not in a.labels
+    a.pick('Show one', 'Longest')
+    assert a.embed.title == '260 minutes'
+    [card] = a.press('Post it here').channel.up
+    assert card.text == '260 minutes\nThe longest film this month: CY 1, 4h 20m.\nFrom Ana' and card.labels == ['The month']
+
+
 def test_the_month_without_its_picture(bot, monkeypatch):
     async def nothing(path, **params):
         return None

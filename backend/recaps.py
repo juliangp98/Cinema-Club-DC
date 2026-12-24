@@ -39,14 +39,13 @@ def of(group, period, people=None, card=True):
     before = club_stats.keys(club_stats.visits(all_year, until=start), club_news.held_at(group, start))
     held = club_stats.keys(club_stats.visits(all_year, until=end), so_far)
     users = {u.id: u for u in User.query.filter(User.id.in_((set(count) | set(held.values())) & may))}
-    heard = lambda uid, show: club_news.heard(group, db.session.get(User, uid), [show])
     shape, theatres = theatre_map.with_visits(places.club_city(group), club_stats.visits(all_year, start, end), held, (), may, on=False)
     return {'period': period, 'title': period if len(period) == 4 else start.strftime('%B'), 'year': start.year, 'club': group.name,
             'films': len({v.film.key for v in views}), 'together': len({v.film.key for v in views if there[v.show] > 1}),
             'since': views[0].at.strftime('%B') if len(period) == 4 and views and views[0].at.month > 1 else None,
             'people': [{'user': _brief_user(users[uid]), 'films': n} for uid, n in sorted(count.items(), key=lambda c: (-c[1], c[0])) if uid in users],
             'lines': [line for line in (_most(count, users), _keys(before, held, len(period) == 4, users)) if line]
-            + ((tidbits.card if len(period) == 7 else tidbits.year_card)(group, period, may if people is not None else None, heard) if card else tidbits.lines(group, period, ('oldest', 'longest', 'low_point'))),
+            + ((tidbits.card if len(period) == 7 else tidbits.year_card)(group, period, may if people is not None else None, club_news.knows(group)) if card else tidbits.lines(group, period, ('oldest', 'longest', 'low_point'))),
             'map': {'city': places.club_city(group), 'size': shape['size'] if shape else None, 'theatres': theatres,
                     'people': {t['key']: _brief_user(users[t['key']]) for t in theatres if t['key']}}}
 

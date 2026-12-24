@@ -228,3 +228,23 @@ def test_a_share_the_site_couldnt_mark_is_posted_once(world, site_down):
     down.clear()
     world.tick()
     assert [x[0] for x in world.ch.log] == ['send']
+
+
+def test_a_stat_from_the_site(world):
+    """Posted once, signed, with nothing to press; taken down when they take it back."""
+    from app import app, db, Attendance, Showtime
+    with app.app_context():
+        s = db.session.get(Showtime, world.s1)
+        s.start_time, s.movie.runtime_minutes = datetime.now() - timedelta(days=2), 200
+        db.session.add(Attendance(user_id=world.ana, showtime_id=s.id, status='went', source='site'))
+        db.session.commit()
+    page = lambda: next(t for t in client(world.ana).get(f'/api/users/{world.ana}/tidbits?group_id=1').json if t['name'].startswith('longest_sit'))
+    body = {'kind': 'stat', 'group_id': 1, 'stat': page()['name']}
+    assert client(world.ana).post('/api/discord/shares', json=body).status_code == 201
+    world.tick(), world.tick()
+    [msg] = world.ch.msgs.values()
+    assert msg.embed.title == '200 minutes' and msg.embed.description.endswith('PSYCHO, 3h 20m.') and msg.embed.footer.text == 'From Ana'
+    assert msg.embed.thumbnail.url == 'https://img.test/p.jpg' and not ids_of(msg.view) and page()['post']['jump_url'] == msg.jump_url
+    client(world.ana).delete(f"/api/discord/shares/{page()['post']['id']}")
+    world.tick()
+    assert msg.deleted and page()['post'] is None

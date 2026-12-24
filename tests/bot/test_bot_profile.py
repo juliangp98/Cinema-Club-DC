@@ -77,7 +77,7 @@ def film(uid, title='Paddington', post=None, **kw):
 def test_yours_has_a_way_to_everything(pair):
     bo = profile(phone())
     assert bo.menu.private and bo.channel.up == [] and bo.embed.title == 'Bo'
-    assert bo.labels == ['Stubs', 'Watchlist', 'Taste', 'Letterboxd', 'Alerts', 'Site account', 'Someone else', 'Back', 'Home', 'Post it here', 'Your page']
+    assert bo.labels == ['Stubs', 'Watchlist', 'Taste', 'Letterboxd', 'Alerts', 'Stats', 'Site account', 'Someone else', 'Back', 'Home', 'Post it here', 'Your page']
     assert {f.name: f.value for f in bo.embed.fields}['Watchlist'] == '2 films'
     assert profile(phone(), member=person(BO)).labels == bo.labels                      # yourself, typed out
     dm = profile(phone(guild_id=None, channel=Room(guild_id=None)))
@@ -104,7 +104,7 @@ def test_posting_yours(pair):
     shares(BO, milestones='never', watchlist='never')                                   # (posting it yourself is a yes to this one)
     bo = profile(phone())
     [card] = bo.press('Post it here').channel.up
-    assert card.said['embed'].title == 'Bo' and 'Watchlist\n2 films' in card.text and card.labels == ['Stubs', 'Watchlist', 'Compare']
+    assert card.said['embed'].title == 'Bo' and 'Watchlist\n2 films' in card.text and card.labels == ['Stubs', 'Watchlist', 'Stats', 'Compare']
     kernels = lambda post: next(f.value for f in post.said['embed'].fields if f.name == 'Kernels')
     assert 'polls' in kernels(bo.menu) and 'polls' not in kernels(card)                  # what they were for isn't said in the channel
     ana = phone(ANA, channel=bo.channel).press('Compare', on=card)
@@ -185,6 +185,69 @@ def test_stubs_someone_can_post(pair):
     [card] = bo.press('Post it here').channel.up
     assert 'Paddington' in card.text and 'SIRÂT' not in card.text and 'SIRÂT' in bo.text
     assert card.said['embed'].title == "Ana's stubs" and 'HAMNET' not in card.text and card.labels == ['Their profile']
+
+
+# ─── Stats ────────────────────────────────────────────────────────────────────
+
+def long(pair, sid, minutes=200):
+    from app import app, db, Showtime
+    with app.app_context():
+        db.session.get(Showtime, sid).movie.runtime_minutes = minutes
+        db.session.commit()
+
+
+def longest(who):
+    return next(label for label, _ in who.options('Show one') if label == 'Longest sit')
+
+
+def test_one_of_your_stats_in_the_channel(pair):
+    assert 'Nothing to say yet' in phone(ANA).open('stats').text
+    long(pair, pair.together), went(ANA, pair.together)
+    ana = profile(phone(ANA)).press('Stats')
+    assert ana.embed.title == 'My stats' and '- Your longest sit' in ana.text and 'SIRÂT, 3h 20m.' in ana.text and 'Post it here' not in ana.labels
+    ana.pick('Show one', longest(ana))
+    assert ana.embed.title == '200 minutes' and ana.text.startswith("200 minutes\nAna's longest sit") and ana.channel.up == []         # as it would go up
+    [card] = ana.press('Post it here').channel.up
+    assert card.said['embed'].title == '200 minutes' and card.text.endswith('SIRÂT, 3h 20m.\nFrom Ana') and card.labels == ['Their stats']
+    bo = phone(channel=ana.channel).press('Their stats', on=card)
+    assert bo.menu.private and bo.embed.title == "Ana's stats" and len(ana.channel.up) == 1
+
+
+def test_a_stat_only_you_know_about(pair):
+    for title, stars, days in (('Ran', 1, 30), ('Ran', 5, 2)):
+        film(ANA, title, place='home', source='letterboxd', rating=stars, year=1985)
+        from app import app, db, Stub
+        with app.app_context():
+            s = Stub.query.order_by(Stub.id.desc()).first()
+            s.seen_on = s.logged_on = datetime.now().date() - timedelta(days=days)
+            db.session.commit()
+    ana = phone(ANA).open('stats')
+    ana.pick('Show one', 'Second look')
+    assert 'Ran went from one star to five for you' in ana.text and "a film the club doesn't know you saw" in ana.text and 'Post it here' not in ana.labels
+
+
+def test_somebody_elses_stat_waits_for_the_channel(pair):
+    """Bo can see on the site that Ana went. The channel hears it from Ana first."""
+    long(pair, pair.together), went(ANA, pair.together)
+    bo = phone().open('stats', u=str(ANA))                                              # (hers: an old button, or somebody else's id)
+    assert bo.embed.title == "Ana's stats"
+    bo.pick('Show one', longest(bo))
+    assert 'SIRÂT' in bo.text and "the channel hasn't heard" in bo.text and 'Post it here' not in bo.labels
+    from app import app, db, DiscordPost, SharedRsvp
+    with app.app_context():
+        db.session.add(DiscordPost(group_id=1, kind='rsvp', user_id=pair.ana, status='posted', post_at=datetime.now(),
+                                   rsvps=[SharedRsvp(user_id=pair.ana, showtime_id=pair.together)]))
+        db.session.commit()
+    bo = phone().open('their-stats', u=str(ANA))
+    bo.pick('Show one', longest(bo))
+    shares(ANA, milestones='never')
+    assert bo.press('Post it here').channel.up == [] and 'would rather not' in bo.text
+    assert 'Post it here' not in bo.labels
+    shares(ANA, milestones='always')
+    bo = phone().open('their-stats', u=str(ANA))
+    [card] = bo.pick('Show one', longest(bo)).press('Post it here').channel.up
+    assert "Ana's longest sit" in card.text and card.text.endswith('From Bo')
+    assert phone().open('their-stat', n='longest_sit:0:2026', u=str(ANA)).text.startswith("That one doesn't stand anymore.")
 
 
 # ─── Watchlist ────────────────────────────────────────────────────────────────
@@ -282,9 +345,9 @@ def test_joining_a_site_account_with_its_code(pair):
 def test_anyone_elses_profile(pair):
     bo = profile(phone(), member=person(ANA))
     assert bo.menu.private and bo.embed.title == 'Ana'
-    assert bo.labels == ['Stubs', 'Watchlist', 'Compare', 'Give kernels', 'Back', 'Home', 'Post it here', 'On the site']      # nothing of theirs to change
+    assert bo.labels == ['Stubs', 'Watchlist', 'Stats', 'Compare', 'Give kernels', 'Back', 'Home', 'Post it here', 'On the site']      # nothing of theirs to change
     [card] = bo.press('Post it here').channel.up
-    assert card.said['embed'].title == 'Ana' and card.labels == ['Stubs', 'Watchlist', 'Compare']
+    assert card.said['embed'].title == 'Ana' and card.labels == ['Stubs', 'Watchlist', 'Stats', 'Compare']
     who = profile(phone()).press('Someone else').pick('Who?', ANA)
     assert who.embed.title == 'Ana' and who.press('Watchlist').embed.title == "Ana's watchlist"
 

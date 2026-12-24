@@ -251,7 +251,7 @@ def test_asked_for_by_name(c, clock):
     with app.test_request_context():
         ask = lambda viewer: tidbits.one(db.session.get(Group, 1), f"changed:{c['Ana']}:{JUNE}", viewer and db.session.get(User, c[viewer]))
         mine, others, club = ask('Ana'), ask('Bo'), ask(None)
-    assert mine['text'].startswith('Ran went') and mine['share'] == others['text'] == club['text'] == 'Heat went from three stars to four and a half for Ana the second time.'
+    assert mine['text'].startswith('Ran went') and others['text'] == club['text'] == 'Heat went from three stars to four and a half for Ana the second time.'
     assert (others['number'], others['unit'], others['film']['title'], others['picture']['icon']) == ('+1½', 'stars', 'Heat', 'edit')
 
 
@@ -260,7 +260,7 @@ def test_asked_for_by_name(c, clock):
 def test_one_about_ratings_at_most(c, clock):
     for i in range(3):
         rated(c, 'Ana', f'F{i}', -60 - i, 3), rated(c, 'Ana', f'F{i}', -5 - i, 5)
-    names = [t['name'].split(':')[0] for t in client(c['Ana']).get(f"/api/users/{c['Ana']}/tidbits?group_id=1").json]
+    names = [t['name'].split(':')[0] for t in client(c['Ana']).get(f"/api/users/{c['Ana']}/tidbits?group_id=1").json if not t.get('more')]
     assert len({'changed', 'second_time', 'holds_up'} & set(names)) == 1
     for i in range(3):
         rated(c, 'Bo', f'F{i}', -60 - i, 3), rated(c, 'Bo', f'F{i}', -5 - i, 5)

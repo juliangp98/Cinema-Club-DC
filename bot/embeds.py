@@ -841,9 +841,9 @@ HELP_SECTIONS = [
         ('Polls', "in `/play`: what's open, and your ballot. Organizers make them there, and whoever runs one marks its answers"),
     ]),
     ('👤 You and the club', [
-        ('/profile', "yours: stubs (check in, fix one), watchlist, taste, Letterboxd, alerts, your site account"),
-        ('Someone else', "`/profile member:` their stubs and watchlist, compare, give kernels"),
-        ('/club', "the club at a glance: the leaderboard, the month's card, theatres and keys, members"),
+        ('/profile', "yours: stubs (check in, fix one), stats, watchlist, taste, Letterboxd, alerts, your site account"),
+        ('Someone else', "`/profile member:` their stubs, stats and watchlist, compare, give kernels"),
+        ('/club', "the club at a glance: the leaderboard, the month's card and stats, theatres and keys, members"),
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one'),
         ('Club settings', "in `/club`, for organizers: what I post, where answers start, new showtimes, the Monday digest"),
     ]),
