@@ -179,10 +179,10 @@ def link(user, name, entries, club_id=None):
     """Connect a diary find() answered with, and read it. Commits."""
     import club_news
     import stubs
-    from app import db, LetterboxdEntry
+    from app import db
     if (user.letterboxd_username or '').lower() != name.lower():
         stubs.forget(user)
-        LetterboxdEntry.query.filter_by(user_id=user.id).delete()
+        drop_diary(user)
     user.letterboxd_username, user.letterboxd_sync, user.letterboxd_club_id = name, True, club_id
     db.session.commit()
     with club_news.quietly(user):
@@ -218,7 +218,7 @@ def unlink(user):
     """Disconnect it and forget what was read. Check-ins the member made or
     confirmed stay; ones made by a diary an admin connected go. Caller commits."""
     import stubs
-    from app import db, Attendance, LetterboxdEntry
+    from app import db, Attendance
     stubs.forget(user)
     if user.letterboxd_club_id:
         for a in Attendance.query.filter_by(user_id=user.id, source='lb_admin'):
@@ -228,7 +228,15 @@ def unlink(user):
                 db.session.delete(a)
     user.letterboxd_sync, user.letterboxd_ratings = False, False
     user.letterboxd_username = user.letterboxd_club_id = None
+    drop_diary(user)
+
+
+def drop_diary(user):
+    """The entries read from someone's diary go, and which bingo squares each filled."""
+    import bingo
+    from app import LetterboxdEntry
     LetterboxdEntry.query.filter_by(user_id=user.id).delete()
+    bingo.forget_diary(user.id)
 
 
 def counts_in(group_id):

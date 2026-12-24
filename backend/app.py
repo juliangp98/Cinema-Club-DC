@@ -94,7 +94,7 @@ DISCORD_CLIENT_SECRET = os.environ.get('DISCORD_CLIENT_SECRET', '')
 
 
 from models import (  # noqa: E402 — the tables (models.py), re-exported
-    ActivityEvent, Announcement, Attendance, BingoCard, BotSetting, Challenge, ChallengeBet, ChallengePlayer, ClubDigest, CommandUse,
+    ActivityEvent, Announcement, Attendance, BingoCard, BingoKept, BotSetting, Challenge, ChallengeBet, ChallengePlayer, ClubDigest, CommandUse,
     DiscordDeletion, DiscordPost,
     DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, EmojiPlotChoice, FilmFacts, GamePost, Group, GroupMembership,
     KernelGift, LetterboxdEntry, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
@@ -102,6 +102,7 @@ from models import (  # noqa: E402 — the tables (models.py), re-exported
     Reaction, Roast, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SentOnce, SharedRsvp, Showtime,
     ShowtimeThread, StillOut, Stub, StubPost, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
     TriviaQuestion, User, Watchlist)
+import bingo  # noqa: E402,F401 — it listens for a film's details changing, whoever changes them
 
 
 def face(u):

@@ -68,7 +68,6 @@ def _letterboxd(keep, gone):
     a club's admin connected it and the other's is the member's own. An admin's guess
     that isn't kept goes with the check-ins it made; if it's the same diary as the
     member's own, it was right."""
-    from app import LetterboxdEntry
     import letterboxd
     if not gone.letterboxd_username:
         return
@@ -84,7 +83,7 @@ def _letterboxd(keep, gone):
     if keep.letterboxd_username and not guessed:
         return
     if not same:
-        LetterboxdEntry.query.filter_by(user_id=keep.id).delete()
+        letterboxd.drop_diary(keep)
     for col in LETTERBOXD:
         setattr(keep, col, getattr(gone, col))
 
@@ -97,11 +96,12 @@ def _drop(user):
 
 
 def _move_everything(keep, gone):
-    from app import LetterboxdEntry, LetterboxdWatch, db
+    from app import LetterboxdWatch, db
     import app
+    import letterboxd
     _shared_games(keep, gone)
     if keep.letterboxd_username and (gone.letterboxd_username or '').lower() != keep.letterboxd_username.lower():
-        LetterboxdEntry.query.filter_by(user_id=gone.id).delete()             # their own diary, not a second one
+        letterboxd.drop_diary(gone)                                           # their own diary, not a second one
     if LetterboxdWatch.query.filter_by(user_id=keep.id).first():                # their own import wins
         LetterboxdWatch.query.filter_by(user_id=gone.id).delete()
     elif gone.letterboxd_watch_on:

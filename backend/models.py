@@ -937,6 +937,20 @@ class BingoCard(db.Model):
     __table_args__ = (db.UniqueConstraint('group_id', 'month'),)
 
 
+class BingoKept(db.Model):
+    """What one watch fills on one card, written down the moment its film's details were about to change (bingo.keep), so
+    neither a correction of TMDB's nor a film it drops moves anyone's kernels. The squares are our own result: no genre,
+    year or length is kept with them. `watch`: 'showtime:<id>', or 'diary:<the entry's guid>' (an entry's id can be used
+    again). `over`: the month had ended by then, so what the film's details say later adds nothing either."""
+    id = db.Column(db.Integer, primary_key=True)
+    card_id = db.Column(db.Integer, db.ForeignKey('bingo_card.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    watch = db.Column(db.String(90), nullable=False)
+    squares = db.Column(db.String(200), nullable=False)         # square keys, with commas; '' for none
+    over = db.Column(db.Boolean, nullable=False, default=False)
+    __table_args__ = (db.UniqueConstraint('card_id', 'user_id', 'watch'),)
+
+
 class TriviaQuestion(db.Model):
     """A trivia question (R10d), made from the films and quotes we have (see
     trivia.py): the club's question of the day (slot 'daily'), or one a member
