@@ -89,9 +89,8 @@ export const PAGE_TOURS = {
     { target: "#trivia-club", title: "The club", body: "Who's answered the most right. Your row is in gold." },
   ] },
   "play-higher-lower": { title: "Higher or lower", help: "quiz-games", steps: [
-    { target: ".game-modes", title: "Pick your films", body: "Classic draws from any year, or play one decade at a time." },
-    { target: ".quiz-game", title: "Your run", body: "Did the next film come out before or after? A miss ends the run." },
-    { target: "#hl-you", title: "Your runs", body: "Your best streak, your average and your best in each decade." },
+    { target: ".quiz-game", title: "Your run", body: "Did the next film come out before or after? A miss ends the run. Before you start, pick how to play: by year, by running time, by critics' scores, or one decade." },
+    { target: "#hl-you", title: "Your runs", body: "Your best streak, your average and your best at each way to play." },
     { target: "#hl-club", title: "The club's best", body: "Everyone's longest run this month, this year or all time." },
   ] },
   "play-bingo": { title: "Bingo", help: "bingo", steps: [

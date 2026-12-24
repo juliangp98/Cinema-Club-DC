@@ -1,7 +1,8 @@
-"""Picture sheets for polls in Discord, where a message shows one picture, not
-a row of them: a question's posters and photos in a grid, numbered like its
-list of answers, or the winners of a finished poll side by side. A trivia
-question's posters too, lettered like its buttons.
+"""Picture sheets for Discord, where a message shows one picture, not a row of
+them: a poll question's posters and photos in a grid, numbered like its list of
+answers, or the winners of a finished poll side by side. A trivia question's
+too, lettered like its buttons, and a quiz round's (the actors behind Who said
+it's answers, once it's over).
 
 Discord fetches a sheet from the site's public address, so its link is signed
 (nobody can walk through other clubs' polls) and names what's in it: change a
@@ -98,18 +99,42 @@ def _trivia(what):
     return _side_by_side(what[0], questions.view(q)) if q else (None, None)
 
 
+def of_round(r, view):
+    """A quiz round's pictures, from what its player sees of it (quizzes.as_dict). Higher or lower's two films keep
+    theirs once the run has gone on (r12.3: up to the third)."""
+    films = [view['current'], view['next']] if view.get('next') else []
+    if not films:
+        return _path(f'r{r.id}', *_actors(view)[:2])
+    return _path(f"r{r.id}.{len(view['history']) + 2}", *_pair(films)[:2]) if all(f['poster_url'] for f in films) else None
+
+
+def _actors(view):
+    """(pictures, how they're marked, names): who plays each of the characters, lettered like them, or nothing."""
+    who = view.get('players') or []
+    return [p['photo'] for p in who], LETTERS, [p['name'] for p in who]
+
+
+def _pair(films):
+    return [f['poster_url'] for f in films], False, [f['title'] for f in films]
+
+
 def _asked(what):
-    """(pictures, how they're marked) for a sheet's name, as things stand now."""
+    """(pictures, how they're marked, and the names to write where one doesn't load) for a sheet's name, as things stand now."""
     import json
-    from app import Poll, PollCategory, PollDraft, db
+    from app import Poll, PollCategory, PollDraft, QuizRound, db
     if what[0] in 'tc':
         return _trivia(what)
     kind, _, index = what[1:].partition('.')
-    row = db.session.get({'q': PollCategory, 'p': PollCategory, 'd': PollDraft, 'w': Poll}[what[0]], int(kind))
+    row = db.session.get({'q': PollCategory, 'p': PollCategory, 'd': PollDraft, 'w': Poll, 'r': QuizRound}[what[0]], int(kind))
     if not row:
         return None, None
     if what[0] in 'qp':
         return _question(row, what[0]), what[0] == 'q'
+    if what[0] == 'r':
+        import quizzes
+        if index:
+            return _pair((json.loads(row.state_json).get('chain') or [])[:int(index)][-2:])
+        return _actors(quizzes.as_dict(row))
     if what[0] == 'w':
         return _pictures('w', _winners(row)), False
     cats = json.loads(row.data_json).get('categories') or []
@@ -131,12 +156,12 @@ def render(what, digest, sig):
     part = f'{path}.part'
     if os.path.exists(part) and time.time() - os.path.getmtime(part) < RETRY_AFTER:
         return whole_only(part)
-    urls, numbered = _asked(what)
+    urls, numbered, *names = _asked(what)
     if urls is None or _digest(urls, numbered) != digest:
         return None
     os.makedirs(folder, exist_ok=True)
     _tidy(folder)
-    whole, img = _draw(urls, numbered)
+    whole, img = _draw(urls, numbered, *names)
     tmp = f'{path}.{os.getpid()}.tmp'
     img.save(tmp, 'JPEG', quality=86, optimize=True)
     if not whole:                    # a picture didn't load: good enough for a while, then tried again
@@ -186,12 +211,12 @@ def _fetch(url):
         return None
 
 
-def _draw(urls, numbered):
+def _draw(urls, numbered, names=()):
     """(every picture loaded, the sheet)."""
     from PIL import Image, ImageDraw, ImageFont
     found = poll_pictures._gather({u: (_fetch, u) for u in set(urls) if u}, time.monotonic() + 20)
     n = len(urls)
-    across = min(n, 4 if numbered == LETTERS else 3 if n <= 6 else 4 if n <= 8 else 5 if n <= 15 else 6)
+    across = n if n <= 4 else min(n, 3 if n <= 6 else 4 if n <= 8 else 5 if n <= 15 else 6)
     down = -(-n // across)
     w, h = CELL
     sheet = Image.new('RGB', (across * (w + GAP) - GAP, down * (h + GAP) - GAP), INK)
@@ -203,9 +228,12 @@ def _draw(urls, numbered):
             sheet.paste(img, (x, y))
         else:
             pen.rectangle((x, y, x + w - 1, y + h - 1), fill=SHADE)
+            if names:
+                pen.multiline_text((x + w / 2, y + h / 2), names[i].replace(' ', '\n'), fill=GOLD, font=ImageFont.load_default(size=24),
+                                   anchor='mm', align='center')
         if numbered:
             r = 24
             cx, cy = x + r + 6, y + r + 6
             pen.ellipse((cx - r, cy - r, cx + r, cy + r), fill=GOLD, outline=INK, width=3)
-            pen.text((cx, cy), numbered[i] if numbered == LETTERS else str(i + 1), fill=INK, font=ImageFont.load_default(size=30), anchor='mm')
+            pen.text((cx, cy), numbered[i] if isinstance(numbered, str) else str(i + 1), fill=INK, font=ImageFont.load_default(size=30), anchor='mm')
     return all(found.get(u) for u in urls if u), sheet

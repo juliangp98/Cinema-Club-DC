@@ -5,7 +5,7 @@ import { mockApi, renderPage } from "./support";
 
 // Play's game pages (Phase 3): the game on top, then your numbers for a
 // period, your history and the club's board (you in gold), and the modes:
-// an anytime question's level, Higher or lower's decade.
+// an anytime question's level, how to play Higher or lower.
 
 const me = { id: 1, name: "Dee" }, bo = { id: 2, name: "Bo" };
 const levels = { easy: { answered: 2, correct: 2 }, medium: { answered: 1, correct: 0 }, hard: { answered: 0, correct: 0 } };
@@ -44,9 +44,9 @@ const game = { kind: "higher_lower", emoji: "↕️", label: "Higher or lower", 
                earned_today: 0, best: 3, round: null };
 const HL = {
   enabled: true, period: "month", left_today: 4,
-  modes: [{ value: null, label: "Classic" }, { value: 1970, label: "1970s" }, { value: 1980, label: "1980s" }],
-  you: { runs: 2, best: 3, average: 2, right: 4, kernels: 4, by_mode: [{ label: "Classic", best: 3 }, { label: "1970s", best: 1 }] },
-  history: [{ id: 5, day: "2026-11-03", score: 3, earned: 3, mode: "Classic" }],
+  modes: [{ value: "", label: "Years" }, ...[1960, 1970, 1980, 1990].map(y => ({ value: `${y}`, label: `The ${y}s` }))],
+  you: { runs: 2, best: 3, average: 2, right: 4, kernels: 4, by_mode: [{ label: "Years", best: 3 }, { label: "The 1970s", best: 1 }] },
+  history: [{ id: 5, day: "2026-11-03", score: 3, earned: 3, mode: "Years" }],
   board: [{ user: me, best: 3, runs: 2 }],
 };
 
@@ -54,16 +54,17 @@ test("higher or lower: pick a decade, play it, and your runs by decade", async (
   const calls = mockApi({
     "GET /api/play/higher-lower": HL, "GET /api/quizzes": { games: [game] },
     "POST /api/quizzes/start": { id: 6, kind: "higher_lower", label: "Higher or lower", emoji: "↕️", done: false, score: 0, earned: 0,
-                                 each: 1, left_today: 4, last: null, history: [], decade: "1970s",
+                                 each: 1, left_today: 4, last: null, history: [], mode: "1970", mode_label: "the 1970s",
                                  current: { key: "a", title: "Jaws", year: 1975 }, next: { key: "b", title: "Alien", year: null } },
   });
   renderPage(<HigherLowerPage apiBase="" groupId={1} viewerId={1} canRun={false} />);
-  expect(await screen.findByLabelText("Best by decade")).toHaveTextContent("Classic31970s1");
+  expect(await screen.findByLabelText("Your best at each")).toHaveTextContent("Years3The 1970s1");
   expect(screen.getByRole("link", { name: "‹ All the games" })).toHaveAttribute("href", "/play/games");
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Which films" }), "The 1970s");
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "How to play" }), "The 1970s");
   await userEvent.click(await screen.findByRole("button", { name: "▶ Play" }));
-  expect(calls.find(c => c.method === "POST").body).toEqual({ group_id: 1, kind: "higher_lower", decade: 1970 });
-  expect(await screen.findByText("Streak: 0, in the 1970s")).toBeInTheDocument();
+  expect(calls.find(c => c.method === "POST").body).toEqual({ group_id: 1, kind: "higher_lower", mode: "1970" });
+  expect(await screen.findByText("↕️ Higher or lower, the 1970s")).toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "How to play" })).toBeNull();                     // not in the middle of a run
   expect(screen.getByRole("table", { name: "The club's best streaks" })).toHaveTextContent("1You32");
 });
 

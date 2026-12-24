@@ -6,7 +6,6 @@ import Facts, { MetaRow } from "../ui/Facts";
 import Loading, { CardState, LoadError } from "../ui/Loading";
 import MiniBingo from "../ui/MiniBingo";
 import PersonLink from "../ui/PersonLink";
-import Select from "../ui/Select";
 import StatTiles from "../ui/StatTiles";
 import TriviaCard from "../ui/TriviaCard";
 import BingoCard from "../ui/BingoCard";
@@ -130,7 +129,6 @@ export function TriviaPage({ apiBase, groupId, role, viewerId }) {
 
 export function HigherLowerPage({ apiBase, groupId, viewerId, canRun }) {
   const [period, setPeriod] = useState("month");
-  const [decade, setDecade] = useState("");                 // "": classic, any year
   const { data, error, reload } = usePage(apiBase, groupId, "higher-lower", period);
   const { data: games, error: gameLost, reload: reloadGame } = useJson(`${apiBase}/api/quizzes?group_id=${groupId}`);
   const g = games?.games.find(x => x.kind === "higher_lower");
@@ -143,15 +141,8 @@ export function HigherLowerPage({ apiBase, groupId, viewerId, canRun }) {
   return (
     <div className="game-page">
       <p className="game-back"><Link to="/play/games">‹ All the games</Link></p>
-      {data?.modes.length > 1 && (
-        <div className="game-modes">
-          <Select label="Which films" value={decade} onChange={setDecade}
-                  options={data.modes.map(m => ({ value: m.value ? String(m.value) : "", label: m.value ? `The ${m.label}` : "Classic: any year" }))} />
-          <span className="ui-hint">A new run uses it; one you're in the middle of keeps its own.</span>
-        </div>
-      )}
       {!games && gameLost && <CardState what="the game" error={gameLost} onRetry={reloadGame} />}
-      {g && <Game g={g} apiBase={apiBase} groupId={groupId} decade={decade ? Number(decade) : null} />}
+      {g && <Game g={g} apiBase={apiBase} groupId={groupId} modes={data?.modes} />}
       <Numbers data={data} error={error} reload={reload} what="your runs">
         {data && (<>
           <Section id="hl-you" title="Your runs" period={period} onPeriod={setPeriod}>
@@ -162,7 +153,7 @@ export function HigherLowerPage({ apiBase, groupId, viewerId, canRun }) {
               { label: "Right calls", value: you.right },
               { label: "Kernels", value: `${you.kernels} 🍿`, sub: `${data.left_today} left today` },
             ]} />
-            <Facts label="Best by decade" items={you.by_mode.map(m => ({ label: m.label, value: m.best }))} />
+            <Facts label="Your best at each" items={you.by_mode.map(m => ({ label: m.label, value: m.best }))} />
           </Section>
           <Section id="hl-history" title="Your latest runs">
             {data.history.length ? (

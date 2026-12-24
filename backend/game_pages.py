@@ -77,8 +77,8 @@ def trivia(group, user, period='month'):
 # ─── Higher or lower ──────────────────────────────────────────────────────────
 
 def higher_lower(group, user, period='month'):
-    """Your runs (best, average, by decade), your latest, the club's best
-    streaks, and the decades you can play, for a period."""
+    """Your runs (best, average, by mode), your latest, the club's best
+    streaks, and the modes you can play, for a period."""
     import quizzes
     from app import QuizRound
     since = _since(group, period)
@@ -87,25 +87,25 @@ def higher_lower(group, user, period='month'):
     if since:
         q = q.filter(QuizRound.day >= since.date())
     runs = q.order_by(QuizRound.id.desc()).all()
-    decade = lambda r: json.loads(r.state_json or '{}').get('decade')
+    way = lambda r: quizzes.mode_label('higher_lower', quizzes.mode_of(json.loads(r.state_json or '{}')))
+    usual = quizzes.USUAL['higher_lower']
     mine = [r for r in runs if r.user_id == user.id]
     by_mode = {}
     for r in mine:
-        label = f'{decade(r)}s' if decade(r) else 'Classic'
-        by_mode[label] = max(by_mode.get(label, 0), r.score)
+        by_mode[way(r)] = max(by_mode.get(way(r), 0), r.score)
     you = {'runs': len(mine), 'best': max((r.score for r in mine), default=0),
            'average': round(sum(r.score for r in mine) / len(mine), 1) if mine else None,
            'right': sum(r.score for r in mine), 'kernels': sum(r.earned for r in mine),
-           'by_mode': [{'label': k, 'best': v} for k, v in sorted(by_mode.items(), key=lambda kv: (kv[0] != 'Classic', kv[0]))]}
+           'by_mode': [{'label': k, 'best': v} for k, v in sorted(by_mode.items(), key=lambda kv: (kv[0] != usual, kv[0]))]}
     history = [{'id': r.id, 'day': r.day.isoformat(), 'score': r.score, 'earned': r.earned,
-                'mode': f'{decade(r)}s' if decade(r) else 'Classic'} for r in mine[:HISTORY]]
+                'mode': way(r)} for r in mine[:HISTORY]]
     best = {}
     for r in runs:
         b = best.setdefault(r.user_id, {'best': 0, 'runs': 0})
         b['best'], b['runs'] = max(b['best'], r.score), b['runs'] + 1
     board = sorted(({'user': u.public_dict(), **best[u.id]} for u in _members(group) if u.id in best),
                    key=lambda r: (-r['best'], -r['runs'], r['user']['name']))
-    return {'enabled': quizzes.on(group, 'higher_lower'), 'period': period, 'modes': quizzes.decades(group),
+    return {'enabled': quizzes.on(group, 'higher_lower'), 'period': period, 'modes': quizzes.modes(group, 'higher_lower'),
             'you': you, 'history': history, 'board': board,
             'left_today': max(0, quizzes.DAILY_CAP - quizzes.earned_today(user.id, group.id, 'higher_lower'))}
 

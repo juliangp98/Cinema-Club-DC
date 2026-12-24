@@ -60,7 +60,7 @@ class TriviaButton(discord.ui.DynamicItem[discord.ui.Button], template=r'trivia:
 
 class QuizButton(discord.ui.DynamicItem[discord.ui.Button],
                  template=r'quiz:(?P<act>start|ans):(?P<ref>[a-z_]+|[0-9]+)(?::t(?P<turn>[0-9-]+))?(?::(?P<choice>[a-z0-9]+))?'):
-    """A game, or an answer to a round, on messages from before the menus: quiz:start:<game>[:<decade>]
+    """A game, or an answer to a round, on messages from before the menus: quiz:start:<game>[:<mode>]
     and quiz:ans:<round>[:t<turn>]:<choice>."""
     def __init__(self, act, ref, choice=None, label=None, turn=None):
         cid = f'quiz:{act}:{ref}' + (f':t{turn}' if turn is not None else '') + (f':{choice}' if choice is not None else '')
@@ -76,9 +76,10 @@ class QuizButton(discord.ui.DynamicItem[discord.ui.Button],
                          else menu.to('quiz-say', r=self.ref, t=self.turn, c=self.choice))
 
 
-async def fetch_decades():
-    """The decades Higher or lower can play in this club (cached: the menu's list, and the warm loop)."""
-    return (await api.get('/api/internal/quizzes/decades', group_id=club())).get('decades') or []
+async def fetch_years():
+    """The ways this club can play Higher or lower: years, running times, critics' scores, a decade (cached: the menu's list, and
+    the warm loop)."""
+    return (await api.get('/api/internal/quizzes/modes', group_id=club(), kind='higher_lower')).get('modes') or []
 
 
 # ─── Kernels ──────────────────────────────────────────────────────────────────

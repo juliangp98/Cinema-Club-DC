@@ -1,0 +1,206 @@
+"""Finish the line (quizzes.py, Who said it's second mode): how some of the film quotes end, and three ways they don't.
+
+Written by hand, once, for the lines with a fair gap: the end is a phrase of its own, nothing earlier in the line gives
+it away, and the three wrong ones fit the sentence, the film and the voice as well as the real one does. No AI is asked,
+and a line that isn't here never loses its end.
+
+(the film, as quote_facts has it; how the line ends, without its last full stop): the wrong endings."""
+
+ENDINGS = {
+    ("Ferris Bueller's Day Off", 'you could miss it'): ('it leaves without you', 'you could get lost', 'it catches up with you'),
+    ('Gone with the Wind', 'give a damn'): ('believe a word', 'have the time', 'see it that way'),
+    ('Gone with the Wind', 'is another day'): ('may never come', 'can wait', 'belongs to us'),
+    ('Casablanca', 'Paris'): ('this song', 'that summer', 'Marseille'),
+    ('Casablanca', 'she walks into mine'): ('you had to pick this one', 'we both end up here', 'I had to buy this one'),
+    ('Jerry Maguire', 'at hello'): ('from the start', 'at the elevator', 'at goodbye'),
+    ('Jerry Maguire', 'the money'): ('the contract', 'the love', 'the way out'),
+    ('The Godfather', "can't refuse"): ("won't forget", "should've taken", "can't afford"),
+    ('The Godfather', 'strictly business'): ('the family name', 'just how it works', 'a message'),
+    ('The Godfather', 'the cannoli'): ('the car keys', 'the money', 'the back road'),
+    ('The Godfather Part II', 'closer'): ('guessing', 'in the dark', 'afraid'),
+    ('Scarface', 'my little friend'): ('the new boss', 'my lawyer', 'Miami'),
+    ('Scarface', 'you get the power'): ('you get out', 'you get careless', 'you get the car'),
+    ('Dirty Dancing', 'in a corner'): ('on the sidelines', 'in second place', 'in the back row'),
+    ('The Wizard of Oz', 'in Kansas anymore'): ('alone out here', 'going home tonight', 'supposed to be here'),
+    ('The Wizard of Oz', 'behind the curtain'): ('in the green coat', 'pulling the levers', 'up on the stage'),
+    ('When Harry Met Sally...', "what she's having"): ('the same, but decaf', 'two of those', 'whatever that was'),
+    ('A Few Good Men', 'by men with guns'): ("by men you'll never meet", 'day and night', "by somebody's sons"),
+    ('Forrest Gump', "what you're gonna get"): ("which one has nuts", 'how many are left', 'who got there first'),
+    ('A League of Their Own', 'in baseball'): ('on my team', 'in the dugout', 'in Rockford'),
+    ('The Sandlot', 'Smalls'): ('Squints', 'Benny', 'kid'),
+    ('Field of Dreams', 'he will come'): ('they will play', 'it will be enough', 'the rest will follow'),
+    ('Moneyball', "there's us"): ("there's the draft", "there's the Yankees", 'you go home'),
+    ('Any Given Sunday', 'everywhere around us'): ('right in front of you', 'in the fourth quarter', 'never given to you'),
+    ('The Dark Knight Rises', 'molded by it'): ('and I will die in it', 'long before you', 'and it feared me'),
+    ('The Dark Knight', 'watch the world burn'): ('be left alone', 'see how it ends', 'be caught'),
+    ('Batman Begins', 'what I do that defines me'): ('who I could become', "what I'm afraid of", 'the people I protect'),
+    ('Jaws', 'a bigger boat'): ('a stronger cage', 'a lot more rope', 'another captain'),
+    ('Apollo 13', 'we have a problem'): ("we've lost the signal", "we're coming home", 'are you seeing this'),
+    ('Apollo 13', 'not an option'): ('always possible', 'how we learn', 'for other agencies'),
+    ('Dead Poets Society', 'extraordinary'): ('count for something', 'rhyme', 'your own'),
+    ('Gladiator', 'echoes in eternity'): ('follows us home', 'Rome remembers', 'is carved in stone'),
+    ('300', 'we dine in hell'): ('we march on Persia', 'we die as brothers', 'we feast like kings'),
+    ('Magnum Force', 'his limitations'): ('when to walk away', 'his rights', "what he's aiming at"),
+    ('Sudden Impact', 'make my day'): ('call my bluff', 'reach for it', "I've got all night"),
+    ('Apocalypse Now', 'victory'): ('home', 'Sunday', 'Texas'),
+    ('Rocky Balboa', 'keep moving forward'): ('get back up', 'not say a word', 'still be standing'),
+    ('The Shawshank Redemption', 'get busy dying'): ('get busy digging', 'get busy waiting', 'get busy forgetting'),
+    ('The Shawshank Redemption', 'institutionalized'): ('how they win', 'just time', 'the worst of it'),
+    ('Taken', 'I will kill you'): ('I will bring her home', "you will wish I hadn't", 'I will not be alone'),
+    ('The Maltese Falcon', 'dreams are made of'): ('men kill for', 'got Archer shot', 'museums are built on'),
+    ('Sunset Boulevard', 'my close-up'): ('my big scene', 'the cameras', 'my comeback'),
+    ('Sunset Boulevard', 'got small'): ('left me', 'changed', 'learned to talk'),
+    ('All About Eve', 'a bumpy night'): ('a long flight', 'a terrible party', 'quite a speech'),
+    ('White Heat', 'Top of the world'): ('Just like Pa said', 'They never saw me', 'All the way up'),
+    ('To Have and Have Not', 'and blow'): ('and smile', 'and wait', 'and say my name'),
+    ('Double Indemnity', "I didn't get the woman"): ("I didn't get away", "I didn't get the house", "I didn't get any sleep"),
+    ('Cool Hand Luke', 'failure to communicate'): ("a man who won't learn", 'a long hot summer', 'one egg too many'),
+    ('The Usual Suspects', "he didn't exist"): ('he was on their side', "it was God's idea", 'he had changed'),
+    ('Glengarry Glen Ross', 'for closers only'): ('for the top three', 'not in your budget', 'getting cold anyway'),
+    ('Michael Clayton', 'you buy'): ('you call', 'you thank', 'who walks away'),
+    ('Chinatown', "It's Chinatown"): ("It's over", "Nobody goes to Chinatown", "It's not our case"),
+    ('Star Wars', 'lack of faith disturbing'): ('courage amusing', 'confidence misplaced', 'loyalty touching'),
+    ('Star Wars', "you're looking for"): ('we ordered', 'from that ship', 'that were stolen'),
+    ('The Empire Strikes Back', 'I am your father'): ('I was his friend', 'it was Obi-Wan', 'I spared him'),
+    ('The Empire Strikes Back', 'no try'): ('no why', 'no maybe', 'no later'),
+    ('The Empire Strikes Back', 'the odds'): ('how it works', 'to slow down', "what I can't do"),
+    ('Star Wars: Episode III - Revenge of the Sith', 'With thunderous applause'): (
+        'Without a single shot', 'With one signature', 'In the middle of a speech'),
+    ('The Matrix', 'spoon'): ('choice', 'tomorrow', 'right answer'),
+    ('The Matrix', 'walking the path'): ('choosing the path', 'leaving the path', 'building the path'),
+    ('The Matrix', 'of the real'): ('of your mind', 'they left us', 'beyond the machine'),
+    ('Terminator 2: Judgment Day', 'and your motorcycle'): ('and your sunglasses', 'and your keys', 'and your phone'),
+    ('The Terminator', 'if you want to live'): ('before he wakes up', "and don't look back", 'right now, Sarah'),
+    ('The Terminator', 'until you are dead'): ('until the power runs out', 'until somebody stops it', 'until the war is over'),
+    ('They Live', 'all out of bubblegum'): ('only good at one of them', 'sharing the bubblegum', 'not here to chew'),
+    ('Aliens', 'the only way to be sure'): ('the least we can do', 'what they deserve', "the last chance we've got"),
+    ('Alien', 'no one can hear you scream'): ('nobody is coming to help', 'there is nowhere to run', 'you are never alone'),
+    ('Blade Runner', 'Time to die'): ('Time to go', 'Time to sleep', 'Remember me'),
+    ('Oppenheimer', 'the destroyer of worlds'): ('the keeper of the fire', 'the end of all wars', 'the last of my kind'),
+    ('Jurassic Park', 'finds a way'): ('gets loose', 'does not care', 'eats everything'),
+    ('Jurassic Park', 'butts'): ('hats', 'seats', 'fences'),
+    ('Back to the Future', "we don't need roads"): ('nobody drives', "the roads aren't built yet", "you'll want a seatbelt"),
+    ('Independence Day', 'to Earth'): ('to America', 'to the neighborhood', 'home'),
+    ('Star Trek II: The Wrath of Khan', 'the needs of the few'): ('the needs of the ship', 'the needs of the captain', 'the needs of a friend'),
+    ('RoboCop', "you're coming with me"): ('you have rights', 'I will find you', 'this city is mine'),
+    ('Spaceballs', 'former roommate'): ('former dentist', 'best friend', 'tennis partner'),
+    ('Galaxy Quest', 'never surrender'): ('never look down', 'never apologize', 'never forget the fans'),
+    ('The Lord of the Rings: The Fellowship of the Ring', 'walk into Mordor'): ('destroy a ring', 'refuse a king', 'outrun an orc'),
+    ('The Lord of the Rings: The Fellowship of the Ring', 'the course of the future'): (
+        'the heart of a king', 'the tide of a battle', 'the size of his enemies'),
+    ('The Lord of the Rings: The Fellowship of the Ring', 'with the time that is given us'): (
+        'when the road runs out', 'with the power we carry', 'once the ring is gone'),
+    ('The Lord of the Rings: The Two Towers', 'worth fighting for'): ('back in the Shire', 'closer than it looks', 'not ours to keep'),
+    ('The Lord of the Rings: The Return of the King', 'we fight'): ('we ride', 'we hold the gate', 'belongs to us'),
+    ('Die Hard', 'Ho-ho-ho'): ('Come and get it', 'Your move', 'Merry Christmas'),
+    ('Predator', 'the chopper'): ('the river', 'the trees', 'higher ground'),
+    ('Predator', 'we can kill it'): ('it can be tracked', "it's one of us", "it's afraid"),
+    ('Commando', 'I lied'): ("Today's the day", 'I forgot', "You're the last"),
+    ('Goldfinger', 'I expect you to die'): ('I expect you to lose', 'I expect you to listen', 'I have heard enough'),
+    ('Tombstone', 'huckleberry'): ('last chance', 'undertaker', 'dealer'),
+    ('Fight Club', 'talk about Fight Club'): ('ask for names', "hit a man who's down", 'bring a friend to Fight Club'),
+    ('Fight Club', 'free to do anything'): ('ready to listen', 'finally awake', 'honest with ourselves'),
+    ('The Big Lebowski', 'abides'): ('rolls on', 'forgives', 'objects'),
+    ('The Big Lebowski', 'tied the room together'): ('meant a lot to me', 'was a gift', 'was brand new'),
+    ('The Big Lebowski', 'your opinion, man'): ('your problem, man', 'one side of it, man', 'the law, man'),
+    ('The Rocky Horror Picture Show', 'be it'): ('dance it', 'sing it', 'live it'),
+    ('Willy Wonka & the Chocolate Factory', 'the dreamers of dreams'): (
+        'the makers of chocolate', 'the keepers of the key', 'the children of the world'),
+    ('Fear and Loathing in Las Vegas', 'the drugs began to take hold'): (
+        'the engine caught fire', 'my attorney started to cry', 'the radio went dead'),
+    ('Dawn of the Dead', 'the dead will walk the earth'): (
+        'the devil will open the gates', 'the living will take their place', 'the dead will knock at the door'),
+    ('Pet Sematary', 'dead is better'): ('they come back wrong', 'the road wins', 'you let them go'),
+    ('The Silence of the Lambs', 'a nice Chianti'): ('a glass of milk', 'a little thyme', 'a good Bordeaux'),
+    ('The Silence of the Lambs', 'for dinner'): ('followed', 'to stay', 'over later'),
+    ('The Sixth Sense', 'dead people'): ('them at night', 'everything', 'what you did'),
+    ('The Thing', 'place to hide'): ('thing for miles', 'thing in Antarctica', 'place to wait'),
+    ('It', 'float down here'): ('come back up', 'get hungry', 'know your name'),
+    ('The Shining', 'a dull boy'): ('a lonely man', 'forget himself', 'a rich man'),
+    ('Psycho', 'go a little mad sometimes'): ('need a night away', 'have a room we keep locked', 'get lonely out here'),
+    ('Psycho', 'his mother'): ('his dog', 'his privacy', 'the quiet'),
+    ('Dracula', 'What music they make'): ('How hungry they are', 'They know my name', 'They never sleep'),
+    ('Parasite', 'No plan at all'): ('A secret one', "The rich man's plan", "The one you don't share"),
+    ('Cinema Paradiso', 'much harder'): ('much longer', 'never in focus', 'in black and white'),
+    ('Amélie', 'for dreamers'): ('for waitresses', 'all over Paris', 'for the shy'),
+    ('Spirited Away', 'you never really forget them'): ('they carry a piece of you', 'you owe them your name', 'you can always find them'),
+    ('La Haine', "It's how you land"): ("It's who pushed you", "It's how far", "It's the silence after"),
+    ('Seven Samurai', 'Not us'): ('As always', 'For one year', 'Let them sing'),
+    ('Into the Wild', 'when shared'): ("when it's quiet", 'out here', 'if you walk to it'),
+    ('No Country for Old Men', 'on a coin toss'): ('in one night', 'to a stranger', 'and walked away from'),
+    ('No Country for Old Men', "wouldn't be fair"): ("isn't up to me", 'has already landed', "won't wait"),
+    ('Fargo', 'police work there, Lou'): ('math there, Lou', 'driving there, Lou', 'coffee order, Lou'),
+    ('Reservoir Dogs', 'society says I have to'): ("everybody's watching", 'she smiled at me', 'the coffee came twice'),
+    ('Whiplash', 'good job'): ('not bad', 'nice try', 'thank you'),
+    ('The Social Network', 'A billion dollars'): ('Ten million users', 'A hundred million dollars', 'Owning the company'),
+    ('Her', 'we tell ourselves'): ("that hasn't ended", 'nobody finishes', 'you read too often'),
+    ('Portrait of a Lady on Fire', 'inventing something'): ('being watched', 'already a memory', 'running out of time'),
+    ('The Grand Budapest Hotel', 'expression of fear'): ('habit of the rich', 'absence of perfume', 'cousin of vanity'),
+    ('Everything Everywhere All at Once', 'laundry and taxes with you'): (
+        'nothing at all with you', 'karaoke on weekends with you', 'crosswords in bed with you'),
+    ('Everything Everywhere All at Once', 'to be kind'): ('to keep going', 'each other', 'very little time'),
+    ('Inception', 'a little bigger, darling'): ('without a map, darling', 'with your eyes open, darling', 'in color, darling'),
+    ('The Truman Show', "with which we're presented"): (
+        "because it's on television", 'until a light falls from the sky', 'we were born into'),
+    ('Amadeus', 'their patron saint'): ('their confessor', 'the greatest of them', 'the only one who knew'),
+    ('The Princess Bride', 'it means what you think it means'): ('you know any others', 'it helps you', 'you think before you use it'),
+    ('The Princess Bride', 'Prepare to die'): ('I have been waiting', 'Now we are even', 'Draw your sword'),
+    ('The Princess Bride', 'is selling something'): ('has never been in love', 'is not a pirate', 'was born a prince'),
+    ('Groundhog Day', "There wasn't one today"): ("I've already checked", 'It would serve me right', 'There is always tonight'),
+    ('Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb', 'This is the War Room'): (
+        'The Russians are listening', 'We have a hotline', 'This is a democracy'),
+    ('Notting Hill', 'asking him to love her'): ("hoping he'll say yes", 'who forgot her lines', 'without a script'),
+    ('Harry Potter and the Chamber of Secrets', 'far more than our abilities'): (
+        'long before the Sorting Hat', 'even when no one is watching', 'and not our names'),
+    ('The Help', 'important'): ('loved', 'brave', 'mine'),
+    ('Lilo & Stitch', 'left behind or forgotten'): ('the last piece of cake', 'to be the boss', 'to say goodbye'),
+    ('The Lion King', 'no worries'): ('no rules', 'good eating', 'never grow up'),
+    ('Horton Hears a Who!', 'no matter how small'): ('and that goes for you all', 'even on a speck of dust', 'in every kind of weather'),
+    ('Elf', 'a throne of lies'): ('a pile of old lists', 'a chair from Gimbels', "another man's sleigh"),
+    ('Home Alone', 'ya filthy animal'): ('ya dirty rat', "and don't come back", 'wise guy'),
+    ('Life of Brian', 'a very naughty boy'): ('late for his supper', 'my youngest', 'only the neighbor'),
+    ('Life of Brian', 'the cheesemakers'): ('the shoemakers', 'the people at the back', 'the beekeepers'),
+    ('Monty Python and the Holy Grail', "I'm being repressed"): ("I'm being governed", "I'm being taxed", "I've lost my mud"),
+    ('Monty Python and the Holy Grail', 'a flesh wound'): ('an arm', 'a small misunderstanding', 'a bit of mud'),
+    ('Monty Python and the Holy Grail', 'in your general direction'): ('at your coconuts', 'on your round table', 'whenever I please'),
+    ('Monty Python and the Holy Grail', 'smelt of elderberries'): (
+        'smelt of old herring', 'could not ride a horse', 'was a smaller hamster'),
+    ('Step Brothers', 'room for activities'): ('space under the bed', 'we could be doing', 'stuff in here'),
+    ('Anchorman: The Legend of Ron Burgundy', 'a glass case of emotion'): (
+        'a very dark place', 'no mood for jazz', 'a prison of my own hair'),
+    ('Anchorman: The Legend of Ron Burgundy', 'a bad choice'): ('on sale', 'all they had', 'a gift from Baxter'),
+    ('Anchorman: The Legend of Ron Burgundy', 'it works every time'): ('it smells the whole time', "it's illegal", 'they call the police'),
+    ('Talladega Nights: The Ballad of Ricky Bobby', "you're last"): ("you ain't trying", "you're lost", 'you walk home'),
+    ('Dumb and Dumber', "there's a chance"): ("it's a maybe", "you're married", 'to wait in the car'),
+    ('Hot Fuzz', 'jumping through the air'): ('riding a horse', 'driving a tractor', 'shouting a catchphrase'),
+    ('Shaun of the Dead', 'for all of this to blow over'): ('for the police', 'until last orders', 'for the news to come on'),
+    ('Zoolander', 'A center for ants'): ('A shoebox', 'A school for mice', "A doll's house"),
+    ('Napoleon Dynamite', 'large talons'): ('names', 'a leader', 'sharp teeth'),
+    ('Caddyshack', 'which is nice'): ('and a free hat', 'until Monday', "so don't tell the gophers"),
+    ('Office Space', 'my stapler'): ('my chair', 'my red pen', 'my paycheck'),
+    ('Office Space', 'a case of the Mondays'): ('a bad attitude', 'a long weekend', 'a printer problem'),
+    ('Clerks', 'be here today'): ('sell you cigarettes', 'have the keys', 'be awake yet'),
+    ('DodgeBall: A True Underdog Story', 'you can dodge a ball'): ('you can dodge a car', 'you can dodge your taxes', 'you can dodge a cannonball'),
+    ('Airplane!', 'call me Shirley'): ('touch the controls', 'eat the fish', 'tell the passengers'),
+    ('The Departed', 'the other guy'): ('the new guy', 'his boss', 'lost'),
+    ('American Psycho', 'a watermark'): ('raised lettering', 'his home number', 'gold edges'),
+}
+
+
+_BY_FILM = {}
+for (_film, _end), _wrong in ENDINGS.items():
+    _BY_FILM.setdefault(_film, []).append((_end, _wrong))
+
+
+def gap(text, end):
+    """A line up to where `end` is left out, or None if it doesn't end like that."""
+    said = text.rstrip(' .!?…\'"”’')
+    if not said.endswith(end) or said == end:
+        return None
+    before = said[:-len(end)]
+    return before.rstrip(' \'"“‘') if not before[-1:].isalnum() else None
+
+
+def of(q):
+    """What's asked of a quote: (the line up to its gap, how it ends, three ways it doesn't), or None."""
+    return next(((before, end, wrong) for end, wrong in _BY_FILM.get(q.movie, ()) if (before := gap(q.text, end))), None)

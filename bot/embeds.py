@@ -1053,24 +1053,52 @@ def said_last(last):
     return f'Right.{got}' if last.get('right') else 'Not quite.'
 
 
+def game_title(r):
+    """A round's game, and how it's played: "Higher or lower, the 1980s"."""
+    return f"{r['label']}, {r['mode_label']}" if r.get('mode_label') else r['label']
+
+
+# Higher or lower by something besides the year: what a film's own is, what's asked about the next one, and the two answers.
+GOES_BY = {
+    'runtime': ('{} runs **{} min**', 'Is {} shorter or longer?', ('Shorter', 'Longer')),
+    'critics': ('{} has **{}%** from critics', 'Did they score {} lower or higher?', ('Lower', 'Higher')),
+}
+
+
+def _run(r, said):
+    """Where a run of Higher or lower is, or how it ended."""
+    cur, nxt = r['current'], r['next']
+    if r.get('by') in GOES_BY:
+        own, ask, than = GOES_BY[r['by']]
+        note = '\n-# Rotten Tomatoes scores, when we last checked' if r['by'] == 'critics' else ''
+        if r['done']:
+            return (f"{said}\n{own.format(_year_film(nxt), nxt['value'])}, {than[nxt['value'] > cur['value']].lower()} than {_year_film(cur)}."
+                    f"{note}\n\nYour run ends at **{r['score']}**")
+        return (f"{said + chr(10) if said else ''}{own.format(_year_film(cur), cur['value'])}.\n\n{ask.format(_year_film(nxt))}"
+                f"\n-# {r['score']} in a row{note}")
+    if r['done']:
+        return (f"{said}\n{_year_film(nxt)} came out in **{nxt['year']}**, "
+                f"{'before' if nxt['year'] < cur['year'] else 'after'} {_year_film(cur)}.\n\n"
+                f"Your run ends at **{r['score']}**")
+    return (f"{said + chr(10) if said else ''}{_year_film(cur)}\n\nDid **{nxt['title']}** come out before or after "
+            f"{cur['year']}?\n-# {r['score']} in a row")
+
+
 def quiz_round_embed(r, placed=()):
     """A quiz round (R15): what to answer, or once it's over, how it went. (Trivia is only in a challenge; `placed`: question_words.)"""
     said = said_last(r.get('last'))
     if r['kind'] == 'higher_lower':
-        cur, nxt = r['current'], r['next']
-        if r['done']:
-            body = (f"{said}\n{_year_film(nxt)} came out in **{nxt['year']}**, "
-                    f"{'before' if nxt['year'] < cur['year'] else 'after'} {_year_film(cur)}.\n\n"
-                    f"Your run ends at **{r['score']}**")
-        else:
-            body = (f"{said + chr(10) if said else ''}{_year_film(cur)}\n\nDid **{nxt['title']}** come out before or after "
-                    f"{cur['year']}?\n-# {r['score']} in a row{', in the ' + r['decade'] if r.get('decade') else ''}")
+        body = _run(r, said)
     elif r['kind'] == 'trivia':
         body = f"{said + chr(10) if said else ''}{question_words(r, placed)}"
     else:
         right, yours = (r.get('answer'), r.get('picked')) if r['done'] else (None, None)
-        opts = '\n'.join(f"**{LETTERS[i]}.** {f'**{o}**' if i == right else o}{' (yours)' if i == yours else ''}" for i, o in enumerate(r['options']))
-        if r['kind'] == 'who_said':
+        played = [f", played by {p['name']}" for p in r.get('players') or []] or [''] * 4
+        opts = '\n'.join(f"**{LETTERS[i]}.** {f'**{o}**' if i == right else o}{played[i]}{' (yours)' if i == yours else ''}" for i, o in enumerate(r['options']))
+        if r.get('line'):
+            whole = f"“{r['quote']}”\n{r['by']}, in {_year_film(r['film'])}" if r['done'] else f"“{r['line']} …”\n\nHow does it end, in {_year_film(r['film'])}?"
+            body = f"{said + chr(10) if said else ''}{whole}\n\n{opts}"
+        elif r['kind'] == 'who_said':
             body = f"{said + chr(10) if said else ''}“{r['quote']}”\n\nWho says it in {_year_film(r['film'])}?\n\n{opts}"
         elif r['kind'] == 'emoji':
             body = f"{said + chr(10) if said else ''}# {r['emojis']}\n\nWhich film is this?\n\n{opts}"
@@ -1080,11 +1108,13 @@ def quiz_round_embed(r, placed=()):
             body = f"{said + chr(10) if said else ''}{clues}\n\nWhich film?\n\n{opts}"
         else:
             body = f"{said + chr(10) if said else ''}Which film is this still from?\n\n{opts}"
-        if r['done'] and r.get('film'):
+        if r['done'] and r.get('film') and r['kind'] != 'who_said':
             body += f"\n\nIt's {_year_film(r['film'])}."
-    embed = discord.Embed(title=question_title(r, r['label']), colour=AMBER, url=f'{SITE_URL}/play/games', description=body)
+    embed = discord.Embed(title=question_title(r, game_title(r)), colour=AMBER, url=f'{SITE_URL}/play/games', description=body)
     if r['kind'] == 'trivia':
         question_picture(embed, r)
+    else:
+        _sheet(embed, r.get('sheet'))
     if r.get('image'):
         embed.set_image(url=f"{SITE_URL}{r['image']}")
     poster = r['done'] and _image_url((r.get('film') or {}).get('poster_url'))

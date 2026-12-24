@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import AnswerCard, { AnswerGrid } from "./AnswerCard";
+import AnswerCard, { AnswerGrid, AnswerPic } from "./AnswerCard";
 import Icon from "./Icon";
 import Poster from "./Poster";
 
@@ -41,14 +41,15 @@ function arrows(e) {
   next.focus();
 }
 
-// One choice: a poster or a photo with the name under it, or the name by itself.
-function Choice({ text, picture, badge, mark, note, on, disabled, onClick }) {
+// One choice: a poster or a photo with the name under it, or the name by itself. `player`: who plays that character, once it's answered.
+function Choice({ text, picture, badge, mark, note, player, on, disabled, onClick }) {
   const told = mark && <Icon name={mark === "right" ? "check" : "cross"} size={16} label={SAID[mark]} />;
   if (picture) {
     return <AnswerCard option={{ text, extra: { poster_url: picture, detail: note } }} on={on} mark={mark} badge={badge || told} disabled={disabled} onClick={onClick} />;
   }
   return (
     <button type="button" className={`trivia-option${on ? " on" : ""}${mark ? ` ${mark}` : ""}`} aria-pressed={!!on} disabled={disabled} onClick={onClick}>
+      {player?.photo && <AnswerPic option={{ text: player.name, extra: { photo_url: player.photo } }} />}
       {badge && <span className="trivia-letter">{badge}</span>}
       <span className="trivia-option-text">{text}{note && <span className="answer-card-line">{note}</span>}</span>
       {told}
@@ -67,7 +68,8 @@ export function Choices({ q, picked, off = false, onPick, keys = false, label = 
   return (
     <Group q={q} label={label}>
       {q.options.map((o, i) => (
-        <Choice key={o} text={o} picture={q.beside?.[i]} badge={q.beside ? null : LETTERS[i]} note={done ? q.notes?.[i] : null}
+        <Choice key={o} text={o} picture={q.beside?.[i]} badge={q.beside ? null : LETTERS[i]} note={done ? q.notes?.[i] || q.players?.[i]?.name : null}
+                player={done ? q.players?.[i] : null}
                 mark={!done ? null : i === q.answer ? "right" : i === picked ? "wrong" : null}
                 on={done && i === picked} disabled={done || off} onClick={() => onPick(i)} />
       ))}
