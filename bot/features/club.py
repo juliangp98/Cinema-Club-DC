@@ -1,17 +1,49 @@
-"""The club: /club, /help, and who's in the server (joins, leaves, the sync
-with the site).
+"""The club: /club, /help, where the bot's answers start, and who's in the server
+(joins, leaves, the sync with the site).
 """
 
 import discord
 from discord.ext import tasks
 import embeds
 from .shared import (DEFAULT_GROUP_ID, SITE_URL, api, backend_ready, client, club, club_for_guild, connected_clubs,
-                     is_home_guild, manages_server, movies_channel, register, reply_failure)
+                     is_home_guild, movies_channel, refresh_servers, register, reply_failure)
+from . import front_desk, menu      # used at call time, so the order they load in doesn't matter
 
 
-@client.tree.command(name='help', description='A quick guide to the club bot’s commands')
+@menu.command('help', 'A quick guide to the club bot’s commands')
 async def help_cmd(interaction: discord.Interaction):
-    await interaction.response.send_message(embed=embeds.help_embed(admin=manages_server(interaction)), ephemeral=True)
+    await menu.open(interaction, 'help')
+
+
+@menu.screen('help', anywhere=True)
+async def help_screen(m):
+    return menu.Card(embeds.help_embed(admin=m.manages))
+
+
+# ─── Where answers start ──────────────────────────────────────────────────────
+
+@menu.screen('starts')
+async def starts(m):
+    """The club's choice for each kind of answer; the same eight as Club settings → Discord."""
+    if m.dm:
+        raise menu.Sorry("This is each server's own. Open it in your club's server.")
+    now = await api.get('/api/internal/showing', **m.who, is_admin='1' if m.manages else None)
+    channel = [k['key'] for k in now['kinds'] if now['show'][k['key']] == 'channel']
+    rows = [menu.pick('Starts in the channel: tick any', [(k['label'], k['key'], k['about']) for k in now['kinds']],
+                      menu.to('start'), chosen=channel, least=0, most=len(now['kinds']))] if now['may'] else []
+    return menu.Card(embeds.starts_embed(now), rows, site=('The same on the site', f'{SITE_URL}/club?tab=settings#club-settings-answers')
+                     if now['may'] else None)
+
+
+@menu.action('start')
+async def start(m):
+    """What's ticked starts in the channel, the rest with whoever asked."""
+    kinds = [k['key'] for k in (await api.get('/api/internal/showing'))['kinds']]
+    await api.post('/api/internal/showing', {**m.who, 'is_admin': m.manages,
+                                             'show': {k: 'channel' if k in m.picked else 'me' for k in kinds}})
+    await refresh_servers()                                  # the map carries it: it counts from the next answer
+    m.say('Saved.')
+    return menu.to('starts')
 
 
 @client.tree.command(name='club', description="The club at a glance: members, theatres, this month's numbers")
@@ -24,7 +56,7 @@ async def club_cmd(interaction: discord.Interaction):
         return
     view = discord.ui.View(timeout=None)
     view.add_item(discord.ui.Button(label='Club page', url=f'{SITE_URL}/club'))
-    view.add_item(discord.ui.Button(label='Leaderboard', url=f'{SITE_URL}/club?tab=leaderboard'))
+    view.add_item(front_desk.DeskButton('board', row=0))              # the bot's own, for whoever presses it
     await interaction.followup.send(embed=embeds.club_embed(c), view=view)
 
 

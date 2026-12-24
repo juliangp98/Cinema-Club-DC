@@ -6,6 +6,7 @@ import datetime
 
 import pytest
 
+import showing
 from helpers import H, client, setup_db
 
 HOME_GUILD, OTHER_GUILD = '900', '777'
@@ -130,7 +131,7 @@ def test_the_home_server_registers_itself_and_keeps_its_members(clubs):
     r = bot_post('/api/internal/servers/hello', application_id='123456',
                  home={'guild_id': HOME_GUILD, 'channel_id': '901', 'name': 'Cinema Club', 'channel_name': 'movies'})
     assert r.json == [{'guild_id': HOME_GUILD, 'group_id': 1, 'channel_id': '901', 'home': True,
-                       'city': 'dc', 'tz': 'America/New_York', 'counts': True}]
+                       'city': 'dc', 'tz': 'America/New_York', 'counts': True, 'show': showing.places_for(None)}]
     with app.app_context():
         assert db.session.get(DiscordServer, HOME_GUILD).home
         assert [m.guild_id for m in DiscordServerMember.query] == [HOME_GUILD]          # moved to it

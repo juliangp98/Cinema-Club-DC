@@ -201,17 +201,19 @@ def report(guild_id, name=None, channel_name=None, missing=None, member_count=No
 
 def servers():
     """The connected servers, for the bot: [{guild_id, group_id, channel_id,
-    home, city, tz, counts}] — the club's city and its clock (the bot's dates and posts), and whether
-    films people post there count."""
+    home, city, tz, counts, show}] — the club's city and its clock (the bot's dates and posts), whether
+    films people post there count, and where answers start (showing.py)."""
     import cities
     import places
+    import showing
     from app import db, DiscordServer, Group
     out = []
     for s in DiscordServer.query.filter(DiscordServer.group_id.isnot(None)):
         group = db.session.get(Group, s.group_id)
         city = places.club_city(group)
         out.append({'guild_id': s.guild_id, 'group_id': s.group_id, 'channel_id': s.channel_id, 'home': bool(s.home),
-                    'city': city, 'tz': cities.get(city).tz, 'counts': bool(group.count_posts)})
+                    'city': city, 'tz': cities.get(city).tz, 'counts': bool(group.count_posts),
+                    'show': showing.places_for(group)})
     return out
 
 
@@ -227,11 +229,13 @@ def invite_url():
 
 
 def status(group):
-    """Club settings → Discord: connected?, where, what's missing, and how to connect."""
+    """Club settings → Discord: connected?, where, what's missing, how to connect, and the
+    kinds of answer the club chooses a start for (the values are the club's `show`)."""
+    import showing
     from app import HOME_GROUP_ID, DiscordServer, present_user_ids
     server = DiscordServer.query.filter_by(group_id=group.id).first()
     out = {'connected': server is not None or group.id == HOME_GROUP_ID, 'invite_url': invite_url(),
-           'home': group.id == HOME_GROUP_ID}
+           'home': group.id == HOME_GROUP_ID, 'show_kinds': showing.kinds()}
     if server:
         out.update(server={'name': server.name, 'channel': server.channel_name, 'channel_id': server.channel_id,
                            'missing': [p for p in (server.missing_perms or '').split(', ') if p],

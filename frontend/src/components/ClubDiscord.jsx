@@ -3,14 +3,18 @@ import { getJson, send, useEditable } from "../api";
 import { CardState } from "../ui/Loading";
 import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
 import { askFirst } from "../ui/ask";
+import { Segmented } from "../ui/TicketRow";
 
 // Club settings → Discord: the club's Discord server. Admins connect one in
 // two steps — add the bot (Discord's invite), then run /setup with a one-time
 // code in the channel it should use (we check back every few seconds until it
 // connects) — or disconnect it, and say whether films people post there count.
 // Organizers see where things stand. Both choose what the bot posts there by
-// itself. `onSwitch(field)`: what saves one of the club's switches.
+// itself, and whether what people ask it for starts private or in the channel
+// (the kinds come from the backend: backend/showing.py). `onSwitch(field)`:
+// what saves one of the club's choices.
 const WATCH_EVERY = 5000;
+const STARTS = [{ status: "me", label: "Only me" }, { status: "channel", label: "The channel" }];
 
 export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected, onSwitch }) {
   const base = `${apiBase}/api/groups/${group.slug}/discord`;
@@ -59,6 +63,18 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
         <SwitchRow label="The month's card" checked={!!group.recap_post} onChange={onSwitch("recap_post")}
                    hint="On the 1st, last month in one picture: how many films, who saw the most, whose keys are new. In January, the year's too. Only when there's enough to show." />
       </SettingsGroup>
+      {info.show_kinds?.length > 0 && (
+        <SettingsGroup title="Where answers start">
+          <p className="ui-hint" id="club-settings-answers">What people ask the bot for is just for them until they post it, or goes in the channel where they typed the
+            command. They can pick each time, and anyone's own Always or Never in their settings comes first.</p>
+          {info.show_kinds.map(k => (
+            <SettingRow key={k.key} label={k.label} hint={k.about}>
+              <Segmented label={k.label} options={STARTS} value={group.show?.[k.key] || k.start}
+                         onChange={v => v && onSwitch("show")({ [k.key]: v })} />
+            </SettingRow>
+          ))}
+        </SettingsGroup>
+      )}
     </>
   );
   if (info.server) {

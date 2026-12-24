@@ -458,7 +458,7 @@ def news_embed(items):
 
 
 def compare_embed(data, limit=5):
-    """/compare: where you and a member line up, to plan outings together."""
+    """Compare, on someone's /profile: where the two of you line up, to plan outings together."""
     name = data.get('name', 'them')
     embed = discord.Embed(title=f"🤝 You & {name}", colour=AMBER,
                           url=f"{SITE_URL}/people/{data['user_id']}" if data.get('user_id') else SITE_URL)
@@ -525,17 +525,18 @@ def film_embed(f):
     return embed
 
 
-def history_embed(data, limit=15, check_in=False):
+def history_embed(data, limit=15, check_in=False, typed=False):
     """Stubs on /profile, and My stubs on /cinemabot: what someone saw, newest
     first (your own also lists the ones you missed). `check_in`: Went /
-    Didn't go buttons are underneath."""
+    Didn't go buttons are underneath. `typed`: films people type about in the channel count."""
     items, films = data.get('items') or [], [f for f in data.get('films') or [] if not f.get('taken_off')]
     you = data.get('own')
     embed = discord.Embed(title='🎞️ Your stubs' if you else f"🎞️ {data.get('name', 'Someone')}'s stubs",
                           colour=AMBER)
     if not items and not films:
-        embed.description = ("Nothing here yet. RSVP to a screening, then check in (**Went**) afterwards, or add a film on the site."
-                             if you else "Nothing here yet.")
+        embed.description = ('Nothing here yet. RSVP to a screening, then check in (**Went**) afterwards, or '
+                             + ('say so in the channel: “saw Heat at AFI last night”.' if typed else 'add a film on the site.')
+                             if you else 'Nothing here yet.')
         return embed
     lines, c = [], data.get('counts')
     if c and c['films']:                                                 # the year's number first, as on the site
@@ -1125,11 +1126,11 @@ HELP_SECTIONS = [
         ('/club', 'the club at a glance'),
         ('/quote', 'a line from a film (`action:` add, fix, remove, find)'),
         ('/link', 'optional: connect an existing site account'),
+        ('/announcements', "which theatres' new showtimes post in the channel (organizers change it)"),
     ]),
 ]
 ADMIN_HELP = ('🔧 For server admins (members don\'t see these)', [
     ('/setup', "connect this server to your club, or move the bot's channel"),
-    ('/announcements', "which theatres' new showtimes post in the channel"),
     ('/digest', "this week's digest, here or as a preview"),
     ('/llm', "the chatbot's AI models"),
     ('Edit member', 'press and hold (or right-click) someone, then Apps: their Letterboxd and watches'),
@@ -1258,7 +1259,7 @@ def notify_settings_embed(s):
     searches = s.get('searches') or []
     embed.add_field(name=f'Saved searches ({len(searches)})', inline=False, value=(
         '\n'.join(f"• [{x['label']}]({SITE_URL}{x['path']})" for x in searches)[:1000] if searches
-        else '*None yet. On the site, Browse with some filters and tap 🔔 Alert me.*'))
+        else '*None yet. Look for a kind of film with `/find`, then tap Alert me.*'))
     return embed
 
 
@@ -1739,11 +1740,22 @@ NAMES_SHOWN = 8
 
 def desk_embed(channel=None):
     """/cinemabot, over its buttons. `channel`: where films people type about or photograph count, if they do."""
-    embed = discord.Embed(title='CinemaBot', colour=AMBER, description='Only you see this, and what the buttons show. `/help` has the rest.')
+    embed = discord.Embed(title='CinemaBot', colour=AMBER, description='Only you see this menu.')
     if channel:
         embed.description = f'Saw something? Post the ticket in {channel.mention}, or just type it.\n' + embed.description
         embed.set_footer(text='Photos are read by an AI service (Groq) and not kept. Cover barcodes and anything private.')
     return embed
+
+
+def starts_embed(now):
+    """Where answers start: which kinds go in the channel when they're typed, and which are private first."""
+    lines = ['What people type the command for goes where it says here. They can pick each time, and their own Always or Never comes first.', '']
+    for place, words in (('channel', 'In the channel'), ('me', 'Only them')):
+        kinds = [k['label'] for k in now['kinds'] if now['show'][k['key']] == place]
+        lines.append(f"**{words}:** {', '.join(kinds) or 'nothing'}")
+    if not now['may']:
+        lines += ['', "The club's organizers and admins change this, and whoever runs the server."]
+    return discord.Embed(title='Where answers start', colour=AMBER, description='\n'.join(lines))
 
 
 def _clocks(shows):

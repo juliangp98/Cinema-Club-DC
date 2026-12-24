@@ -247,7 +247,7 @@ def get_group(slug):
 def organizer_fields():
     import game_posts
     return {'theatres', 'trivia_enabled', 'trivia_anytime', 'trivia_source', 'quizzes', 'bingo_enabled', 'bingo_home',
-            'notes_enabled', 'digest_enabled', 'announce_theatres', 'tonight_post', 'milestones_post', 'recap_post',
+            'notes_enabled', 'digest_enabled', 'announce_theatres', 'tonight_post', 'milestones_post', 'recap_post', 'show',
             'challenges_enabled', 'challenge_max_stake', 'challenge_backing',
             *game_posts.SETTINGS.values()}
 
@@ -336,6 +336,11 @@ def update_group(slug):
             import recaps
             recaps.start(group)
         group.recap_post = data['recap_post']
+    if 'show' in data:                                        # where the bot's answers start: {kind: me | channel}
+        import showing
+        err = showing.choose(group, data['show'])
+        if err:
+            return jsonify({'error': err}), 400
     if isinstance(data.get('challenges_enabled'), bool):      # challenges, off by default
         group.challenges_enabled = data['challenges_enabled']
     if isinstance(data.get('challenge_backing'), bool):

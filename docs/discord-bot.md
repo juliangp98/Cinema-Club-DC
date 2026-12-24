@@ -18,7 +18,7 @@ joins it to a site account later.
   for clubs that have it on (Club settings → Theatres: on for the home club, off for new ones); the site
   publishes the same picks in the Feed and the bell at the same time. With it off, `/digest` only previews.
 - **Schedule drops** — "AFI Silver put up 23 new showtimes, January 2 to 18", only for theatres the club turned on
-  (Club → Settings, or `/announcements` for the server's admins). All start off. 9 AM to 2 AM: what's found overnight goes up at 9.
+  (Club → Settings, or `/announcements`: organizers and the server's admins). All start off. 9 AM to 2 AM: what's found overnight goes up at 9.
 - **Screening threads** — a card in the channel (poster, time, who's going, Going / Maybe buttons) with a
   thread mirrored both ways with the site's discussion: site comments appear under the commenter's name
   through a webhook, messages in the thread become site comments, edits and deletions follow.
@@ -47,14 +47,15 @@ joins it to a site account later.
 
 | | |
 |---|---|
-| **Start here** | `/cinemabot` a button each for what's on tonight, For you, your watchlist, your stubs, the leaderboard, your Letterboxd, games and polls; only you see it and what the buttons show |
+| **Start here** | `/cinemabot` a menu only you see: what's on tonight, For you, your watchlist, your stubs, the leaderboard, your Letterboxd, theatres, games and polls, and where the club's answers start |
 | **Find something to see** | `/showtimes` what's playing (days, a date, a theatre, tickets; `going:True` for who's going; `city:` another city's) · `/movie` any film: about it, its showtimes, and + Watchlist · `/find type:` For you (picks from Your taste), My watchlist, Surprise me (one random pick) or a kind of film (🔔 Alert me saves the search) · `/theatre` where it is, what's on, members' notes |
 | **Make plans** | `/rsvp` Going / Maybe / Can't go · `/discuss` open a screening's thread · `/notifications` your alerts and where they go, and whether milestones can name you |
 | **Play, polls & kernels** | `/play today` the games hub (what's waiting on you, a button for each game) · `/play solo game:` straight into trivia (`level:` easy, medium or hard for an anytime question), your bingo card or a quiz game (Higher or lower: `decade:`, the club's decades with enough films) · `/play challenge start game:` one game, 🎲 a random one or a 🧩 gauntlet (`games:`), with `opponent`…`opponent3`, `questions` (1–10), `stake`, `seats`, `closes`, `scores`, `club`, `post` · `/play challenge list which:` yours or the club's open ones · `/play challenge scout` who you should challenge, with 🔥 Roast and ⚔️ Challenge buttons · `/play tournament start format:` double elimination or round robin + final, with `game`, `player`…`player5`, `entry`, `seats`, `prizes`, `closes`, `match_time`, the rest as a challenge · `/play tournament list` ([challenges.md](challenges.md)) · `/poll vote poll:` your private ballot (`post:True` puts the open polls in the channel) · `/poll make request:` describe it and the AI drafts it, or pick one of the season's ready-made awards ballots (organizers; `scoring`, `wrong_picks` lose points or cost nothing, `answers` all at once or live, `in_discord` for a live poll: its post updates, a reply per answer, or both) · `/poll answers poll:` mark the answers, close, reopen and finalize (whoever runs it: organizers, admins, its maker) · `/leaderboard` films watched this month, with `period:` this year or all time and `by:` kernels; 🍿 My kernels under it is yours alone |
 | **You and the club** | `/profile` yours or @someone's (stubs, watchlist, compare, give kernels; take films off your own watchlist there) · `/letterboxd username:` connect your diary, or see, change and disconnect it · `/club` the club at a glance · `/link` connect an existing site account |
 | **Extras** | `/quote` a random line, or `action:` add, fix, remove and find quotes |
+| **Organizers** | `/announcements` which theatres' new showtimes post in the channel (server admins can change it too; anyone can look) |
 | **Club admins** | Edit member, on someone's `/profile` or in the Apps menu of a person or a message: their Letterboxd, watches, kernels, role and name in the club · `/letterboxd username: member:` connect theirs in one go. Who's an admin is the club's say, not Discord's |
-| **Server admins** | `/setup` connect this server to your club (with a code from Club settings), or move the bot's channel · `/announcements` which theatres post drops · `/digest` this week's digest (if the club has it on), or a private preview · `/llm` (`action:` show or set) the AI models — the whole site's, so only in the home server. Members don't see these: they're for Manage Server by default (grant them to other roles in Server Settings → Integrations) |
+| **Server admins** | `/setup` connect this server to your club (with a code from Club settings), or move the bot's channel (it asks first) · `/digest` this week's digest (if the club has it on), or a private preview · `/llm` (`action:` show or set) the AI models — the whole site's, so only in the home server. Members don't see these: they're for Manage Server by default (grant them to other roles in Server Settings → Integrations) |
 
 Filters depend on each other: pick a film and the date and theatre options narrow to where it's showing.
 A date can be typed too (`/showtimes`, `/movie`): today, Friday, 12/25, Dec 25. If the bot can't
@@ -67,8 +68,24 @@ another city. An unconnected server gets the site's first city.
 
 **Which club a command is for:** its server's. In a server that isn't connected yet, only `/showtimes`,
 `/movie`, `/find`, `/theatre` and `/help` work (they're all public); the rest say how to
-connect it, and the bot doesn't chat or drop quotes there. In a DM, someone in more than one connected club
-gets a menu first ("Which club is this for?"); buttons in the DM then follow that pick for half an hour.
+connect it, and the bot doesn't chat or drop quotes there. A command that opens a menu opens there too, and each of its
+screens says for itself whether it works without a club. In a DM, someone in more than one connected club
+gets a menu first ("Which club is this for?"); buttons in the DM then follow that pick for half an hour, and a menu's
+own buttons carry their club for good.
+
+**Menus:** one message, only for whoever asked, that redraws itself as they press: Back and Home on every
+screen, and "Post it here" where the screen has something for everyone. It keeps working after the bot restarts,
+and shows "One second…" when an answer takes a while. The frame is `bot/features/menu.py`; its docstring shows
+how a feature adds a screen.
+
+**Where answers start:** some kinds of answer start private, some in the channel they were asked in. Each club
+chooses, for eight kinds, in Club settings → Discord or `/cinemabot` → Where answers start (organizers and admins; there, Manage Server too). The
+kinds and where they start are one table, `backend/showing.py`; the club's changes are `Group.show_json`, and
+the bot has them within two minutes (they ride on its server map). What wins: this time's pick (`show:`), the
+person's own Always or Never for that kind, the club's choice, the table. Ballots, For you, alerts, Letterboxd,
+the account and settings are never posted, so they have no button. Whatever is posted from a menu goes through
+`bot/features/posting.py`: in the channel or thread it was asked in, signed with who it's from, no pings, the same
+card once per half hour, and whoever posted it can take it down.
 
 **Quotes:** every server gets the classic quotes; ones a club adds show only in its server. Members
 correct and remove their club's quotes (removing someone else's takes Manage Server); the classics are
@@ -87,7 +104,7 @@ For a club on this site (a club admin and a server admin — often the same pers
    (Theatres), what's on tonight and milestones (Discord), and each game's posts (Games). Members choose what they share themselves.
    Everything starts off (in the site's own club, what's on tonight and milestones start on).
 
-Move the bot to another channel: run `/setup` there (no code needed). Disconnect: Club settings → Discord
+Move the bot to another channel: run `/setup` there (no code needed; it asks before it moves). Disconnect: Club settings → Discord
 (the bot stays in the server, unconnected; your choices are kept). Removing the bot from the server also
 disconnects it. If the bot loses a permission it needs, whoever connected the server gets a DM, and Club
 settings shows what's missing.
@@ -170,6 +187,15 @@ when it starts; other clubs on your site then add the bot to their servers as ab
 Then, on the site, your club's admins choose which theatres announce drops, which games post (and how),
 and members choose what they share — all off until someone turns it on.
 
+**Taking a command away:** add it to `MOVED` in `bot/features/commands.py` in the same change. Discord can go on
+offering it for a while, and whoever picks it is told where it is now. How often each command is used is
+kept as a number a week, with no names and no clubs:
+
+```bash
+sudo docker-compose exec backend python -c "from app import app, CommandUse as C
+with app.app_context(): [print(r.week_of, r.name, r.uses) for r in C.query.order_by(C.week_of.desc(), C.uses.desc())]"
+```
+
 **Developing:** make a second application for a test server and use its token locally. Never run a local
 bot with the live server's token — two bots on one token fight over the connection and post twice.
 
@@ -192,10 +218,13 @@ bot/
 │   ├── stubs.py     # films people watched: Filmlinkd's posts, what members type and photograph, the emojis, Fix this film
 │   ├── polls.py     # /poll vote|make|answers: ballots, drafts, and running a poll (answers, close, finalize)
 │   ├── games.py     # trivia, bingo, quiz games, the /play tree, /leaderboard, game posts
-│   ├── front_desk.py # /cinemabot (the main things, a button each), what's on tonight, milestones
+│   ├── commands.py  # where a command that's gone went (MOVED), and how often each is used
+│   ├── menu.py      # the menus' frame: a message that redraws in place, Back, Home, Post it here, forms
+│   ├── posting.py   # where each kind of answer starts, and the one way to post a card in the channel
+│   ├── front_desk.py # /cinemabot (the menus' Home), what's on tonight, milestones
 │   ├── challenges.py # /play challenge start|list|scout's flows, a challenge's buttons and channel post, invite and match DMs
 │   ├── tournaments.py # /play tournament start's flow, a tournament's buttons and channel post, invite DMs
-│   ├── club.py      # /club, /help, who's in the server
+│   ├── club.py      # /club, /help, choosing where answers start, who's in the server
 │   └── admin.py     # /llm
 ├── api.py           # the backend's internal API client (autocompletes answer from its cache; one retry; slow calls logged)
 ├── embeds.py        # every message and embed the bot builds (and HELP_SECTIONS for /help)
@@ -213,10 +242,16 @@ the club: being in one server never names you in another club's. In the bot, a c
 (set before it runs), and loops go `for group_id, _ in connected_clubs()` with `use_club(group_id)` and
 `channel_for(group_id)`.
 
+**Adding to a menu:** a thing with something to show is a screen (`@menu.screen`), a thing that changes something is
+an action (`@menu.action`), and words to type are a form (`@menu.form`). Whoever adds a screen that can be posted
+writes its public card apart from the private one (`@screen.public`), so nothing of the asker's can end up in the
+channel. `tests/discord_phone.py` is somebody in Discord with a menu open: it presses buttons by what they say and
+checks every screen against Discord's limits.
+
 **Adding a command:** put it in the feature it belongs to. One command per thing, with its choices
 as options (`action:`, `period:`, like `/showtimes`). A command that does many different things, each
-with options of its own, is a tree instead: `/play` (today, solo, kernels, then the `challenge` and
-`tournament` groups) and `/poll` (list, vote, make, answers), each subcommand carrying only its own
+with options of its own, is a tree instead: `/play` (today, solo, then the `challenge` and
+`tournament` groups) and `/poll` (vote, make, answers), each subcommand carrying only its own
 options. Discord allows two levels below the command, and a command with subcommands can't run bare
 (so the hub is `/play today`). A test holds the trees' shape, and another Discord's 100-character limits
 (one description too long and the whole sync fails). Buttons that must keep working after a restart

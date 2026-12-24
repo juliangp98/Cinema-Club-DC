@@ -17,7 +17,7 @@ from .shared import (DEFAULT_GROUP_ID, NOT_CONNECTED_MSG, UNREACHABLE_MSG, _dm_l
                      club_for_guild, club_of, connected_clubs, fetch_theatres, fetch_titles, movies_channel, refresh_servers,
                      register, tell, use_club)
 
-from . import shared               # used at call time, so the order they load in doesn't matter
+from . import commands, menu, posting, shared     # used at call time, so the order they load in doesn't matter
 
 # Work in a server that isn't connected yet (everything they show is public).
 PUBLIC_COMMANDS = {'showtimes', 'movie', 'find', 'theatre', 'help', 'setup'}
@@ -81,7 +81,8 @@ class ClubPicker(discord.ui.View):
 
 async def interaction_check(interaction: discord.Interaction) -> bool:
     """Before every command (and its autocomplete): which club it's for. In a
-    server, its club — or, not connected, only the public commands. In DMs,
+    server, its club — or, not connected, only the public commands and the ones that
+    open a menu (each screen says for itself where it works). In DMs,
     your one connected club, or a menu when you're in several."""
     name = (interaction.data or {}).get('name')
     is_command = interaction.type is discord.InteractionType.application_command
@@ -91,10 +92,15 @@ async def interaction_check(interaction: discord.Interaction) -> bool:
     late = (discord.utils.utcnow() - sent).total_seconds() if sent else 0
     if late > SLOW_ARRIVAL:
         print(f'slow interaction: /{name} ({interaction.type.name}) reached the bot {late:.1f}s after it was sent')
+    if is_command:
+        typed = commands.typed_name(interaction)
+        commands.count(typed)
+        if not commands.exists(typed):               # gone: no club needed to say where it went (on_tree_error)
+            return True
     if interaction.guild_id:
         group_id = club_for_guild(interaction.guild_id)
         use_club(group_id)
-        if group_id is None and name not in PUBLIC_COMMANDS:
+        if group_id is None and name not in PUBLIC_COMMANDS | menu.COMMANDS:
             if is_command:
                 await interaction.response.send_message(NOT_CONNECTED_MSG, ephemeral=True)
             return False
@@ -127,7 +133,37 @@ def missing_permissions(channel):
 @app_commands.default_permissions(manage_guild=True)
 @app_commands.guild_only()
 async def setup_cmd(interaction: discord.Interaction, code: str = None):
+    now = (shared._servers.get(interaction.guild_id) or {}).get('channel_id')
+    if not code and now and now != interaction.channel.id:            # one word away from moving everything it posts: ask
+        there, here = client.get_channel(now), interaction.channel
+        await interaction.response.send_message(
+            f"I post in {there.mention if there else 'another channel'} now. Post in {here.mention} instead?",
+            view=MoveView(there), ephemeral=True)
+        return
     await interaction.response.defer(ephemeral=True)
+    await connect_here(interaction, code)
+
+
+class MoveView(shared.InItsClub, discord.ui.View):
+    """/setup in another channel, with no code: move there?"""
+    def __init__(self, there):
+        super().__init__(timeout=600)
+        if there is not None:
+            self.stay.label = f'Stay in #{there.name}'[:80]
+
+    @discord.ui.button(label='Move here', style=discord.ButtonStyle.primary)
+    async def move(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.defer()
+        await interaction.edit_original_response(view=None)
+        await connect_here(interaction)
+
+    @discord.ui.button(label='Stay there', style=discord.ButtonStyle.secondary)
+    async def stay(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(content='Nothing changed.', view=None)
+
+
+async def connect_here(interaction, code=None):
+    """Connect this server with a code, or move the bot to this channel; then say how it went."""
     channel, guild = interaction.channel, interaction.guild
     perms = getattr(interaction, 'permissions', None)
     try:
@@ -177,10 +213,17 @@ async def report_club(group_id):
             await _report(guild_id, client.get_guild(guild_id), channel, missing_permissions(channel))
 
 
+@tasks.loop(minutes=2)
+async def map_loop():
+    """Keep the map current: a club's choices on the site (where answers start, films
+    people post) are the bot's within a couple of minutes."""
+    await refresh_servers()
+    await posting.load_kinds()
+
+
 @tasks.loop(minutes=30)
 async def servers_loop():
-    """Keep the map current and tell the backend what the bot sees in each server."""
-    await refresh_servers()
+    """Tell the backend what the bot sees in each server."""
     for guild_id, s in list(shared._servers.items()):
         guild = client.get_guild(guild_id)
         channel = client.get_channel(s['channel_id']) if s['channel_id'] else None
@@ -190,6 +233,12 @@ async def servers_loop():
 
 @servers_loop.before_loop
 async def before_servers():
+    await client.wait_until_ready()
+    await map_loop()                                  # (the map first: there's nothing to report without it)
+
+
+@map_loop.before_loop
+async def before_map():
     await client.wait_until_ready()
 
 
@@ -255,4 +304,4 @@ async def on_guild_remove(guild):
     await refresh_servers()
 
 
-register(loops=(servers_loop, warm_loop))
+register(loops=(map_loop, servers_loop, warm_loop))

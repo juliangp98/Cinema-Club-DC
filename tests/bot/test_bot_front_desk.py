@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import discord
 import pytest
 
+from discord_phone import Phone
 from helpers import FakeInteraction, H, client, items_of, patch_bot, patch_bot_api, press
 from news_club import c, clock, saw, says, show, wants  # noqa: F401 — fixtures
 
@@ -83,21 +84,23 @@ def labels(m):
 
 # ─── /cinemabot ───────────────────────────────────────────────────────────────
 
-def run(w, **who):
-    it = FakeInteraction(**{'uid': 72, 'name': 'bo', **who})
-    asyncio.run(w.desk.cinemabot.callback(it))
-    return it
-
-
 def test_cinemabot_is_for_whoever_asks(w):
-    [(how, _, said)] = run(w).sent
-    assert how == 'message' and said['ephemeral'] is True
-    assert [i.label for i in items_of(said['view'])] == ["What's on tonight", 'For you', 'My watchlist', 'My stubs', 'Leaderboard', 'My Letterboxd',
-                                                         'Our theatres', 'Games', 'Polls', 'Open the site']
-    assert said['embed'].description.startswith('Only you see this') and not said['embed'].footer.text
+    bo = Phone('bo', uid=72).type(w.desk.cinemabot)
+    assert bo.menu.private and bo.channel.up == [] and bo.also == []
+    assert bo.labels == ["What's on tonight", 'For you', 'My watchlist', 'My stubs', 'Leaderboard', 'My Letterboxd',
+                         'Our theatres', 'Games', 'Polls', 'Help', 'Where answers start', 'Open the site']
+    assert bo.embed.description == 'Only you see this menu.' and not bo.embed.footer.text
     shared_servers(w)[900]['counts'] = True
-    [(_, _, said)] = run(w).sent
-    assert said['embed'].description.startswith('Saw something? Post the ticket in <#77>, or just type it.') and 'Groq' in said['embed'].footer.text
+    bo.type(w.desk.cinemabot)
+    assert bo.embed.description.startswith('Saw something? Post the ticket in <#77>, or just type it.') and 'Groq' in bo.embed.footer.text
+
+
+def test_its_buttons_leave_the_menu_as_it_is(w):
+    """The ones that answer in a message of their own."""
+    bo = Phone('bo', uid=72).type(w.desk.cinemabot)
+    was = bo.menu.text
+    bo.press('My stubs')
+    assert len(bo.also) == 1 and bo.menu.text == was and bo.channel.up == []
 
 
 def test_the_bot_never_posts_it_by_itself(w):

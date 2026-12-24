@@ -145,9 +145,13 @@ client = CinemaClubBot()
 async def on_tree_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
     """Safety net: any exception a command doesn't catch itself still gets a
     reply instead of leaving the interaction to die silently as 'did not respond'."""
-    name = interaction.command.name if interaction.command else '?'
+    from . import commands
+    name = commands.typed_name(interaction)
+    gone = isinstance(error, (app_commands.CommandNotFound, app_commands.CommandSignatureMismatch)) and not commands.exists(name)
+    if getattr(interaction, 'type', None) is discord.InteractionType.autocomplete:
+        return                        # choices can't carry a message; running it will
     print(f'/{name} error: {error}')
-    msg = "Something went wrong running that command. Try again in a bit."
+    msg = commands.moved(name) if gone else "Something went wrong running that command. Try again in a bit."
     try:
         if interaction.response.is_done():
             await interaction.followup.send(msg, ephemeral=True)
@@ -226,11 +230,11 @@ def movies_channel():
 
 # ─── Servers: which club each is ──────────────────────────────────────────────
 # One server, one club. The map comes from the backend (connected with /setup;
-# the home server registered by the bot at start) and is refreshed every few
+# the home server registered by the bot at start) and is refreshed every two
 # minutes. Before the home server is registered, its channel's server is the
 # home club's (DEFAULT_GROUP_ID) — as before servers were per club.
 
-_servers = {}                    # guild id → {'group_id', 'channel_id', 'home', 'city', 'tz', 'counts'}
+_servers = {}                    # guild id → {'group_id', 'channel_id', 'home', 'city', 'tz', 'counts', 'show'}
 _cities = {'multi': False, 'default': 'dc', 'zone': DEFAULT_ZONE, 'short': {}, 'names': {}}   # from /api/cities
 _UNSET = object()
 # The club the current interaction (or loop pass) is for: set by the tree's
@@ -257,7 +261,8 @@ async def refresh_servers():
         if str(r.get('guild_id') or '').isdigit():
             _servers[int(r['guild_id'])] = {'group_id': r.get('group_id'), 'home': bool(r.get('home')),
                                             'channel_id': int(r['channel_id']) if str(r.get('channel_id') or '').isdigit() else None,
-                                            'city': r.get('city'), 'tz': r.get('tz'), 'counts': bool(r.get('counts'))}
+                                            'city': r.get('city'), 'tz': r.get('tz'), 'counts': bool(r.get('counts')),
+                                            'show': r.get('show') or {}}
     try:
         got = await api.get('/api/cities')
         first = next((c for c in got['cities'] if c['slug'] == got.get('default')), got['cities'][0])
