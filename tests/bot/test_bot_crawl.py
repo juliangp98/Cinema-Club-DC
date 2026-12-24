@@ -38,7 +38,8 @@ PUTS_UP = {
 # Who goes where, every time the tests run: the rounds that differ most.
 QUICK = [('a member', 'the server'), ('an admin', 'the server'), ('read-only', 'the server'), ('removed', 'the server'),
          ('runs the server', 'another channel'), ('a member', 'a DM'), ('new there', 'a DM'), ('runs the server', 'a server with no club')]
-ALL = [(who, where) for where in PLACES for who in PEOPLE if (who == 'runs the server' or where != 'another channel')]
+ONLY = {'another channel': ('runs the server',), 'the server with its games off': ('a member', 'an admin')}      # where the rest see nothing new
+ALL = [(who, where) for where in PLACES for who in ONLY.get(where, PEOPLE)]
 
 
 def test_everywhere(monkeypatch, capsys):

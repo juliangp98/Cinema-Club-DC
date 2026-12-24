@@ -63,7 +63,7 @@ and a screen nothing leads to. New screens and buttons are walked without being 
 (what to type in a new box, something in the club to show), it says what and where.
 
 ```bash
-CRAWL=all tests/run.sh bot/test_bot_crawl.py                 # everybody, everywhere, every choice: run it after a change to the menus
+CRAWL=all tests/run.sh bot/test_bot_crawl.py                 # everybody, everywhere, every choice, and with the club's games off: after a change to the menus
 CRAWL='a member, a DM' tests/run.sh bot/test_bot_crawl.py    # one of those rounds
 CRAWL_PAGES=/tmp/pages tests/run.sh bot/test_bot_crawl.py    # and write down every screen, to read them
 ```

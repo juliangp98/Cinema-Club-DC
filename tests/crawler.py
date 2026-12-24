@@ -39,7 +39,8 @@ PEOPLE = {'an admin': (THEM['Orsolya'][0], True), 'a member': (THEM['Wilhelmina'
           'removed': (THEM['Remigius'][0], False), 'left': (THEM['Severin'][0], False)}
 # Where: the server, and the channel ('the server': where the bot posts).
 CLUB_ROOM, SIDE_ROOM, OTHER_ROOM = 901, 903, 902
-PLACES = {'the server': (GUILD, CLUB_ROOM), 'another channel': (GUILD, SIDE_ROOM), 'a server with no club': (OTHER_GUILD, OTHER_ROOM), 'a DM': (None, None)}
+PLACES = {'the server': (GUILD, CLUB_ROOM), 'another channel': (GUILD, SIDE_ROOM), 'a server with no club': (OTHER_GUILD, OTHER_ROOM), 'a DM': (None, None),
+          'the server with its games off': (GUILD, CLUB_ROOM)}                          # (and what they put in the channel still there)
 
 DRAFT = {'title': 'Spookiest picks', 'poll_type': 'standard', 'scoring_mode': 'ranked',
          'categories': [{'title': 'Scariest', 'options': ['Hausu', 'Suspiria', 'The Thing']}], 'notes': ''}
@@ -48,6 +49,7 @@ BROKE = re.compile(r"[Cc]ouldn't reach the server|didn't come out right|part of 
 PRINTED = re.compile(r'fail|not drawn|Error|Traceback|: after ')
 REFUSED = re.compile(r"read-only in this club|not in this club|access required|[Oo]nly (?:someone|the club's|club|organizers|an? )[^.\n]{0,70}(?:can|may)\b")
 SENDS_ON = {('draft', 'poll'), ('chal-play', 'challenge')}                              # a draft that's a poll now, and a game they've finished
+SEARCHES = {'named'}                                                                     # goes right to the film if there's one: another search takes the last one's place
 NOT_MEMORY = {'_registry', '_places', '_kinds', '_startup'}
 
 
@@ -274,6 +276,19 @@ class Stage:
         put_everything_up(self)
         self.first = self.world.save()
 
+    def games_off(self):
+        """How things are once an organizer has switched every game off."""
+        import game_switches
+        from app import Group, app, db
+        self.world.load(self.first)
+        with app.app_context():
+            g = db.session.get(Group, 1)
+            game_switches.choose(g, {row['key']: False for row in game_switches.rows(g)})
+            db.session.commit()
+            assert not any(row['on'] for row in game_switches.rows(g))
+        forget_answers()
+        return self.world.save()
+
     def dm(self, uid):
         if uid not in self.dms:
             self.dms[uid] = Hall(100000 + uid, guild_id=None)
@@ -382,7 +397,7 @@ class Crawl:
     between; 'little', that, and the same press on the same screen once, whatever else is on it."""
     def __init__(self, stage, who, where, typed, much='some'):
         self.stage, self.world, self.who, self.where, self.typed, self.much = stage, stage.world, who, where, typed, much
-        self.fine, self.pressed = much == 'all', set()
+        self.fine, self.pressed, self.first = much == 'all', set(), stage.games_off() if where == 'the server with its games off' else stage.first
         (self.uid, self.manages), (self.guild, room) = PEOPLE[who], PLACES[where]
         self.room = stage.rooms[room] if room else stage.dm(self.uid)
         self.todo, self.seen, self.wrong, self.refused, self.screens, self.presses = deque(), set(), [], [], OrderedDict(), 0
@@ -460,7 +475,7 @@ class Crawl:
         """What's listed while they type an option: nothing twice, and the first and the last of it work."""
         for option in [name for name, p in command._params.items() if p.autocomplete]:
             for said in ('', 'a', 'zzzz'):
-                self.world.load(self.stage.first)
+                self.world.load(self.first)
                 try:
                     listed = self.phone().suggest(command, option, said)
                 except Exception as e:
@@ -472,23 +487,23 @@ class Crawl:
                     self.type(command, f'/{command.name} {option}:{said}… {label}', **{option: value})
 
     def type(self, command, words, **options):
-        phone = self._do(self.stage.first, (words,), lambda p: p.type(command, **options))
+        phone = self._do(self.first, (words,), lambda p: p.type(command, **options))
         if phone:
             self._came(phone, (words,), show=getattr(options.get('show'), 'value', None))
 
     def from_menu(self, command, on, words):
         async def callback(it, **_):
             await command.callback(it, on)
-        phone = self._do(self.stage.first, (words,), lambda p: p.type(NS(name=command.name, callback=callback)))
+        phone = self._do(self.first, (words,), lambda p: p.type(NS(name=command.name, callback=callback)))
         if phone:
             self._came(phone, (words,))
 
     def see(self, post, path, how='post'):
-        self._add(At(how, dict(post.said), (path,), None if how == 'post' else 'home'), self.stage.first)
+        self._add(At(how, dict(post.said), (path,), None if how == 'post' else 'home'), self.first)
 
     def old(self, custom_id, words):
         """Press a button on a message from before."""
-        phone = self._do(self.stage.first, (words,), lambda p: p.tap(custom_id))
+        phone = self._do(self.first, (words,), lambda p: p.tap(custom_id))
         if phone:
             self._came(phone, (words,), step=custom_id[:2], old=True)
 
@@ -568,7 +583,7 @@ class Crawl:
             return []
         if step == 'mb':
             return self._steps(was)[:-1]
-        if name_of(was.here) == name_of(there):
+        if name_of(was.here) == name_of(there) or step == 'form' and name_of(was.here) in SEARCHES:
             return was.back
         steps = [*was.back, was.here or 'home']
         return next((steps[:n] for n, at in enumerate(steps) if name_of(at) == name_of(there)), steps)
@@ -682,7 +697,9 @@ class Crawl:
                     phone.menu = on
                 phone.fill(**answers)
             phone = self._do(at.then, path, act)
-            if phone and self._came(phone, path, was=self._under(at), step='form', nothing_new=not answers) is None:
+            from features import menu
+            same = set(answers.values()) <= set(menu.read(at.here)[1].values()) if at.here else not answers      # what's on the screen already
+            if phone and self._came(phone, path, was=self._under(at), step='form', nothing_new=same) is None:
                 self.bad(path, 'nothing happened')
 
     @staticmethod
