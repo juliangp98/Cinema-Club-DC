@@ -518,8 +518,9 @@ async def _go(interaction, at, here, back, picked=(), trail=None):
     place = _places.get(_name(at))
     if not isinstance(place, (Action, Form)):
         drawn = await _screen(interaction, at, _step(back, here, at) if trail is None else list(trail))
-        while trail and here and drawn.at == _plain(here) and drawn.trail:                 # Back, to one that sends them on to where they are (a draft that's a poll now)
-            drawn = await _screen(interaction, drawn.trail[-1], drawn.trail[:-1])
+        last = [above(here)] if trail is not None and here else []
+        while last and drawn.at == _plain(here):            # Back, to one that sends them on to where they are (a draft that's a poll now, a bet that's made)
+            drawn = await _screen(interaction, drawn.trail[-1] if drawn.trail else last.pop(), drawn.trail[:-1])
         return drawn
     return await _do(interaction, place, at, read(at)[1], here, back, picked)
 

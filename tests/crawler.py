@@ -48,7 +48,7 @@ DRAFT = {'title': 'Spookiest picks', 'poll_type': 'standard', 'scoring_mode': 'r
 BROKE = re.compile(r"[Cc]ouldn't reach the server|didn't come out right|part of the menu has moved|That didn't work \(|[Ss]omething went wrong|couldn't post that")
 PRINTED = re.compile(r'fail|not drawn|Error|Traceback|: after ')
 REFUSED = re.compile(r"read-only in this club|not in this club|access required|[Oo]nly (?:someone|the club's|club|organizers|an? )[^.\n]{0,70}(?:can|may)\b")
-SENDS_ON = {('draft', 'poll'), ('chal-play', 'challenge')}                              # a draft that's a poll now, and a game they've finished
+SENDS_ON = {('draft', 'poll'), ('chal-play', 'challenge'), ('chal-back', 'challenge'), ('cup-back', 'cup')}     # a draft that's a poll now, a game they've finished, a bet that's made
 SEARCHES = {'named'}                                                                     # goes right to the film if there's one: another search takes the last one's place
 NOT_MEMORY = {'_registry', '_places', '_kinds', '_startup'}
 
@@ -587,16 +587,17 @@ class Crawl:
         if was is None or was.how == 'post' or was.how == 'aside' and step == 'beside' or there in (None, 'home'):
             return []
         if step == 'mb':
-            return self._steps(was)[:-1]
+            return self._steps(was, there)[:-1]
         if name_of(was.here) == name_of(there) or step == 'form' and name_of(was.here) in SEARCHES:
             return was.back
         steps = [*was.back, was.here or 'home']
         return next((steps[:n] for n, at in enumerate(steps) if name_of(at) == name_of(there)), steps)
 
     @staticmethod
-    def _steps(at):
-        """The screens behind them, without one that would only send them on to the one they're looking at: Back passes over that."""
-        return at.back[:-1] if at.back[1:] and (name_of(at.back[-1]), name_of(at.here)) in SENDS_ON else at.back
+    def _steps(at, there):
+        """The screens behind them, now that Back went `there`: without one that would only have sent them on to the one they were on."""
+        last = name_of(at.back[-1]) if at.back else None
+        return at.back[:-1] if (last, name_of(at.here)) in SENDS_ON and name_of(there) != last else at.back
 
     # ── everything on it ──
     def go(self):
@@ -683,8 +684,9 @@ class Crawl:
     def _went_back(self, at, kind, phone, path):
         from features import menu
         here, new = menu._state(NS(message=phone.menu))[0], lambda a: re.sub(r'&i=\w+', '', a)          # (i: a new one's own key, never the same twice)
-        want = 'home' if kind == 'mh' else self._steps(at)[-1] if at.back else menu.above(at.here)
-        if new(here) != new(want) and (at.back or name_of(here) != want):                                         # (a parent may send them on: profile, to their own)
+        steps = self._steps(at, here)
+        want = 'home' if kind == 'mh' else steps[-1] if steps else menu.above(at.here)
+        if new(here) != new(want) and (steps or name_of(here) != want):                                         # (a parent may send them on: profile, to their own)
             self.bad(path, f"{'Home' if kind == 'mh' else 'Back'} went to {here}, not {want}")
 
     # ── forms ──
