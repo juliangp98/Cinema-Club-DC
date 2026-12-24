@@ -107,7 +107,10 @@ def _match_movie(Movie, MovieAlias, m, enrich_movie):
         if not enrichment_due(movie):
             return movie, None, False
         year = (movie.year_until and movie.release_year) or m.get('release_year') or movie.release_year
-        return movie, found_again(movie, lookup_film(enrich_movie, label, year)), True
+        enriched = found_again(movie, lookup_film(enrich_movie, label, year))
+        if movie.year_until and enriched and Movie.query.filter_by(tmdb_id=enriched['tmdb_id']).first():
+            enriched = None                          # we have two pages for it: the owner says if they're one (film_facts._two_pages)
+        return movie, enriched, True
 
     enriched = lookup_film(enrich_movie, label, m.get('release_year'))
     if enriched:

@@ -83,10 +83,14 @@ How the scrapers pace themselves: [scrapers.md](scrapers.md).
   answers; old polls keep only their words. Theatres' own details and everything members wrote stay. What was looked up
   before this update and doesn't say when has 30 days from the update, and a description, year or length that may be a
   theatre's stays until TMDB has answered about the film. The site's owner gets a DM when TMDB hasn't answered for a
-  day, and another when film details had to go. The first time anything goes, a copy of the database is made first
-  (`before-update`); if that fails, nothing goes. A film TMDB says it no longer has, twice and a day apart, is unlinked
-  from it: `sudo docker logs cinemaclub-backend | grep "no longer has"` lists them. Copies of the database are kept by
-  number, not by age, so delete any in `backups/` older than six months.
+  day or its key is missing, and another when film details had to go. The first time anything goes, a copy of the database
+  is made first (`before-update`); if that fails, nothing goes. Copies of the database are kept by number, not by age, so
+  delete any in `backups/` older than six months.
+- **Films TMDB drops** — a film TMDB says it no longer has, twice and a day apart, loses its details and keeps its page,
+  and the owner gets a DM with the titles, one a day at most. The backend looks for it at TMDB by title and year every week
+  until its year has to go too, usually three or four weeks later, and puts the details back on the same page if TMDB has it
+  under a new number. If the site has a page for that one already, nothing is merged. The owner's DM has both addresses and
+  the command that makes them one: `sudo docker exec cinemaclub-backend python backfill_enrichment.py --force`.
 - **Push alerts** — `sudo docker exec cinemaclub-backend python vapid_keys.py`, paste the two lines into
   `.env.production`, set `VAPID_SUBJECT`, and rebuild.
 - **Someone can't sign in** — `sudo docker exec cinemaclub-backend python account_check.py person@example.com`

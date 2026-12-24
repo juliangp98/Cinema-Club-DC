@@ -322,6 +322,36 @@ def test_a_dropped_film_thats_found_under_another_id_is_itself_again(suns, monke
         assert m.year_until is None and m.description == 'The one from 1972.' and set(m.tmdb_fields.split(',')) == {'release_year', 'description'}
 
 
+def test_its_own_label_doesnt_make_it_one_with_another_page(suns, monkeypatch):
+    """We have a page for it under TMDB's new number: making them one is the owner's (film_facts._two_pages)."""
+    import enrich
+    from app import app, db, Movie
+    from references import merge_same_films
+    old = dropped()
+    with app.app_context():
+        db.session.add(Movie(title='Solaris', release_year='1972', tmdb_id=78))
+        db.session.commit()
+    monkeypatch.setattr(enrich, 'enrich_movie', lambda *a, **k: solaris('1972', 78))
+    sync([film('SOLARIS', day(1))])
+    with app.app_context():
+        assert merge_same_films() == 0
+    now = films_called('solaris')
+    assert now.pop(old) == ('1972', None, 1) and list(now.values()) == [('1972', 78, 0)]
+
+
+def test_a_film_the_scraper_finds_again_keeps_its_stubs(suns, monkeypatch):
+    import enrich
+    from app import app, db, Stub
+    dropped(tmdb_was=593)
+    with app.app_context():
+        db.session.add(Stub(user_id=1, title='Solaris', title_key='solaris', year=1972, tmdb_id=593, seen_on=day(1), source='site'))
+        db.session.commit()
+    monkeypatch.setattr(enrich, 'enrich_movie', lambda *a, **k: solaris('1972', 78))
+    sync([film('SOLARIS', day(1))])
+    with app.app_context():
+        assert [s.tmdb_id for s in Stub.query.filter_by(title='Solaris')] == [78]
+
+
 def test_one_whose_time_ran_out_isnt_taken_for_a_later_one(suns, monkeypatch):
     """TMDB was silent for six months: the film keeps its TMDB id, and lost its year."""
     import enrich

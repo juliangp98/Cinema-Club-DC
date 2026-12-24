@@ -367,6 +367,7 @@ class Movie(db.Model):
     original_language = db.Column(db.String(8))   # TMDB's ISO 639-1 code (R13: foreign-language films)
     tmdb_fields = db.Column(db.Text)     # which details are TMDB's, of those a theatre can give too (tmdb_terms.py); None: from before that
     year_until = db.Column(db.DateTime)  # TMDB doesn't have this film anymore: how long its year, if TMDB's, may stay (tmdb_terms.forget)
+    tmdb_was = db.Column(db.Integer)     # and the number it had there, which stubs and diary entries still say
     details_refreshed_at = db.Column(db.DateTime)  # last time TMDB *and* OMDb both answered (backfill --refresh)
     # Last TMDB lookup that found nothing; retried weekly, not every scrape.
     enrich_attempted_at = db.Column(db.DateTime)
