@@ -3,7 +3,7 @@ privately what an admin changed for them.
 
 What an admin may change, and whether they may, is decided on the backend
 (member_edits.py). Everything here is private: only the person who asked sees it,
-and nothing about a member is posted in a channel.
+and nothing about a member is posted in a channel. (The one post: an admin's "Got a Letterboxd?", with a button.)
 """
 import asyncio
 import time
@@ -14,8 +14,8 @@ from discord import app_commands
 import embeds
 import people_embeds
 from film_embeds import day_and_time
-from .shared import SITE_URL, InItsClub, api, client, discord_identity, reply_failure, tell
-from . import menu      # used at call time, so the order they load in doesn't matter
+from .shared import SITE_URL, ApiError, InItsClub, api, api_failure, client, discord_identity, reply_failure, tell
+from . import films, menu      # used at call time, so the order they load in doesn't matter
 
 LINK_STYLE = discord.ButtonStyle.secondary
 
@@ -85,6 +85,98 @@ async def letterboxd_save(m, n='0', a=''):
     titles = ', '.join(f"**{embeds.plain(o['title'])}**" for o in r['added'])
     m.say(f'On your stubs now: {titles}'[:1900] if titles else 'Saved.')
     return menu.to('letterboxd')
+
+
+# ─── Everyone's (club admins) ─────────────────────────────────────────────────
+# Who hasn't got theirs connected yet, somebody who has never used the bot included: an admin fills in the usernames
+# they know, a few at a time, or puts a button in the channel for people to do it themselves.
+
+A_FORM = 5                       # boxes Discord lets a form have
+
+
+async def _everyones(m):
+    """(who has one, the people in the server who don't, by name, the names that are nobody's yet)."""
+    if m.dm:
+        raise menu.Sorry("This is each server's own. Open it in your club's server.")
+    s = await api.get('/api/internal/members/letterboxds', **m.who)
+    people = [p for p in m.interaction.guild.members if not p.bot and str(p.id) not in s['out']]
+    missing = [p for p in people if str(p.id) not in s['connected'] and str(p.id) not in s['only_they']]
+    return s, len(people), sorted(missing, key=lambda p: p.display_name.lower())
+
+
+def _from(missing, p):
+    """Where a page of them starts: from the top again once there's nobody left after it."""
+    p = int(p) if str(p).isdigit() else 0
+    return p if p < len(missing) else 0
+
+
+@menu.screen('lb-club', parent='club-settings')
+async def everyones_letterboxd(m, p=''):
+    s, n, missing = await _everyones(m)
+    p = _from(missing, p)
+    these = missing[p:p + A_FORM]
+    return menu.Card(people_embeds.everyones_embed(s, n, [x.display_name for x in missing], [x.display_name for x in these]), films.rows_of(
+        [these and menu.button('Fill in these', menu.to('lb-fill', p=p), 'main'), len(missing) > A_FORM and menu.button('Others', m.same(p=p + A_FORM)),
+         menu.button('Put a Connect button in the channel', menu.to('lb-ask'))],
+        s['names'] and missing and menu.pick("Whose is this one?", [(f"@{x['username']}", x['username'], f"{x['posts']} film{'' if x['posts'] == 1 else 's'} posted by Filmlinkd")
+                                                                    for x in s['names'][:25]], menu.to('lb-whose', n=menu.PICK))),
+        site=('Members on the site', f'{SITE_URL}/club?tab=settings#settings-members'))
+
+
+async def _boxes(m, p=''):
+    _, _, missing = await _everyones(m)
+    p = _from(missing, p)
+    return [menu.Field(f'u{x.id}', x.display_name[:45], 'Letterboxd username, or a link to their profile', required=False, max=200) for x in missing[p:p + A_FORM]]
+
+
+@menu.form('lb-fill', 'Their Letterboxds', _boxes, slow=True)
+async def fill_in(m, p='', **typed):
+    """A box each. Every box carries whose it is, so it's theirs whoever else has connected since."""
+    await _connect(m, {int(key[1:]): name for key, name in typed.items() if name})
+    return menu.to('lb-club', p=p)
+
+
+async def _connect(m, names):
+    """{their Discord id: a username}: connect each, and say how it went."""
+    done, wrong = [], []
+    for uid, name in names.items():
+        who = m.interaction.guild.get_member(uid)
+        try:
+            got = await api.post('/api/internal/members/edit', {**m.who, **(target_of(who) if who else {'member_discord_id': str(uid)}), 'do': 'letterboxd', 'username': name})
+            done.append(f"{embeds.plain(got['name'])} (@{embeds.plain(got['letterboxd']['username'])})")
+        except ApiError as e:
+            wrong.append(f"{embeds.plain(who.display_name if who else 'Somebody')}: {api_failure(e)}")
+    if done:
+        m.say(f"Connected: {', '.join(done)}. They're told, and can say it isn't theirs.")
+    for line in wrong:
+        m.say(line)
+    if not names:
+        m.say('Nothing filled in.')
+
+
+@menu.screen('lb-whose', parent='lb-club')
+async def whose_letterboxd(m, n=''):
+    """One that Filmlinkd posts about: whose it is."""
+    return menu.Card(people_embeds.whose_embed(n), [menu.people('Whose is it?', menu.to('lb-is', n=n))], site=('Their Letterboxd', f'https://letterboxd.com/{n}/'))
+
+
+@menu.action('lb-is', slow=True)
+async def its_theirs(m, n=''):
+    await _connect(m, {int(uid): n for uid in m.picked[:1]})
+    return menu.to('lb-club')
+
+
+@menu.action('lb-ask')
+async def ask_for_letterboxds(m):
+    """A message in the channel with a button to connect your own. An admin puts it there: it's never by itself."""
+    s, _, _ = await _everyones(m)
+    m.say(await menu.put_up(m.interaction, 'lb-ask', {'embed': people_embeds.connect_yours_embed(len(s['connected'])), 'view': menu.view_of([[
+        menu.button('Connect mine', menu.to('lb-connect'), 'main'), menu.button('Mine', menu.to('letterboxd'))]], public=True)}, _nothing))
+    return menu.to('lb-club')
+
+
+async def _nothing():
+    pass
 
 
 # ─── Edit member (club admins) ────────────────────────────────────────────────

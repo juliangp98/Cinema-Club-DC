@@ -251,7 +251,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
               </ul>
             </SettingsGroup>
           )}
-          {isAdmin && <LetterboxdNames base={base} members={active} onConnected={() => { loadMembers(); onChanged?.(); }} />}
+          {isAdmin && <LetterboxdNames base={base} members={active} viewerId={viewerId} onConnected={() => { loadMembers(); onChanged?.(); }} />}
           {editing && (
             <EditMember base={base} member={editing} viewerId={viewerId} onClose={() => setEditing(null)}
                         onChanged={() => { loadMembers(); onChanged?.(); }}

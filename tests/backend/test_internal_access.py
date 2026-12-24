@@ -122,6 +122,7 @@ def table(i):
         ('POST', '/api/internal/watch'): (OWN, {'title': 'THE BIG EVENING', 'action': 'add'}),
         ('POST', '/api/internal/searches'): (OWN, {'params': {'genres': 'horror'}}),
         ('POST', '/api/internal/attendance'): (OWN, {'showtime_id': i.past, 'status': 'missed'}),
+        ('GET', '/api/internal/members/letterboxds'): (PEOPLE, {**W, **admin}),
         ('GET', '/api/internal/letterboxd'): (OWN, {}),
         ('POST', '/api/internal/letterboxd'): (OWN, {'username': 'not a name'}),
         ('DELETE', '/api/internal/letterboxd'): (OWN, {}),

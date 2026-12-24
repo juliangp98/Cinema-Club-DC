@@ -119,6 +119,9 @@ def build():
         db.session.add(stub)
         db.session.flush()
         db.session.add_all([StubPost(message_id='777001', group_id=1, stub_id=stub.id, username=WROTE['letterboxd'], read_json='{}'),
+                            StubPost(message_id='777004', group_id=1, username='nobodys_yet', read_json=json.dumps({       # Filmlinkd's, about a Letterboxd that's nobody's here
+                                'username': 'nobodys_yet', 'name': 'Nobody', 'title': 'ALPHA', 'year': None, 'watched_on': None, 'rating': None, 'liked': False,
+                                'rewatch': False, 'review': '', 'link': None, 'spoilers': False})),
                             StubPost(message_id='777002', group_id=1, read_json=json.dumps({'by': str(PEOPLE['Wilhelmina'][0])}))])      # a ticket it couldn't place
 
         quote = Quote(text=WROTE['quote'], movie='Seenmark', character='The Usher', group_id=1, added_by=w.id)

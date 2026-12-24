@@ -861,6 +861,7 @@ HELP_SECTIONS = [
 ADMIN_HELP = ('For server admins (members don\'t see these)', [
     ('/setup', "connect this server to your club, see where I post, or move me. Club settings are there too"),
     ('Edit member', 'press and hold (or right-click) someone, then Apps: their Letterboxd and watches'),
+    ("Everyone's Letterboxd", 'in `/club`, Club settings: who has theirs connected, a box for each who hasn\'t, and a Connect button for the channel'),
 ])
 
 
