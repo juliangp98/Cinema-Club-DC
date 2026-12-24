@@ -429,6 +429,17 @@ def trivia_today():
     return jsonify(trivia.today_for(db.session.get(Group, group_id), current_user()))
 
 
+@app.route('/api/trivia/still/<int:question_id>-<int:step>-<string:signed>.jpg')
+def trivia_still(question_id, step, signed):
+    """The still in a question of the day, as much of it as this address is for (trivia.still_image). Public, by signed link."""
+    import trivia
+    from flask import Response
+    data = trivia.still_image(question_id, step, signed)
+    if data is None:
+        return jsonify({'error': 'Not found'}), 404
+    return Response(data, mimetype='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
+
+
 @app.route('/api/trivia/another', methods=['POST'])
 @require_auth
 def trivia_another():

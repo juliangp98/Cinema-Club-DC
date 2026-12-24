@@ -117,3 +117,86 @@ def test_a_question_from_before_shows_and_counts(club):
     r = answer(club, 'Bo', q, 2).json
     assert r['mine']['correct'] and r['earned'] == 2 and r['right'] == 'c' and client(club['Bo']).get(
         '/api/play/trivia', query_string={'group_id': club['G']}).json['history'][0]['answer'] == 'c'
+
+
+# ── The quiz games, as a question of the day ──
+
+@pytest.fixture
+def stilled(known, monkeypatch):
+    """Today's question is a still from Heat; loads: whether TMDB sends it."""
+    import quizzes
+    monkeypatch.setattr(quizzes, 'crop_still', lambda state, step: known['loads'] and f"{state['focus']}@{step}".encode())
+    known['loads'] = True
+    ask(known, kind='still', prompt='Which film is this from?', movie_id=int(known['film']['HEAT'].split(':')[1]), options=['Alien', 'Heat', 'Vertigo', 'Stalker'], answer=1,
+        show={'still': {'focus': [0.5, 0.4]}, 'instead': 'Michael Mann directed it'})
+    return known
+
+
+def test_a_still_shows_whole_only_once_its_answered(stilled):
+    q = today(stilled)['question']
+    (close,), fetch = q['above'], lambda url: client().get(url)
+    assert close['alt'] == 'A still from a film' and 'instead' not in q
+    assert fetch(close['url']).data == b'[0.5, 0.4]@2'                                     # without a session, as Discord does
+    name, _, signed = close['url'].rpartition('-')
+    assert fetch(f"{name[:-1]}3-{signed}").status_code == 404                              # the close one's address doesn't open the whole
+    assert fetch(f'{name}-{"0" * 20}.jpg').status_code == 404
+    (whole,) = answer(stilled, 'Bo', q, 1).json['above']
+    assert fetch(whole['url']).data == b'[0.5, 0.4]@3'
+    assert today(stilled, 'Ana')['question']['above'] == [close]                           # someone who hasn't answered yet
+
+
+def test_a_still_that_wont_load_says_something_to_go_by(stilled, monkeypatch):
+    import io
+    import map_pictures
+    from PIL import Image
+    said = []
+    real = map_pictures._Sheet.text
+    monkeypatch.setattr(map_pictures._Sheet, 'text', lambda self, x, y, text, *a, **k: (said.append(text), real(self, x, y, text, *a, **k)))
+    stilled['loads'] = None
+    r = client().get(today(stilled)['question']['above'][0]['url'])
+    assert r.status_code == 200 and Image.open(io.BytesIO(r.data)).size == (768, 432) and ' '.join(said) == 'Michael Mann directed it'
+
+
+def test_only_puzzles_the_club_may_use(known, monkeypatch):
+    """The ones emoji_plots.for_club says: with approval on, those somebody said yes to. With none, another kind's asked."""
+    import random
+    import question_kinds
+    import questions
+    import trivia
+    from app import app, db, EmojiPlot, EmojiPlotChoice, Group
+    monkeypatch.setattr(questions, 'KINDS', {'emoji': question_kinds.KINDS['emoji']})
+
+    def told():
+        g = db.session.get(Group, known['G'])
+        made = [trivia.make_question(g, trivia.today(g), rng=random.Random(n), recent=set(), lately=[]) for n in range(20)]
+        return {q['ref'] for q in made if q}
+    heat, alien = known['film']['HEAT'], known['film']['ALIEN']
+    with app.app_context():
+        assert told() == set()
+        db.session.add_all([EmojiPlot(key=heat, emojis='🔫💰🌃'), EmojiPlot(key=alien, emojis='👽🚀😱'), EmojiPlotChoice(group_id=known['G'], key=heat, ok=False)])
+        db.session.commit()
+        assert told() == {alien}
+        db.session.get(Group, known['G']).emoji_approval = True
+        db.session.commit()
+        assert told() == set()
+
+
+def test_the_quiz_games_are_only_in_the_question_of_the_day():
+    """Anytime and in challenges, they're games of their own."""
+    import question_kinds
+    import quizzes
+    games = {k: kind.where for k, kind in question_kinds.KINDS.items() if k in quizzes.GAMES}
+    assert games == dict.fromkeys(('still', 'emoji', 'who_said', 'higher_lower'), (question_kinds.DAILY,))
+
+
+def test_the_question_is_made_before_anyones_up(club, monkeypatch):
+    import game_posts
+    import places
+    from app import app, TriviaQuestion
+    turn_on(club, post='always')
+    monkeypatch.setattr(places, 'posting', lambda now: False)
+    with app.app_context():
+        game_posts.tick()
+        assert TriviaQuestion.query.filter_by(group_id=club['G'], slot='daily').count() == 1
+        from app import GamePost
+        assert GamePost.query.filter_by(group_id=club['G'], kind='trivia').count() == 0                # and goes up at its own time

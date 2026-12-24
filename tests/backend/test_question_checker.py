@@ -2,6 +2,7 @@
 set of films that's all traps (sequels, remakes with one title, co-directors, short titles, lines that name
 their film, two people with one name, a cast we don't know all of), each checked against what we know to be
 true here, not against the rules that made it. Then a year of a club's daily questions, for how they take turns."""
+import hashlib
 import json
 import random
 import re
@@ -10,7 +11,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from helpers import setup_db
+from helpers import H, client, setup_db
 
 EACH = 300
 NOBODY = None
@@ -111,11 +112,16 @@ PLAYING = [(('Vertigo', 1958), 0, 1), (('Vertigo', 1958), 0, 3), (('Psycho', 196
            (('Fargo', 1996), 3, 4), (('Fargo', 1996), 4, -2), (('Elf', 2003), 3, 5), (('Superman', 1978), 0, 2), (('Up', 2009), 4, 20)]
 
 
+def hashed(n):
+    """A picture's file name, which says as little as TMDB's do."""
+    return hashlib.sha256(str(n).encode()).hexdigest()[:20]
+
+
 def billed(i):
     """[[id, name, photo, who they play]] for a film's top billed."""
     title, *_, characters = FILMS[i]
-    rows = [[i * 10 + n, f'Actor {i}-{n}', None if f'Actor {i}-{n}' in FACELESS else f'/face{i * 10 + n}.jpg', c] for n, c in enumerate(characters)]
-    rows += [[pid, name, f'/face{pid}.jpg', f'Role {pid}{i}'] for name, pid, films in STARS if title in films]
+    rows = [[i * 10 + n, f'Actor {i}-{n}', None if f'Actor {i}-{n}' in FACELESS else f'/{hashed(i * 10 + n)}.jpg', c] for n, c in enumerate(characters)]
+    rows += [[pid, name, f'/{hashed(pid)}.jpg', f'Role {pid}{i}'] for name, pid, films in STARS if title in films]
     return rows + ([[7999, TWO_PHOTOS, '/other.jpg', 'A Stranger']] if title == 'Okja' else [])
 
 
@@ -139,7 +145,7 @@ def films(monkeypatch):
                       director=directors[0], crew_json=json.dumps([{'name': d, 'job': 'Director'} for d in directors]),
                       tagline=tagline and tagline.lstrip('!'), description='A plot.',
                       cast_json=json.dumps([{'name': name, 'character': c} for _, name, _, c in cast]),
-                      poster_url=None if title in NO_POSTER else f'https://pictures.test/poster{i}.jpg')
+                      poster_url=None if title in NO_POSTER else f'https://pictures.test/{hashed(i)}.jpg')
             db.session.add(m)
             db.session.add(FilmFacts(
                 tmdb_id=5000 + i, asked_at=_utcnow_naive(), runtime=RUNTIMES[title, year], series_id=1 + sorted({r[2] for r in FILMS}).index(series),
@@ -167,8 +173,8 @@ def films(monkeypatch):
         db.session.commit()
         c = {'subjects': everyone, 'everyone': everyone, 'on_calendar': set(), 'recent': set(), 'source': 'local',
              'quotes': Quote.query.order_by(Quote.id).all(), 'group': group, 'now': now, 'level': None}
-        yield lambda kind, n: (questions.KINDS[kind].make(random.Random(n), c) if kind in questions.KINDS
-                               else quizzes.RULES[kind][0](group, random.Random(n)))
+        yield lambda kind, n: (quizzes.RULES[kind][0](group, random.Random(n)) if kind in quizzes.RULES
+                               else questions.KINDS[kind.removeprefix('daily ')].make(random.Random(n), c))
 
 
 def tells(text, row):
@@ -297,8 +303,40 @@ def plot(q, options, right):
             'a giveaway' if tells(said, row) or any(n in person(said) for n in people(row)) else 'its own series' if same_series(options, right) else None)
 
 
+def daily_still(q, options, right):
+    # what's said if it can't be shown has to do on its own
+    who = q['show']['instead'].removesuffix(' directed it')
+    return None if [o for o in options if person(who) in {person(d) for d in BY_LABEL[o][3]}] == [right] and right.startswith(titled_by_id(q)) else 'the wrong film'
+
+
+def titled_by_id(q):
+    return FILMS[q['movie_id'] - 5000][0]
+
+
+def daily_emoji(q, options, right):
+    return 'its own series' if same_series(options, right) else None if '🚀' in q['prompt'] and right.startswith(titled_by_id(q)) else 'the wrong film'
+
+
+def daily_who_said(q, options, right):
+    text, title, _, speaker, _ = next(x for x in QUOTES if x[0] in q['prompt'])
+    return None if speaker == right and title in q['prompt'] and title == titled_by_id(q) else 'the wrong speaker'
+
+
+def daily_higher_lower(q, options, right):
+    first, year, then = re.fullmatch(r'(.+) came out in (\d+)\. Did (.+) come out before or after it\?', q['prompt']).groups()
+    return unclear([first]) or unclear([then]) or (
+        None if options == ['Before', 'After'] and titled(first)[1] == int(year) and right == ('After' if titled(then)[1] > int(year) else 'Before') else 'the wrong way round')
+
+
 NEW = {'poster': poster, 'order': order, 'lie': lie, 'face': face, 'role': role, 'plot': plot, 'odd': odd, 'link': link, 'names': names, 'twin': twin,
-       'absent': absent, 'town': town}
+       'absent': absent, 'town': town, 'daily still': daily_still, 'daily emoji': daily_emoji, 'daily who_said': daily_who_said,
+       'daily higher_lower': daily_higher_lower}
+
+
+def pictured_in(ref):
+    """The film or person a picture is of."""
+    what, n, *film_ = ref.split(':')
+    return ids(FILMS[int(film_[0]) - 5000])[int(n)][1] if what == 'person' else FILMS[int(n) - 5000][0]
 
 
 def wrong_to_show(q):
@@ -310,9 +348,13 @@ def wrong_to_show(q):
     shown = [*(p['url'] + ' ' + p['alt'] for p in out.get('above', ())), *out.get('beside', ())]
     if q['kind'] != 'order' and any(person(done['right']) in person(s) for s in shown):
         return 'a picture that names the answer'
-    if any(re.search(r'poster of (.+)', p['alt']) and p['alt'].removeprefix('The poster of ') not in q['prompt'] for p in out.get('above', ())):
-        return 'a picture that names another film'
     show = q['show'] or {}
+    if 'instead' in out and 'above' in out:
+        return 'a hint beside the picture'
+    if q['kind'] not in ('face', 'still') and any(pictured_in(ref) not in q['prompt'] or pictured_in(ref) not in p['alt'] for ref, p in zip(show.get('above', ()), out.get('above', ()))):
+        return 'a picture of a film the question doesn’t name'
+    if any(pictured_in(ref) != o for ref, o in zip(show.get('beside') or (), q['options'])):
+        return 'a picture beside another’s name'
     if len(show.get('beside') or q['options']) != len(q['options']) or show.get('beside') and 'beside' not in out:
         return 'a missing picture'
     return None
@@ -324,7 +366,7 @@ def wrong_with(kind, q):
         a, b = q['chain'][:2]
         return ('a title two films share' if {a['title'], b['title']} & TWICE else 'the same year' if a['year'] == b['year'] else None)
     options = q['options']
-    if len(options) != {'lie': 3, 'twin': 2}.get(kind, 4) or len({person(o) for o in options}) != len(options):
+    if len(options) != {'lie': 3, 'twin': 2, 'daily higher_lower': 2}.get(kind, 4) or len({person(o) for o in options}) != len(options):
         return 'a repeated choice'
     if kind in NEW:
         return NEW[kind](q, options, options[q['answer']] if kind != 'order' else None) or wrong_to_show(q)
@@ -364,7 +406,7 @@ def wrong_with(kind, q):
 def test_every_kind_is_checked():
     import questions
     import quizzes
-    assert {*questions.KINDS, *quizzes.RULES} == {*CHECKED}
+    assert {*(k for k in questions.KINDS if k not in quizzes.RULES), *(f'daily {k}' for k in questions.KINDS if k in quizzes.RULES), *quizzes.RULES} == {*CHECKED}
 
 
 CHECKED = ['director', 'cast', 'first', 'tagline', 'quote', 'who_said', 'higher_lower', 'still', 'reviews', 'emoji', *NEW]
@@ -381,11 +423,59 @@ def test_one_right_answer(films, kind):
     assert not bad, bad
 
 
+# ── What's sent before it's answered ──
+
+BEFORE = {'id', 'day', 'anytime', 'kernels', 'kind', 'what', 'prompt', 'options', 'shape', 'difficulty', 'above', 'beside', 'instead'}
+
+
+def given_away(q, sent):
+    """What a question sent to a page or to Discord says of its answer besides the question, or None: `q` as it was made."""
+    if more := set(sent) - BEFORE:
+        return f'{more} is sent'
+    rest = json.dumps({k: v for k, v in sent.items() if k not in ('id', 'day', 'kind', 'what', 'prompt', 'options')}, ensure_ascii=False)
+    right = q['options'][q['answer']] if q['shape'] != 'order' else None
+    if right and person(right) in person(rest):
+        return 'the answer'
+    show, whole = q['show'] or {}, r'\b\d{2,}\b'
+    numbers = {str(n) for n in (q['movie_id'], q['tmdb_id']) if n} | set(re.findall(whole, ' '.join([q['ref'], *show.get('beside', ()), *show.get('above', ())])))
+    if seen := numbers & set(re.findall(whole, rest)):
+        return f'whose pictures they are: {seen}'
+    film_ = FILMS[q['movie_id'] - 5000] if q['movie_id'] else None
+    if film_ and film_[0] not in q['prompt'] and (person(film_[0]) in person(rest).split() or str(film_[1]) in rest):
+        return 'the film it’s about'
+    return None
+
+
+@pytest.mark.parametrize('kind', [k for k in CHECKED if k in NEW or k in ('director', 'cast', 'first', 'tagline', 'quote')])
+def test_what_is_sent_doesnt_give_it_away(films, kind):
+    """The question as the site's page gets it and as the bot does, over the wire, before anyone's answered."""
+    import trivia
+    from app import db, Group, GroupMembership, TriviaQuestion, User
+    group = Group.query.filter_by(slug='checkers').one()
+    group.trivia_enabled = True
+    ana = User(name='Ana', email='ana@checkers.test', is_active=True, discord_user_id='9700')
+    db.session.add(ana)
+    db.session.flush()
+    db.session.add(GroupMembership(user_id=ana.id, group_id=group.id, status='active', role='member'))
+    db.session.commit()
+    gid, uid, told = group.id, ana.id, 0
+    for q in filter(None, (films(kind, n) for n in range(25))):
+        TriviaQuestion.query.delete()
+        trivia._save(db.session.get(Group, gid), trivia.today(db.session.get(Group, gid)), 'daily', q)
+        db.session.commit()
+        page = client(uid).get(f'/api/trivia/today?group_id={gid}').json['question']
+        bot = client().get('/api/internal/trivia/today', query_string={'discord_user_id': '9700', 'group_id': gid}, headers=H).json['question']
+        for sent in (page, bot):
+            assert sent['options'] == q['options'] and given_away(q, sent) is None, (given_away(q, sent), q, sent)
+        told += 1
+    assert told >= 5
+
+
 # ── A year of them ──
 
 def a_year_of_films():
     """300 films in the pool, everyone in them, their plots, and quotes: enough for every kind."""
-    from app import db, FilmFacts, FilmPlot, PoolFilm, Quote, _utcnow_naive
+    from app import db, EmojiPlot, FilmFacts, FilmPlot, PoolFilm, Quote, _utcnow_naive
     rng = random.Random(7)
     words = [a + b + c for a in ('ba', 'de', 'ki', 'lo', 'mu', 'ra', 'so') for b in ('la', 'ne', 'ri', 'to', 'vu', 'zi', 'pa') for c in ('dor', 'mek', 'sil', 'tan', 'wex', 'gol', 'fip')]
     stars, directors = [[(n, f'{w.title()} {last}') for n, w in enumerate(words[:k], start)] for k, start, last in ((330, 1000, 'Star'), (110, 5000, 'Boss'))]
@@ -402,12 +492,14 @@ def a_year_of_films():
                                  directors_json=json.dumps([[did, boss, None]])))
         db.session.add(FilmPlot(tmdb_id=i + 1, text=f'Number {i} on a list nobody was meant to read goes looking for whoever wrote it, and finds out why it was kept so long.'))
         if i % 4 == 0:
-            db.session.add(Quote(text=f'That makes {i} of them, and counting.', movie=title, year=year))
+            db.session.add(Quote(text=f'That makes {i} of them, and counting.', movie=title, year=year, character=cast[0][3]))
+            db.session.add(EmojiPlot(key=f'tmdb:{i + 1}', emojis='🚀👽😱🐈'))
 
 
 @pytest.fixture(scope='module')
 def year():
     """[the question of the day] for 400 days of a club's, as they'd be made one after the other."""
+    import quizzes
     import trivia
     from app import app, db, Group
     setup_db()
@@ -416,16 +508,25 @@ def year():
         group = Group(name='Yearlong', slug='yearlong', trivia_source='pool', trivia_enabled=True)
         db.session.add(group)
         db.session.commit()
-        asked = [trivia.question_for(group, date(2026, 1, 1) + timedelta(days=n)) for n in range(400)]
+        def still(group, rng, avoid):                         # the game's own, without fetching the picture
+            films_, everyone = quizzes._films(group)
+            f = rng.choice([x for x in films_ if x.key not in avoid])
+            options = quizzes._options(rng, f, everyone)
+            return options and {'focus': [.5, .5], 'film': quizzes._brief(f), 'options': options, 'answer': options.index(f.label)}
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(quizzes, '_still_start', still)
+            asked = [trivia.question_for(group, date(2026, 1, 1) + timedelta(days=n)) for n in range(400)]
         return [{'kind': q.kind, 'ref': q.ref, 'show': json.loads(q.show_json or 'null')} for q in asked]
 
 
 def test_a_year_of_kinds_in_turn(year):
+    """All but This week in town: nothing's playing."""
+    import questions
     kinds = [q['kind'] for q in year]
     for i in range(6, len(year)):
         assert len(set(kinds[i - 6:i + 1])) == 7, (i, kinds[i - 6:i + 1])
     often = Counter(kinds)
-    assert len(often) >= 14 and max(often.values()) <= len(year) / 7 + 1, often
+    assert len(often) == len(questions.KINDS) - 1 and max(often.values()) <= len(year) / 7 + 1, often
 
 
 def test_a_year_with_pictures_twice_a_week(year):
