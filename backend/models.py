@@ -1161,6 +1161,13 @@ class EmojiPlot(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
 
 
+class FilmPlot(db.Model):
+    """How OMDb's plot of a film begins, for trivia (film_plots.py). text '': it has none worth asking about."""
+    tmdb_id = db.Column(db.Integer, primary_key=True, autoincrement=False)
+    text = db.Column(db.Text, nullable=False)
+    asked_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+
+
 class TriviaAnswer(db.Model):
     """One member's answer to a question of the day — one try each."""
     id = db.Column(db.Integer, primary_key=True)

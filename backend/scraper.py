@@ -198,6 +198,13 @@ if __name__ == '__main__':
             print(f"Trivia film pool refreshed: {n} films")
     except Exception as e:
         print(f"  ERROR refreshing the trivia film pool: {e}")
+    try:                                   # a few plots for trivia, from OMDb
+        import film_plots
+        from app import app
+        with app.app_context():
+            print(f"Plots kept for trivia: {film_plots.fill()}")
+    except Exception as e:
+        print(f"  ERROR keeping plots for trivia: {e}")
     try:                                   # the club games' posts and notices (R14)
         import game_posts
         print(f"Game posts checked for {game_posts.tick()} club(s)")

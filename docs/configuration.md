@@ -25,7 +25,7 @@ templates in step with the code (`tests/backend/test_config.py`).
 | Setting | Needed | What it's for | Where to get it |
 |---|---|---|---|
 | `TMDB_API_TOKEN` | recommended | Posters, cast, crew, genres, trailers and runtimes; the games' films, people and stills. | themoviedb.org → Settings → API → **API Read Access Token** (the long one) |
-| `OMDB_API_KEY` | recommended | IMDb, Rotten Tomatoes and Metacritic ratings, awards, and the plots behind the Emoji plot game (at most 200 a day of them). The free key allows 1,000 requests a day. | omdbapi.com → API Key |
+| `OMDB_API_KEY` | recommended | IMDb, Rotten Tomatoes and Metacritic ratings, awards, and the plots behind the Emoji plot game and trivia's (at most 200 a day of them, up to 60 for trivia). The free key allows 1,000 requests a day. | omdbapi.com → API Key |
 
 ## The Discord bot
 

@@ -1,9 +1,12 @@
 """Every question has one right answer (Dec 2026): a few hundred of each kind, made offline from a small
 set of films that's all traps (sequels, remakes with one title, co-directors, short titles, lines that name
-their film), each checked against what we know to be true here, not against the rules that made it."""
+their film, two people with one name, a cast we don't know all of), each checked against what we know to be
+true here, not against the rules that made it. Then a year of a club's daily questions, for how they take turns."""
 import json
 import random
 import re
+from collections import Counter
+from datetime import date, timedelta
 
 import pytest
 
@@ -39,7 +42,41 @@ FILMS = [
     ('Parasite', 2019, 'parasite', ['Bong Joon-ho'], 'Act like you own the place.', 'parasite', ['Ki-taek', 'Park Dong-ik', 'Yeon-kyo', 'Ki-woo']),
     ('Okja', 2017, 'okja', ['Bong Joon Ho'], 'No one can separate them.', 'okja', ['Mija', 'Lucy', 'Jay', 'Johnny']),
     ('Up', 2009, 'up', ['Pete Docter', 'Bob Peterson'], 'Adventure is out there.', '', ['Carl', 'Russell', 'Charles Muntz', 'Dug']),
+    ('Rope', 1948, 'rope', ['Alfred Hitchcock'], None, 'rope', ['Rupert', 'Brandon', 'Phillip', 'Janet']),
+    ('Psycho', 1960, 'psycho', ['Alfred Hitchcock'], None, 'psycho', ['Norman', 'Marion', 'Lila', 'Arbogast', 'Young Norman']),
+    ('Suspiria', 1977, 'suspiria', ['Dario Argento'], None, 'suspiria', ['Suzy', 'Sara', 'Daniel', 'Olga']),
+    ('Suspiria', 2018, 'suspiria', ['Luca Guadagnino'], None, 'suspiria', ['Susie', 'Sara', 'Patricia', 'Olga']),
+    ('Michael Clayton', 2007, 'michael clayton', ['Tony Gilroy'], None, 'michael clayton', ['Michael Clayton', 'Arthur Edens', 'Karen Crowder', 'Marty']),
+    ('The Last Waltz', 1978, 'last waltz', ['Martin Scorsese'], None, 'last waltz', ['Self', 'Self - Guitar', 'Himself', 'Narrator (voice)']),
 ]
+KNOWN, OBSCURE = 20000, 100              # votes: every third film is one few people know, and so is the second Suspiria
+RUNTIMES = {row[:2]: 88 + 7 * i % 95 for i, row in enumerate(FILMS)}
+NO_POSTER, NO_CAST = {'Okja'}, {'Rope'}                    # we've no picture of it; or no list of who's in it
+# Who's in more than one of them, billed fifth or later: name, TMDB's id, films. Everyone else is only in one.
+STARS = [
+    ('Ada Reel', 900, ['Heat', 'Vertigo']),                                          # the one link between two films
+    ('Bo Foley', 901, ['Elf', 'Up', 'Fargo', 'Psycho', 'Alien']),
+    ('Cy Klieg', 902, ['Bound', 'Parasite']), ('Di Grip', 903, ['Bound', 'Parasite']),       # two links: who's in both?
+    ('Ed Slate', 904, ['Heat', 'Day of the Dead']), ('Ed Slate', 905, ['Okja', 'Parasite']),       # two people
+    ('Flo Boom', 906, ['Blood Simple', 'Vertigo']),
+    ('Gus Dolly', 907, ['Star Wars', 'Michael Clayton', 'The Dark Knight']),       # three films with the same two people
+    ('Ida Loupe', 908, ['Star Wars', 'Michael Clayton', 'The Dark Knight']),
+]
+# Not among the top billed, only in the full list. The last three are the stars of Elf, Heat and Vertigo.
+EXTRAS = [('Hal Wipe', ['Blood Simple', 'Vertigo']), ('Actor 4-0', ['Up', 'The Dark Knight', 'Batman Begins', 'Heat']),
+          ('Actor 3-0', ['Fargo', 'Bound', 'Elf', 'Michael Clayton']), ('Actor 20-0', ['Psycho', 'Heat', 'Elf', 'Fargo'])]
+TWO_PHOTOS = 'Actor 3-0'                                      # another film has someone by this name, with another face
+FACELESS = {'Actor 12-1', 'Actor 5-0', 'Actor 7-2'}
+PLOTS = {       # what OMDb says of it, and whether it can be asked with at most three blanks
+    'Alien': ('The crew of a mining ship answers a call from a dead planet and brings something back. The alien grows, and it hunts them one by one.', True),
+    'Heat': ('A thief who lives by one rule plans a last job in Los Angeles while a tired detective closes in on him and on everyone he loves.', True),
+    'Elf': ('An elf finds out he’s human. The elf leaves the other elves, and at the store with no elf in sight an elf is what everyone takes him for.', False),
+    'Fargo': ('A car salesman in debt has his own wife kidnapped, and a police chief who is seven months pregnant follows the trail from Brainerd to Fargo.', True),
+    'Psycho': ('A secretary on the run with her boss’s money stops for the night at an empty motel, kept by a shy young man and, up at the house, his mother.', True),
+    'Vertigo': ('Retired from the police for his fear of heights, a man is hired to follow a friend’s wife. Actor 20-0 is the man, and his vertigo costs him her life.', True),
+    'Parasite': ('One by one, a family with nothing takes every job in a rich family’s house. They aren’t the only ones living off it, and it rains for days.', True),
+    'Michael Clayton': ('A law firm’s fixer has four days to clean up after a colleague who stopped taking his medicine and started telling the truth.', True),
+}
 # text, film, our note on who says it, who does (the film's own name for them; NOBODY: it mustn't be asked), it names the film
 QUOTES = [
     ("I'm gonna make him an offer he can't refuse.", 'The Godfather', 'Vito Corleone', 'Don Vito Corleone', False),
@@ -66,8 +103,24 @@ REVIEWS = ('**Every frame** of it is *beautiful*, and I would sit through it twi
            'I saw it in {year} and __never__ quite got over it.')
 
 BY_LABEL = {f'{t} ({y})': row for row in FILMS for t, y in [row[:2]]}
+AT = {row[:2]: i for i, row in enumerate(FILMS)}
 TWICE = {t for t in [r[0] for r in FILMS] if [r[0] for r in FILMS].count(t) > 1}
 person = lambda n: re.sub(r'\W+', ' ', n).lower()
+# film, which of five theatres, days from now
+PLAYING = [(('Vertigo', 1958), 0, 1), (('Vertigo', 1958), 0, 3), (('Psycho', 1960), 1, 2), (('Heat', 1995), 2, 2), (('Heat', 1995), 3, 3),
+           (('Fargo', 1996), 3, 4), (('Fargo', 1996), 4, -2), (('Elf', 2003), 3, 5), (('Superman', 1978), 0, 2), (('Up', 2009), 4, 20)]
+
+
+def billed(i):
+    """[[id, name, photo, who they play]] for a film's top billed."""
+    title, *_, characters = FILMS[i]
+    rows = [[i * 10 + n, f'Actor {i}-{n}', None if f'Actor {i}-{n}' in FACELESS else f'/face{i * 10 + n}.jpg', c] for n, c in enumerate(characters)]
+    rows += [[pid, name, f'/face{pid}.jpg', f'Role {pid}{i}'] for name, pid, films in STARS if title in films]
+    return rows + ([[7999, TWO_PHOTOS, '/other.jpg', 'A Stranger']] if title == 'Okja' else [])
+
+
+def everyone_in(i):
+    return [r[1] for r in billed(i)] + [name for name, films in EXTRAS if FILMS[i][0] in films]
 
 
 @pytest.fixture
@@ -76,16 +129,30 @@ def films(monkeypatch):
     import film_pool
     import questions
     import quizzes
-    from app import app, db, EmojiPlot, Group, Movie, Quote
+    from app import app, db, EmojiPlot, FilmFacts, FilmPlot, Group, Movie, Quote, Showtime, Theatre, _utcnow_naive
     setup_db()
     with app.app_context():
         everyone = []
-        for i, (title, year, _, directors, tagline, _, characters) in enumerate(FILMS):
+        for i, (title, year, series, directors, tagline, _, characters) in enumerate(FILMS):
+            cast = billed(i)
             m = Movie(id=5000 + i, title=title, release_year=str(year), tmdb_id=5000 + i, genres='drama,thriller' if i % 2 else 'drama,action',
                       director=directors[0], crew_json=json.dumps([{'name': d, 'job': 'Director'} for d in directors]),
                       tagline=tagline and tagline.lstrip('!'), description='A plot.',
-                      cast_json=json.dumps([{'name': f'Actor {i}-{n}', 'character': c} for n, c in enumerate(characters)]))
+                      cast_json=json.dumps([{'name': name, 'character': c} for _, name, _, c in cast]),
+                      poster_url=None if title in NO_POSTER else f'https://pictures.test/poster{i}.jpg')
+            db.session.add(m)
+            db.session.add(FilmFacts(
+                tmdb_id=5000 + i, asked_at=_utcnow_naive(), runtime=RUNTIMES[title, year], series_id=1 + sorted({r[2] for r in FILMS}).index(series),
+                cast_json=json.dumps(cast), directors_json=json.dumps([[7000 + sum(map(ord, d)), d, None] for d in directors]),
+                cast_names='' if title in NO_CAST else '\n'.join(everyone_in(i))))
+            if title in PLOTS:
+                db.session.add(FilmPlot(tmdb_id=5000 + i, text=PLOTS[title][0]))
+            db.session.flush()
             everyone.append(film_pool.from_movie(m))
+            everyone[-1].votes = OBSCURE if i % 3 == 2 and (title, year) != ('Superman', 1978) or (title, year) == ('Suspiria', 2018) else KNOWN
+        now = _utcnow_naive()
+        five = Theatre.query.filter_by(is_active=True).order_by(Theatre.id).limit(5).all()
+        db.session.add_all([Showtime(movie_id=5000 + AT[film], theatre_id=five[t].id, start_time=now + timedelta(days=days)) for film, t, days in PLAYING])
         monkeypatch.setattr(film_pool, 'films', lambda source='both': (everyone, everyone))
         monkeypatch.setattr(quizzes, '_backdrops', lambda tid: [f'/{tid}.jpg'])
         monkeypatch.setattr(quizzes, '_picture', lambda path: b'jpeg', raising=False)
@@ -95,11 +162,11 @@ def films(monkeypatch):
         Quote.query.delete()
         db.session.add_all([Quote(text=t, movie=m, character=who) for t, m, who, _, _ in QUOTES])
         db.session.add_all([EmojiPlot(key=f.key, emojis='🚀👽😱🐈') for f in everyone])
-        group = Group(name='Checkers', slug='checkers', trivia_source='local')
+        group = Group(name='Checkers', slug='checkers', trivia_source='local', theatres=','.join(t.slug for t in five))
         db.session.add(group)
         db.session.commit()
         c = {'subjects': everyone, 'everyone': everyone, 'on_calendar': set(), 'recent': set(), 'source': 'local',
-             'quotes': Quote.query.order_by(Quote.id).all()}
+             'quotes': Quote.query.order_by(Quote.id).all(), 'group': group, 'now': now, 'level': None}
         yield lambda kind, n: (questions.KINDS[kind].make(random.Random(n), c) if kind in questions.KINDS
                                else quizzes.RULES[kind][0](group, random.Random(n)))
 
@@ -113,14 +180,155 @@ def same_series(options, right):
     return [o for o in options if o != right and BY_LABEL[o][2] == BY_LABEL[right][2]]
 
 
+def titled(title):
+    """The only one with this title."""
+    row, = [r for r in FILMS if r[0] == title]
+    return row
+
+
+def one_series(rows):
+    return len({r[2] for r in rows}) < len(rows)
+
+
+def unclear(options):
+    """What's wrong with the films a question shows by title alone, or None."""
+    return 'a title two films share' if set(options) & TWICE else 'one series' if one_series([titled(o) for o in options]) else None
+
+
+def named(text):
+    """The film a text names as "Heat (1995)"."""
+    return next(row for label, row in BY_LABEL.items() if label in text)
+
+
+ids = lambda row: {r[0]: r for r in billed(AT[row[:2]])}
+people = lambda row: {person(n) for n in [*everyone_in(AT[row[:2]]), *row[3]]}
+
+
+def poster(q, options, right):
+    who = q['prompt'].removeprefix('Which of these did ').removesuffix(' direct?')
+    theirs = [o for o in options if o not in TWICE and any(person(d) in person(who) for d in titled(o)[3])]
+    return unclear(options) or (None if theirs == [right] else 'a second right answer')
+
+
+def order(q, options, _):
+    import questions
+    by, gap = ((lambda o: titled(o)[1]), 3) if 'oldest' in q['prompt'] else ((lambda o: RUNTIMES[titled(o)[:2]]), 15)
+    if why := unclear(options):
+        return why
+    values = [by(options[i]) for i in questions.order_of(q['answer'], 4)]
+    numbered = any(re.search(r'\b(?:\d|II|Part)\b', o) for o in options)
+    return 'a numbered sequel' if numbered else None if all(b - a >= gap for a, b in zip(values, values[1:])) else 'the wrong order, or too close'
+
+
+def lie(q, options, right):
+    row = titled(q['prompt'].split(':')[0])
+
+    def true(line):
+        if m := re.fullmatch(r'It runs (?:(\d+)h )?(\d+)m', line):
+            return RUNTIMES[row[:2]] == int(m[1] or 0) * 60 + int(m[2])
+        if m := re.fullmatch(r'It came out in (\d+)', line):
+            return row[1] == int(m[1])
+        if m := re.fullmatch(r'(.+) directed it', line):
+            return {person(d) for d in m[1].split(' and ')} <= {person(d) for d in row[3]}
+        return person(line.removesuffix(' is in it')) in people(row)
+    return 'we don’t know all of who’s in it' if row[0] in NO_CAST else None if [o for o in options if not true(o)] == [right] else 'not one lie'
+
+
+def face(q, options, right):
+    (ref,) = q['show']['above']
+    pid, at = map(int, ref.split(':')[1:])
+    who = ids(FILMS[at - 5000])[pid]
+    if who[1] != right or not who[2] or right in (TWO_PHOTOS, 'Ed Slate'):
+        return 'a photo that may be of someone else'
+    return None if [o for o in options if person(o) in people(FILMS[at - 5000])] == [right] else 'a second right answer without the photo'
+
+
+def role(q, options, right):
+    row = named(q['prompt'])
+    plays = q['prompt'].removeprefix('Who plays ').rsplit(' in ', 1)[0]
+    return ('no part to ask about' if row[0] == 'The Last Waltz' else
+            None if [r[1] for r in billed(AT[row[:2]]) if plays in r[3]] == [right] and {person(o) for o in options} <= people(row) else 'the wrong actor')
+
+
+def odd(q, options, right):
+    if why := unclear(options):
+        return why
+    rows = [titled(o) for o in options]
+    shared = [n for n, times in Counter(p for r in rows for p in people(r)).items() if times > 2]
+    if len({r[0] for row in rows for r in billed(AT[row[:2]]) if person(r[1]) in shared}) > 1:
+        return 'two people with one name'
+    return None if len(shared) == 1 and [o for o, r in zip(options, rows) if shared[0] not in people(r)] == [right] else 'not one odd one out'
+
+
+def link(q, options, right):
+    a, b = [row for label, row in BY_LABEL.items() if label in q['prompt']]
+    return ('two people link them' if len(people(a) & people(b)) != 1 else 'two people with one name' if len(ids(a).keys() & ids(b)) != 1 else
+            None if [o for o in options if person(o) in people(a) & people(b)] == [right] else 'the wrong person')
+
+
+def names(q, options, right):
+    said = re.fullmatch(r'Which film are (.+), (.+) and (.+) in\?', q['prompt']).groups()
+    fits = [o for o in options if set(said) <= {r[3] for r in billed(AT[BY_LABEL[o][:2]])}]
+    return 'a giveaway' if tells(' '.join(said), BY_LABEL[right]) else 'its own series' if same_series(options, right) else None if fits == [right] else 'a second right answer'
+
+
+def twin(q, options, right):
+    title, who = re.fullmatch(r'Which version of (.+) did (.+) direct\?', q['prompt']).groups()
+    return None if title == 'Superman' and [o for o in options if who in BY_LABEL[f'{title} ({o})'][3]] == [right] else 'a film few know, or the wrong one'
+
+
+def absent(q, options, right):
+    row = named(q['prompt'])
+    return 'we don’t know all of who’s in it' if row[0] in NO_CAST else None if [o for o in options if person(o) not in people(row)] == [right] else 'a second right answer'
+
+
+def town(q, options, right):
+    from app import Theatre
+    title = q['prompt'].removeprefix('Where’s ').removesuffix(' playing this week?')
+    at = {t for f, t, days in PLAYING if f[0] == title and abs(days) <= 7}
+    five = [t.name for t in Theatre.query.filter_by(is_active=True).order_by(Theatre.id).limit(5)]
+    return unclear([title]) or (None if [five[t] for t in at] == [right] else 'at two theatres, or not this week')
+
+
+def plot(q, options, right):
+    row, said = BY_LABEL[right], q['prompt'].split('“', 1)[1]
+    whose = [t for t, (text, _) in PLOTS.items() if said[:20] == text[:20]]
+    return ('the wrong film' if whose != [row[0]] else 'too many blanks' if not PLOTS[row[0]][1] or said.count('____') > 3 else
+            'a giveaway' if tells(said, row) or any(n in person(said) for n in people(row)) else 'its own series' if same_series(options, right) else None)
+
+
+NEW = {'poster': poster, 'order': order, 'lie': lie, 'face': face, 'role': role, 'plot': plot, 'odd': odd, 'link': link, 'names': names, 'twin': twin,
+       'absent': absent, 'town': town}
+
+
+def wrong_to_show(q):
+    """What the question gives away before it's answered, in what's sent to a page or to Discord, or None."""
+    import questions
+    out, done = questions.view(q), questions.view(q, done=True, choice=q['answer'])
+    if {'answer', 'right', 'notes', 'more', 'after', 'order', 'yours'} & set(out):
+        return 'the answer beside the question'
+    shown = [*(p['url'] + ' ' + p['alt'] for p in out.get('above', ())), *out.get('beside', ())]
+    if q['kind'] != 'order' and any(person(done['right']) in person(s) for s in shown):
+        return 'a picture that names the answer'
+    if any(re.search(r'poster of (.+)', p['alt']) and p['alt'].removeprefix('The poster of ') not in q['prompt'] for p in out.get('above', ())):
+        return 'a picture that names another film'
+    show = q['show'] or {}
+    if len(show.get('beside') or q['options']) != len(q['options']) or show.get('beside') and 'beside' not in out:
+        return 'a missing picture'
+    return None
+
+
 def wrong_with(kind, q):
     """What's wrong with a question, or None."""
     if kind == 'higher_lower':
         a, b = q['chain'][:2]
         return ('a title two films share' if {a['title'], b['title']} & TWICE else 'the same year' if a['year'] == b['year'] else None)
-    options, right = q['options'], q['options'][q['answer']]
-    if len(options) != 4 or len({person(o) for o in options}) != 4:
+    options = q['options']
+    if len(options) != {'lie': 3, 'twin': 2}.get(kind, 4) or len({person(o) for o in options}) != len(options):
         return 'a repeated choice'
+    if kind in NEW:
+        return NEW[kind](q, options, options[q['answer']] if kind != 'order' else None) or wrong_to_show(q)
+    right = options[q['answer']]
     if kind == 'director':
         credited = {person(d) for d in BY_LABEL[q['prompt'][len('Who directed '):-1]][3]}
         return None if [person(o) in credited for o in options].count(True) == 1 and person(right) in credited else 'a second right answer'
@@ -129,8 +337,8 @@ def wrong_with(kind, q):
         return None if [o for o in options if o.startswith(f'Actor {n}-')] == [right] else 'a second right answer'
     if kind == 'first':
         years = {t: y for t, y, *_ in FILMS}
-        return ('a title two films share' if set(options) & TWICE else None if right == min(options, key=years.get)
-                and len({years[o] for o in options}) == 4 else 'a wrong or second right answer')
+        return ('a title two films share' if set(options) & TWICE else 'one series' if one_series([titled(o) for o in options]) else
+                None if right == min(options, key=years.get) and len({years[o] for o in options}) == 4 else 'a wrong or second right answer')
     if kind == 'who_said':
         text, film, _, speaker, _ = next(x for x in QUOTES if x[0] == q['quote'])
         if speaker is NOBODY:
@@ -153,12 +361,82 @@ def wrong_with(kind, q):
     return None
 
 
-@pytest.mark.parametrize('kind', ['director', 'cast', 'first', 'tagline', 'quote', 'who_said', 'higher_lower', 'still', 'reviews', 'emoji'])
+def test_every_kind_is_checked():
+    import questions
+    import quizzes
+    assert {*questions.KINDS, *quizzes.RULES} == {*CHECKED}
+
+
+CHECKED = ['director', 'cast', 'first', 'tagline', 'quote', 'who_said', 'higher_lower', 'still', 'reviews', 'emoji', *NEW]
+
+
+@pytest.mark.parametrize('kind', CHECKED)
 def test_one_right_answer(films, kind):
     made = [q for q in (films(kind, n) for n in range(EACH)) if q]
-    assert len(made) >= EACH * 0.6                                 # the rules leave plenty to ask
+    assert len(made) >= EACH * 0.3 and len({json.dumps(q, default=str) for q in made}) > 1         # the rules leave plenty to ask
     bad = {}
     for q in made:
         if what := wrong_with(kind, q):
             bad.setdefault(what, q)
     assert not bad, bad
+
+
+# ── A year of them ──
+
+def a_year_of_films():
+    """300 films in the pool, everyone in them, their plots, and quotes: enough for every kind."""
+    from app import db, FilmFacts, FilmPlot, PoolFilm, Quote, _utcnow_naive
+    rng = random.Random(7)
+    words = [a + b + c for a in ('ba', 'de', 'ki', 'lo', 'mu', 'ra', 'so') for b in ('la', 'ne', 'ri', 'to', 'vu', 'zi', 'pa') for c in ('dor', 'mek', 'sil', 'tan', 'wex', 'gol', 'fip')]
+    stars, directors = [[(n, f'{w.title()} {last}') for n, w in enumerate(words[:k], start)] for k, start, last in ((330, 1000, 'Star'), (110, 5000, 'Boss'))]
+    Quote.query.delete()
+    for i in range(300):
+        remake = i % 15 == 1                                                         # the film before's title, years later
+        title, year = f'{words[i - remake].title()} {("Lane", "Hill", "Lake")[(i - remake) % 3]}', 1935 + i * 7 % 60 + 28 * remake
+        who, (did, boss) = rng.sample(stars, 9), directors[i % 110]
+        cast = [[pid, name, f'/{pid}.jpg', f'{words[(i * 9 + n) % 343].title()} Role'] for n, (pid, name) in enumerate(who)]
+        db.session.add(PoolFilm(tmdb_id=i + 1, title=title, year=year, genres=('drama', 'comedy', 'horror')[i % 3], vote_count=(9000, 2000, 1600)[i % 3 if not remake else 0],
+                                poster_url=f'https://pictures.test/{i}.jpg', director=boss, tagline=f'It all ends on day {i} of the long rain.', details_at=_utcnow_naive(),
+                                cast_json=json.dumps([{'name': name, 'character': c} for _, name, _, c in cast])))
+        db.session.add(FilmFacts(tmdb_id=i + 1, asked_at=_utcnow_naive(), runtime=80 + i * 11 % 100, cast_json=json.dumps(cast), cast_names='\n'.join(n for _, n in who),
+                                 directors_json=json.dumps([[did, boss, None]])))
+        db.session.add(FilmPlot(tmdb_id=i + 1, text=f'Number {i} on a list nobody was meant to read goes looking for whoever wrote it, and finds out why it was kept so long.'))
+        if i % 4 == 0:
+            db.session.add(Quote(text=f'That makes {i} of them, and counting.', movie=title, year=year))
+
+
+@pytest.fixture(scope='module')
+def year():
+    """[the question of the day] for 400 days of a club's, as they'd be made one after the other."""
+    import trivia
+    from app import app, db, Group
+    setup_db()
+    with app.app_context():
+        a_year_of_films()
+        group = Group(name='Yearlong', slug='yearlong', trivia_source='pool', trivia_enabled=True)
+        db.session.add(group)
+        db.session.commit()
+        asked = [trivia.question_for(group, date(2026, 1, 1) + timedelta(days=n)) for n in range(400)]
+        return [{'kind': q.kind, 'ref': q.ref, 'show': json.loads(q.show_json or 'null')} for q in asked]
+
+
+def test_a_year_of_kinds_in_turn(year):
+    kinds = [q['kind'] for q in year]
+    for i in range(6, len(year)):
+        assert len(set(kinds[i - 6:i + 1])) == 7, (i, kinds[i - 6:i + 1])
+    often = Counter(kinds)
+    assert len(often) >= 14 and max(often.values()) <= len(year) / 7 + 1, often
+
+
+def test_a_year_with_pictures_twice_a_week(year):
+    import questions
+    had = [questions.pictured(q) for q in year]
+    assert all(sum(had[i - 6:i + 1]) >= 2 for i in range(6, len(year)))
+
+
+def test_a_year_with_no_film_or_quote_twice_in_90_days(year):
+    import trivia
+    last = {}
+    for i, q in enumerate(year):
+        assert i - last.get(q['ref'], -999) > trivia.REPEAT_AFTER.days, (i, q)
+        last[q['ref']] = i

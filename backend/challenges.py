@@ -144,7 +144,7 @@ def _made(state, r):
 def _make(ch, group, r, i):
     """Question `i` of round `r`, made fresh (not yet saved) — nothing the
     challenge has already asked in that game, and no quote it has asked in any."""
-    import questions
+    import question_kinds
     import quizzes
     import trivia
     kind = rounds(ch)[r]['kind']
@@ -155,7 +155,7 @@ def _make(ch, group, r, i):
     if kind == 'trivia':
         lately = [(q['kind'], False) for rr, rd in enumerate(rounds(ch)) if rd['kind'] == kind for q in _made(state, rr)]
         return trivia.make_question(group, places.today_in(places.club_city(group)), rng=rng, recent=used,
-                                    lately=lately[::-1][:trivia.APART], where=questions.CHALLENGE)
+                                    lately=lately[::-1][:trivia.APART], where=question_kinds.CHALLENGE)
     return quizzes.RULES[kind][0](group, rng, avoid=used) or quizzes.RULES[kind][0](group, rng)
 
 

@@ -24,6 +24,7 @@ from datetime import timedelta
 import film_pool
 import places
 import questions
+from question_kinds import ANYTIME, DAILY
 
 # Kernels for a right answer by difficulty (R15; questions from before it count as medium).
 DAILY_KERNELS = {'easy': 1, 'medium': 2, 'hard': 3}        # the question of the day
@@ -85,7 +86,7 @@ def _pick(rng, c, kinds, lately, level, pictures):
     for k in sorted(fresh, key=lambda k: pictures and not kinds[k].pictures):
         if best and pictures and not kinds[k].pictures and not miss(best)[1]:
             break                                             # no more kinds with pictures, and this will do
-        for _ in range(LEVEL_TRIES if level else 1):
+        for _ in range(LEVEL_TRIES if level or pictures else 1):
             q = kinds[k].make(rng, c)
             if not q:
                 break
@@ -95,7 +96,7 @@ def _pick(rng, c, kinds, lately, level, pictures):
     return best or next(filter(None, (kinds[k].make(rng, c) for k in again)), None)
 
 
-def make_question(group, day, rng=None, recent=None, lately=None, level=None, where=questions.DAILY):
+def make_question(group, day, rng=None, recent=None, lately=None, level=None, where=DAILY):
     """A question for a club (not saved). The question of the day: the same
     club and day always give the same one, and nothing about the same film or
     quote as the club's other recent daily questions (REPEAT_AFTER). Anytime
@@ -108,7 +109,7 @@ def make_question(group, day, rng=None, recent=None, lately=None, level=None, wh
     if recent is None:
         recent = {q.ref for q in _dailies(group, day).filter(TriviaQuestion.day >= day - REPEAT_AFTER)}
     if lately is None:
-        lately = _lately(_dailies(group, day)) if where == questions.DAILY else []
+        lately = _lately(_dailies(group, day)) if where == DAILY else []
     now = places.club_now(group)
     on_calendar = {mid for (mid,) in _group_showtime_query(group).with_entities(Showtime.movie_id).filter(
         Showtime.start_time >= now, Showtime.start_time < now + timedelta(days=CALENDAR_DAYS)).distinct()}
@@ -121,7 +122,7 @@ def make_question(group, day, rng=None, recent=None, lately=None, level=None, wh
     c = {'subjects': subjects, 'everyone': everyone, 'on_calendar': on_calendar, 'recent': recent, 'source': source,
          'quotes': Quote.seen_by(group.id).order_by(Quote.id).all(), 'group': group, 'now': now, 'level': level}
     kinds = {k: kind for k, kind in questions.KINDS.items() if where in kind.where}
-    pictures = where == questions.DAILY and sum(had for _, had in lately) < PICTURES
+    pictures = where == DAILY and sum(had for _, had in lately) < PICTURES
     return _pick(rng, c, kinds, lately, level, pictures)
 
 
@@ -223,7 +224,7 @@ def another(group, user, level=None):
     n = sum(1 for q in mine if q.asked_by == user.id and q.day == day) + 1
     made = make_question(group, day, rng=random.Random(f'{group.id}:{user.id}:{day.isoformat()}:{n}'), recent={q.ref for q in mine},
                          lately=_lately(TriviaQuestion.query.filter_by(group_id=group.id, asked_by=user.id)), level=level,
-                         where=questions.ANYTIME)
+                         where=ANYTIME)
     if not made:
         return None, "We're out of questions for now. Try again tomorrow."
     q = _save(group, day, f'{user.id}:{n}', made, asked_by=user.id)

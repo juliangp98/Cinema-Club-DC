@@ -149,7 +149,7 @@ def test_every_kind_asks_something_true(club):
              'quotes': Quote.query.all()}
         directors = {f.title: f.director for f in films}
         years = {f.title: f.year for f in films}
-        for kind in questions.KINDS:
+        for kind in ('director', 'cast', 'first', 'tagline', 'quote'):          # the rest: test_question_checker.py
             for seed in range(25):
                 q = questions.KINDS[kind].make(random.Random(seed), c)
                 assert q and q['kind'] == kind, kind
@@ -314,6 +314,7 @@ def test_the_trivia_page(club):
 def kinds_of(monkeypatch, n=0, pictured=0, **levels):
     """The kinds there are: `n` in words and `pictured` with pictures, then any in `levels` ({kind: the levels it makes, in turn})."""
     import itertools
+    import question_kinds
     import questions
 
     def kind(name, pictures, order=('medium',)):
@@ -321,9 +322,9 @@ def kinds_of(monkeypatch, n=0, pictured=0, **levels):
 
         def make(rng, c):
             i = next(made)
-            return questions._question(rng, name, f'{name} {i}', 'a', ['b', 'c', 'd'], ref=f'{name}:{i}',
+            return question_kinds._question(rng, name, f'{name} {i}', 'a', ['b', 'c', 'd'], ref=f'{name}:{i}',
                                        difficulty=order[min(i, len(order) - 1)], beside=['film:1'] * 4 if pictures else None)
-        return questions.Kind(name, make, pictures=pictures)
+        return question_kinds.Kind(name, make, pictures=pictures)
     monkeypatch.setattr(questions, 'KINDS', {**{f'w{i}': kind(f'w{i}', False) for i in range(n)}, **{f'p{i}': kind(f'p{i}', True) for i in range(pictured)},
                                              **{k: kind(k, False, order) for k, order in levels.items()}})
 
