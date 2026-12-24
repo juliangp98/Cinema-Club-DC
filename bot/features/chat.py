@@ -435,7 +435,55 @@ TRIGGER_REGEX = re.compile(
     r'matin[eé]e|popcorn|silver\s?screen|big\s?screen)\b', re.IGNORECASE)
 TRIGGER_CHANCE = 0.1          # fire on ~1 in 10 matching messages...
 TRIGGER_COOLDOWN_SEC = 90      # ...but at most once per channel per this window
-_trigger_cooldown = {}         # channel id -> last monotonic timestamp
+_trigger_cooldown = {}         # channel id -> last monotonic timestamp (None: it hasn't)
+
+# …and somebody naming a film, a character, an actor or a director (the backend's quote_replies.py
+# says who's named). One roll a message covers all of it, and one cooldown.
+NAMED_CHANCE = 0.15            # we have a quote of theirs
+WRITTEN_CHANCE = 0.1           # a film we have none for: a line of the AI's own, never passed off as a quote
+HEARD_FOR_SEC = 30 * 60        # how long a film counts as "just talked about", to tell which Halloween is meant
+_heard = {}                    # channel id -> the last few messages: (monotonic time, text)
+_NOT_TALK = re.compile(r'https?://\S+|\bwww\.\S+|<[^>\s]*>|^\s*>.*$', re.M)      # links, tags and custom emoji, somebody else's words
+_COMMAND = re.compile(r'\s*[/!$.]\w')
+
+
+def _just_heard(message):
+    """The channel's last few messages, the latest first; this one is there for the next."""
+    now, heard = time.monotonic(), _heard.setdefault(message.channel.id, deque(maxlen=8))
+    earlier = [text for when, text in reversed(heard) if now - when < HEARD_FOR_SEC]
+    if message.content:
+        heard.append((now, message.content[:600]))
+    return earlier
+
+
+async def chime_in(message, counted=False):
+    """Now and then, a line nobody asked for: a quote of who's named, or any quote if they're just talking movies.
+    Only in the club's own channel (so never in a thread), and not for a film somebody saw (`counted`: that gets a
+    reaction), a command, or a link by itself. The backend knows whether the club has these on."""
+    group_id, text = stubs.in_the_channel(message.guild.id if message.guild else None, message.channel.id), message.content or ''
+    if not group_id:
+        return
+    earlier = _just_heard(message)
+    if counted or message.type not in (discord.MessageType.default, discord.MessageType.reply) \
+            or _COMMAND.match(text) or not re.search(r'\w', _NOT_TALK.sub(' ', text)):
+        return
+    roll, now, last = random.random(), time.monotonic(), _trigger_cooldown.get(message.channel.id)
+    if roll >= max(NAMED_CHANCE, WRITTEN_CHANCE, TRIGGER_CHANCE) or (last is not None and now - last < TRIGGER_COOLDOWN_SEC):
+        return
+    _trigger_cooldown[message.channel.id] = now              # held while we ask: two at once would both speak
+    line = None
+    try:
+        said = await api.post('/api/internal/quotes/named', {'group_id': group_id, 'text': text[:600], 'earlier': earlier,
+                                                             'write': roll < WRITTEN_CHANCE}, timeout=25)
+        line = said['line'] if roll < NAMED_CHANCE else None
+        if not line and said['random'] and roll < TRIGGER_CHANCE and TRIGGER_REGEX.search(text):
+            line = await random_quote()
+        if line:
+            await message.reply(line, mention_author=False, allowed_mentions=threads.NO_PINGS)
+    except Exception as err:
+        print(f'quote for message {message.id}: {err!r}')
+    if not line:                                             # nothing was said: the next one may be answered
+        _trigger_cooldown[message.channel.id] = last
 
 
 def bot_named(message):
@@ -506,18 +554,10 @@ async def on_message(message: discord.Message):
         await message.reply(await random_quote(), mention_author=False)
         return
 
-    # 2) Ambient triggers: a movie-ish word in a message that does NOT @-call the
-    #    bot has a chance to summon a quote, rate-limited per channel (never in
-    #    screening threads, which stay on topic).
+    # 2) Talk that does NOT @-call the bot has a chance to summon a quote.
     if not bot_called_out(message):
-        if in_screening_thread or counted:
-            return
-        if TRIGGER_REGEX.search(message.content or ''):
-            now = time.monotonic()
-            if (random.random() < TRIGGER_CHANCE
-                    and now - _trigger_cooldown.get(message.channel.id, 0) >= TRIGGER_COOLDOWN_SEC):
-                _trigger_cooldown[message.channel.id] = now
-                await message.reply(await random_quote(), mention_author=False)
+        if not in_screening_thread:
+            await chime_in(message, counted)
         return
 
     # 3) CinemaBot @-called (real ping OR typed @CinemaBot) -> LLM chat.

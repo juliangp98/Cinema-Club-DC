@@ -216,6 +216,8 @@ class Group(db.Model):
     tonight_post = db.Column(db.Boolean, default=False)
     milestones_post = db.Column(db.Boolean, default=False)
     recap_post = db.Column(db.Boolean, default=False)
+    # …and the quotes it drops into the talk there (quote_replies.py): the one that's on until an organizer turns it off
+    quote_replies = db.Column(db.Boolean, default=True)
     show_json = db.Column(db.Text)                           # {kind: me | channel}: where the bot's answers start (showing.py)
     # The Monday digest: in the Feed and the bell, and in the club's Discord
     # server. Off for new clubs; on for the home club, which always had it.
@@ -245,6 +247,7 @@ class Group(db.Model):
             'notes': {'enabled': bool(self.notes_enabled)},
             'count_posts': bool(self.count_posts),
             'tonight_post': bool(self.tonight_post), 'milestones_post': bool(self.milestones_post), 'recap_post': bool(self.recap_post),
+            'quote_replies': self.quote_replies is not False,
             'show': __import__('showing').places_for(self),
             'digest': {'enabled': bool(self.digest_enabled)},
             'quizzes': __import__('quizzes').switches(self),

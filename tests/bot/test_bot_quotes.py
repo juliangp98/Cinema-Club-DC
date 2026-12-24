@@ -2,7 +2,10 @@
 list of built-in ones. Where a line's from is only for whoever's looking."""
 import asyncio
 import re
+from collections import Counter
+from types import SimpleNamespace
 
+import discord
 import pytest
 
 from discord_phone import Phone
@@ -199,3 +202,183 @@ def test_every_built_in_quote_is_one_line_with_its_film(bot):
     assert next(q for t, q in entries.items() if t.endswith('it even has a watermark.'))['movie'] == 'American Psycho'
     assert entries["I'm gonna make him an offer he can't refuse."]['character'] == 'Vito Corleone'
     assert not [t for t in entries if re.search(r'[a-z][.!?][A-Z][a-z]', t)]
+
+
+# ─── Now and then, in the talk ────────────────────────────────────────────────
+
+HERE = 77                                                                     # the club's channel
+
+
+@pytest.fixture
+def talk(seeded, monkeypatch):
+    """The club's channel. `talk.says(text)`: somebody types it, and what the bot answered (None: nothing).
+    `talk.roll`: what comes up (0 to 1). `talk.now`: the clock, in seconds."""
+    from features import shared, stubs
+    from helpers import patch_bot
+    ch = SimpleNamespace(id=HERE)
+    monkeypatch.setattr(shared, '_servers', {900: {'group_id': 1, 'channel_id': HERE}})
+    patch_bot(channel_for=lambda gid: ch if gid == 1 else None)
+    monkeypatch.setattr(type(shared.client), 'user', property(lambda self: SimpleNamespace(id=4242)))
+    it = SimpleNamespace(roll=0.0, rolls=0, now=1e6, kw=None, asked=[], bot=seeded, line='A line of theirs', random=False)
+
+    def rolled():
+        it.rolls += 1
+        return it.roll
+    monkeypatch.setattr(chat.random, 'random', rolled)
+    monkeypatch.setattr(chat, 'time', SimpleNamespace(monotonic=lambda: it.now, time=chat.time.time))
+
+    async def post(path, payload=None, timeout=None):
+        assert path == '/api/internal/quotes/named', path
+        it.asked.append(payload)
+        if isinstance(it.line, Exception):
+            raise it.line
+        return {'line': it.line, 'random': it.random}
+    monkeypatch.setattr(chat, 'api', SimpleNamespace(post=post, get=seeded.api.get))
+
+    async def not_a_film(message):
+        return False
+    monkeypatch.setattr(stubs, 'posted', not_a_film)
+
+    def says(text, channel=HERE, guild=900, author=None, **k):
+        said = []
+
+        async def reply(line, **kw):
+            said.append(line)
+            it.kw = kw
+        m = SimpleNamespace(**{'id': 1, 'content': text, 'channel': SimpleNamespace(id=channel), 'guild': SimpleNamespace(id=guild) if guild else None,
+                               'author': author or SimpleNamespace(id=9201, bot=False), 'webhook_id': None, 'mentions': [], 'attachments': [], 'embeds': [],
+                               'type': discord.MessageType.default, 'reply': reply, **k})
+        run(chat.on_message(m))
+        assert len(said) <= 1
+        return said[0] if said else None
+    it.says = says
+    return it
+
+
+def test_only_the_line_is_said_and_nobody_is_pinged(talk):
+    talk.line = 'Hey @everyone, <@9201>!'
+    assert talk.says('jaws is so good') == talk.line
+    pings = talk.kw['allowed_mentions']
+    assert talk.kw['mention_author'] is False and (pings.everyone, pings.users, pings.roles, pings.replied_user) == (False, False, False, False)
+
+
+@pytest.mark.parametrize('roll, named, write', [(0.0, True, True), (0.0999, True, True), (0.1, True, False), (0.1499, True, False), (0.15, None, None), (0.9, None, None)])
+def test_one_roll_covers_all_of_it(talk, roll, named, write):
+    """Under 15% for a quote, under 10% for a line of the AI's: the same roll, so never one after the other."""
+    talk.roll = roll
+    assert talk.says('jaws is so good') == (talk.line if named else None)
+    assert talk.rolls == 1 and [a['write'] for a in talk.asked] == ([write] if named else [])
+
+
+@pytest.mark.parametrize('roll, text, any_quote', [(0.05, 'any good movies on?', True), (0.12, 'any good movies on?', False), (0.05, 'good morning', False)])
+def test_talking_movies_with_nobody_named_still_gets_any_quote(talk, roll, text, any_quote):
+    talk.roll, talk.line, talk.random = roll, None, True
+    assert (talk.says(text) in talk.bot.quotes.QUOTES) is any_quote and talk.rolls == 1
+    talk.now += 1000
+    talk.random = False                                                       # somebody we have none of was named, or the club has it off
+    assert talk.says(text) is None
+
+
+def test_the_odds_over_many_messages(talk, monkeypatch):
+    import random as R
+    seeded = R.Random(1224)
+    monkeypatch.setattr(chat.random, 'random', seeded.random)
+
+    def share(n=6000):
+        out = Counter()
+        for _ in range(n):
+            talk.now += 1000
+            out[talk.says('that movie rules') is not None] += 1
+        return out[True] / n
+    assert abs(share() - 0.15) < 0.015                                        # a quote of ours
+    talk.line, talk.random = None, True
+    assert abs(share() - 0.10) < 0.015                                        # any quote, for a movie word
+
+    async def written(path, payload=None, timeout=None):
+        return {'line': 'one of its own' if payload['write'] else None, 'random': False}
+    monkeypatch.setattr(chat, 'api', SimpleNamespace(post=written))
+    assert abs(share() - 0.10) < 0.015                                        # the AI's
+
+
+def test_never_two_close_together(talk):
+    assert talk.says('jaws') and talk.says('jaws again') is None
+    talk.now += 89
+    talk.line, talk.random = None, True
+    assert talk.says('what a movie') is None and len(talk.asked) == 1          # the movie-word ones share it
+    talk.now += 1
+    assert talk.says('what a movie') in talk.bot.quotes.QUOTES
+    talk.now += 89
+    assert talk.says('what a movie') is None
+
+
+def test_a_roll_that_came_to_nothing_costs_nothing(talk):
+    line, talk.line = talk.line, None
+    assert talk.says('good morning') is None
+    talk.line = line
+    assert talk.says('jaws') == line
+    talk.now += 95
+    talk.line = None
+    assert talk.says('good morning') is None
+    talk.line = RuntimeError('the site is restarting')
+    assert talk.says('what a movie') is None
+    talk.line = line
+    assert talk.says('jaws') == line
+
+
+@pytest.mark.parametrize('what', [
+    {'text': '/films jaws'}, {'text': '!play jaws'}, {'text': 'https://boxd.it/jaws'}, {'text': '<https://x.test/jaws> <:shark:123>'}, {'text': '> jaws is so good'}, {'text': ''},
+    {'channel': 78}, {'guild': None}, {'guild': 901}, {'webhook_id': 5}, {'type': discord.MessageType.pins_add}, {'type': discord.MessageType.thread_created},
+    {'author': SimpleNamespace(id=5, bot=True)}, {'author': SimpleNamespace(id=794271558570213409, bot=True)}])
+def test_when_it_keeps_quiet(talk, what):
+    """Commands, links by themselves, somebody else's words, other channels (a thread has its own id), DMs, servers with
+    no club, webhooks, Discord's own messages, other bots, and Filmlinkd's posts."""
+    assert talk.says(**{'text': 'jaws is a great movie', **what}) is None and talk.asked == [] and talk.rolls == 0
+
+
+def test_a_film_somebody_saw_gets_its_reaction_and_no_quote(talk, monkeypatch):
+    from features import stubs
+
+    async def counted(message):
+        return True
+    monkeypatch.setattr(stubs, 'posted', counted)
+    assert talk.says('saw jaws at AFI last night') is None and talk.rolls == 0
+
+
+def test_calling_the_bot_gets_its_own_answer(talk, monkeypatch):
+    async def none(*a, **k):
+        raise AssertionError('that is the chatbot\'s')
+    monkeypatch.setattr(chat, 'chime_in', none)
+    monkeypatch.setattr(chat, '_chat_gate', lambda *a: ('quip', 'one sec'))
+    assert talk.says('@CinemaBot is jaws any good') == 'one sec'
+
+
+def test_what_was_just_said_goes_along(talk):
+    talk.roll = 0.9
+    talk.says('saw Halloween (2018) last night')
+    talk.now += 31 * 60
+    for n in range(10):
+        talk.says(f'message {n}')
+    talk.says('elsewhere', channel=78)
+    talk.roll = 0.0
+    assert talk.says('halloween was great') and talk.asked[0]['earlier'] == [f'message {n}' for n in range(9, 1, -1)]
+    assert talk.asked[0]['text'] == 'halloween was great' and talk.asked[0]['group_id'] == 1
+    talk.now += 31 * 60
+    talk.says('jaws')
+    assert talk.asked[1]['earlier'] == []                                      # half an hour is long enough
+
+
+def test_through_the_backend(talk, monkeypatch):
+    """The real answer: a film on the list gets one of its lines, and a club that's turned it off gets nothing."""
+    from app import app, db, Group, Quote
+    monkeypatch.setattr(chat, 'api', talk.bot.api)
+    with app.app_context():
+        lines = {q.text for q in Quote.query.filter(Quote.movie == 'Jaws')}
+    assert talk.says('"Jaws" is on tonight') in lines
+    talk.now += 100
+    assert talk.says('good morning everyone') is None
+    assert talk.says('any good movies on?') in talk.bot.quotes.QUOTES
+    with app.app_context():
+        db.session.get(Group, 1).quote_replies = False
+        db.session.commit()
+    talk.now += 100
+    assert talk.says('"Jaws" is on tonight') is None and talk.says('any good movies on?') is None

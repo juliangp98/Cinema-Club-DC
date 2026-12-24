@@ -1,0 +1,463 @@
+# What people say when they aren't talking about films, for quote_replies.py. A title, a character or a person made only
+# of these words needs film talk beside it before the bot takes it for one. Endings (-s, -ed, -ing, -er, -est, -ly) are
+# worked out, so only the plain word is here. A word added under the first three makes the bot quieter, never louder.
+# Written by hand for this project, not copied from a word list.
+
+[words]
+a an the this that these those here there where when why how what who whom whose which
+i me my mine myself you your yours yourself he him his himself she her hers herself it its itself we us our ours ourselves they them their theirs
+themselves
+one ones someone somebody something somewhere somehow anyone anybody anything anywhere anyway everyone everybody everything everywhere nobody none
+nothing nowhere
+am is are was were be been being do does did done doing don doesn didn isn aren wasn weren won wouldn couldn shouldn can cannot could may might must
+shall should will would ain ll ve re s t d m o
+have has had having haven hasn hadn get got gotten go goes going went gone come came make made take took taken give gave given see saw seen look find
+found think thought know knew known
+want need like love hate feel felt seem try tried keep kept let put set say said tell told talk speak spoke spoken ask answer call show shown hear
+heard listen watch read write wrote written
+leave left stay start stop begin began begun end finish continue move turn run ran walk stand stood sit sat lie lay lying lain fall fell fallen rise
+rose risen drop pick pull push throw threw thrown catch caught hold held carry bring brought
+send sent spend spent buy bought sell sold pay paid cost save lose lost win beat play work rest sleep slept wake woke eat ate eaten drink drank drunk
+cook bake dance sing sang sung song jump swim swam climb fly flew flown drive drove driven ride rode ridden travel trip visit meet met join follow
+lead led
+open close shut lock unlock break broke broken fix build built grow grew grown change become became wait hope wish dream believe guess suppose wonder
+remember forget forgot forgotten learn teach taught understand understood mean meant matter care mind worry cry laugh smile kiss hug hurt hit kick
+punch fight fought kill die dead death alive live life born birth
+help thank please sorry excuse welcome hi hey hello bye goodbye yes yeah no nope not never ever always often sometimes usually again once twice
+already still yet just only even also too very really quite pretty rather almost enough much many more most less least few several some any all both
+each every either neither other another same different such own
+and or but if because so than then though although while until till before after since during about above across against along among around at behind
+below beneath beside between beyond by down for from in inside into near of off on onto out outside over past through throughout to together toward
+towards under up upon with within without versus vs via per as
+now today tonight tomorrow yesterday soon later early late ago morning noon afternoon evening night midnight dawn dusk sunrise sunset day week weekend
+month year decade century hour minute second moment time date season spring summer autumn winter
+monday tuesday wednesday thursday friday saturday sunday january february march april june july august september october november december holiday
+christmas halloween thanksgiving easter hanukkah valentine birthday anniversary party wedding funeral eve
+zero two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty
+fifty sixty seventy eighty ninety hundred thousand million billion dozen half quarter double triple single pair couple bunch lot lots first last next
+third fourth fifth sixth seventh final number
+good better best bad worse worst great big bigger large huge small little tiny long short tall high low wide deep thick thin heavy light fast quick
+slow hard soft easy simple difficult tough rough smooth flat round square straight full empty new old young fresh modern ancient recent
+hot cold warm cool dry wet clean dirty dark bright loud quiet silent sharp dull clear cloudy sweet sour bitter salty spicy rich poor cheap expensive
+free busy ready sure certain possible impossible true false real fake right wrong main major minor
+happy sad angry mad glad upset scared afraid scary brave proud shy lonely alone tired sleepy bored boring excited surprised nervous calm crazy insane
+weird strange odd normal regular usual special rare common perfect nice kind cruel gentle polite rude honest smart clever stupid dumb silly funny
+serious lazy lucky sick ill healthy strong weak safe dangerous beautiful ugly cute handsome gorgeous amazing awesome incredible fantastic wonderful
+terrible horrible awful excellent super fun favorite favourite important famous popular interesting extra public private secret personal total whole
+naked blind deaf mute numb raw ripe rotten pure wild tame loose tight solid liquid steady sudden instant constant eternal endless forever extreme
+ultimate absolute obvious mystery mysterious magic magical holy sacred evil wicked guilty innocent sinister savage vicious violent brutal ruthless
+fearless reckless restless helpless hopeless homeless breathless sleepless heartless speechless
+man men woman women boy girl guy gal dude bro sis kid child children baby babies toddler teen teenager adult person people human friend buddy pal
+neighbor neighbour stranger enemy rival partner mate roommate lover boyfriend girlfriend husband wife bride groom spouse family parent mom mommy
+mother mum dad daddy father brother sister son daughter uncle aunt cousin nephew niece grandma grandpa grandmother grandfather grandparent twin orphan
+widow
+boss chief leader king queen prince princess lord lady sir madam mister miss mr mrs ms dr doctor nurse teacher student professor lawyer judge jury cop
+police officer detective soldier captain sergeant general colonel pilot driver mechanic engineer farmer hunter fisherman butcher baker chef waiter
+waitress bartender barber tailor butler maid nanny clerk secretary manager assistant intern agent actor actress artist writer author poet singer
+dancer musician painter player coach champion winner loser hero villain criminal thief robber killer murderer prisoner guard spy ninja pirate cowboy
+knight wizard witch ghost monster zombie vampire devil demon angel god priest pope monk nun saint clown joker fool genius idiot nerd geek legend
+master servant slave guest host visitor tourist traveler passenger citizen president governor mayor senator minister emperor guru expert amateur
+rookie veteran survivor victim witness suspect
+head face hair eye ear nose mouth lip tooth teeth tongue neck throat shoulder arm elbow hand finger thumb nail chest back spine waist hip leg knee
+foot feet toe heel skin bone blood heart brain lung stomach belly gut body soul spirit voice muscle nerve
+house home apartment room bedroom bathroom kitchen basement attic garage garden yard roof floor wall ceiling window door gate fence stairs hall lobby
+closet bed couch sofa chair table desk lamp mirror clock phone computer laptop screen tv television radio camera picture photo video book page paper
+pen pencil letter word note card box bag bottle cup glass plate bowl fork knife spoon pan pot oven stove fridge soap towel sheet blanket pillow key
+tool hammer rope wire chain string tape glue paint brush bucket basket ladder candle match torch battery machine robot engine toy ball doll game
+puzzle gift present prize trophy medal flag sign
+shirt pants jeans dress skirt suit tie coat jacket sweater hat cap glove scarf sock shoe boot belt pocket button ring necklace purse wallet umbrella
+glasses mask costume uniform
+food breakfast lunch dinner supper snack meal bread butter cheese milk egg meat beef steak pork bacon ham sausage chicken turkey duck fish salmon tuna
+shrimp crab lobster rice pasta noodle pizza burger sandwich taco soup salad sauce salt pepper sugar honey jam cake pie cookie brownie candy chocolate
+ice cream apple orange banana lemon lime grape cherry berry strawberry peach melon potato tomato onion garlic carrot corn bean pea mushroom nut peanut
+almond water juice soda tea coffee beer wine whiskey vodka cocktail margarita recipe bar pub restaurant cafe diner
+city town village country state nation world earth planet moon sun star sky space heaven hell cloud rain snow storm wind thunder lightning fog mist
+frost fire flame smoke ash dust dirt mud sand rock stone metal gold silver iron steel copper wood tree forest jungle leaf flower grass plant seed root
+branch mountain hill valley canyon cave cliff island beach coast shore sea ocean lake river stream creek pond waterfall wave tide desert field farm
+park road street avenue lane highway bridge tunnel corner block north south east west northern southern eastern western america american english
+french german italian spanish chinese japanese russian mexican irish british indian european african asian england france germany italy spain china
+japan russia mexico ireland britain india europe africa asia canada australia brazil greek roman
+school college university class grade test exam homework lesson degree library office job career business company store shop market mall bank hospital
+church temple museum theater theatre station airport hotel motel casino prison jail court castle palace tower building factory warehouse gym pool
+stadium arena playground zoo
+car truck bus van taxi cab train subway plane airplane jet helicopter boat ship ferry bike bicycle motorcycle scooter wheel tire gas oil fuel traffic
+ticket seat lift elevator flight journey parking
+dog cat puppy kitten bird horse cow pig sheep goat lamb goose rabbit mouse mice rat squirrel fox wolf wolves bear lion tiger elephant monkey ape snake
+lizard frog turtle shark whale dolphin bug spider ant bee wasp butterfly worm crow eagle hawk owl swan beast animal creature pet
+money cash dollar cent buck coin bill tax loan debt price sale deal bet stock share budget salary
+war peace battle army navy force weapon gun bullet bomb sword attack defense crime murder theft law rule order justice freedom liberty independence
+power energy strength speed pressure control danger risk trouble problem accident crash disaster emergency alarm warning escape rescue revenge shame
+guilt pride fear anger joy rage fury panic doubt trust faith luck chance fate destiny fortune future history memory nightmare idea plan project
+mission goal purpose reason cause effect result choice decision option question truth story tale joke trick treat riddle surprise advice opinion
+review news report record list music sound noise silence color colour red blue green yellow purple pink black white brown gray grey golden shape size
+line point circle triangle edge side top bottom middle center centre front beginning part piece bit group team crew gang squad club band crowd member
+thing stuff way sort type style level place spot area region zone scene view sight mark step stage track trail path route course race sport football
+soccer baseball basketball hockey tennis golf bowling boxing wrestling score loss league title series episode film movie cinema act script role cast
+character plot
+add admit agree aim allow announce appear apply argue arrive avoid bark bend bite blame bleed bless blow boil bother bow breathe breath burn bury
+cancel celebrate chase chat cheat check cheer choose chose chosen clap collect compare complain connect consider contact count cover crack crawl
+create cross cut damage decide deliver deny depend describe deserve destroy develop dig disappear discover divide drag draw drew drawn drift drown
+earn enjoy enter exist expect explain explode explore fade fail feed fill float flow fold forgive freeze froze frozen gather grab greet guide hang
+happen haunt heal heat hide hid hidden hire hunt hurry identify ignore imagine improve include invite knock land launch lean lend lick load marry melt
+mention mix name notice obey offer owe pack pass pause pour practice pray prefer prepare pretend prevent print promise protect prove provide punish
+raise reach react realize receive recognize recommend reduce refuse regret relax release rely remain remind remove rent repair repeat replace reply
+request respect respond return reveal rip roll rub ruin rush sail scare scream search serve settle shake shook shaken shave shine shoot shot shout
+shower sigh sink sank sunk slide slip smell snap sneak solve spill spin split spoil spread squeeze stare steal stole stolen stick stuck strike struck
+struggle study succeed suck suffer suggest support surround survive swallow swear switch tap taste tear tease touch trace trade trap tremble twist
+unite upgrade use vanish vote wander warn wash waste wear wore worn whisper whistle wipe wrap yell zoom
+away forward ahead aside apart else instead maybe perhaps however therefore thus indeed anymore especially probably actually basically literally
+honestly finally suddenly completely exactly absolutely definitely
+ok okay oh wow ugh haha lol omg wtf lmao yep nah hmm yay oops damn shit fuck fucking ass bitch crap sexy sex porn drugs drug weed pill needle
+internet online website app email text message post link account password file data code system network server program software download update
+version user signal channel profile status comment delete
+able actual adventure age air alien alley alpha alternative ambition annual art article asleep astronaut attempt attention attitude audience average
+awake award aware baggage balance balcony banner bare barrel base basic bath beard beauty bench beta blade blank blast blend blessing blond blonde
+blossom blur board bold bond bonus border bore brand broad bubble buffalo bump bundle bunny burden bush butt buzz cabin cable cage calendar camp
+campaign candidate cape capital cargo carnival carpet cart case casual category caution cell cellar chalk challenge chamber champagne chaos chapter
+charge charm chart cheek chess chill chip choir civil claim classic clay client climate climax cloth clothes clue coal cocaine coconut collar
+collection colony comb combat combo comedy comfort command commitment committee community companion competition complete complex concert conclusion
+concrete condition conduct confession confidence confident conflict conjure connection consequence contagion contest contract conversation core
+cottage cotton council counter county courage coward cradle crane craving creative creep creepy cricket crisis critic crown cruise crush crystal cube
+culture cure curious current curse curtain curve cushion custom customer cycle daily dare darling dash deadline deadly dear debate debut deck deed
+default defeat delay delight demand dentist departure depth design desire desperate destination detail device diamond diary diet digital dinosaur
+direct direction director disease disco disguise dish disorder display distance district divine divorce dock document donut dose doom downtown draft
+dragon drama drill drought drum due duel dump dungeon duty eager echo eclipse economy edition education effort election electric element elite embrace
+emotion empire engagement entry environment envelope epic equal equipment era error essence event everyday evidence evolution example exchange exit
+experience experiment express expression extraordinary fabric fact factor fair fairy fallout fame familiar fan fancy fantasy farewell fashion fat
+fatal fault favor feast feather feature fee fellow female fever fiction fierce figure filter firm fit flash flavor flesh flood flu fluid focus folk
+foreign form formal format former formula foundation founder fountain frame freak frequency friction fruit function fund fur furious furniture gain
+galaxy gallery gamble garbage gear gene generation gentleman giant ginger glance global glory glow gospel gossip grace grain grand grandmaster grant
+graph grave gravity graduate grease greed grief grind grip gross ground growth guarantee guardian guidance guitar gum habit handle handy hangover
+happiness harbor hardware harm harmony harvest haste hay hazard headline healing health heavenly height helmet heritage hike hint hobby hole hollow
+homecoming honor hood hook horizon horn horror hostage hostel hostile hostility household humor hunger hurricane hush hustle icon ideal identity
+illegal illusion image impact impulse inch incident income index industry infinite infinity influence information ingredient initial injury inner
+innocence input insect inspiration instinct institution instruction insurance intelligence intense intention interest internal international interview
+invention investment invisible invitation issue item jar jaw jealous jewel joint judgment jumper junior junk keen kettle kingdom kite kitty knot label
+labor lace lack lagoon language lap laser laundry lava lawn layer leak leap leather lecture legal legacy legion length lens liar license lid limit
+limitless liquor literature local lodge log logic lone loop lottery lounge loyal luggage lullaby luxury madness magazine magnet mail majority makeup
+male manner mansion manual map marathon marble margin marriage mass massage massive mat material math matrix maximum maze meadow mechanism media
+medical medicine medium meeting melody menace mental menu mercy mermaid mess meteor method mild mile military mill mineral minimum miracle misery
+missile missing mistake mistress mobile mode model modest monopoly mood moonlight moral mortal mosquito motion motor movement mug multiple mutual myth
+narrow nasty native natural nature neat necessary negative neighborhood nest neutral newspaper noble notebook notion novel nuclear nuts oak object
+obsession occasion offense official omen opera operation opponent opportunity opposite oracle orbit orchestra ordinary organ origin original outbreak
+outfit outlaw outsider owner oxygen pact pain painful pajamas pale palm panel panther paradise parallel parasite parade pardon parrot passion patch
+patience patient patriot patrol pattern paw payment peak pearl penalty penguin penny perfection performance perfume period permission personality
+perspective phantom phase phenomenon philosophy physical piano pickle picnic pile pint pipe pit pitch plague plain plastic platform platoon pleasure
+pledge plenty plug plus poem poetry poison pole policy political pollution pony popcorn pop population port portion portrait position positive
+possession potential pound poverty powder powerful practical prayer precious predator pregnancy pregnant premium presence presentation press prestige
+previous prey primary prime principle prior privacy privilege process product production profession professional profit progress promotion proof
+property proposal prosecutor protection protest protocol provided psychic psycho punk puppet purge pursuit quality quantity quarantine quest quote
+radical rail rainbow rampage random range rank rate ratio rave razor reaction reader reality rebel receipt reception reckoning recovery recruit
+reference reflection reform refugee regime registration relation relationship relative relief religion religious remark remedy remote replica
+representative republic reputation resident resolution resort resource response responsible retreat reunion reverse revolution reward rhythm ribbon
+rider rifle rim riot ritual roar rocket rod rogue romance romantic routine row royal rubber rug rumor runaway runner rural sacrifice saga salon
+salvation sample sanctuary satellite satisfaction scale scandal scar scarce scenario schedule scheme science scientist scissors scoop scope scout
+screw scroll sculpture seal secure security segment selection self senior sensation sense sensitive sentence sentinel separate separation sequence
+serial service session shade shadow shallow shed shelf shell shelter shepherd sheriff shield shift shining shiver shock shooter shortage shovel
+shutter sibling signature significant silk similar sin siege site situation skeleton ski skill skull skyscraper slam slice slope slot slug smoking
+sneaker sniper social society sole solution sophisticated sore source spare spark specialist species specific spectrum speech spell spice spike spiral
+splash sponsor spotlight stable stack staff stain stair stake stamp standard statement static statue steam steep stem stereo stiff sting stink stitch
+stool storage strain strap strategy straw streak stress stretch stroke studio substance success suicide suite sum summit sunlight sunshine superhero
+superior supply surface surgeon surgery surrender suspicion sweat sweep swift swing symbol sympathy symptom syndrome tablet tactic tag tail talent
+tank target task tattoo technique technology telephone temper temperature temporary tenant tendency tension tent term terminal terror thanks theme
+theory therapist therapy thirst thirsty thorn threat throne tidy tile timber timer tin tip tissue toast tobacco toilet token tone topic tornado
+torture tour tournament toxic tradition trailer training traitor tramp transfer transition transport trash tray treasure treatment treaty trek trend
+trial tribe tribute trigger trinity troll troop tropical trousers truce trumpet trunk tub tube tumor tune turbo turf tutor tux twilight ultra
+underground underwear underwater undo unexpected unfair unforgiven unfortunate union unique unit universal universe unknown unlikely unusual upper
+urban urge urgent vacation vacuum valuable value variety vault vegetable vegetarian vehicle velvet venom venture verdict verse vessel vibe vice
+victory vine vintage violence violin virgin virtual virtue virus vision vital vitamin vivid vocal volcano volume volunteer vow voyage vulnerable wagon
+wage wanted ward warrior wasteland watcher wealth web weekly weight weirdo welfare wheat whip width wildlife willing willow wing wisdom witty workout
+workshop worth wound wreck wrist yacht yarn yawn youth
+abyss accountant aftermath agency alibi alligator almighty ambulance ambush amnesia anatomy anthem apocalypse apprentice arch archive arrival arrow
+assassin assault asylum athlete atomic atonement autopsy avenge avenger awakening badge bait ballerina ballet bandit bankrupt baptism barbarian
+bargain batch battleship beacon beam beggar bell bicentennial bid bingo birthright blackout blaze blessed blizzard blockbuster bloody bloom blues
+boarding bodyguard bonding boom booth bounty bouquet boulevard bracelet breach breakdown breaking breakup breeze brick broadcast bronze broom bruise
+buried burglar burlesque cabaret cadet camel cameo cannibal canoe canvas capsule captive caravan carbon caretaker carnage carol cartoon carousel
+cavern ceremony chainsaw champ chapel chauffeur chorus chronicle cinderella civilian clash clearing clinic cloak clone closer closing closure clover
+cluster cobra cobweb cockpit cocoon coffin collapse collateral collector colossal comet comic commando commuter compass compliance compound conclave
+concussion conspiracy constellation contraband convict cookout corpse corridor corruption cosmic counselor courier courtyard cove covenant crater
+creation creator creed crescent crimson crook crossing crossroads crucible crusade cult custody cyborg cyclone dagger damned darkness darkroom
+daydream daylight dazed deception declaration decoy defender defiance deliverance delivery delusion departed deposit deputy descendant descent
+detention detour dictator dignity diplomat disciple disclosure discovery disturbed diver divergent doghouse dollhouse domain dome domestic domino
+doomsday doorway downfall downhill dread drifter duchess duke dunes dusty dwarf dynamite dynasty earthquake eden ego embassy ember emerald eminent
+enchanted encounter endgame enigma ensemble entity epilogue equalizer equilibrium escort everlasting exile exodus exorcism exorcist expedition
+expendable expired exposure extinction extraction fable faculty falcon fanatic fang fantasia farce farmhouse feral festival fiance fiddle fighter
+fingerprint firefly firestorm firewall fireworks flashback flashlight fleet flipped flock florist flyer foe folklore footsteps forbidden forecast
+foreigner fort fortress fossil fracture fragile freight frenzy frontier fugitive furnace fuse gala gambler gangster garment gathering genesis gifted
+gladiator glacier glamour gloom goblin gong gorge gorilla gown graveyard greatest greyhound grit groundhog grudge guerrilla gunman gunpowder gypsy
+halo handcuffs handmaid harness hatchet haunted headhunter heartbeat heartbreak heist herd heretic hereditary hermit heroine hideout hillside hitman
+hive homicide hopper hornet horseman hound hourglass housemaid hulk hummingbird hunted hypnotic iceberg idol ignition impostor inferno inmate
+innkeeper insider insomnia insurgent intake interpreter interstate intruder invader invasion invincible irresistible ivory jackal jackpot jazz jester
+jigsaw jockey journal joyride juggernaut juror karate karma keeper kidnap kindergarten kickoff knuckle labyrinth lantern lawless lawnmower layover
+leash ledge lethal leviathan librarian lighthouse limbo limousine locker locket locust lonesome longest lookout loophole lunatic machete magician
+maiden mainland mammoth maniac manor manuscript marksman marsh martian martyr masquerade massacre mastermind matador matinee maverick mayhem medallion
+megaphone melancholy memento memoir memorial menagerie merchant merger messenger midday midsummer midway migration militia millionaire mimic minion
+ministry minority mirage misfit mismatch misunderstood moonshine moonstruck mosaic motive mourning mule mummy murky muse mustang mutant mutiny
+mythology narrator negotiator newborn newcomer nightcrawler nightfall nightingale nightshift nocturnal nomad nostalgia notorious oasis oath oblivion
+obscure observer occupant odyssey offering offspring omega onward opening orchard orchid ordeal ouija outback outlander outlet outpost outrage
+overboard overdrive overlord overnight pacifier pacifist pageant painkiller paperback paradox paranoia paranoid paranormal parasol parcel passage
+passport pathfinder pawn payback paycheck peacock peacemaker pendulum peninsula perception peril perpetual persona petal phoenix photographer pianist
+pilgrim pillar pinnacle pioneer pixel platinum playbook playhouse poker polar poltergeist porch possessed postcard postman potion premiere premonition
+preacher prodigy prologue prophecy prophet proposition prowler punisher pupil pyramid quicksand raccoon raid raft railway ransom raptor rapture raven
+rebellion rebirth recital recon redemption reef refuge reign relic reptile reservoir resurrection retribution revelation revenant reverie revolver
+rink rivalry roadhouse roadside rooster roulette rowdy ruby ruins runway rust sabotage saddle safari sailor salvage sapphire scanner scarecrow scarlet
+scavenger scent scorpion scorch scoundrel scrapbook seance seaside seduction sentimental serenade serenity serpent serum settlement settler sewer
+shaman shard shipwreck shoplifter shoreline shotgun showdown showgirl shrine sidekick sideline sideways silhouette siren skyline slaughter slayer
+sleepover sleepwalk sleuth slipper sloth smuggler snapshot snitch snowball snowfall snowman solace solar solitary solitude solstice sorcerer sorrow
+spaceship spaceman spartan specimen speculative spectacular specter sphere spinster spitfire splendor splinter spree stagecoach stallion stalker
+standoff standstill stardust starlight steampunk stepmother stereotype stowaway straightaway strangler stranded striker striptease stronghold stunt
+submarine suburban sucker suffragette sundown superstar supremacy surfer surrogate survival suspense swamp sweetheart swimmer switchblade synergy
+tabloid tarot tavern tempest temptation thaw threshold thrill thriller thunderbolt timeless timeline tombstone torpedo tragedy tranquil transcendence
+transformer transit trance trapped traveller trench trespass trickster triumph trooper truckstop turbulence turncoat twister typewriter tycoon
+ultraviolet unbreakable unbroken uncharted undead undercover undercurrent underdog underworld undertaker undertow unhinged unholy unicorn uninvited
+unlocked unseen unstoppable untamed untold uprising upside vacancy vanishing vanguard vendetta vengeance venue vertigo vigilante villa virtuoso vixen
+voodoo vortex voyager vulture wallflower warden wardrobe warfare warlock warlord warpath watchman watchmen waterfront waterworld wayward werewolf
+whiplash whirlwind wilderness wildfire willpower windmill windy wingman witchcraft witching withdrawal woodland woodsman workday worldwide worship
+wraith wrangler wrath wrestler yearbook yearling yonder zenith zodiac
+eighth ninth tenth eleventh twelfth thirteenth twentieth weather complicated complicate analyze analyse gotta gonna wanna kinda sorta gimme lemme cuz
+bc rn imo tbh idk btw ngl fr highness vantage fidelity borrow casualty cigarette lyric getaway surf flush attach benefit translate translation
+reservation circuit knives lives leaves shelves thieves halves
+theatrical attraction appointment calorie grocery lease mortgage landlord utility pto slack monitor keyboard printer charger wifi router spreadsheet
+standup commute metro uber lyft amtrak bikeshare curb sidewalk potholes brunch bagel burrito ramen sushi pho pad thai curry boba latte espresso
+cappuccino smoothie oatmeal avocado kale spinach broccoli lettuce cucumber cinnamon vanilla caramel sprinkle cheesecake cupcake doughnut waffle
+pancake syrup yogurt cereal granola protein allergy pollen covid vaccine migraine pharmacy prescription bandage crutches splint yoga pilates peloton
+treadmill dumbbell squat pushup hiking kayak camping backpack souvenir visa itinerary airbnb sunscreen sandals bikini swimsuit raincoat mittens
+sweatshirt hoodie sneakers leggings
+playlist album vinyl podcast spotify netflix hulu hbo youtube tiktok instagram twitter facebook reddit discord meme gif emoji selfie screenshot
+livestream trivia karaoke dj raffle nintendo playstation xbox pokemon minecraft fortnite checkers scrabble crossword wordle lego
+adopt advance afford agenda angle ankle annoy annoying anxious apologize appetite applause appreciate approve argument aspect assume atmosphere
+attract auction audio automatic available awkward background bathtub bedtime behave behavior belong besides bias bland blink blouse boast bounce brag
+briefly brunette bubbly bulb bully bummer burp candid capable carpool celeb celebrity cement chaotic charity chatty chew chilly choke chop chore chunk
+circus civic clip clockwork clumsy colleague comeback comfortable commercial compete compliment concept concern confirm confuse confusing congrats
+congratulations construct content context convenient convince cookbook cooler cope cork correct cough coupon coworker cozy creak credit crisp crop
+crunch crutch cubicle cupboard curly dairy damp daycare debit decent decor dedicate delicious delightful dessert detergent diaper diced dim ding dip
+disagree discount disgust dismiss dizzy donate doodle dorm doze drain dramatic drawer dresser drip drool drowsy drugstore dumpling dumpster dye
+earring edit efficient elderly eldest embarrass empathy employ enable energetic engage enthusiasm entire entrance errand essay essential establish
+eventually exact except excite exhaust exhausted expand extend eyebrow facility faint fairly fascinate fasten feedback fiber fillet finance
+firefighter fist fitness flake flaky flashy flaw flexible flick flirt flop fluffy foil folder folks footage frantic freckle frequent frown fry
+frustrate fudge fundraise fundraiser funky furry gadget gasp generous genuine germ gesture giggle glare glitch glitter gluten grateful gravel gravy
+greasy grin grouchy grumpy guidebook gulp haircut hairy hammock handful handshake handwriting harsh headache headphones hesitate hiccup highlight
+hilarious historic hop housemate housing hover humid hungry hygiene icy imply impress inbox indoor inherit insist install instance insult intend
+interact interrupt introduce invoice irritate itch itchy jog jumpy ketchup kidney kindly knit knob lately latest leftover leftovers legit lengthy
+lifetime limp lint lipstick listing literal liver loaf lofty lotion lousy lunar lunchtime mango marinate mash mattress mayo mayonnaise measure merge
+merry messy microwave mini mint minus mistaken moist mop motivate mow muddy muffin mustard mustache nap napkin naughty nearly needy niche nibble
+nightstand noisy nugget nursery oat obsess obsessed occur odds offend offline ointment opt organic organize ornament outdated outdoor outdoors outing
+outrageous overall overcast overlook overpriced overwhelm pantry paperwork participate particular paste pastry patio pave payroll pebble peel peer pep
+percent perk permit pest petty phew photograph pickup picky pin pinch pineapple pinky plaid platter plead pleasant plumber plump poke polish poll poop
+portable possibly posture potluck pottery pouch pout preheat preorder preschool preview proper psych pudding puddle puff pumpkin punctual pup puree
+quiche quilt quirky quit quiz quota radish raisin ranch rant rash raspberry realistic reasonable rebook recommendation recycle refill refund register
+regional rehearse reheat relate relevant reliable reluctant renovate rental repost represent require reschedule resist resolve resume retail retire
+revise ribs risky roast robe rotate rumble sack salami salsa sane sarcasm sarcastic sassy savings savory scoot scratch scribble seafood seasonal
+seldom selfish semester sensible severe sew shabby shaggy shampoo shiny shipping shoelace shorts shove shred shrink shrug shuffle shuttle sip sizzle
+skate skeptical sketch skid skim skinny skip slap slaw sled slick slight slim slimy slippery sloppy slouch smack smash smear smog snooze snore snowy
+soak solo someday sooner soothe soundcheck spa spatula speaker spit splurge spontaneous sporty spotless sprain spray sprint sprout squash squeak
+squish stale stall staple startup stash steamy sticker sticky stingy stir strategic stripe stroll stroller stubborn stuffy stumble stunning sturdy
+subject subscribe subtle subtitle suburb suitable suitcase sunburn sunny sweaty swelling swipe swollen syllabus tackle tailgate tan tangle tart tasty
+teammate teapot tedious temp tender terrace textbook thankful thermostat thigh thorough thoughtful thread thrift tickle tilt timing tiptoe toenail
+toll toothbrush toothpaste topping tote tow trashy trendy tricky trim truly tuition tummy tumble typical typo unable unbelievable uncomfortable
+unfortunately uneasy unlucky unpack unreal unsure upload uptight useful useless usher utensil vague vain valet valid veggie vending vet vibes villager
+vinegar vocabulary vomit wag walnut washer wasteful watery wealthy weekday whenever wherever whether whichever whine whoever whoops wiggle windshield
+wink wiper wobble wool workplace worthwhile wrinkle yearly yeast yolk yum yummy zip zipper zucchini
+advocate blunt coyote gable furlong sheen stern weave craven bean idle cube spade roach root whale malice rarely wherefore
+abduction abominable academy accept accepted access ace action activity ad adaptation adjustment affair afterlife aisle alamo allied anarchy animation
+apex aquatic arctic arsenic artificial assassination assignment asteroid atlas audition automobile aviator awaken backbone bang beaver beekeeper
+beetle belle bewitched billboard bittersweet blackberry blindness blob bloodline bogus bombshell bound boyhood bravo brawl breakthrough bribe
+bridesmaid brief brilliant brotherhood brutalist bull bulletproof bureau burnt cabinet cache cam cameraman canary careful celebration cellular central
+changeling charade chariot chemical chick chipmunk cider clause claw click cobbler coherence collide collision commandment communion condor confess
+confidential conquest continental contractor copycat craft crank cruelty crypt cultural damnation damsel daredevil declare deer demolition den derail
+despicable dial dilemma dimension disconnect disobedience dispatch dive dogma dominion dope drunken duplex elemental elevation emancipation encore
+enforcer entrapment erase eraser estate ex executive exotic fabulous failure far fatherhood fellowship felon festive filth finale fine frailty freaky
+fright fully fundamental further fuzz gem glorious goofy goon groove hacker hail handmaiden hateful hedge heron hitch hitchhiker hog homeward howl
+ignorance illusionist imitation immaculate immortal inception inconvenient incredibly indecent informant inherent ink inland inn inspector instrument
+insurrection internship interstellar intolerable irrational irregular irrelevant irreversible isle jeopardy jingle jolt kangaroo kin kindness kingpin
+lampoon lapse leapt legendary lemonade licorice lieutenant literary loathing loft machinist magnificent magnolia malignant management marigold marrow
+mars marshal marvel matchstick mayday mercury metropolis metropolitan mighty milestone millennium miraculous missy misty mockingbird monument
+multiverse musical mystic national neon net nominate octopus orient osmosis pacific package panda paprika peculiar pelican peppermint philosopher
+physician pi pickpocket piranha poppy possess precede predestination prejudice primal prodigious pronounce prosecution prospect protege proxy
+psychopath pulp pulse puss python quantum rabbi rainy rascal reap rear reborn recall reject remarkable reminiscence remorse replacement requiem
+resurgence retaliation revolt revolutionary rewind ridge ridiculous righteous rite rouge rum ruse sadness safety sake salesman samurai sanctum satan
+scamp select sensibility sequel shaft shameful shocking sisterhood slender slither sonic sparrow spawn spectral spellbound spinal sponge squid stealth
+stork stray streetcar subsequent supreme swat swindler swiss swordfish teenage tenacious terrestrial territory testament theorem throttle tick tinder
+titanic tomb ton tropic tuxedo unbearable unborn uncut undesirable undiscovered undisputed unfaithful unforgivable unfriend unleash unthinkable uptown
+valor vast veil vertical vile void voltage wail waltz wax wellness whatever whisker wick wicker wives wolverine wonderland federal municipal statewide
+nationwide intl ethical emotional visual verbal logical topical optical clinical critical generic manic gigantic exhibit exhibition curator
+smithsonian congress senate capitol wharf plaza heights advise aid ail alter amount amuse ample angled announcement annoyed antique anxiety apology
+appoint arrange arrangement arrest assist astonish attend attendance bail ballot beg betray billing binge borough brace breed brisk bumper bunk buyer
+calculate caller carve casting caterer cautious charming cite clutch column commit communicate compute conceive concentrate confront conquer consent
+consult contain contribute convert convey copy cramp crumb cue cynical dam dazzle decline deem defend define delicate demonstrate despite destruct
+determine devote differ digest dine disappoint discuss dispute distract distribute doorbell dot dough drastic dwell edible elect eliminate encourage
+endure enormous ensure entertain entitled erupt evaluate exaggerate examine excess exclude execute exert expense expose extent famed fare fatigue
+feasible fetch fond forth fraction fragment frighten fuss gallon gaze glide grasp grocer grove grumble gust halt handmade heartwarming hesitant
+horrify hunch hurdle illustrate impatient impose incline induce inform inquire inspect inspire interfere invest involve jealousy justify kneel leisure
+lesser likely linger locate magnify maintain manage manipulate maturity mere mislead modify mount mutter nag neglect nod notify nurture obligate
+obtain occupy omit operate oppose organise originate overcome overtime participant pat peek perceive permanent persist persuade pierce ponder postpone
+praise predict preserve presume proceed produce prohibit promote propose pursue qualify rational reckon recover regard regulate reinforce rejoice
+relieve remainder resemble reserve reside restore restrict retain retrieve reunite rinse rob rubbish salute sanction scatter sector seize sheer
+signify simmer slant snatch soar sober span specify spite stab startle starve steer stimulate strive submit suffice suspend sustain swarm sympathize
+tempt tend testify thrive tolerate transform transmit tug undergo undertake uphold utter vary verify violate weep whirl withdraw wondrous yield
+dont cant wont isnt arent wasnt werent didnt doesnt havent hasnt hadnt couldnt wouldnt shouldnt aint youre youve youll youd theyre theyve theyll hes
+shes thats whats wheres whos lets im ive ill theres heres hows non ups backup goodnight goodbye seek yearold romantic hallway commercial
+fry fries steak creed rifleman typed taunt listener sermon
+
+[first names]
+aaron abby abe abel abigail abraham ada adam adele adeline adrian adriana agatha agnes ahmed aidan aiden aileen aisha al alan alana albert alberto
+alec alejandra alejandro alex alexa alexander alexandra alexandria alexis alfonso alfred alfredo ali alice alicia alina alison allan allen allison
+allyson alma alvin alyssa amanda amara amber amelia amelie amir amit amos amy ana anastasia anders andre andrea andreas andres andrew andy angel
+angela angelica angelina angelo angie angus anika anita ann anna annabelle anne annette annie anthony antoine anton antonia antonio anya april ariana
+ariel armando arnold arthur asa ash asher ashley ashton astrid athena aubrey audrey august aurora austin autumn ava avery axel ayesha bailey barbara
+barney barry bart basil beatrice beau becca becky bella ben benjamin bennett bernadette bernard bernie bert bertha beth bethany betsy betty beverly
+bianca bill billie billy bjorn blaine blair blake blanche bob bobbie bobby bonnie boris brad bradley brady brandi brandon brandy brenda brendan
+brennan brent bret brett brian briana brianna bridget brittany brock brooke brooks bruce bruno bryan bryce bryson buck bud buddy buster byron cal
+caleb callie calvin cameron camila camille candace candice cara carina carl carla carlo carlos carlton carly carmen carol carole carolina caroline
+carolyn carrie carson carter cary casey cassandra cassidy cassie catherine cathy cecil cecilia cedric celeste celia celine cesar chad chance chandler
+chantal charlene charles charlie charlotte chase chelsea cher cheryl chester chet chloe chris chrissy christa christian christina christine
+christopher christy chuck cindy claire clara clarence clarissa clark claude claudia clay clayton clement cleo cliff clifford clint clinton clyde cody
+cole colin colleen connie connor conor conrad constance cooper cora corey corinne cornelius cory courtney craig cristian cristina crystal curt curtis
+cynthia cyrus daisy dakota dale dalia dallas dalton damian damien damon dan dana dane daniel daniela danielle danny dante daphne darcy daria darius
+darlene darnell darrell darren darryl dave david davis dawn dawson dean deanna deb debbie deborah declan dee deirdre delia delilah della denis denise
+dennis derek derrick desiree desmond destiny devin devon dexter diana diane dianne dick diego dina dinah dirk dolores dom dominic dominick dominique
+don donald donna donovan dora doreen doris dorothy doug douglas drew duane duke duncan dustin dutch dwayne dwight dylan earl ed eddie edgar edith
+edmund eduardo edward edwin eileen elaine eleanor elena eli eliana elias elijah elinor elise eliza elizabeth ella ellen ellie elliot elliott elmer
+eloise elsa elsie elton elvira elvis elwood emerson emery emil emilia emilio emily emma emmett enrique eric erica erich erick erik erika erin ernest
+ernie erwin esme esmeralda esperanza esteban estelle esther ethan ethel eugene eunice eva evan evangeline eve evelyn everett ezra faith fatima fay
+faye felicia felicity felipe felix fernando fiona fletcher flo flora florence floyd forrest fran frances francesca francis francisco franco frank
+frankie franklin fred freddie freddy frederick frida fritz gabe gabriel gabriela gabrielle gail garrett gary gavin gemma gene geneva genevieve geoff
+geoffrey george georgia gerald geraldine gerard gertrude gia gianna gideon gil gilbert gina ginger ginny giovanni gisele gladys glen glenda glenn
+gloria gordon grace gracie grady graham grant grayson greg gregory greta gretchen griffin guillermo gus gustavo guy gwen gwendolyn hailey hal haley
+hank hanna hannah hans harley harold harper harriet harris harrison harry harvey hazel heath heather hector heidi helen helena helga henri henrietta
+henry herb herbert herman hilary hilda hillary holden holly homer hope horace howard hubert hudson hugh hugo humphrey hunter ian ibrahim ida ignacio
+igor ike ilana ilene imani imogen ina indiana ines ingrid ira irene iris irma irving isaac isabel isabella isabelle isaiah isla ismael ivan ivy izzy
+jace jack jackie jackson jacob jacqueline jacques jade jaden jaime jake jamal james jameson jamie jan jana jane janelle janet janice janine jared
+jasmine jason jasper javier jay jayden jayla jayne jean jeanette jeanne jeff jefferson jeffrey jen jenna jennie jennifer jenny jeremiah jeremy jerome
+jerry jess jesse jessica jessie jesus jill jillian jim jimmy jo joan joanna joanne joaquin jodie jody joe joel joey johan johanna john johnathan
+johnnie johnny jon jonah jonas jonathan jordan jorge jose josef joseph josephine josh joshua josie joy joyce juan juana juanita jude judith judy jules
+julia julian juliana julianne julie juliet juliette julio julius june juno justin justine kai kara karen kari karim karin karl karla kate katelyn
+katherine kathleen kathryn kathy katie katrina kay kayla keanu keira keith kelley kelly kelsey ken kendall kendra kenneth kenny kent kerry kevin
+khalid kim kimberly kira kirk kirsten kit klaus kristen kristin kristina kurt kyle kylie lacey laila lamar lana lance landon lane lara larry lars
+laura laurel lauren laurence laurie lawrence lea leah leander leanne lee leela lena lenny leo leon leona leonard leonardo leroy leslie lester levi
+lewis lex lexi lia liam lidia lila lilian liliana lillian lily lina lincoln linda lindsay lindsey linus lionel lisa liv livia liz liza lizzie lloyd
+logan lois lola lonnie lorelei loren lorena lorenzo loretta lori lorraine lou louie louis louisa louise luca lucas lucia lucille lucinda lucius lucy
+luigi luis luisa luke luna luther lydia lyle lynn mabel mac mack mackenzie macy maddie madeleine madeline madison mae maeve maggie magnus malcolm
+malik mallory mandy manny manuel mara marc marcel marcela marcia marco marcus margaret margarita margo margot maria mariah marian mariana marianne
+marie marilyn marina mario marion marisa marissa marjorie mark marla marlene marlon marsha marshall marta martha martin marty marvin mary mason mateo
+mathilda matilda matt matteo matthew mattie maude maureen maurice max maxine maxwell maya megan meghan mel melanie melinda melissa melody melvin
+mercedes meredith mia micah michael michele michelle miguel mika mikayla mike mikhail mila miles milo milton mindy minnie mira miranda miriam mitch
+mitchell moe mohammed moira molly mona monica monique monty morgan morris moses muhammad murray myles myra myrtle nadia nadine nancy naomi nat natalia
+natalie natasha nate nathan nathaniel neal ned neil nell nellie nelson nestor neville nia nicholas nick nicky nico nicolas nicole nigel nikki nina
+noah noel noelle nora norah norm norma norman octavia odette olga olive oliver olivia omar opal ophelia orlando orson oscar oswald otis otto owen
+pablo paige pam pamela paolo paris parker pat patrice patricia patrick patsy patti patty paul paula paulette pauline paulo pearl pedro peggy penelope
+penny percy perry pete peter petra peyton phil philip phillip phoebe phoenix phyllis pierce pierre piper polly portia preston priscilla quentin quincy
+quinn rachel rafael raj ralph ramon ramona randall randy raphael raquel raul ravi ray raymond reagan rebecca rebekah reed reese regina reginald remy
+rene renee reuben rex reynolds rhett rhoda rhonda ricardo rich richard rick ricky riley rita rob robbie robert roberta roberto robin robyn rocco rocky
+rod roderick rodney rodrigo roger roland rolf roman romeo ron ronald ronan ronnie rory rosa rosalie rosalind rose rosemary rosie ross rowan roxanne
+roy ruben ruby rudolph rudy rufus rupert russ russell rusty ruth ryan sabrina sadie sal sally salma salvador sam samantha samir sammy samuel sandra
+sandy santiago sara sarah sasha saul savannah sawyer scarlett scott sean sebastian selena selma serena sergei sergio seth seymour shane shania shannon
+sharon shaun shawn shayla shea sheila shelby sheldon shelley shelly sheri sherman sherry shirley sid sidney sienna sierra silas simon simone skylar
+sofia sol solomon sonia sonny sophia sophie spencer stacey stacy stan stanley stefan stefanie stella stephan stephanie stephen sterling steve steven
+stewart stu stuart sue sullivan summer susan susanna susie suzanne sven sydney sylvester sylvia tabitha tamara tammy tanner tanya tara tariq tasha
+tate tatiana taylor ted teddy terence teresa teri terrance terrell terrence terri terry tess tessa thea thelma theo theodore theresa thomas tia
+tiffany tim timothy tina tobias toby todd tom tomas tommy toni tony tori tracey traci tracy travis trent trevor trey tricia trina tristan troy trudy
+tucker ty tyler tyrell tyrone tyson ulysses uma ursula valentina valerie vance vanessa vaughn vera vernon veronica vic vicki vicky victor victoria
+vince vincent viola violet virgil virginia vivian viviana vlad vladimir wade walker wallace wally walt walter wanda ward warren wayne wendell wendy
+wes wesley weston whitney wilbur wilfred will willa willard william willie willis wilma wilson winifred winnie winona winston woodrow woody wyatt
+xander xavier yasmin yolanda yusuf yvette yvonne zach zachary zack zane zara zelda zoe zoey
+
+[surnames]
+adams alexander allen alvarez anderson andrews armstrong arnold atkins austin bacon baker baldwin ball banks barker barnes barnett barrett barry
+barton bass bates baxter beck bell bennett benson berry bishop black blair blake bolton bond boone booth bowen bowman boyd boyle bradley brady brennan
+brewer bridges brooks brown bryant buchanan burke burns burton bush butler byrd byrne cage cain caldwell cameron campbell carey carlson carney
+carpenter carr carroll carson carter casey castillo castro chambers chan chandler chang chapman charles chavez chen cho clark clarke clay clayton
+clinton cobb cohen cole coleman collins conway cook cooke cooper costello cox craig crawford cross crowe cruise cruz cunningham curry curtis dalton
+daly daniels davenport davidson davies davis dawson day dean delgado diaz dixon donovan douglas doyle drake duffy duke duncan dunn edwards elliott
+ellis emerson evans farmer farrell ferguson fernandez field fields fisher fitzgerald fitzpatrick fleming fletcher flores flynn ford foster fowler fox
+francis franklin fraser freeman french frost fuller garcia gardner garner garrett gates george gibbs gibson gilbert gill gomez gonzales gonzalez
+goodman goodwin gordon graham grant graves gray green greene griffin griffith gross gutierrez hall hamilton hammond hansen hanson harding hardy harper
+harrington harris harrison hart harvey hawkins hayes henderson henry hernandez hicks higgins hill hodges hoffman hogan holland holloway holmes holt
+hood hoover hopkins horn horton houston howard howell hudson huff hughes hunt hunter ingram irving jackson jacobs james jefferson jenkins jennings
+jensen johnson johnston jones jordan joseph joyce kane kaufman keller kelley kelly kemp kennedy kerr khan kim king kirk klein knight lamb lambert lane
+lang larson law lawrence lawson lee leonard leslie levine levy lewis lin lincoln lindsey little liu lloyd logan long lopez love lowe lucas lynch lynn
+lyons macdonald mack madison malone mann manning marks marsh marshall martin martinez mason matthews maxwell may mccarthy mccoy mcdonald mckenzie
+mclaughlin mcqueen medina mendez mendoza meyer miles miller mills mitchell montgomery moody moore morales moran moreno morgan morris morrison morrow
+morton moss mueller mullen murphy murray myers nash navarro neal nelson newman newton nguyen nichols nicholson nixon noble nolan norman norris north
+norton obrien oconnor odonnell oliver olsen olson oneal oneill ortega ortiz osborne owen owens pace page palmer park parker parks parsons patel
+patrick patterson paul payne pearce pearson penn perez perkins perry peters petersen peterson phillips pierce pitt pitts pope porter potter powell
+powers pratt price prince quinn ramirez ramos randall ray reed reese reeves reid reyes reynolds rhodes rice rich richards richardson riley rios rivera
+rivers roberts robertson robinson rock rodriguez rogers rollins roman romero rosario rose ross roth rowe roy ruiz russell ryan salazar sanchez sanders
+sandler santiago santos saunders savage schmidt schneider schultz schwartz scott sharp shaw shelton shepherd sherman short silva simmons simon simpson
+sims singh singleton skinner sloan small smith snow snyder soto sparks spears spencer stark steele stein stephens stevens stevenson stewart stokes
+stone strong stuart sullivan summers sutton swan sweeney tan tate taylor terry thomas thompson thomson thornton todd torres townsend tran tucker
+turner tyler underwood vargas vasquez vaughn vega wade wagner walker wall wallace walsh walters walton wang ward warner warren washington waters
+watkins watson watts weaver webb weber webster weiss welch wells west wheeler white whitney wilkins wilkinson williams williamson willis wilson winter
+winters wise wolf wolfe wong wood woods woodward wright wu yang yates york young zhang zimmerman
+reilly gilroy dugan mckay mcgowan mcdaniel frye kwan carmichael neill mcdonagh gleeson michell madsen applegate
+
+[only films]
+# Titles made of everyday words that people say of the film and nothing else.
+12 angry men, 2001 a space odyssey, 28 days later, 28 weeks later, all about eve, all quiet on the western front, almost famous, amadeus, american
+beauty, american gangster, american graffiti, american history x, american hustle, american psycho, american sniper, anatomy of a fall, anchorman,
+annie hall, apocalypse now, apocalypto, aquaman, army of darkness, austin powers, austin powers international man of mystery, baby driver, back to the
+future, batman begins, batman returns, beauty and the beast, beetlejuice, being there, beverly hills cop, big hero 6, big trouble in little china,
+billy elliot, billy madison, blade runner, blade runner 2049, blazing saddles, boyz n the hood, braveheart, breakfast at tiffany s, bridge of spies,
+bridget jones s diary, caddyshack, captain america, casablanca, castle in the sky, catch me if you can, children of men, citizen kane, city of god,
+close encounters of the third kind, cloverfield, cool hand luke, corpse bride, curious case of benjamin button, dances with wolves, dark knight rises,
+dawn of the dead, dawn of the planet of the apes, day of the dead, day the earth stood still, dead poets society, deadpool, death becomes her, death
+on the nile, death proof, despicable me, dirty harry, django unchained, dog day afternoon, dr no, dumb and dumber, dune, edge of tomorrow, empire
+strikes back, eraserhead, escape from new york, eternal sunshine of the spotless mind, everything everywhere all at once, evil dead, fantastic mr fox,
+fear and loathing in las vegas, field of dreams, fight club, forgetting sarah marshall, four weddings and a funeral, friday night lights, full metal
+jacket, galaxy quest, gangs of new york, gattaca, ghost in the shell, ghostbusters, goldeneye, goldfinger, gone with the wind, good will hunting,
+goodfellas, grave of the fireflies, guardians of the galaxy, harry potter and the chamber of secrets, hellraiser, high noon, horton hears a who, hot
+fuzz, how to train your dragon, idiocracy, in the mood for love, inglourious basterds, jackie brown, jaws, john wick, jumanji, killers of the flower
+moon, lethal weapon, life of brian, little miss sunshine, mad max, mad max fury road, malcolm x, marriage story, master and commander, men in black,
+michael clayton, midnight cowboy, midnight in paris, midsommar, million dollar baby, minority report, moana, moonstruck, mulan, night of the living
+dead, no country for old men, nosferatu, o brother where art thou, ocean s eight, ocean s eleven, ocean s thirteen, ocean s twelve, once upon a time
+in america, once upon a time in the west, one flew over the cuckoo s nest, oppenheimer, pan s labyrinth, paths of glory, pirates of the caribbean,
+planet of the apes, portrait of a lady on fire, pulp fiction, punch drunk love, raging bull, ready player one, reservoir dogs, robocop, rocky horror
+picture show, rosemary s baby, saving private ryan, scarface, se7en, seven samurai, shaun of the dead, shrek, sicario, silence of the lambs, silver
+linings playbook, sister act, skyfall, sleepless in seattle, snowpiercer, spaceballs, spider man, spider man 2, spider man 3, spider man across the
+spider verse, spider man brand new day, spider man far from home, spider man homecoming, spider man into the spider verse, spider man no way home,
+spirited away, star trek, star wars, star wars a new hope, superbad, suspiria, tenet, the amazing spider man, the amazing spider man 2, the avengers,
+the batman, the big short, the birdcage, the blair witch project, the blues brothers, the breakfast club, the bridge on the river kwai, the brutalist,
+the curious case of benjamin button, the dark knight, the dark knight rises, the day the earth stood still, the deer hunter, the departed, the devil
+wears prada, the elephant man, the empire strikes back, the evil dead, the exorcist, the fast and the furious, the fellowship of the ring, the fifth
+element, the godfather, the goonies, the green mile, the handmaiden, the hateful eight, the holdovers, the hunger games, the hurt locker, the
+imitation game, the incredible hulk, the incredibles, the irishman, the iron giant, the italian job, the jungle book, the karate kid, the king s
+speech, the lion king, the little mermaid, the lord of the rings the fellowship of the ring, the lord of the rings the return of the king, the lord of
+the rings the two towers, the machinist, the matrix, the naked gun, the nightmare before christmas, the parent trap, the passion of the christ, the
+princess bride, the princess diaries, the revenant, the rocky horror picture show, the running man, the school of rock, the seventh seal, the shape of
+water, the shining, the silence of the lambs, the sixth sense, the terminator, the thin red line, the untouchables, the wolf of wall street, the zone
+of interest, there s something about mary, three billboards outside ebbing missouri, to have and have not, to kill a mockingbird, tommy boy, top gun,
+top gun maverick, toy story, trainspotting, tropic thunder, true grit, twin peaks fire walk with me, uncut gems, v for vendetta, videodrome, wall e,
+war of the worlds, wayne s world, when harry met sally, who framed roger rabbit, wolf of wall street, zoolander, zootopia
+
+[not only films]
+# Titles with a rarer word in them that people also say of other things.
+alice in wonderland, apollo 13, apollo 18, arlington road, back in action, bad santa, bastille day, battle royale, black dahlia, c est la vie, central
+intelligence, christmas in connecticut, clash of the titans, con air, conan the barbarian, dazed and confused, deja vu, dr dolittle, ex machina, force
+majeure, friday the 13th, fried green tomatoes, gran turismo, great gatsby, hail caesar, hansel and gretel, hide and seek, hocus pocus, ides of march,
+in bruges, james mcneill whistler, jeepers creepers, jersey girl, king kong, la dolce vita, la la land, lake placid, last night in soho, law abiding
+citizen, leaving las vegas, les miserables, magnificent seven, mamma mia, manchester by the sea, marie antoinette, miami vice, monte carlo, mortal
+kombat, moulin rouge, pacific rim, paranormal activity, paris texas, peter pan, power rangers, rear window, rec 2, romeo and juliet, san andreas,
+santa clause, sherlock holmes, sonic the hedgehog, st vincent, super mario bros, sweet home alabama, the black dahlia, the da vinci code, the great
+gatsby, the ides of march, the magnificent seven, the santa clause, the ten commandments, the three amigos, the three musketeers, three amigos, three
+musketeers, tinker bell, tomb raider, total recall, van helsing, veronica mars, vertical limit, wag the dog, wedding crashers, what happens in vegas,
+when in rome, whiskey tango foxtrot, winnie the pooh, wuthering heights
+
+[one of a kind]
+# Characters with one name, or one made of everyday words, that nobody uses for anything else.
+agent k, agent smith, aragorn, boromir, borat, chewbacca, chucky, dark helmet, doc brown, dr evil, dumbledore, frodo, galadriel, gandalf, ghostface,
+gollum, hagrid, klaatu, legolas, mclovin, morpheus, mr blonde, mr pink, padme, pennywise, samwise, spock, the dude, vader, vizzini, voldemort,
+wooderson, yoda, zeniba
+
+[real people]
+# People who lived, or share a name with someone who did: naming them isn't naming the character.
+anna scott, antonio salieri, billy beane, bonnie parker, carol anne, chris gardner, chris mccandless, christopher mccandless, clyde barrow, dave
+bowman, david bowman, david mills, doc holliday, dorothy boyd, dr david bowman, gene kranz, helen benson, henry hill, j robert oppenheimer, jim
+lovell, jordan belfort, lawrence walsh, mark hanna, mark zuckerberg, michael bolton, michael clayton, nancy thompson, ray arnold, robert oppenheimer,
+sean parker, todd anderson, william wallace, wolfgang amadeus mozart
+
+[not people]
+# Names and surnames of people in films that are also a place, a drink, a make, a school, somebody better known, or a word.
+addy, astor, bale, bauer, beatty, berkeley, blackman, bolt, brooklyn, burgess, cassel, castellano, chaplin, chevy chase, cleveland, columbia,
+columbus, crosby, crowe, del toro, devito, disney, eaton, finch, garfield, garland, georgetown, guinness, harden, hathaway, hilton, holden, huston,
+lancaster, levitt, lillard, livingston, lockwood, malden, monroe, montana, nielsen, oxford, palin, palma, paxton, petty, pollack, pullman, quan,
+radcliffe, rip torn, robbins, rockwell, saxon, siegel, spacey, stanford, sutherland, swanson, ventura, weir, weller, wesley, winchester, wiseman

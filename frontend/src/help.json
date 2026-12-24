@@ -689,7 +689,12 @@
     {
      "id": "channel-posts",
      "q": "What does the bot post by itself?",
-     "a": "Only what your club has on. In [Club settings → Discord](club-settings-server): what's on tonight, once a day, when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them); [milestones](help:milestones); and [the month's card](help:month-card), on the 1st. They all go out between 9 AM and 2 AM, and none of them pings anyone. The rest is set elsewhere: new showtimes (same hours) and the Monday digest in [Theatres](club-settings-digest), each game's posts in [Games](club-settings-discord)."
+     "a": "Only what your club has on. In [Club settings → Discord](club-settings-server): what's on tonight, once a day, when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them); [milestones](help:milestones); and [the month's card](help:month-card), on the 1st. They all go out between 9 AM and 2 AM, and none of them pings anyone. It also [drops a quote](help:quote-replies) into the talk now and then. The rest is set elsewhere: new showtimes (same hours) and the Monday digest in [Theatres](club-settings-digest), each game's posts in [Games](club-settings-discord)."
+    },
+    {
+     "id": "quote-replies",
+     "q": "Why did the bot answer me with a quote?",
+     "a": "You named a film, a character, an actor or a director in the club's channel, or were just talking movies. Now and then it answers with a line, at most one every 90 seconds, and never in a thread. If the club has no quote for a film, it might say something of its own about it. An AI service (Groq) may read the message to choose a line that fits. Titles people say anyway, like Heat or Up, only count with the year, quote marks or something like “watched” next to them. Anyone in the club can add quotes: in Discord, /club, then Quotes. Organizers can turn this off in [Club settings → Discord](club-settings-server)."
     },
     {
      "id": "answers-start",

@@ -40,7 +40,7 @@ joins it to a site account later.
 - **Alerts by DM** — for members who chose Discord for their alerts (watchlist, saved searches, favorites).
 - **Chat** — `@CinemaBot what should I see this weekend?`: recommendations grounded in the club's data
   (club members, needs `GROQ_API_KEY`); typing `what is thy wisdom CinemaBot` gets a movie quote, and
-  movie talk in the channel sometimes does too. Never inside screening threads.
+  talk in the club's channel sometimes does too ([how](#quotes-in-the-talk)).
 - **Owner DMs** — scraper failures (once a day per theatre), AI model changes, and a chain's API key
   (AMC's) when it's refused and again when it starts working go to the application's owner, not the channel.
 
@@ -105,6 +105,26 @@ card once per half hour, and whoever posted it can take it down.
 **Quotes:** every server gets the classic quotes; ones a club adds show only in its server. Members
 correct and remove their club's quotes (removing someone else's takes Manage Server); the classics are
 looked after from the home server.
+
+### Quotes in the talk
+
+Name a film, a character, an actor or a director in the club's channel and the bot sometimes answers with a line
+(`backend/quote_replies.py` says what a message names, `chime_in` in `bot/features/chat.py` when). An organizer
+turns all of it off with **Quotes in the talk**, in Club settings on the site or in `/club`; it's on to start with.
+
+- **How often:** one roll a message, and at most one line every 90 seconds. 15% when the club has a quote for who's
+  named. 10% for a line of the AI's own, only about a film there's no quote for, and never made to look like one. 10% for
+  any quote at all when nobody's named and there's a movie word in it (movie, popcorn, 70mm).
+- **What counts:** a film's exact title, however it's typed. One people say anyway (Heat, Up, Home Alone) needs its
+  year, quote marks or film talk right beside it; `backend/everyday_words.txt` decides which those are, and a word added
+  there makes the bot quieter. A character's or a person's full name; a surname only when it's one person's among the
+  films we have quotes for, and isn't a word, a first name or a common surname. Of two films with one title, it's the
+  one whose year is said, then the one on the club's calendar, then the one just talked about, then the best known.
+- **Quiet:** in threads, other channels and DMs, on a film somebody saw (that gets a reaction), on commands, links by
+  themselves, other bots, and `@CinemaBot`, which has its own answer.
+- **The AI** picks which of several quotes suits, from a dozen of ours, or it's a pick at random: when it's slow (6 seconds),
+  over a limit (30 a day for the whole site, both kinds) or down. It gets the message without links or tags, and the
+  quotes or the film's title and year. Nothing from TMDB goes along.
 
 ## Add the bot to your club's server
 
@@ -176,7 +196,7 @@ when it starts; other clubs on your site then add the bot to their servers as ab
 1. **Create the application.** discord.com/developers/applications → New Application. Under **Bot**,
    reset and copy the token (`DISCORD_BOT_TOKEN`).
 2. **Turn on two privileged intents** (Bot → Privileged Gateway Intents):
-   - **Message Content** — the typed `what is thy wisdom` trigger, ambient quotes, and threads' messages
+   - **Message Content** — the typed `what is thy wisdom` trigger, quotes in the talk, and threads' messages
      reaching the site.
    - **Server Members** — who's in the server, so the site only ever names or pings members who are.
 
