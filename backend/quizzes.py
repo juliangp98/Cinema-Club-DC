@@ -24,6 +24,7 @@ import time
 from datetime import datetime
 
 import film_pool
+import quote_facts
 from once import once
 
 # key: (emoji, label, what it is, kernels per right answer)
@@ -232,21 +233,18 @@ def _speaker(characters, said_by):
 
 
 def _ws_start(group, rng, avoid=frozenset()):
-    import discover
     from app import Quote
-    quotes = [q for q in Quote.seen_by(group.id) if q.movie and q.character]
+    quotes = [q for q in Quote.seen_by(group.id) if q.movie and q.character and quote_facts.for_games(q)]
     quotes = [q for q in quotes if not {q.text, f'quote:{q.id}'} & avoid] or quotes      # had them all: a repeat
     if not quotes:
         return None
     _, everyone = _films(group)
-    by_title = {}
-    for f in everyone:
-        by_title.setdefault(discover.normalize(f.title), []).append(f)
+    titles = quote_facts.by_title(everyone)
     for q in rng.sample(quotes, len(quotes)):
-        films = by_title.get(discover.normalize(q.movie))
-        if not films:
+        film = quote_facts.film_of(q, titles)
+        if not film:
             continue
-        f = film_pool.ensure_details(max(films, key=lambda x: x.votes))
+        f = film_pool.ensure_details(film)
         right = _speaker(f.characters, q.character)
         named = right and [' '.join(_name(n)) for n in (right, q.character)]
         if not right or film_pool.giveaway('', names=named)(q.text):                       # "My name is Inigo Montoya"

@@ -560,6 +560,7 @@ class Quote(db.Model):
     text = db.Column(db.Text, nullable=False)
     movie = db.Column(db.String(200))
     character = db.Column(db.String(200))
+    year = db.Column(db.Integer)                                   # that film's, for the original list (quote_facts.py)
     added_by = db.Column(db.Integer, db.ForeignKey('user.id'))     # None for the original list
     # The club whose server it was added in (it shows only there); None = a classic, in every server
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), index=True)
