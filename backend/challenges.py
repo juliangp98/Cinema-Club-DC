@@ -161,7 +161,8 @@ def _make(ch, group, r, i):
         lately = [(q['kind'], False) for rr, rd in enumerate(rounds(ch)) if rd['kind'] == kind for q in _made(state, rr)]
         return trivia.make_question(group, places.today_in(places.club_city(group)), rng=rng, recent=used,
                                     lately=lately[::-1][:trivia.APART], where=question_kinds.CHALLENGE)
-    return quizzes.RULES[kind][0](group, rng, avoid=used) or quizzes.RULES[kind][0](group, rng)
+    how = {'players': {p.user_id for p in ch.players}} if kind == 'reviews' else {}
+    return quizzes.RULES[kind][0](group, rng, avoid=used, **how) or quizzes.RULES[kind][0](group, rng, **how)
 
 
 def question(ch, r, i):
@@ -422,8 +423,9 @@ def _clamp(v, lo, hi, default):
 def plan_rounds(group, data, rng=None):
     """The games for a challenge, from {rounds: [{kind, questions}]} (each
     kind a game or 'random'), or {kind: game | 'random' | 'gauntlet', games,
-    questions}. Random games come from the club's, none twice until each has
-    had a turn. Returns (rounds, error)."""
+    questions}. Random games come from the club's that have something to play with, none
+    twice until each has had a turn. Returns (rounds, error)."""
+    import quizzes
     rng = rng or random.Random()
     choices = [g['kind'] for g in games(group)]
     if not choices:
@@ -440,7 +442,8 @@ def plan_rounds(group, data, rng=None):
         kind = item.get('kind') if isinstance(item, dict) else None
         if kind == 'random':
             if not pool:
-                pool = rng.sample(choices, len(choices))
+                ready = [k for k in choices if not quizzes.nothing_yet(group, k)] or choices
+                pool = rng.sample(ready, len(ready))
             kind = pool.pop()
         elif kind not in choices:
             return None, "Pick from the club's games."
