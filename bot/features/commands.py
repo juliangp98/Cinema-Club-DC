@@ -29,6 +29,7 @@ MOVED = {
     'quote': ('/club', 'fill in `page` with Quotes. Find, add, fix and remove are buttons there'),
     'announcements': ('/club', 'press Club settings, then New showtimes'),
     'digest': ('/club', 'press Club settings, then Monday digest'),
+    'llm': ('/setup', 'press AI models'),
     'poll list': ('/poll vote', 'leave `poll` empty to see them all'),
 }
 

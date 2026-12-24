@@ -245,8 +245,17 @@ def test_missing_permissions_reach_whoever_connected_it_once(clubs):
 def test_the_ai_models_change_only_from_home(clubs):
     connect(clubs)
     bot_post('/api/internal/servers/hello', home={'guild_id': HOME_GUILD, 'channel_id': '901'})
-    assert bot_post('/api/internal/settings', key='llm_primary', value='x', guild_id=OTHER_GUILD).status_code == 403
-    assert bot_post('/api/internal/settings', key='llm_primary', value='x', guild_id=HOME_GUILD).status_code == 200
+    pin = lambda **who: bot_post('/api/internal/settings', key='llm_primary', value='x', **who).status_code
+    assert pin(guild_id=OTHER_GUILD, can_manage=True) == pin(can_manage=True) == pin(guild_id=HOME_GUILD) == 403
+    assert pin(guild_id=HOME_GUILD, can_manage=True) == 200
+
+
+def test_a_server_as_setup_shows_it(clubs):
+    look = lambda guild: client().get(f'/api/internal/servers/{guild}', headers=H).json
+    assert look(OTHER_GUILD) == {'club': None, 'channel_id': None, 'home': False}
+    connect(clubs)
+    assert look(OTHER_GUILD) == {'club': 'Film Friends', 'channel_id': '7001', 'home': False}
+    assert client().get(f'/api/internal/servers/{OTHER_GUILD}').status_code == 403
 
 
 # ─── Quotes ───────────────────────────────────────────────────────────────────

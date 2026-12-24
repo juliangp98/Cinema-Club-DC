@@ -42,6 +42,7 @@ def profile_embed(p, own=False):
     k = p.get('kernels')
     if k:                                                 # (in the channel: how many, and not what for)
         embed.add_field(name='Kernels', value=f"{k['kernels']} 🍿" + (f'\n{kernel_parts(k)}' if 'polls' in k else ''))
+    # (A stat or two go here, last. In the channel, person_cards.py decides what may be on it.)
     return _picture(embed, u.get('avatar_url'))
 
 

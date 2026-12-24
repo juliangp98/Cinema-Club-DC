@@ -588,7 +588,7 @@ class Quote(db.Model):
 
 class BotSetting(db.Model):
     """Small settings the Discord bot persists here (it has no storage of its
-    own), e.g. the /llm model overrides."""
+    own), e.g. the AI model overrides (/setup)."""
     key = db.Column(db.String(50), primary_key=True)
     value = db.Column(db.Text, default='')
 
@@ -612,7 +612,7 @@ class DiscordServer(db.Model):
     channel_id = db.Column(db.String(30))               # drops, the digest, game posts, threads
     name = db.Column(db.String(100))
     channel_name = db.Column(db.String(100))
-    home = db.Column(db.Boolean, default=False)          # /llm and the classic quotes are managed here
+    home = db.Column(db.Boolean, default=False)          # the AI models and the classic quotes are managed here
     linked_by = db.Column(db.Integer, db.ForeignKey('user.id'))
     linked_at = db.Column(db.DateTime)
     missing_perms = db.Column(db.String(300))            # what the bot can't do in its channel (Club settings shows it)

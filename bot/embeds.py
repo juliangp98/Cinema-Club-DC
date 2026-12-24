@@ -961,8 +961,7 @@ HELP_SECTIONS = [
     ]),
 ]
 ADMIN_HELP = ('🔧 For server admins (members don\'t see these)', [
-    ('/setup', "connect this server to your club, or move the bot's channel"),
-    ('/llm', "the chatbot's AI models"),
+    ('/setup', "connect this server to your club, see where I post, or move me. Club settings are there too"),
     ('Edit member', 'press and hold (or right-click) someone, then Apps: their Letterboxd and watches'),
 ])
 
@@ -1552,21 +1551,6 @@ def keys_text(keys):
 
 
 # ─── Servers (/setup) ─────────────────────────────────────────────────────────
-
-def setup_done_embed(club_name, channel, missing, connected):
-    """/setup's private reply: connected (or moved), where it posts, anything missing."""
-    mention = getattr(channel, 'mention', '#this-channel')
-    title = f'✅ Connected to {club_name}' if connected else f'✅ {club_name} posts here now'
-    embed = discord.Embed(title=title, colour=AMBER, url=f'{SITE_URL}/club?tab=settings#club-settings-discord-server')
-    embed.description = (f"I'll post in {mention}, only what the club turns on in Club settings: "
-                         "what's on tonight, milestones, new showtimes, the Monday digest, games and screening threads.\n"
-                         "Anyone here who uses a command joins the club; nobody needs a site account. `/cinemabot` is a good first one.")
-    if missing:
-        embed.add_field(name="⚠️ I can't do everything here yet", inline=False,
-                        value=f"Give me these in {mention}: " + ', '.join(missing) + '.')
-    embed.set_footer(text='Move me: run /setup in another channel. Disconnect: Club settings on the site.')
-    return embed
-
 
 def missing_permissions_message(server_name, channel, missing):
     """A DM to whoever connected a server when the bot loses something it needs."""

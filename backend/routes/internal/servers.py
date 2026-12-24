@@ -5,7 +5,7 @@ answers start (showing.py), what it posts by itself (bot_posts.py), and how ofte
 each command is used."""
 from datetime import timedelta
 
-from app import BotSetting, CommandUse, User, app, db, discord_clubs, jsonify, request, Group
+from app import BotSetting, CommandUse, DiscordServer, User, app, db, discord_clubs, jsonify, request, Group
 from routes.internal.common import require_internal, runs_club
 import bot_posts
 import discord_servers
@@ -59,6 +59,16 @@ def internal_servers_setup():
     group = db.session.get(Group, server.group_id)
     return jsonify({'server': {'guild_id': server.guild_id, 'group_id': group.id, 'group_name': group.name,
                                'group_slug': group.slug, 'channel_id': server.channel_id}})
+
+
+@app.route('/api/internal/servers/<guild_id>')
+@require_internal
+def internal_server(guild_id):
+    """One server, for /setup's screen: {club: its club's name (None: not connected), channel_id, home}."""
+    server = db.session.get(DiscordServer, guild_id)
+    group = db.session.get(Group, server.group_id) if server and server.group_id else None
+    return jsonify({'club': group.name if group else None, 'channel_id': server.channel_id if group else None,
+                    'home': bool(server and server.home)})
 
 
 @app.route('/api/internal/servers/<guild_id>/joined', methods=['POST'])

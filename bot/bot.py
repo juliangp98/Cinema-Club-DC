@@ -8,7 +8,7 @@ reached from), /films (what's on, any film, theatres, who's going and your plans
 games (/play today|solo|challenge|tournament, /leaderboard,
 /poll vote|make|answers), people (/profile: yours, with Letterboxd and alerts, or anyone's), the
 club (/club: its month, members, quotes and settings), /help, and the server admins'
-(/setup, /llm) — and DMs members "did you go?" after screenings they RSVP'd to.
+/setup — and DMs members "did you go?" after screenings they RSVP'd to.
 Members choose what they share from the site (RSVPs, "who's in?" invites,
 polls and results); those posts stay in step with the site. Each screening's
 discussion can have a thread in #movies, mirrored with the site. Filmlinkd's posts

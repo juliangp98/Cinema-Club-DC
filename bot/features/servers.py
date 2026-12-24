@@ -11,16 +11,14 @@ from discord import app_commands
 from discord.ext import tasks
 
 import api as api_module
+import club_embeds
 import embeds
-from api import ApiError
-from .shared import (DEFAULT_GROUP_ID, NOT_CONNECTED_MSG, UNREACHABLE_MSG, _dm_last, api, api_error_text, backend_ready, client,
-                     club_for_guild, club_of, connected_clubs, fetch_theatres, fetch_titles, movies_channel, refresh_servers,
+from .shared import (DEFAULT_GROUP_ID, NOT_CONNECTED_MSG, _dm_last, api, backend_ready, client, club_for_guild,
+                     club_of, connected_clubs, fetch_theatres, fetch_titles, is_home_guild, movies_channel, refresh_servers,
                      register, tell, use_club)
 
 from . import commands, menu, posting, shared     # used at call time, so the order they load in doesn't matter
 
-# Work in a server that isn't connected yet, besides the menus (whose screens say so themselves).
-PUBLIC_COMMANDS = {'setup'}
 NO_CLUB_COMMANDS = {'help', 'setup'}            # never about a club: no menu in DMs
 DM_CLUBS_KEEP = 5 * 60                          # seconds a member's club list is remembered
 # What the bot needs in its channel (Discord's names for them, as Server Settings shows them).
@@ -81,8 +79,8 @@ class ClubPicker(discord.ui.View):
 
 async def interaction_check(interaction: discord.Interaction) -> bool:
     """Before every command (and its autocomplete): which club it's for. In a
-    server, its club — or, not connected, only the public commands and the ones that
-    open a menu (each screen says for itself where it works). In DMs,
+    server, its club — or, not connected, only the commands that open a menu
+    (each screen says for itself where it works). In DMs,
     your one connected club, or a menu when you're in several."""
     name = (interaction.data or {}).get('name')
     is_command = interaction.type is discord.InteractionType.application_command
@@ -100,7 +98,7 @@ async def interaction_check(interaction: discord.Interaction) -> bool:
     if interaction.guild_id:
         group_id = club_for_guild(interaction.guild_id)
         use_club(group_id)
-        if group_id is None and name not in PUBLIC_COMMANDS | menu.COMMANDS:
+        if group_id is None and name not in menu.COMMANDS:
             if is_command:
                 await interaction.response.send_message(NOT_CONNECTED_MSG, ephemeral=True)
             return False
@@ -128,67 +126,100 @@ def missing_permissions(channel):
     return [label for attr, label in NEEDED if not getattr(perms, attr, False)]
 
 
-@client.tree.command(name='setup', description="Connect this server to your club, posting in this channel (server admins)")
-@app_commands.describe(code='The code from Club settings → Discord on the site (not needed to move the channel)')
+# ─── /setup ───────────────────────────────────────────────────────────────────
+# Connecting this server to its club, where the bot posts in it, and Club settings and the AI
+# models (admin.py) from the same place. Changing any of it takes Manage Server: the backend checks.
+
+@menu.command('setup', 'Connect this server to your club, or see where I post and move me (server admins)')
+@app_commands.describe(code='The code from Club settings → Discord on the site (only to connect it)')
 @app_commands.default_permissions(manage_guild=True)
 @app_commands.guild_only()
 async def setup_cmd(interaction: discord.Interaction, code: str = None):
-    now = (shared._servers.get(interaction.guild_id) or {}).get('channel_id')
-    if not code and now and now != interaction.channel.id:            # one word away from moving everything it posts: ask
-        there, here = client.get_channel(now), interaction.channel
-        await interaction.response.send_message(
-            f"I post in {there.mention if there else 'another channel'} now. Post in {here.mention} instead?",
-            view=MoveView(there), ephemeral=True)
-        return
-    await interaction.response.defer(ephemeral=True)
-    await connect_here(interaction, code)
+    if code:
+        await menu.press(interaction, menu.fit('connect', 'code', code=code.strip()), new=True)
+    else:
+        await menu.open(interaction, 'setup')
 
 
-class MoveView(shared.InItsClub, discord.ui.View):
-    """/setup in another channel, with no code: move there?"""
-    def __init__(self, there):
-        super().__init__(timeout=600)
-        if there is not None:
-            self.stay.label = f'Stay in #{there.name}'[:80]
-
-    @discord.ui.button(label='Move here', style=discord.ButtonStyle.primary)
-    async def move(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.defer()
-        await interaction.edit_original_response(view=None)
-        await connect_here(interaction)
-
-    @discord.ui.button(label='Stay there', style=discord.ButtonStyle.secondary)
-    async def stay(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.edit_message(content='Nothing changed.', view=None)
+def _here(m):
+    """The channel they're in; in a thread, the one it's in."""
+    channel = m.interaction.channel
+    return getattr(channel, 'parent', None) or channel
 
 
-async def connect_here(interaction, code=None):
-    """Connect this server with a code, or move the bot to this channel; then say how it went."""
-    channel, guild = interaction.channel, interaction.guild
-    perms = getattr(interaction, 'permissions', None)
+@menu.screen('setup', anywhere=True)
+async def connection(m, new=''):
+    """Which club this server's connected to, and where the bot posts in it."""
+    if m.dm:
+        raise menu.Sorry('This is about a Discord server. Open it in yours.')
+    s = await api.get(f'/api/internal/servers/{m.interaction.guild_id}')
+    if not s['club']:
+        return menu.Card(club_embeds.connection_embed(None, None, []), [[menu.button('Enter a code', menu.to('setup-code'), 'main')]] if m.manages else [],
+                         site=('Club settings on the site', club_embeds.SERVER_URL))
+    there, here = client.get_channel(int(s['channel_id'] or 0)), _here(m)
+    if there is None and str(here.id) == s['channel_id']:
+        there = here
+    missing = missing_permissions(there)
+    m.later(lambda: _report(m.interaction.guild_id, m.interaction.guild, there, missing, looking=m.uid))      # so Club settings on the site says the same
+    return menu.Card(club_embeds.connection_embed(s['club'], there.mention if there else None, missing, new), [[
+        *([menu.button(f'Move me to #{here.name}'[:80], menu.to('move-here'))] if m.manages and (there is None or here.id != there.id) else []),
+        menu.button('Club settings', menu.to('club-settings')),
+        *([menu.button('AI models', menu.to('ai'))] if m.manages and is_home_guild(m.interaction.guild_id) else [])]],
+        site=('Disconnect it, on the site', club_embeds.SERVER_URL))
+
+
+@menu.form('setup-code', 'Connect this server', [menu.Field('code', 'The code from Club settings, Discord', 'It works once, for 30 minutes.', max=20)], anywhere=True)
+async def setup_code(m, code):
+    return await _connect(m, code)
+
+
+@menu.action('connect', anywhere=True)
+async def connect(m, code=''):
+    return await _connect(m, code)
+
+
+async def _connect(m, code):
+    """Connect this server to the code's club, posting in this channel; back to /setup, however it went."""
     try:
-        r = await api.post('/api/internal/servers/setup', {
-            'guild_id': str(interaction.guild_id), 'guild_name': getattr(guild, 'name', None),
-            'channel_id': str(channel.id), 'channel_name': getattr(channel, 'name', None),
-            'can_manage': bool(perms and perms.manage_guild), 'code': code})
-    except ApiError as e:
-        await interaction.followup.send(api_error_text(e), ephemeral=True)
-        return
+        await _set_up(m, code)
     except Exception as e:
-        print(f'/setup failed: {e}')
-        await interaction.followup.send(UNREACHABLE_MSG, ephemeral=True)
-        return
+        m.say(shared.api_failure(e))
+        return 'setup'
+    m.say('Connected.')
+    return menu.to('setup', new=True)
+
+
+@menu.screen('move-here', parent='setup')
+async def move_here(m):
+    """One press away from moving everything it posts: ask."""
+    now = (shared._servers.get(m.interaction.guild_id) or {}).get('channel_id')
+    there, here = client.get_channel(now) if now else None, _here(m)
+    if now == here.id:
+        return menu.to('setup')
+    return menu.Card(text=f"I post in {there.mention if there else 'another channel'} now. Post in {here.mention} instead?",
+                     rows=[[menu.button('Move here', menu.to('moved'), 'main')]])
+
+
+@menu.action('moved')
+async def moved(m):
+    await _set_up(m)
+    m.say('Moved.')
+    return menu.to('setup')
+
+
+async def _set_up(m, code=None):
+    """Connect this server with a code, or move the bot to this channel."""
+    channel, guild = _here(m), m.interaction.guild
+    await api.post('/api/internal/servers/setup', {
+        'guild_id': str(m.interaction.guild_id), 'guild_name': getattr(guild, 'name', None), 'channel_id': str(channel.id),
+        'channel_name': getattr(channel, 'name', None), 'can_manage': m.manages, 'code': code})
     await refresh_servers()
-    server = r['server']
-    missing = missing_permissions(channel)
-    await _report(interaction.guild_id, guild, channel, missing)
-    await interaction.followup.send(embed=embeds.setup_done_embed(server['group_name'], channel, missing,
-                                                                  code is not None), ephemeral=True)
+    use_club(club_for_guild(m.interaction.guild_id))
 
 
-async def _report(guild_id, guild, channel, missing):
+async def _report(guild_id, guild, channel, missing, looking=None):
     """Tell the backend what the bot sees; DM whoever connected the server
-    when something new is missing."""
+    when something new is missing (unless it's them `looking` at it now)."""
     try:
         r = await api.post(f'/api/internal/servers/{guild_id}/report', {
             'name': getattr(guild, 'name', None), 'channel_name': getattr(channel, 'name', None),
@@ -197,7 +228,7 @@ async def _report(guild_id, guild, channel, missing):
         print(f'servers: report for {guild_id} failed: {e}')
         return
     admin = r.get('notify_discord_user_id')
-    if admin and missing:
+    if admin and missing and admin != looking:
         try:
             user = client.get_user(int(admin)) or await client.fetch_user(int(admin))
             await user.send(embeds.missing_permissions_message(getattr(guild, 'name', 'your server'), channel, missing))

@@ -674,7 +674,7 @@
     {
      "id": "connect-server",
      "q": "Can I connect my club's Discord server?",
-     "a": "Yes. A club admin does it in [Club settings → Discord](club-settings-discord-server): Add to Discord (pick your server; you need Manage Server there), make a code, and run /setup with it in the channel the bot should post in. From then on the bot posts there [what the club chooses](help:channel-posts), and anyone in the server who uses a command joins the club — no site account needed. Run /setup in another channel to move it (it asks first); disconnect in Club settings. Until it's connected, /films works there: what's on, any film and the theatres."
+     "a": "Yes. A club admin does it in [Club settings → Discord](club-settings-discord-server): Add to Discord (pick your server; you need Manage Server there), make a code, and run /setup with it in the channel the bot should post in. From then on the bot posts there [what the club chooses](help:channel-posts), and anyone in the server who uses a command joins the club — no site account needed. Run /setup again any time to see where it posts and what it's missing there; in another channel, it has a button to move it (it asks first). Disconnect in Club settings. Until it's connected, /films works there: what's on, any film and the theatres."
     },
     {
      "id": "discord-shows",

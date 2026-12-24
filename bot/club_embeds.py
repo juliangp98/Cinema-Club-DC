@@ -1,4 +1,4 @@
-"""The cards `/club` shows: the club, its month, who holds which theatre's key, its members, a
+"""The cards `/club` and `/setup` show: the club, its month, who holds which theatre's key, its members, a
 quote, and what the club has the bot do. (The leaderboard's is embeds.leaderboard_embed.)
 
 The first four can go in the channel. Who's named there is the backend's to say: everyone it
@@ -41,6 +41,7 @@ def club_embed(c):
     if c.get('busiest_theatre'):
         b = c['busiest_theatre']
         month.append(f"Busiest: {plain(b['theatre']['short_name'] or b['theatre']['name'])}, {b['screenings']}")
+    # (A line or two about what the club's been up to fit here, in this field.)
     if c.get('most_wanted'):
         w = c['most_wanted']
         month.append(f"Most wanted: **{plain(w['movie']['title'])}**, on {plural(w['wanters'], 'watchlist', 'watchlists')}, next {day_and_time(w['next'])}")
@@ -152,3 +153,44 @@ def announced_embed(s, there=None):
         lines.append("The rest are in Monday's digest." if on else "They're in Monday's digest.")
     lines += ['', 'Alerts for a film or a search of your own are in `/profile`.']
     return _card('New showtimes', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}#settings-theatres')
+
+
+# ─── /setup ───────────────────────────────────────────────────────────────────
+
+SERVER_URL = f'{SETTINGS_URL}#club-settings-discord-server'
+# What doesn't happen without them (Discord's names, features/servers.NEEDED), the worst first.
+WITHOUT = ((('View Channel', 'Send Messages'), "I can't post there at all."),
+           (('Embed Links',), "Most of what I post won't go up."),
+           (('Attach Files',), "The month's card goes up as text."),
+           (('Add Reactions', 'Read Message History'), "I can't mark the posts that counted."),
+           (('Manage Webhooks', 'Create Public Threads', 'Send Messages in Threads'), "Showings won't have their threads."))
+
+
+def connection_embed(club, there, missing, new=False):
+    """Which club this server's connected to, where the bot posts, and what it can't do there.
+    `there`: that channel (None: it's gone, or the bot can't see it). `new`: it was connected just now."""
+    if not club:
+        return _card('Not connected yet', f'A club admin makes a code on {SITE_URL} (Club settings, Discord). '
+                     'Enter it here, in the channel I should post in.', SERVER_URL)
+    lines = [f'I post in {there}. What goes up is in Club settings.' if there else "I can't find the channel I was posting in. Move me to this one, or another."]
+    if missing and there:
+        lines += ['', f"I'm missing {wording.both([f'**{p}**' for p in missing])} there. "
+                  + ' '.join(what for those, what in WITHOUT if set(those) & set(missing))]
+    if new:
+        lines += ['', 'Anyone here who uses a command joins the club. Nobody needs a site account. `/cinemabot` is a good first one.']
+    return _card(f'Connected to {plain(club)}', '\n'.join(lines), SERVER_URL)
+
+
+WHY = {'override': 'picked here', 'env': "pinned in the site's own settings", 'auto': 'automatic'}      # ai.py's words for how each was chosen
+
+
+def models_embed(s):
+    """The AI models in use, and why those."""
+    why = {slot: WHY.get(how, how) for slot, how in s['how'].items()}
+    lines = [f"**Primary:** `{s['primary'] or 'none'}` ({why.get('primary') or 'not chosen yet'})",
+             f"**Fallback:** `{s['fallback'] or 'none'}`" + (f" ({why['fallback']})" if why.get('fallback') else '')]
+    pins = [f'{slot} `{s["env"][slot]}`' for slot in ('primary', 'fallback') if s['env'][slot]]
+    if pins:
+        lines.append(f"Pinned in the site's own settings: {wording.both(pins)}.")
+    lines += ['', 'The chatbot and the site (poll drafts) share these. They\'re checked every day, and when Groq retires one. The owner gets a DM if they change.']
+    return _card('AI models', '\n'.join(lines), SITE_URL)

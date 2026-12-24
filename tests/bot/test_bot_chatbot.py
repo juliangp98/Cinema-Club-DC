@@ -1,6 +1,5 @@
-"""The bot's chatbot and /llm, through the shared AI."""
+"""The bot's chatbot, through the shared AI. (Choosing its models: test_bot_setup.py.)"""
 import asyncio
-import types
 
 import pytest
 
@@ -32,30 +31,6 @@ def test_a_rate_limit_reaches_the_bot_with_a_wait(bot_ai):
     with pytest.raises(bot.llm.RateLimited) as e:
         asyncio.run(bot.llm.chat([{'role': 'user', 'content': 'hi'}]))
     assert abs((e.value.retry_after_sec or 0) - 672.5) < 0.01
-
-
-def test_llm_show_reads_the_shared_status(bot_ai):
-    bot, _ = bot_ai
-    asyncio.run(bot.llm.chat([{'role': 'user', 'content': 'hi'}]))
-    sent = []
-
-    class R:
-        async def defer(self, **k):
-            pass
-
-    class F:
-        async def send(self, content=None, **k):
-            sent.append(content)
-    asyncio.run(bot.llm_cmd.callback(types.SimpleNamespace(response=R(), followup=F(), guild_id=900,
-                                                             user=types.SimpleNamespace(display_name='Admin'))))
-    assert '`qwen/qwen3-32b`' in sent[-1] and 'poll drafts' in sent[-1]
-
-    class Elsewhere:                                     # another club's server: the AI isn't theirs to change
-        async def send_message(self, content=None, **k):
-            sent.append(content)
-    asyncio.run(bot.llm_cmd.callback(types.SimpleNamespace(response=Elsewhere(), followup=F(), guild_id=4321,
-                                                             user=types.SimpleNamespace(display_name='Admin'))))
-    assert sent[-1] == bot.HOME_ONLY_MSG
 
 
 def test_model_changes_reach_the_owner_by_dm_not_the_channel(bot_ai):

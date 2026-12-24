@@ -54,7 +54,7 @@ joins it to a site account later.
 | **You and the club** | `/profile`, a menu: your card, Stubs (check in, put one right), Watchlist (take one off), Taste (genres, bio), Letterboxd (connect, change or disconnect it, and which films were at a theatre), Alerts (where, which, saved searches, whether milestones name you), Site account (enter a code from the site) and Someone else. `member:` goes straight to anyone's: stubs, watchlist, compare, give kernels, and Edit member for a club admin. Profiles, stubs, watchlists and Compare can be posted, the rest never · `/club`, a menu: the club at a glance, Leaderboard, The month (last month's card, this month or the year so far), Theatres and keys, Members, and Quotes (another, find, add, then fix or take one off). `page:` goes straight to one. In the channel these name only members who are in the server and haven't said Never to My milestones; the rest are counted |
 | **Organizers** | Club settings, in `/club` (admins and whoever runs the server have it too): Where answers start, What the bot posts, New showtimes (which theatres') and the Monday digest (see it, then post it). None of it can be posted but the digest |
 | **Club admins** | Edit member, on someone's `/profile` or in the Apps menu of a person or a message: their Letterboxd, watches, kernels, role and name in the club. Who's an admin is the club's say, not Discord's |
-| **Server admins** | `/setup` connect this server to your club (with a code from Club settings), or move the bot's channel (it asks first) · `/llm` (`action:` show or set) the AI models — the whole site's, so only in the home server. Members don't see these: they're for Manage Server by default (grant them to other roles in Server Settings → Integrations) |
+| **Server admins** | `/setup`, a menu: which club this server is connected to, where the bot posts and what it's missing there, Move me here (it asks first), Club settings (the same as in `/club`), and in the home server the AI models, which are the whole site's. `code:` connects the server, with a code from Club settings. Members don't see this command; granting it to a role (Server Settings → Integrations) shows it to them, but changing the connection or the models still takes Manage Server |
 
 Filters depend on each other: pick a film and the days and theatres narrow to where it's showing.
 Days can be typed too (`when:`, and Pick dates in the menu): today, Friday, 12/25, Dec 25, or two with "to" between
@@ -116,10 +116,10 @@ For a club on this site (a club admin and a server admin — often the same pers
    (Theatres), what's on tonight and milestones (Discord), and each game's posts (Games). Members choose what they share themselves.
    Everything starts off (in the site's own club, what's on tonight and milestones start on).
 
-Move the bot to another channel: run `/setup` there (no code needed; it asks before it moves). Disconnect: Club settings → Discord
+Move the bot to another channel: run `/setup` there and press Move me (no code needed; it asks before it moves). Disconnect: Club settings → Discord
 (the bot stays in the server, unconnected; your choices are kept). Removing the bot from the server also
 disconnects it. If the bot loses a permission it needs, whoever connected the server gets a DM, and Club
-settings shows what's missing.
+settings and `/setup` show what's missing (`/setup` also says what doesn't work without it).
 
 ## Films logged on Letterboxd
 
@@ -239,7 +239,7 @@ bot/
 │   ├── challenges.py # /play challenge start|list|scout's flows, a challenge's buttons and channel post, invite and match DMs
 │   ├── tournaments.py # /play tournament start's flow, a tournament's buttons and channel post, invite DMs
 │   ├── club.py      # /club, /leaderboard, Club settings, /help, who's in the server
-│   └── admin.py     # /llm
+│   └── admin.py     # the AI models, in /setup
 ├── api.py           # the backend's internal API client (autocompletes answer from its cache; one retry; slow calls logged)
 ├── embeds.py        # the messages and embeds the bot builds (and HELP_SECTIONS for /help)
 ├── film_embeds.py   # the ones only /films' screens use

@@ -1,7 +1,7 @@
 """The bot in several servers: each command is for its server's club (an
 unconnected server gets only the public commands; in DMs, a menu when you're in
 more than one connected club), each loop posts in each club's own channel,
-/setup connects a server, and the bot keeps each server's member list."""
+and the bot keeps each server's member list. (/setup: test_bot_setup.py.)"""
 import asyncio
 import types
 from datetime import datetime
@@ -195,28 +195,6 @@ def test_drops_post_only_where_that_theatre_is_on(two):
     run(two.bot.announce_loop.coro())
     assert len(two.other_ch.sent) == 1 and 'AFI Silver' in two.other_ch.sent[0][1].title
     assert two.home_ch.sent == []                                                  # club 1 didn't turn AFI on
-
-
-def test_setup_connects_a_server(two):
-    from app import app, db, Group, GroupMembership
-    with app.app_context():
-        g3 = Group(name='Third Club', slug='third-club', is_public=False)
-        db.session.add(g3)
-        db.session.flush()
-        db.session.add(GroupMembership(user_id=two.fay, group_id=g3.id, status='active', role='admin'))
-        db.session.commit()
-    code = client(two.fay).post('/api/groups/third-club/discord/code').json['code']
-    guild = types.SimpleNamespace(id=555, name='Third', member_count=5, me=None)
-    it = interaction(803, 555, 'setup', channel=Channel(5001, guild))
-    it.guild = guild
-    run(two.bot.setup_cmd.callback(it, code))
-    _, _, embed, ephemeral = it.log[-1]
-    assert ephemeral and embed.title == '✅ Connected to Third Club'
-    from features import shared
-    assert shared.club_for_guild(555) is not None                                   # the map knows it right away
-    bad = interaction(803, 556, 'setup', channel=Channel(5002, guild))
-    run(two.bot.setup_cmd.callback(bad, 'WRONGCODE'))
-    assert "That code doesn't work" in bad.log[-1][1]
 
 
 def test_each_servers_members_are_kept(two):

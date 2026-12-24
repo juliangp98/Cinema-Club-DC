@@ -18,7 +18,7 @@ being hard-coded:
   * A model is test-called before it's adopted. Reasoning models that spend
     the whole reply budget "thinking" get reasoning turned down; anything that
     still returns nothing is skipped.
-  * Precedence: an /llm override (saved as a setting), then the GROQ_MODEL /
+  * Precedence: an override from Discord (AI models, in /setup; saved as a setting), then the GROQ_MODEL /
     GROQ_FALLBACK_MODEL env pins, then the ranking — each only while Groq
     still serves it. A fallback pinned to "none" disables the fallback.
   * configure(on_switch=…) is told whenever the choice changes, so the owner
@@ -33,7 +33,7 @@ look() reads a picture, with a model that takes them (PICTURES_PER_DAY).
 
 The choice is shared by every server process (configure(load_shared=…,
 save_shared=…), a setting in the database): a process re-reads it every
-SHARED_RELOAD_SEC, so a check or an /llm change in one reaches the others,
+SHARED_RELOAD_SEC, so a check or a change from Discord in one reaches the others,
 and only one process checks at a time (claim_check). Calls are thread-safe.
 """
 
@@ -133,7 +133,7 @@ def _get_client():
 def configure(on_switch=None, load_overrides=None, load_shared=None, save_shared=None, claim_check=None,
               in_context=None, spend_search=None):
     """on_switch(message): told whenever the model choice changes.
-    load_overrides(): {'primary': str, 'fallback': str} saved by /llm.
+    load_overrides(): {'primary': str, 'fallback': str} saved by AI models in /setup.
     load_shared() / save_shared(dict): the choice every server process uses.
     claim_check(): True if this process may run the background check now.
     in_context(fn): fn wrapped to run on another thread (the app's context).
@@ -280,7 +280,7 @@ def refresh(reason='scheduled'):
             lines = [f'🤖 **AI models** ({reason}): primary `{new[0]}`, fallback `{new[1]}`']
             lines += [f'• Note: {n}.' for n in notes]
             if notes:
-                lines.append('Use `/llm` to pick models, or update the env pins.')
+                lines.append('`/setup`, then AI models, picks others. Or update the env pins.')
             try:
                 _config['on_switch'](new, '\n'.join(lines))
             except Exception as e:
@@ -289,7 +289,7 @@ def refresh(reason='scheduled'):
 
 
 def _use_pins(overrides=None):
-    """No choice yet: the /llm override or env pin, if there is one."""
+    """No choice yet: the override from Discord or the env pin, if there is one."""
     o = overrides or _overrides()
     primary = o['primary'] or ENV_PRIMARY or None
     fallback = o['fallback'] or ENV_FALLBACK or None
