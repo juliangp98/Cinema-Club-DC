@@ -207,7 +207,7 @@ def test_club_settings_are_the_organizers_and_whoever_runs_the_server(bot):
     for phone in (Phone('oz', uid=9204), Phone('sam', uid=9299, manages=True)):
         phone.open('club').press('Club settings')
         assert phone.labels == ['Where answers start', 'What the bot posts', 'New showtimes', 'Monday digest', 'Back', 'Home', 'All of them, on the site']
-        assert fields(phone.embed)['What I post by myself'] == 'Monday digest' and fields(phone.embed)['New showtimes'] == 'None'
+        assert fields(phone.embed)['What I post by myself'] == 'Monday digest, Quotes in the talk' and fields(phone.embed)['New showtimes'] == 'None'
     assert 'each server\'s own' in Phone('oz', uid=9204, guild_id=None).open('club-settings').text
 
 
@@ -215,11 +215,12 @@ def test_what_the_bot_posts(bot):
     from app import app, db, Group
     group = lambda: db.session.get(Group, 1)
     oz = Phone('oz', uid=9204).open('bot-posts')
-    assert oz.chosen('Posts by itself') == ['Monday digest'] and not [l for l in oz.labels if 'Question' in l]      # trivia's off here
+    assert oz.chosen('Posts by itself') == ['Monday digest', 'Quotes in the talk'] and not [l for l in oz.labels if 'Question' in l]      # trivia's off here
     oz.pick('Posts by itself', 'Milestones', "The month's card")
-    assert oz.words == 'Saved.' and "**On:** Milestones, The month's card\n**Off:** What's on tonight, Monday digest" in oz.text
+    assert oz.words == 'Saved.' and "**On:** Milestones, The month's card\n**Off:** What's on tonight, Monday digest, Quotes in the talk" in oz.text
     with app.app_context():
         assert (group().tonight_post, group().milestones_post, group().recap_post, group().digest_enabled) == (False, True, True, False)
+        assert group().quote_replies is False
         group().trivia_enabled = group().bingo_enabled = True
         db.session.commit()
     oz.open('bot-posts')

@@ -247,7 +247,7 @@ def get_group(slug):
 def organizer_fields():
     import game_posts
     return {'theatres', 'trivia_enabled', 'trivia_anytime', 'trivia_source', 'quizzes', 'bingo_enabled', 'bingo_home',
-            'notes_enabled', 'digest_enabled', 'announce_theatres', 'tonight_post', 'milestones_post', 'recap_post', 'show',
+            'notes_enabled', 'digest_enabled', 'announce_theatres', 'tonight_post', 'milestones_post', 'recap_post', 'quote_replies', 'show',
             'challenges_enabled', 'challenge_max_stake', 'challenge_backing',
             *game_posts.SETTINGS.values()}
 
@@ -287,7 +287,7 @@ def update_group(slug):
         theatres_list = data.get('theatres', [])
         group.theatres = ','.join(s for s in theatres_list if s in valid_slugs)
     import bot_posts
-    bot_posts.choose(group, data)                             # what the bot posts by itself, all off by default
+    bot_posts.choose(group, data)                             # what the bot posts by itself
     if isinstance(data.get('announce_theatres'), list):       # 7g: which theatres' new showtimes post in #movies
         bot_posts.announce(group, data['announce_theatres'])
 

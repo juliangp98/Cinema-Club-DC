@@ -26,7 +26,8 @@ import film_pool
 import quote_facts
 
 FRESH = 600                 # seconds a list is good for in a server process: the bot's own quote list lasts as long
-AI_A_DAY = 40               # questions for the AI, picking and writing together, every club's together
+EARLIER = 8                 # how many of the channel's last messages can say which namesake is meant
+AI_A_DAY = 30               # questions for the AI, picking and writing together, every club's together
 AI_SECONDS = 6              # it had this long: then a random pick, or no line
 TO_PICK_FROM = 12           # quotes the AI is shown
 LEADS = 5                   # an actor's surname counts for the ones billed this high (and for directors)
@@ -321,6 +322,12 @@ class Films:
         self.people = {tuple(film_pool.words(who)) for who in people if ' ' in who.strip()}
 
 
+    def typed(self, title, year=None):
+        """The best known film a title may be short for, or typed loosely: a member's quote is from "Anchorman"."""
+        ws = tuple(film_pool.words(title or ''))
+        return max((f for f in self.titles.get(ws, []) if not year or (f.year and abs(f.year - year) <= 1)), key=lambda f: f.votes, default=None)
+
+
 class Names:
     """What a club's quotes can answer to. `quotes`: (id, text, film, character, year). `casts`: a film's key to its
     [(actor, character)], top billed first."""
@@ -332,7 +339,7 @@ class Names:
         surnames, quoted = defaultdict(set), {}
         for q in quotes:
             line = (q.id, q.text)
-            film = quote_facts.film_of(q, films.by_title)
+            film = quote_facts.film_of(q, films.by_title) or films.typed(q.movie, q.year)
             if not film and q.movie:
                 film = film_pool.Film(key=f'quote:{film_pool.same_title(q.movie)}', title=q.movie, year=q.year, genres=frozenset(), votes=0)
                 for ws in _written(q.movie):
@@ -440,8 +447,8 @@ def _lines(lists):
 
 # ─── 5. From the database ─────────────────────────────────────────────────────
 
-_films = None            # (when, Films, casts, the names' source): one for every club
-_clubs = {}              # club id: (what its quotes looked like, when `_films` was made, Names)
+_films = {}              # 'all': (when, Films, casts), one for every club
+_clubs = {}              # club id: (what its quotes looked like, Names)
 
 
 def _pairs(rows):
@@ -472,17 +479,17 @@ def _load_films():
 
 def names_for(group_id):
     """What this club's messages are read with (Names). Made again when its quotes change, or it's FRESH seconds old."""
-    global _films
     from app import Quote, db
     now = time.monotonic()
-    if _films is None or now - _films[0] > FRESH:
-        _films = (now, *_load_films())
+    if 'all' not in _films or now - _films['all'][0] > FRESH:
+        _films['all'] = (now, *_load_films())
         _clubs.clear()
     seen = Quote.seen_by(group_id)
     state = seen.with_entities(db.func.count(), db.func.max(Quote.id), db.func.max(Quote.updated_at)).one()
     kept = _clubs.get(group_id)
     if not kept or kept[0] != tuple(state):
-        kept = _clubs[group_id] = (tuple(state), Names(_films[1], seen.order_by(Quote.id).all(), _films[2]))
+        _, films, casts = _films['all']
+        kept = _clubs[group_id] = (tuple(state), Names(films, seen.order_by(Quote.id).all(), casts))
     return kept[1]
 
 
@@ -531,7 +538,7 @@ def pick(quotes, text, rng=random):
     if len(quotes) == 1:
         return quotes[0]
     some = rng.sample(quotes, min(len(quotes), TO_PICK_FROM))
-    said = _ask(PICK, {'quotes': {k: q[1][:200] for k, q in enumerate(some, 1)}, 'message': _plain_text(text)}, 300)
+    said = _ask(PICK, {'quotes': {k: q[1][:200] for k, q in enumerate(some, 1)}, 'message': _plain_text(text)}, 200)
     number = re.fullmatch(r'\W*(\d{1,2})\W*', said or '')
     return some[int(number[1]) - 1] if number and 1 <= int(number[1]) <= len(some) else rng.choice(some)
 
@@ -550,7 +557,7 @@ def clean(line, title, text):
 def write(film, text):
     """One short line of the AI's about a film we have no quotes for, or None."""
     from typed import _plain_text
-    return clean(_ask(WRITE, {'film': film.label, 'message': _plain_text(text)}, 300), film.title, text)
+    return clean(_ask(WRITE, {'film': film.label, 'message': _plain_text(text)}, 200), film.title, text)
 
 
 def reply(group, text, earlier=(), may_write=False, rng=random):

@@ -222,6 +222,12 @@ def migrate():
             db.session.execute(db.text(f"UPDATE 'group' SET {on} WHERE id = :g"), {'g': HOME_GROUP_ID})
             db.session.add(BotSetting(key=done, value='1'))
             db.session.commit()
+    # The quotes it drops into the talk were always on: every club keeps them until an organizer turns them off (Dec 2026).
+    try:
+        db.session.execute(db.text("ALTER TABLE 'group' ADD COLUMN quote_replies BOOLEAN DEFAULT 1"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()   # already added
     # SEO (Oct 2026): with the site open to search engines, the Discord
     # server's club becomes invite-only — not listed on the Clubs page, and
     # strangers can't ask to join (an admin can change it in Club settings).

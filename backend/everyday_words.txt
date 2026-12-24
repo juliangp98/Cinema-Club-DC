@@ -413,20 +413,21 @@ dead, no country for old men, nosferatu, o brother where art thou, ocean s eight
 in america, once upon a time in the west, one flew over the cuckoo s nest, oppenheimer, pan s labyrinth, paths of glory, pirates of the caribbean,
 planet of the apes, portrait of a lady on fire, pulp fiction, punch drunk love, raging bull, ready player one, reservoir dogs, robocop, rocky horror
 picture show, rosemary s baby, saving private ryan, scarface, se7en, seven samurai, shaun of the dead, shrek, sicario, silence of the lambs, silver
-linings playbook, sister act, skyfall, sleepless in seattle, snowpiercer, spaceballs, spider man, spirited away, star trek, star wars, star wars a new
-hope, superbad, suspiria, tenet, the avengers, the batman, the big short, the birdcage, the blair witch project, the blues brothers, the breakfast
-club, the bridge on the river kwai, the brutalist, the curious case of benjamin button, the dark knight, the dark knight rises, the day the earth
-stood still, the deer hunter, the departed, the devil wears prada, the elephant man, the empire strikes back, the evil dead, the exorcist, the fast
-and the furious, the fellowship of the ring, the fifth element, the godfather, the goonies, the green mile, the handmaiden, the hateful eight, the
-holdovers, the hunger games, the hurt locker, the imitation game, the incredible hulk, the incredibles, the irishman, the iron giant, the italian job,
-the jungle book, the karate kid, the king s speech, the lion king, the little mermaid, the lord of the rings the fellowship of the ring, the lord of
-the rings the return of the king, the lord of the rings the two towers, the machinist, the matrix, the naked gun, the nightmare before christmas, the
-parent trap, the passion of the christ, the princess bride, the princess diaries, the revenant, the rocky horror picture show, the running man, the
-school of rock, the seventh seal, the shape of water, the shining, the silence of the lambs, the sixth sense, the terminator, the thin red line, the
-untouchables, the wolf of wall street, the zone of interest, there s something about mary, three billboards outside ebbing missouri, to have and have
-not, to kill a mockingbird, tommy boy, top gun, top gun maverick, toy story, trainspotting, tropic thunder, true grit, twin peaks fire walk with me,
-uncut gems, v for vendetta, videodrome, wall e, war of the worlds, wayne s world, when harry met sally, who framed roger rabbit, wolf of wall street,
-zoolander, zootopia
+linings playbook, sister act, skyfall, sleepless in seattle, snowpiercer, spaceballs, spider man, spider man 2, spider man 3, spider man across the
+spider verse, spider man brand new day, spider man far from home, spider man homecoming, spider man into the spider verse, spider man no way home,
+spirited away, star trek, star wars, star wars a new hope, superbad, suspiria, tenet, the amazing spider man, the amazing spider man 2, the avengers,
+the batman, the big short, the birdcage, the blair witch project, the blues brothers, the breakfast club, the bridge on the river kwai, the brutalist,
+the curious case of benjamin button, the dark knight, the dark knight rises, the day the earth stood still, the deer hunter, the departed, the devil
+wears prada, the elephant man, the empire strikes back, the evil dead, the exorcist, the fast and the furious, the fellowship of the ring, the fifth
+element, the godfather, the goonies, the green mile, the handmaiden, the hateful eight, the holdovers, the hunger games, the hurt locker, the
+imitation game, the incredible hulk, the incredibles, the irishman, the iron giant, the italian job, the jungle book, the karate kid, the king s
+speech, the lion king, the little mermaid, the lord of the rings the fellowship of the ring, the lord of the rings the return of the king, the lord of
+the rings the two towers, the machinist, the matrix, the naked gun, the nightmare before christmas, the parent trap, the passion of the christ, the
+princess bride, the princess diaries, the revenant, the rocky horror picture show, the running man, the school of rock, the seventh seal, the shape of
+water, the shining, the silence of the lambs, the sixth sense, the terminator, the thin red line, the untouchables, the wolf of wall street, the zone
+of interest, there s something about mary, three billboards outside ebbing missouri, to have and have not, to kill a mockingbird, tommy boy, top gun,
+top gun maverick, toy story, trainspotting, tropic thunder, true grit, twin peaks fire walk with me, uncut gems, v for vendetta, videodrome, wall e,
+war of the worlds, wayne s world, when harry met sally, who framed roger rabbit, wolf of wall street, zoolander, zootopia
 
 [not only films]
 # Titles with a rarer word in them that people also say of other things.

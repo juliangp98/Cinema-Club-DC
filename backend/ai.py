@@ -198,13 +198,14 @@ def _model_gone(err):
     return any(code in str(err) for code in _MODEL_GONE_CODES)
 
 
-def _complete(model, messages, max_tokens, extra=None, json_mode=False):
+def _complete(model, messages, max_tokens, extra=None, json_mode=False, within=None):
     if extra is None:
         extra = _extras.get(model, _LOW_REASONING if model.startswith(_LOW_REASONING_PREFIXES) else {})
     kwargs = dict(extra)
     if json_mode:
         kwargs['response_format'] = {'type': 'json_object'}
-    resp = _get_client().chat.completions.create(model=model, max_tokens=max_tokens, messages=messages, **kwargs)
+    client = _get_client().with_options(timeout=within, max_retries=0) if within else _get_client()
+    resp = client.chat.completions.create(model=model, max_tokens=max_tokens, messages=messages, **kwargs)
     return (resp.choices[0].message.content or '').strip()
 
 
@@ -384,11 +385,12 @@ def status():
     }
 
 
-def chat(messages, max_tokens=300, json_mode=False, spare=False):
+def chat(messages, max_tokens=300, json_mode=False, spare=False, within=None):
     """messages: OpenAI-style [{role, content}] (system first). Uses the primary
     model; on a 429 or a retired model it moves to the fallback (re-selecting
     first when one was retired). `spare`: the fallback first, for small jobs that
-    needn't use up the chatbot's (and the photos') day. Raises RateLimited when every
+    needn't use up the chatbot's (and the photos') day. `within`: how many seconds a model
+    has, with no second try, for a job that can do without. Raises RateLimited when every
     model tried is rate-limited, Unavailable when none can answer."""
     from groq import BadRequestError, NotFoundError, RateLimitError
     current()
@@ -401,7 +403,7 @@ def chat(messages, max_tokens=300, json_mode=False, spare=False):
             break
         tried.add(model)
         try:
-            return _complete(model, messages, max_tokens, json_mode=json_mode)
+            return _complete(model, messages, max_tokens, json_mode=json_mode, within=within)
         except RateLimitError as e:
             rate_limited = e
             print(f'ai: {model} is rate-limited; trying the other')
@@ -409,7 +411,7 @@ def chat(messages, max_tokens=300, json_mode=False, spare=False):
             if json_mode and not _model_gone(e):
                 # Some models reject JSON mode: one plain retry on the same model.
                 try:
-                    return _complete(model, messages, max_tokens)
+                    return _complete(model, messages, max_tokens, within=within)
                 except Exception:
                     pass
             if not _model_gone(e):

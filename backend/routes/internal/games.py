@@ -638,6 +638,22 @@ def internal_quotes():
     return jsonify([row.to_dict() for row in query.order_by(order).limit(limit)])
 
 
+@app.route('/api/internal/quotes/named', methods=['POST'])
+@require_internal
+def internal_quote_named():
+    """Somebody said something in a club's channel, and the bot's roll came up: the line to answer with, if
+    there is one. text; earlier: the channel's last messages, the latest first; write: the roll allows a line
+    of the AI's own. `random`: they named nothing, so any quote will do if they were talking movies."""
+    data = request.json or {}
+    group = db.session.get(Group, _quote_group() or 0)
+    if not group or group.quote_replies is False:
+        return jsonify({'line': None, 'random': False})
+    import quote_replies
+    earlier = [str(t)[:600] for t in data.get('earlier') or []][:quote_replies.EARLIER]
+    line, named = quote_replies.reply(group, str(data.get('text') or ''), earlier, may_write=bool(data.get('write')))
+    return jsonify({'line': line, 'random': not named})
+
+
 @app.route('/api/internal/quotes/<int:quote_id>')
 @require_internal
 def internal_quote(quote_id):

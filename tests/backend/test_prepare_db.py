@@ -44,6 +44,24 @@ def test_a_start_that_was_cut_short_is_finished_the_next_time():
         assert on() == [False, True, True]
 
 
+def test_every_club_keeps_its_quotes_until_it_turns_them_off():
+    """The bot always dropped quotes into the talk: the switch for it starts on for the clubs there are, once."""
+    from app import app, db, Group, migrate
+    from helpers import setup_db
+    setup_db()
+    with app.app_context():
+        db.session.add(Group(name='Another club', slug='another-club'))
+        db.session.commit()
+        db.session.execute(db.text("ALTER TABLE 'group' DROP COLUMN quote_replies"))
+        db.session.commit()
+        migrate()
+        assert {g.quote_replies for g in Group.query} == {True}
+        Group.query.filter_by(slug='another-club').one().quote_replies = False
+        db.session.commit()
+        migrate()
+        assert Group.query.filter_by(slug='another-club').one().quote_replies is False
+
+
 def test_the_scripts_prepare_the_database_first(monkeypatch):
     import app as A
     import backfill_enrichment as B
