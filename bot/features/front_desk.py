@@ -77,8 +77,9 @@ def tonight_view(shows):
 async def show(channel, posts):
     """Put up (or bring up to date) what games_loop was handed: [{id, kind: tonight | news | recap, …}].
     One that fails is tried again in a minute, and doesn't hold up the others."""
-    news = [p for p in posts if p['kind'] == 'news']
+    news = [p for p in posts if p['kind'] == 'news' and not p.get('gone')]
     todo = [(show_news, news)] if news else []
+    todo += [(take_back, p) for p in posts if p.get('gone')]
     todo += [({'tonight': show_tonight, 'recap': show_recap}[p['kind']], p) for p in posts if p['kind'] != 'news']
     for put_up, what in todo:
         try:
@@ -126,6 +127,24 @@ async def show_news(channel, news):
     for p in news:
         await api.post('/api/internal/games/posted', {'post_id': p['id'], 'message_id': str(_said[p['id']])})
         _said.pop(p['id'])
+
+
+async def take_back(channel, post):
+    """Whoever this stat is about would rather it wasn't there: its message goes, or its card out of a message with others in it."""
+    try:
+        if post['alone']:
+            await channel.get_partial_message(int(post['gone'])).delete()
+        else:
+            message = await channel.fetch_message(int(post['gone']))
+            left = [e for i, e in enumerate(message.embeds) if i != post['at']]
+            for e in left:                                               # a map of ours stays in its card, by its own name
+                mine = next((a.filename for a in message.attachments if e.image and f'/{a.filename}' in (e.image.url or '')), None)
+                if mine:
+                    e.set_image(url=f'attachment://{mine}')
+            await message.edit(embeds=left)
+    except discord.NotFound:
+        pass                                                             # somebody's deleted it already
+    await api.post('/api/internal/games/posted', {'post_id': post['id'], 'gone': True})
 
 
 async def show_recap(channel, post):

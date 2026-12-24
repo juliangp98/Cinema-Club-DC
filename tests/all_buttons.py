@@ -56,7 +56,7 @@ def said(i):
         'lb-connect': None, 'lb-mine': dict(a='1'), 'lb-save': None, 'lb-club': None, 'lb-fill': None, 'lb-whose': dict(n='nobodys_yet'), 'lb-is': dict(n='nobodys_yet'),
         'profile': dict(u=w), 'stubs': dict(u=w), 'went': dict(s=i.past), 'stats': dict(u=w), 'stat': dict(n='nights:me:2026', u=w), 'stub': dict(i=f'f{i.stub}'),
         'fix-where': dict(i=f'f{i.stub}', w='home'), 'fix-format': dict(i=f'f{i.stub}'), 'fix-day': dict(i=f'f{i.stub}'), 'fix-film': dict(i=f'f{i.stub}'),
-        'watchlist': dict(u=w), 'bio': None, 'code': None, 'person': dict(u=w), 'their-stubs': dict(u=w), 'their-stats': dict(u=w),
+        'watchlist': dict(u=w), 'bio': None, 'code': None, 'whose-code': dict(c='NOTACODE'), 'use-code': dict(c='NOTACODE'), 'person': dict(u=w), 'their-stubs': dict(u=w), 'their-stats': dict(u=w),
         'their-stat': dict(n='nights:me:2026', u=w), 'their-list': dict(u=w), 'compare': dict(u=w, a=t), 'edit': dict(u=w), 'give': dict(u=w, s=i.past),
         'toss': dict(u=w, s=i.past),
         'leaderboard': None, 'month': None, 'club-stat': dict(n='nights:club:2026'), 'post-mode': dict(k='films', v='me'), 'puzzle-say': dict(p=1, ok='1'),

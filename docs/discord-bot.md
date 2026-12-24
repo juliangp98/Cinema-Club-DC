@@ -54,7 +54,7 @@ joins it to a site account later.
   with Went / Didn't go. Closed DMs: it asks after their next command instead.
 - **Alerts by DM** — for members who chose Discord for their alerts. Each is what it's about, with its buttons (a film and when it's playing,
   the question to answer, an invite, your bingo card and a button to post it); several about films are one message with their posters.
-- **Chat** — `@CinemaBot what should I see this weekend?`: recommendations grounded in the club's data
+- **Chat** — `@CinemaBot what should I see this weekend?`, or anything in a DM, no tag needed: recommendations grounded in the club's data
   (club members, needs `GROQ_API_KEY`); typing `what is thy wisdom CinemaBot` gets a movie quote, and
   talk in the club's channel sometimes does too ([how](#quotes-in-the-talk)). Asked what somebody or the club has
   seen ("how many have I seen on 35mm", "what did I think of Heat", "who's seen the most"), it gets a few true lines to answer from: 150 words

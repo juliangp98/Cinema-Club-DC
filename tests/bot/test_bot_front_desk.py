@@ -10,7 +10,7 @@ import pytest
 
 from discord_phone import Phone
 from helpers import FakeInteraction, items_of, patch_bot, patch_bot_api, press
-from news_club import c, clock, saw, says, seen, show, wants  # noqa: F401 — fixtures
+from news_club import c, clock, saw, says, shares, seen, show, wants  # noqa: F401 — fixtures
 
 
 def gone():
@@ -27,6 +27,23 @@ class Message:
         self.channel.up[self.id].said.update(said)
         self.channel.up[self.id].edits += 1
 
+    async def delete(self):
+        if self.id not in self.channel.up:
+            raise gone()
+        del self.channel.up[self.id]
+
+    @property
+    def embeds(self):
+        """As Discord hands them back: a picture of ours has an address there by then."""
+        mine = self.said.get('embeds') or [self.said['embed']]
+        out = [e.copy() for e in mine]
+        for e in out:
+            if (e.image.url or '').startswith('attachment://'):
+                e.set_image(url=e.image.url.replace('attachment://', 'https://cdn.discordapp.com/attachments/1/2/') + '?ex=1')
+        return out
+
+    attachments = property(lambda self: [SimpleNamespace(filename=self.said['file'].filename)] if self.said.get('file') else [])
+
 
 class Channel:
     ids = iter(range(5000, 9000))
@@ -38,6 +55,11 @@ class Channel:
 
     def get_partial_message(self, mid):
         return Message(self, mid)
+
+    async def fetch_message(self, mid):
+        if mid not in self.up:
+            raise gone()
+        return self.up[mid]
 
     async def send(self, content=None, *, allowed_mentions, nonce, **said):
         assert allowed_mentions.everyone is False and allowed_mentions.users is False and len(nonce) <= 25
@@ -262,6 +284,44 @@ def test_a_milestone_and_a_stat_share_a_message(w):
     assert marks.description == 'Bo just saw film number 10 this year.\nFirst key of the year: Cy, AFI Silver, three visits.'
     assert png(m.said['file']) and m.said['file'].description == marks.description and marks.image.url == 'attachment://map.png' and not stat.image.url
     assert stat.description == "Ana's longest sit this year: Long, 3h\u00a020m." and w.ch.sent == 1
+
+
+def never(c, who, how='milestones'):
+    from app import app, db, User, _update_profile_fields
+    if how == 'milestones':
+        shares(c, who, 'milestones', 'never')
+    else:
+        with app.app_context():
+            _update_profile_fields(db.session.get(User, c[who]), {'stats_shown': False})
+            db.session.commit()
+
+
+@pytest.mark.parametrize('how', ['milestones', 'stats'])
+def test_never_takes_down_the_stats_that_are_up(w, how):
+    """Its own message goes; out of one with a milestone in it, only its card does, and the map stays where it was."""
+    from app import app, GamePost
+    saw(w.c, 'Bo', 9), saw(w.c, 'Cy', 2, theatre='afi'), sees(w, 'Short', 'Ana', day=-20, theatre='suns')
+    w.passes()
+    saw(w.c, 'Bo'), saw(w.c, 'Cy', theatre='afi', day=-2), sees(w, 'Long', 'Ana', 200, theatre='suns')
+    w.passes()
+    w.clock(day=1)
+    sees(w, 'Longer', 'Ana', 240, day=0, theatre='avalon', hour=7)
+    w.passes()
+    first, second = w.ch.up.values()
+    assert len(first.said['embeds']) == 2 and second.said['embed'].title == '240 minutes'
+    never(w.c, 'Ana', how)
+    w.clock(day=1, hour=4)                                             # (it doesn't wait for morning)
+    w.passes(3)
+    [left] = w.ch.up.values()
+    [card] = left.said['embeds']
+    assert left is first and card.description.startswith('Bo just saw film number 10') and card.image.url == 'attachment://map.png' and left.edits == 1
+    with app.app_context():
+        assert {p.status for p in GamePost.query.filter(GamePost.ref.like('stat:%'))} == {'removed'}
+        assert {p.status for p in GamePost.query.filter(GamePost.ref.like('films:%'))} == {'posted'}
+    shares(w.c, 'Ana', 'milestones', 'always')
+    w.clock(day=1, hour=20)
+    w.passes(2)
+    assert w.ch.sent == 2                                              # and saying yes again doesn't bring them back
 
 
 def test_overnight_they_wait_for_each_other(w):

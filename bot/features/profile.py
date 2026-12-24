@@ -132,9 +132,9 @@ async def stat_of(n, asker, by=None):
 
 def said_here(n):
     """For once a stat has been posted: in the club's own channel it's been said, so the bot doesn't say it by itself."""
-    async def say_so(press):
+    async def say_so(press, up):
         if getattr(channel_for(club()), 'id', None) == press.channel_id:
-            await api.post('/api/internal/stats', {**discord_identity(press), 'name': n})
+            await api.post('/api/internal/stats', {**discord_identity(press), 'name': n, 'message_id': str(up.message_id)})
     return say_so
 
 
@@ -308,12 +308,30 @@ async def account(m):
 
 @menu.form('code', 'Your code from the site', [menu.Field('code', 'Code', 'The six characters from your profile menu on the site', max=12)])
 async def code(m, code):
-    """Joins what they did here with the account the code is from."""
+    code = ''.join(c for c in code if c.isalnum())[:12]
+    await _code(m, code, look=True)                                     # (a wrong one is said here, over the form's own screen)
+    return menu.to('whose-code', c=code)
+
+
+async def _code(m, code, **how):
     try:
-        r = await api.post('/api/internal/link/verify', {'code': code, 'discord_user_id': m.uid, 'discord_username': m.interaction.user.name})
+        return await api.post('/api/internal/link/verify', {'code': code, 'discord_user_id': m.uid, 'discord_username': m.interaction.user.name, **how})
     except Exception as e:
         raise menu.Sorry({404: "That code isn't right. Check it on the site and try again.",
                           410: 'That code has run out. Get a new one from your profile menu on the site.'}[e.status]) if getattr(e, 'status', None) in (404, 410) else e
+
+
+@menu.screen('whose-code', parent='account')
+async def whose_code(m, c=''):
+    """Whose account the code is from, before anything's joined: it can't be undone, and somebody could have given them theirs."""
+    r = await _code(m, c, look=True)
+    return menu.Card(people_embeds.whose_code_embed(r, SITE_NAME), [[menu.button("Yes, that's me", menu.to('use-code', c=c), 'yes')]])
+
+
+@menu.action('use-code')
+async def use_code(m, c=''):
+    """Joins what they did here with the account the code is from."""
+    r = await _code(m, c)
     m.say(f"You're **{plain(r['user']['name'])}** on {SITE_NAME} now. What you did here is part of that account.")
     return menu.to('account')
 

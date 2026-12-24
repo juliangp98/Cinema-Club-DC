@@ -63,7 +63,8 @@ async def filmlinkd(message):
         print(f'Filmlinkd post {message.id}: {err!r}')
     if said.get('reply'):
         try:
-            await message.reply(wording.stars_moved(said['reply'], message.id >> 22), mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+            mine = await message.reply(wording.stars_moved(said['reply'], message.id >> 22), mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+            await api.post('/api/internal/games/posted', {'post_id': said['reply']['post_id'], 'message_id': str(mine.id)})      # (so it can be taken down)
         except Exception as err:
             print(f'under Filmlinkd post {message.id}: {err!r}')
 

@@ -271,7 +271,7 @@ export function NewChallenge({ apiBase, groupId, settings, viewerId, rematchOf, 
 export default function ChallengesSection({ apiBase, groupId, viewerId, canRun }) {
   const navigate = useNavigate();
   const { data, error, reload } = useJson(groupId ? `${apiBase}/api/challenges?group_id=${groupId}` : null, { refreshOn: "kernels" });
-  const cups = useJson(groupId && data?.enabled ? `${apiBase}/api/tournaments?group_id=${groupId}` : null, { refreshOn: "kernels" }).data;
+  const cups = useJson(groupId && data ? `${apiBase}/api/tournaments?group_id=${groupId}` : null, { refreshOn: "kernels" }).data;
   const [making, setMaking] = useState(null);           // {} or a scouting pick's preset
   const [cup, setCup] = useState(false);
   const lists = useMemo(() => {
@@ -285,13 +285,28 @@ export default function ChallengesSection({ apiBase, groupId, viewerId, canRun }
             ["Decided", all.filter(c => c.status !== "open"), ts.filter(t => ["done", "cancelled"].includes(t.status))]];
   }, [data, cups]);
   if (!data) return error ? <LoadError what="challenges" onRetry={reload} /> : <Loading context="games" compact />;
-  if (!data.enabled) {
-    return canRun ? (
-      <p className="ui-note">Challenges are off. <Link to="/club?tab=settings#settings-games">Turn them on in Club settings</Link></p>
-    ) : <p className="ui-note">Challenges aren't on in this club yet.</p>;
-  }
   const open = c => navigate(`/challenges/${c.id}`);
-  const empty = lists.every(([, l, t]) => !l.length && !t.length);
+  const shown = (data.enabled ? lists : lists.slice(0, 2)).filter(([, l, t]) => l.length > 0 || t.length > 0);      // off: what had begun can still be finished
+  const cards = shown.map(([title, list, ts]) => (
+    <div key={title}>
+      <h3 className="pv-past-title">{title}</h3>
+      <div className="pv-cards">
+        {ts.map(t => <TournamentCard key={`t${t.id}`} t={t} marked onOpen={() => navigate(`/tournaments/${t.id}`)} />)}
+        {list.map(c => <ChallengeCard key={c.id} c={c} onOpen={() => open(c)} />)}
+      </div>
+    </div>
+  ));
+  if (!data.enabled) {
+    return (
+      <>
+        <p className="ui-note">
+          {shown.length ? "Challenges are off now. The ones that had started can still be finished." : canRun ? "Challenges are off." : "Challenges aren't on in this club yet."}
+          {canRun && <> <Link to="/club?tab=settings#settings-games">Turn them on in Club settings</Link></>}
+        </p>
+        {cards}
+      </>
+    );
+  }
   return (
     <>
       <div className="ch-head">
@@ -303,16 +318,8 @@ export default function ChallengesSection({ apiBase, groupId, viewerId, canRun }
         {scout => <ScoutPicks apiBase={apiBase} groupId={groupId} picks={scout.picks}
                               onChallenge={p => setMaking({ opponent: p.user.id, kind: p.suggest.kind, stake: p.suggest.stake })} />}
       </ChallengeStats>
-      {empty && <p className="pv-empty">No challenges yet. Start one!</p>}
-      {lists.map(([title, list, ts]) => (list.length > 0 || ts.length > 0) && (
-        <div key={title}>
-          <h3 className="pv-past-title">{title}</h3>
-          <div className="pv-cards">
-            {ts.map(t => <TournamentCard key={`t${t.id}`} t={t} marked onOpen={() => navigate(`/tournaments/${t.id}`)} />)}
-            {list.map(c => <ChallengeCard key={c.id} c={c} onOpen={() => open(c)} />)}
-          </div>
-        </div>
-      ))}
+      {!shown.length && <p className="pv-empty">No challenges yet. Start one!</p>}
+      {cards}
       {making && <NewChallenge apiBase={apiBase} groupId={groupId} settings={data} viewerId={viewerId} preset={making}
                                onClose={() => setMaking(null)} onMade={c => navigate(`/challenges/${c.id}`)} />}
       {cup && cups && <NewTournament apiBase={apiBase} groupId={groupId} settings={data} options={cups} viewerId={viewerId}

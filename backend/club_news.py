@@ -88,6 +88,7 @@ def to_post(group, now):
         elif stat:
             post.status = 'expired'                          # it doesn't stand anymore: no need to work that out every minute
             db.session.commit()
+    out += stat_news.alone(group, stat_news.to_take_down) or []          # (whatever the hour, and whether or not they're still on)
     for post in q.filter(GamePost.status == 'posted', GamePost.kind == 'tonight', GamePost.message_id.isnot(None),
                          GamePost.ref >= (now - timedelta(days=1)).date().isoformat()):
         shown = _to_show(post, group, now)

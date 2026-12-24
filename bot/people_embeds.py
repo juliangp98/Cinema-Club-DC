@@ -276,6 +276,14 @@ def alert_settings_embed(s):
     return embed
 
 
+def whose_code_embed(r, site):
+    """Whose account a code is from, and what a yes does."""
+    since = f", there since {datetime.fromisoformat(r['user']['since']).strftime('%B %Y')}" if r['user'].get('since') else ''
+    does = (f"Your Discord is linked to **{plain(r['from'])}**'s account on {site} now, and would move to this one." if r.get('from') else
+            "Everything you've done here becomes part of it, and that can't be undone.")
+    return _card('Is this you?', f"The code is from **{plain(r['user']['name'])}**'s account on {site}{since}.\n\n{does}\n\nIf somebody else gave you the code, stop here.")
+
+
 def account_embed(p, site):
     """Their account on the site, or that they don't need one."""
     if p.get('site_account'):

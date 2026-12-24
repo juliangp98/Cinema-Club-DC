@@ -480,6 +480,8 @@ LINK_TRIES = 10            # codes one Discord account may try in an hour
 @app.route('/api/internal/link/verify', methods=['POST'])
 @require_internal
 def internal_link_verify():
+    """{code, discord_user_id, discord_username}: that Discord account is the site account's the code is from. With `look`, only whose it is:
+    {user, from: the site account it's linked to now, or None}. A code somebody else gave you would hand them what you did here."""
     data = request.json or {}
     code = (data.get('code') or '').strip().upper()
     discord_user_id = str(data.get('discord_user_id') or '').strip()
@@ -498,6 +500,10 @@ def internal_link_verify():
     # using the bot first) merges into this one; another site account just
     # loses the link.
     other = User.query.filter_by(discord_user_id=discord_user_id).first()
+    if data.get('look'):
+        linked = other if other and other.id != user.id and other.email else None
+        return jsonify({'user': {'id': user.id, 'name': user.name, 'since': user.created_at.isoformat() if user.created_at else None},
+                        'from': linked and linked.name})
     if other and other.id != user.id:
         if other.email is None:
             accounts.merge(user, other)

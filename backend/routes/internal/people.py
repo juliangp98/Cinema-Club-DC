@@ -189,13 +189,14 @@ def internal_stats():
 @require_internal
 @club_only
 def internal_stat_posted():
-    """Whoever's asking has just posted one of these ({name}) in the club's channel, so it doesn't go up again by itself (stat_news.py)."""
+    """Whoever's asking has just posted one of these ({name, message_id}) in the club's channel, so it doesn't go up again by itself (stat_news.py)."""
     import stat_news
     user, err = resolve_discord_user(request.json or {})
     if err:
         return err
     try:
-        stat_news.by_hand(group := db.session.get(Group, request_group()), person_cards.stat(group, str(request.json.get('name') or ''), user))
+        told = person_cards.stat(group := db.session.get(Group, request_group()), str(request.json.get('name') or ''), user)
+        stat_news.by_hand(group, told, request.json.get('message_id'), own=told['name'].split(':')[1] == str(user.id))
     except Refused:                                          # (it stood when they pressed: nothing to keep out anymore)
         pass
     db.session.commit()

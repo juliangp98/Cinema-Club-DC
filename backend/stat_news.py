@@ -206,8 +206,37 @@ def told(group, d, now):
     return t if tidbits.step(d['key'], _number(t)) >= d['step'] else None
 
 
-def by_hand(group, t):
-    """Somebody has put this stat (tidbits.tidbit's) in the channel themselves, so it's been said. The caller commits."""
+def take_down(user):
+    """What the channel was told of theirs comes down: the stats, and the replies when their stars moved. 'unsaid' until the bot has done it
+    (to_take_down). One that's on its way doesn't go up. The caller commits."""
+    from app import GamePost
+    for p in GamePost.query.filter(GamePost.kind == 'news', GamePost.status.in_(('approved', 'posted')),
+                                   (GamePost.ref.like('stat:%') | GamePost.ref.like('reply:%'))):
+        said = json.loads(p.payload_json or '{}')
+        if said.get('user_id') == user.id and not said.get('own'):
+            p.status = 'expired' if p.status == 'approved' else 'unsaid' if p.message_id else p.status
+
+
+def to_take_down(group):
+    """[{id, kind, gone: the message, alone: nothing else is in it, at: which of its cards it is}], one from a message at a time (the
+    next one's place depends on it)."""
+    from app import GamePost
+    out, seen = [], set()
+    for p in GamePost.query.filter_by(group_id=group.id, kind='news', status='unsaid').order_by(GamePost.id):
+        if p.message_id in seen:
+            continue
+        seen.add(p.message_id)
+        there = GamePost.query.filter(GamePost.group_id == group.id, GamePost.kind == 'news', GamePost.message_id == p.message_id,
+                                      GamePost.status.in_(('posted', 'unsaid'))).order_by(GamePost.id).all()
+        stats = [x.id for x in there if x.ref.startswith('stat:')]             # (the milestones are one card, over them: front_desk.show_news)
+        out.append({'id': p.id, 'kind': 'news', 'gone': p.message_id, 'alone': len(there) == 1,
+                    'at': (len(stats) < len(there)) + stats.index(p.id) if p.id in stats else 0})
+    return out
+
+
+def by_hand(group, t, message_id=None, own=False):
+    """Somebody has put this stat (tidbits.tidbit's) in the channel themselves, so it's been said. `message_id`: where, if the bot put it
+    there for them. `own`: it's their own. The caller commits."""
     import game_posts
     from app import GamePost
     key, whose, year = t['name'].split(':')
@@ -215,7 +244,10 @@ def by_hand(group, t):
         return
     GamePost.query.filter(GamePost.group_id == group.id, GamePost.kind == 'news', GamePost.ref.like(_ref(year, key, whose, '%')),
                           GamePost.status == 'approved').update({'status': 'expired'}, synchronize_session=False)
-    game_posts.put(group, 'news', _ref(year, key, whose, tidbits.step(key, _number(t))), {'what': 'stat', 'user_id': int(whose)}, 'posted')
+    post, new = game_posts.put(group, 'news', _ref(year, key, whose, tidbits.step(key, _number(t))),
+                               {'what': 'stat', 'user_id': int(whose), **({'own': True} if own else {})}, 'posted')
+    if new and message_id:
+        post.message_id = str(message_id)[:30]
 
 
 def _ref(year, key, uid, step):
@@ -284,7 +316,8 @@ def merged(was, old, new):
 
 def reply(group, message_id):
     """What to say under Filmlinkd's post, now that it's been read (stubs.from_post): {up, by: "a star and a half", since: the day of the last
-    ones, on: this one's, times: which time this was, from the third on, if the channel knows them all}. None, nearly always. Once it's
+    ones, on: this one's, times: which time this was, from the third on, if the channel knows them all,
+    post_id: to say which message it is, once it's there}. None, nearly always. Once it's
     been given it has been said, whether or not it gets there. Commits."""
     import game_posts
     import second_looks
@@ -309,8 +342,8 @@ def reply(group, message_id):
     day = places.post_day(now).isoformat()
     sent_once.one_at_a_time()
     today = [p.ref.split(':')[2] for p in _posts(group, f'reply:{day}:%')]
-    new = len(today) < REPLIES and str(user.id) not in today and game_posts.put(
-        group, 'news', f'reply:{day}:{user.id}:{message_id}', {'what': 'reply', 'user_id': user.id}, 'posted')[1]
+    kept, new = game_posts.put(group, 'news', f'reply:{day}:{user.id}:{message_id}', {'what': 'reply', 'user_id': user.id}, 'posted') \
+        if len(today) < REPLIES and str(user.id) not in today else (None, False)
     on = s.seen_on.isoformat()
     db.session.commit()
-    return {'up': change > 0, 'by': tidbits.a_star(abs(change)), 'since': since.isoformat(), 'on': on, 'times': times if times and times > 2 else None} if new else None
+    return {'post_id': kept.id, 'up': change > 0, 'by': tidbits.a_star(abs(change)), 'since': since.isoformat(), 'on': on, 'times': times if times and times > 2 else None} if new else None

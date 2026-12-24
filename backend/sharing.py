@@ -51,6 +51,18 @@ def set_share_pref(user, kind, value):
     import json
     if kind in SHARE_KINDS and value in SHARE_ONLY.get(kind, SHARE_CHOICES):
         user.share_prefs = json.dumps({**_chosen(user), kind: value})       # only what they've picked: the rest is whatever it starts as
+        if (kind, value) == ('milestones', 'never'):
+            take_down_stats(user)
+
+
+def take_down_stats(user):
+    """They'd rather their stats weren't in the channel: the ones that are there come down, whoever put them up, but for what they posted
+    themselves (that one has its own button). The caller commits."""
+    import stat_news
+    for p in DiscordPost.query.filter(DiscordPost.kind == 'stat', DiscordPost.user_id != user.id, DiscordPost.note.like(f'%:{user.id}:%'),
+                                      DiscordPost.status.in_(LIVE_POSTS)):
+        p.status, p.dirty = ('cancelled', False) if p.status == 'pending' else ('removing', True)
+    stat_news.take_down(user)
 
 
 def _request_cache(name):

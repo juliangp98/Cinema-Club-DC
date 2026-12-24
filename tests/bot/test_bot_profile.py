@@ -351,7 +351,11 @@ def test_joining_a_site_account_with_its_code(pair):
     assert "You don't need one" in zed.text and 'Post it here' not in zed.labels
     assert "isn't right" in zed.press('Enter a code').fill(code='NOPE12').text
     code = client(site_id).post('/api/me/discord-link-code').json['code']
-    zed = phone(7777).open('account').press('Enter a code').fill(code=code)
+    zed = phone(7777).open('account').press('Enter a code').fill(code=f' {code.lower()} ')
+    assert "The code is from **Zed From The Site**'s account" in zed.text and "can't be undone" in zed.text and 'somebody else gave you the code' in zed.text
+    with app.app_context():                                               # nothing's joined by looking
+        assert User.query.filter_by(discord_user_id='7777').one().id != site_id
+    zed = zed.press("Yes, that's me")
     assert 'Zed From The Site' in zed.words and "You're **Zed From The Site**" in zed.text
     with app.app_context():
         assert User.query.filter_by(discord_user_id='7777').one().id == site_id

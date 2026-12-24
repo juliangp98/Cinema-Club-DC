@@ -222,3 +222,17 @@ test("a number box lets you clear it and type; it's held to its range when you l
   await userEvent.tab();
   expect(box).toHaveValue(12);                                            // left empty: as it was
 });
+
+test("switched off: the ones being played are still there to finish, and nothing to start", async () => {
+  const off = list => mockApi({ "GET /api/challenges": { enabled: false, games: [], available: 0, on_the_line: 0, challenges: list }, "GET /api/tournaments": { tournaments: [] } });
+  off([challenge({ id: 5, you: you({ status: "accepted", can_play: true }) }), challenge({ id: 7, status: "done" })]);
+  const { unmount } = renderPage(<ChallengesSection apiBase="" groupId={1} viewerId={1} canRun={false} />);
+  expect(await screen.findByText(/The ones that had started can still be finished/)).toBeInTheDocument();
+  expect(screen.getByText("Waiting for you")).toBeInTheDocument();
+  expect(screen.queryByText("Decided")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Challenge someone" })).toBeNull();
+  unmount();
+  off([]);
+  renderPage(<ChallengesSection apiBase="" groupId={1} viewerId={1} canRun={false} />);
+  expect(await screen.findByText("Challenges aren't on in this club yet.")).toBeInTheDocument();
+});

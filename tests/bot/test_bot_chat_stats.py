@@ -54,7 +54,7 @@ def ask(c, clock, monkeypatch):  # noqa: F811
         async def __aenter__(self): ...
         async def __aexit__(self, *a): ...
 
-    def says(text, dm=False, mentions=()):
+    def says(text, dm=False, mentions=(), called=True):
         replies = []
 
         async def reply(line, **kw):
@@ -62,7 +62,7 @@ def ask(c, clock, monkeypatch):  # noqa: F811
         chat._chat_times.clear(), chat._recent_msg.clear(), chat._channel_times.clear()
         where = SimpleNamespace(id=78 if dm else 77, typing=Typing)
         asyncio.run(chat.on_message(SimpleNamespace(
-            id=len(sent), content=f'@CinemaBot {text}', channel=where, guild=None if dm else SimpleNamespace(id=900), author=SimpleNamespace(id=71, bot=False), webhook_id=None,
+            id=len(sent), content=f'@CinemaBot {text}' if called else text, channel=where, guild=None if dm else SimpleNamespace(id=900), author=SimpleNamespace(id=71, bot=False), webhook_id=None,
             mentions=list(mentions), attachments=[], embeds=[], type=discord.MessageType.default, reply=reply)))
         assert replies == ['twice, and you liked it more the second time']
         return SimpleNamespace(system=sent[-1][0]['content'], said=sent[-1][-1]['content'], all=str(sent[-1]))
@@ -105,3 +105,14 @@ def test_theres_less_of_whats_on_with_it(ask):
 def test_the_lines_are_never_pasted_back():
     from features.chat import _sanitize_reply
     assert _sanitize_reply('6 films. What they asked about, all true, and all you know of it:\n- Ana: 6') == '6 films.'
+
+
+def test_a_dm_needs_no_name(ask, c):
+    """There's nobody else to be talking to. In a channel it still waits to be called."""
+    from features import chat
+    told_and_rated(c, 'Ana', 'Heat', 3, 4.5)
+    asked = ask('what did I think of Heat?', dm=True, called=False)
+    assert 'when Ana saw it' in asked.system and asked.said == 'what did I think of Heat'
+    line = lambda text, guild=None, kind=discord.MessageType.default: SimpleNamespace(content=text, guild=guild, mentions=[], type=kind)
+    assert not chat.meant_for_it(line('what did I think of Heat?', guild=object()))
+    assert not chat.meant_for_it(line('  ')) and not chat.meant_for_it(line('Ana pinned a message', kind=discord.MessageType.pins_add))

@@ -44,8 +44,8 @@ async def hub(m):
         waiting[:5],
         [t and menu.button('Trivia', menu.to('trivia')), p.get('bingo') and menu.button('Bingo card', menu.to('bingo')),
          p['games'] and menu.button('Quiz games', menu.to('games'))],
-        ch is not None and [menu.button('Challenge someone', menu.to('new')), menu.button('Challenges', menu.to('challenges')),
-                            menu.button('Tournaments', menu.to('cups')), menu.button('Who to challenge', menu.to('scout'))],
+        ch is not None and [ch['on'] and menu.button('Challenge someone', menu.to('new')), menu.button('Challenges', menu.to('challenges')),
+                            menu.button('Tournaments', menu.to('cups')), ch['on'] and menu.button('Who to challenge', menu.to('scout'))],
         [menu.button('Polls', menu.to('polls')), menu.button('My kernels', menu.to('my-kernels'))]), site=SITE)
 
 

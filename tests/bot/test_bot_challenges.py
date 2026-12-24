@@ -588,3 +588,21 @@ def test_scouting_says_who_has_more_once(bot, why, said):
     text = play_embeds.scout_embed({'stats': {'club': []}, 'picks': [
         {'user': {'name': 'Bea'}, 'tag': {'label': 'Even'}, 'why': why, 'kernels': {'them': 30, 'you': 10}}]}).description
     assert text.count('30 🍿 to your 10.') == said
+
+
+def test_switched_off_with_one_still_going(club):
+    """It's in the lists, to finish, with nothing about starting another; and once it's over they only say it's off."""
+    from app import app, db, Challenge, Group
+    c = sent(club.ana, club.bea)
+    with app.app_context():
+        db.session.get(Group, 1).challenges_enabled = False
+        db.session.commit()
+    hub = club.bea.open('play')
+    assert 'Challenges' in hub.labels and 'Challenge someone' not in hub.labels and any("Ana's challenge" in x for x in hub.labels)
+    bea = club.bea.open('challenges')
+    assert 'can still be finished' in bea.words and 'Challenge someone' not in bea.labels
+    assert cid(bea.pick('Open one', str(c))) == c and 'Accept' in ' '.join(club.bea.labels)
+    with app.app_context():
+        db.session.get(Challenge, c).status = 'cancelled'
+        db.session.commit()
+    assert 'Challenges are off in this club' in club.bea.open('challenges').words + club.bea.text

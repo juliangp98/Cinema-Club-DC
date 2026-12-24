@@ -758,7 +758,9 @@ def says(n, stars, days=0, title='Ran', who='ana', year=1985, sent=0, **more):
     embed = filmlinkd(title=title, year=year, who=who, day=ago(days), marks=STAR * int(stars) + (HALF if stars % 1 else ''), **more)
     r = client().post('/api/internal/stubs/post', json={'group_id': 1, 'guild_id': '900', 'message_id': message_id(n, sent), 'embed': embed}, headers=H)
     assert r.status_code == 200 and r.json['read'], r.json
-    return r.json['reply']
+    said = r.json['reply']
+    assert said is None or said.pop('post_id')
+    return said
 
 
 def connected(c, who):

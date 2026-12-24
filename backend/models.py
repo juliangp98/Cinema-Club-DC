@@ -942,7 +942,8 @@ class GamePost(db.Model):
     a milestone ('news'; both club_news.py), or a new stat of somebody's (news too, ref: stat:year:which:user:step) and the reply
     to a post when their stars for a film move (reply:day:user:message; both stat_news.py). 'waiting' for an admin's OK
     (Ask first), 'approved' (the bot posts it), 'posted', 'skipped' (by an
-    admin) or 'expired' (nobody said yes in time, or it was never the channel's news)."""
+    admin) or 'expired' (nobody said yes in time, or it was never the channel's news). A stat can be 'unsaid' (the bot is to take it down),
+    then 'removed'."""
     id = db.Column(db.Integer, primary_key=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
     kind = db.Column(db.String(12), nullable=False)          # 'trivia' | 'bingo_card' | 'bingo_win' | 'tonight' | 'news'

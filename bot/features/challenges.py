@@ -31,6 +31,7 @@ CLOSES = {'h': 'hour', '': 'tonight', 'd': 'days'}
 STEPS = (0, 1, 2, 3, 5, 10, 20, 50)
 MOST = 3                         # people picked by name; open seats make room for more
 OFF = f"Challenges are off in this club. {HOW_ON.format('them')}"
+STILL_ON = 'Challenges are off in this club now. The ones that had started can still be finished.'
 NO_GAMES = f"There's no game on in this club to play. {HOW_ON.format('some')}"
 _DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
@@ -256,10 +257,14 @@ def sent_note(head, c):
 
 @menu.screen('challenges', parent='play')
 async def listed(m, w=''):
-    """Your challenges, or (`w`) the club's open ones."""
+    """Your challenges, or (`w`) the club's open ones. Switched off, only the ones that are still being played."""
     got = await api.get('/api/internal/challenges', **m.who)
     if not got['enabled']:
-        raise menu.Sorry(OFF)
+        still = [c for c in got['challenges'] if c['status'] == 'open']
+        if not still:
+            raise menu.Sorry(OFF)
+        return menu.Card(play_embeds.challenges_embed(still, got['available'], True), films.rows_of(
+            menu.pick('Open one', [play_embeds.challenge_option(c) for c in still[:25]], menu.to('challenge', c=menu.PICK))), text=STILL_ON)
     rows = [c for c in got['challenges'] if (c['status'] == 'open' if w else c['you']['status'])]
     return menu.Card(play_embeds.challenges_embed(rows, got['available'], bool(w)), films.rows_of(
         rows and menu.pick('Open one', [play_embeds.challenge_option(c) for c in rows[:25]], menu.to('challenge', c=menu.PICK)),

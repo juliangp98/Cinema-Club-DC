@@ -685,7 +685,7 @@ async def _post(interaction, at, quiet=False):
         return [_why(e, f'posting {at}') if isinstance(e, Sorry) or hasattr(e, 'body') else _unposted(at, e)]
     if up and up.new and card.posted:
         try:
-            await card.posted(interaction)
+            await card.posted(interaction, up)
         except Exception as e:
             print(f'menu: after posting {at}: {e!r}')
     return [] if quiet and up and up.new else [_went_up(interaction, up)]

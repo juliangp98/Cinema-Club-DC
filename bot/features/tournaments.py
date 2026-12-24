@@ -184,7 +184,11 @@ async def cups(m, w=''):
     """Your tournaments, or (`w`) the club's: open ones and the ones being played."""
     got = await api.get('/api/internal/challenges', **m.who)
     if not got['enabled']:
-        raise menu.Sorry(challenges.OFF)
+        still = [t for t in got['tournaments'] if t['status'] in ('open', 'running')]
+        if not still:
+            raise menu.Sorry(challenges.OFF)
+        return menu.Card(play_embeds.cups_embed(still, True), films.rows_of(
+            menu.pick('Open one', [play_embeds.cup_option(t) for t in still[:25]], menu.to('cup', c=menu.PICK))), text=challenges.STILL_ON)
     rows = [t for t in got['tournaments'] if (t['status'] in ('open', 'running') if w else t['you']['status'])]
     return menu.Card(play_embeds.cups_embed(rows, bool(w)), films.rows_of(
         rows and menu.pick('Open one', [play_embeds.cup_option(t) for t in rows[:25]], menu.to('cup', c=menu.PICK)),

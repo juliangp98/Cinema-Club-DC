@@ -172,11 +172,11 @@ def say(club, uid, text, guild=None):
 
 @pytest.mark.parametrize('who', ['a stranger', 'somebody from another club', 'somebody removed'])
 def test_typing_to_it_in_a_dm_tells_them_nothing(club, who):
-    """It says it knows of no club of theirs when it's spoken to, and the AI and the club's quotes are never asked."""
+    """It says it knows of no club of theirs, whatever they write, and the AI and the club's quotes are never asked."""
     from features.shared import NO_CLUB_MSG
     before = kept()
     for text in TYPED:
-        assert say(club, OUTSIDERS[who]().uid, text) == ([NO_CLUB_MSG] if 'cinemabot' in text.lower() else []), text
+        assert say(club, OUTSIDERS[who]().uid, text) == [NO_CLUB_MSG], text
     assert club.asked_ai == [] and not changed(before)
 
 

@@ -48,7 +48,7 @@ function tiles(s, canRun) {
   const t = s.trivia, b = s.bingo, left = s.kernels.today?.total || 0;
   return [
     (ch || canRun) && { key: "challenges", icon: "challenge", label: "Challenges", hot: waiting > 0,
-                        line: !ch ? "Off in this club" : waiting ? `${plural(waiting, "thing")} waiting for you` : "Challenge someone, or start a tournament" },
+                        line: !ch ? "Off in this club" : waiting ? `${plural(waiting, "thing")} waiting for you` : !ch.on ? "Off now, with one of yours still going" : "Challenge someone, or start a tournament" },
     (t || canRun) && { key: "trivia", icon: "trivia", label: "Trivia", hot: !!(t?.to_answer || t?.waiting),
                        line: !t ? "Off in this club" : t.to_answer ? "Today's question is waiting"
                          : t.answered ? (t.correct ? "You got today's" : "Answered today") : t.anytime ? "Anytime questions are on" : "A new question tomorrow" },

@@ -604,13 +604,13 @@ def internal_picture(what):
 @app.route('/api/internal/games/posted', methods=['POST'])
 @require_internal
 def internal_game_posted():
-    """{post_id, message_id (none: someone has deleted it), and for Tonight: shown (what it says now), channel_id}."""
+    """{post_id, message_id (none: someone has deleted it), for Tonight: shown (what it says now), channel_id, and gone: it's been taken down}."""
     import game_posts
     data = request.json or {}
     post = db.session.get(GamePost, _as_int(data.get('post_id')) or 0)
     if not post:
         return jsonify({'error': 'Not found'}), 404
-    game_posts.posted(post, data.get('message_id'), data.get('shown'), data.get('channel_id'))
+    game_posts.posted(post, data.get('message_id'), data.get('shown'), data.get('channel_id'), data.get('gone') is True)
     return jsonify({'ok': True})
 
 

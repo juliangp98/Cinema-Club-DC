@@ -523,6 +523,13 @@ def bot_called_out(message):
     return bool(AT_NAME_REGEX.search(message.content or ''))
 
 
+def meant_for_it(message):
+    """In a DM everything is, with or without its name (but not a picture by itself, or Discord's own lines, like a pin's). In a channel,
+    only what calls it."""
+    return bot_called_out(message) or (message.guild is None and bool((message.content or '').strip())
+                                       and getattr(message, 'type', None) in (None, discord.MessageType.default, discord.MessageType.reply))
+
+
 def by_name(message, text):
     """The people a message tags, by name: what's sent to the AI has nobody's Discord id in it."""
     names = {str(u.id): u.display_name for u in message.mentions}
@@ -548,7 +555,7 @@ def wisdom_requested(message):
 async def _dm_from(message):
     """The club a DM is about, or None: somebody in no club, or it can't be looked up (they're told which), or it isn't
     for the bot to answer."""
-    if not (wisdom_requested(message) or bot_called_out(message)):
+    if not (wisdom_requested(message) or meant_for_it(message)):
         return None
     try:
         group_id = await dm_club(message.author.id)
@@ -593,12 +600,12 @@ async def on_message(message: discord.Message):
         await message.reply(await random_quote(), mention_author=False)
         return
 
-    # 2) Talk that does NOT @-call the bot has a chance to summon a quote.
-    if not bot_called_out(message):
+    # 2) Talk that does NOT @-call the bot has a chance to summon a quote. (A DM is always to the bot.)
+    if not meant_for_it(message):
         await chime_in(message, counted)
         return
 
-    # 3) CinemaBot @-called (real ping OR typed @CinemaBot) -> LLM chat.
+    # 3) CinemaBot @-called (real ping OR typed @CinemaBot), or any DM -> LLM chat.
     prompt = strip_bot_name(message.content)
 
     # Rate-limit gate runs BEFORE the empty-prompt menu, so bare @CinemaBot spam

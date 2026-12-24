@@ -382,9 +382,14 @@ def ready_to_post(group, own=True):
     return out
 
 
-def posted(post, message_id, shown=None, channel_id=None):
-    """It's up (no message: someone has deleted it). `shown`: what a Tonight post says now (club_news), and where."""
+def posted(post, message_id, shown=None, channel_id=None, gone=False):
+    """It's up (no message: someone has deleted it). `shown`: what a Tonight post says now (club_news), and where. `gone`: it's been
+    taken down (stat_news.take_down)."""
     from app import db, TriviaQuestion
+    if gone:
+        post.status = 'removed'
+        db.session.commit()
+        return
     post.status, post.posted_at, post.message_id = 'posted', post.posted_at or datetime.utcnow(), str(message_id or '')[:30] or None
     if post.kind == 'tonight' and isinstance(shown, dict):
         post.payload_json = json.dumps({**shown, 'channel_id': channel_id and str(channel_id)})

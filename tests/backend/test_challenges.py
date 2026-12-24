@@ -851,3 +851,24 @@ def test_somebody_read_only_is_the_audience(club):
     assert act(club, 'Di', cid, 'back', user_id=club['Bo'], amount=2).status_code == 200
     assert client(club['Di']).post(f"/api/challenges/scout/{club['Bo']}/roast", json={'group_id': club['G']}).status_code == 200
     assert make(club, who='Di', opponents=[club['Bo']]).status_code in (400, 403)
+
+
+def test_switched_off_with_some_still_being_played(club):
+    """Whoever's in one still has it on Play and in the list, to finish. No new ones, and nothing there once it's over."""
+    from app import app, db, Group
+    cid = make(club, opponents=[club['Bo']], stake=0).json['id']
+    bo, play = client(club['Bo']), lambda: client(club['Bo']).get(f"/api/play?group_id={club['G']}").json['challenges']
+    assert play()['on'] is True and [c['id'] for c in play()['invites']] == [cid]
+    with app.app_context():
+        db.session.get(Group, club['G']).challenges_enabled = False
+        db.session.commit()
+    assert play()['on'] is False and [c['id'] for c in play()['invites']] == [cid]
+    listed = bo.get(f"/api/challenges?group_id={club['G']}").json
+    assert listed['enabled'] is False and [c['id'] for c in listed['challenges'] if c['status'] == 'open'] == [cid]
+    assert make(club, opponents=[club['Bo']], stake=0).status_code >= 400
+    assert act(club, 'Bo', cid, 'respond', accept=True).status_code == 200 and [c['id'] for c in play()['your_turn']] == [cid]
+    with app.app_context():
+        from app import Challenge
+        db.session.get(Challenge, cid).status = 'cancelled'
+        db.session.commit()
+    assert play() is None
