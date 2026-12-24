@@ -512,6 +512,11 @@
      "a": "The club's month in one picture: how many films, how many of them together, who saw the most, whose keys are new and up to four things that stood out (the oldest film, a big night, an actor you all kept seeing, a rating that moved on a rewatch), over the map of where everyone went. It doesn't say the same thing two months running. The number is of different films; who saw the most goes by viewings, so a second time counts again. On [the Club page](club), See the card has this month so far, any of the last 12, or a whole year, to save or send on. On the 1st the bot posts the last one in Discord if the club has that on, and in January the year's with it ([Club settings → Discord](club-settings-server)). In Discord, it's under The month in /club."
     },
     {
+     "id": "year-card",
+     "q": "What's on the year's card?",
+     "a": "The club's year in one picture, like [the month's](help:month-card), with up to eight lines: who saw the most, who holds the most theatres' keys, the pair who went together the most, and the best of the rest, such as the biggest month, what the year opened and closed with, or every decade you've covered. A year is only said to have opened with something if you were counting in January. With it comes a line for everyone: the best true thing about each person's year, no two the same if it can be helped. It takes five viewings to have one; until then it's how many films. It's in order of names, and nobody is told who saw the least. On January 1 the bot posts them with December's card, if the club has the month's card on. On [the Club page](club), See the card has any year, so far or finished, with both lists under it; in Discord, The month in /club has them too. A film only you know about is counted and never named. To be left off the line for everyone, on the site too, choose Never for My milestones in [Privacy and sharing](profile-sharing); with “Show what my films add up to” off, it has only how many you've seen."
+    },
+    {
      "id": "leaderboard",
      "q": "How does the leaderboard work?",
      "a": "On [the leaderboard](club-leaderboard), switch between this month, this year and all time: kernels count in the period they were earned, shown as a bar by where they came from. Tap Stats on anyone for their screenings, film prints, theatres, late shows, crew nights, streaks, trivia and bingo. The period's titles (Night owl, Purist, Explorer, Early bird, Critic, Sharpshooter, Regular) go to whoever leads once they reach a minimum, and to everyone who's level."
@@ -718,6 +723,11 @@
      "id": "quote-replies",
      "q": "Why did the bot answer me with a quote?",
      "a": "You named a film, a character, an actor or a director in the club's server, or were just talking movies. Now and then it answers with a line, in any channel or thread it can write in, at most one every 90 seconds in each. If the club has no quote for a film, it might say something of its own about it. An AI service (Groq) may read the message to choose a line that fits. Titles people say anyway, like Heat or Up, only count with the year, quote marks or something like “watched” next to them. Anyone in the club can add quotes: in Discord, /club, then Quotes. Organizers can turn this off in [Club settings → Discord](club-settings-server). To keep it out of one channel, take away the bot's Send Messages permission there."
+    },
+    {
+     "id": "ask-the-bot",
+     "q": "Can I ask CinemaBot what I've seen?",
+     "a": "Yes. Tag it in your club's server, or in a DM with it: “@CinemaBot how many films have I seen this year?”, “what did I think of Heat?”, “who's seen the most?”, “has Ben seen Alien?”. It knows your numbers and your ratings of a film each time you saw it, who's ahead, and the club's month and year. In a channel, where everybody reads the answer, it's only told what's been said there already, even about you: a film or a rating you never posted stays out of it. In a DM it has all of yours. About anybody else it only has what your club can already see, and nothing about somebody who said Never to My milestones in [Privacy and sharing](profile-sharing). An AI service (Groq) writes the answer: a few of those numbers go with your message, with people's names and nothing else about them, and only when that's what you asked. If it isn't told something it should say it doesn't know."
     },
     {
      "id": "answers-start",

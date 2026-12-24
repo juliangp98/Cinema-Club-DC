@@ -326,9 +326,8 @@ def heard(group, who, shows):
 
 
 def _recap(post, group, now):
-    """The month's card (and the year's, in January) in words, for the pictures' descriptions: {cards: [{period, title, films, together, lines}]}."""
-    cards = recaps.cards(group, post.ref)
-    return {'cards': [{k: c[k] for k in ('period', 'title', 'films', 'together', 'lines')} for c in cards]} if cards else None
+    """The month's card (and the year's, in January) in words, for the pictures' descriptions."""
+    return recaps.in_words(group, post.ref)
 
 
 def knows(group):

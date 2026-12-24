@@ -71,6 +71,11 @@ button.club-tonight-title:hover { color: var(--amber); }
 .club-card img { display: block; width: 100%; height: auto; border-radius: var(--radius); background: var(--bg3); }
 .club-card .ui-select { align-self: flex-start; }
 .club-card .btn { justify-content: center; }
+.club-card .ui-section-title { margin-top: 1rem; }
+.year-lines { list-style: none; display: flex; flex-direction: column; gap: 0.85rem; }
+.year-lines li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; }
+.year-lines p { display: flex; flex-direction: column; gap: 0.1rem; line-height: 1.35; overflow-wrap: anywhere; }
+.year-lines .person-link { align-self: flex-start; color: var(--muted); font-size: var(--fs-sm); }
 @media (min-width: 768px) {
   .club-front { grid-template-columns: 1.15fr 1fr; }
   .club-month-body { grid-template-columns: 1.15fr 1fr; align-items: start; }

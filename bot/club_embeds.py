@@ -65,6 +65,8 @@ def month_embed(card, now=False, picture=None):
     if not card['films']:
         return _card(card['title'], 'Nothing yet.' if now else 'Nobody saw anything, or nobody said so.', f'{SITE_URL}/club')
     embed = discord.Embed(colour=AMBER, description=wording.month(card) if picture else embeds.recap_text(card))
+    if card.get('everyone'):                                # (a year's)
+        embed.description += '\n\n' + embeds.everyone_text(card['title'], card['everyone'])
     return embed.set_image(url=f'attachment://{picture}') if picture else embed
 
 

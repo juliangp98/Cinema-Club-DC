@@ -75,17 +75,19 @@ def internal_leaderboard():
 @club_or_channel
 def internal_recap():
     """A club's month or year in words (?period= 2026-12 or 2026), as on its picture: recaps.of without the map,
-    naming only who the bot may."""
+    naming only who the bot may. With a year, `everyone`: [[name, their line]]."""
     import club_news
     import recaps
     group = db.session.get(Group, request_group() or 0)
+    may = club_news.nameable(group) if group else ()
     try:
-        card = group and recaps.of(group, request.args.get('period') or '', club_news.nameable(group))
+        card = group and recaps.of(group, request.args.get('period') or '', may)
     except ValueError:
         card = None
     if not card:
         return jsonify({'error': 'There is no card for that.'}), 404
-    return jsonify({k: v for k, v in card.items() if k not in ('map', 'people')})
+    everyone = [[r['user']['name'], r['line']] for r in recaps.everyone(group, card['period'], may)] if len(card['period']) == 4 else []
+    return jsonify({**{k: v for k, v in card.items() if k not in ('map', 'people')}, 'everyone': everyone})
 
 
 def _profile_payload(user, own=True):

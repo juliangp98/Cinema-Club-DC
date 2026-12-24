@@ -577,18 +577,24 @@ def internal_keys():
 @club_or_channel
 def internal_picture(what):
     """A picture as the club's channel gets it (map_pictures.py): map (with ?key=<theatre>, around it: its key has
-    just changed hands) or card (?period=). Names only people the bot may name."""
+    just changed hands), card (?period=) or everyone (a year's line for each of them: ?period=, and &page= from 1).
+    Names only people the bot may name."""
     import club_news
     import map_pictures
     import recaps
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
-    if not group or what not in ('map', 'card'):
+    if not group or what not in ('map', 'card', 'everyone'):
         return jsonify({'error': 'Not found'}), 404
-    if what == 'card':
+    path, period, page = None, request.args.get('period') or '', request.args.get('page', 1, type=int)
+    if what != 'map':
         try:
-            path = map_pictures.kept(map_pictures.card, recaps.of(group, request.args.get('period') or '', club_news.nameable(group)))
+            if what == 'card':
+                path = map_pictures.kept(map_pictures.card, recaps.of(group, period, club_news.nameable(group)))
+            else:
+                pages = map_pictures.pages(recaps.everyone(group, period, club_news.nameable(group)) if len(period) == 4 else [])
+                path = map_pictures.kept(map_pictures.everyone, map_pictures.one_page(group.name, period, pages[page - 1])) if 0 < page <= len(pages) else None
         except ValueError:
-            path = None
+            pass
     else:
         m, key = _map_now(group), request.args.get('key')
         path = m['size'] and map_pictures.kept(*((map_pictures.key, map_pictures.only(m), key) if key else (map_pictures.whole, map_pictures.only(m))))

@@ -1,6 +1,6 @@
 """The theatre map as pictures, for where the site's own can't go: in Discord (a key changing hands, the
-whole map, the month's card), and the card on the site, to save or send on. Everything on them comes from
-theatre_map.py and recaps.py; this only draws, at twice the size and scaled down, so edges are smooth.
+whole map, the month's card, the year's line for everyone), and the card on the site, to save or send on. Everything on them comes
+from theatre_map.py and recaps.py; this only draws, at twice the size and scaled down, so edges are smooth.
 A tournament's bracket is drawn with the same pen (bracket_pictures.py).
 
 A picture is made the first time it's asked for and kept with the uploaded ones, under what's on
@@ -12,6 +12,7 @@ import json
 import math
 import os
 import re
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -217,17 +218,23 @@ def key(m, slug):
 
 # ─── The month's card, and the year's ─────────────────────────────────────────
 
+BESIDE = 6                       # lines that go beside how many films there were
+
+
 def card(c):
     """recaps.of, as a picture."""
     from PIL import Image
     edge, col, labels = 64, 300, 190
+    full = len(c['lines']) > BESIDE                                       # a year's: the number goes up beside the title, and they have the whole width
+    if full:
+        col, labels = 0, 250
     sheet = _Sheet(1080, 1350, PANEL)
     m, seen = c['map'], [t for t in c['map']['theatres'] if not t['off']]
     top, bottom = _rows(seen) or (0, 0)
     for size, step, gap in ((33, 40, 24), (30, 36, 15)):                   # smaller, if the map would be too low for everywhere they went
         lines = [(what, _wrap(sheet, _plain(who), 1080 - 2 * edge - col - labels, size)) for what, who in c['lines']]
         long = sum(gap + step * len(who) for _, who in lines)
-        tall = max(long, 260) + 100
+        tall = max(long, 0 if full else 260) + 100
         if not m['size'] or (bottom - top) * 1080 / (m['size'][0] * 1.05) <= 1350 - tall - 230:
             break
     if m['size']:
@@ -246,14 +253,19 @@ def card(c):
     sheet.text(edge, 104, c['title'], 140, GOLD, 'deco')
     top = 1350 - tall + 50
     number, middle = str(c['films']), top + (tall - 100) / 2 - (24 if c.get('since') else 0)
-    big = 180 if len(number) < 3 else 130
-    sheet.text(edge, middle - 26, number, big, CREAM, 'deco', 'lm')
     films = f"film{'' if c['films'] == 1 else 's'}" + (f" since {c['since']}" if c.get('since') else '')
     together = f"{c['together']} together" if c['together'] else ''
-    under = [films, together] if c.get('since') else [', '.join(t for t in (films, together) if t)]
-    small = min(_fits(sheet, line, col - 34, 33) for line in under)
-    for i, line in enumerate(under):
-        sheet.text(edge, middle + big * .42 + 40 * i, line, small, PARCHMENT)
+    if full:
+        sheet.text(1080 - edge, 40, number, 110, CREAM, 'deco', 'ra')
+        for i, line in enumerate((films, together)):
+            sheet.text(1080 - edge, 156 + 38 * i, line, 31, PARCHMENT, anchor='ra')
+    else:
+        big = 180 if len(number) < 3 else 130
+        sheet.text(edge, middle - 26, number, big, CREAM, 'deco', 'lm')
+        under = [films, together] if c.get('since') else [', '.join(t for t in (films, together) if t)]
+        small = min(_fits(sheet, line, col - 34, 33) for line in under)
+        for i, line in enumerate(under):
+            sheet.text(edge, middle + big * .42 + 40 * i, line, small, PARCHMENT)
     y = top + max(0, (tall - 100 - long) / 2) + 6
     for what, who in lines:
         sheet.text(edge + col, y, what, size - 3, MUTED)
@@ -263,19 +275,75 @@ def card(c):
     return sheet.done()
 
 
+ON_A_PAGE = 10                   # people: more, and there's a second picture
+POSTERS = 6                      # seconds the posters have, all of them together: the bot is waiting
+
+
+def pages(rows):
+    """Everyone's lines (recaps.everyone) as they go on pictures: about as many on each."""
+    n = math.ceil(len(rows) / ON_A_PAGE)
+    ends = [round(len(rows) * i / n) for i in range(n + 1)] if n else []
+    return [rows[a:b] for a, b in zip(ends, ends[1:])]
+
+
+def one_page(club, title, rows):
+    """Just what's drawn of one of those, for `everyone`."""
+    return {'club': club, 'title': title, 'rows': [{'user': {k: r['user'].get(k) for k in ('name', 'avatar_color')}, 'line': r['line'],
+                                                    'poster': r['film'] and r['film']['poster']} for r in rows]}
+
+
+def everyone(p):
+    """A line for each of them (one_page), as tall as it takes: their name over what it says, in the size of the card's lines. The
+    film's poster is beside it when it's about one."""
+    from PIL import Image, ImageDraw
+    import poll_pictures
+    import poll_sheets
+    edge, left, (wide, high) = 64, 156, (66, 99)
+    urls = {r['poster'] for r in p['rows']} - {None}
+    found = poll_pictures._gather({u: (poll_sheets._fetch, u) for u in urls}, time.monotonic() + POSTERS)
+    paper = _Sheet(1080, 9)                                               # to measure on
+    rows = [(r, found.get(r['poster']), _wrap(paper, _plain(r['line']), 1080 - edge - left - (wide + 26 if r['poster'] in found else 0), 33, 3)) for r in p['rows']]
+    tall = [max(38 + 40 * len(lines), high if poster else 66) for _, poster, lines in rows]
+    top = 288
+    sheet = _Sheet(1080, top + sum(tall) + 30 * (len(rows) - 1) + 60, PANEL)
+    sheet.text(edge, 56, _wrap(sheet, _plain(p['club']), 1080 - 2 * edge, 34)[0], 34, PARCHMENT)
+    sheet.text(edge, 104, p['title'], 140, GOLD, 'deco')
+    sheet.text(1080 - edge, 146, 'A line for', 38, CREAM, anchor='ra')
+    sheet.text(1080 - edge, 190, 'everyone', 38, CREAM, anchor='ra')
+    for y in (top - 34, top - 28):
+        sheet.pen.line([v * TWICE for v in (0, y, 1080, y)], fill=LINE, width=TWICE)
+    y = top
+    for (r, poster, lines), long in zip(rows, tall):
+        color, ink, letters = face(r['user'])
+        mid, above = y + long / 2, y + (long - 38 - 40 * len(lines)) / 2
+        sheet.dot(edge + 33, mid, 33, color, edge_wide=0)
+        sheet.text(edge + 33, mid, letters, 27, ink, 'bold', 'mm')
+        sheet.text(left, above - 2, _wrap(sheet, _plain(r['user']['name']), 760, 28)[0], 28, PARCHMENT)
+        for i, line in enumerate(lines):
+            sheet.text(left, above + 36 + 40 * i, line, 33, CREAM, 'bold')
+        if poster:
+            corners = Image.new('L', (wide * TWICE, high * TWICE))
+            ImageDraw.Draw(corners).rounded_rectangle((0, 0, wide * TWICE - 1, high * TWICE - 1), 8 * TWICE, fill=255)
+            sheet.im.paste(poster.resize((wide * TWICE, high * TWICE), Image.LANCZOS), ((1080 - edge - wide) * TWICE, round((mid - high / 2) * TWICE)), corners)
+        y += long + 30
+    out = sheet.done()
+    out.info['missing'] = len(found) < len(urls)
+    return out
+
+
 def _fits(sheet, text, wide, size):
     """`size`, or as much smaller as it takes to go on one line."""
     return min(size, max(1, int(size * wide / max(sheet.wide(text, size), 1))))
 
 
-def _wrap(sheet, text, wide, size):
-    """In two lines at most."""
+def _wrap(sheet, text, wide, size, most=2):
+    """In two lines at `most`."""
     lines = ['']
     for word in text.split(' '):
         longer = f'{lines[-1]} {word}'.strip()
         if sheet.wide(longer, size, 'bold') <= wide or not lines[-1]:
             lines[-1] = longer
-        elif len(lines) < 2:
+        elif len(lines) < most:
             lines.append(word)
         else:
             lines[-1] += '…'
@@ -301,16 +369,21 @@ def where(draw, *what):
 
 
 def kept(draw, *what):
-    """The path of a picture's file, drawn if need be (None: there's nothing to draw)."""
+    """The path of a picture's file, drawn if need be (None: there's nothing to draw). One with a poster `missing` does for a while,
+    then it's drawn again."""
     import poll_sheets
     path = where(draw, *what)
-    if not os.path.exists(path):
-        picture = draw(*what)
-        if picture is None:
-            return None
-        os.makedirs(folder(), exist_ok=True)
-        poll_sheets._tidy(folder())
-        tmp = f'{path}.{os.getpid()}.tmp'
-        picture.save(tmp, 'PNG', optimize=True)
-        os.replace(tmp, path)
-    return path
+    part = f'{path}.part'
+    if os.path.exists(path):
+        return path
+    if os.path.exists(part) and time.time() - os.path.getmtime(part) < poll_sheets.RETRY_AFTER:
+        return part
+    picture = draw(*what)
+    if picture is None:
+        return None
+    os.makedirs(folder(), exist_ok=True)
+    poll_sheets._tidy(folder())
+    tmp, at = f'{path}.{os.getpid()}.tmp', part if picture.info.get('missing') else path
+    picture.save(tmp, 'PNG', optimize=True)
+    os.replace(tmp, at)
+    return at

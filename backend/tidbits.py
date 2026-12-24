@@ -108,6 +108,11 @@ class Facts:
         return once(('facts', self.group.id, uid), lambda: Facts(self.group, only=uid) if stubs.has_older(uid, self.group.id) else self)
 
     @cached_property
+    def kept(self):
+        """What takes a while to work out and more than one of them asks for (rare)."""
+        return {}
+
+    @cached_property
     def older(self):
         """{Film.same: who's seen it}, for our films that people brought in from before the club counts: to know that somebody isn't the
         only one, and to count (digest_sections)."""
@@ -145,17 +150,17 @@ class Facts:
         said = notes.counts(self.group.id, {v.show for v in self.views if v.show}, self.members)
         return {sid: heads_up for sid, tally in said.items() if (heads_up := {tag: n for tag, n in tally.items() if tag in notes.HEADS_UP})}
 
-    @cached_property
-    def showings(self):
+    def showings(self, until=None):
         """{TMDB id, or our own: (how many times it's shown in the club's city, when the last one is)}, for the
-        films someone's seen here. A film listed twice is one film."""
+        films someone's seen here; `until`: not the ones from then on. A film listed twice is one film."""
         from app import db, Movie, Showtime, Theatre
         seen = {m.id: m for v in self.views if (m := v.film.movie)}.values()
         out = {}
         for mid, tmdb, n, last in (db.session.query(Movie.id, Movie.tmdb_id, db.func.count(Showtime.id), db.func.max(Showtime.start_time))
                                    .join(Showtime, Showtime.movie_id == Movie.id).join(Theatre, Theatre.id == Showtime.theatre_id)
                                    .filter(db.or_(Movie.id.in_([m.id for m in seen]), Movie.tmdb_id.in_({m.tmdb_id for m in seen} - {None})),
-                                           Showtime.is_cancelled.isnot(True), Theatre.city == places.club_city(self.group)).group_by(Movie.id)):
+                                           Showtime.is_cancelled.isnot(True), Theatre.city == places.club_city(self.group), *([Showtime.start_time < until] if until else []))
+                                   .group_by(Movie.id)):
             had = out.get(tmdb or -mid, (0, last))
             out[tmdb or -mid] = had[0] + n, max(had[1], last)
         return out
@@ -313,6 +318,11 @@ def stars(n):
     """'four and a half', to go before "stars": {.5: 'half a star', 1: 'one'}."""
     whole = int(n)
     return 'half a star' if n == .5 else f'{number(whole)} and a half' if n % 1 else number(whole)
+
+
+def in_stars(n):
+    """'four and a half stars', 'one star', 'half a star'."""
+    return stars(n) + ('' if n == .5 else ' star' if n == 1 else ' stars')
 
 
 def _near(n):
@@ -537,8 +547,7 @@ def _changed(look):
 def _say_changed(look, f):
     s, title = f.more, f.view.film.title
     who = 'you' if look.mine else look.facts.names[s.who]
-    first = stars(s.first) if s.first == .5 else f"{stars(s.first)} star{'' if s.first == 1 else 's'}"
-    text = f'{title} went from {first} to {stars(s.last)} for {who} '
+    text = f'{title} went from {in_stars(s.first)} to {stars(s.last)} for {who} '
     text += ('the second time.' if s.times == 2 else 'on a rewatch.' if not look.mine or not s.whole else
              f"over {number(s.times)} viewings: {', '.join(figure(v.stars) for v in s.ratings)}.")
     return Words(text, 'Second look', f'{start(who)} went from {figure(s.first)} to {figure(s.last)} on {title}', moved(s.change), 'star' if f.value <= 1 else 'stars')
@@ -569,7 +578,7 @@ def _holds_up(look):
 
 def _say_holds_up(look, f):
     s, title = f.more, f.view.film.title
-    gave = f"{stars(s.last) if s.last == .5 else stars(s.last) + (' star' if s.last == 1 else ' stars')} every time"
+    gave = f'{in_stars(s.last)} every time'
     text = (f"{look.they('saw')} {title} for the {_nth(s.times)} time {look.when} and gave it {gave}." if look.over else
             f"{look.have('seen', 'saw')} {title} {times(s.times)} and given it {gave}.")
     return Words(text, 'Holds up', f"{figure(s.last)} star{'' if s.last <= 1 else 's'} every time, {title}", str(s.times), 'times')
@@ -677,25 +686,42 @@ def _say_biggest_night(look, f):
 
 
 FEW = 3                          # showings: more, and anybody could have gone
+ON_SALE = timedelta(days=14)     # about how far ahead theatres list a film
+
+
+def rare(look):
+    """[(View, how often it was shown)]: the ones nobody else has seen, however they'd have seen it, and it's gone. (A film can be
+    listed twice, with the event in one's name, so one that begins the same is the same here.) A time that's over keeps the ones it
+    had: that it shows again next spring doesn't matter."""
+    facts, kept, this = look.facts, look.facts.kept, ('rare', look.period, len(look.facts.views))
+    if this not in kept:
+        import letterboxd
+        kept[this], known = [], [v for v in facts.between(look.start, look.end) if v.known]
+        if len({v.who for v in known}) < TOGETHER:
+            return []
+        names, whole, begins = {}, {}, {}                    # {film: its name}, {name: who's seen it}, {how names begin: who's seen one that does}
+        for v in facts.between(None, look.end):
+            if v.film.key not in names:
+                names[v.film.key] = letterboxd.clean_title(v.film.title)
+            words = names[v.film.key].split()
+            whole.setdefault(' '.join(words), set()).add(v.who)
+            for i in range(len(words) + 1):
+                begins.setdefault(' '.join(words[:i]), set()).add(v.who)
+
+        def alone(v):
+            words = names[v.film.key].split()
+            return len(begins[' '.join(words)].union(*(whole.get(' '.join(words[:i]), ()) for i in range(1, len(words))))) == 1
+        found = [v for v in known if v.show and v.sure and alone(v) and not facts.older.get(v.film.same, set()) - {v.who}]
+        shown = facts.showings(look.end + ON_SALE if look.over else None) if found else {}
+        for v in found:
+            n, last = shown.get(v.film.movie.tmdb_id or -v.film.movie.id, (0, None))
+            if 0 < n <= FEW and last < look.now:
+                kept[this].append((v, n))
+    return kept[this]
 
 
 def _only_one(look):
-    """Nobody else has seen it, however they'd have seen it, and it's gone. (A film can be listed twice, with the
-    event in one's name, so one that begins the same is the same here.)"""
-    import letterboxd
-    if len({v.who for v in look.views}) < TOGETHER:
-        return None
-    name, seen = (lambda v: letterboxd.clean_title(v.film.title)), {}
-    for v in look.facts.between(None, look.end):
-        seen.setdefault(name(v), set()).add(v.who)
-    begins = lambda a, b: f'{a} '.startswith(f'{b} ')
-    alone = lambda mine: len(set().union(*(who for other, who in seen.items() if begins(other, mine) or begins(mine, other)))) == 1
-    found = []
-    for v in look.views:
-        if v.show and v.sure and len(seen[name(v)]) == 1 and alone(name(v)) and look.may_name(v.who, v.row) and not look.facts.older.get(v.film.same, set()) - {v.who}:
-            n, last = look.facts.showings.get(v.film.movie.tmdb_id or -v.film.movie.id, (0, None))
-            if 0 < n <= FEW and last < look.facts.now:
-                found.append((FEW + 1 - n, v.at, v, n))
+    found = [(FEW + 1 - n, v.at, v, n) for v, n in rare(look) if look.may_name(v.who, v.row)]
     if not found:
         return None
     value, _, v, n = max(found, key=lambda f: f[:2])
@@ -790,8 +816,7 @@ METRICS = {m.key: m for m in (
 )}
 THEIRS = ('genre', 'age', 'weeks', 'time_of_day', 'longest_sit', 'again', 'on_film', 'changed', 'second_time', 'holds_up')
 CLUBS = ('running_into', 'most_seen', 'biggest_night', 'only_one', 'nights', 'grew')
-CARD = (*CLUBS, 'changed', 'oldest', 'longest', 'low_point')        # in the order a card has them
-YEARS = ('grew', 'changed'), ('oldest', 'longest', 'low_point')      # the year's: the better of the first, and all of the rest
+CARD = (*CLUBS, 'changed', 'oldest', 'longest', 'low_point')        # in the order a card has them (the year's: years.py)
 
 
 NOT_A_FILM = {'age', 'weeks', 'time_of_day', 'nights', 'second_time'}   # one film's poster beside these would say it's about that film
@@ -906,15 +931,8 @@ def lines(group, period, keys):
     return _as_lines(look, {key: f for key in keys if (f := find(look, key))})
 
 
-def year_card(group, period, named=None, heard=None):
-    """The lines for a year's card: the same ones every time, and one about ratings if there's one to say."""
-    best, always = YEARS
-    look = Look(facts(group), period, named=named, heard=heard)
-    return _as_lines(look, {**dict(pick(look, best, 1)), **{key: f for key in always if (f := find(look, key))}})
-
-
-def _as_lines(look, found):
-    return [[w.label, w.short] for key in CARD if key in found for w in (METRICS[key].say(look, found[key]),)]
+def _as_lines(look, found, order=CARD):
+    return [[w.label, w.short] for key in order if key in found for w in (METRICS[key].say(look, found[key]),)]
 
 
 ON_A_CARD, MONTHS_BACK = 4, 3    # lines beside who saw the most, and the keys

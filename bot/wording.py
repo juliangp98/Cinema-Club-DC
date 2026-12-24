@@ -232,6 +232,9 @@ def month(card):
     return f'{out} The {what.lower()} was {plain(lines[what])}.' if what else out
 
 
+EVERYONE = 'And a line for each of you.'      # with the year's: the last picture, or two
+
+
 def closest_key(k):
     """Under who holds the keys: the race that's nearly even."""
     c = k.get('closest')

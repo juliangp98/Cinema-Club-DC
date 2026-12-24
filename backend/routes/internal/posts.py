@@ -3,6 +3,7 @@ scrape events, the chatbot's context, members' alerts and notifications.
 """
 import app as core
 import bot_posts
+import chat_stats
 import taste
 import places
 from app import (ActivityEvent, BotSetting, DiscordPost, DiscordServer, DiscordServerMember, Group,
@@ -208,14 +209,15 @@ def internal_mark_activity_announced(event_id):
 def internal_chat_context():
     """Compact per-user + what's-playing bundle powering the bot's @-mention
     chatbot. Everything is bounded to keep the prompt small, and the bot is
-    told to treat `upcoming` as the ONLY source of real screenings."""
+    told to treat `upcoming` as the ONLY source of real screenings. `seen`: when the message asks what
+    somebody or the club has seen, a few lines about that (chat_stats.py): with ?dm=1, for nobody else to read."""
     discord_id = str(request.args.get('discord_user_id') or '').strip()
     group_id = request.args.get('group_id', type=int)
     group = db.session.get(Group, group_id) if group_id else None
     now = places.club_now(group)
 
     user = User.query.filter_by(discord_user_id=discord_id).first() if discord_id else None
-    out = {'user': {'linked': bool(user)}}
+    out = {'user': {'linked': bool(user)}, 'seen': []}
 
     if user:
         out['user'].update({
@@ -266,6 +268,7 @@ def internal_chat_context():
     if prompt and group:
         import discover
         out['picks'] = discover.chat_picks(group, user, prompt[:500], now)
+        out['seen'] = chat_stats.about(group, user, prompt[:500], dm=request.args.get('dm') == '1')
 
     # Always include what's playing (group-scoped) so unlinked askers still get help.
     upcoming = (_group_showtime_query(group)
