@@ -200,7 +200,8 @@ async def club_settings(m):
     s, starts_now = await club_choices(m), await api.get('/api/internal/showing', group_id=club())
     return menu.Card(club_embeds.settings_embed(s, starts_now), [[
         menu.button('Where answers start', menu.to('starts')), menu.button('What the bot posts', menu.to('bot-posts')),
-        menu.button('New showtimes', menu.to('new-shows')), menu.button('Monday digest', menu.to('digest'))]] if s['may'] else [],
+        menu.button('New showtimes', menu.to('new-shows')), menu.button('Monday digest', menu.to('digest')),
+        *([menu.button('Emoji puzzles', menu.to('puzzles'))] if s['puzzles'] else [])]] if s['may'] else [],
         site=('All of them, on the site', club_embeds.SETTINGS_URL) if s['may'] else None)
 
 
@@ -250,6 +251,22 @@ async def posts_on(m):
 async def post_mode(m, k='', v=''):
     await choose_for_club(m, posts={k: v})
     return menu.to('bot-posts')
+
+
+@menu.screen('puzzles', parent='club-settings')
+async def puzzles(m):
+    """The Emoji plot puzzles waiting for a yes, one at a time. For the club's organizers and admins, as on the site."""
+    _in_a_server(m)
+    p = await api.get('/api/internal/quizzes/puzzles', **m.who)
+    say = lambda label, ok, style=None: menu.button(label, menu.to('puzzle-say', p=p['waiting'][0]['id'], ok=ok), style)
+    return menu.Card(club_embeds.puzzle_embed(p), [[say('Use it', '1', 'main'), say('Leave it out', '0')]] if p['waiting'] else [],
+                     site=('All of them, on the site', f'{club_embeds.SETTINGS_URL}#emoji-puzzles'))
+
+
+@menu.action('puzzle-say')
+async def puzzle_say(m, p='', ok=''):
+    await api.post('/api/internal/quizzes/puzzles', {**m.who, 'ids': [int(p)], 'ok': ok == '1'})
+    return menu.to('puzzles')
 
 
 # ─── Who's in the server ──────────────────────────────────────────────────────

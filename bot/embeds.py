@@ -843,7 +843,7 @@ HELP_SECTIONS = [
         ('Someone else', "`/profile member:` their stubs and watchlist, compare, give kernels"),
         ('/club', "the club at a glance: the leaderboard, the month's card, theatres and keys, members"),
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one'),
-        ('Club settings', "in `/club`, for organizers: what I post, where answers start, new showtimes, the Monday digest"),
+        ('Club settings', "in `/club`, for organizers: what I post, where answers start, new showtimes, the Monday digest, emoji puzzles to check"),
     ]),
 ]
 ADMIN_HELP = ('🔧 For server admins (members don\'t see these)', [

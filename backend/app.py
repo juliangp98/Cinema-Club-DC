@@ -646,6 +646,8 @@ if os.environ.get('WARM_PUBLIC_CACHE') == '1':      # the real server (not tests
     backup.start_nightly()
     import film_facts
     film_facts.start()
+    import made_ahead
+    made_ahead.start()
 
 
 if __name__ == '__main__':

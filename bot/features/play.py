@@ -180,7 +180,7 @@ async def trivia_more(m, c=''):
 @menu.screen('games', parent='play')
 async def quiz_games(m):
     on = (await api.get('/api/internal/quizzes', **m.who))['games']
-    buttons = [menu.button(g['label'], way_in(g['kind']), 'main' if g['round'] else None) for g in on]
+    buttons = [menu.button(g['label'], way_in(g['kind']), 'main' if g['round'] else None) for g in on if not g['nothing']]
     return menu.Card(play_embeds.games_embed(on), [buttons[n:n + 5] for n in range(0, len(buttons[:20]), 5)],
                      site=('Games on the site', f'{SITE_URL}/play/games'))
 
@@ -209,7 +209,7 @@ async def quiz(m, g='', d=''):
     decades = await games.fetch_decades() if g == 'higher_lower' else []
     return menu.Card(play_embeds.game_embed(game), films.rows_of(
         decades and menu.pick('Which films', [('Any year', ''), *((f"The {x['label']}", x['value']) for x in decades[:24])], m.same(d=menu.PICK), chosen=d),
-        [menu.button('Play', menu.to('quiz-go', g=g, d=d), 'main')]), site=('Games on the site', f'{SITE_URL}/play/games'))
+        [] if game['nothing'] else [menu.button('Play', menu.to('quiz-go', g=g, d=d), 'main')]), site=('Games on the site', f'{SITE_URL}/play/games'))
 
 
 @menu.screen('quiz-go', parent='games')

@@ -48,11 +48,16 @@ def _ai_save_shared(state):
 
 
 def _ai_claim_check():
+    return claim('ai_check_at', AI_CHECK_LEASE)
+
+
+def claim(key, seconds):
+    """Whether a job is this process's to do now: only one gets it, and nobody again for that many seconds."""
     now = time.time()
     with db.engine.begin() as conn:
-        conn.execute(db.text("INSERT OR IGNORE INTO bot_setting (key, value) VALUES ('ai_check_at', '0')"))
-        took = conn.execute(db.text("UPDATE bot_setting SET value = :now WHERE key = 'ai_check_at' "
-                                    "AND CAST(value AS REAL) < :cut"), {'now': str(now), 'cut': now - AI_CHECK_LEASE})
+        conn.execute(db.text("INSERT OR IGNORE INTO bot_setting (key, value) VALUES (:k, '0')"), {'k': key})
+        took = conn.execute(db.text('UPDATE bot_setting SET value = :now WHERE key = :k AND CAST(value AS REAL) < :cut'),
+                            {'k': key, 'now': str(now), 'cut': now - seconds})
     return took.rowcount == 1
 
 

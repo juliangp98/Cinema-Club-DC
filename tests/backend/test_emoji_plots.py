@@ -1,5 +1,5 @@
-"""The Emoji plot game's stories (emoji_plots.py): OMDb's plot of the film, by its IMDb id, and never TMDB's text; at most
-A_DAY of them a day; a film with no story isn't asked about again; and with none to be had, a puzzle from before."""
+"""The Emoji plot game's puzzles (emoji_plots.py): made ahead, a few a day, from OMDb's plot of the film, by its IMDb id,
+and never TMDB's text; a film with no story isn't asked about again; and which of them a club may use."""
 import json
 
 import pytest
@@ -57,14 +57,17 @@ def game(monkeypatch):
                 return emoji_plots.kept()
 
         def film(self, key):
-            """emoji_for one film: its puzzle, None, or 'unanswered'."""
+            """One film's, made now: its puzzle, None, or 'unanswered'."""
             import film_pool
-            import quizzes
             with app.app_context():
                 try:
-                    return quizzes.emoji_for(next(f for f in film_pool.films('both')[1] if f.key == key))
+                    return emoji_plots.make(next(f for f in film_pool.films('both')[1] if f.key == key))
                 except emoji_plots.Unanswered:
                     return 'unanswered'
+
+        def stock(self):
+            with app.app_context():
+                return emoji_plots.stock()
     me = Game()
 
     def omdb(url, params=None, **k):
@@ -86,7 +89,7 @@ def game(monkeypatch):
     monkeypatch.setattr(enrich._http, 'get', omdb)
     monkeypatch.setattr(enrich, '_omdb_key', lambda: 'secret-key')
     monkeypatch.setattr(enrich, '_omdb_refused_at', [None])
-    monkeypatch.setattr(emoji_plots, '_rest_until', [0.0])
+    monkeypatch.setattr(emoji_plots, 'PAUSE', 0)
     monkeypatch.setattr(ai, 'chat', chat)
     return me
 
@@ -107,7 +110,7 @@ def test_the_ai_gets_the_title_the_year_and_omdbs_plot_and_nothing_of_tmdbs(game
     (system, user), = game.told
     assert user == {'role': 'user', 'content': f'Film: Vertigo (1958)\nPlot: {PLOT[:700]}'}
     assert 'TMDB' not in json.dumps(game.told)
-    assert game.film('film:901') == EMOJIS and len(game.asked) == len(game.told) == 1       # kept
+    assert game.puzzles() == {'tmdb:1': EMOJIS}                                    # kept, as the film TMDB knows
 
 
 def test_a_pool_film_goes_by_the_id_tmdb_gave(game):
@@ -133,8 +136,9 @@ def test_without_an_id_the_title_and_year_must_match(game, answer, ok):
 @pytest.mark.parametrize('plot', ['N/A', '', None, 'Too short to be a story.'])
 def test_no_story_means_no_puzzle_and_no_asking_again(game, plot):
     game.omdb['tt1'] = {'Title': 'Vertigo', 'Year': '1958', 'Plot': plot}
-    assert game.film('film:901') is None and game.film('film:901') is None
-    assert len(game.asked) == 1 and not game.told and game.puzzles() == {'film:901': ''}
+    assert game.film('film:901') is None and not game.told and game.puzzles() == {'tmdb:1': ''}
+    game.stock()
+    assert [a['i'] for a in game.asked].count('tt1') == 1
 
 
 def test_a_film_whose_id_is_still_to_come_gets_another_go(game):
@@ -144,11 +148,10 @@ def test_a_film_whose_id_is_still_to_come_gets_another_go(game):
 
 
 def test_a_pool_films_puzzle_stays_its_own_once_we_list_it(game):
-    from app import app, db, EmojiPlot
-    with app.app_context():
-        db.session.add_all([EmojiPlot(key='tmdb:1', emojis='🎩🐇🪄'), EmojiPlot(key='tmdb:2', emojis='')])
-        db.session.commit()
-    assert game.film('film:901') == '🎩🐇🪄' and game.film('film:902') is None and not game.asked
+    stock(tmdb1='🎩🐇🪄', tmdb2='')
+    assert game.play().json['emojis'] == '🎩🐇🪄' and 'Vertigo (1958)' in game.play().json['options']
+    game.stock()
+    assert {a.get('i') for a in game.asked} == {'tt3', 'tt4'}                    # neither film is asked about again
 
 
 # ─── The limit, and no answer ─────────────────────────────────────────────────
@@ -166,13 +169,55 @@ def test_a_days_plots_are_counted_for_every_server_process(game, monkeypatch):
     assert game.film('film:903') == EMOJIS
 
 
-def test_a_refusal_leaves_omdb_alone_and_spends_nothing_more(game, monkeypatch):
-    import app as core
+def test_a_few_a_day_and_more_at_first(game, monkeypatch):
     import emoji_plots
+    monkeypatch.setattr(emoji_plots, 'AT_FIRST', 3)
+    assert game.stock() == 3 and game.stock() == 0                               # today's, whoever asks
+    from app import app, db, BotSetting
+    with app.app_context():
+        db.session.get(BotSetting, 'emoji_stock').value = '2020-01-01 3'
+        db.session.commit()
+    monkeypatch.setattr(emoji_plots, 'FEW', 3)
+    monkeypatch.setattr(emoji_plots, 'STEADY', 1)
+    assert game.stock() == 1 and len(game.puzzles()) == 4
+
+
+def test_only_films_the_clubs_that_play_it_play_with(game):
+    """Ours for a club on its own showings, the pool's for one on TMDB's, once TMDB has said what their IMDb id is; and
+    nothing while no club has a use for them."""
+    from app import app, db, Group
+    facts(100, 'tt100')
+    with app.app_context():
+        g = Group.query.filter_by(slug='emoji-club').one()
+        g.quizzes_json = '{}'
+        Group.query.update({'trivia_enabled': False})
+        db.session.commit()
+        assert game.stock() == 0 and not game.asked
+        g = Group.query.filter_by(slug='emoji-club').one()
+        g.quizzes_json, g.trivia_source = json.dumps({'emoji': True}), 'tmdb'
+        db.session.commit()
+    assert game.stock() == 1 and set(game.puzzles()) == {'tmdb:100'}             # (101 to 105 aren't looked up yet)
+    with app.app_context():
+        Group.query.filter_by(slug='emoji-club').update({'trivia_source': 'local'})
+        db.session.commit()
+    game.stock()
+    assert set(game.puzzles()) == {'tmdb:100', 'tmdb:1', 'tmdb:2', 'tmdb:3', 'tmdb:4'}
+
+
+def test_one_server_process_makes_them(game, monkeypatch):
+    import made_ahead
+    turns = []
+    monkeypatch.setattr(made_ahead, 'jobs', lambda: [('breaks', lambda: 1 / 0), ('counts', lambda: turns.append(1))])
+    made_ahead.turn()
+    made_ahead.turn()                                                            # the other process, the same hour
+    assert turns == [1]                                                          # and one that breaks doesn't stop the next
+
+
+def test_a_refusal_leaves_omdb_alone_and_spends_nothing_more(game):
+    import app as core
     import enrich
     game.omdb['tt1'] = 401
     assert game.film('film:901') == 'unanswered' and enrich.omdb_limited()
-    monkeypatch.setattr(emoji_plots, '_rest_until', [0.0])
     assert game.film('film:902') == 'unanswered' and len(game.asked) == 1 and not game.puzzles()
     with core.app.app_context():
         assert core.db.session.get(core.BotSetting, 'omdb_plots').value.endswith(' 1')
@@ -188,8 +233,7 @@ def test_errors_never_print_the_key(game, capsys):
 def test_an_ai_that_doesnt_answer_isnt_fed_more_plots(game):
     import ai
     game.says = ai.Unavailable()
-    assert game.film('film:901') == 'unanswered' and game.film('film:902') == 'unanswered'
-    assert len(game.asked) == 1 and not game.puzzles()
+    assert game.stock() == 0 and len(game.asked) == 1 and not game.puzzles()
 
 
 # ─── Which ones a club may use ────────────────────────────────────────────────
@@ -266,44 +310,79 @@ def test_approval_is_off_by_default_and_an_organizers_to_change(game):
 
 # ─── Playing ──────────────────────────────────────────────────────────────────
 
-def test_a_round_never_asks_about_a_film_with_no_story(game):
-    for i in (1, 2, 3):
-        game.omdb[f'tt{i}'] = {'Title': 'Any', 'Year': '1958', 'Plot': 'N/A'}
-    for _ in range(3):
-        r = game.play()
-        assert r.json['emojis'] == EMOJIS and any('Marnie' in o for o in r.json['options'])
-        game.over()
-    assert len(game.asked) <= 4 and len(game.told) == 1
-
-
-@pytest.mark.parametrize('trouble', ['cap', 'omdb', 'refused', 'ai', 'no key'])
-def test_with_no_new_one_to_be_had_its_one_from_before(game, monkeypatch, trouble):
-    """The ones you haven't had lately first, then one again; "try later" only if there's none at all."""
-    import ai
-    import emoji_plots
-    import enrich
-    from app import app, db, EmojiPlot
-    if trouble == 'cap':
-        monkeypatch.setattr(emoji_plots, 'A_DAY', 0)
-    elif trouble == 'omdb':
-        game.omdb = requests.ConnectionError
-    elif trouble == 'refused':
-        game.omdb = {f'tt{i}': 401 for i in range(1, 5)}
-    elif trouble == 'ai':
-        game.says = ai.RateLimited()
-    else:
-        monkeypatch.setattr(enrich, '_omdb_key', lambda: '')
-    r = game.play()
-    assert r.status_code >= 400 and 'Try again later' in r.json['error']
-    with app.app_context():
-        db.session.add_all([EmojiPlot(key='film:901', emojis='🎩🐇🪄'), EmojiPlot(key='film:902', emojis='🚿🔪😱'), EmojiPlot(key='film:903', emojis='')])
-        db.session.commit()
+def test_nobody_waits_for_a_puzzle(game):
+    """A round is one made before, the ones you haven't had lately first, then one again; nothing's asked of anybody."""
+    stock(film901='🎩🐇🪄', film902='🚿🔪😱', film903='')
     had = []
     for _ in range(3):
         had.append(game.play().json['emojis'])
         game.over()
     assert set(had[:2]) == {'🎩🐇🪄', '🚿🔪😱'} and had[2] in had[:2]
-    assert len(game.asked) <= 1                                                  # and nobody's kept waiting for it again
+    assert not game.asked and not game.told
+
+
+def test_with_nothing_to_play_it_says_why(game):
+    who = client(member('member'))
+    said = lambda: next(g for g in who.get('/api/quizzes', query_string={'group_id': gid()}).json['games'])['nothing']
+    r = game.play()
+    assert r.status_code == 400 and r.json['error'] == said() and said().startswith('No puzzles yet.')
+    stock(tmdb100='🎩🐇🪄')
+    assert said().startswith('No puzzles yet.')                                   # none of the films this club plays with
+    stock(film901='🎩🐇🪄')
+    assert said() is None
+    approval(True)
+    assert said().startswith('No puzzles are approved yet.') and game.play().json['error'] == said()
+    say(True, 'film:901')
+    assert said() is None and game.play().json['emojis'] == '🎩🐇🪄'
+
+
+# ─── Approving them ───────────────────────────────────────────────────────────
+
+def gid(slug='emoji-club'):
+    from app import app, Group
+    with app.app_context():
+        return Group.query.filter_by(slug=slug).one().id
+
+
+def member(role, slug='emoji-club'):
+    """Somebody with this role in the club."""
+    from app import app, db, GroupMembership, User
+    with app.app_context():
+        u = User(name=role.title(), email=f'{role}-{slug}@emoji.test', is_active=True)
+        db.session.add(u)
+        db.session.flush()
+        db.session.add(GroupMembership(user_id=u.id, group_id=gid(slug), status='active', role=role))
+        db.session.commit()
+        return u.id
+
+
+def test_an_organizer_says_yes_or_no(game):
+    url = '/api/groups/emoji-club/emoji-plots'
+    stock(film901='🎩🐇🪄', film902='🚿🔪😱', film903='', tmdb100='🦋🪴✍️')
+    for role, code in (('viewer', 403), ('member', 403), ('organizer', 200), ('admin', 200)):
+        who = client(member(role))
+        assert who.get(url).status_code == code and who.post(url, json={'ids': [], 'ok': True}).status_code == code, role
+    assert who.get(url).json == {'on': False, 'waiting': [], 'more': 0, 'left_out': []}
+    approval(True)
+    now = who.get(url).json                                                       # of the films this club plays with only
+    assert [(p['film']['title'], p['film']['year'], p['emojis']) for p in now['waiting']] == [('Vertigo', 1958, '🎩🐇🪄'), ('Psycho', 1960, '🚿🔪😱')]
+    a, b = (p['id'] for p in now['waiting'])
+    assert who.get('/api/groups/emoji-club/game-posts').json['puzzles'] == 2
+    assert [p['id'] for p in who.post(url, json={'ids': [a], 'ok': False}).json['waiting']] == [b]
+    now = who.post(url, json={'ids': [b], 'ok': True}).json
+    assert not now['waiting'] and [p['id'] for p in now['left_out']] == [a] and may_use() == {'film:902': '🚿🔪😱'}
+    assert who.post(url, json={'ids': [a], 'ok': True}).json['left_out'] == []    # after all
+    assert set(may_use()) == {'film:901', 'film:902'}
+    assert who.post(url, json={'ids': ['x', None, 999], 'ok': True}).status_code == 200 and len(may_use()) == 2
+
+
+def test_the_rest_wait_their_turn(game, monkeypatch):
+    import emoji_plots
+    monkeypatch.setattr(emoji_plots, 'SHOWN', 1)
+    approval(True)
+    stock(film901='🎩🐇🪄', film902='🚿🔪😱', film904='🐎💰🔐')
+    now = client(member('admin')).get('/api/groups/emoji-club/emoji-plots').json
+    assert len(now['waiting']) == 1 and now['more'] == 2
 
 
 def test_tmdbs_plots_are_gone_from_the_database():

@@ -140,13 +140,12 @@ def test_a_still_close_up_then_wider(club, monkeypatch):
     assert r['done'] and r['last']['right'] is False and r['film']['title'] and r['image'].endswith('-3.jpg')
 
 
-def test_an_emoji_round(club, monkeypatch):
-    import quizzes
-    from app import app, db, Group
+def test_an_emoji_round(club):
+    from app import app, db, EmojiPlot, Group, Movie
     with app.app_context():
         db.session.get(Group, club['G']).quizzes_json = json.dumps({'emoji': True})
+        db.session.add_all([EmojiPlot(key=f'tmdb:{m.tmdb_id}', emojis='🕵️🗼😵‍💫') for m in Movie.query if m.tmdb_id])
         db.session.commit()
-    monkeypatch.setattr(quizzes, 'emoji_for', lambda f: '🕵️🗼😵‍💫')
     r = play(club, 'emoji').json
     assert r['emojis'] == '🕵️🗼😵‍💫' and len(r['options']) == 4 and 'answer' not in r and 'film' not in r
     from app import QuizRound

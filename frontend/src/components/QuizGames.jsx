@@ -194,7 +194,7 @@ export function Game({ g, apiBase, groupId, decade = null, more = null }) {
   return (
     <Panel tone="gold" className="quiz-game" title={`${g.emoji} ${g.label}`}
            hint={`${g.by_step ? "3, 2 or 1 🍿" : `+${g.each} 🍿 a right call`}, ${r ? r.left_today : g.cap - g.earned_today} left today${g.best && !g.by_step ? `, best ${g.best}` : ""}`}
-           actions={(!r || r.done) && (
+           actions={(!r || r.done) && !(g.nothing && !r) && (
              <button type="button" className="btn btn-sm btn-primary" disabled={!!busy}
                      onClick={() => call("start", { kind: g.kind, ...(decade ? { decade } : {}) })}>
                {r ? "🔁 Play again" : "▶ Play"}
@@ -202,7 +202,7 @@ export function Game({ g, apiBase, groupId, decade = null, more = null }) {
            )}>
       {busy === "start" ? <Loading context="games" label="Setting up a round" compact />
         : <>
-          {!r && <p className="ui-hint">{g.blurb}</p>}
+          {!r && <p className="ui-hint">{g.blurb}{g.nothing && ` ${g.nothing}`}</p>}
           {r && <Round r={r} busy={!!busy} apiBase={apiBase} onAnswer={choice => call("answer", { round_id: r.id, choice, turn: r.turn })} />}
         </>}
       <ActionError>{error}</ActionError>

@@ -80,6 +80,8 @@ def trivia_more_embed(t):
 # ─── Quiz games ───────────────────────────────────────────────────────────────
 
 def _pay(g):
+    if g.get('nothing'):
+        return g['nothing']
     left = max(0, g['cap'] - g['earned_today'])
     if not left:
         return "You've earned all of today's from it."

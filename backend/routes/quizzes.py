@@ -123,6 +123,25 @@ def internal_quiz_card(round_id):
     return jsonify(quizzes.score_card(r))
 
 
+@app.route('/api/internal/quizzes/puzzles', methods=['GET', 'POST'])
+@require_internal
+def internal_emoji_plots():
+    """The Emoji plot puzzles waiting for a club's yes, for its organizers and admins (emoji_plots.to_check). POST {ids, ok}."""
+    import emoji_plots
+    from app import require_role
+    data = (request.json or {}) if request.method == 'POST' else request.args
+    user, err = resolve_discord_user(data)
+    if err:
+        return err
+    group = _group(data)
+    if not group:
+        return jsonify({'error': 'Group not found'}), 404
+    _, err = require_role(user, group.id, 'organizer')
+    if err:
+        return err
+    return jsonify(emoji_plots.answer(group, user, data) if request.method == 'POST' else emoji_plots.to_check(group))
+
+
 @app.route('/api/internal/quizzes/decades')
 @require_internal
 def internal_quiz_decades():

@@ -11,8 +11,8 @@ and it's done — or, for a streak game, it goes on until a miss.
                 3 / 2 / 1 kernels by how much you needed to see
   reviews       a line from three reviews (club members' diaries first —
                 never named — then TMDB's), revealed one at a time: 3 / 2 / 1
-  emoji         a film's plot told in emojis (the AI's, from OMDb's plot, made
-                once per film and kept: emoji_plots.py): which film? +1
+  emoji         a film's plot told in emojis (the AI's, from OMDb's plot, a few
+                made ahead each day and kept: emoji_plots.py): which film? +1
 
 Rounds are private to the member playing (site or Discord). Films come from
 the club's trivia source (film_pool: ours, TMDB's best known, or both).
@@ -128,6 +128,11 @@ def _films(group):
     source = group.trivia_source if group.trivia_source in film_pool.SOURCES else 'both'
     subjects, everyone = film_pool.films(source)
     return (subjects or film_pool.films('local')[0]), everyone
+
+
+def subjects(group):
+    """The films this club's games are about."""
+    return _films(group)[0]
 
 
 def _brief(f, year=True):
@@ -560,64 +565,17 @@ def _reviews_view(state, done, round_id=None):
 
 # ─── Emoji plot ───────────────────────────────────────────────────────────────
 
-EMOJI_SYSTEM = ("You turn film plots into emoji puzzles. Reply with 4 to 7 emojis and nothing else: no words, "
-                "letters, numbers or flags that spell out the title. Hint at the story (its people, places and "
-                "what happens), not the title itself.")
-
-
-def clean_emojis(text):
-    """Only the emojis of an answer (letters, digits and punctuation dropped
-    so nothing can spell the title); None unless 3–10 are left."""
-    left = re.sub(r'[\w\s.,;:!?\'"()\[\]{}\-–—*#/\\|<>+=~`@$%^&]', '', text or '')
-    marks = [c for c in left if ord(c) > 0x2000]
-    joined = ''.join(marks)
-    singles = [c for c in marks if ord(c) not in range(0xFE00, 0xFE10) and ord(c) != 0x200D
-               and not 0x1F3FB <= ord(c) <= 0x1F3FF]
-    return joined[:80] if 3 <= len(singles) <= 10 else None
-
-
-def emoji_for(f):
-    """A film's emoji plot: the saved one, or the AI's (saved). None when there's no plot to tell or the AI's answer
-    won't do. Raises emoji_plots.Unanswered when there's no asking now."""
-    import ai
-    saved = emoji_plots.kept_for(f, emoji_plots.kept())
-    if saved is not None:
-        return saved or None
-    plot = emoji_plots.plot(f)
-    if not plot:
-        return None
-    try:
-        raw = ai.chat([{'role': 'system', 'content': EMOJI_SYSTEM},
-                       {'role': 'user', 'content': f'Film: {f.title} ({f.year})\nPlot: {plot}'}], max_tokens=60)
-    except Exception as e:
-        print(f'  emoji plot: the AI failed for {f.key}: {e}')
-        raise emoji_plots.rest() from e
-    emojis = clean_emojis(raw)
-    if emojis:
-        emoji_plots.keep(f, emojis)
-    return emojis
-
-
-def _emoji_start(group, rng, avoid=frozenset(), tries=4):
-    subjects, everyone = _films(group)
-    puzzles = emoji_plots.kept()
-    have = {f.key: emoji_plots.kept_for(f, puzzles) for f in subjects}
-
-    def puzzle(f, emojis):
-        options = emojis and _options(rng, f, everyone)
-        return options and {'emojis': emojis, 'film': _brief(f), 'options': options, 'answer': options.index(f.label)}
-    films = _fresh([f for f in subjects if have[f.key] != ''], avoid)          # '': no story to tell
-    famous = [f for f in films if f.votes >= film_pool.KNOWN] or films         # a story people may know
-    for f in rng.sample(famous, min(tries, len(famous))):
-        film_pool.ensure_details(f)
-        try:
-            made = puzzle(f, emoji_for(f))
-        except emoji_plots.Unanswered:
-            break
-        if made:
-            return made
-    old = _fresh([f for f in subjects if have[f.key]], avoid)                  # no new one to be had: one from before
-    return next(filter(None, (puzzle(f, have[f.key]) for f in rng.sample(old, len(old)))), None)
+def _emoji_start(group, rng, avoid=frozenset()):
+    """One of the puzzles made ahead (emoji_plots.stock) that this club may use."""
+    films, everyone = _films(group)
+    puzzles = emoji_plots.for_club(group)
+    have = {f.key: emoji_plots.kept_for(f, puzzles) for f in films}
+    films = _fresh([f for f in films if have[f.key]], avoid)
+    for f in rng.sample(films, len(films)):
+        options = _options(rng, f, everyone)
+        if options:
+            return {'emojis': have[f.key], 'film': _brief(f), 'options': options, 'answer': options.index(f.label)}
+    return None
 
 
 def _emoji_view(state, done):
@@ -711,6 +669,11 @@ def _check(group, user, kind):
     return "Only club members can play." if err else None
 
 
+def nothing_yet(group, kind):
+    """Why a game that's on has nothing to play with, for its card to say; None if it has."""
+    return emoji_plots.nothing_yet(group) if kind == 'emoji' else None
+
+
 def start(group, user, kind, source='site', rng=None, decade=None):
     """Your round of `kind`: the one you're in the middle of, or a new one
     (Higher or lower: in `decade`, one of decades(), or any year). Returns
@@ -728,7 +691,7 @@ def start(group, user, kind, source='site', rng=None, decade=None):
     state = (RULES[kind][0](group, rng, avoid=avoid, **mode)
              or (avoid and RULES[kind][0](group, rng, **mode)))         # a repeat beats nothing
     if not state:
-        return None, "There's nothing to play with yet. Try again later."
+        return None, nothing_yet(group, kind) or "There's nothing to play with yet. Try again later."
     r = QuizRound(group_id=group.id, user_id=user.id, kind=kind, day=today(group), state_json=json.dumps(state), source=source)
     db.session.add(r)
     db.session.commit()
@@ -786,7 +749,7 @@ def summary(group, user):
         r = QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind, status='open').first()
         best = max((x.score for x in QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind)), default=0)
         out.append({'kind': kind, 'emoji': emoji, 'label': label, 'blurb': blurb, 'each': each, 'cap': DAILY_CAP,
-                    'by_step': kind in BY_STEP,
+                    'by_step': kind in BY_STEP, 'nothing': None if r else nothing_yet(group, kind),
                     'earned_today': earned_today(user.id, group.id, kind), 'best': best,
                     'round': as_dict(r) if r else None})
     return out
