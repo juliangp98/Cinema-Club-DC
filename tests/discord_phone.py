@@ -246,9 +246,16 @@ class Phone:
         from features import menu
         return menu._state(NS(message=self.menu))[0]
 
-    def options(self, says):
+    def _list(self, says):
         item = next(i for i in self.menu.items if (getattr(getattr(i, 'item', i), 'placeholder', None) or '').startswith(says))
-        return [(o.label, o.value) for o in getattr(item, 'item', item).options]
+        return getattr(item, 'item', item).options
+
+    def options(self, says):
+        return [(o.label, o.value) for o in self._list(says)]
+
+    def chosen(self, says):
+        """What's ticked in a list already."""
+        return [o.label for o in self._list(says) if o.default]
 
     # ── how it's delivered ──
     def _run(self, coro):
