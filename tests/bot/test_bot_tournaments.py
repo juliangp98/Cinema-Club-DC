@@ -1,6 +1,5 @@
-"""Tournaments and scouting in Discord: /tournament start and list, the
-buttons (I'm in, start it, ▶ Play your match), the channel post, and a roast
-and a one-tap challenge from Who to challenge."""
+"""Tournaments in Discord: /tournament start and list, the buttons (I'm in, start it,
+▶ Play your match), and the channel post."""
 import asyncio
 import types
 
@@ -33,7 +32,7 @@ def test_a_tournament_from_play(bot):
     plays = [i for v in views for i in ids(v) if (i or '').startswith('chal:play:')]
     assert len(plays) == 2                                                                   # the two in the first match
     _, content, kw = play(bot.tournament_list, FakeInteraction(503, 'cal'))
-    assert content.startswith('🏆 **Double elimination**') and ids(kw['view']) == [f'tour:view:{tid}']   # not its matches
+    assert content.startswith('**Double elimination**') and ids(kw['view']) == [f'tour:view:{tid}']   # not its matches
 
 
 def test_the_channel_post():
@@ -56,12 +55,11 @@ def test_the_channel_post():
     assert done.title == 'Ana wins the tournament' and 'Second' not in done.description
 
 
-def test_who_should_i_challenge(bot, monkeypatch):
+def test_a_roast_waits_as_long_as_the_ai_can_take(bot, monkeypatch):
     import ai
     monkeypatch.setattr(ai, 'chat', lambda *a, **k: (_ for _ in ()).throw(ai.Unavailable('no AI here')))
     Phone('bea', uid=502).open('play')                                                      # Bea's account exists
     ana = Phone('ana', uid=501).open('scout')
-    fight = next(i for i in ana.menu.items if (i.custom_id or '').startswith('scout:challenge:'))
     waits, real = [], bot.api.post
 
     async def post(path, payload=None, timeout=20):
@@ -69,10 +67,7 @@ def test_who_should_i_challenge(bot, monkeypatch):
         return await real(path, payload)
     monkeypatch.setattr(bot.api, 'post', post)
     ana.press('Roast Bea')
-    assert waits[-1] >= 80                                                                  # as long as the AI can take
-    assert 'Bea' in ana.embed.description
-    it = press(bot.ScoutButton, fight.custom_id, FakeInteraction(501, 'ana'))
-    assert 'Challenge sent' in it.last[2]['embed'].description and 'Bea · invited' in it.last[2]['embed'].description
+    assert waits[-1] >= 80 and 'Bea' in ana.embed.description
 
 
 def test_help_says_so():

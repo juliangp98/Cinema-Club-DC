@@ -1111,10 +1111,9 @@ HELP_SECTIONS = [
     ]),
     ('🎮 Play', [
         ('/play', "what's waiting on you, and every game a button away"),
-        ('Quicker', 'fill in `game:` and it opens right there'),
+        ('Quicker', 'fill in `game:` and it opens right there, or `against:` to challenge someone'),
+        ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there too"),
         ('Post it', 'how a round went, your bingo card or a roast: only you see it until you post it, and never the answers'),
-        ('/challenge start', 'one game or a gauntlet, against anyone'),
-        ('/challenge list', "yours, or the club's open ones"),
         ('/tournament start', 'a bracket for 3 or more'),
         ('/tournament list', "yours, or the club's"),
         ('/poll vote', "what's open, and your ballot (`post:True` puts them in the channel)"),
@@ -1394,63 +1393,12 @@ def quiz_round_embed(r):
 
 # ─── Challenges ───────────────────────────────────────────────────────────────
 
-STATUS_ICONS = {'invited': '✉️', 'accepted': '🎮', 'finished': '✅', 'forfeit': '💤', 'declined': '✖️', 'expired': '⌛'}
 STATUS_WORDS = {'invited': 'invited', 'accepted': 'in', 'finished': 'played', 'forfeit': "didn't play",
                 'declined': 'declined', 'expired': 'never answered'}
 
 
 def _signed(n):
     return f"{n:+d}".replace('-', '−')
-
-
-def _stakes(c):
-    return f"**{c['stake']} 🍿** each · pot **{c['pot']} 🍿**" if c['stake'] else 'For bragging rights (no kernels)'
-
-
-def challenge_embed(c, note=None):
-    """A challenge as one member sees it (challenges.as_dict): who's in, what's
-    on the line, the deadline — the scores when they're out — and the results."""
-    status = {'open': '⚔️', 'done': '🏆', 'cancelled': '✖️'}.get(c['status'], '⚔️')
-    if c.get('gauntlet'):
-        length = (f"{len(c['rounds'])} games: " + ', '.join(f"{r['emoji']} {r['label']}" for r in c['rounds'])
-                  + '. Most games won takes it.')
-    else:
-        length = f"{c['questions']} questions" if c.get('questions') else 'one run, longest streak wins'
-    lines = [f"Started by **{c['created_by']['name']}** · {length}", _stakes(c)]
-    if c['status'] == 'open':
-        lines.append(closes_line(c['closes_at']).replace('Voting closes', 'Closes'))
-        lines.append('Scores show as each player finishes.' if c['reveal'] == 'live' else 'Scores stay sealed until everyone has played.')
-        if c['seats_left']:
-            lines.append(f"🪑 {c['seats_left']} open seat{'s' if c['seats_left'] != 1 else ''}. Anyone in the club can join.")
-    elif c['status'] == 'cancelled':
-        lines.append('Called off. Nothing changed hands.')
-    rows = []
-    for p in c['players']:
-        score = f": **{p['score']}**" if p.get('score') is not None else ''
-        if c.get('gauntlet') and p.get('rounds_won') is not None:
-            score = f": **{p['rounds_won']} game{'s' if p['rounds_won'] != 1 else ''}** ({p['score']} 🍿 scored)"
-        net = f" ({_signed(p['net'])} 🍿)" if p.get('net') is not None and c['stake'] else ''
-        crown = '🏆 ' if p.get('winner') else ''
-        rows.append(f"{STATUS_ICONS.get(p['status'], '')} {crown}{p['user']['name']} · {STATUS_WORDS.get(p['status'], p['status'])}{score}{net}")
-    lines += ['', '**Players**', *rows]
-    b = c['backing']
-    if b['allowed'] and (b['count'] or b['open']):
-        lines += ['', f"🍿 **Backing:** {b['total']} 🍿 from {b['count']} member{'s' if b['count'] != 1 else ''}"
-                      + (' · open until the first player finishes' if b['open'] else '')]
-        if b.get('mine'):
-            backed = next((p['user']['name'] for p in c['players'] if p['user']['id'] == b['mine']['backing_id']), '?')
-            got = f" · {_signed(b['mine']['net'])} 🍿" if b['mine'].get('net') is not None else ''
-            lines.append(f"You backed **{backed}** with {b['mine']['amount']} 🍿{got}")
-    if note:
-        lines += ['', note]
-    t = c.get('tournament')
-    if t:                                                  # a tournament's match
-        lines.insert(0, f"{t['title']} · **{t['match']}**. One winner goes on.")
-    title = (f"{status} {t['match']}: {c['emoji']} {c['label']}" if t else
-             f"{status} {c['emoji']} {c['label']}{'' if c.get('gauntlet') else ' challenge'}")
-    embed = discord.Embed(title=title[:256], colour=AMBER, description='\n'.join(lines)[:4000], url=f"{SITE_URL}/challenges/{c['id']}")
-    embed.set_footer(text='Only you see this · the site has the full results' if c['status'] == 'done' else 'Only you see this')
-    return embed
 
 
 def challenge_post_embed(p):

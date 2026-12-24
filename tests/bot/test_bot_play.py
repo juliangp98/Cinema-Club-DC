@@ -58,7 +58,8 @@ def test_the_start_says_whats_waiting_and_leads_everywhere(club):
     ana = typed(phone())
     assert ana.menu.private and ana.embed.title == 'Waiting on you'
     assert ana.embed.description.splitlines()[0] == 'Your ballot for **Best of fall**.' and 'You have 0 🍿' in ana.text
-    assert ana.labels == ['Vote: Best of fall', 'Quiz games', 'Who to challenge', 'My kernels', 'Back', 'Home', 'Play on the site']
+    assert ana.labels == ['Vote: Best of fall', 'Quiz games', 'Challenge someone', 'Challenges', 'Who to challenge', 'My kernels',
+                          'Back', 'Home', 'Play on the site']
     club.switch(trivia_enabled=True, bingo_enabled=True)
     ana = typed(phone())
     assert "Today's trivia question. One try." in ana.text
@@ -190,6 +191,19 @@ def test_the_old_roast_buttons(club):
     it = FakeInteraction(uid=ANA, name='ana')
     press(club.bot.ScoutButton, f"scout:roast:{club.ids['Bo']}", it)
     assert it.last[2]['embed'].title == 'A roast of Bo'
+
+
+def test_challenging_from_there_fills_it_in_and_waits(club):
+    """From a tap that used to send one: it says what it costs first now."""
+    from app import app, Challenge
+    ana = typed(phone()).press('Who to challenge')
+    label = next(x for x in ana.labels if x.startswith('Challenge Bo: '))
+    assert ana.press(label).embed.title == 'Challenge someone' and 'Against Bo.' in ana.text and label.split(': ')[1].split(',')[0] in ana.text
+    it = FakeInteraction(uid=ANA, name='ana')
+    press(club.bot.ScoutButton, f"scout:challenge:{club.ids['Bo']}:higher_lower:0", it)
+    assert it.last[2]['embed'].title == 'Challenge someone' and 'Against Bo.' in it.last[2]['embed'].description
+    with app.app_context():
+        assert Challenge.query.count() == 0
 
 
 # ─── The cards ────────────────────────────────────────────────────────────────

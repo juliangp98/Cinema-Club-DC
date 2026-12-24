@@ -1,13 +1,15 @@
-"""Challenges in Discord: /play challenge start (one game, random, or a
-gauntlet), the buttons (accept, play a private ballot, pick a gauntlet's
-games), the channel post, invite DMs and /play challenge list."""
+"""Challenges in Discord, as the people in one meet them: Challenge someone (and what it costs, before
+it's sent), playing, a gauntlet's games, backing, rematches, the lists, the channel post, invites in a
+DM, and the buttons on messages from before the menus."""
 import asyncio
 import json
 import types
 
+import pytest
 from discord import app_commands
 
-from helpers import FakeInteraction, items_of, press
+from discord_phone import Phone, Room
+from helpers import FakeInteraction, all_linked_present, items_of, press
 
 
 def pick(v):
@@ -18,7 +20,7 @@ BEA = types.SimpleNamespace(id=502, display_name='Bea', name='bea', bot=False)
 
 
 def play(cmd, it, **kw):
-    """Run one of /play's subcommands (bot.challenge_start…) as a member."""
+    """Run a typed command (bot.poll_vote_cmd…) as a member."""
     asyncio.run(cmd.callback(it, **kw))
     return it.last
 
@@ -27,46 +29,246 @@ def ids(view):
     return [getattr(i, 'custom_id', None) for i in items_of(view)]
 
 
+def button(phone, label):
+    return next(i for i in phone.menu.items if getattr(getattr(i, 'item', i), 'label', None) == label)
+
+
 def right(cid, r, i):
     from app import app, db, Challenge
     with app.app_context():
         return json.loads(db.session.get(Challenge, cid).state_json)['sets'][str(r)][i]['answer']
 
 
-def test_a_versus_from_play(bot):
-    _, _, kw = play(bot.challenge_start, FakeInteraction(501, 'ana'), game=pick('who_said'), opponent=BEA, questions=2)
-    embed, view = kw['embed'], kw['view']
-    cid = int(embed.url.rsplit('/', 1)[1])
-    assert kw['ephemeral'] and embed.title == '⚔️ 🗣️ Who said it challenge' and '2 questions' in embed.description
-    assert 'Bea · invited' in embed.description and f'chal:play:{cid}' in ids(view) and f'chal:accept:{cid}' not in ids(view)
-
-    _, _, kw = press(bot.ChallengeButton, f'chal:accept:{cid}', FakeInteraction(502, 'bea')).last
-    assert "You're in" in kw['embed'].description and f'chal:play:{cid}' in ids(kw['view'])
-
-    _, _, kw = press(bot.ChallengeButton, f'chal:play:{cid}', FakeInteraction(501, 'ana')).last
-    q = kw['embed']
-    assert 'Who says it in' in q.description and "Time's up <t:" in q.description and q.footer.text.startswith('Question 1 of 2')
-    assert ids(kw['view']) == [f'chans:{cid}:0:t0-0-1:{n}' for n in range(4)]
-    it = press(bot.ChallengeAnswer, f'chans:{cid}:0:{right(cid, 0, 0)}', FakeInteraction(501, 'ana'))   # an id from before turns
-    assert it.last[0] == 'edit' and it.last[2]['embed'].description.startswith('Right. +1\n')
-    assert it.last[2]['embed'].description.count('Right.') == 1
-    assert it.last[2]['embed'].footer.text.startswith('Question 2 of 2')
-    it = press(bot.ChallengeAnswer, f'chans:{cid}:1:{(right(cid, 0, 1) + 1) % 4}', FakeInteraction(501, 'ana'))
-    assert "You've played" in it.last[2]['embed'].description and 'the results come once everyone has' in it.last[2]['embed'].description
+@pytest.fixture
+def club(bot):
+    """Ana (501), Bea and Cal in one channel, each with an account and ten kernels to put in."""
+    from app import app, db, KernelGift, Poll, User
+    from features import posting
+    asyncio.run(posting.load_kinds())
+    room = Room()
+    people = {n: Phone(n, uid=u, channel=room) for n, u in (('ana', 501), ('bea', 502), ('cal', 503))}
+    for p in people.values():
+        p.open('play')
+    all_linked_present()
+    with app.app_context():
+        Poll.query.delete()
+        db.session.commit()
+    return types.SimpleNamespace(bot=bot, room=room, **people)
 
 
-def test_a_gauntlet_and_picking_its_games(bot):
-    _, _, kw = play(bot.challenge_start, FakeInteraction(501, 'ana'), game=pick('gauntlet'), games=2, opponent=BEA, questions=3)
-    embed, view = kw['embed'], kw['view']
-    cid = int(embed.url.rsplit('/', 1)[1])
-    assert embed.title == '⚔️ 🧩 Gauntlet' and '2 games:' in embed.description
-    select = next(i for i in items_of(view) if (i.custom_id or '').startswith('chgames:'))
-    assert select.custom_id == f'chgames:{cid}:3' and {o.value for o in select.options} == {'who_said', 'higher_lower'}
-    it = press(bot.ChallengeGamesSelect, select.custom_id, FakeInteraction(501, 'ana'), item=select,
-               values=['who_said', 'higher_lower'])
-    assert '2 games: 🗣️ Who said it, ↕️ Higher or lower' in it.last[2]['embed'].description
-    _, _, kw = press(bot.ChallengeButton, f'chal:play:{cid}', FakeInteraction(501, 'ana')).last
-    assert kw['embed'].footer.text.startswith('Game 1 of 2, Who said it. Question 1 of 3.')
+@pytest.fixture
+def kernels(monkeypatch):
+    """What everyone has to put in, whatever they've done."""
+    import stakes
+    monkeypatch.setattr(stakes, 'available', lambda user_id, group_id: 10)
+
+
+def cid(phone):
+    from features import menu
+    name, args = menu.read(phone.at)
+    assert name == 'challenge', phone.at
+    return int(args['c'])
+
+
+def sent(who, *people, game='who_said', tell=False, more=None, **chosen):
+    """Challenge `people` from /play, as somebody would. The challenge's id."""
+    who.open('play').press('Challenge someone').pick('Which game', {'who_said': 'Who said it', 'higher_lower': 'Higher or lower', 'gauntlet': 'Gauntlet'}[game])
+    if people:
+        who.pick('Who, up to 3', *[p.uid for p in people])
+    for says, value in chosen.items():
+        who.pick({'kernels': 'Kernels each', 'closes': 'Closes'}[says], value)
+    if more:
+        who.press('More options').fill(**more)
+    if f"Tell the channel: {'no' if tell else 'yes'}" in who.labels:
+        who.press(f"Tell the channel: {'no' if tell else 'yes'}")
+    return cid(who.press('Send it'))
+
+
+def challenges_made():
+    from app import app, Challenge
+    with app.app_context():
+        return Challenge.query.count()
+
+
+def answer(who, c, n, wrong=0, r=0):
+    return who.press('ABCD'[(right(c, r, n) + wrong) % 4])
+
+
+def played(c, *people):
+    """Everybody plays it: the first one gets it right."""
+    for i, p in enumerate(people):
+        p.open('challenge', c=c).press('Play')
+        answer(p, c, 0, wrong=min(i, 1))
+
+
+# ─── Challenge someone ────────────────────────────────────────────────────────
+
+def test_one_screen_to_set_it_up(club, kernels):
+    ana = club.ana.open('play').press('Challenge someone')
+    assert ana.embed.title == 'Challenge someone' and 'Nobody yet.' in ana.text and ana.menu.private
+    assert ana.labels == ['[Which game]', '[Who, up to 3]', '[Kernels each]', '[Closes]', 'Send it', 'More options', 'Tell the channel: yes', 'Back', 'Home']
+    with pytest.raises(AssertionError, match='greyed out'):
+        ana.press('Send it')                                                               # nobody to send it to yet
+    ana.pick('Which game', 'Who said it').pick('Who, up to 3', 502, 503).pick('Kernels each', '5 kernels each').pick('Closes', 'Closes in an hour')
+    assert ana.embed.description.startswith('Against Bea and Cal.\n\nWho said it, 5 questions. 5 kernels each.\nCloses <t:')
+    assert ana.text.endswith('Sending it puts 5 of your 10 🍿 on the line.') and challenges_made() == 0
+    ana.press('Send it')
+    assert ana.embed.title == 'Ana challenged Bea and Cal to Who said it' and '5 🍿 each, pot 5 🍿.' in ana.text
+    assert ana.words == 'Sent, and the channel knows.' and 'Play' in ana.labels and 'Call it off' in ana.labels
+    [post] = club.room.up
+    assert post.said['embed'].title == 'Ana challenged Bea and Cal to Who said it' and '<@' not in post.text
+    assert post.labels == ['Open it', 'Back a player', 'On the site']
+
+
+def test_what_wont_work_is_said_before_its_sent(club, kernels):
+    ana = club.ana.open('new')
+    ana.pick('Who, up to 3', 502).pick('Kernels each', '@new-amount')
+    ana.fill(k='four')
+    assert ana.words == 'A whole number of kernels, like 4.' and 'Against Bea.' in ana.text
+    ana.pick('Kernels each', 'Other amount').fill(k='7')
+    assert '7 kernels each' in ana.text and ('7 kernels each', '7') in ana.options('Kernels each') and 'puts 7 of your 10' in ana.text
+    ana.pick('Kernels each', 'Other amount').fill(k='11')
+    assert 'The most here is 10 🍿 each.' in ana.text and button(ana, 'Send it').item.disabled
+    ana.pick('Kernels each', '-').pick('Which game', 'Who said it').press('More options')
+    assert [x.text for x in ana.form.children] == ['Open seats', 'Questions', 'Games in a gauntlet', 'Scores', 'Who can see it']
+    ana.fill(e='6', q='3', r='1')
+    assert 'Against Bea and six open seats.' in ana.text and '3 questions' in ana.text and 'Scores show as each player finishes.' in ana.text
+    ana.pick('Who, up to 3', 502, 503)
+    assert "That's more than 8 players." in ana.text
+    ana.pick('Who, up to 3', 501)                                                          # yourself: you're in already
+    assert ana.embed.description.startswith('Six open seats, for anyone in the club.')
+    ana.press('More options').fill(v='1')
+    assert 'Only the players can see it.' in ana.text and not any(x.startswith('Tell') for x in ana.labels)
+
+
+def test_more_kernels_than_you_have(club):
+    ana = club.ana.open('new').pick('Who, up to 3', 502).pick('Kernels each', '10 kernels each')
+    assert ana.text.endswith('You have 0 🍿 to put in right now.')
+
+
+def test_the_longest_one_fits_in_its_buttons(club):
+    """Three people, and every choice somewhere other than where it starts."""
+    from features import challenges, menu
+    far = [str(2 ** 63 + n) for n in range(3)]                                             # as long as Discord's ids will get
+    assert challenges.unpack(challenges.pack([*far, '-12'])) == [*far, '-12']
+    at = menu.to('new', g='m', w=challenges.pack(far), k='100', c='h', q='10', n='6', e='6', r='1', v='1', t='1', i='zzzz')
+    assert len(at) <= menu.LONGEST
+    import quizzes
+    assert set(challenges.GAME_CODES) >= {*quizzes.GAMES, 'trivia', 'random', 'gauntlet'}   # a new game needs its letter
+    assert len(set(challenges.GAME_CODES.values())) == len(challenges.GAME_CODES)
+
+
+def test_send_pressed_twice_makes_one(club, kernels):
+    """Twice on the screen, and again once the first press has taken the screen away."""
+    ana = club.ana.open('new').pick('Who, up to 3', 502).pick('Kernels each', '5 kernels each')
+    before = ana.menu
+    send, view = button(ana, 'Send it'), before.said['view']
+    first = cid(ana.press('Send it'))
+    before.said['view'] = view                                                             # as it was when they pressed the second time
+    assert cid(ana._dispatch(before, send)) == first and ana.words == "That one's already on, so here it is."
+    assert challenges_made() == 1 and len(club.room.up) == 1
+    ana.press('Back')                                                                      # going back is setting up another one
+    assert ana.at.startswith('new?') and '5 kernels each' in ana.text
+    assert cid(ana.press('Send it')) != first and challenges_made() == 2
+    before.said['view'] = None                                                             # "One second…": no buttons left to read
+    assert cid(ana._dispatch(before, send)) == first and challenges_made() == 2
+
+
+def test_a_send_that_failed_can_be_pressed_again(club, monkeypatch):
+    import stakes
+    ana = club.ana.open('new').pick('Who, up to 3', 502)
+    monkeypatch.setattr(stakes, 'may_start', lambda *a: 'Not just now.')
+    ana.press('Send it')
+    assert ana.words == 'Not just now.' and ana.at.startswith('new?') and challenges_made() == 0
+    monkeypatch.undo()
+    assert cid(ana.press('Send it')) and challenges_made() == 1
+
+
+def test_only_people_in_this_server(club):
+    """Being invited makes somebody a member of the club, so it's never someone from elsewhere."""
+    from app import app, User
+    ana = club.ana.open('new').pick('Who, up to 3', 999)
+    ana.press('Send it')
+    assert "isn't in this server anymore" in ana.words and challenges_made() == 0
+    with app.app_context():
+        assert not User.query.filter_by(discord_user_id='999').first()
+
+
+def test_someone_new_gets_their_account_when_its_sent(club):
+    from app import app, User
+    club.room.people[504] = 'Dot'
+    ana = club.ana.open('new').pick('Who, up to 3', 504)
+    with app.app_context():
+        assert not User.query.filter_by(discord_user_id='504').first()
+    ana.press('Send it')
+    assert ana.embed.title == 'Ana challenged Dot to Higher or lower'
+
+
+def test_from_a_dm_it_lists_the_clubs_members(club):
+    dm = Phone('ana', uid=501, guild_id=None).open('new')
+    assert ('Bea', '502') in dm.options('Who, up to 3') and 'Ana' not in [x for x, _ in dm.options('Who, up to 3')]
+    assert not any(x.startswith('Tell') for x in dm.labels)
+    dm.pick('Who, up to 3', 'Bea', 'Cal').press('Send it')
+    assert dm.embed.title == 'Ana challenged Bea and Cal to Higher or lower' and 'tell Bea and Cal yourself' in dm.words
+    assert not club.room.up
+
+
+def test_play_against_somebody(club):
+    from features import play as p
+    ana = club.ana.type(p.play, game='gauntlet', against=BEA)
+    assert ana.at.startswith('new?g=m&w=') and 'Against Bea.' in ana.text and 'A gauntlet: three random games' in ana.text and challenges_made() == 0
+    assert club.ana.type(p.play, against=BEA).embed.title == 'Challenge someone'
+    club.ana.type(p.play, against=types.SimpleNamespace(id=501, display_name='Ana', bot=False))
+    assert club.ana.also[-1].text == "You can't challenge yourself."
+    club.ana.type(p.play, game='bingo', against=BEA)
+    assert club.ana.also[-1].text == "You can't challenge somebody to that. There's Higher or lower, Who said it, A random game and Gauntlet."
+    it = FakeInteraction(501, 'ana')
+    it.namespace = types.SimpleNamespace(against=BEA)
+    assert [c.value for c in asyncio.run(p.game_autocomplete(it, ''))] == ['higher_lower', 'who_said', 'random', 'gauntlet']
+
+
+# ─── Who finds out ────────────────────────────────────────────────────────────
+
+def posts(kind='challenge'):
+    from app import app, DiscordPost
+    with app.app_context():
+        return DiscordPost.query.filter_by(kind=kind).count()
+
+
+def test_the_person_challenged_finds_out(club):
+    """Nothing pings an invitee: the channel's told unless whoever sent it says no, and then they're told who to tell."""
+    from app import app, db, User, set_share_pref
+    sent(club.ana, club.bea, tell=True)
+    assert posts() == 1 and club.ana.words == 'Sent, and the channel knows.'
+    quiet = sent(club.ana, club.bea)
+    assert posts() == 1 and "It isn't in the channel, so tell Bea yourself: it's waiting in their `/play`." in club.ana.words
+    club.ana.press('Post it here')                                                         # it still can be, by hand
+    assert len(club.room.up) == 2 and club.room.up[-1].said['embed'].url.endswith(f'/challenges/{quiet}')
+    sent(club.ana, club.bea, more={'v': '1'})                                              # only the players: never the channel
+    assert posts() == 1 and 'tell Bea yourself' in club.ana.words and 'Post it here' not in club.ana.labels
+    with app.app_context():
+        set_share_pref(User.query.filter_by(discord_user_id='501').one(), 'challenge', 'never')
+        db.session.commit()
+    assert 'Tell the channel: no' in club.ana.open('new').labels                           # Never is where it starts
+    sent(club.ana, club.bea)
+    assert posts() == 1
+
+
+def test_posted_by_somebody_else_it_names_who_can_be_named(club):
+    from app import app, db, User, set_share_pref
+    c = sent(club.ana, club.bea)
+    with app.app_context():
+        set_share_pref(User.query.filter_by(discord_user_id='501').one(), 'challenge', 'never')
+        db.session.commit()
+    club.cal.open('challenges', w='club').pick('Open one', c).press('Post it here')
+    [post] = club.room.up
+    assert 'Ana' not in post.text and 'Bea' in post.text and 'Cal' in post.text            # signed by whoever posted it
+
+
+def test_a_channel_that_wont_have_it(club):
+    club.room.closed = True
+    sent(club.ana, club.bea, tell=True)
+    assert "I can't post in this channel, so nobody was told." in club.ana.words and 'tell Bea yourself' in club.ana.words
 
 
 def test_the_channel_post_names_and_buttons():
@@ -87,89 +289,175 @@ def test_the_channel_post_names_and_buttons():
     assert done.title == 'Ana wins with 4 and takes the 6 🍿' and '**Ana**: 4 (+3 🍿)' in done.description
 
 
-def test_invites_by_dm_and_your_list(bot):
-    _, _, kw = play(bot.challenge_start, FakeInteraction(501, 'ana'), game=pick('who_said'), opponent=BEA)
-    cid = int(kw['embed'].url.rsplit('/', 1)[1])
-    sent = []
+def test_an_invite_by_dm_works_from_there(club, kernels):
+    c = sent(club.ana, club.bea, kernels='5 kernels each')
+    dm = Phone('bea', uid=502, guild_id=None)
+    got = []
 
     class Bea:
         async def send(self, content=None, **k):
-            sent.append(k)
-    asyncio.run(bot.send_invite(Bea(), 502, cid))
-    assert "You've been challenged" in sent[0]['embed'].description and f'chal:accept:{cid}' in ids(sent[0]['view'])
-    _, content, _ = play(bot.challenge_list, FakeInteraction(502, 'bea'))                    # yours, by default
-    assert '🗣️ **Who said it** · Ana, Bea' in content and 'to put in' in content
+            got.append(k)
+    dm._run(club.bot.send_invite(Bea(), 502, c))
+    assert "You've been challenged." in got[0]['embed'].description
+    dm._run(dm._new(False, **got[0]))
+    [post] = dm.channel.up
+    assert post.labels == ['Accept (5 🍿)', 'Decline', 'On the site']
+    dm.menu = post
+    dm.press('Accept (5 🍿)')
+    assert dm.words == "You're in. Press Play when you're ready." and 'pot 10 🍿' in dm.text and 'Post it here' not in dm.labels
+    dm.press('Play').press('Back')
+    assert dm.at == f'challenge?c={c}'
+    got.clear()
+    dm._run(club.bot.send_invite(Bea(), 502, c))                                           # they've answered: nothing to ask
+    assert not got
 
 
-def test_help_lists_the_challenge_commands():
-    import embeds
-    rows = {name: desc for _, rows in embeds.HELP_SECTIONS for name, desc in rows}
-    assert {'/play', '/challenge start', '/challenge list'} <= set(rows) and 'gauntlet' in rows['/challenge start']
+# ─── Playing ──────────────────────────────────────────────────────────────────
+
+def test_playing_one(club):
+    c = sent(club.ana, club.bea, more={'q': '2'})
+    bea = club.bea.open('play').press("Ana's challenge")
+    assert bea.press('Accept').words == "You're in. Press Play when you're ready."
+    ana = club.ana.open('challenge', c=c).press('Play')
+    assert 'Who says it in' in ana.text and "Time's up <t:" in ana.text and ana.embed.footer.text.startswith('Question 1 of 2')
+    assert ana.labels == ['A', 'B', 'C', 'D', 'Back', 'Home']                              # and nothing to post
+    answer(ana, c, 0)
+    assert ana.embed.description.startswith('Right. +1\n') and ana.embed.footer.text.startswith('Question 2 of 2')
+    answer(ana, c, 1, wrong=1)
+    assert ana.words == "Not quite. You've played. The results come once everyone has." and ana.at == f'challenge?c={c}'
+    assert '**Ana**: 1' in ana.text and '**Bea**, in' in ana.text
+    assert '**Ana**, played' in club.bea.open('challenge', c=c).text                       # sealed, for Bea
+    played(c, club.bea)
+    answer(club.bea, c, 1)
+    assert "And everyone has, so here it is." in club.bea.words and club.bea.embed.title == 'Bea beat Ana 2 to 1'
 
 
-def test_the_person_challenged_finds_out(bot):
-    """Nothing pings an invitee, so a challenge from Discord goes up in the
-    channel unless its maker says no — and then the reply says who to tell."""
-    from app import app, db, DiscordPost, User, set_share_pref
-    from helpers import all_linked_present
+def test_a_double_press_answers_once_and_says_nothing(club):
+    c = sent(club.ana, club.bea, more={'q': '2'})
+    ana = club.ana.press('Play')
+    first = ana.menu.items[right(c, 0, 0)]
+    answer(ana, c, 0)
+    second = [i.custom_id for i in ana.menu.items[:4]]
+    ana._dispatch(ana.menu, first)                                                         # the second press
+    assert ana.embed.footer.text.startswith('Question 2 of 2') and not ana.words and [i.custom_id for i in ana.menu.items[:4]] == second
+    last = ana.menu.items[right(c, 0, 1)]
+    answer(ana, c, 1)
+    ana._dispatch(ana.menu, last)                                                          # and on the last question
+    assert not ana.words and ana.at == f'challenge?c={c}' and '**Ana**: 2' in ana.text
 
-    def start(**kw):
-        _, _, kw = play(bot.challenge_start, FakeInteraction(501, 'ana'), game=pick('who_said'), opponent=BEA, questions=2, **kw)
-        cid = int(kw['embed'].url.rsplit('/', 1)[1])
-        with app.app_context():
-            return kw['embed'].description, DiscordPost.query.filter_by(kind='challenge', ref_id=cid).count(), cid
-    start()                                                       # everyone's account is made by their first command
-    all_linked_present()
-    said, posts, cid = start()
-    assert posts == 1 and 'Challenge sent and posted in the channel.' in said
-    said, posts, quiet = start(post=False)
-    assert posts == 0 and "isn't posted in the channel, so tell Bea yourself" in said and '`/play`' in said
-    said, posts, _ = start(club_visible=False)                    # only the players may see it: never the channel
-    assert posts == 0 and 'tell Bea yourself' in said
+
+def test_a_gauntlet_and_picking_its_games(club):
+    c = sent(club.ana, club.bea, game='gauntlet', more={'n': '2', 'q': '3'})
+    assert club.ana.embed.title == 'Ana challenged Bea to a gauntlet' and '2 games: ' in club.ana.text
+    assert {v for _, v in club.ana.options('Pick the games')} == {'who_said', 'higher_lower'}
+    club.ana.pick('Pick the games', 'who_said', 'higher_lower')
+    assert '2 games: Who said it, Higher or lower. Most games won takes it.' in club.ana.text
+    assert club.ana.press('Play').embed.footer.text.startswith('Game 1 of 2, Who said it. Question 1 of 3.')
+    assert not any('Pick' in x for x in club.ana.open('challenge', c=c).labels)            # not once somebody's playing
+
+
+def test_backing_happens_once(club, kernels):
+    from app import app, ChallengeBet
+    c = sent(club.ana, club.bea)
+    cal = club.cal.open('challenges', w='club').pick('Open one', c).press('Back a player')
+    cal.pick('Who do you think wins?', 'Bea')
+    assert 'How much on **Bea**?' in cal.text and cal.labels[1:6] == ['1 🍿', '2 🍿', '3 🍿', '5 🍿', '10 🍿']
+    bet = button(cal, '5 🍿')
+    cal.press('5 🍿')
+    assert cal.words == '5 🍿 on Bea.' and 'You put 5 🍿 on Bea.' in cal.text and 'Back a player' not in cal.labels
+    cal._dispatch(cal.menu, bet)
     with app.app_context():
-        set_share_pref(User.query.filter_by(discord_user_id='501').one(), 'challenge', 'never')
+        assert [b.amount for b in ChallengeBet.query.all()] == [5]
+    assert "You can't back a player" in club.ana.open('chal-back', c=c).words              # you're in it
+
+
+def test_a_rematch_is_told_like_the_first_and_made_once(club, kernels):
+    for tell in (True, False):
+        c = sent(club.ana, club.bea, tell=tell, kernels='3 kernels each', more={'q': '1'})
+        club.bea.open('challenge', c=c).press('Accept (3 🍿)')
+        played(c, club.ana, club.bea)
+        up, made = posts(), challenges_made()
+        ana, bea = club.ana.open('challenge', c=c), club.bea.open('challenge', c=c)
+        assert 'Double or nothing (6 🍿)' in ana.labels and ana.embed.title == 'Ana beat Bea 1 to 0 and takes the 6 🍿'
+        double = button(ana, 'Double or nothing (6 🍿)')
+        new = cid(ana.press('Double or nothing (6 🍿)'))
+        assert new != c and '6 🍿 each' in ana.text and ('Rematch on, and the channel knows.' if tell else 'tell Bea yourself') in ana.words
+        assert cid(ana._dispatch(ana.menu, double)) == new and 'already on' in ana.words
+        assert cid(bea.press('Rematch (3 🍿)')) == new and 'Accept (6 🍿)' in bea.labels       # Bea's own press finds it too
+        assert challenges_made() == made + 1 and posts() == up + tell
+        assert 'The rematch' in club.ana.open('challenge', c=c).labels
+
+
+def test_calling_it_off(club):
+    c = sent(club.ana, club.bea)
+    ana = club.ana.press('Call it off')
+    assert ana.words == 'Called off.' and ana.embed.title == 'Called off: Who said it' and 'Nothing changed hands.' in ana.text
+    assert 'Post it here' not in ana.labels
+    assert "**Ana**" in club.bea.open('challenge', c=c).text
+
+
+# ─── The lists ────────────────────────────────────────────────────────────────
+
+def test_yours_and_the_clubs(club):
+    assert "You aren't in any challenges." in club.cal.open('play').press('Challenges').text
+    c = sent(club.ana, club.bea)
+    bea = club.bea.open('play').press('Challenges')
+    assert '**Who said it**: Ana and Bea. Waiting for your answer.' in bea.text and 'to put in' in bea.text
+    assert bea.options('Open one') == [('Who said it: Ana and Bea', str(c))]
+    assert bea.pick('Open one', c).at == f'challenge?c={c}' and bea.press('Back').at == 'challenges'
+    cal = club.cal.press("The club's")
+    assert '**Who said it**: Ana and Bea. Open.' in cal.text and cal.press('Challenge someone').at.startswith('new?')
+
+
+def test_one_you_cant_see(club):
+    c = sent(club.ana, club.bea, more={'v': '1'})
+    cal = club.cal.open('challenge', c=c)
+    assert cal.text == "That challenge isn't one you can see." and cal.labels == ['Back', 'Home', 'Challenges on the site'][:len(cal.labels)]
+
+
+def test_challenges_off(club):
+    from app import app, db, Group
+    with app.app_context():
+        db.session.get(Group, 1).challenges_enabled = False
         db.session.commit()
-    said, posts, _ = start()
-    assert posts == 0 and 'tell Bea yourself' in said
+    for at in ('new', 'challenges'):
+        assert club.ana.open(at).text.startswith('Challenges are off in this club.')
 
 
-def test_a_rematch_is_posted_like_the_first_one(bot):
-    from app import app, db, Challenge, DiscordPost
-    from helpers import all_linked_present
-    play(bot.challenge_start, FakeInteraction(501, 'ana'), game=pick('who_said'), opponent=BEA, questions=1)
-    all_linked_present()
-    for post, words in ((True, 'Rematch on and posted in the channel.'), (False, 'tell Bea yourself')):
-        _, _, kw = play(bot.challenge_start, FakeInteraction(501, 'ana'), game=pick('who_said'), opponent=BEA, questions=1, post=post)
-        cid = int(kw['embed'].url.rsplit('/', 1)[1])
-        press(bot.ChallengeButton, f'chal:accept:{cid}', FakeInteraction(502, 'bea'))
-        for uid, name in ((501, 'ana'), (502, 'bea')):
-            press(bot.ChallengeButton, f'chal:play:{cid}', FakeInteraction(uid, name))
-            press(bot.ChallengeAnswer, f'chans:{cid}:0:{right(cid, 0, 0)}', FakeInteraction(uid, name))
-        _, _, kw = press(bot.ChallengeButton, f'chal:rematch:{cid}', FakeInteraction(501, 'ana')).last
-        assert words in kw['embed'].description
-        with app.app_context():
-            new = Challenge.query.order_by(Challenge.id.desc()).first()
-            assert new.id != cid and DiscordPost.query.filter_by(kind='challenge', ref_id=new.id).count() == int(post)
+# ─── Before the menus ─────────────────────────────────────────────────────────
 
-
-def test_a_double_tap_answers_once_and_says_nothing(bot):
-    from app import app, db, Challenge
-    _, _, kw = play(bot.challenge_start, FakeInteraction(501, 'ana'), game=pick('who_said'), opponent=BEA, questions=2)
-    cid = int(kw['embed'].url.rsplit('/', 1)[1])
-    first = ids(press(bot.ChallengeButton, f'chal:play:{cid}', FakeInteraction(501, 'ana')).last[2]['view'])
-    tap = first[right(cid, 0, 0)]
-    ana = lambda: FakeInteraction(501, 'ana')
-    second = ids(press(bot.ChallengeAnswer, tap, ana()).last[2]['view'])
-    it = press(bot.ChallengeAnswer, tap, ana())                                               # the second tap
-    assert [k for k, *_ in it.sent] == ['defer', 'edit'] and it.last[2]['embed'].footer.text.startswith('Question 2 of 2')
-    assert ids(it.last[2]['view']) == second and all(':t0-1-1:' in i and len(i) <= 100 for i in second)
-    press(bot.ChallengeAnswer, second[right(cid, 0, 1)], ana())
-    it = press(bot.ChallengeAnswer, second[right(cid, 0, 1)], ana())                          # and on the last question
-    assert [k for k, *_ in it.sent] == ['defer', 'edit'] and "You've played" in it.last[2]['embed'].description
+def test_buttons_on_messages_already_up_still_work(club, kernels):
+    """In channels and DMs: they open the menu on the right screen, for whoever pressed."""
+    bot = club.bot
+    c = sent(club.ana, club.bea, more={'e': '1', 'q': '2'})
+    now = lambda it: (it.last[1] or '', it.last[2]['embed'].title, it.last[2]['embed'].description)
+    who = lambda uid, name: FakeInteraction(uid, name)
+    assert now(press(bot.ChallengeButton, f'chal:view:{c}', who(503, 'cal')))[1] == 'Ana challenged Bea to Who said it'
+    assert "You're in" in now(press(bot.ChallengeButton, f'chal:accept:{c}', who(502, 'bea')))[0]
+    assert 'You have a seat' in now(press(bot.ChallengeButton, f'chal:join:{c}', who(503, 'cal')))[0]
+    assert "You can't back" in now(press(bot.ChallengeButton, f'chal:back:{c}', who(503, 'cal')))[0]
+    assert 'Who says it in' in now(press(bot.ChallengeButton, f'chal:play:{c}', who(501, 'ana')))[2]
+    assert now(press(bot.ChallengeAnswer, f'chans:{c}:0:t0-0-1:{right(c, 0, 0)}', who(501, 'ana')))[2].startswith('Right. +1')
+    assert "You've played" in now(press(bot.ChallengeAnswer, f'chans:{c}:1:{right(c, 0, 1)}', who(501, 'ana')))[0]    # an id from before turns
+    assert now(press(bot.ChallengeAnswer, f'chans:{c}:1:0', who(501, 'ana')))[0]                                       # long after: why not
+    d = sent(club.ana, club.bea, game='gauntlet')
+    it = press(bot.ChallengeBackSelect, f'chback:{d}', who(503, 'cal'), values=['2'])
+    assert it.last[2]['embed'].title == 'Back a player'
+    from app import app, User
     with app.app_context():
-        assert 'answers' in db.session.get(Challenge, cid).players[0].progress_json
-    it = press(bot.ChallengeAnswer, f'chans:{cid}:1:0', ana())                                # an old button, long after: say why
-    assert it.last[0] == 'followup' and it.last[2]['ephemeral']
+        uid = User.query.filter_by(discord_user_id='502').one().id
+    assert '3 🍿 on Bea.' in now(press(bot.ChallengeBet, f'chbet:{d}:{uid}:3', who(503, 'cal')))[0]
+    assert 'Those are its games now.' in now(press(bot.ChallengeGamesSelect, f'chgames:{d}:4', who(501, 'ana'), values=['higher_lower', 'who_said']))[0]
+    assert '2 games: Higher or lower, Who said it.' in club.ana.open('challenge', c=d).text
+    assert 'Called off.' in now(press(bot.ChallengeButton, f'chal:cancel:{d}', who(501, 'ana')))[0]
+
+
+def test_a_refusal_is_in_words_not_codes(club):
+    it = press(club.bot.ChallengeButton, 'chal:play:1', FakeInteraction(599, 'zed', guild_id=555))  # no account, no club here
+    said = it.last[1] or it.last[2]['embed'].description
+    assert said and '_' not in said.replace('`', '') and ' ' in said
+    it = press(club.bot.ChallengeButton, 'chal:accept:4040', FakeInteraction(501, 'ana'))
+    assert it.last[2]['embed'].description == "That challenge isn't one you can see."
 
 
 def test_time_ran_out_is_said_on_the_next_question():
@@ -177,12 +465,3 @@ def test_time_ran_out_is_said_on_the_next_question():
     assert embeds.said_last({'right': False, 'timeout': True}) == 'Time ran out on that one.'
     assert embeds.said_last({'right': True, 'points': 3, 'paid': 3}) == 'Right. +3'
     assert embeds.said_last({'right': True, 'paid': 1}) == 'Right. +1 🍿' and embeds.said_last(None) == ''
-
-
-def test_a_refusal_is_in_words_not_codes(bot):
-    from api import ApiError
-    from features.challenges import _error
-    assert _error(ApiError(403, '{"error": "read_only"}'), 'Ask an admin.') == 'Ask an admin.'
-    assert _error(ApiError(400, '{"error": "That one is full."}'), 'x') == 'That one is full.'
-    it = press(bot.ChallengeButton, 'chal:play:1', FakeInteraction(599, 'zed', guild_id=555))  # no account, no club here
-    assert it.last[1] and '_' not in it.last[1].replace('`', '') and ' ' in it.last[1]

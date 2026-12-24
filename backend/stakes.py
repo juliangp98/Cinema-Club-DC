@@ -6,6 +6,7 @@ import json
 from datetime import timedelta
 
 import places
+import sent_once
 
 MAX_BET = 10                 # kernels on one player
 RECENT_DAYS = 14             # decided ones stay listed this long
@@ -152,6 +153,7 @@ def save(x, creator, people):
     model, _, ref = _of(x)
     for u, status in [(creator, 'accepted')] + [(u, 'invited') for u in people]:
         db.session.add(model(user_id=u.id, status=status, **ref))
+    sent_once.saving(x.id)
     db.session.commit()
 
 
@@ -345,28 +347,46 @@ def named(u, group_id):
     return u.name if u and on_discord(u, group_id) and share_prefs(u)['challenge'] != 'never' else None
 
 
-def post_basics(x, still_open):
+def post_basics(x, still_open, theirs=True):
     """What either one's post shows. Whoever posted it chose to, so their name
-    is there (everyone else's follows their own setting: named)."""
+    is there (everyone else's follows their own setting: named). `theirs=False`:
+    somebody else is posting it, so whoever started it is named by theirs too."""
     from app import on_discord
     return {f'{kind(x)}_id': x.id, 'status': x.status, 'stake': x.stake, 'seats_left': seats_left(x),
             'closes_at': x.closes_at.isoformat() + '+00:00',
-            'by': x.creator.name if x.creator and on_discord(x.creator, x.group_id) else None,
+            'by': (x.creator.name if x.creator and on_discord(x.creator, x.group_id) else None) if theirs else named(x.creator, x.group_id),
             'backing': {'open': still_open, 'total': sum(b.amount for b in x.bets), 'count': len(x.bets)}}
 
 
-def announce(x, user, choice=None):
-    """Post one the club can see in its Discord. The creator's choice on the
+def announce(x, user, choice=None, channel_id=None):
+    """Post one the club can see in its Discord: the post, or None. The creator's choice on the
     spot ('now' / 'none') wins, whatever their "Challenges I start or play"
     setting; without one it posts unless the setting is Never. (Nothing pings
-    an invitee, so unposted means nobody knows.)"""
+    an invitee, so unposted means nobody knows.) `channel_id`: where it was started (none: the club's channel)."""
     from app import DiscordPost, can_share, db, share_prefs
     if x.visibility != 'club' or not can_share(user, x.group_id):
-        return False
+        return None
     if choice not in ('now', 'none'):
         choice = 'none' if share_prefs(user)['challenge'] == 'never' else 'now'
     if choice == 'none':
-        return False
-    db.session.add(DiscordPost(group_id=x.group_id, kind=kind(x), user_id=user.id, ref_id=x.id, post_at=places.server_now()))
+        return None
+    post = DiscordPost(group_id=x.group_id, kind=kind(x), user_id=user.id, ref_id=x.id, post_at=places.server_now(),
+                       channel_id=str(channel_id) if channel_id else None)
+    db.session.add(post)
     db.session.commit()
-    return True
+    return post
+
+
+def its_post(x):
+    """The post that follows it in Discord, or None (not posted, or taken down)."""
+    from app import DiscordPost
+    return (DiscordPost.query.filter_by(kind=kind(x), ref_id=x.id).filter(DiscordPost.status.in_(('pending', 'posted')))
+            .order_by(DiscordPost.id.desc()).first())
+
+
+def for_starting(group, user):
+    """What somebody starting one needs to know: {enabled, max_stake, available, can_share, share}."""
+    from app import can_share, share_prefs
+    return {'enabled': bool(group.challenges_enabled), 'max_stake': group.challenge_max_stake or 10,
+            'available': available(user.id, group.id), 'can_share': bool(can_share(user, group.id)),
+            'share': share_prefs(user)['challenge']}

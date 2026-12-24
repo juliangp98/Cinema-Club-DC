@@ -43,7 +43,7 @@ who aren't playing can back a player. Off until an organizer turns it on (Club s
   "X backed you". "New challenges to back" is off until you turn it on. Discord DM, email and push only if
   you chose them for alerts (Settings → Notifications); invite DMs carry Accept / Decline.
 - **Discord** — a club-visible challenge is posted in the club's channel if its creator says so on the
-  spot (the site's sheet, or `post:` in `/challenge start`); without a choice, their "Challenges I start or
+  spot (the site's sheet, or "Tell the channel" in the bot's `/play`); without a choice, their "Challenges I start or
   play" setting decides (Always posts). The post updates as people play and ends with the results; it
   names only members in the server who don't say Never — never a ping.
 
@@ -113,7 +113,7 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
 | `frontend/src/components/Tournaments.jsx` | The tournament card, the new-tournament sheet, the bracket |
 | `frontend/src/pages/ChallengePage.jsx` | A challenge's page: actions, the ballot and clock (the quiz games' round components), backing, results |
 | `frontend/src/pages/TournamentPage.jsx` | A tournament's page: entries, your match, backing, the bracket |
-| `bot/features/challenges.py` | `/challenge start` and `list`'s flows, Who to challenge and roasts in `/play`, the buttons, the gauntlet's game picker, the channel post, invite and match DMs |
+| `bot/features/challenges.py` | In `/play`: Challenge someone, the lists, one challenge and its rounds, backing, Who to challenge and roasts; the channel post, invite and match DMs, and the old buttons |
 | `bot/features/tournaments.py` | `/tournament start`'s flow, a tournament's buttons and channel post, invite DMs |
 
 Tables: `challenge` (its games and questions in `state_json`; `tournament_id` for a match),

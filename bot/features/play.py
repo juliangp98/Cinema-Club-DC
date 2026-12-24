@@ -32,26 +32,27 @@ async def hub(m):
     waiting = [menu.button("Today's question" if t.get('to_answer') else 'Your question', menu.to('trivia'), 'main')
                ] if t.get('to_answer') or t.get('waiting') else []
     if ch:
-        waiting += [challenges.ChallengeButton('view', c['id'], label=f"{c['by']}'s challenge"[:80]) for c in ch['invites'][:3]]
+        waiting += [menu.button(f"{c['by']}'s challenge"[:80], menu.to('challenge', c=c['id']), 'main') for c in ch['invites'][:3]]
         waiting += [tournaments.TournamentButton('view', x['id'], label=f"{x['by']}'s tournament"[:80]) for x in ch['tournaments'][:2]]
-        waiting += [challenges.ChallengeButton('view', c['id'], label=f"Your turn: {no_icon(c['game'])}"[:80]) for c in ch['your_turn'][:3]]
+        waiting += [menu.button(f"Your turn: {no_icon(c['game'])}"[:80], menu.to('challenge', c=c['id']), 'main') for c in ch['your_turn'][:3]]
     waiting += [polls.VoteButton('open', x['id'], label=f"Vote: {x['title']}"[:80]) for x in p['polls'] if not x['you_voted']]
     return menu.Card(play_embeds.hub_embed(p), films.rows_of(
         waiting[:5],
         [t and menu.button('Trivia', menu.to('trivia')), p.get('bingo') and menu.button('Bingo card', menu.to('bingo')),
          p['games'] and menu.button('Quiz games', menu.to('games'))],
-        ch is not None and [menu.button('Who to challenge', menu.to('scout'))],
+        ch is not None and [menu.button('Challenge someone', menu.to('new')), menu.button('Challenges', menu.to('challenges')),
+                            menu.button('Who to challenge', menu.to('scout'))],
         [games.kernels_button()]), site=SITE)
 
 
-async def games_on():
-    """What `game:` lists: [(value, label)]."""
-    return [(g['value'], g['label']) for g in (await api.get('/api/internal/play/games', group_id=club()))['solo']]
+async def games_on(against=False):
+    """What `game:` lists: [(value, label)]. With somebody to play `against`, what you can challenge them to."""
+    return [(g['value'], g['label']) for g in (await api.get('/api/internal/play/games', group_id=club()))['versus' if against else 'solo']]
 
 
 async def game_autocomplete(interaction: discord.Interaction, current: str):
     try:
-        on = await games_on()
+        on = await games_on(bool(getattr(getattr(interaction, 'namespace', None), 'against', None)))
     except Exception:
         return []
     return [app_commands.Choice(name=label, value=value) for value, label in on if current.lower().strip() in label.lower()][:25]
@@ -69,9 +70,12 @@ def way_in(kind):
 
 
 @menu.command('play', "What's waiting on you, trivia, quiz games, challenges, tournaments and polls")
-@app_commands.describe(game='Go right to one')
+@app_commands.describe(game='Go right to one', against='Challenge this person to it. You see what it costs before it goes')
 @app_commands.autocomplete(game=game_autocomplete)
-async def play(interaction: discord.Interaction, game: str = None, show: menu.SHOW = None):
+async def play(interaction: discord.Interaction, game: str = None, against: discord.Member = None, show: menu.SHOW = None):
+    if against:
+        await _challenge(interaction, game, against, show)
+        return
     if not game:
         await menu.open(interaction, 'play', show)
         return
@@ -87,6 +91,24 @@ async def play(interaction: discord.Interaction, game: str = None, show: menu.SH
         await menu.open(interaction, kind, show)
     else:
         await menu.open(interaction, 'quiz' if kind == 'higher_lower' else 'quiz-go', show, g=kind)
+
+
+async def _challenge(interaction, game, against, show):
+    """Challenge someone, with them and the game filled in. Nothing's sent until they press Send it."""
+    if against.id == interaction.user.id or getattr(against, 'bot', False):
+        await tell(interaction, "You can't challenge yourself." if against.id == interaction.user.id else "Bots don't play.")
+        return
+    kind = None
+    if game:
+        try:
+            on = await games_on(True)
+        except Exception:                                        # the menu says what's wrong
+            on = []
+        kind = await _which(game, on)
+        if on and kind is None:
+            await tell(interaction, f"You can't challenge somebody to that. There's {both([label for _, label in on])}.")
+            return
+    await menu.open(interaction, 'new', show, g=challenges.GAME_CODES.get(kind, kind), w=challenges.pack([str(against.id)]))
 
 
 # ─── Trivia ───────────────────────────────────────────────────────────────────
@@ -163,9 +185,10 @@ async def quiz_games(m):
                      site=('Games on the site', f'{SITE_URL}/play/games'))
 
 
-def answers(r):
-    """The buttons a round's question takes. Each carries the turn it's for, so a double press can't answer the next one."""
-    say = lambda label, c, style=None: menu.button(label, menu.to('quiz-say', r=r['id'], t=r.get('turn'), c=c), style)
+def answers(r, at):
+    """The buttons a question takes, a round's or a challenge's. `at(answer)`: where one goes, which carries the turn
+    it's for, so a double press can't answer the next one."""
+    say = lambda label, c, style=None: menu.button(label, at(c), style)
     if r.get('options'):
         rows = [say(embeds.LETTERS[i], str(i)) for i in range(len(r['options']))]
         more = r.get('by_step') and r['step'] < r['steps']
@@ -181,7 +204,8 @@ async def quiz(m, g='', d=''):
     if game is None:
         raise menu.Sorry("That game isn't on in this club.")
     if game['round']:
-        return menu.Card(embeds.quiz_round_embed(game['round']), answers(game['round']))
+        r = game['round']
+        return menu.Card(embeds.quiz_round_embed(r), answers(r, lambda c: menu.to('quiz-say', r=r['id'], t=r.get('turn'), c=c)))
     decades = await games.fetch_decades() if g == 'higher_lower' else []
     return menu.Card(play_embeds.game_embed(game), films.rows_of(
         decades and menu.pick('Which films', [('Any year', ''), *((f"The {x['label']}", x['value']) for x in decades[:24])], m.same(d=menu.PICK), chosen=d),

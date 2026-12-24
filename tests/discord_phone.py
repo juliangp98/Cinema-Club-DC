@@ -112,7 +112,16 @@ class Room:
     """A channel, and what everyone sees in it."""
     def __init__(self, cid=1, guild_id=900):
         self.id, self.name, self.mention, self.up, self.closed = cid, 'movies', f'<#{cid}>', [], False
-        self.guild = NS(id=guild_id, name='Club', me=object()) if guild_id else None
+        self.people = {}                                         # who's in the server: {id: name}
+        self.guild = NS(id=guild_id, name='Club', me=object(), get_member=self._member, fetch_member=self._fetch_member) if guild_id else None
+
+    def _member(self, uid):
+        return NS(id=uid, name=self.people[uid].lower(), display_name=self.people[uid], bot=False) if uid in self.people else None
+
+    async def _fetch_member(self, uid):
+        if uid not in self.people:
+            raise discord.NotFound(NS(status=404, reason='gone'), 'Unknown Member')
+        return self._member(uid)
 
     async def send(self, content=None, *, allowed_mentions=None, file=None, files=(), **said):
         if self.closed:
@@ -153,6 +162,7 @@ class Phone:
         self.name, self.uid, self.guild_id, self.manages = name, uid, guild_id, manages
         self.channel = channel or Room(guild_id=guild_id)
         self.menu, self.form, self.also, self.log = None, None, [], []
+        self.channel.people[uid] = name.title()
 
     # ── what they do ──
     def type(self, command, **options):

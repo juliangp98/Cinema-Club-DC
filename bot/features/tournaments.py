@@ -56,6 +56,23 @@ def tournament_post_view(p):
     return view
 
 
+async def list_flow(interaction, which):
+    """Your tournaments, or the club's open and running ones."""
+    try:
+        got = await api.get('/api/internal/challenges', **discord_identity(interaction))
+    except Exception as e:
+        await reply_failure(interaction, e, '/tournament list')
+        return
+    cups = [t for t in got['tournaments'] if (t['you']['status'] if which == 'mine' else t['status'] in ('open', 'running'))]
+    if not cups:
+        await interaction.followup.send('Nothing here right now. Start one with `/tournament start`.', ephemeral=True)
+        return
+    view = discord.ui.View(timeout=None)
+    for t in cups[:5]:
+        view.add_item(TournamentButton('view', t['id'], label=t['format_label'][:80]))
+    await interaction.followup.send('\n'.join(f"**{t['format_label']}**, {t['games_line']}" for t in cups[:5]), view=view, ephemeral=True)
+
+
 async def _send(interaction, embed, view):
     await interaction.followup.send(embed=embed, view=view, ephemeral=True)
 

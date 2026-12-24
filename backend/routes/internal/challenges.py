@@ -1,9 +1,11 @@
 """Challenges, for the bot (/play's screens, the buttons on a challenge, invite
 DMs). The rules are challenges.py's, the same as the site's."""
 import challenges
+import sent_once
 import stakes
-from app import Challenge, Group, _active_membership, _as_int, answer_error, app, close_due_polls, db, jsonify, request
+from app import Challenge, Group, GroupMembership, User, _active_membership, _as_int, answer_error, app, close_due_polls, db, jsonify, request, share_prefs
 from routes.internal.common import require_internal, resolve_discord_user
+from routes.internal.plans import _to_do
 
 
 def _who(data):
@@ -15,6 +17,49 @@ def _who(data):
     if not group or not _active_membership(user, group.id):
         return None, None, (jsonify({'error': 'not_member'}), 403)
     return user, group, None
+
+
+def _key(user, data):
+    """The key a menu's Send button carries, for this person (sent_once.py)."""
+    said = str(data.get('key') or '')
+    return f'{user.id}:{said[:20]}' if said else None
+
+
+def people_named(group, user, args):
+    """(names, ids, members) for a menu's address. `users`: Discord ids, `ids`: members who aren't in Discord →
+    {as the menu has them (an id, or -12): name}, the club's members only, and the Discord id of
+    each -12 that has one. `members`: somebody in a DM has nobody to pick from, so the club's first 25 (anyone
+    named already is in it)."""
+    active = User.query.join(GroupMembership, GroupMembership.user_id == User.id).filter(
+        GroupMembership.group_id == group.id, GroupMembership.status == 'active')
+    said = lambda k: [x for x in (args.get(k) or '').split(',') if x.isdigit()][:20]
+    key = lambda u: u.discord_user_id or f'-{u.id}'
+    users, ids = said('users'), [int(x) for x in said('ids')]
+    named = {u.discord_user_id: u.name for u in active.filter(User.discord_user_id.in_(users))} if users else {}
+    known = active.filter(User.id.in_(ids)).all() if ids else []
+    named.update({f'-{u.id}': u.name for u in known})
+    also = {f'-{u.id}': u.discord_user_id for u in known if u.discord_user_id}
+    if not args.get('members'):
+        return named, also, None
+    rest = [{'key': key(u), 'name': u.name} for u in active.filter(User.id != user.id).order_by(User.name).limit(25 + len(named))]
+    first = [{'key': k, 'name': n} for k, n in named.items()]
+    return named, also, (first + [m for m in rest if m['key'] not in named])[:25]
+
+
+@app.route('/api/internal/challenges/setup')
+@require_internal
+def internal_challenge_setup():
+    """What the Challenge someone screen needs (nothing about anybody's challenges): the games, the club's limit,
+    what you have, when it would close, whether it can go in the channel, who's named in it, and whether its
+    key's been used."""
+    user, group, err = _who(request.args)
+    if err:
+        return err
+    names, ids, members = people_named(group, user, request.args)
+    key = _key(user, request.args)
+    return jsonify({**stakes.for_starting(group, user), 'games': challenges.versus(group), 'max_players': challenges.MAX_PLAYERS,
+                    'closes': {k: challenges._deadline(group, k).isoformat() + '+00:00' for k in challenges.DEADLINES},
+                    'names': names, 'ids': ids, 'members': members, 'used': bool(key and sent_once.used(key))})
 
 
 @app.route('/api/internal/challenges')
@@ -43,7 +88,18 @@ def internal_challenge(challenge_id):
         return jsonify({'error': 'not_found'}), 404
     if ch.status == 'open' and ch.closes_at <= stakes.now():
         challenges.settle(ch)
-    return jsonify(challenges.as_dict(ch, user.id))
+    post = stakes.its_post(ch)
+    return jsonify({**challenges.as_dict(ch, user.id), 'share': share_prefs(user)['challenge'], 'post_url': post and post.jump_url, 'posted': bool(post)})
+
+
+@app.route('/api/internal/challenges/<int:challenge_id>/card')
+@require_internal
+def internal_challenge_card(challenge_id):
+    """One the club can see, as everyone sees it when somebody posts it (challenges.post_payload)."""
+    ch = db.session.get(Challenge, challenge_id)
+    if not ch or ch.group_id != _as_int(request.args.get('group_id')) or ch.visibility != 'club':
+        return jsonify({'error': 'not_found'}), 404
+    return jsonify(challenges.post_payload(ch, theirs=False))
 
 
 @app.route('/api/internal/challenges', methods=['POST'])
@@ -52,7 +108,8 @@ def internal_challenge_action():
     """{action: create | respond | join | back | cancel | end | games | rematch | play | answer, …} —
     create takes `opponents` as [{discord_user_id, discord_name}] (members of the
     server: their account is made like any first command's) or [{user_id}]
-    (a scouting pick)."""
+    (a scouting pick), and `key` (the button's own: pressed twice, it's one challenge, with `again` said) and
+    `channel_id` (where to tell people). `posts`: what the bot does about its post now."""
     data = request.json or {}
     action = data.get('action')
     if action == 'create':
@@ -69,11 +126,8 @@ def internal_challenge_action():
                 return jsonify({'error': "Couldn't find one of those members."}), 400
             opponents.append(u.id)
         db.session.commit()
-        ch, err = challenges.create(group, user, {**data, 'opponents': opponents})
-        if err:
-            return jsonify({'error': err}), 400
-        posted = stakes.announce(ch, user, data.get('announce'))
-        return jsonify({**challenges.as_dict(ch, user.id), 'posted': posted}), 201
+        return _made(_key(user, data), user, lambda: challenges.create(group, user, {**data, 'opponents': opponents}),
+                     lambda ch: stakes.announce(ch, user, data.get('announce'), data.get('channel_id')))
 
     user, err = resolve_discord_user(data)
     if err:
@@ -99,13 +153,12 @@ def internal_challenge_action():
         return jsonify({'answered': answered, 'question': q, 'challenge': challenges.as_dict(ch, user.id)})
 
     if action == 'rematch':
-        new, err = challenges.rematch(ch, user, bool(data.get('double')))
-        if err:
-            return jsonify({'error': err}), 400
-        from app import DiscordPost
-        posted = DiscordPost.query.filter_by(kind='challenge', ref_id=ch.id).first() is not None
-        posted = stakes.announce(new, user, 'now' if posted else 'none')
-        return jsonify({**challenges.as_dict(new, user.id), 'posted': posted}), 201
+        open_, n = challenges.rematches(ch)
+        if open_:                                                    # there's one on: that one, not another
+            return jsonify({**challenges.as_dict(open_, user.id), 'posted': bool(stakes.its_post(open_)), 'again': True, 'posts': []})
+        old = stakes.its_post(ch)                                    # posted like the first one was, and where
+        return _made(f'rematch:{ch.id}:{n}', user, lambda: challenges.rematch(ch, user, bool(data.get('double'))),
+                     lambda new: stakes.announce(new, user, 'now' if old else 'none', old and old.channel_id))
     err = {'respond': lambda: challenges.respond(ch, user, bool(data.get('accept'))),
            'join': lambda: stakes.join(ch, user),
            'back': lambda: challenges.back(ch, user, _as_int(data.get('user_id')), data.get('amount')),
@@ -116,6 +169,23 @@ def internal_challenge_action():
         return jsonify({'error': err}), 400
     db.session.refresh(ch)
     return jsonify(challenges.as_dict(ch, user.id))
+
+
+def _made(key, user, make, tell):
+    """Make a challenge once per `key`, tell the channel if that was chosen, and say how it stands."""
+    if key:
+        made, err, again = sent_once.make_once(key, make)
+        ch = made and db.session.get(Challenge, made)
+    else:
+        ch, err = make()
+        again = False
+    if err:
+        return jsonify({'error': err}), 400
+    if not ch:                                                       # the first press's, and it's been deleted since
+        return jsonify({'error': 'not_found'}), 404
+    post = stakes.its_post(ch) if again else tell(ch)
+    return jsonify({**challenges.as_dict(ch, user.id), 'posted': bool(post), 'again': again,
+                    'posts': _to_do([post]) if post and not again else []}), 201
 
 
 @app.route('/api/internal/challenges/scout')

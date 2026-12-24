@@ -44,7 +44,7 @@ def internal_tournament_action():
         t, err = tournaments.create(group, user, {**data, 'players': invited})
         if err:
             return jsonify({'error': err}), 400
-        posted = stakes.announce(t, user, data.get('announce'))
+        posted = bool(stakes.announce(t, user, data.get('announce')))
         return jsonify({**tournaments.as_dict(t, user.id), 'posted': posted}), 201
 
     user, err = resolve_discord_user(data)

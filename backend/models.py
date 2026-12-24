@@ -603,6 +603,13 @@ class CommandUse(db.Model):
     __table_args__ = (db.UniqueConstraint('week_of', 'name'),)
 
 
+class SentOnce(db.Model):
+    """A button that makes something takes this key first, so pressing it twice makes one (sent_once.py)."""
+    key = db.Column(db.String(60), primary_key=True)
+    ref_id = db.Column(db.Integer)                              # what it made; empty while it's being made
+    created_at = db.Column(db.DateTime, nullable=False)
+
+
 class DiscordServer(db.Model):
     """A Discord server the bot is in, and the club it's connected to (one
     server, one club). A club admin connects it with /setup and a code from

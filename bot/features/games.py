@@ -149,43 +149,8 @@ class PlayButton(discord.ui.DynamicItem[discord.ui.Button], template=r'play:(?P<
 
 V, T = challenges, tournaments
 
-challenge_group = app_commands.Group(name='challenge', description='Challenge members: start one, yours and the club\'s, '
-                                     'who to challenge')
 tournament_group = app_commands.Group(name='tournament', description='Tournaments for 3 or more: start one, yours and '
                                       'the club\'s')
-
-
-@challenge_group.command(name='start', description='Challenge members: one game, a random one, or a gauntlet')
-@app_commands.describe(
-    game='The game: one, 🎲 a random one, or a 🧩 gauntlet of several',
-    opponent='Who you challenge', opponent2='Another player', opponent3='Another player',
-    stake='Kernels each player puts in the pot (0 = for bragging rights)',
-    seats='Open seats anyone in the club can take',
-    questions='Questions in each game, 1–10 (Higher or lower is one run)',
-    games='Gauntlet: how many games, 2–6 (random, or pick them after)',
-    closes='When it closes (default: tonight)',
-    scores='Show scores as each player finishes, or only once everyone has',
-    club_visible='The club can see it and back players (default: yes)',
-    post='Post it in the channel (default: yes, unless you said Never to sharing challenges)')
-@app_commands.rename(club_visible='club')
-@app_commands.choices(game=V.VERSUS_GAMES, closes=V.DEADLINES, scores=V.REVEALS)
-async def challenge_start(interaction: discord.Interaction, game: app_commands.Choice[str],
-                          opponent: discord.Member = None, opponent2: discord.Member = None,
-                          opponent3: discord.Member = None, stake: app_commands.Range[int, 0, 50] = None,
-                          seats: app_commands.Range[int, 0, 6] = None, questions: app_commands.Range[int, 1, 10] = None,
-                          games: app_commands.Range[int, 2, 6] = None, closes: app_commands.Choice[str] = None,
-                          scores: app_commands.Choice[str] = None, club_visible: bool = None, post: bool = None):
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    await V.versus_flow(interaction, game.value, [opponent, opponent2, opponent3], stake, seats, questions,
-                        closes.value if closes else None, scores.value if scores else None, club_visible, post, games)
-
-
-@challenge_group.command(name='list', description="Your challenges and tournaments, or the club's open ones")
-@app_commands.describe(which="Yours (default) or the club's open ones")
-@app_commands.choices(which=V.LISTS)
-async def challenge_list(interaction: discord.Interaction, which: app_commands.Choice[str] = None):
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    await V.list_flow(interaction, which.value if which else 'mine')
 
 
 @tournament_group.command(name='start', description='A tournament for 3 or more: double elimination, or round robin + a final')
@@ -228,10 +193,9 @@ async def tournament_start(interaction: discord.Interaction, fmt: app_commands.C
 @app_commands.choices(which=V.LISTS)
 async def tournament_list(interaction: discord.Interaction, which: app_commands.Choice[str] = None):
     await interaction.response.defer(ephemeral=True, thinking=True)
-    await V.list_flow(interaction, which.value if which else 'mine', tournaments_only=True)
+    await T.list_flow(interaction, which.value if which else 'mine')
 
 
-client.tree.add_command(challenge_group)
 client.tree.add_command(tournament_group)
 
 

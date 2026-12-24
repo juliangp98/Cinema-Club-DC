@@ -200,14 +200,16 @@ class Field:
 class Card:
     """What a screen shows: an embed, up to four rows (a list of buttons, or one list to
     pick from), a link to the same thing on the site, and a picture. `post=False`: there's
-    nothing here to post after all. `own`: the person's own Always or Never for this kind."""
-    def __init__(self, embed=None, rows=(), site=None, file=None, text=None, post=True, own=None):
+    nothing here to post after all. `own`: the person's own Always or Never for this kind.
+    `last`: up to three buttons for the frame's own row, before Back and Home, on a screen whose
+    four rows are all lists."""
+    def __init__(self, embed=None, rows=(), site=None, file=None, text=None, post=True, own=None, last=()):
         self.embed, self.rows, self.site, self.file, self.text = embed, [r for r in rows if r], site, file, text
-        self.post, self.own = post, own
+        self.post, self.own, self.last = post, own, [b for b in last if b]
 
 
 class Menu:
-    """Who's asking, for what, and where. For an action, `here` is the screen it was pressed on
+    """Who's asking, for what, and where. For an action or a form, `here` is the screen it was pressed on
     (None: on a post in the channel, or anything else that isn't their menu)."""
     def __init__(self, interaction, at, picked=(), here=None):
         self.interaction, self.at, self.notes, self.after, self.picked, self.here = interaction, at, [], [], list(picked), here
@@ -284,14 +286,15 @@ def _chosen(value):
 
 def pick(says, options, at, chosen=None, least=1, most=1):
     """A list to pick from: options are (label, value) or (label, value, about), 25 at most; a value of ''
-    is "none of them". What's picked goes in the address where menu.PICK is; an action also has it in
-    `m.picked` (for several)."""
+    is "none of them", and '@' with an address goes there instead (a form, for "Other…"). What's picked goes
+    in the address where menu.PICK is; an action also has it in `m.picked` (for several)."""
     return MenuPick(at, placeholder=says[:150], options=_options(options, chosen), min_values=least, max_values=min(most, len(options)))
 
 
-def people(says, at, least=1, most=1):
-    """A list of the server's members: their Discord ids are in the action's `m.picked`."""
-    return MenuPeople(at, placeholder=says[:150], min_values=least, max_values=most)
+def people(says, at, least=1, most=1, chosen=()):
+    """A list of the server's members: their Discord ids are in the action's `m.picked`. `chosen`: who's in it already."""
+    return MenuPeople(at, placeholder=says[:150], min_values=least, max_values=most, default_values=[
+        discord.SelectDefaultValue(id=int(uid), type=discord.SelectDefaultValueType.user) for uid in list(chosen)[:most]])
 
 
 class MenuButton(discord.ui.DynamicItem[discord.ui.Button], template=r'm(?P<open>o?):(?P<club>\d*):(?P<at>.+)'):
@@ -322,6 +325,9 @@ class _MenuList:
 
     async def callback(self, interaction: discord.Interaction):
         picked = [_chosen(v) for v in (interaction.data or {}).get('values') or []]
+        if picked and picked[0][:1] == '@' and known(_name(picked[0][1:])):
+            await press(interaction, picked[0][1:], self.open)
+            return
         await press(interaction, self.at.replace('~', _safe(picked[0]) if picked else ''), self.open, picked)
 
 
@@ -568,10 +574,12 @@ class _Drawn:
     """A screen, ready to be a message."""
     def __init__(self, at, trail, card, notes=(), after=()):
         self.at, self.trail, self.card, self.notes, self.after = at, trail, card, list(notes), list(after)
+        self.club = club()                               # a screen in a DM can turn out to be about another club's thing
 
     async def message(self, interaction):
         """What to make the message: the notes, the card, and the frame's own row under it."""
-        card, place, last = self.card, _places.get(_name(self.at)), []
+        _enter(interaction, self.club)
+        card, place, last = self.card, _places.get(_name(self.at)), list(self.card.last)
         if self.at != HOME:
             last += [MenuBack(self.trail), MenuHome(self.at)]
         if getattr(place, 'kind', None) and card.post and posting.label(interaction):
@@ -643,7 +651,8 @@ async def _form(interaction, place, at, new):
     args = read(at)[1]
     fields = place.fields
     if callable(fields):
-        fields = await fields(Menu(interaction, at), **{k: v for k, v in args.items() if k in inspect.signature(fields).parameters})
+        here = _state(interaction)[0] if _is_menu(interaction) else None
+        fields = await fields(Menu(interaction, at, here=here), **{k: v for k, v in args.items() if k in inspect.signature(fields).parameters})
     return MenuForm(place, at, fields, new)
 
 

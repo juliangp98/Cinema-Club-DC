@@ -7,6 +7,7 @@ which never has the question, the answer or what's still secret in it.
 import discord
 
 import embeds
+import wording
 from embeds import AMBER, LETTERS, SITE_URL, plural
 from wording import both, no_icon, number, plain, start
 
@@ -180,3 +181,145 @@ def roast_embed(r):
 def roast_card(r):
     """The same for everyone. It says "you" to whoever asked for it, so it says who that was."""
     return card(f"A roast of {plain(r['about'])}, for {plain(r['to'])}", plain(r['roast']))
+
+
+# ─── Challenges ───────────────────────────────────────────────────────────────
+
+def each(n):
+    """What everyone puts in, as one of the choices."""
+    return f"{plural(n, 'kernel', 'kernels')} each" if n else 'No kernels, for bragging rights'
+
+
+def closes(at, what='Closes'):
+    return embeds.closes_line(at).replace('Voting closes', what) + '.'
+
+
+def length(kind, label, questions, games):
+    """What will be played: 'Trivia, 5 questions'."""
+    ask = plural(questions, 'question', 'questions')
+    if kind == 'gauntlet':
+        return f'A gauntlet: {number(games)} random games, {ask} in each'
+    return f"{label}, {'one run, longest streak wins' if kind == 'higher_lower' else ask}"
+
+
+def costs(stake, available, what='Sending it'):
+    """What making one does to your kernels, before you do."""
+    return f'{what} puts {stake} of your {available} 🍿 on the line.' if stake else None
+
+
+def new_embed(b, s, names, wrong=None):
+    """A challenge being set up: who, what, how much and until when, and what's wrong with it."""
+    seats = f"{number(b['seats'])} open seat{'s' if b['seats'] != 1 else ''}" if b['seats'] else ''
+    who = both(names + ([seats] if seats else [])) if names else seats and start(seats)
+    lines = [f'Against {who}.' if names else f'{who}, for anyone in the club.' if who else 'Nobody yet. Pick who, or leave a seat open under More options.', '',
+             f"{length(b['kind'], b['label'], b['questions'], b['games'])}. {each(b['stake'])}.", closes(s['closes'][b['closes']])]
+    if b['reveal'] == 'live':
+        lines.append('Scores show as each player finishes.')
+    if b['visibility'] == 'players':
+        lines.append('Only the players can see it.')
+    said = wrong or costs(b['stake'], s['available'])
+    return card('Challenge someone', '\n'.join([*lines, *(['', said] if said else [])]))
+
+
+def _payload(c):
+    """A challenge as one member sees it, in the shape its titles are made from (wording.challenge_opens, challenge_result)."""
+    by = c['created_by']
+    return {'game': c['games_line'], 'games': len(c['rounds']), 'kind': c['kind'], 'status': c['status'], 'by': by['name'], 'stake': c['stake'], 'pot': c['pot'],
+            'players': [{**p, 'name': p['user']['name'], 'invited': p['user']['id'] != by['id'] and not p.get('seat')}
+                        for p in c['players'] if p['status'] not in ('declined', 'expired')]}
+
+
+def challenge_title(c):
+    p, t = _payload(c), c.get('tournament')
+    if c['status'] == 'done':
+        return wording.challenge_result(p)[0]
+    if c['status'] == 'cancelled':
+        return f"Called off: {no_icon(c['label'])}"
+    return f"{t['match']}: {no_icon(c['label'])}" if t else wording.challenge_opens(p)
+
+
+def net(n, stake):
+    return f' ({embeds._signed(n)} 🍿)' if n is not None and stake else ''
+
+
+def _player(c, p):
+    score = ''
+    if p.get('score') is not None:
+        score = f": {p['score']}"
+        if c.get('gauntlet') and p.get('rounds_won') is not None:
+            score = f": {plural(p['rounds_won'], 'game', 'games')}, {p['score']} scored"
+    how = '' if score and p['status'] == 'finished' else f", {embeds.STATUS_WORDS.get(p['status'], p['status'])}"
+    return f"**{plain(p['user']['name'])}**{how}{score}{net(p.get('net'), c['stake'])}"
+
+
+def backing(b, people, until):
+    """What's been put on the players, and yours."""
+    if not (b['allowed'] and (b['count'] or b['open'])):
+        return []
+    lines = ['', '. '.join(([f"{b['total']} 🍿 backing from {b['count']}"] if b['count'] else [])
+                           + ([f'You can back a player until {until}'] if b['open'] else [])) + '.']
+    if b.get('mine'):
+        on = next((p['user']['name'] for p in people if p['user']['id'] == b['mine']['backing_id']), 'somebody')
+        lines.append(f"You put {b['mine']['amount']} 🍿 on {plain(on)}{net(b['mine'].get('net'), True)}.")
+    return lines
+
+
+def challenge_embed(c, note=None):
+    """A challenge as one member sees it (challenges.as_dict): what's played and for how much, until when, and everyone in it."""
+    t, on = c.get('tournament'), c['status'] == 'open'
+    lines = [note, ''] if note else []
+    if t:
+        lines.append(f"{no_icon(t['title'])}. One winner goes on.")
+    if c.get('gauntlet'):
+        what = f"{start(plural(len(c['rounds']), 'game', 'games'))}: {', '.join(r['label'] for r in c['rounds'])}. Most games won takes it."
+    else:
+        what = f"{length(c['kind'], c['label'], c.get('questions') or 0, 1)}."
+    lines += [what, f"{c['stake']} 🍿 each, pot {c['pot']} 🍿." if c['stake'] else None if t else 'For bragging rights.']
+    if on:
+        lines += [closes(c['closes_at']), 'Scores show as each player finishes.' if c['reveal'] == 'live' else 'Scores stay sealed until everyone has played.',
+                  wording.seats(c['seats_left'])]
+    elif c['status'] == 'cancelled':
+        lines.append('Nothing changed hands.')
+    who = sorted(c['players'], key=lambda p: -(p['score'] if p.get('score') is not None else -1)) if c['status'] == 'done' else c['players']
+    lines += ['', *(_player(c, p) for p in who), *backing(c['backing'], c['players'], 'the first one finishes')]
+    return card(challenge_title(c), '\n'.join(x for x in lines if x is not None), f"{SITE_URL}/challenges/{c['id']}")
+
+
+def _standing(c):
+    """Where one is, for whoever's looking at the list."""
+    mine = c['you']['status']
+    if c['status'] == 'open':
+        return {'invited': 'waiting for your answer', 'accepted': 'your turn', 'finished': "you've played"}.get(mine, 'open')
+    if c['status'] == 'cancelled':
+        return 'called off'
+    won = [plain(p['user']['name']) for p in c['players'] if p.get('winner')]
+    return f'{both(won)} won' if won else 'nobody played'
+
+
+def _in(c):
+    return [p['user']['name'] for p in c['players'] if p['status'] not in ('declined', 'expired')]
+
+
+def _for(c):
+    return f", {each(c['stake'])}" if c['stake'] else ''
+
+
+def challenge_option(c):
+    """One in a list to pick from: (what, its id, how it stands)."""
+    what = c['tournament']['match'] if c.get('tournament') else c['label']
+    return f"{what}: {both(_in(c))}", c['id'], start(_standing(c)) + _for(c)
+
+
+def challenges_embed(rows, available, clubs):
+    lines = [f"**{c['tournament']['match'] if c.get('tournament') else c['label']}**: {both([plain(n) for n in _in(c)])}"
+             f"{_for(c)}. {start(_standing(c))}." for c in rows]
+    none = 'The club has no open challenges.' if clubs else "You aren't in any challenges."
+    return card("The club's challenges" if clubs else 'Your challenges',
+                f'{embeds.fit_lines(lines, 3600) or none}\n\nYou have {available} 🍿 to put in.', f'{SITE_URL}/play/challenges')
+
+
+def back_embed(c, on=None, what='challenges'):
+    """Backing: who, then how much."""
+    top = c['backing']['max']
+    said = f"How much on **{plain(on)}**? It's {top} 🍿 at most." if on else f'Up to {top} 🍿 on one player. It comes back with more if they win.'
+    return card('Back a player', said, f"{SITE_URL}/{what}/{c['id']}")

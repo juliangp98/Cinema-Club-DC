@@ -175,7 +175,7 @@ def test_any_kind_of_question_fits(bot):
          'worth': 3, 'options': ['Vertigo (1958)', 'Psycho (1960)', 'The Birds (1963)', 'Rear Window (1954)']}
     e = embeds.quiz_round_embed(r)
     assert e.image.url.endswith('/api/quizzes/still/7/abc-1.jpg') and e.footer.text.startswith('Worth 3 🍿 now')
-    labels = lambda x: [b.item.label for row in play.answers(x) for b in row]
+    labels = lambda x: [b.item.label for row in play.answers(x, lambda c: menu.to('quiz-say', c=c)) for b in row]
     assert labels(r) == ['A', 'B', 'C', 'D', 'Zoom out'] and labels({**r, 'step': 3}) == ['A', 'B', 'C', 'D']
     assert labels({**r, 'image': None})[-1] == 'Another review'
     assert menu.known('quiz-say')

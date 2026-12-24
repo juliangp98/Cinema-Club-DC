@@ -140,20 +140,14 @@ def play_site(who, cid, pattern):
 
 
 def play_discord(bot, who, cid, pattern):
-    """Answer in Discord: ▶ Play, then the answer buttons, as `who`."""
-    it = press(bot.ChallengeButton, f'chal:play:{cid}', discord(who))
-    n, last = 0, it.last
-    while True:
-        view = last[2].get('view')
-        answers = [i for i in ids(view) if (i or '').startswith(f'chans:{cid}:')]
-        if not answers:
-            return n, last
-        mark = pattern[n] if n < len(pattern) else 'R'
+    """Answer in Discord: the challenge, Play, then the answer buttons, as `who`."""
+    me, n = phone(who).open('chal-play', c=cid), 0
+    while 'A' in me.labels or 'Zoom out' in me.labels or any(x.startswith('Before') for x in me.labels):
         t = truth(cid, U[who])
-        choice = t if mark == 'R' else wrong(t)
-        q = answers[0].split(':')[2]
-        last = press(bot.ChallengeAnswer, f'chans:{cid}:{q}:{choice}', discord(who)).last
+        choice = t if (pattern[n] if n < len(pattern) else 'R') == 'R' else wrong(t)
+        me.press('ABCD'[choice] if 'A' in me.labels else next(x for x in me.labels if x.startswith(str(choice).title())))
         n += 1
+    return n, me
 
 
 def backdate(cid, uid, seconds=40):
@@ -195,15 +189,16 @@ def scene_cross(bot, chan):
           post.embed and 'Dee' in post.embed.title and 'Ana' not in f'{post.content} {post.embed.title} {post.embed.description}',
           post.embed and post.embed.title)
     share_challenges('ana', anas_choice)
-    it = press(bot.ChallengeButton, f'chal:accept:{cid}', discord('ana'))
-    check('Ana accepts in Discord', "You're in" in text_of(it.last[2]), text_of(it.last[2])[:80])
+    ana = phone('ana').open('challenge', c=cid)
+    ana.press(next(x for x in ana.labels if x.startswith('Accept')))
+    check('Ana accepts in Discord', "You're in" in (ana.words or ''), ana.words)
     it = press(bot.ChallengeBet, f'chbet:{cid}:{U["ana"]}:2', discord('ben'))
-    check('Ben backs Ana with 2 🍿 in Discord', 'backing' in text_of(it.last[2]).lower() or 'backed' in (it.last[1] or '').lower(),
+    check('Ben backs Ana with 2 🍿 in Discord', '2 🍿 on Ana' in (it.last[1] or ''),
           (it.last[1] or text_of(it.last[2]))[:90])
     r = site('cam').post(f'/api/challenges/{cid}/back', json={'user_id': U['dee'], 'amount': 1})
     check('Cam tries to back Dee on the site (Cam is below zero)', r.status_code in (200, 400), r.json.get('error') or 'backed')
-    n, last = play_discord(bot, 'ana', cid, 'RWR')
-    check('Ana plays all 3 in Discord (2 right)', n == 3 and "You've played" in text_of(last[2]), text_of(last[2])[:90])
+    n, ana = play_discord(bot, 'ana', cid, 'RWR')
+    check('Ana plays all 3 in Discord (2 right)', n == 3 and "You've played" in (ana.words or ''), ana.words)
     c = challenge('dee', cid)
     check('the site shows Ana finished, live scores', any(p['user']['id'] == U['ana'] and p['status'] == 'finished'
                                                           for p in c['players']))
@@ -212,22 +207,22 @@ def scene_cross(bot, chan):
 
 
 def scene_discord_start(bot, chan):
-    say('\n▶ B. Started in Discord (/challenge start), Dee plays on the site; a question times out in Discord')
-    from discord import app_commands
-    it = discord('ben')
-    run(bot.challenge_start.callback(it, game=app_commands.Choice(name='Higher or lower', value='higher_lower'),
-                                     opponent=type('M', (), {'id': DISCORD['dee'], 'display_name': 'Dee', 'name': 'dee', 'bot': False})(),
-                                     stake=1, questions=None))
-    kw = it.last[2]
-    check('Ben starts Higher or lower vs Dee in Discord (1 🍿)', 'Challenge sent' in text_of(kw), text_of(kw)[:90])
-    cid = int(kw['embed'].url.rsplit('/', 1)[1])
+    say('\n▶ B. Started in Discord (Challenge someone, in /play), Dee plays on the site; a question times out in Discord')
+    ben = phone('ben')
+    ben.channel.people[DISCORD['dee']] = 'Dee'
+    ben.open('play').press('Challenge someone').pick('Which game', 'Higher or lower').pick('Who, up to 3', DISCORD['dee'])
+    ben.pick('Kernels each', '@new-amount').fill(k='1')
+    costs = 'puts 1 of your' in ben.text
+    ben.press('Send it')
+    check('Ben starts Higher or lower vs Dee in Discord (1 🍿), told what it costs first', costs and 'Ben challenged Dee' in ben.text, ben.text[:90])
+    cid = int(ben.embed.url.rsplit('/', 1)[1])
     r = site('dee').post(f'/api/challenges/{cid}/respond', json={'accept': True})
     check('Dee accepts on the site', r.status_code == 200 and r.json['you']['status'] == 'accepted')
     n = play_site('dee', cid, 'RRW')
     check('Dee plays on the site: 2 right, then a miss ends her run', n == 3)
-    it = press(bot.ChallengeButton, f'chal:play:{cid}', discord('ben'))
+    ben.open('chal-play', c=cid)
     backdate(cid, U['ben'])
-    n, last = play_discord(bot, 'ben', cid, 'R')
+    play_discord(bot, 'ben', cid, 'R')
     c = challenge('ben', cid)
     me = next(p for p in c['players'] if p['user']['id'] == U['ben'])
     check("Ben's first question ran out of time in Discord: it counts as a miss", c['status'] == 'done' and me['score'] == 0,
