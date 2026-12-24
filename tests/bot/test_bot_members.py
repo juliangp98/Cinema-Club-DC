@@ -1,6 +1,7 @@
 """Letterboxd in /profile, a club admin's Edit member, and what the bot tells someone an admin
 changed for them: the real bot against the real backend."""
 import asyncio
+import json
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -293,3 +294,100 @@ def test_a_full_card_fits_discord():
         return members.EditView({'member_discord_id': '1'}, data).to_components()
     rows = run(make())
     assert len(rows) <= 5 and all(len(c.get('options', [])) <= 25 for r in rows for c in r['components'])
+
+
+# ─── Everyone's: who hasn't got one connected ─────────────────────────────────
+
+NEW = 77                                     # in the server, and has never used the bot
+
+
+@pytest.fixture
+def admin(server):
+    """Adm's phone, in a server with Ana, somebody who has never used the bot, and another bot."""
+    phone = Phone('Adm', uid=ADM)
+    phone.channel.people = {ADM: 'Adm', ANA: 'Ana', NEW: 'Newt'}
+    phone.channel.members = {5: person(5, 'Filmlinkd', bot=True)}
+    return phone
+
+
+def connected(did):
+    from app import app, User
+    with app.app_context():
+        u = User.query.filter_by(discord_user_id=str(did)).first()
+        return u and u.letterboxd_sync and u.letterboxd_username
+
+
+def stubs_of(uid):
+    from app import app, Stub
+    with app.app_context():
+        return [s.title for s in Stub.query.filter_by(user_id=uid)]
+
+
+def test_an_admin_fills_in_a_few_at_a_time(server, admin):
+    adm = admin.open('club-settings').press("Everyone's Letterboxd")
+    assert '0 of the 3 people in this server have theirs connected' in adm.text and '**Not yet:** **Ana**, **Newt**' in adm.text and 'Filmlinkd' not in adm.text
+    assert 'One more has to do it themselves' in adm.text                                              # Adm: nobody connects their own from here
+    adm.press('Fill in these')
+    assert [b.text for b in adm.form.children] == ['Ana', 'Newt']                                         # a box for each, and none has to be filled in
+    adm.fill(**{f'u{ANA}': 'https://letterboxd.com/ana_films/', f'u{NEW}': 'nobody'})
+    assert "Connected: Ana (@ana_films). They're told, and can say it isn't theirs." in adm.words.replace('\\', '')
+    assert "Newt: There's no Letterboxd member called" in adm.words
+    assert connected(ANA) == 'ana_films' and not connected(NEW)
+    assert '1 of the 3 people in this server has theirs connected' in adm.text and '**Not yet:** **Newt**' in adm.text
+    adm.press('Fill in these').fill(**{f'u{NEW}': 'newt'})                                                  # who had no account here till now
+    assert connected(NEW) == 'newt'
+
+
+def test_a_box_is_somebodys_whoever_connects_meanwhile(server, admin):
+    adm = admin.open('lb-club').press('Fill in these')
+    from app import app, db, User
+    with app.app_context():                                                                           # Adm's was connected on the site while the form was open
+        u = db.session.get(User, server['Adm'])
+        u.letterboxd_username, u.letterboxd_sync = 'adm', True
+        db.session.commit()
+    adm.fill(**{f'u{ANA}': 'ana_films'})
+    assert connected(ANA) == 'ana_films' and connected(ADM) == 'adm' and not connected(NEW)
+
+
+def test_somebody_who_left_isnt_asked_about(server, admin):
+    from app import app, db, GroupMembership
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=server['Ana'], group_id=1).one().status = 'left'
+        db.session.commit()
+    adm = admin.open('lb-club')
+    assert '0 of the 2 people' in adm.text and 'Ana' not in adm.text
+
+
+def test_whose_is_this_one(server, admin):
+    """Filmlinkd posts about it, and it isn't anybody's: an admin says whose."""
+    from app import app, db, StubPost
+    with app.app_context():
+        db.session.add(StubPost(message_id='9001', group_id=1, username='zz_top_films', read_json=json.dumps(
+            {'username': 'zz_top_films', 'name': 'ZZ', 'title': 'Heat', 'year': 1995, 'watched_on': '2026-10-01', 'rating': 4.0, 'liked': False, 'rewatch': False, 'review': '', 'link': None, 'spoilers': False})))
+        db.session.commit()
+    adm = admin.open('lb-club').pick('Whose is this one?', 'zz_top_films')
+    assert adm.embed.title.replace('\\', '') == '@zz_top_films'
+    adm.pick('Whose is it?', ANA)
+    assert connected(ANA) == 'zz_top_films' and adm.at == 'lb-club' and 'Heat' in stubs_of(server['Ana']) and 'Whose is this one?' not in adm.labels
+
+
+def test_a_button_in_the_channel_for_everybody_else(server, admin):
+    adm = admin.open('lb-club').press('Put a Connect button in the channel')
+    [post] = admin.channel.up
+    assert post.said['embed'].title == 'Got a Letterboxd?' and post.labels == ['Connect mine', 'Mine'] and 'Posted.' in adm.words
+    adm.press('Put a Connect button in the channel')
+    assert len(admin.channel.up) == 1                                                                  # not twice in half an hour
+    newt = Phone('Newt', uid=NEW, channel=admin.channel)
+    newt.press('Connect mine', on=post).fill(username='newt')
+    assert connected(NEW) == 'newt' and newt.menu.private and newt.embed.title == 'Letterboxd: newt'
+
+
+def test_only_the_clubs_admins(server, admin):
+    from app import app, db, GroupMembership
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=server['Ana'], group_id=1).one().role = 'organizer'
+        db.session.commit()
+    ana = Phone('Ana', uid=ANA, channel=admin.channel).open('club-settings')
+    assert 'Games' in ana.labels and "Everyone's Letterboxd" not in ana.labels
+    assert 'admin' in ana.open('lb-club').text.lower() and ana.labels == ['Back', 'Home']
+    assert 'admin' in Phone('Ana', uid=ANA, channel=admin.channel).open('lb-club').text.lower() and not admin.channel.up

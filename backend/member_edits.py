@@ -147,6 +147,22 @@ def connect(admin, group, user, raw):
     return {'old': has or None, 'new': name}
 
 
+def whose_letterboxd(group, admin):
+    """Who has one connected in this club, for its admins to do the rest: {connected: {Discord id: username}, only_they: the Discord
+    ids of those `admin` can't do it for, out: of those in the server who aren't in the club (they left, or were taken out), names: the Letterboxds in Filmlinkd's posts that are nobody's yet (stubs.strangers)}.
+    By Discord id: most of a server has never used the bot, so the bot says who the others are."""
+    from app import GroupMembership, User, active_members, db
+    on, only_they = {}, []
+    for user in (m.user for m in active_members(group.id) if m.user.discord_user_id and not m.user.is_guest):
+        if user.letterboxd_sync and user.letterboxd_username and user.letterboxd_club_id in (None, group.id):
+            on[user.discord_user_id] = user.letterboxd_username
+        elif user.id == admin.id or user.letterboxd_club_id not in (None, group.id) or _theirs_was_taken_off(user):
+            only_they.append(user.discord_user_id)
+    out = [d for (d,) in db.session.query(User.discord_user_id).join(GroupMembership, GroupMembership.user_id == User.id).filter(
+        GroupMembership.group_id == group.id, GroupMembership.status != 'active', User.discord_user_id.isnot(None))]
+    return {'connected': on, 'only_they': only_they, 'out': out, 'names': stubs.strangers(group)}
+
+
 def from_posts(group, username, shown):
     """Filmlinkd posted about a Letterboxd nobody here has connected. If it has the name of
     one member, and only one, it's theirs: connected, and they're told (in their bell, or the

@@ -17,7 +17,7 @@ import people_embeds
 import wording
 from .shared import (DEFAULT_GROUP_ID, PUBLIC, SITE_URL, api, backend_ready, channel_for, client, club, club_for_guild, club_now,
                      connected_clubs, is_home_guild, movies_channel, refresh_servers, register)
-from . import front_desk, menu, profile      # used at call time, so the order they load in doesn't matter
+from . import films, front_desk, menu, profile      # used at call time, so the order they load in doesn't matter
 
 
 @menu.command('help', 'A quick guide to the club bot’s commands')
@@ -220,10 +220,11 @@ def where_it_posts():
 @menu.screen('club-settings', parent='club')
 async def club_settings(m):
     s, starts_now = await club_choices(m), await api.get('/api/internal/showing', group_id=club())
-    return menu.Card(club_embeds.settings_embed(s, starts_now), [[
+    return menu.Card(club_embeds.settings_embed(s, starts_now), films.rows_of(*[[
         menu.button('Where answers start', menu.to('starts')), menu.button('What the bot posts', menu.to('bot-posts')),
         menu.button('New showtimes', menu.to('new-shows')), menu.button('Monday digest', menu.to('digest')),
-        menu.button('Games', menu.to('club-games'))]] if s['may'] else [],
+        menu.button('Games', menu.to('club-games'))],
+        [s.get('admin') and menu.button("Everyone's Letterboxd", menu.to('lb-club'))]] if s['may'] else []),
         site=('All of them, on the site', club_embeds.SETTINGS_URL) if s['may'] else None)
 
 

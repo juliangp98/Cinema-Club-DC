@@ -143,13 +143,20 @@ class Post:
         return '\n'.join(b for b in bits if b)
 
 
+class Server(NS):
+    """The server a channel is in."""
+    @property
+    def members(self):
+        return [self.get_member(uid) for uid in {**self.room.people, **self.room.members}]
+
+
 class Room:
     """A channel, and what everyone sees in it."""
     def __init__(self, cid=1, guild_id=900):
         self.id, self.name, self.mention, self.up, self.closed = cid, 'movies', f'<#{cid}>', [], False
         self.people, self.members = {}, {}                       # who's in the server: {id: name}, or {id: a member} for one with more to them
         self.threads, self.hooks = {}, []                         # {id: Room}, and the webhooks (whose words go up as somebody else's)
-        self.guild = NS(id=guild_id, name='Club', me=object(), get_member=self._member, fetch_member=self._fetch_member) if guild_id else None
+        self.guild = Server(id=guild_id, name='Club', me=object(), room=self, get_member=self._member, fetch_member=self._fetch_member) if guild_id else None
 
     def permissions_for(self, _):
         return discord.Permissions.none() if self.closed else discord.Permissions.all()

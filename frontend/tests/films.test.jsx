@@ -139,13 +139,13 @@ test("the feed: the films someone watched in a day are one card", async () => {
 });
 
 test("an admin says whose Letterboxd one is", async () => {
-  let names = [{ username: "cine_bo", posts: 3, last: "2026-12-10T20:00:00Z" }];
+  let names = [{ username: "cine_bo", posts: 3, last: "2026-12-10T20:00:00Z" }], cy = {};
   const calls = mockApi({
     "GET /api/theatres": [], "GET /api/groups/club/game-posts": { waiting: [] }, "GET /api/groups/club/letterboxd-names": () => names,
     "GET /api/groups/club/members": [{ id: 11, status: "active", role: "admin", user: { id: 1, name: "Adm" } },
                                      { id: 12, status: "active", role: "member", user: { id: 2, name: "Ana", letterboxd_username: "ana", letterboxd_connected: true } },
-                                     { id: 13, status: "active", role: "member", user: { id: 3, name: "Bo" } }],
-    "POST /api/groups/club/members/3/edit": () => { names = []; return {}; },
+                                     { id: 13, status: "active", role: "member", user: { id: 3, name: "Bo" } }, { id: 14, status: "active", role: "member", user: { id: 4, name: "Cy", ...cy } }],
+    "POST /api/groups/club/members/3/edit": () => { names = []; return {}; }, "POST /api/groups/club/members/4/edit": () => { cy = { letterboxd_username: "cy", letterboxd_connected: true }; return {}; },
   });
   renderPage(<ClubSettings group={{ id: 1, slug: "club", name: "Club", theatres: [], trivia: {}, bingo: {}, notes: {}, quizzes: {} }} apiBase="" viewerId={1} isAdmin onChanged={() => {}} />);
   const pick = await screen.findByRole("combobox", { name: "Whose Letterboxd is cine_bo?" });
@@ -153,6 +153,10 @@ test("an admin says whose Letterboxd one is", async () => {
   await userEvent.selectOptions(pick, "Bo");
   await waitFor(() => expect(screen.queryByText("@cine_bo")).toBeNull());
   expect(calls.find(c => c.method === "POST").body).toEqual({ do: "letterboxd", username: "cine_bo" });
+  expect(screen.getByText("Letterboxd (1 of 4 connected)")).toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Adm's Letterboxd" })).toBeNull();                       // yours is in your own settings
+  await userEvent.type(screen.getByRole("textbox", { name: "Cy's Letterboxd" }), "cy{Enter}");
+  await waitFor(() => expect(calls.filter(c => c.method === "POST").at(-1)).toMatchObject({ path: "/api/groups/club/members/4/edit", body: { do: "letterboxd", username: "cy" } }));
 });
 
 test("a film that won its big award has the cup; one that was only nominated hasn't", () => {

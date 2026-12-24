@@ -20,7 +20,7 @@ from crawler import PEOPLE, PLACES, Crawl, Stage, everything, form_page, page
 TYPED = {
     'q': ['big evening', 'zzzz'], ('poll-make', 'q'): ['spookiest Halloween movies'], ('quote-find', 'q'): ['quotemark', 'zzzz'],
     'k': ['1', '99', 'four'], 'first': ['tomorrow', 'whenever'], 'last': ['12/31', 'whenever'], 'note': ['Meet at the door'], 'comment': ['Saving a seat'],
-    'text': ['The tram is late again.'], 'movie': ['The Big Evening'], 'character': ['Lysander'], 'username': ['handle_two', 'nobody', 'not a name!'],
+    'text': ['The tram is late again.'], 'movie': ['The Big Evening'], 'character': ['Lysander'], 'username': ['handle_two', 'nobody', 'not a name!'], 'u': ['handle_three', 'nobody'],
     'f': ['ALPHA', 'No such film'], 'e': ['🚂🌙👒🎻', 'words', '🚂'], ('setup-code', 'code'): ['NOTACODE'], ('code', 'code'): ['ABC234', 'NOPE99'],
     'theatre': ['Suns Cinema', 'Nowhere in particular'], 'day': ['2026-12-20', 'whenever'], 'seen_on': ['2026-12-20', 'whenever'], 'title': ['ALPHA', 'zzzz'], 'film': ['ALPHA', 'zzzz'],
     'bio': ['Sits in the third row'], 'amount': ['5', '-5', 'four'], 'name': ['Willa'],
@@ -31,7 +31,7 @@ TYPED = {
 PUTS_UP = {
     'new-send': 'Send it, on a challenge, with "Tell the channel: yes" above it', 'chal-do': 'a rematch: the channel heard about the first one',
     'cup-make': 'Send it, on a tournament, the same way', 'draft-make': 'opens a poll: voting is the point of it', 'DraftCreateButton': 'the same, on a post from before',
-    'poll-run': 'Finalize and post the results', 'bingo-post': "it's called Post it in #movies: in a DM there's no channel to post it here in", 'digest-post': "it's its own Post it here", 'go': 'their plan, from somebody who shares those',
+    'lb-ask': 'Put a Connect button in the channel', 'poll-run': 'Finalize and post the results', 'bingo-post': "it's called Post it in #movies: in a DM there's no channel to post it here in", 'digest-post': "it's its own Post it here", 'go': 'their plan, from somebody who shares those',
     'ask': "Ask who's in", 'talk': "a comment goes in the showing's thread", 'DiscussModal': 'the same, on a post from before',
 }
 

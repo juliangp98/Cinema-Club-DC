@@ -723,7 +723,7 @@ class Crawl:
     def _box(form, key, box):
         """What a box is called: by the feature, or (one of the bot's own forms) by the class."""
         if hasattr(form, 'place'):
-            return key
+            return re.sub(r'\d+$', '', key)                       # (one for each of several people, by their id: u501)
         return next((k for k, v in vars(form).items() if v is box), key)
 
     def _answers(self, form, name, boxes):

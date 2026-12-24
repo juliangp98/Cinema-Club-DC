@@ -99,6 +99,14 @@ def internal_edit_member():
     return jsonify(member_edits.view(group, *member_edits.member_of(group, uid), admin))
 
 
+@app.route('/api/internal/members/letterboxds')
+@require_internal
+def internal_letterboxds():
+    """Who in the club has a Letterboxd connected, and whose are still nobody's (admins). Connecting one: Edit member, above."""
+    admin, group, err = club_admin(request.args)
+    return err or jsonify(member_edits.whose_letterboxd(group, admin))
+
+
 @app.route('/api/internal/members/screenings')
 @require_internal
 def internal_past_screenings():

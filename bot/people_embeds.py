@@ -11,7 +11,7 @@ import embeds
 import wording
 from embeds import SITE_URL, kernel_parts, plural
 from film_embeds import _card, day_and_time
-from wording import plain
+from wording import number, plain, start
 
 
 def _picture(embed, url):
@@ -218,6 +218,29 @@ def _whole_history(embed, s):
 def brought_in_embed(said):
     """What came in with the file they sent, a line each (the backend's words)."""
     return _card('Your Letterboxd history', '\n\n'.join(said)[:4000], f'{SITE_URL}/me?tab=stubs')
+
+
+def everyones_embed(s, n, missing, these):
+    """For an admin: how many of the server's `n` people have a Letterboxd connected, and who doesn't. `these`: the ones the form is for."""
+    on = len(s['connected'])
+    said = [f"{on} of the {n} people in this server {'has' if on == 1 else 'have'} theirs connected. What they log on Letterboxd counts here by itself: stubs, kernels, stats."]
+    if missing:
+        said += ['', f"**Not yet:** {', '.join(f'**{plain(x)}**' if x in these else plain(x) for x in missing)}"]
+        said += ['', "Fill in the usernames you know, up to five at a time. Each of them hears about it the next time they're here, and can say it isn't theirs. "
+                     'Or put a button in the channel, and they connect their own.']
+    if s['only_they']:
+        said += ['', f"{start(number(len(s['only_they'])))} more {'has' if len(s['only_they']) == 1 else 'have'} to do it themselves in `/profile`, you included if yours isn't."]
+    return _card("Everyone's Letterboxd", embeds._short('\n'.join(said), 4000))
+
+
+def whose_embed(name):
+    return _card(f'@{plain(name)}', "Filmlinkd posts about this Letterboxd in the channel, and it isn't connected to anybody here, so its films don't count yet.")
+
+
+def connect_yours_embed(n):
+    """In the channel, with a button: connect your own. `n`: how many have."""
+    return _card('Got a Letterboxd?', "Connect it and the films you log count here by themselves: your stubs, kernels and stats, and what gets picked for you. "
+                                      f"All it takes is your username. No account, and only your public diary is read.{f' {start(number(n))} of you have already.' if n > 2 else ''}")
 
 
 def at_theatre_embed(items):
