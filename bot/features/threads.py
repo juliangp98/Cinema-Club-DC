@@ -502,12 +502,30 @@ def share_content(kind, data):
     raise ValueError(f'unknown share kind {kind}')
 
 
+async def _with_its_picture(data):
+    _, file = await profile.recap_card(PUBLIC, data['period'], by=data['whose'])
+    return posting.signed({'embed': people_embeds.recap_embed(data, file and file.filename)}, data['by'])['embed'], file
+
+
+async def _edit_share(message, kind, data, **said):
+    """What's up, put right. A month is drawn again: its old picture still says what it did."""
+    if kind == 'recap':
+        embed, file = await _with_its_picture(data)
+        if file:
+            try:
+                return await message.edit(**{**said, 'embed': embed}, attachments=[file], allowed_mentions=NO_PINGS)
+            except discord.HTTPException as e:
+                if e.status >= 500 or e.status in (404, 429):
+                    raise
+        said['attachments'] = []
+    await message.edit(**said, allowed_mentions=NO_PINGS)
+
+
 async def send_recap(channel, data, view, nonce):
     """Somebody's month, with its picture: the message, or None where that can't be had, or Discord won't take it (then it goes up in words)."""
-    _, file = await profile.recap_card(PUBLIC, data['period'], by=data['whose'])
+    embed, file = await _with_its_picture(data)
     if not file:
         return None
-    embed = posting.signed({'embed': people_embeds.recap_embed(data, file.filename)}, data['by'])['embed']
     try:
         return await channel.send(embed=embed, file=file, view=view, allowed_mentions=NO_PINGS, nonce=nonce)
     except discord.HTTPException as e:
@@ -547,8 +565,7 @@ async def handle_share(channel, item):
         marked(('share', pid), keep=300)
         return
     try:
-        await channel.get_partial_message(int(item['message_id'])).edit(
-            content=content, embed=embed, view=view, allowed_mentions=NO_PINGS)
+        await _edit_share(channel.get_partial_message(int(item['message_id'])), kind, data, content=content, embed=embed, view=view)
     except discord.NotFound:                  # deleted in Discord: stop tracking it
         await done(action='deleted')
         return

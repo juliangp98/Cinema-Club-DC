@@ -11,6 +11,8 @@ from sharing import recap_posts
 
 def shareable(stats, group, me):
     """These, each with what the club's channel would be told (`share`: person_cards.with_share), and its post there if it's up (`post`)."""
+    if only_looks_on(me, group.id):                          # (read-only: from here it would only be refused)
+        return [{**t, 'share': None, 'post': None} for t in stats]
     stats = person_cards.with_share(group, stats, me)
     up = stat_posts(group.id, [t['name'] for t in stats if t['share']]) if any(t['share'] for t in stats) else {}
     return [{**t, 'post': post_dict(up[t['name']]) if t['name'] in up else None} for t in stats]

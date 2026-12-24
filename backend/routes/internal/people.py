@@ -240,6 +240,29 @@ def internal_person_recap():
     return jsonify({**person_recaps.words(card), 'own': True, 'only_you': only_you, 'goes': ('with less' if only_you else 'as it is') if can else None})
 
 
+@app.route('/api/internal/person-recap', methods=['POST'])
+@require_internal
+@club_only
+def internal_person_recap_posted():
+    """Whoever's asking has just posted theirs from Discord: {period, message_id, channel_id}."""
+    import recaps
+    from sharing import recap_said
+    data = request.json or {}
+    user, err = resolve_discord_user(data)
+    if err:
+        return err
+    message, channel = (str(data.get(k) or '') for k in ('message_id', 'channel_id'))
+    if not (message.isdigit() and channel.isdigit()):
+        return jsonify({'error': 'message_id and channel_id are required'}), 400
+    group = db.session.get(Group, request_group() or 0)
+    try:
+        recap_said(user, group, recaps.asked(group, data.get('period')), message[:30], channel[:30])
+    except Refused:                                          # (there was something on it when they pressed)
+        pass
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
 @app.route('/api/internal/person-recap/picture')
 @require_internal
 @club_or_channel
