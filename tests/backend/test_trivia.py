@@ -121,7 +121,7 @@ def test_who_can_answer(club):
     q = today(club)['question']
     assert 'read-only' in answer(club, 'Vi', q, 0).json['error']
     assert answer(club, 'Out', q, 0).status_code == 403
-    assert 'Pick one' in answer(club, 'Bo', q, 7).json['error']
+    assert answer(club, 'Bo', q, 99).status_code == 400                          # none of its answers
 
 
 def test_yesterdays_question_is_revealed_and_closed(club):
@@ -242,7 +242,8 @@ def test_anytime_questions_are_private_and_one_at_a_time(club):
     assert r['mine']['correct'] and r['earned'] == q1['kernels'] and r['anytime_on'] is True
     assert r['kernels_left_today'] == 5 - q1['kernels']
     q2 = another(club, 'Bo').json
-    assert q2['id'] not in (q1['id'], daily['id']) and q2['prompt'] not in (q1['prompt'], daily['prompt'])
+    asks = lambda q: (q['prompt'], q['options'])                                 # ("Put these in order" is said of any four)
+    assert q2['id'] not in (q1['id'], daily['id']) and asks(q2) not in (asks(q1), asks(daily))
     assert another(club, 'Vi').status_code == 400                               # read-only members don't play
 
 

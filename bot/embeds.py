@@ -835,7 +835,7 @@ HELP_SECTIONS = [
     ('Play', [
         ('/play', "what's waiting on you, and every game a button away"),
         ('Quicker', 'fill in `game:` and it opens right there, or `against:` to challenge someone'),
-        ('Trivia', "in `/play`: today's question, then more at any level. For films to put in order, press the letters first to last"),
+        ('Trivia', "in `/play`: today's question, then more at any level. For films to put in order, press the letters first to last, then Submit"),
         ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there too, and decided ones question by question"),
         ('Tournaments', 'in `/play`: a bracket for 3 or more, with everyone you want in it picked at once'),
         ('Suggest a puzzle', "in `/play`, Quiz games: a film's story in emojis, for Emoji plot once an organizer says yes"),
@@ -846,9 +846,9 @@ HELP_SECTIONS = [
         ('/profile', "yours: stubs (check in, fix one), stats, watchlist, taste, Letterboxd, alerts, your site account"),
         ('Someone else', "`/profile member:` their stubs, stats and watchlist, compare, give kernels"),
         ('/club', "the club at a glance: the leaderboard, the month's card and stats, theatres and keys, members"),
-        ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in the channel and I might say one'),
+        ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
         ('In a DM', "most of this works there too, for a club you're in. In none? `/films` works for anybody"),
-        ('Club settings', "in `/club`, for organizers: what I post, where answers start, new showtimes, the Monday digest, emoji puzzles to check"),
+        ('Club settings', "in `/club`, for organizers: what I post, where answers start, new showtimes, the Monday digest, and which games are on"),
     ]),
 ]
 ADMIN_HELP = ('For server admins (members don\'t see these)', [
@@ -987,8 +987,8 @@ def question_words(q, placed=()):
             f"{chr(10) + '-# ' + plain(notes[i]) if done and notes[i] else ''}" for i, (x, o) in enumerate(zip(letters(q), q['options']))]
     if q.get('shape') == 'order':
         left = len(rows) - len(placed)
-        rows += ['', f"{wording.start(wording.number(len(placed)))} placed, {wording.number(left)} to go.{' The last one sends it.' if left == 1 else ''}"
-                 if placed else 'Press the letters in order. The last one sends it.']
+        rows += ['', 'Press the letters in order, first to last.' if not placed else 'All placed. Submit it, or undo one.' if not left
+                 else f'{wording.start(wording.number(len(placed)))} placed, {wording.number(left)} to go.']
     return '\n'.join([*out, '', *rows])
 
 
@@ -1108,7 +1108,7 @@ def quiz_round_embed(r, placed=()):
         elif r['kind'] == 'emoji':
             body = f"{said + chr(10) if said else ''}# {r['emojis']}\n\nWhich film is this?\n\n{opts}"
         elif r['kind'] == 'reviews':
-            frm = {'club': "from a club member's diary", 'tmdb': 'from a review on TMDB'}
+            frm = {'club': "from a club member's Letterboxd diary", 'tmdb': 'from a review on TMDB'}
             clues = '\n'.join(f"> {c['text']}\n-# {wording.start(frm.get(c['from'], ''))}" for c in r['clues'])
             body = f"{said + chr(10) if said else ''}{clues}\n\nWhich film?\n\n{opts}"
         else:

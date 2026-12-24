@@ -384,12 +384,12 @@ def test_films_put_in_order_against_the_clock(club, monkeypatch):
     ana.open('play').press('Challenge someone').pick('Which game', 'Trivia').pick('Who, up to 3', club.bea.uid)
     c = cid(ana.press('Send it'))
     ana.press('Play')
-    assert ana.embed.title == 'Trivia: put in order' and 'Undo' not in ana.labels
+    assert ana.embed.title == 'Trivia: put in order' and ana.labels[:6] == [*'ABCD', 'Undo', 'Submit']
     ana.press('A').press('C')
     assert '**C.** Alien (2nd)' in ana.text and "Time's up <t:" in ana.text
     ana.press('Undo').press('B').press('C')
-    assert 'One' not in ana.text and 'Three placed, one to go. The last one sends it.' in ana.text
-    ana.press('D')
+    assert 'One' not in ana.text and 'Three placed, one to go.' in ana.text
+    ana.press('D').press('Submit')
     assert 'Right. +3' in ana.text and '(1st)' not in ana.text and 'Question 2 of' in ana.text
     ana.press('A').press('B')
     with app.app_context():

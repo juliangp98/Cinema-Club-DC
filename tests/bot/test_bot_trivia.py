@@ -194,23 +194,24 @@ def test_putting_in_order_is_pressed_in_order(bot):
     """Where they've got to is in the buttons (discord_phone.py rebuilds each from its id, as after a restart)."""
     bot.asks(**order(0, 3, 2, 1))
     ana = trivia()
-    assert ana.embed.title == 'Question of the day: put in order' and ana.labels[:4] == list('ABCD') and 'Undo' not in ana.labels
-    assert 'Press the letters in order.' in ana.text and '1958' not in ana.text
+    assert ana.embed.title == 'Question of the day: put in order' and ana.labels[:6] == [*'ABCD', 'Undo', 'Submit']
+    off = lambda: [i.item.label for i in ana.menu.items[:6] if i.item.disabled]
+    assert 'Press the letters in order, first to last.' in ana.text and '1958' not in ana.text and off() == ['Undo', 'Submit']
     ana.press('A').press('B')
     assert '**A.** Vertigo (1st)' in ana.text and '**B.** Heat (2nd)' in ana.text and 'Two placed, two to go.' in ana.text
-    assert [i.item.disabled for i in ana.menu.items[:4]] == [True, True, False, False]
+    assert off() == ['A', 'B', 'Submit']
     ana.press('Undo')
     assert 'Heat (2nd)' not in ana.text and 'One placed, three to go.' in ana.text
-    ana.press('D').press('C')
-    assert 'The last one sends it.' in ana.text and 'Right.' not in ana.text
-    ana.press('B')
+    ana.press('D').press('C').press('B')
+    assert 'All placed. Submit it, or undo one.' in ana.text and 'Right.' not in ana.text and off() == list('ABCD')
+    ana.press('Undo').press('B').press('Submit')
     assert '**1.** Vertigo, 1958\n**2.** Stalker, 1960\n**3.** Alien, 1979\n**4.** Heat, 1995' in ana.text and 'Right. +2 🍿' in ana.text
     assert 'you had it' not in ana.text
 
 
 def test_an_order_thats_wrong_says_where_you_had_each(bot):
     bot.asks(**order(0, 3, 2, 1))
-    ana = trivia().press('D').press('A').press('C').press('B')
+    ana = trivia().press('D').press('A').press('C').press('B').press('Submit')
     assert '**1.** Vertigo, 1958 (you had it 2nd)\n**2.** Stalker, 1960 (you had it 1st)\n**3.** Alien, 1979\n' in ana.text and '\nNot quite.\n' in ana.text
 
 
@@ -244,7 +245,7 @@ def test_a_place_that_isnt_one_is_left_out(bot):
     """An address that's been cut short, or is another question's."""
     from features import play
     four, three = {'shape': 'order', 'options': FILMS}, {'shape': 'order', 'options': FILMS[:3]}
-    assert [play.placed(four, o) for o in ('', '20', '201', '2013', '22', '7', 'x')] == [[], [2, 0], [2, 0, 1], [], [], [], []]
+    assert [play.placed(four, o) for o in ('', '20', '201', '2013', '22', '7', 'x')] == [[], [2, 0], [2, 0, 1], [2, 0, 1, 3], [], [], []]
     assert play.placed(three, '3') == [] and play.placed({'shape': 'pick', 'options': FILMS}, '2') == []
 
 

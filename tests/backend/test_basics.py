@@ -308,6 +308,11 @@ def test_someone_elses_kernels_need_a_club_in_common(world):
 
 # ─── Taken out of a club ──────────────────────────────────────────────────────
 
+def bot_token():
+    from app import INTERNAL_API_TOKEN
+    return {'X-Internal-Token': INTERNAL_API_TOKEN}
+
+
 def bot_use(world, discord_id):
     """They use the bot in the club's Discord server."""
     from app import app, db, DiscordServer, INTERNAL_API_TOKEN
@@ -347,6 +352,60 @@ def test_a_removed_member_stays_out_until_asked_back(world):
     assert status() == ['active']
     with app.app_context():
         assert GroupMembership.query.filter_by(user_id=world['member']).one().role == 'member'
+
+
+def test_somebody_who_left_is_out_for_the_bot_too(world):
+    """Being in the club's Discord server doesn't put them back in, or show them to it. They ask, and somebody says yes."""
+    from app import app, db, Group, GroupMembership, User, on_discord, present_user_ids
+    admin, member = client(world['admin']), client(world['member'])
+    with app.app_context():
+        db.session.get(User, world['member']).discord_user_id = '7788'
+        db.session.get(User, world['admin']).discord_user_id = '7711'
+        db.session.commit()
+    club = f"/api/groups/{world['slug']}"
+    rows = lambda: [m for m in admin.get(f'{club}/members').json if m['user']['id'] == world['member']]
+    seen = lambda: (on_discord(db.session.get(User, world['member']), world['group']), world['member'] in present_user_ids(world['group']))
+    bot_use(world, '7711'), bot_use(world, '7788')
+    with app.app_context():
+        assert seen() == (True, True)
+
+    assert member.delete(f"{club}/members/{world['member']}").status_code == 200
+    assert bot_use(world, '7788').status_code == 200 and [m['status'] for m in rows()] == ['removed']
+    assert 'was_removed' not in rows()[0] and rows()[0]['left_before']          # nobody took them out
+    with app.app_context():
+        assert seen() == (False, False)
+    assert member.get('/api/groups').json == [] and member.get(f'{club}/members').status_code == 403
+    looked_up = client().get(f"/api/internal/profile?discord_user_id=7711&member_discord_id=7788&group_id={world['group']}", headers=bot_token())
+    assert looked_up.status_code == 404 and looked_up.json['error'] == 'unknown_member'
+
+    for came_to_nothing in (lambda: member.delete(f"{club}/members/{world['member']}"), lambda: admin.post(f"{club}/members/{world['member']}/deny")):
+        assert member.post(f'{club}/join').status_code == 202
+        bot_use(world, '7788')
+        assert [m['status'] for m in rows()] == ['pending']                     # using the bot isn't an answer
+        came_to_nothing()
+        bot_use(world, '7788')
+        assert [m['status'] for m in rows()] == ['removed']
+    member.post(f'{club}/join')
+    assert admin.post(f"{club}/members/{world['member']}/approve").status_code == 200
+    with app.app_context():
+        assert seen() == (True, True)
+        me = GroupMembership.query.filter_by(user_id=world['member'], group_id=world['group']).one()
+        assert me.status == 'active' and me.left_at is None
+
+
+def test_an_organizer_lets_back_in_who_left_once_they_ask(world):
+    from app import app, db, GroupMembership
+    member, organizer = client(world['member']), client(world['friend'])
+    club = f"/api/groups/{world['slug']}"
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=world['friend'], group_id=world['group']).delete()
+        db.session.add(GroupMembership(user_id=world['friend'], group_id=world['group'], role='organizer', status='active'))
+        db.session.commit()
+    member.delete(f"{club}/members/{world['member']}")
+    yes = lambda: organizer.post(f"{club}/members/{world['member']}/approve")
+    assert yes().status_code == 403 and standing(world, 'member') == ['removed']      # they haven't asked
+    member.post(f'{club}/join')
+    assert yes().status_code == 200 and standing(world, 'member') == ['active']
 
 
 def test_an_invite_that_comes_to_nothing_leaves_a_removed_member_out(world, monkeypatch):
@@ -436,18 +495,6 @@ def test_an_organizer_cant_undo_an_admins_removal(world):
     assert answer('member') == 403
     client(world['friend']).post(f'{club}/join')
     assert answer('member') == 403 and standing(world, 'friend') == ['pending'] and answer('admin') == 200
-
-
-def test_leaving_is_not_being_removed(world):
-    """Someone who left can come back by using the club's server again."""
-    from app import app, db, GroupMembership, User
-    with app.app_context():
-        db.session.get(User, world['member']).discord_user_id = '7788'
-        db.session.commit()
-    client(world['member']).delete(f"/api/groups/{world['slug']}/members/{world['member']}")
-    bot_use(world, '7788')
-    with app.app_context():
-        assert GroupMembership.query.filter_by(user_id=world['member'], group_id=world['group']).one().status == 'active'
 
 
 def test_asking_over_and_over_sends_one_email_a_day(world, monkeypatch):

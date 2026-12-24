@@ -121,7 +121,7 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
   const pending = members.filter(m => m.status === "pending");
   const active = members.filter(m => m.status === "active");
   const invited = members.filter(m => m.status === "invited");
-  const removed = members.filter(m => m.status === "removed");      // (admins only)
+  const out = members.filter(m => m.status === "removed");      // they left, or an admin took them out (admins only)
   const shown = SECTIONS.filter(sec => isAdmin || !sec.admin);
   const set = (field, label) => v => run(() => update({ [field]: v }), label);
   const followed = allTheatres.filter(t => theatres.has(t.slug));
@@ -220,7 +220,8 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
                   <li key={m.id} className="club-row">
                     <Avatar user={m.user} size={34} />{/* not a member yet: no page to open */}
                     <span className="club-row-name">{m.user.name}
-                      {m.was_removed && <small className="club-row-sub">Removed from the club before{isAdmin ? "" : ", so an admin answers this one"}</small>}</span>
+                      {m.was_removed && <small className="club-row-sub">Removed from the club before{isAdmin ? "" : ", so an admin answers this one"}</small>}
+                      {m.left_before && <small className="club-row-sub">Left the club before</small>}</span>
                     <span className="club-row-actions">
                       {(isAdmin || !m.was_removed) &&
                         <button className="btn btn-sm btn-primary" onClick={() => run(() => memberAction(`${m.user.id}/approve`), "Approved")}>Approve</button>}
@@ -261,14 +262,14 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
                           run(() => memberAction(`${editing.id}`, "DELETE"), "Removed");
                         }} />
           )}
-          {removed.length > 0 && (
-            <SettingsGroup title={`Removed (${removed.length})`}>
+          {out.length > 0 && (
+            <SettingsGroup title={`Left or removed (${out.length})`}>
               <p className="ui-hint">They can't see the club's pages, and using the bot doesn't add them again.</p>
               <ul className="club-rows">
-                {removed.map(m => (
+                {out.map(m => (
                   <li key={m.id} className="club-row">
                     <Avatar user={m.user} size={34} />
-                    <span className="club-row-name">{m.user.name}</span>
+                    <span className="club-row-name">{m.user.name}<small className="club-row-sub">{m.left_before ? "Left" : "Removed by an admin"}</small></span>
                     <span className="club-row-actions">
                       <button className="btn btn-sm" onClick={() => run(() => memberAction(`${m.user.id}/approve`), "Back in the club")}>Let back in</button>
                     </span>
@@ -307,13 +308,13 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
         </SettingsSection>
 
         <SettingsSection id="settings-discord" title="Discord"
-                         intro="The club's Discord server: the bot posts there (what you choose here), and members use its commands. Anyone who does joins the club.">
+                         intro="The club's Discord server: the bot posts there (what you choose here), and members use its commands. Anyone who does joins the club, unless they've left it or been removed.">
           <ClubDiscord group={group} apiBase={apiBase} isAdmin={isAdmin} run={run} onConnected={() => onChanged?.()}
                        onSwitch={set} />
         </SettingsSection>
 
         <SettingsSection id="settings-games" title="Games"
-                         intro="Each game is off until you turn it on; members choose their own reminders in their Settings → Notifications.">
+                         intro="Each game is off until you turn it on, here or in Discord (/club, Club settings, Games); members choose their own reminders in their Settings → Notifications.">
           <GamePostsWaiting apiBase={apiBase} slug={group.slug} />
           {discord ? <p className="ui-hint">What a game posts in the club's Discord channel is on its card. Posts never ping anyone; Ask
             first: an organizer or admin checks it (here, or by DM) before it goes up.</p>
@@ -321,8 +322,8 @@ export default function ClubSettings({ group, apiBase, viewerId, isAdmin = true,
           <div className="game-settings">
             <Panel as="div" className="game-setting" title="Trivia: question of the day"
                    aside={<Switch label="Trivia: question of the day" checked={!!group.trivia?.enabled} onChange={set("trivia_enabled")} />}>
-              <p className="ui-hint">One question a day, the same for everyone, about films and classic quotes. A right answer is worth
-                1, 2 or 3 kernels (easy, medium or hard).</p>
+              <p className="ui-hint">One question a day, the same for everyone, about films and classic quotes. It can be a still, an
+                emoji plot, who said it, or before or after, too, while that quiz game is on. A right answer is worth 1, 2 or 3 kernels (easy, medium or hard).</p>
               <SwitchRow label="Play anytime" checked={!!group.trivia?.anytime} onChange={set("trivia_anytime")}
                          hint="Extra questions whenever members like (on Play, or /play in Discord): +1 kernel (+2 if hard), up to 5 a day." />
               {(group.trivia?.enabled || group.trivia?.anytime) && (

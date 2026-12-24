@@ -250,7 +250,7 @@ def utc_iso(dt):
 #   member     + RSVP, vote, comment, react, "who's in?" and thread starts
 #   organizer  + create / run / score / delete polls and post them to Discord
 #   admin      + members, invites, roles, club settings, deleting the club
-REMOVED = 'removed'                # a membership an admin ended: kept, so using the bot in the server doesn't undo it
+REMOVED = 'removed'                # a membership they or an admin ended: kept, so using the bot in the server doesn't undo it
 ROLES = ('viewer', 'member', 'organizer', 'admin')
 ROLE_RANK = {r: i for i, r in enumerate(ROLES)}
 ROLE_LABELS = {'viewer': 'Read-only', 'member': 'Member', 'organizer': 'Organizer', 'admin': 'Admin'}

@@ -17,7 +17,7 @@ from all_buttons import buttons, commands, dm, in_server, member, open_club, pla
 from discord_phone import Room
 from full_club import GUILD, OTHER_GUILD, PEOPLE, STRANGER, changed, kept, told
 
-QUILLON, REMIGIUS, WILHELMINA = (PEOPLE[n][0] for n in ('Quillon', 'Remigius', 'Wilhelmina'))
+QUILLON, REMIGIUS, SEVERIN, WILHELMINA = (PEOPLE[n][0] for n in ('Quillon', 'Remigius', 'Severin', 'Wilhelmina'))
 
 
 @pytest.fixture
@@ -45,13 +45,13 @@ def test_every_place_is_here(club):
 # ─── Pressing it ──────────────────────────────────────────────────────────────
 
 OUTSIDERS = {'a stranger': lambda: dm(STRANGER), 'somebody from another club': lambda: dm(QUILLON), 'somebody removed': lambda: dm(REMIGIUS),
-             'somebody removed, in the server': lambda: in_server(REMIGIUS),
+             'somebody removed, in the server': lambda: in_server(REMIGIUS), 'somebody who left, in the server': lambda: in_server(SEVERIN),
              'whoever runs a server with no club': lambda: in_server(STRANGER, manages=True, guild=OTHER_GUILD)}
 
 
 def its_own(club, who):
     """Whose rows may change: what they say about themselves is theirs (went to it or not, their name and picture)."""
-    return None if 'removed' not in who and 'another club' not in who else club.u['Quillon' if 'another' in who else 'Remigius']
+    return next((club.u[name] for said, name in (('another club', 'Quillon'), ('removed', 'Remigius'), ('left', 'Severin')) if said in who), None)
 
 
 def nothing_of_the_clubs(phone, what, wrong):
@@ -158,7 +158,7 @@ def say(club, uid, text, guild=None):
     from features import chat, shared
     for memory in (shared._dm_clubs, chat._chat_history, chat._recent_msg, chat._chat_times, chat._channel_times):      # (nobody's told to slow down)
         memory.clear()
-    out = message(Room(901 if guild else 77, guild_id=guild), uid, text, NS(id=guild) if guild else None)
+    out = message(Room(901 if guild else 77, guild_id=guild), uid, text, NS(id=guild, me=NS(id=1)) if guild else None)
     shared._club.set(shared._UNSET)
     asyncio.run(chat.on_message(out))
     return out.said
@@ -174,13 +174,14 @@ def test_typing_to_it_in_a_dm_tells_them_nothing(club, who):
     assert club.asked_ai == [] and not changed(before)
 
 
-def test_typing_in_the_server_after_being_removed(club):
+@pytest.mark.parametrize('name', ['Remigius', 'Severin'])
+def test_typing_in_the_server_after_being_removed_or_leaving(club, name):
     """Whoever's in the channel can talk to it there. It's told nothing about the club, or about them, to answer with."""
     before = kept()
-    said_ = [a for text in TYPED[1:] for a in say(club, REMIGIUS, text, GUILD)]
+    said_ = [a for text in TYPED[1:] for a in say(club, PEOPLE[name][0], text, GUILD)]
     assert not told('\n'.join(map(str, said_))) and club.asked_ai
     assert not told([m['content'] for asked in club.asked_ai for m in asked if m['role'] == 'system'])
-    assert not changed(before, besides=club.u['Remigius'])
+    assert not changed(before, besides=club.u[name])
 
 
 # ─── And everyone else as before ──────────────────────────────────────────────

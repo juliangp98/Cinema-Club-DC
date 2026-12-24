@@ -1,15 +1,16 @@
 """The bot's servers: which club each connected server belongs to (the bot's
 map), /setup, the bot joining or leaving a server, what it reports about
 each, the clubs a member can pick from in DMs (discord_servers.py), where
-answers start (showing.py), what it posts by itself (bot_posts.py), and how often
-each command is used."""
+answers start (showing.py), what it posts by itself (bot_posts.py), which games are
+on (game_switches.py), and how often each command is used."""
 from datetime import timedelta
 
 from app import BotSetting, CommandUse, DiscordServer, GroupMembership, User, app, db, discord_group, jsonify, request, Group
-from routes.internal.common import club_only, is_read_only, require_internal, runs_club
+from routes.internal.common import club_only, is_read_only, organizes, require_internal, runs_club
 import bot_posts
 import discord_servers
 import emoji_plots
+import game_switches
 import places
 import showing
 
@@ -150,9 +151,9 @@ def internal_showing():
 @app.route('/api/internal/club-settings', methods=['GET', 'POST'])
 @require_internal
 def internal_club_settings():
-    """A club's settings, for the bot's menu: {may, posts (bot_posts.py's rows), puzzles: whether it approves its emoji
-    puzzles, or one a member suggested waits or is in the game, theatres: [{slug, name, on}]: the ones it follows, and any others whose new showtimes go up}. POST {posts: {key: value}} or {theatres:
-    [slugs]}, …who: change them, as Club settings on the site does. `may`, and who can: common.runs_club."""
+    """A club's settings, for the bot's menu: {may, posts (bot_posts.py's rows), games (game_switches.py's), puzzles: whether
+    there are emoji puzzles for this person to look after, theatres: [{slug, name, on}]: the ones it follows, and any others
+    whose new showtimes go up}. POST {posts: {key: value}}, {games: {key: bool}} or {theatres: [slugs]}, …who: change them, as Club settings on the site does. `may`, and who can: common.runs_club."""
     data = (request.json or {}) if request.method == 'POST' else request.args
     group = db.session.get(Group, data.get('group_id')) if data.get('group_id') else None
     if not group:
@@ -163,13 +164,15 @@ def internal_club_settings():
             return err
         if isinstance(data.get('posts'), dict):
             bot_posts.choose(group, data['posts'])
+        if isinstance(data.get('games'), dict):
+            game_switches.choose(group, data['games'])
         if isinstance(data.get('theatres'), list):
             bot_posts.announce(group, data['theatres'])
         db.session.commit()
     on, theirs = bot_posts.announced(group), places.club_slugs(group)
     check = emoji_plots.to_check(group)
-    puzzles = bool(group.emoji_approval or check['waiting'] or check['in_game'])
-    return jsonify({'may': err is None, 'posts': bot_posts.rows(group), 'puzzles': puzzles, 'theatres': [
+    puzzles = bool(group.emoji_approval or check['waiting'] or check['in_game']) and organizes(data, group) is None      # (whoever runs the server, by itself, isn't)
+    return jsonify({'may': err is None, 'posts': bot_posts.rows(group), 'games': game_switches.rows(group), 'puzzles': puzzles, 'theatres': [
         {'slug': t.slug, 'name': t.name, 'on': t.slug in on} for t in places.theatres_in() if t.slug in theirs or t.slug in on]})
 
 

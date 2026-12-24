@@ -116,7 +116,8 @@ def settings_embed(s, starts):
     embed = _card('Club settings', '' if s['may'] else ORGANIZERS, SETTINGS_URL)
     channel = [k['label'] for k in starts['kinds'] if starts['show'][k['key']] == 'channel']
     for name, said in (('Answers that start in the channel', ', '.join(channel)), ('What I post by myself', _said(s['posts'])),
-                       ('New showtimes', ', '.join(plain(t['name']) for t in s['theatres'] if t['on']))):
+                       ('New showtimes', ', '.join(plain(t['name']) for t in s['theatres'] if t['on'])),
+                       ('Games', ', '.join(g['label'] for g in s['games'] if g['on']))):
         embed.add_field(name=name, value=embeds._short(said, 1024) or 'None', inline=False)
     return embed
 
@@ -138,6 +139,14 @@ def posts_embed(s, there=None):
     if any(['ask', 'Ask first'] in r['modes'] for r in s['posts']):
         lines += ['', 'Ask first: an organizer or admin has a look before it goes up.']
     return _card('What the bot posts', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}#settings-discord')
+
+
+def games_embed(s):
+    """Which games the club plays."""
+    named = lambda on: ', '.join(g['label'] for g in s['games'] if g['on'] is on) or 'nothing'
+    lines = [f'**On:** {named(True)}', f'**Off:** {named(False)}', '',
+             "A game that's off isn't in the question of the day or in challenges. What a game posts here is under What the bot posts."]
+    return _card('Games', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}#settings-games')
 
 
 def puzzle_embed(p):

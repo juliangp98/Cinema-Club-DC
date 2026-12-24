@@ -5,7 +5,7 @@ opens the menu on the right screen.)
 import discord
 from discord.ext import tasks
 import embeds
-from .shared import api, channel_for, client, club, connected_clubs, discord_identity, marked, register, reply_failure, send_once, use_club
+from .shared import HOW_ON, api, channel_for, client, club, connected_clubs, discord_identity, marked, register, reply_failure, send_once, use_club
 from . import front_desk, menu, threads      # used at call time, so the order they load in doesn't matter
 
 
@@ -14,7 +14,7 @@ from . import front_desk, menu, threads      # used at call time, so the order t
 # site): the question of the day, its post in #movies (a second yes), and
 # anytime questions. Answers are private.
 
-TRIVIA_OFF_MSG = "Trivia is off for this club. A club admin can turn it on in Club settings on the site."
+TRIVIA_OFF_MSG = f"Trivia is off in this club. {HOW_ON.format('it')}"
 
 
 class TriviaMoreButton(discord.ui.DynamicItem[discord.ui.Button], template=r'trivia:more(?::(?P<level>easy|medium|hard))?'):

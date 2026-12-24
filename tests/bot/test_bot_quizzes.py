@@ -296,10 +296,10 @@ def make_organizer(uid):
 
 def test_an_organizer_checks_the_puzzles_one_at_a_time(puzzles):
     make_organizer(ANA)
-    ana = Phone('ana', uid=ANA).open('club-settings')
+    ana = Phone('ana', uid=ANA).open('club-settings').press('Games')
     assert 'Emoji puzzles' not in ana.labels                                               # not until the club asks for it
     puzzles.switch(emoji_approval=True)
-    ana = Phone('ana', uid=ANA).open('club-settings').press('Emoji puzzles')
+    ana = Phone('ana', uid=ANA).open('club-settings').press('Games').press('Emoji puzzles')
     assert '🎩🐇🪄' in ana.text and '1 more to check' in ana.text and ana.labels[:2] == ['Use it', 'Leave it out'] and ana.menu.private
     ana.press('Leave it out')
     assert '🚿🔪😱' in ana.text and "the last one" in ana.text
@@ -310,7 +310,9 @@ def test_an_organizer_checks_the_puzzles_one_at_a_time(puzzles):
 
 def test_only_the_clubs_own_organizers_check_them(puzzles):
     puzzles.switch(emoji_approval=True)
-    bo = Phone('bo', uid=BO, manages=True).open('puzzles')                                 # runs the server, but the club's puzzles aren't theirs
+    bo = Phone('bo', uid=BO, manages=True).open('club-games')                              # runs the server, but the club's puzzles aren't theirs
+    assert '[Games: tick any]' in bo.labels and 'Emoji puzzles' not in bo.labels
+    bo.open('puzzles')
     assert 'Organizer access required' in bo.text and '🎩🐇🪄' not in bo.text
 
 
@@ -321,7 +323,7 @@ def test_a_member_suggests_one_and_an_organizer_says_yes(puzzles):
     assert ana.menu.private and ana.labels[0] == 'Write one'
     ana.press('Write one').fill(f=first_film(), e='👽🚀 & 😱?')
     assert 'An organizer or admin will have a look.' in ana.text and '👽🚀😱' in ana.text and 'Waiting for a yes' in ana.text
-    bo = Phone('bo', uid=BO).open('club-settings').press('Emoji puzzles')                  # there with approval off, since one waits
+    bo = Phone('bo', uid=BO).open('club-settings').press('Games').press('Emoji puzzles')                  # there with approval off, since one waits
     assert '👽🚀😱' in bo.text and 'Suggested by Ana' in bo.text and "the last one" in bo.text and bo.menu.private
     bo.press('Use it')
     assert "The AI's don't need approval" in bo.text and 'Use it' not in bo.labels
@@ -351,13 +353,13 @@ def test_an_organizer_takes_a_yes_back(puzzles):
     with app.app_context():
         GroupMembership.query.filter_by(user_id=User.query.filter_by(discord_user_id=str(ANA)).one().id).update({'status': 'removed'})
         db.session.commit()
-    bo = Phone('bo', uid=BO).open('club-settings').press('Emoji puzzles')
+    bo = Phone('bo', uid=BO).open('club-settings').press('Games').press('Emoji puzzles')
     assert 'Nothing to check' in bo.text and "Members' puzzles in the game: 1." in bo.text and bo.menu.private
     [option] = bo._list('Leave out one in the game')
     assert option.label.startswith('👽🚀😱 ') and (option.value, option.description) == (one, 'Suggested by Ana')
     bo.pick('Leave out one in the game', one)
     assert "It won't come up in new rounds." in bo.text and 'in the game' not in bo.text and not bo.channel.up
-    assert 'Emoji puzzles' not in Phone('bo', uid=BO).open('club-settings').labels                       # nothing left to do there
+    assert 'Emoji puzzles' not in Phone('bo', uid=BO).open('club-games').labels                       # nothing left to do there
     assert '👽🚀😱' not in games(Phone('bo', uid=BO), game='emoji').text
 
 

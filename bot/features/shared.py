@@ -451,6 +451,7 @@ NOT_CONNECTED_MSG = ("This server isn't connected to a club yet. A server admin 
                      "Club settings → Discord on the site, then run /setup here. (/films works meanwhile.)")
 NO_CLUB_MSG = ("I don't know of a club you're in that has its own Discord server. If you're in one, open /profile there "
                "once, or link Discord to your account in Settings on the site. (/films works here meanwhile.)")
+HOW_ON = "An organizer can turn {} on: `/club`, Club settings, Games."             # said where a game's off
 NOT_MEMBER_MSG = "That's for the club's members, and you're not in this club. One of its admins can add you."
 PUBLIC = {'public': '1'}         # sent where nobody's asking: for a post in a club's own channel (the backend names only who that may name)
 

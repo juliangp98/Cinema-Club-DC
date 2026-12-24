@@ -17,11 +17,11 @@ from discord import app_commands
 import embeds
 import play_embeds
 from wording import both
-from .shared import PUBLIC, SITE_URL, ApiError, api, club, no_account, server_words, tell
+from .shared import HOW_ON, PUBLIC, SITE_URL, ApiError, api, club, no_account, server_words, tell
 from . import challenges, films, games, menu      # used at call time, so the order they load in doesn't matter
 
 LEVELS = ('easy', 'medium', 'hard')
-BINGO_OFF = 'Bingo is off for this club. A club admin can turn it on in Club settings on the site.'
+BINGO_OFF = f"Bingo is off in this club. {HOW_ON.format('it')}"
 SITE = ('Play on the site', f'{SITE_URL}/play')
 
 
@@ -93,7 +93,7 @@ async def play(interaction: discord.Interaction, game: str = None, against: disc
     kind = await _which(game, on)
     if kind is None:
         await tell(interaction, "That game isn't on in this club. " + (f"There's {both([label for _, label in on])}." if on
-                                                                        else 'A club admin turns them on in Club settings on the site.'))
+                                                                        else HOW_ON.format('some')))
     elif kind in ('trivia', 'bingo'):
         await menu.open(interaction, kind, show)
     else:
@@ -125,19 +125,19 @@ def placed(q, o):
     if q.get('shape') != 'order' or not o.isdigit():
         return []
     order, n = [int(i) for i in o], len(q['options'])
-    return order if len(set(order)) == len(order) < n and all(i < n for i in order) else []
+    return order if len(set(order)) == len(order) and all(i < n for i in order) else []
 
 
 def choices(q, at, more=None, order=()):
     """A button for each answer to a question. `at(answer)`: where one goes. To put in order, they're pressed in turn:
-    `more(placed)` is the question again with those placed, the last one answers it, and Undo takes one back. It's all
-    in the addresses, so a restart loses nothing."""
+    `more(placed)` is the question again with those placed, Undo takes one back, and Submit answers it once they all are, as
+    on the site. It's all in the addresses, so a restart loses nothing."""
     if q.get('shape') != 'order':
         return [[menu.button(says, at(str(i))) for i, says in enumerate(embeds.letters(q))]]
     so_far = ''.join(map(str, order))
-    go = at if len(q['options']) - len(order) == 1 else more
-    return [[menu.button(says, go(f'{so_far}{i}'), disabled=i in order) for i, says in enumerate(embeds.letters(q))],
-            *([[menu.button('Undo', more(so_far[:-1]))]] if order else [])]
+    return [[menu.button(says, more(f'{so_far}{i}'), disabled=i in order) for i, says in enumerate(embeds.letters(q))],
+            [menu.button('Undo', more(so_far[:-1]), disabled=not order),
+             menu.button('Submit', at(so_far), 'main', disabled=len(order) < len(q['options']))]]
 
 
 def said(c):

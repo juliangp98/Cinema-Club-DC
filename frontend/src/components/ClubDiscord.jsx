@@ -64,7 +64,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, run, onConnected,
         <SwitchRow label="The month's card" checked={!!group.recap_post} onChange={onSwitch("recap_post")}
                    hint="On the 1st, last month in one picture: how many films, who saw the most, whose keys are new. In January, the year's too. Only when there's enough to show." />
         <SwitchRow label="Quotes in the talk" checked={group.quote_replies !== false} onChange={onSwitch("quote_replies")}
-                   hint="Now and then, a line when someone names a film, a character, an actor or a director in the channel, or is just talking movies. At most one every 90 seconds, never in threads. An AI service (Groq) may read the message, to choose one that fits or to say something about a film with no quotes." />
+                   hint="Now and then, a line when someone names a film, a character, an actor or a director, or is just talking movies, in any channel or thread the bot can write in. At most one every 90 seconds in each. An AI service (Groq) may read the message, to choose one that fits or to say something about a film with no quotes." />
       </SettingsGroup>
       {info.show_kinds?.length > 0 && (
         <SettingsGroup title="Where answers start">

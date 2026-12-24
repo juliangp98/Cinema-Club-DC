@@ -49,7 +49,7 @@ CLUB_DELETES_PER_DAY = 3
 
 
 def _membership(user, group):
-    """Their membership as they know it: one an admin ended is none."""
+    """Their membership as they know it: one that's ended is none."""
     m = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
     return None if m and m.status == REMOVED else m
 
@@ -306,21 +306,14 @@ def update_group(slug):
         group.photo_url = None
     if 'short_name' in data:
         group.short_name = re.sub(r'\s+', ' ', (data.get('short_name') or '')).strip()[:12] or None
-    # Trivia (R10d): each part off by default.
-    if isinstance(data.get('trivia_enabled'), bool):
-        group.trivia_enabled = data['trivia_enabled']
-    if isinstance(data.get('trivia_anytime'), bool):          # extra questions on demand: its own switch
-        group.trivia_anytime = data['trivia_anytime']
-    if isinstance(data.get('bingo_enabled'), bool):           # repertory bingo (R10e), off by default
-        group.bingo_enabled = data['bingo_enabled']
+    import game_switches                                      # which games are on: the quiz games are a dict of their own
+    game_switches.choose(group, {**{k: data.get(k) for k in game_switches.COLUMNS},
+                                 **(data['quizzes'] if isinstance(data.get('quizzes'), dict) else {})})
     if isinstance(data.get('bingo_home'), bool):              # diaries fill film squares (R15), off by default
         group.bingo_home = data['bingo_home']
     import film_pool
     if data.get('trivia_source') in film_pool.SOURCES:        # where trivia's films come from (R15)
         group.trivia_source = data['trivia_source']
-    if isinstance(data.get('quizzes'), dict):                 # each quiz game's switch (R15), all off to start
-        import quizzes
-        quizzes.set_switches(group, data['quizzes'])
     if isinstance(data.get('emoji_approval'), bool):          # Emoji plot: only the puzzles they've said yes to
         group.emoji_approval = data['emoji_approval']
     if isinstance(data.get('notes_enabled'), bool):           # screening notes (R10f), off by default
@@ -332,8 +325,6 @@ def update_group(slug):
         err = showing.choose(group, data['show'])
         if err:
             return jsonify({'error': err}), 400
-    if isinstance(data.get('challenges_enabled'), bool):      # challenges, off by default
-        group.challenges_enabled = data['challenges_enabled']
     if isinstance(data.get('challenge_backing'), bool):
         group.challenge_backing = data['challenge_backing']
     if 'challenge_max_stake' in data:
@@ -547,7 +538,7 @@ def group_members(slug):
 
     result = []
     for m in GroupMembership.query.filter_by(group_id=group.id):
-        # Join requests: whoever answers them. Invites, and people an admin removed: admins.
+        # Join requests: whoever answers them. Invites, and people who left or were removed: admins.
         if m.status != 'active' and not role_at_least(membership, 'organizer' if m.status == 'pending' else 'admin'):
             continue
         result.append(m.to_dict(with_email=membership.role == 'admin'))   # emails: admins only
@@ -573,8 +564,9 @@ def approve_member(slug, uid):
                                           GroupMembership.status.in_(('pending', REMOVED))).first()
     if not target:
         return jsonify({'error': 'No pending request found'}), 404
-    if target.removed_at and not role_at_least(membership, 'admin'):
-        return jsonify({'error': 'An admin removed them before, so an admin has to let them back in.', 'code': 'role'}), 403
+    if (target.removed_at or target.status == REMOVED) and not role_at_least(membership, 'admin'):
+        return jsonify({'error': 'An admin removed them before, so an admin has to let them back in.' if target.removed_at
+                        else "They left and haven't asked to come back, so only an admin can let them in.", 'code': 'role'}), 403
 
     asked = target.status == 'pending'
     target.status = 'active'
@@ -638,11 +630,10 @@ def remove_member(slug, uid):
     if was_in:
         take_plans_along(uid, group.id)
         member_edits.left_club(target)
-    if uid == user.id or target.status == 'pending':
-        target.end()
+    if was_in:
+        target.leave(taken_out=uid != user.id)
     else:
-        target.status, target.role, target.calendar_token = REMOVED, 'member', None
-        target.removed_at = datetime.utcnow()
+        target.end()
     db.session.commit()
     if was_in:
         challenges.left_club(db.session.get(User, uid), group.id)

@@ -245,13 +245,19 @@ def talk(seeded, monkeypatch):
         return False
     monkeypatch.setattr(stubs, 'posted', not_a_film)
 
-    def says(text, channel=HERE, guild=900, author=None, **k):
+    def says(text, channel=HERE, guild=900, author=None, thread=False, may=True, **k):
         said = []
 
         async def reply(line, **kw):
             said.append(line)
             it.kw = kw
-        m = SimpleNamespace(**{'id': 1, 'content': text, 'channel': SimpleNamespace(id=channel), 'guild': SimpleNamespace(id=guild) if guild else None,
+        can = SimpleNamespace(read_message_history=True, send_messages=may and not thread, send_messages_in_threads=may and thread)
+        where = discord.Thread.__new__(discord.Thread) if thread else SimpleNamespace()
+        where.id = channel
+        monkeypatch.setattr(discord.Thread, 'permissions_for', lambda self, who: can)
+        if not thread:
+            where.permissions_for = lambda who: can
+        m = SimpleNamespace(**{'id': 1, 'content': text, 'channel': where, 'guild': SimpleNamespace(id=guild, me=SimpleNamespace(id=4242)) if guild else None,
                                'author': author or SimpleNamespace(id=9201, bot=False), 'webhook_id': None, 'mentions': [], 'attachments': [], 'embeds': [],
                                'type': discord.MessageType.default, 'reply': reply, **k})
         run(chat.on_message(m))
@@ -333,12 +339,29 @@ def test_a_roll_that_came_to_nothing_costs_nothing(talk):
 
 @pytest.mark.parametrize('what', [
     {'text': '/films jaws'}, {'text': '!play jaws'}, {'text': 'https://boxd.it/jaws'}, {'text': '<https://x.test/jaws> <:shark:123>'}, {'text': '> jaws is so good'}, {'text': ''},
-    {'channel': 78}, {'guild': None}, {'guild': 901}, {'webhook_id': 5}, {'type': discord.MessageType.pins_add}, {'type': discord.MessageType.thread_created},
+    {'may': False}, {'may': False, 'thread': True}, {'guild': None}, {'guild': 901}, {'webhook_id': 5}, {'type': discord.MessageType.pins_add}, {'type': discord.MessageType.thread_created},
     {'author': SimpleNamespace(id=5, bot=True)}, {'author': SimpleNamespace(id=794271558570213409, bot=True)}])
 def test_when_it_keeps_quiet(talk, what):
-    """Commands, links by themselves, somebody else's words, other channels (a thread has its own id), DMs, servers with
+    """Commands, links by themselves, somebody else's words, channels and threads it can't write in, DMs, servers with
     no club, webhooks, Discord's own messages, other bots, and Filmlinkd's posts."""
     assert talk.says(**{'text': 'jaws is a great movie', **what}) is None and talk.asked == [] and talk.rolls == 0
+
+
+@pytest.mark.parametrize('where', [{'channel': 78}, {'channel': 79, 'thread': True}, {'channel': 80, 'thread': True, 'screening': True}])
+def test_any_channel_or_thread_will_do(talk, monkeypatch, where):
+    """The club's channel isn't the only one, and a showing's own thread counts too. Each has its own 90 seconds."""
+    from features import threads
+    mirrored = []
+
+    async def mirror(message):
+        mirrored.append(message.content)
+    monkeypatch.setattr(threads, 'mirror_to_site', mirror)
+    if where.pop('screening', False):
+        monkeypatch.setattr(threads, '_thread_ids', {'80'})
+    assert talk.says('jaws is a great movie') == talk.line
+    assert talk.says('jaws is a great movie', **where) == talk.line
+    assert talk.says('jaws, again', **where) is None
+    assert [a['group_id'] for a in talk.asked] == [1, 1] and mirrored == (['jaws is a great movie', 'jaws, again'] if where['channel'] == 80 else [])
 
 
 def test_a_film_somebody_saw_gets_its_reaction_and_no_quote(talk, monkeypatch):
