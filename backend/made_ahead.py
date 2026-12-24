@@ -12,8 +12,9 @@ EVERY = 3600
 def jobs():
     """[(what it's called in the log, what it does)]"""
     import emoji_plots
+    import film_plots
     import review_clues
-    return [("films' reviews", review_clues.stock), ('emoji puzzles', emoji_plots.stock)]
+    return [("films' reviews", review_clues.stock), ('emoji puzzles', emoji_plots.stock), ('plots for trivia', film_plots.stock)]
 
 
 def looked_up():
