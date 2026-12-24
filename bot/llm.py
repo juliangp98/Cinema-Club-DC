@@ -3,7 +3,7 @@
 The model choice, fallbacks and rate-limit handling live in the backend
 (backend/ai.py) so the site and the bot share one AI; this module keeps the
 interface the bot already used — chat(), RateLimited, status(), refresh() — and
-calls /api/internal/ai/*. /llm overrides are saved as backend settings (as
+calls /api/internal/ai/*. Overrides (AI models, in /setup) are saved as backend settings (as
 before), and model changes still reach the owner by DM (via the announce loop).
 """
 

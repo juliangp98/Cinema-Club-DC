@@ -1,465 +1,598 @@
-"""Challenges in Discord: /play challenge start (make one), list (yours, or
-the club's open ones) and scout (who you should challenge, with a roast), and
-the buttons on a challenge: accept, join an open seat, play (a private ballot,
-30 seconds a question), back a player, rematch. The rules live in the backend
-(challenges.py, scout.py), the same as the site's. Tournaments:
-features/tournaments.py (each match is a challenge, played here).
+"""Challenges, under /play: Challenge someone (one screen to set it up), the lists, one
+challenge and its questions, backing a player, who to challenge and the roasts. The rules live
+in the backend (challenges.py, scout.py), the same as the site's. Tournaments: tournaments.py
+(each match is a challenge, played here).
+
+In an address: `c` which challenge, `t` the turn a question's on, `a` an answer (or what to do),
+`u` a player, `n` how many kernels, `w` whose list. Challenge someone holds everything you've
+chosen: `g` the game (GAME_CODES), `w` who (pack()), `k` kernels, `c` when it closes, `q` how many
+questions, `n` how many games, `e` open seats, `r` scores live, `v` only the players see it, `t`
+telling the channel, `i` this one's own key: Send carries it, so pressed twice it's one challenge.
 """
+import asyncio
+import secrets
 
 import discord
-from discord import app_commands
 
 import embeds
+import play_embeds
 from api import ApiError
-from .shared import AI_WAIT, SITE_URL, api, api_failure, discord_identity, register, reply_failure, server_words, tell
+from wording import both, plain
+from . import films, menu, play, posting, threads
+from .shared import AI_WAIT, SITE_URL, api, club, no_account, register, server_words, use_club
 
-GAMES = (('higher_lower', '↕️ Higher or lower'), ('who_said', '🗣️ Who said it'), ('still', '🖼️ Guess the still'),
-         ('reviews', '📝 Guess from the reviews'), ('emoji', '🎭 Emoji plot'), ('trivia', '🧠 Trivia'))
-VERSUS_GAMES = [app_commands.Choice(name=n, value=v) for v, n in (
-    ('random', '🎲 A random game'), ('gauntlet', '🧩 Gauntlet: several games'), *GAMES)]
-DEADLINES = [app_commands.Choice(name=n, value=v) for v, n in (('hour', 'In an hour'), ('tonight', 'Tonight'),
-                                                               ('days', 'In 3 days'))]
-REVEALS = [app_commands.Choice(name='Sealed until everyone has played', value='sealed'),
-           app_commands.Choice(name='Live: as each player finishes', value='live')]
-LISTS = [app_commands.Choice(name='Mine', value='mine'), app_commands.Choice(name="The club's open ones", value='open')]
-AMOUNTS = (1, 2, 3, 5, 10)
+AMOUNTS = (1, 2, 3, 5, 10)       # to back somebody with
 
 
-def _error(err, fallback):
-    return server_words(err) or fallback
+# ─── Setting one up ───────────────────────────────────────────────────────────
+
+GAME_CODES = {'trivia': 't', 'higher_lower': 'h', 'who_said': 'w', 'still': 's', 'reviews': 'r', 'emoji': 'e', 'random': 'x', 'gauntlet': 'm'}
+CLOSES = {'h': 'hour', '': 'tonight', 'd': 'days'}
+STEPS = (0, 1, 2, 3, 5, 10, 20, 50)
+MOST = 3                         # people picked by name; open seats make room for more
+OFF = 'Challenges are off in this club. An organizer can turn them on in Club settings on the site.'
+NO_GAMES = "There's no game on in this club to play. An organizer turns them on in Club settings on the site."
+_DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 
-# ─── What a member can do with one ────────────────────────────────────────────
-
-def challenge_view(c):
-    """The buttons for one member: what they can do with this challenge now."""
-    view = discord.ui.View(timeout=None)
-    you, cid = c['you'], c['id']
-    if you['can_accept']:
-        view.add_item(ChallengeButton('accept', cid, label=f"✓ Accept ({c['stake']} 🍿)" if c['stake'] else '✓ Accept',
-                                      style=discord.ButtonStyle.success))
-        view.add_item(ChallengeButton('decline', cid, label='Decline'))
-    if you['can_join']:
-        view.add_item(ChallengeButton('join', cid, label='🪑 Take a seat', style=discord.ButtonStyle.success))
-    if you['can_play']:
-        view.add_item(ChallengeButton('play', cid, label='▶ Play', style=discord.ButtonStyle.primary))
-    if you['can_back']:
-        view.add_item(ChallengeButton('back', cid, label='🍿 Back a player'))
-    if you['can_rematch'] and not c.get('rematch'):
-        view.add_item(ChallengeButton('rematch', cid, label='🔁 Rematch'))
-        view.add_item(ChallengeButton('double', cid, label='🔁 Double or nothing'))
-    if you['can_end']:
-        view.add_item(ChallengeButton('end', cid, label='End it now'))
-    if you['can_cancel']:
-        view.add_item(ChallengeButton('cancel', cid, label='Call it off'))
-    if you.get('can_set_games') and c.get('gauntlet') and c.get('game_choices'):
-        each = next((r['questions'] for r in c['rounds'] if r['questions']), 5)
-        view.add_item(ChallengeGamesSelect(cid, each, [discord.SelectOption(label=f"{g['emoji']} {g['label']}"[:100], value=g['kind'])
-                                                       for g in c['game_choices']]))
-    view.add_item(discord.ui.Button(label='On the site', url=f"{SITE_URL}/challenges/{cid}"))
-    return view
+def _short(n):
+    out = ''
+    while n or not out:
+        n, r = divmod(n, 62)
+        out = _DIGITS[r] + out
+    return out
 
 
-def post_view(p):
-    """Under a challenge's post in the channel: anyone opens it for themselves
-    (their own buttons), takes a seat, or backs a player."""
-    view = discord.ui.View(timeout=None)
-    if p['status'] == 'open':
-        view.add_item(ChallengeButton('view', p['challenge_id'], label='Open it', style=discord.ButtonStyle.primary))
-        if p['seats_left']:
-            view.add_item(ChallengeButton('join', p['challenge_id'], label='Join'))
-        if p['backing']['open']:
-            view.add_item(ChallengeButton('back', p['challenge_id'], label='Back a player'))
-    view.add_item(discord.ui.Button(label='On the site', url=f"{SITE_URL}/challenges/{p['challenge_id']}"))
-    return view
+def pack(people):
+    """People in an address: Discord ids (and -12, a member who isn't in Discord), as short as they go."""
+    return '.'.join('-' * p.startswith('-') + _short(int(p.lstrip('-'))) for p in people)
 
 
-def question_view(q):
-    """A challenge question's answers — Before / After, or A–D (and see more)."""
-    view = discord.ui.View(timeout=None)
-    cid, i, turn = q['id'], q['q'], q.get('turn')
-    if q['kind'] == 'higher_lower':
-        y = q['current']['year']
-        view.add_item(ChallengeAnswer(cid, i, 'before', label=f'⬅️ Before {y}', turn=turn))
-        view.add_item(ChallengeAnswer(cid, i, 'after', label=f'After {y} ➡️', turn=turn))
-    else:
-        for n in range(len(q['options'])):
-            view.add_item(ChallengeAnswer(cid, i, str(n), label=embeds.LETTERS[n], turn=turn))
-        if q.get('by_step') and q.get('step', 3) < q.get('steps', 3):
-            view.add_item(ChallengeAnswer(cid, i, 'more', label='🔍 Zoom out' if q['kind'] == 'still' else '📝 Another review',
-                                          style=discord.ButtonStyle.primary, turn=turn))
-    return view
+def unpack(said):
+    out = []
+    for p in filter(None, said.split('.')):
+        n = 0
+        for d in p.lstrip('-'):
+            n = n * 62 + _DIGITS.index(d)
+        out.append('-' * p.startswith('-') + str(n))
+    return out
+
+
+def a_key():
+    """A new one's own key."""
+    return ''.join(secrets.choice(_DIGITS) for _ in range(4))
+
+
+def asked(m, *names):
+    """What's been chosen so far on the screen this was pressed on ({}: that's none of `names`)."""
+    at, args = menu.read(m.here or '')
+    return args if at in names else {}
+
+
+def telling(m, kind, me, t=''):
+    """Whether making one will say so in the channel: what they picked (`t`), their own Always or Never, or
+    the club's choice. None where there's no channel to tell."""
+    if m.dm or not me['can_share']:
+        return None
+    return t == '1' if t else m.starts(kind, me['share']) == 'channel'
+
+
+def switch(m, tell_):
+    """The button that says whether the channel gets told, and changes it."""
+    there = 'this thread' if posting.in_thread(m.interaction) else 'the channel'
+    return tell_ is not None and menu.button(f"Tell {there}: {'yes' if tell_ else 'no'}", m.same(t='0' if tell_ else '1'))
+
+
+async def setup(m, path, who, key):
+    """What a screen that makes one needs to know (stakes.for_starting, and who's in it by name)."""
+    return await api.get(path, **m.who, users=','.join(p for p in who if p[0] != '-'), ids=','.join(p[1:] for p in who if p[0] == '-'),
+                         key=key, **({'members': '1'} if m.dm else {}))
+
+
+def who_list(m, s, who, at, most, says=None):
+    """The list of people: the server's, or in a DM the club's members. `says`: how many it says, if that's fewer
+    than are in it already."""
+    says = says or most
+    if m.dm:
+        first = ', of the first 25 by name' if len(s['members']) == 25 else ''
+        return s['members'] and menu.pick(f'Who, up to {says}{first}', [(x['name'], x['key']) for x in s['members']], at,
+                                          chosen=who, least=0, most=most)
+    return menu.people(f'Who, up to {says}', at, least=0, most=most, chosen=[p for p in (s['ids'].get(p, p) for p in who) if p[0] != '-'])
+
+
+def who_picked(m):
+    """Who was just picked: not the bots, and not you (you're in already)."""
+    known = ((m.interaction.data or {}).get('resolved') or {}).get('users') or {}
+    bots = [p for p in m.picked if (known.get(p) or {}).get('bot')]
+    if bots:
+        m.say("Bots don't play.")
+    return [p for p in m.picked if p not in bots and p != m.uid]
+
+
+async def invited(m, who):
+    """Those people as the backend takes them. Only this server's: being invited makes somebody a member of the club."""
+    guild = getattr(m.interaction, 'guild', None)
+
+    async def one(p):
+        if p[0] == '-':
+            return {'user_id': int(p[1:])}
+        if m.dm:
+            return {'discord_user_id': p}
+        try:
+            them = guild.get_member(int(p)) or await guild.fetch_member(int(p))
+        except discord.NotFound:
+            raise menu.Sorry("Somebody you picked isn't in this server anymore. Pick again.")
+        return {'discord_user_id': p, 'discord_name': them.display_name}
+    return list(await asyncio.gather(*(one(p) for p in who)))
+
+
+def amounts(top, now, say=play_embeds.each):
+    """The kernels to pick from, up to the club's limit, and any other amount (`now`: the one that's chosen)."""
+    on = sorted({n for n in (*STEPS, top, now) if n <= top or n == now})
+    return [(say(n), str(n or '')) for n in on]
+
+
+def chosen(s, a, usual='trivia'):
+    """What the screen's address asks for, for its words and for sending it. `usual`: the game it starts on."""
+    on = {x['value']: x['label'] for x in s['games']}
+    kind = next((k for k in on if a.get('g') in (GAME_CODES.get(k), k)), None)
+    if kind is None:
+        kind = usual if usual in on else next(iter(on), None)
+    return {'kind': kind, 'label': on.get(kind), 'who': unpack(a.get('w', '')), 'stake': int(a.get('k') or 0), 'closes': CLOSES.get(a.get('c', ''), 'tonight'),
+            'questions': int(a.get('q') or 5), 'games': int(a.get('n') or 3), 'seats': int(a.get('e') or 0),
+            'reveal': 'live' if a.get('r') else 'sealed', 'visibility': 'players' if a.get('v') else 'club'}
+
+
+@menu.screen('new', parent='play')
+async def new(m, g='', w='', k='', c='', q='', n='', e='', r='', v='', t='', i=''):
+    """Challenge someone: the game, who, how much and until when, with what it costs before it's sent."""
+    if not i:
+        return m.same(i=a_key())
+    who = unpack(w)
+    s = await setup(m, '/api/internal/challenges/setup', who, i)
+    if not s['enabled']:
+        raise menu.Sorry(OFF)
+    if not s['games']:
+        raise menu.Sorry(NO_GAMES)
+    if s['used']:                                                # sent already, and they came back: this is another one
+        return m.same(i=a_key())
+    b = chosen(s, menu.read(m.at)[1])
+    if g and g not in (GAME_CODES.get(b['kind']), b['kind']):
+        m.say(f"That game isn't on in this club, so this is {b['label']}.")
+    wrong = (f"That's more than {s['max_players']} players." if 1 + len(who) + b['seats'] > s['max_players'] else
+             f"The most here is {s['max_stake']} 🍿 each." if b['stake'] > s['max_stake'] else
+             f"You have {s['available']} 🍿 to put in right now." if b['stake'] > s['available'] else None)
+    tell_ = telling(m, 'challenges', s, t) if not v else None
+    names = [s['names'].get(p) or f'<@{p}>' for p in who]
+    return menu.Card(play_embeds.new_embed(b, s, names, wrong), films.rows_of(
+        [menu.pick('Which game', [(x['label'], GAME_CODES.get(x['value'], x['value'])) for x in s['games']], m.same(g=menu.PICK),
+                   chosen=GAME_CODES.get(b['kind'], b['kind']))],
+        [who_list(m, s, who, menu.to('new-who'), MOST)],
+        [menu.pick('Kernels each', [*amounts(s['max_stake'], b['stake']), ('Other amount', '@' + menu.to('new-amount'))], m.same(k=menu.PICK),
+                   chosen=k)],
+        [menu.pick('Closes', [('Closes in an hour', 'h'), ('Closes tonight', ''), ('Closes in 3 days', 'd')], m.same(c=menu.PICK), chosen=c)]),
+        last=[menu.button('Send it', menu.to('new-send', i=i), 'main', disabled=bool(wrong) or not (who or b['seats'])),
+              menu.button('More options', menu.to('new-more')), switch(m, tell_)])
+
+
+@menu.action('new-who')
+async def new_who(m):
+    """Who it's for (nobody picked: nobody)."""
+    return menu.to('new', **{**asked(m, 'new'), 'w': pack(who_picked(m))})
+
+
+async def _amount_field(m):
+    s = await setup(m, '/api/internal/challenges/setup', [], '')
+    return [menu.Field('k', 'Kernels each', f"0 to {s['max_stake']}. You have {s['available']} to put in.", value=asked(m, 'new').get('k'), max=4)]
+
+
+@menu.form('new-amount', 'Other amount', _amount_field)
+async def new_amount(m, k):
+    if not k.isdigit():
+        m.say('A whole number of kernels, like 4.')
+        return menu.to('new', **asked(m, 'new'))
+    return menu.to('new', **{**asked(m, 'new'), 'k': str(int(k)) if int(k) else ''})
+
+
+def counts(least, most, usual):
+    """Numbers to pick from; the usual one is the empty answer."""
+    return [(str(n), '' if n == usual else str(n)) for n in range(least, most + 1)]
+
+
+SEEN = [('The club', ''), ('Only the players', '1')]
+SCORES = [('Sealed until everyone has played', ''), ('Live, as each player finishes', '1')]
+
+
+async def _more_fields(m):
+    b = asked(m, 'new')
+    return [menu.Field('e', 'Open seats', 'Anyone in the club can take one', b.get('e'), options=[('None', ''), *counts(1, 6, 0)]),
+            menu.Field('q', 'Questions', 'In each game. Higher or lower is one run.', b.get('q'), options=counts(1, 10, 5)),
+            menu.Field('n', 'Games in a gauntlet', None, b.get('n'), options=counts(2, 6, 3)),
+            menu.Field('r', 'Scores', None, b.get('r'), options=SCORES),
+            menu.Field('v', 'Who can see it', "Only the players: it's never in the channel", b.get('v'), options=SEEN)]
+
+
+@menu.form('new-more', 'More options', _more_fields)
+async def new_more(m, e, q, n, r, v):
+    return menu.to('new', **{**asked(m, 'new'), 'e': e, 'q': q, 'n': n, 'r': r, 'v': v})
+
+
+@menu.action('new-send')
+async def new_send(m, i=''):
+    """Send what's on the screen. Pressed twice, the second press gets the challenge the first one made."""
+    a = asked(m, 'new')
+    s = await setup(m, '/api/internal/challenges/setup', [], '')
+    b = chosen(s, a)
+    tell_ = b['visibility'] == 'club' and telling(m, 'challenges', s, a.get('t', ''))
+    c = await api.post('/api/internal/challenges', {
+        **m.who, 'action': 'create', 'key': i, 'kind': b['kind'], 'opponents': await invited(m, b['who']), 'stake': b['stake'],
+        'seats': b['seats'], 'questions': b['questions'], 'games': b['games'], 'deadline': b['closes'], 'reveal': b['reveal'],
+        'visibility': b['visibility'], 'announce': 'now' if tell_ else 'none', 'channel_id': str(m.interaction.channel_id)})
+    await told(m, 'Sent', c)
+    return menu.to('challenge', c=c['id'])
+
+
+async def told(m, head, x, more=None):
+    """Put a new one in the channel, if that was the choice, and say how that went (and `more` about it)."""
+    wrong = await threads.do_now(m.interaction, x.get('posts'))
+    m.say("That one's already on, so here it is." if x.get('again') else
+          ' '.join(filter(None, [sent_note(head, {**x, 'posted': x.get('posted') and not wrong}), wrong, more])))
 
 
 def sent_note(head, c):
     """What the creator reads once people are invited: that it's in the channel,
-    or — nothing pings anyone — that it's up to them to say so."""
+    or (nothing pings anyone) that it's up to them to say so."""
     if c.get('posted'):
-        return f'{head} and posted in the channel.'
+        return f'{head}, and the channel knows.'
     names = [p['user']['name'] for p in c['players'] if p['status'] == 'invited' and p.get('user')]
     if not names:
         return f'{head}.'
-    who = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
-    return f"{head}. It isn't posted in the channel, so tell {who} yourself: it's waiting in their `/play today`."
+    return f"{head}. It isn't in the channel, so tell {both(names)} yourself: it's waiting in their `/play`."
 
 
-async def _send(interaction, embed, view, edit=False):
-    if edit:
-        await interaction.edit_original_response(embed=embed, view=view)
-    else:
-        await interaction.followup.send(embed=embed, view=view, ephemeral=True)
+# ─── The lists ────────────────────────────────────────────────────────────────
+
+@menu.screen('challenges', parent='play')
+async def listed(m, w=''):
+    """Your challenges, or (`w`) the club's open ones."""
+    got = await api.get('/api/internal/challenges', **m.who)
+    if not got['enabled']:
+        raise menu.Sorry(OFF)
+    rows = [c for c in got['challenges'] if (c['status'] == 'open' if w else c['you']['status'])]
+    return menu.Card(play_embeds.challenges_embed(rows, got['available'], bool(w)), films.rows_of(
+        rows and menu.pick('Open one', [play_embeds.challenge_option(c) for c in rows[:25]], menu.to('challenge', c=menu.PICK)),
+        [menu.button('Yours', m.same(w=''), None if w else 'main'), menu.button("The club's", m.same(w='club'), 'main' if w else None)],
+        [menu.button('Challenge someone', menu.to('new')), menu.button('Who to challenge', menu.to('scout'))]),
+        site=('Challenges on the site', f'{SITE_URL}/play/challenges'))
 
 
-async def show(interaction, cid, note=None, edit=False):
+# ─── One challenge ────────────────────────────────────────────────────────────
+
+async def _one(m, c):
     try:
-        c = await api.get(f'/api/internal/challenges/{cid}', **discord_identity(interaction))
-    except Exception as e:
-        await reply_failure(interaction, e, 'challenge', missing="That challenge isn't one you can see.")
-        return
-    await _send(interaction, embeds.challenge_embed(c, note), challenge_view(c), edit)
-
-
-async def act(interaction, cid, action, note, **body):
-    """A challenge action; then the challenge as it now stands, privately."""
-    try:
-        c = await api.post('/api/internal/challenges', {**discord_identity(interaction), 'action': action,
-                                                        'challenge_id': cid, **body})
+        ch = await api.get(f'/api/internal/challenges/{int(c)}', **m.who)
     except ApiError as e:
-        await tell(interaction, _error(e, api_failure(e, "Couldn't do that ({status}).")))
-        return
-    except Exception as e:
-        await reply_failure(interaction, e, 'challenge')
-        return
-    await _send(interaction, embeds.challenge_embed(c, note(c) if callable(note) else note), challenge_view(c))
+        if e.status == 404 and not no_account(e):
+            raise menu.Sorry("That challenge isn't one you can see.")
+        raise
+    if m.dm:                                                     # an invite's buttons can be about any club of theirs
+        use_club(ch['group_id'])
+    return ch
 
 
-async def play(interaction, cid, edit=False):
-    """Your current question (its clock starts now), or how you did. Returns
-    what the server said, or None when it couldn't be opened (they're told)."""
+def doing(c):
+    """What a member can do with one now, a button each."""
+    you, cid, stake = c['you'], c['id'], f" ({c['stake']} 🍿)" if c['stake'] else ''
+    do = lambda label, a, style=None: menu.button(label, menu.to('chal-do', c=cid, a=a), style)
+    each = next((r['questions'] for r in c['rounds'] if r['questions']), 5)
+    return films.rows_of(
+        [*([do(f'Accept{stake}', 'accept', 'yes'), do('Decline', 'decline')] if you['can_accept'] else []),
+         you['can_join'] and do(f'Take a seat{stake}', 'join', 'yes'),
+         you['can_play'] and menu.button('Play', menu.to('chal-play', c=cid), 'main'),
+         you['can_back'] and menu.button('Back a player', menu.to('chal-back', c=cid))],
+        [*([do(f'Rematch{stake}', 'rematch'), c['stake'] and do(f"Double or nothing ({c['double']} 🍿)", 'double')]
+           if you['can_rematch'] and not c.get('rematch') else []),
+         c.get('rematch') and menu.button('The rematch', menu.to('challenge', c=c['rematch'])),
+         c.get('tournament') and menu.button('The bracket', menu.to('cup', c=c['tournament']['id'])),
+         you['can_end'] and do('End it now', 'end'), you['can_cancel'] and do('Call it off', 'cancel')],
+        you.get('can_set_games') and c.get('gauntlet') and len(c.get('game_choices') or []) > 1 and menu.pick(
+            'Pick the games instead, in this order', [(g['label'], g['kind']) for g in c['game_choices']], menu.to('chal-games', c=cid, n=each),
+            least=2, most=6))
+
+
+def site_of(c):
+    return 'On the site', f"{SITE_URL}/challenges/{c['id']}"
+
+
+@menu.screen('challenge', parent='challenges', kind='challenges')
+async def challenge(m, c=''):
+    """One: who's in, what's on the line, and what you can do about it."""
+    if not c:
+        return menu.to('challenges')
+    ch = await _one(m, c)
+    rows = doing(ch)
+    if ch['post_url'] and not m.dm:                              # in the channel already, and it keeps itself up to date
+        rows = [*rows, [menu.link('See the post', ch['post_url'])]]
+    return menu.Card(play_embeds.challenge_embed(ch), rows, site=site_of(ch), own=ch['share'],
+                     post=ch['visibility'] == 'club' and ch['status'] != 'cancelled' and not ch['posted'])
+
+
+@challenge.public
+async def challenge_card(p, c=''):
     try:
-        r = await api.post('/api/internal/challenges', {**discord_identity(interaction), 'action': 'play', 'challenge_id': cid})
+        got = await api.get(f'/api/internal/challenges/{int(c)}/card', group_id=club())
     except ApiError as e:
-        await tell(interaction, _error(e, api_failure(e, "Couldn't open that ({status}).")))
+        raise menu.Sorry("Only its players can see that one, so it can't be posted.") if e.status == 404 else e
+    return menu.Card(embeds.challenge_post_embed(got), [post_buttons(got)])
+
+
+async def _act(m, c, **body):
+    """Do something about one: how it stands now, or None when it wouldn't (they're told why, above it)."""
+    try:
+        return await api.post('/api/internal/challenges', {**m.who, 'challenge_id': int(c), **body})
+    except ApiError as e:
+        if no_account(e) or not (server_words(e) or e.status == 404):
+            raise
+        if server_words(e):
+            m.say(server_words(e))
         return None
-    except Exception as e:
-        await reply_failure(interaction, e, 'challenge')
-        return None
-    await _show_question(interaction, r, edit)
-    return r
 
 
-async def _show_question(interaction, r, edit, answered=None):
-    q, c = r.get('question'), r['challenge']
-    if q:                                         # it says how the last one went
-        await _send(interaction, embeds.challenge_question_embed(q), question_view(q), edit)
-        return
-    said = embeds.said_last(answered.get('last')) if answered else ''
-    note = f"{said}\n\n✅ You've played — " + ("the results come once everyone has." if c['status'] == 'open' else 'it\'s decided!')
-    await _send(interaction, embeds.challenge_embed(c, note.strip()), challenge_view(c), edit)
+DONE = {'accept': "You're in. Press Play when you're ready.", 'decline': 'Declined.', 'join': "You have a seat. Press Play when you're ready.",
+        'end': 'Ended. Here are the results.', 'cancel': 'Called off.'}
 
 
-# ─── Buttons ──────────────────────────────────────────────────────────────────
+@menu.action('chal-do')
+async def chal_do(m, c='', a=''):
+    """Accept, decline, take a seat, ask for a rematch, end it or call it off. A second press is told how it stands."""
+    if a in ('rematch', 'double'):
+        new_one = await _act(m, c, action='rematch', double=a == 'double')
+        if new_one:
+            await told(m, 'Rematch on', new_one)
+        return menu.to('challenge', c=new_one['id'] if new_one else c)
+    body = {'action': 'respond', 'accept': a == 'accept'} if a in ('accept', 'decline') else {'action': a}
+    if await _act(m, c, **body):
+        m.say(DONE[a])
+    return menu.to('challenge', c=c)
+
+
+@menu.action('chal-games')
+async def chal_games(m, c='', n=''):
+    """A gauntlet's creator picks its games instead of random ones (until anyone plays)."""
+    if await _act(m, c, action='games', rounds=[{'kind': k, 'questions': int(n or 5)} for k in m.picked]):
+        m.say('Those are its games now.')
+    return menu.to('challenge', c=c)
+
+
+# ─── Playing it ───────────────────────────────────────────────────────────────
+
+@menu.screen('chal-play', parent='challenge')
+async def chal_play(m, c=''):
+    """The question you're on, whose clock starts when you first see it. None left: how it stands."""
+    r = await _act(m, c, action='play')
+    if not r or not r['question']:
+        return menu.to('challenge', c=c)
+    if m.dm:
+        use_club(r['challenge']['group_id'])
+    q = r['question']
+    return menu.Card(embeds.challenge_question_embed(q), play.answers(q, lambda a: menu.to('chal-say', c=c, t=q.get('turn'), a=a)))
+
+
+@menu.action('chal-say')
+async def chal_say(m, c='', t='', a=''):
+    """An answer (or `more`: see more of it). `t` is what they were looking at, so a double press can't answer the next one too."""
+    try:
+        r = await api.post('/api/internal/challenges', {**m.who, 'action': 'answer', 'challenge_id': int(c), 'choice': int(a) if a.isdigit() else a,
+                                                        **({'turn': t} if t else {})})
+    except ApiError as e:
+        if e.status not in (400, 409):
+            raise
+        if e.status == 400 and not t:                            # a button from long ago, not a double press
+            m.say(server_words(e) or "That one's already answered.")
+        return menu.to('chal-play', c=c)
+    if r['question']:
+        return menu.to('chal-play', c=c)
+    last = embeds.said_last((r.get('answered') or {}).get('last'))
+    m.say(f"{last} You've played. {'The results come once everyone has.' if r['challenge']['status'] == 'open' else 'And everyone has, so here it is.'}".strip())
+    return menu.to('challenge', c=c)
+
+
+# ─── Backing a player ─────────────────────────────────────────────────────────
+
+@menu.screen('chal-back', parent='challenge')
+async def chal_back(m, c='', u=''):
+    """Put kernels on somebody: who, then how much."""
+    ch = await _one(m, c)
+    if not ch['you']['can_back']:
+        m.say("You can't back a player in this one now: it's closed, you're in it, or you've backed someone already.")
+        return menu.to('challenge', c=c)
+    options = [(p['user']['name'], str(p['user']['id'])) for p in ch['players'] if p['status'] in ('accepted', 'invited')][:25]
+    return menu.Card(play_embeds.back_embed(ch, next((n for n, v in options if v == u), None)), films.rows_of(
+        options and menu.pick('Who do you think wins?', options, m.same(u=menu.PICK), chosen=u),
+        u and [menu.button(f'{n} 🍿', menu.to('chal-bet', c=c, u=u, n=n)) for n in AMOUNTS if n <= ch['backing']['max']]))
+
+
+@menu.action('chal-bet')
+async def chal_bet(m, c='', u='', n=''):
+    """Once: the backend refuses a second one."""
+    ch = await _act(m, c, action='back', user_id=int(u), amount=int(n))
+    if ch:
+        m.say(f"{n} 🍿 on {next((plain(p['user']['name']) for p in ch['players'] if str(p['user']['id']) == u), 'them')}.")
+    return menu.to('challenge', c=c)
+
+
+# ─── In the channel, and buttons from before the menus ────────────────────────
+
+def post_buttons(p):
+    """Under a challenge in the channel: anyone opens it for themselves, takes a seat, or backs a player."""
+    on = p['status'] == 'open'
+    return [*([ChallengeButton('view', p['challenge_id'], label='Open it', style=discord.ButtonStyle.primary)] if on else []),
+            *([ChallengeButton('join', p['challenge_id'], label='Join')] if on and p['seats_left'] else []),
+            *([ChallengeButton('back', p['challenge_id'], label='Back a player')] if on and p['backing']['open'] else []),
+            menu.link('On the site', f"{SITE_URL}/challenges/{p['challenge_id']}")]
+
 
 class ChallengeButton(discord.ui.DynamicItem[discord.ui.Button],
                       template=r'chal:(?P<act>view|accept|decline|join|play|back|rematch|double|end|cancel):(?P<cid>[0-9]+)'):
-    """Everything a challenge's buttons do, for whoever taps them."""
-    def __init__(self, act, cid, label='⚔️ Open it', style=discord.ButtonStyle.secondary, row=None):
+    """On a challenge's post, and on messages from before the menus: opens it for whoever pressed."""
+    def __init__(self, act, cid, label='Open it', style=discord.ButtonStyle.secondary, row=None):
         super().__init__(discord.ui.Button(label=label[:80], style=style, custom_id=f'chal:{act}:{cid}', row=row))
         self.act, self.cid = act, int(cid)
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        return cls(match['act'], match['cid'], label=getattr(item, 'label', None) or match['act'],
-                   style=getattr(item, 'style', None) or discord.ButtonStyle.secondary)
+        return cls(match['act'], match['cid'])
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        a, cid = self.act, self.cid
-        if a == 'view':
-            await show(interaction, cid)
-        elif a == 'play':
-            await play(interaction, cid)
-        elif a == 'back':
-            await back_flow(interaction, cid)
-        elif a in ('accept', 'decline'):
-            await act(interaction, cid, 'respond', "✓ You're in. Tap ▶ Play when you're ready." if a == 'accept' else 'Declined.',
-                      accept=a == 'accept')
-        elif a == 'join':
-            await act(interaction, cid, 'join', "🪑 You took a seat. Tap ▶ Play when you're ready.")
-        elif a in ('rematch', 'double'):
-            await act(interaction, cid, 'rematch', lambda c: sent_note('🔁 Rematch on', c), double=a == 'double')
-        elif a == 'end':
-            await act(interaction, cid, 'end', 'Ended. Here are the results.')
-        else:
-            await act(interaction, cid, 'cancel', 'Called off. Nothing changed hands.')
+        at = {'view': 'challenge', 'play': 'chal-play', 'back': 'chal-back'}.get(self.act)
+        await menu.press(interaction, menu.to(at, c=self.cid) if at else menu.to('chal-do', c=self.cid, a=self.act))
 
 
 class ChallengeAnswer(discord.ui.DynamicItem[discord.ui.Button],
                       template=r'chans:(?P<cid>[0-9]+):(?P<q>[0-9]+)(?::t(?P<turn>[0-9-]+))?:(?P<choice>[a-z0-9]+)'):
-    """An answer to question `q` of a challenge (or "see more"). `turn` is what
-    they were looking at, so a double tap can't answer the next question too."""
-    def __init__(self, cid, q, choice, label='A', style=discord.ButtonStyle.secondary, turn=None):
-        super().__init__(discord.ui.Button(label=label[:80], style=style, custom_id=f'chans:{cid}:{q}:' + (
-            f't{turn}:' if turn is not None else '') + choice))
-        self.cid, self.q, self.choice, self.turn = int(cid), int(q), choice, turn
+    """An answer on a question from before the menus."""
+    def __init__(self, cid, q, choice, turn=None):
+        super().__init__(discord.ui.Button(label='A', custom_id=f'chans:{cid}:{q}:' + (f't{turn}:' if turn is not None else '') + choice))
+        self.at = menu.to('chal-say', c=cid, t=turn, a=choice)
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        return cls(match['cid'], match['q'], match['choice'], label=getattr(item, 'label', None) or match['choice'],
-                   style=getattr(item, 'style', None) or discord.ButtonStyle.secondary, turn=match['turn'])
+        return cls(match['cid'], match['q'], match['choice'], match['turn'])
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer()
-        choice = int(self.choice) if self.choice.isdigit() else self.choice
-        try:
-            r = await api.post('/api/internal/challenges', {
-                **discord_identity(interaction), 'action': 'answer', 'challenge_id': self.cid, 'choice': choice,
-                **({'turn': self.turn} if self.turn is not None else {})})
-        except ApiError as e:
-            now = await play(interaction, self.cid, edit=True)        # stale buttons: show where you really are
-            finished = self.turn is not None and now and now['challenge']['you']['status'] == 'finished'
-            if now and e.status != 409 and not finished:              # (a double tap needs no message)
-                await tell(interaction, _error(e, "That one's already answered."))
-            return
-        except Exception as e:
-            await reply_failure(interaction, e, 'challenge')
-            return
-        await _show_question(interaction, r, True, None if choice == 'more' else r.get('answered'))
+        await menu.press(interaction, self.at)
 
 
 class ChallengeBackSelect(discord.ui.DynamicItem[discord.ui.Select], template=r'chback:(?P<cid>[0-9]+)'):
-    """Backing, step one: who."""
-    def __init__(self, cid, options=None):
-        super().__init__(discord.ui.Select(custom_id=f'chback:{cid}', placeholder='Who do you think wins?',
-                                           options=options or [discord.SelectOption(label='—', value='0')]))
+    """Backing from before the menus, step one: who."""
+    def __init__(self, cid):
+        super().__init__(discord.ui.Select(custom_id=f'chback:{cid}', options=[discord.SelectOption(label='…', value='0')]))
         self.cid = int(cid)
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        return cls(match['cid'], getattr(item, 'options', None))
+        return cls(match['cid'])
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer()
-        uid = int(((interaction.data or {}).get('values') or ['0'])[0])
-        view = discord.ui.View(timeout=None)
-        for n in AMOUNTS:
-            view.add_item(ChallengeBet(self.cid, uid, n))
-        await interaction.edit_original_response(content='How much? (It comes back with more if they win.)', view=view)
+        await menu.press(interaction, menu.to('chal-back', c=self.cid, u=((interaction.data or {}).get('values') or [''])[0]))
 
 
 class ChallengeBet(discord.ui.DynamicItem[discord.ui.Button], template=r'chbet:(?P<cid>[0-9]+):(?P<uid>[0-9]+):(?P<amount>[0-9]+)'):
-    """Backing, step two: how much."""
+    """Step two: how much."""
     def __init__(self, cid, uid, amount):
         super().__init__(discord.ui.Button(label=f'{amount} 🍿', custom_id=f'chbet:{cid}:{uid}:{amount}'))
-        self.cid, self.uid, self.amount = int(cid), int(uid), int(amount)
+        self.at = menu.to('chal-bet', c=cid, u=uid, n=amount)
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
         return cls(match['cid'], match['uid'], match['amount'])
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        await act(interaction, self.cid, 'back', f'🍿 You backed them with {self.amount} 🍿.', user_id=self.uid,
-                  amount=self.amount)
+        await menu.press(interaction, self.at)
 
 
 class ChallengeGamesSelect(discord.ui.DynamicItem[discord.ui.Select], template=r'chgames:(?P<cid>[0-9]+):(?P<each>[0-9]+)'):
-    """A gauntlet's creator picks its games instead of random ones (until anyone plays)."""
-    def __init__(self, cid, each, options=None):
-        options = options or [discord.SelectOption(label='—', value='random')]
-        super().__init__(discord.ui.Select(custom_id=f'chgames:{cid}:{each}', placeholder='🧩 Pick the games instead (in this order)',
-                                           min_values=min(2, len(options)), max_values=min(6, len(options)),
-                                           options=options, row=4))
-        self.cid, self.each = int(cid), int(each)
+    """A gauntlet's games, picked on a message from before the menus."""
+    def __init__(self, cid, each):
+        super().__init__(discord.ui.Select(custom_id=f'chgames:{cid}:{each}', options=[discord.SelectOption(label='…', value='random')]))
+        self.at = menu.to('chal-games', c=cid, n=each)
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        return cls(match['cid'], match['each'], getattr(item, 'options', None))
+        return cls(match['cid'], match['each'])
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        kinds = (interaction.data or {}).get('values') or []
-        await act(interaction, self.cid, 'games', '🧩 Games set.',
-                  rounds=[{'kind': k, 'questions': self.each} for k in kinds])
-
-
-async def back_flow(interaction, cid):
-    try:
-        c = await api.get(f'/api/internal/challenges/{cid}', **discord_identity(interaction))
-    except Exception as e:
-        await reply_failure(interaction, e, 'challenge')
-        return
-    if not c['you']['can_back']:
-        await tell(interaction, "Backing is closed for this one (or you're playing in it, or you've backed someone).")
-        return
-    options = [discord.SelectOption(label=p['user']['name'][:100], value=str(p['user']['id']))
-               for p in c['players'] if p['status'] in ('accepted', 'invited')][:25]
-    view = discord.ui.View(timeout=None)
-    view.add_item(ChallengeBackSelect(cid, options))
-    await interaction.followup.send(f"Back a player in **{c['label']}**. You have {c['backing']['max']} 🍿 at most to put on one.",
-                                    view=view, ephemeral=True)
-
-
-# ─── /play challenge start and list, /play tournament list ────────────────────
-
-async def versus_flow(interaction, kind, opponents, stake=None, seats=None, questions=None, deadline=None,
-                      reveal=None, club_visible=None, post=None, games=None):
-    """Make a challenge (after the command's defer): one game, a random one, or a
-    gauntlet of `games` random ones (the creator can pick them instead, after)."""
-    people = [{'discord_user_id': str(m.id), 'discord_name': getattr(m, 'display_name', None) or m.name}
-              for m in opponents if m is not None and not getattr(m, 'bot', False) and m.id != interaction.user.id]
-    body = {**discord_identity(interaction), 'action': 'create', 'kind': kind, 'opponents': people,
-            'stake': stake if stake is not None else 0, 'seats': seats or 0, 'questions': questions or 5,
-            'games': games or 3,
-            'deadline': deadline or 'tonight', 'reveal': reveal or 'sealed',
-            'visibility': 'players' if club_visible is False else 'club',
-            'announce': None if post is None else ('now' if post else 'none')}
-    try:
-        c = await api.post('/api/internal/challenges', body)
-    except ApiError as e:
-        await interaction.followup.send(_error(e, api_failure(e, "Couldn't start that ({status}).")), ephemeral=True)
-        return
-    except Exception as e:
-        await reply_failure(interaction, e, '/play challenge start')
-        return
-    note = f"{sent_note('⚔️ Challenge sent', c)} Tap ▶ Play when you're ready."
-    await interaction.followup.send(embed=embeds.challenge_embed(c, note), view=challenge_view(c), ephemeral=True)
-
-
-async def list_flow(interaction, which, tournaments_only=False):
-    """Your challenges and tournaments, or the club's open ones (only
-    tournaments, for /play tournament list)."""
-    from . import tournaments
-    try:
-        got = await api.get('/api/internal/challenges', **discord_identity(interaction))
-    except Exception as e:
-        await reply_failure(interaction, e, '/play tournament list' if tournaments_only else '/play challenge list')
-        return
-    if not got['enabled']:
-        await interaction.followup.send('Challenges are off in this club. An organizer can turn them on in Club settings → Games.',
-                                        ephemeral=True)
-        return
-    rows = [] if tournaments_only else [c for c in got['challenges']
-                                        if (c['you']['status'] if which == 'mine' else c['status'] == 'open')]
-    cups = [t for t in got.get('tournaments') or [] if (t['you']['status'] if which == 'mine' else t['status'] in ('open', 'running'))]
-    if not rows and not cups:
-        start = '`/play tournament start`' if tournaments_only else '`/play challenge start` or `/play tournament start`'
-        what = 'tournaments' if tournaments_only else 'challenges'
-        await interaction.followup.send(f"Nothing here right now. Start one with {start}." if which == 'mine'
-                                        else f"No open {what} in the club right now.", ephemeral=True)
-        return
-    lines, view = [], discord.ui.View(timeout=None)
-    for t in cups[:5]:
-        state = {'open': 'taking entries', 'running': 'under way', 'done': 'decided', 'cancelled': 'called off'}[t['status']]
-        lines.append(f"🏆 **{t['format_label']}** · {t['games_line']} · {len([p for p in t['players'] if p['status'] == 'accepted'])} in · {state}")
-    for c in rows[:10]:
-        who = ', '.join(p['user']['name'] for p in c['players'] if p['status'] not in ('declined', 'expired'))
-        state = {'open': 'open', 'done': 'decided', 'cancelled': 'called off'}[c['status']]
-        what = f"🏆 {c['tournament']['match']}" if c.get('tournament') else f"{c['emoji']} **{c['label']}**"
-        lines.append(f"{what} · {who} · {c['stake']} 🍿 · {state}")
-    for t in cups[:5 if tournaments_only else 2]:
-        view.add_item(tournaments.TournamentButton('view', t['id'], label=f"🏆 {t['format_label']}"[:80]))
-    for c in rows[:5 - min(2, len(cups))]:
-        view.add_item(ChallengeButton('view', c['id'], label=f"{c['emoji']} {c['label']}"[:80]))
-    lines.append(f"\nYou have **{got['available']} 🍿** to put in.")
-    await interaction.followup.send('\n'.join(lines), view=view, ephemeral=True)
+        await menu.press(interaction, self.at, picked=(interaction.data or {}).get('values') or [])
 
 
 # ─── Who should I challenge? (scout.py) ───────────────────────────────────────
 
-async def scout_flow(interaction):
-    """The club's challenge stats, yours, and the three best people to challenge
-    — each with 🔥 Roast and ⚔️ Challenge (their suggested game and stake)."""
-    try:
-        got = await api.get('/api/internal/challenges/scout', **discord_identity(interaction))
-    except ApiError as e:
-        await tell(interaction, _error(e, api_failure(e, "Couldn't scout the club ({status}).")))
-        return
-    except Exception as e:
-        await reply_failure(interaction, e, '/play challenge scout')
-        return
-    view = discord.ui.View(timeout=None)
-    for n, p in enumerate(got['picks'][:3]):
+@menu.screen('scout', parent='play')
+async def scout(m):
+    """The club's challenge stats, yours, and the three best people to challenge, each with why."""
+    got = await api.get('/api/internal/challenges/scout', **m.who)
+    rows = []
+    for p in got['picks'][:3]:
         name = p['user']['name']
-        if p['suggest']['kind']:
-            view.add_item(ScoutButton('challenge', p['user']['id'], p['suggest']['kind'], p['suggest']['stake'],
-                                      label=f"⚔️ {name}: {p['suggest']['label']}", row=n))
-        if p['roastable']:
-            view.add_item(ScoutButton('roast', p['user']['id'], label=f'🔥 Roast {name}', row=n))
-    await interaction.followup.send(embed=embeds.scout_embed(got), view=view, ephemeral=True)
+        s = p['suggest']
+        rows.append([s['kind'] and menu.button(f"Challenge {name}: {s['label']}"[:80], menu.to(
+                         'new', g=GAME_CODES.get(s['kind'], s['kind']), w=pack([f"-{p['user']['id']}"]), k=s['stake']), 'main'),
+                     p['roastable'] and menu.button(f'Roast {name}'[:80], menu.to('roast-me', u=p['user']['id']))])
+    return menu.Card(play_embeds.scout_embed(got), films.rows_of(*rows), site=('Challenges on the site', f'{SITE_URL}/play/challenges'))
+
+
+@menu.action('roast-me', slow=True)
+async def roast_me(m, u='', a=''):
+    """A roast of somebody's movie habits: today's, or (`a`) another. The AI takes a moment."""
+    r = await api.post(f'/api/internal/challenges/scout/{int(u)}/roast', {**m.who, 'again': bool(a)}, timeout=AI_WAIT)
+    return menu.to('roast', k=r['id'])
+
+
+@menu.screen('roast', parent='scout', kind='games')
+async def roast(m, k=''):
+    """One roast (`k`: its id). It can be posted when whoever it's about lets challenges name them here."""
+    r = await _roast(k, **m.who)
+    return menu.Card(play_embeds.roast_embed(r), films.rows_of(
+        [r['more'] and menu.button('Another one', menu.to('roast-me', u=r['uid'], a=True))]), post=r['public'])
+
+
+@roast.public
+async def roast_card(p, k=''):
+    return menu.Card(play_embeds.roast_card(await _roast(k, group_id=club())), [[menu.button('Who to challenge', menu.to('scout'))]])
+
+
+async def _roast(k, **who):
+    try:
+        return await api.get(f'/api/internal/roasts/{k}', **who)
+    except ApiError as e:
+        if e.status == 404 and not no_account(e):
+            raise menu.Sorry('That roast is gone. Ask for another one.')
+        raise
 
 
 class ScoutButton(discord.ui.DynamicItem[discord.ui.Button],
                   template=r'scout:(?P<act>roast|again|challenge):(?P<uid>[0-9]+)(?::(?P<kind>[a-z_]+):(?P<stake>[0-9]+))?'):
-    """🔥 a roast of their movie habits (again for another) · ⚔️ challenge them to the suggested game."""
-    def __init__(self, act, uid, kind=None, stake=0, label='🔥 Roast', row=None):
-        cid = f'scout:{act}:{uid}' + (f':{kind}:{stake}' if kind else '')
-        super().__init__(discord.ui.Button(label=label[:80], custom_id=cid, row=row,
-                                           style=discord.ButtonStyle.primary if act == 'challenge' else discord.ButtonStyle.secondary))
+    """On messages from before the menus: a roast, or Challenge someone with them and the suggested game filled in."""
+    def __init__(self, act, uid, kind=None, stake=0):
+        super().__init__(discord.ui.Button(label='…', custom_id=f'scout:{act}:{uid}' + (f':{kind}:{stake}' if kind else '')))
         self.act, self.uid, self.kind, self.stake = act, int(uid), kind, int(stake or 0)
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match):
-        return cls(match['act'], match['uid'], match['kind'], match['stake'] or 0, label=getattr(item, 'label', None) or match['act'])
+        return cls(match['act'], match['uid'], match['kind'], match['stake'] or 0)
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        if self.act == 'challenge':
-            body = {**discord_identity(interaction), 'action': 'create', 'kind': self.kind, 'opponents': [{'user_id': self.uid}],
-                    'stake': self.stake, 'questions': 5, 'deadline': 'tonight', 'reveal': 'sealed', 'visibility': 'club'}
-            try:
-                c = await api.post('/api/internal/challenges', body)
-            except ApiError as e:
-                await tell(interaction, _error(e, api_failure(e, "Couldn't start that ({status}).")))
-                return
-            except Exception as e:
-                await reply_failure(interaction, e, 'challenge')
-                return
-            await interaction.followup.send(embed=embeds.challenge_embed(c, f"{sent_note('⚔️ Challenge sent', c)} Tap ▶ Play when you're ready."),
-                                            view=challenge_view(c), ephemeral=True)
-            return
-        try:
-            r = await api.post(f'/api/internal/challenges/scout/{self.uid}/roast',
-                               {**discord_identity(interaction), 'again': self.act == 'again'}, timeout=AI_WAIT)
-        except ApiError as e:
-            await tell(interaction, _error(e, api_failure(e, "Couldn't roast them ({status}).")))
-            return
-        except Exception as e:
-            await reply_failure(interaction, e, 'roast')
-            return
-        view = discord.ui.View(timeout=None)
-        if r.get('more'):
-            view.add_item(ScoutButton('again', self.uid, label='🔥 Another one'))
-        await interaction.followup.send(f"🔥 {r['roast']}", view=view, ephemeral=True)
+        await menu.press(interaction, menu.to('new', g=GAME_CODES.get(self.kind, self.kind), w=pack([f'-{self.uid}']), k=self.stake)
+                         if self.act == 'challenge' else menu.to('roast-me', u=self.uid, a=self.act == 'again'))
+
+
+# ─── In a DM ──────────────────────────────────────────────────────────────────
+
+async def _dm(user, discord_user_id, cid, note, when):
+    """DM one, with its buttons, if they can still do (`when`) what it's about."""
+    try:
+        c = await api.get(f'/api/internal/challenges/{cid}', discord_user_id=str(discord_user_id))
+    except Exception as e:
+        print(f'challenge {cid}, for a DM: {e}')
+        return
+    if c['you'][when]:
+        use_club(c['group_id'])                                  # in a DM its buttons have to say which club's it is
+        await user.send(embed=play_embeds.challenge_embed(c, note(c)), view=menu.view_of([*doing(c), [menu.link(*site_of(c))]]))
 
 
 async def send_match(user, discord_user_id, cid):
-    """DM a tournament match that's ready (members who chose Discord for challenge invites), with ▶ Play."""
-    try:
-        c = await api.get(f'/api/internal/challenges/{cid}', discord_user_id=str(discord_user_id))
-    except Exception as e:
-        print(f'tournament match {cid}: {e}')
-        return
-    if c['you']['can_play']:
-        t = c.get('tournament') or {}
-        await user.send(embed=embeds.challenge_embed(c, f"Your {t.get('match', 'match')} is ready. 30 seconds a question."),
-                        view=challenge_view(c))
+    """A tournament match that's ready (members who chose Discord for challenge invites), with Play."""
+    await _dm(user, discord_user_id, cid, lambda c: f"Your {(c.get('tournament') or {}).get('match', 'match')} is ready. 30 seconds a question.", 'can_play')
 
 
 async def send_invite(user, discord_user_id, cid):
-    """DM an invite (members who chose Discord for challenge invites) with Accept / Decline."""
-    try:
-        c = await api.get(f'/api/internal/challenges/{cid}', discord_user_id=str(discord_user_id))
-    except Exception as e:
-        print(f'challenge invite {cid}: {e}')
-        return
-    if c['you']['can_accept']:
-        await user.send(embed=embeds.challenge_embed(c, "You've been challenged."), view=challenge_view(c))
+    """An invite (members who chose Discord for them), with Accept and Decline."""
+    await _dm(user, discord_user_id, cid, lambda c: "You've been challenged.", 'can_accept')
 
 
 def post_content(data):
     """(embed, view) for a challenge's post in the channel (the shared-posts queue)."""
-    return embeds.challenge_post_embed(data), post_view(data)
+    return embeds.challenge_post_embed(data), menu.view_of([post_buttons(data)])
 
 
 register(items=(ChallengeButton, ChallengeAnswer, ChallengeBackSelect, ChallengeBet, ChallengeGamesSelect, ScoutButton))

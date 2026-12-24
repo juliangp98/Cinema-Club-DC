@@ -7,6 +7,7 @@ from app import (DiscordPost, Group, GroupMembership, Poll, RSVP, Showtime, Show
     _as_int, _live_post, _parse_post_at, app, current_user, db, discord_clubs, discord_group, jsonify,
     on_discord, post_dict, queue_poll_post, queue_rsvp_share, request, require_auth, require_role,
     role_at_least, set_share_pref, share_prefs, unshare_rsvp)
+from sharing import ask_whos_in
 
 
 def _can_manage_post(user, p):
@@ -77,13 +78,16 @@ def create_share():
             if t:
                 return jsonify({'thread_url': t.url}), 200
             post_at = now
+        if kind == 'invite':
+            post, new = ask_whos_in(user, showtime, group_id, post_at, data.get('note'))
+            db.session.commit()
+            return jsonify(post_dict(post)), 201 if new else 200
         existing = _live_post(kind, showtime.id, group_id)
         # A finished thread request doesn't count: the thread itself (checked
         # above) does, and it may have been deleted in Discord since.
-        if existing and (kind == 'invite' or existing.status == 'pending'):
+        if existing and existing.status == 'pending':
             return jsonify(post_dict(existing)), 200
-        post = DiscordPost(group_id=group_id, kind=kind, user_id=user.id, ref_id=showtime.id, post_at=post_at,
-                           note=(data.get('note') or '').strip()[:200] or None)
+        post = DiscordPost(group_id=group_id, kind=kind, user_id=user.id, ref_id=showtime.id, post_at=post_at)
     elif kind in ('poll', 'poll_results'):
         poll = db.session.get(Poll, _as_int(data.get('poll_id')) or 0)
         if not poll or poll.group_id != group_id:

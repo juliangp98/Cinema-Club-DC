@@ -120,8 +120,7 @@ def due(group, now):
 
 def cards(group, ref):
     """The cards in one post: the month's, and the year's with December's. [] if there's next to nothing on them."""
-    from app import User, member_ids
-    from club_news import may_name
-    may = [u.id for u in User.query.filter(User.id.in_(member_ids(group.id))) if may_name(u, group)]
+    import club_news
+    may = club_news.nameable(group)
     out = [of(group, p, may) for p in ([ref, ref[:4]] if ref.endswith('-12') else [ref])]
     return [c for c in out if c['films'] >= LEAST]

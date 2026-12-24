@@ -55,7 +55,7 @@ function soon() {
 
 // New poll (R6a): describe it and the AI drafts it, or build it by hand —
 // either way you edit everything before it's created. ?draft=<id> opens a
-// draft made in Discord (/poll make). /polls/<id>/edit is the same form for
+// draft made in Discord (/play, New poll). /polls/<id>/edit is the same form for
 // a poll that exists: fix names, add or remove categories and nominees,
 // change the deadline — and, until someone votes, how it's scored.
 export default function PollEditorPage({ apiBase, activeGroupId }) {

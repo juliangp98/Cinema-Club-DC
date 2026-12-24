@@ -133,7 +133,7 @@ def test_rsvps_are_batched_into_one_post_without_pings(posted):
     assert len(posted.ch.msgs) == 1 and m.content.startswith('Ana has plans for two screenings:\n')
     assert 'PSYCHO' in m.content and '(maybe)' in m.content and '<@' not in m.content
     assert posted.ch.log[-1][2] is not None and posted.ch.log[-1][2].users is False
-    assert ids_of(m.view) == [f'disc:rsvp:going:{posted.s1}', f'disc:rsvp:going:{posted.s2}']   # a Going button each
+    assert ids_of(m.view) == [f'mo:1:go?s={posted.s1}&a=g', f'mo:1:go?s={posted.s2}&a=g']   # a Going button each
     st = client(posted.ana).get(f'/api/showtimes/{posted.s1}', query_string={'group_id': 1}).json
     assert st['discord']['my_share']['jump_url'] == m.jump_url                                # the site links to it
 
@@ -143,7 +143,7 @@ def test_the_post_follows_later_changes(posted):
     rsvp(posted, 'ana', posted.s2, 'not_going')
     posted.tick()
     assert posted.ch.log[-1][0] == 'edit' and m.content.startswith("Ana's going to **PSYCHO**, ") and 'BIRDS' not in m.content
-    assert ids_of(m.view) == [f'disc:rsvp:going:{posted.s1}', f'disc:open:{posted.s1}']
+    assert ids_of(m.view) == [f'mo:1:go?s={posted.s1}&a=g', f'disc:open:{posted.s1}']
     rsvp(posted, 'ana', posted.s1, None)
     posted.tick()
     assert m.deleted and posted.ch.log[-1][0] == 'delete'                                    # the last one cancelled

@@ -1,5 +1,5 @@
 """R6a.1 in the bot: it reports who's in the server, and members who aren't
-are only ever counted — in /showtimes, /rsvp, the leaderboard, thread cards,
+are only ever counted: in What's on, a showing, the leaderboard, thread cards,
 invites, poll results and the digest."""
 import asyncio
 import types
@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from discord_phone import Phone
 from helpers import patch_bot_api, setup_db, patch_bot
 
 
@@ -132,23 +133,18 @@ def test_an_incomplete_member_list_is_never_sent(synced):
     assert synced.guild.chunk_calls == 1 and present() == ['8801']            # fetched first when it can be
 
 
-def test_whos_going_and_rsvp_count_the_rest(synced):
-    it = Interaction(8801)
-    run(synced.showtimes.callback(it, days=7, going=True))
-    text = ' '.join(f.value for f in it.last[2].fields)
+def test_whos_going_counts_the_rest(synced):
+    text = Phone(uid=8801).open('on', g='1').text
     assert 'Ana' in text and '+2 on the site' in text and 'Bo' not in text and 'Cy' not in text
-    it = Interaction(8801, guild_id=900)
-    run(synced.rsvp.callback(it, showtime=str(synced.test_showtime), status=None))
-    reply = next(x[1] for x in it.log if x[0] == 'send' and 'Going (' in (x[1] or ''))
-    assert 'Going (3): Ana · +2 on the site' in reply
+    text = Phone(uid=8801).open('show', s=synced.test_showtime).text
+    assert 'Going (3)' in text and 'Ana · +2 on the site' in text
 
 
 def test_the_leaderboard_keeps_real_places(synced):
-    it = Interaction(8801)
     from types import SimpleNamespace as NS
-    run(synced.leaderboard.callback(it, by=NS(value='kernels'), period=NS(value='all')))
-    e = it.last[2]
-    assert e.description.startswith('2. **Ana**') and 'Bo' not in e.description       # Bo (first, site only) left out
+    ana = Phone(uid=8801).type(synced.leaderboard, by=NS(value='kernels'), period=NS(value='all'))
+    e = ana.embed
+    assert e.description.startswith('2\\. **Ana**') and 'Bo' not in e.description      # Bo (first, site only) left out
     assert 'Ana' in e.description and 'on the site' in e.footer.text
 
 

@@ -204,7 +204,7 @@ def home_alone(club):
 
 
 def guesses(who='12'):
-    """What /letterboxd's button in Discord asks about (the site asks on Your stubs: test_your_stubs.py)."""
+    """What Letterboxd's button in Discord's /profile asks about (the site asks on Your stubs: test_your_stubs.py)."""
     return bot('get', 'letterboxd/theatre', who=who).json['items']
 
 

@@ -2,14 +2,12 @@
 
 Posts a Monday digest in #movies (the main notification: who's going, watchlist
 tags, rare screenings, new showtimes), announces schedule drops for theatres
-turned on with /announcements, DMs the owner about scraper errors and chatbot
-model changes, and serves slash commands — films (/showtimes, /movie, /find,
-/theatre), plans (/rsvp, /discuss, /notifications), games (/play
-today|solo|challenge|tournament, /leaderboard, /poll vote|make|answers),
-people (/profile, /letterboxd, /club, /link), /quote, /help and /cinemabot (the main
-things, a button each), and the server admins'
-(/setup, /digest, /announcements, /llm) — and DMs members "did you go?" after
-screenings they RSVP'd to.
+turned on in Club settings (/club), DMs the owner about scraper errors and chatbot
+model changes, and serves slash commands — /cinemabot (the menu everything is
+reached from), /films (what's on, any film, theatres, who's going and your plans),
+games (/play with challenges, tournaments and polls in it, /leaderboard), people (/profile: yours, with
+Letterboxd and alerts, or anyone's), the club (/club: its month, members, quotes and settings), /help, and the
+server admins' /setup — and DMs members "did you go?" after screenings they RSVP'd to.
 Members choose what they share from the site (RSVPs, "who's in?" invites,
 polls and results); those posts stay in step with the site. Each screening's
 discussion can have a thread in #movies, mirrored with the site. Filmlinkd's posts
@@ -19,7 +17,8 @@ All data comes from the Flask backend's /api/internal/* endpoints — the bot
 never touches the database directly.
 
 The bot is split by feature in features/ (shared, chat, alerts, schedule,
-threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs); each registers its own
+threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk,
+commands, posting, menu, films, play); each registers its own
 buttons and loops. This file starts it, and gathers their names in one place
 (for the tests).
 """
@@ -29,13 +28,12 @@ import os
 import net_retry
 net_retry.install()          # a name lookup that fails for a moment (it happens on the NAS) is tried again
 from features import shared                       # first: it loads the env the others read
-from features import chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk  # noqa: F401 — they register themselves
+from features import chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, front_desk, commands, posting, menu, films, play  # noqa: F401 — they register themselves
 from features.shared import *                  # noqa: F401,F403
 from features.chat import *                    # noqa: F401,F403
 from features.alerts import *                  # noqa: F401,F403
 from features.schedule import *                # noqa: F401,F403
 from features.threads import *                 # noqa: F401,F403
-from features.profile import *                 # noqa: F401,F403
 from features.polls import *                   # noqa: F401,F403
 from features.admin import *                   # noqa: F401,F403
 from features.games import *                   # noqa: F401,F403

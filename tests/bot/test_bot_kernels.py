@@ -1,12 +1,12 @@
 """Kernels in Discord (R10b): 🍿 My kernels on /play (your total, where it
-came from, this week's allowance, how to earn), the breakdown on /leaderboard
-and /profile, and 🍿 Give kernels on someone's /profile (the feed's rules)."""
+came from, this week's allowance, how to earn), the breakdown under /leaderboard
+and on /profile. (Giving them to someone: test_bot_profile.py.)"""
 import asyncio
 from datetime import datetime, timedelta
 
 import pytest
 
-from helpers import items_of, press as tap, FakeInteraction, all_linked_present, client, patch_bot_api, setup_db
+from helpers import press as tap, FakeInteraction, all_linked_present, client, patch_bot_api, setup_db
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ def test_kernels_shows_the_total_and_how_to_earn(bot):
     tap(bot.PlayButton, 'play:kernels', it)
     _, _, kw = it.last
     e = kw['embed']
-    assert kw['ephemeral'] is True and e.title == '🍿 Your kernels: 9'
+    assert it.sent[0] == ('defer', None, {'ephemeral': True, 'thinking': True}) and e.title == '🍿 Your kernels: 9'
     assert e.description == 'polls 0 · going out 7 · from members 2'
     fields = {f.name: f.value for f in e.fields}
     assert fields['Going out'].startswith('Checked in +5 · at home +0 · planned it +2')
@@ -55,7 +55,7 @@ def test_kernels_shows_the_total_and_how_to_earn(bot):
 def test_kernels_without_an_account(bot):
     it = FakeInteraction(uid=5555, name='nobody', guild_id=None)        # a DM: only existing accounts
     tap(bot.PlayButton, 'play:kernels', it)
-    assert it.last[1] == bot.NO_ACCOUNT_MSG
+    assert it.last[2]['embed'].description == bot.NO_ACCOUNT_MSG
 
 
 def choice(value):
@@ -65,14 +65,26 @@ def choice(value):
 
 def test_a_leaderboard_is_names_and_numbers(bot):
     """Films this month unless you say otherwise; My kernels under it says where yours came from."""
-    it = FakeInteraction(uid=9402, name='bo')
-    asyncio.run(bot.leaderboard.callback(it, by=choice('kernels'), period=choice('all')))
-    kw = it.last[2]
-    assert kw['embed'].title == 'Kernels · All time' and kw['embed'].description == '1. **Ana** 9'
-    [mine] = [i.custom_id for i in items_of(kw['view'])]
-    it = FakeInteraction(uid=9401, name='ana')
-    tap(bot.PlayButton, mine, it)
-    assert it.last[2]['embed'].title == '🍿 Your kernels: 9' and it.last[2]['ephemeral']
+    from discord_phone import Phone
+    from features import posting
+    asyncio.run(posting.load_kinds())
+    bo = Phone('bo', uid=9402).type(bot.leaderboard, by=choice('kernels'), period=choice('all'))
+    [post] = bo.channel.up                                                                  # it starts in the channel
+    assert post.said['embed'].title == 'Kernels · All time' and post.said['embed'].description == '1\\. **Ana** 9' and post.labels == ['My kernels']
+    ana = Phone('ana', uid=9401, channel=bo.channel).press('My kernels', on=post)
+    assert ana.embed.title == '🍿 Your kernels: 9' and ana.menu.private and len(bo.channel.up) == 1
+    alone = Phone('bo', uid=9402).type(bot.leaderboard, show=choice('me'))                  # or not
+    assert alone.channel.up == [] and alone.at == 'leaderboard' and alone.chosen('What to count') == ['Films watched']
+
+
+def test_two_in_first_are_both_first():
+    """Discord numbers a list again as it draws it ("1. 1. 3." comes out 1, 2, 3), so none of these may be one."""
+    import re
+
+    import embeds
+    rows = [{'user': {'name': n}, 'place': place, 'kernels': k} for n, place, k in (('Ana', 1, 9), ('Bo', 1, 9), ('Cy', 3, 4))]
+    lines = embeds.leaderboard_embed({'rows': rows}, 'kernels', 'all', datetime(2026, 12, 23)).description.split('\n')
+    assert lines == ['1\\. **Ana** 9', '1\\. **Bo** 9', '3\\. **Cy** 4'] and not [x for x in lines if re.match(r'\s*\d+[.)] ', x)]
 
 
 def test_the_film_leaderboard():
@@ -82,46 +94,14 @@ def test_the_film_leaderboard():
     board = {'rows': [{'user': {'name': 'Ben'}, 'place': 1, 'films': 12, 'theatre': 7}, {'user': {'name': 'Ana'}, 'place': 2, 'films': 3, 'theatre': 3}],
              'hidden': 2}
     e = embeds.leaderboard_embed(board, 'films', 'month', now)
-    assert (e.title, e.description) == ('December', '1. **Ben** 12 (7 at the theatre)\n2. **Ana** 3 (3 at the theatre)')
+    assert (e.title, e.description) == ('December', '1\\. **Ben** 12 (7 at the theatre)\n2\\. **Ana** 3 (3 at the theatre)')
     assert e.footer.text == '+2 on the site'
     out = embeds.leaderboard_embed({'rows': board['rows'][1:]}, 'films', 'year', now)
-    assert (out.title, out.description) == ('2026', '2. **Ana** 3')                       # all at a theatre: just the number
+    assert (out.title, out.description) == ('2026', '2\\. **Ana** 3')                       # all at a theatre: just the number
     assert 'Post a ticket' in embeds.leaderboard_embed({}, 'films', 'all', now).description
 
 
 def test_the_profile_says_where_kernels_came_from(bot):
-    it = FakeInteraction(uid=9401, name='ana')
-    asyncio.run(bot.profile.callback(it))
-    fields = {f.name: f.value for f in it.last[2]['embed'].fields}
-    assert fields['Kernels'] == '🍿 9 (polls 0 · going out 7 · from members 2)'
-
-
-def test_ties_share_a_place_and_nobody_medals_at_zero():
-    import embeds
-    assert [embeds.medal(p, k) for p, k in ((1, 9), (1, 9), (3, 4), (4, 0))] == ['🥇', '🥇', '🥉', '4.']
-    assert embeds.medal(1, 0) == '1.'                                              # everyone on 0: no 🥈 on top
-
-
-def test_give_kernels_from_a_profile(bot):
-    """Bo gave Ana 2 for KERNEL NIGHT on the feed; from her /profile he gives a third, and that's the cap."""
-    from types import SimpleNamespace
-    it = FakeInteraction(uid=9402, name='bo')
-    asyncio.run(bot.profile.callback(it, member=SimpleNamespace(id=9401, display_name='Ana')))
-    give = next(b for b in items_of(it.last[2]['view']) if b.label == '🍿 Give kernels')
-    assert give.custom_id == 'prof:give:9401'
-    opened = tap(bot.ProfileButton, give.custom_id, FakeInteraction(uid=9402, name='bo'))
-    kw = opened.last[2]
-    assert kw['ephemeral'] and kw['embed'].title == '🍿 Give Ana kernels'
-    assert '**KERNEL NIGHT**' in kw['embed'].description and 'checked in · you: +2' in kw['embed'].description
-    assert kw['embed'].footer.text.startswith('This week you have 8 to give')
-    [pick] = items_of(kw['view'])
-    sid = pick.options[0].value
-    chosen = tap(bot.GiveSelect, pick.custom_id, FakeInteraction(uid=9402, name='bo'), values=[sid])
-    ups = [b.custom_id for b in items_of(chosen.last[2]['view'])[1:]]
-    assert ups == [f'give:up:9401:{sid}', f'give:down:9401:{sid}']
-    done = tap(bot.GiveButton, ups[0], FakeInteraction(uid=9402, name='bo'))
-    assert done.last[0] == 'edit' and 'you: +3' in done.last[2]['embed'].description
-    capped = tap(bot.GiveButton, ups[0], FakeInteraction(uid=9402, name='bo'))
-    assert capped.last[1] == 'Up to 3 kernels per person per screening.'
-    me = tap(bot.ProfileButton, 'prof:give:9402', FakeInteraction(uid=9402, name='bo'))
-    assert "That's you" in me.last[1]
+    from discord_phone import Phone
+    fields = {f.name: f.value for f in Phone('ana', uid=9401).open('profile').embed.fields}
+    assert fields['Kernels'] == '9 🍿\npolls 0 · going out 7 · from members 2'

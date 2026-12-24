@@ -41,7 +41,7 @@ function LetterboxdRow({ lb, canConnect, isMe, change, busy }) {
     );
   }
   if (isMe) return <SettingRow label="Diary" hint="Yours is in your own settings."><Link className="btn btn-sm" to="/me?tab=settings#profile-letterboxd">Open Settings</Link></SettingRow>;
-  if (!canConnect) return <SettingRow label="Diary" hint="Not connected here. Only they can connect one now, in their settings or with /letterboxd." />;
+  if (!canConnect) return <SettingRow label="Diary" hint="Not connected here. Only they can connect one now, in their settings or with /profile in Discord." />;
   return (
     <SettingRow stack label="Diary" hint="It works straight away, for this club. They're told, and can say it isn't theirs.">
       <form className="settings-inline" onSubmit={e => { e.preventDefault(); change({ do: "letterboxd", username: name }, "Connected"); }}>

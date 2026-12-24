@@ -658,6 +658,37 @@ def as_dict(r):
             'last': state.get('last'), 'picked': state.get('picked') if done else None, **_view(r.kind, state, done, r.id)}
 
 
+def yours(group, user, round_id):
+    """A round of `user`'s in this club, or None."""
+    from app import db, QuizRound
+    r = db.session.get(QuizRound, round_id)
+    return r if r and group and r.group_id == group.id and r.user_id == user.id else None
+
+
+def _best_before(r):
+    """Their best at this game before this round. None: it was the first."""
+    from app import QuizRound
+    return max((x.score for x in QuizRound.query.filter_by(group_id=r.group_id, user_id=r.user_id, kind=r.kind, status='done')
+                if x.id < r.id), default=None)
+
+
+def result(r):
+    """A round as its player sees it, and once it's over their best before it, and whether this is the new one."""
+    before = _best_before(r)
+    return {**as_dict(r), 'best': before, 'new_best': bool(r.status == 'done' and before is not None and r.score > before)}
+
+
+def score_card(r):
+    """How a finished round went, for everyone: never the question, the film or the answer."""
+    from app import User, db
+    emoji, label, _, _ = GAMES[r.kind]
+    state = json.loads(r.state_json)
+    return {'kind': r.kind, 'label': label, 'name': db.session.get(User, r.user_id).name, 'score': r.score,
+            'new_best': result(r)['new_best'], 'run': r.kind == 'higher_lower',
+            'decade': f"{state['decade']}s" if state.get('decade') else None,
+            'clues': state['step'] if r.kind in BY_STEP else None}
+
+
 def _view(kind, state, done, round_id):
     view = RULES[kind][2]
     return view(state, done, round_id) if kind in BY_STEP else view(state, done)

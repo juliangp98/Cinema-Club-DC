@@ -1,25 +1,20 @@
 """/help lists every member command that exists, privately."""
-import asyncio
-import types
-
 import pytest
 from discord import AppCommandType
 
+from discord_phone import Phone
+from helpers import patch_bot_api
+
 
 @pytest.fixture
-def help_embed():
-    import bot
-    sent = {}
-
-    class R:
-        async def send_message(self, *a, **k):
-            sent.update(k)
-    asyncio.run(bot.help_cmd.callback(types.SimpleNamespace(response=R(), user=types.SimpleNamespace())))
-    return sent
+def ana():
+    """Someone who typed /help."""
+    bot = patch_bot_api()
+    return Phone('ana').type(bot.help_cmd)
 
 
 def commands():
-    """Every command as members type it: /showtimes, /play challenge start…"""
+    """Every command as members type it: /films, /play…"""
     import bot
     from discord import app_commands
 
@@ -29,9 +24,10 @@ def commands():
     return set().union(*(paths(c) for c in bot.client.tree.get_commands(type=AppCommandType.chat_input)))      # (the Apps-menu ones are admins')
 
 
-def test_help_is_a_private_guide(help_embed):
-    assert help_embed.get('ephemeral') is True and help_embed['embed'].title.startswith('🍿 CinemaBot')
-    assert help_embed['embed'].url.endswith('/help') and 'Full guide' in help_embed['embed'].description   # the site's guide
+def test_help_is_a_private_guide(ana):
+    assert ana.menu.private and ana.channel.up == [] and ana.embed.title.startswith('🍿 CinemaBot')
+    assert ana.embed.url.endswith('/help') and 'Full guide' in ana.embed.description   # the site's guide
+    assert ana.press('Home').at == 'home'                                              # and a way into the rest
 
 
 def test_help_lists_exactly_the_member_commands():
@@ -42,11 +38,11 @@ def test_help_lists_exactly_the_member_commands():
     assert commands() - listed == admins | {'/help'}              # and every one is listed, the admins' apart
 
 
-def test_help_starts_with_cinemabot_and_what_counts_and_shows_admins_theirs(help_embed):
-    import embeds
-    assert '/cinemabot' in help_embed['embed'].fields[0].value and help_embed['embed'].fields[1].name == '🎟️ Seen something?'
-    assert not any('/setup' in f.value for f in help_embed['embed'].fields)
-    assert '/setup' in embeds.help_embed(admin=True).fields[-1].value
+def test_help_starts_with_cinemabot_and_what_counts_and_shows_admins_theirs(ana):
+    import bot
+    assert '/cinemabot' in ana.embed.fields[0].value and ana.embed.fields[1].name == '🎟️ Seen something?'
+    assert not any('/setup' in f.value for f in ana.embed.fields)
+    assert '/setup' in Phone('oz', manages=True).type(bot.help_cmd).embed.fields[-1].value
 
 
 def test_help_fits_discords_limits():

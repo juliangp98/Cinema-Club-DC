@@ -1,6 +1,6 @@
 """Screening threads end to end against fake Discord objects: a thread made
 on request with a card and a backfill of site comments, messages both ways,
-edits and deletes, the card's buttons, /discuss, and recovering from a
+edits and deletes, the card's buttons, Discuss, and recovering from a
 deleted thread or missing permissions."""
 import asyncio
 import itertools
@@ -331,23 +331,21 @@ def test_the_cards_going_button(started):
     assert started.card.edits and '<@1101>' in started.card.edits[-1][0].description         # the card's Going list
 
 
-# ── /discuss and the Discuss buttons ──
+# ── Discuss, on a showing and on posts ──
 
 DEE = member(1104, 'Dee')
 
 
 def discuss(w, sid, comment=None, user=DEE):
-    it = Interaction(user)
-    kw = {'comment': comment} if comment else {}
-    asyncio.run(w.bot.discuss.callback(it, showtime=str(sid), **kw))
-    return it
+    """What Discuss says back (threads.discussed), from a showing in /films or a post's button."""
+    return asyncio.run(w.bot.discussed(Interaction(user), sid, comment))
 
 
 def test_discuss_with_a_comment_starts_the_thread(world):
-    it = discuss(world, world.s2, 'First!')
+    said = discuss(world, world.s2, 'First!')
     t2 = thread_for(world.s2)
     assert t2 and t2.sent[-1][1:4] == ('Dee', 'https://cdn.discordapp.com/avatars/1104/x.png', 'First!')   # under your name
-    assert 'Posted in the **Hamnet** thread' in it.log[-1][2]
+    assert 'Posted in the **Hamnet** thread' in said
     assert not any(x[0] == 'bot' for x in t2.sent)                                           # no site comments to backfill
     assert site_comments(world.s2) == [('First!', 'discord_bot', str(t2.sent[-1][4]))]       # yours on the site
     discussion(world)
@@ -356,7 +354,7 @@ def test_discuss_with_a_comment_starts_the_thread(world):
 
 @pytest.fixture
 def discussed(world):
-    """Dee started the Hamnet thread with /discuss."""
+    """Dee started the Hamnet thread."""
     discuss(world, world.s2, 'First!')
     world.t2 = thread_for(world.s2)
     return world
@@ -364,8 +362,8 @@ def discussed(world):
 
 def test_discuss_reopens_an_archived_thread(discussed):
     discussed.t2.archived = True
-    it = discuss(discussed, discussed.s2)
-    assert not discussed.t2.archived and it.log[-1][2].startswith('💬 **Hamnet** discussion → https://discord.com/channels/900/')
+    said = discuss(discussed, discussed.s2)
+    assert not discussed.t2.archived and said.startswith('The **Hamnet** thread: https://discord.com/channels/900/')
     assert len(discussed.ch.posts) == 1                                                      # still one thread per screening
 
 
@@ -382,7 +380,7 @@ def test_the_discuss_button_opens_a_comment_box(discussed):
         assert t2.sent[-1][3] == 'From the button' and site_comments(discussed.s2)[-1][0] == 'From the button'
         it2 = Interaction(DEE)
         await b.DiscussModal(discussed.s2).on_submit(it2)                                    # an empty comment
-        assert 'discussion →' in it2.log[-1][2] and len(t2.sent) == 2                        # just links the thread
+        assert 'The **Hamnet** thread: ' in it2.log[-1][2] and len(t2.sent) == 2                        # just links the thread
     asyncio.run(flow())
 
 
@@ -391,11 +389,8 @@ def view_ids(it):
     return [getattr(c, 'item', c).custom_id for x in it.log if len(x) > 3 and x[3] for c in x[3].children]
 
 
-def test_rsvp_and_went_carry_a_discuss_button(discussed):
+def test_went_carries_a_discuss_button(discussed):
     b, w = discussed.bot, discussed
-    it = Interaction(member(1101, 'Ana'))
-    asyncio.run(b.rsvp.callback(it, showtime=str(w.s2)))
-    assert f'disc:open:{w.s2}' in view_ids(it)                                               # beside a first-Going prompt
     it = Interaction(member(1101, 'Ana'), guild_id=None)
 
     async def went():
@@ -427,7 +422,7 @@ def test_missing_permissions(started, monkeypatch):
     discussion(started)
     discussion(started)
     assert len(started.owner_dms) == 1 and 'Manage Webhooks' in started.owner_dms[0]         # the owner is told once
-    assert "aren't set up yet" in discuss(started, started.s1, 'hello').log[-1][2]          # members get a clear message
+    assert "aren't set up yet" in discuss(started, started.s1, 'hello')                     # members get a clear message
     started.ch.forbid = False
     discussion(started)
     assert started.t.sent[-1][3] == 'perm test'                                              # the waiting comment goes through

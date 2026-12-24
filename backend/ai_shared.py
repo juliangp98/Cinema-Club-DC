@@ -1,4 +1,4 @@
-"""The AI for this server (ai.py owns the model choice): the /llm overrides, the choice the server
+"""The AI for this server (ai.py owns the model choice): the overrides from Discord, the choice the server
 processes share, telling the owner when it changes, and each feature's web searches for the day.
 The site's poll drafts and the bot's chatbot (/api/internal/ai/chat) both come through `_ai()`."""
 import json as _json

@@ -17,7 +17,7 @@ import { groupParam } from "../scope";
 import TicketChips, { AnnouncedCard } from "../ui/TicketChips";
 
 // Every filter lives in the URL, so any view is a shareable link (and the
-// bot's /find answers can link straight to the same view).
+// bot's Find answers can link straight to the same view).
 const KEYS = ["when", "from", "to", "theatres", "regions", "genres", "decade", "format", "time",
               "rarity", "club", "runtime", "mood", "shelf", "q", "person", "sort", "tickets"];
 const MULTI = new Set(["theatres", "regions", "genres", "format"]);

@@ -277,3 +277,18 @@ test("organizers choose what the bot posts by itself", async () => {
   await userEvent.click(screen.getByRole("switch", { name: "The month's card" }));
   expect(saved.mock.calls).toEqual([["tonight_post", false], ["milestones_post", true], ["recap_post", true]]);
 });
+
+test("organizers choose where the bot's answers start", async () => {
+  const kinds = [{ key: "films", label: "Film cards", about: "One film and when it plays.", start: "channel", own: null },
+    { key: "lists", label: "Lists", about: "What's on.", start: "me", own: null }];
+  mockApi({ "GET /api/groups/film-friends/discord": { connected: true, home: false, show_kinds: kinds, server: { name: "Film Friends", channel: "films", missing: [], members: 12, linked: 3 } } });
+  const saved = vi.fn();
+  const group = { id: 2, slug: "film-friends", name: "Film Friends", show: { films: "me", lists: "me" } };
+  renderPage(<ClubDiscord group={group} apiBase="" isAdmin={false} run={fn => fn()} onSwitch={field => v => saved(field, v)} />);
+  const films = await screen.findByRole("group", { name: "Film cards" });
+  expect(within(films).getByRole("button", { name: "Only me" })).toHaveAttribute("aria-pressed", "true");       // the club's choice, not where it starts
+  await userEvent.click(within(films).getByRole("button", { name: "Only me" }));                                // already that: nothing to save
+  await userEvent.click(within(films).getByRole("button", { name: "The channel" }));
+  await userEvent.click(within(screen.getByRole("group", { name: "Lists" })).getByRole("button", { name: "The channel" }));
+  expect(saved.mock.calls).toEqual([["show", { films: "channel" }], ["show", { lists: "channel" }]]);
+});

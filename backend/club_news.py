@@ -283,7 +283,7 @@ def news(post, group, now):
 
 def _which_film(group, who, p, now):
     """{film, at}: which was somebody's 25th film of the year. {} unless that's certain (two diary entries on one day
-    are in no order) and the channel has heard of it already (_heard, stubs.posted_in)."""
+    are in no order) and the channel has heard of it already (heard, stubs.posted_in)."""
     import stubs
     from app import Showtime
     at = now - IT_IS_OVER
@@ -295,26 +295,32 @@ def _which_film(group, who, p, now):
     if len(that_day) > 1 and not all(isinstance(s, Showtime) for s in that_day):
         return {}
     if ours:
-        return _heard(group, who, it)
+        return heard(group, who, [it]).get(it.id, {})
     if not stubs.posted_in([it], [group.id]):
         return {}
     return {'film': it.title, 'at': places.map_name(it.theatre) if it.theatre else None}
 
 
-def _heard(group, who, s):
-    """{film, at} of a screening they were at, as far as the channel knows: they shared they were going, or it
-    has a post there about that film that day (and `at` only if that says where). A check-in by itself is theirs."""
+def heard(group, who, shows):
+    """{screening id: {film, at}} of the ones of these they were at that the channel knows about: they shared they were
+    going, or it has a post there about that film that day (and `at` only if that says where). A check-in by itself is theirs."""
     import letterboxd
     import stubs
     from app import DiscordPost, SharedRsvp, Stub, share_prefs
-    shared = share_prefs(who)['rsvp'] != 'never' and SharedRsvp.query.join(DiscordPost).filter(
-        SharedRsvp.user_id == who.id, SharedRsvp.showtime_id == s.id, DiscordPost.group_id == group.id, DiscordPost.status == 'posted').first()
-    if shared:
-        return {'film': s.movie.title, 'at': places.map_name(s.theatre)}
-    that_day = Stub.query.filter(Stub.user_id == who.id, Stub.seen_on == s.start_time.date(), Stub.undone_at.is_(None),
-                                 Stub.title_key == letterboxd.clean_title(s.movie.title)).all()
-    said = stubs.posted_in(that_day, [group.id])
-    return {'film': s.movie.title, 'at': places.map_name(s.theatre) if any(x.theatre_id == s.theatre_id for x in said) else None} if said else {}
+    if not shows:
+        return {}
+    shared = set() if share_prefs(who)['rsvp'] == 'never' else {sid for sid, in SharedRsvp.query.join(DiscordPost).filter(
+        SharedRsvp.user_id == who.id, DiscordPost.group_id == group.id, DiscordPost.status == 'posted').with_entities(SharedRsvp.showtime_id)}
+    posted = {}
+    for x in stubs.posted_in(Stub.query.filter(Stub.user_id == who.id, Stub.undone_at.is_(None),
+                                               Stub.seen_on.in_({s.start_time.date() for s in shows})).all(), [group.id]):
+        posted.setdefault((x.seen_on, x.title_key), set()).add(x.theatre_id)
+    out = {}
+    for s in shows:
+        there = posted.get((s.start_time.date(), letterboxd.clean_title(s.movie.title)))
+        if s.id in shared or there:
+            out[s.id] = {'film': s.movie.title, 'at': places.map_name(s.theatre) if s.id in shared or s.theatre_id in there else None}
+    return out
 
 
 def _recap(post, group, now):
@@ -327,6 +333,12 @@ def may_name(user, group):
     """Whether the bot may say this about them by name."""
     from app import member_ids, on_discord, share_prefs
     return bool(user) and user.id in member_ids(group.id) and on_discord(user, group.id) and share_prefs(user)['milestones'] == 'always'
+
+
+def nameable(group):
+    """The ids of everyone the bot may name in the club's channel."""
+    from app import User, member_ids
+    return [u.id for u in User.query.filter(User.id.in_(member_ids(group.id))) if may_name(u, group)]
 
 
 def _say(group, ref, payload):

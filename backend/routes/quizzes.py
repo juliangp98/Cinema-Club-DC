@@ -82,7 +82,7 @@ def quiz_still(round_id, token_step):
 @app.route('/api/internal/quizzes', methods=['GET', 'POST'])
 @require_internal
 def internal_quizzes():
-    """The bot's /games: GET the club's games (with your rounds); POST
+    """The quiz games in Discord: GET the club's games (with your rounds); POST
     {action: start, kind, decade?} or {action: answer, round_id, choice, turn}."""
     import quizzes
     data = (request.json or {}) if request.method == 'POST' else request.args
@@ -99,10 +99,34 @@ def internal_quizzes():
     return _round(*quizzes.answer(group, user, _as_int(data.get('round_id')), data.get('choice'), on_turn=data.get('turn')))
 
 
+@app.route('/api/internal/quizzes/<int:round_id>')
+@require_internal
+def internal_quiz_round(round_id):
+    """One of your rounds: where it stands, or how it went (quizzes.result)."""
+    import quizzes
+    user, err = resolve_discord_user(request.args)
+    if err:
+        return err
+    r = quizzes.yours(_group(request.args), user, round_id)
+    return jsonify(quizzes.result(r)) if r else (jsonify({'error': 'not_found'}), 404)
+
+
+@app.route('/api/internal/quizzes/<int:round_id>/card')
+@require_internal
+def internal_quiz_card(round_id):
+    """How a finished round went, as everyone sees it when its player posts it (quizzes.score_card)."""
+    import quizzes
+    from app import QuizRound
+    r, group = db.session.get(QuizRound, round_id), _group(request.args)
+    if not r or not group or r.group_id != group.id or r.status != 'done':
+        return jsonify({'error': 'not_found'}), 404
+    return jsonify(quizzes.score_card(r))
+
+
 @app.route('/api/internal/quizzes/decades')
 @require_internal
 def internal_quiz_decades():
-    """?group_id=: the decades Higher or lower can play in this club (/play solo's decade:)."""
+    """?group_id=: the decades Higher or lower can play in this club."""
     import quizzes
     group = _group(request.args)
     if not group:

@@ -148,7 +148,7 @@ def same_film_as(a, b):
 
 
 # ─── Connecting one ───────────────────────────────────────────────────────────
-# A member connects their own, on the site or with /letterboxd. A club's admin can
+# A member connects their own, on the site or with /profile. A club's admin can
 # do it for them (member_edits.py): the same checks, but it counts in that club
 # only (User.letterboxd_club_id) until they say it's theirs.
 

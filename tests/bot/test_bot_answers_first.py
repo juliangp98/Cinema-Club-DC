@@ -10,10 +10,6 @@ from pathlib import Path
 BOT = Path(__file__).resolve().parents[2] / 'bot'
 SOURCES = [BOT / 'bot.py', *sorted((BOT / 'features').glob('*.py'))]      # every command lives in a feature module
 
-# A form has to open as the very first answer, so it can't wait behind a defer:
-# /quote's Fix looks the quote up (one quick read) before opening its form.
-OPENS_A_FORM = {'quote_edit'}
-
 
 def _decorators(fn):
     return [ast.unparse(d) for d in fn.decorator_list]
@@ -32,6 +28,8 @@ def _entry(fn, wired=()):
     decs = _decorators(fn)
     if any(re.match(r'\w+\.autocomplete\(', d) and not d.startswith('app_commands.') for d in decs):
         return False
+    if any(re.match(r'menu\.(screen|action|form)\(|\w+\.public$', d) for d in decs):
+        return False                                       # the menus' frame answers before it runs these (test_bot_menu.py)
     return (fn.name in ('callback', 'on_submit') or fn.name in wired
             or any('command(' in d or 'ui.button' in d or 'ui.select' in d for d in decs))
 
@@ -72,8 +70,7 @@ def _late(fn, defs, depth=0):
     if depth < 2:
         for name in _helper_calls(fn, answer):
             for helper in defs.get(name, []):
-                if helper is not fn and helper.name not in OPENS_A_FORM \
-                        and 'interaction' in [a.arg for a in helper.args.args] and _late(helper, defs, depth + 1):
+                if helper is not fn and 'interaction' in [a.arg for a in helper.args.args] and _late(helper, defs, depth + 1):
                     return _late(helper, defs, depth + 1)
     return None
 
@@ -87,5 +84,5 @@ def test_every_handler_answers_discord_before_asking_the_backend():
     wired = _wired(tree)
     late = [f'{fn.name} (line {fn.lineno}): asks the backend at line {_late(fn, defs)} before answering'
             for fns in defs.values() for fn in fns
-            if _entry(fn, wired) and fn.name not in OPENS_A_FORM and _late(fn, defs)]
+            if _entry(fn, wired) and _late(fn, defs)]
     assert late == []

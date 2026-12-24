@@ -2,12 +2,13 @@
 scrape events, the chatbot's context, members' alerts and notifications.
 """
 import app as core
+import bot_posts
 import taste
 import places
 from app import (ActivityEvent, BotSetting, DiscordPost, DiscordServer, DiscordServerMember, Group,
     Notification, RSVP, SavedSearch, ScrapeEvent, Showtime, ShowtimeThread, Theatre, User, Watchlist,
     _group_showtime_query, _notify_settings, _utcnow_naive, app, attended_showtime_ids, build_leaderboard, db,
-    jsonify, on_discord, post_dict, render_post, request, require_role, set_share_pref, timedelta)
+    jsonify, on_discord, post_dict, render_post, request, set_share_pref, timedelta)
 from routes.internal.common import _present_changed, require_internal, resolve_discord_user
 
 
@@ -22,13 +23,26 @@ def members_synced(group_id):
 
 # ─── Discord posts: the bot's queue ───────────────────────────────────────────
 
+def queue_item(p, now):
+    """What the bot does about a post: {id, kind, action: post|edit|delete, message_id, channel_id, data}, or
+    None (nothing left to say before it went up: cancelled). No channel_id: it's in the club's channel."""
+    what = {'id': p.id, 'kind': p.kind, 'message_id': p.message_id, 'channel_id': p.channel_id}
+    if p.status in ('posted', 'removing'):
+        data = render_post(p, now)
+        return {**what, 'action': 'edit' if data else 'delete', 'data': data}
+    data = render_post(p) if p.status == 'pending' and on_discord(p.user, p.group_id) else None
+    if data is None:
+        p.status = 'cancelled'                # nothing left to say (or they've left the server)
+        return None
+    return {**what, 'action': 'post', 'message_id': None, 'data': data}
+
+
 @app.route('/api/internal/discord/posts/due')
 @require_internal
 def internal_posts_due():
     """What the bot should do now: post shares whose time has come, update
     posted ones whose content changed, delete ones with nothing left to show.
-    Each item: {id, kind, action: post|edit|delete, message_id, data}.
-    Nothing until the bot has reported who's in the server."""
+    Each item is a queue_item. Nothing until the bot has reported who's in the server."""
     import places
     group_id = request.args.get('group_id', type=int)
     now = places.server_now()                                # the post queue's clock
@@ -38,20 +52,15 @@ def internal_posts_due():
     for p in (DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.status == 'pending',
                                        DiscordPost.post_at <= now)
               .order_by(DiscordPost.post_at, DiscordPost.id).limit(10)):
-        data = render_post(p) if on_discord(p.user, p.group_id) else None
-        if data is None:
-            p.status = 'cancelled'            # nothing left to say (or they've left the server)
-            continue
-        out.append({'id': p.id, 'kind': p.kind, 'action': 'post', 'message_id': None, 'data': data})
+        if item := queue_item(p, now):
+            out.append(item)
     for p in (DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.dirty.is_(True),
                                        DiscordPost.status.in_(('posted', 'removing')))
               .order_by(DiscordPost.id).limit(10)):
-        data = render_post(p, now)
         if p.kind == 'thread':                 # a thread lives on its own once started
             p.dirty = False
             continue
-        out.append({'id': p.id, 'kind': p.kind, 'action': 'edit' if data else 'delete',
-                    'message_id': p.message_id, 'data': data})
+        out.append(queue_item(p, now))
     db.session.commit()
     return jsonify(out)
 
@@ -274,10 +283,6 @@ def internal_chat_context():
     return jsonify(out)
 
 
-def _slug_list(value):
-    return [s.strip() for s in (value or '').split(',') if s.strip()]
-
-
 @app.route('/api/internal/alerts')
 @require_internal
 def internal_alerts():
@@ -286,49 +291,13 @@ def internal_alerts():
     the weekly digest instead."""
     group_id = request.args.get('group_id', type=int)
     group = db.session.get(Group, group_id) if group_id else None
-    slugs = _slug_list(group.announce_enabled_theatres if group else '')
+    slugs = bot_posts.announced(group)
     names = {t.slug: (t.short_name or t.name)
              for t in Theatre.query.filter(Theatre.slug.in_(slugs)).all()} if slugs else {}
     return jsonify({
         'slugs': slugs,
         'enabled': [{'slug': s, 'name': names.get(s, s)} for s in slugs],
     })
-
-
-@app.route('/api/internal/alerts', methods=['POST'])
-@require_internal
-def internal_alerts_update():
-    """/announcements enable or disable. Like the site's switch, an organizer's
-    choice; `is_admin`: the bot saw they manage the Discord server."""
-    data = request.json or {}
-    group = db.session.get(Group, data.get('group_id')) if data.get('group_id') else None
-    if not group:
-        return jsonify({'error': 'Group not found'}), 404
-    if data.get('is_admin') is not True:
-        user, err = resolve_discord_user(data)
-        if err:
-            return err
-        _, err = require_role(user, group.id, 'organizer')
-        if err:
-            return err
-    slug = (data.get('theatre_slug') or '').strip()
-    action = (data.get('action') or '').lower()
-    theatre = Theatre.query.filter_by(slug=slug).first()
-    if not theatre:
-        return jsonify({'error': 'Theatre not found'}), 404
-    if action not in ('enable', 'disable'):
-        return jsonify({'error': 'action must be enable or disable'}), 400
-
-    current = _slug_list(group.announce_enabled_theatres)
-    changed = (slug not in current) if action == 'enable' else (slug in current)
-    if action == 'enable' and changed:
-        current.append(slug)
-    elif action == 'disable':
-        current = [s for s in current if s != slug]
-    group.announce_enabled_theatres = ','.join(current)
-    db.session.commit()
-    return jsonify({'theatre_slug': slug, 'theatre_name': theatre.short_name or theatre.name,
-                    'enabled': action == 'enable', 'changed': changed, 'slugs': current})
 
 
 @app.route('/api/internal/notifications/dm')

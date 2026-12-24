@@ -267,13 +267,3 @@ def test_digest_counts_but_never_tags_or_emails_muted_imports(lib):
     assert muted['watchers'] == [] and muted['more'] == 1 and muted['quiet_ids'] == []
     client(lib['Ana']).put('/api/me/letterboxd', json={'watch_alerts': True})
     assert [w['name'] for w in item()['watchers']] == ['Ana']
-
-
-def test_the_bot_marks_imported_films():
-    import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'bot'))
-    import embeds
-    e = embeds.watchlist_embed([{'title': 'STALKER', 'year': '1979', 'source': 'letterboxd', 'next_showtime': None},
-                                {'title': 'VERTIGO', 'year': '1958', 'source': None, 'next_showtime': None}], 'Ana')
-    assert '**STALKER** (1979) 📓' in e.description and '**VERTIGO** (1958) —' in e.description
-    assert e.footer.text.startswith('📓 = from Letterboxd')

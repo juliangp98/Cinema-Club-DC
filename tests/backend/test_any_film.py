@@ -1,4 +1,4 @@
-"""Watchlist any film (R8c): TMDB search on the site and in Discord's /movie, adding a
+"""Watchlist any film (R8c): TMDB search on the site and in Discord's /films, adding a
 film no theatre has listed, and the alert when a theatre later books it."""
 from datetime import datetime, timedelta
 
@@ -108,7 +108,7 @@ def test_watch_any_film_from_discord(tmdb):
 
 
 def test_any_films_card_in_discord(tmdb):
-    """/movie: a code from its list or words, ours or not; nobody needs an account to look."""
+    """A film in Discord: a code from its list or words, ours or not; nobody needs an account to look."""
     card = lambda title: client().post('/api/internal/films/card', headers=H, json={'title': title})
     r = card('tmdb:1398').json
     assert r['title'] == 'Stalker' and r['director'] == 'Andrei Tarkovsky' and r['id']
@@ -126,4 +126,4 @@ def test_adding_films_has_a_limit(tmdb, monkeypatch):
     add = lambda tid: c.post('/api/films/from-tmdb', json={'tmdb_id': tid}).status_code
     assert [add(1), add(1), add(1), add(2), add(3), add(1)] == [200, 200, 200, 200, 429, 200]
     look = lambda tid, who: client().post('/api/internal/films/card', headers=H, json={'title': f'tmdb:{tid}', 'discord_user_id': who}).status_code
-    assert [look(4, '71'), look(5, '71'), look(6, '71'), look(1, '71'), look(6, '72')] == [200, 200, 429, 200, 200]      # /movie too, each person's own
+    assert [look(4, '71'), look(5, '71'), look(6, '71'), look(1, '71'), look(6, '72')] == [200, 200, 429, 200, 200]      # Discord too, each person's own
