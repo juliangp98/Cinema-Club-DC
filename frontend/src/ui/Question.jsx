@@ -8,7 +8,7 @@ import Poster from "./Poster";
 //   Question   all of it. `picked`: what you chose, once it's answered; `keys`: 1 to 4 choose too (one to a page)
 //   Choices    just the choices, for the quiz games
 // Four posters or photos are a row (two by two on a phone); three choices sit side by side (stacked on a phone); a
-// question to put in order is tapped first to last, then submitted.
+// question to put in order is tapped first to last, then submitted, and stays a row on a phone, Submit in sight of the clock.
 const LETTERS = "ABCD";
 const COUNT = ["None", "One", "Two", "Three", "Four"];
 const PLACE = ["1st", "2nd", "3rd", "4th"];
@@ -130,7 +130,7 @@ export default function Question({ q, picked, off = false, onAnswer, keys = fals
   const Answers = q.shape === "order" ? InOrder : Choices;
   const id = `${asked} ${q.options}`;
   return (
-    <div className="trivia-question">
+    <div className={`trivia-question${q.shape === "order" ? " in-order" : ""}`}>
       <p className="trivia-q">{asked}</p>
       {clue && (q.kind === "emoji" ? <p className="quiz-emojis">{clue}</p> : <blockquote className="quiz-quote">{clue}</blockquote>)}
       <div className="trivia-body">

@@ -1122,6 +1122,10 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 .answer-card:is(.right, .wrong) .answer-card-name { color: var(--cream); }
 .answer-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @container (min-width: 480px) { .answer-grid.four { grid-template-columns: repeat(4, minmax(0, 160px)); } }
+@container (max-width: 479px) {
+  .in-order .answer-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+  .in-order .answer-grid.four .answer-card-name { font-size: var(--fs-xs); }
+}
 .answer-strip { display: flex; flex-shrink: 0; }
 .answer-strip .answer-pic { width: 26px; height: 39px; border-radius: 3px; box-shadow: 0 0 0 2px var(--card-bg); }
 .answer-strip .answer-pic + .answer-pic { margin-left: -8px; }
