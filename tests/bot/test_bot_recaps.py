@@ -202,6 +202,44 @@ def test_from_the_site_it_goes_up_with_its_picture(bot, ids):  # noqa: F811
     assert room.up == []
 
 
+def with_oz(ids):  # noqa: F811
+    """Ana and Oz were at four together this month, and the channel has heard so."""
+    from app import app, db, DiscordPost, SharedRsvp, Showtime
+    with app.app_context():
+        for i in range(4):
+            seen(f'TOGETHER {i}', [ids['Ana'], ids['Oz']], day=2 + i)
+        db.session.commit()
+        for s in Showtime.query.filter(Showtime.start_time < datetime(2026, 12, 7)):
+            db.session.add_all(DiscordPost(group_id=1, kind='rsvp', user_id=ids[who], status='posted', post_at=s.start_time, message_id=f'{s.id}{who}',
+                                           rsvps=[SharedRsvp(user_id=ids[who], showtime_id=s.id)]) for who in ('Ana', 'Oz'))
+        db.session.commit()
+
+
+@pytest.mark.parametrize('where', ('the site', 'Discord'))
+def test_somebody_on_it_says_never(bot, ids, where):  # noqa: F811
+    """The picture goes with the words: it's drawn again, without them."""
+    with_oz(ids)
+    if where == 'the site':
+        room = Room(1)
+        from_the_site(bot, ids, room)
+    else:
+        room = ana().open('my-month', u=str(ANA)).press('Post it here').channel
+        patch_bot(movies_channel=lambda: Room(1), channel_for=lambda gid: Room(1), _fetch_thread=lambda cid: found(room, cid))
+    [card] = room.up
+    before = card.said['files'][0]
+    assert 'Out with: Oz, 4 times' in before.description
+    assert client(ids['Oz']).put('/api/discord/prefs', json={'milestones': 'never'}).status_code == 200
+    asyncio.run(bot.share_loop.coro())
+    after = card.said['files'][0]
+    assert room.up == [card] and after is not before and 'Oz' not in after.description and "Ana's December" in after.description
+    assert "Ana's December" in card.text and card.text.endswith('From Ana') and card.labels == ['Their profile', 'My month']
+
+
+async def found(room, cid):
+    assert str(room.id) == str(cid)
+    return room
+
+
 def test_from_the_site_where_the_bot_may_not_attach_files(bot, ids):  # noqa: F811
     room = NoFiles(1)
     from_the_site(bot, ids, room, '2026')

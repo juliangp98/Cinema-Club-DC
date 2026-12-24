@@ -197,3 +197,14 @@ def test_the_list_the_bot_asks_for(c, clock):
     assert [t['text'] for t in ask('72', of='club').json['items']] == ['The longest film this month: Long, 3h 20m.']
     card = lambda by: client().get('/api/internal/cards/stat', query_string={'public': 1, 'name': own['items'][0]['name'], 'by': by, 'group_id': 1}, headers=H).json
     assert card('71')['text'] == card('72')['text'] == "Ana's longest sit this year: Long, 3h 20m."
+
+
+def test_read_only_theres_nothing_to_press(c, clock):
+    """From the site it would only be refused."""
+    from app import app, db, GroupMembership
+    rated(c, 'Ana', 'Heat', -40, 3), rated(c, 'Ana', 'Heat', -2, 4.5)
+    assert stats(c, 'Ana')['changed']['share']
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=c['Ana'], group_id=1).update({'role': 'viewer'})
+        db.session.commit()
+    assert stats(c, 'Ana')['changed']['share'] is None and post(c, 'Ana', 'changed').status_code == 403

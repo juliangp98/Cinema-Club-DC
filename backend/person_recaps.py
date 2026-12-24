@@ -59,7 +59,7 @@ def _company(look):
     told = [v for v in there.pop(first) if look.named is None or (look.heard(first, v.row).get(v.show) or {}).get('at')]
     if not told or any(tally(views) >= tally(told) for views in there.values()):
         return None
-    return Found(len(told), mine[told[-1].show], look.facts.names[first], subject='company')
+    return Found(len(told), mine[told[-1].show], look.facts.names[first], subject=('company', first))
 
 
 def _keys(look):
@@ -184,7 +184,8 @@ OF_A_FEW = {'company', 'keys', 'weeks', 'again', 'changed', 'holds_up', 'caught'
 
 
 def _lines(look, unnamed):
-    """(the films themselves, when there are only a few: [{day, title, where, poster}], the best of what else there is to say: [[what, which]])"""
+    """(the films themselves, when there are only a few: [{day, title, where, poster}], the best of what else there is to say: [[what, which]],
+    whoever else that names: their user id, or None)"""
     whole_year, few = len(look.period) == 4, len(look.views) <= LISTED
     which = [k for k in SAYS if k not in (A_MONTHS if whole_year else A_YEARS) and (k in OF_A_FEW if few else k not in THAN_ANYONE or look.others)]
     films = [{'day': f'{v.at:%b %-d}', 'title': v.film.title, 'where': _where(v), 'poster': v.film.poster} for v in look.views
@@ -192,7 +193,8 @@ def _lines(look, unnamed):
     names = {v.film.title for v in look.views if v.film.same in unnamed}
     room = (ON_THE_YEARS if whole_year and not few else ON_THE_MONTHS) - len(films)
     found = dict(pick(look, which, room, new=lambda f: not names & _titles(f)))
-    return films, [list((SAYS[key] or (lambda look, f: _said(key, look, f)))(look, found[key])) for key in SAYS if key in found]
+    return (films, [list((SAYS[key] or (lambda look, f: _said(key, look, f)))(look, found[key])) for key in SAYS if key in found],
+            found['company'].subject[1] if 'company' in found else None)
 
 
 def _titles(f):
@@ -210,12 +212,13 @@ def _where(v):
 
 
 def _not_to_name(look):
-    """{Film.same} of the films they said not to share."""
+    """{Film.same} of the films they said not to share, however many times we've listed them."""
     from app import Movie, Watchlist
     if look.mine:
         return set()
-    films = Movie.query.join(Watchlist, Watchlist.movie_id == Movie.id).filter(Watchlist.user_id == look.who, Watchlist.share_discord.is_(False))
-    return {('tmdb', m.tmdb_id) if m.tmdb_id else m.id for m in films}
+    films = Movie.query.join(Watchlist, Watchlist.movie_id == Movie.id).filter(Watchlist.user_id == look.who, Watchlist.share_discord.is_(False)).all()
+    called = {m.title.casefold() for m in films}             # (two listings, and nothing from TMDB to say they're one: a name too few is better)
+    return {('tmdb', m.tmdb_id) if m.tmdb_id else m.id for m in films} | {v.film.same for v in look.views if v.film.title.casefold() in called}
 
 
 def _posters(look, unnamed, most):
@@ -235,7 +238,7 @@ def _posters(look, unnamed, most):
 def of(group, user, period, mine=False):
     """{period, title, year, so_far, name, user, films, where, since, lines: [[what, which]], listed: the films, if there are only a few (the first of
     the lines), says, posters, map: {city, size, theatres} (None: they were at none that's on it), years: the ones they have films in}. `films` is
-    every viewing, as on their stubs. `mine`: it's them looking."""
+    every viewing, as on their stubs. names: whoever else is on it (a user id). `mine`: it's them looking."""
     import theatre_map
     from app import _brief_user
     look = Look(tidbits.facts(group), period, user.id, mine, **({} if mine else _who_else(group)))
@@ -243,11 +246,11 @@ def of(group, user, period, mine=False):
     out = [v for v in views if v.out]
     shape, theatres = theatre_map.with_visits(city, club_stats.visits({user.id: [v.row for v in out]}), {}, (), {user.id}, on=False) if out else (None, [])
     on_it = [t for t in theatres if not t['off']]
-    home, (listed, lines) = sum(not v.out and v.row.place == 'home' for v in views), _lines(look, unnamed)
+    home, (listed, lines, company) = sum(not v.out and v.row.place == 'home' for v in views), _lines(look, unnamed)
     card = {'period': period, 'title': period if whole_year else look.start.strftime('%B'), 'year': look.start.year, 'so_far': not look.over,
             'name': user.name, 'user': _brief_user(user), 'films': len(views), 'where': _all_at(len(views), len(out), home),
             'since': views[0].at.strftime('%B') if whole_year and views and views[0].at.month > 1 else None,
-            'lines': [[f['day'], ', '.join(x for x in (f['title'], f['where']) if x)] for f in listed] + lines, 'listed': listed,
+            'lines': [[f['day'], ', '.join(x for x in (f['title'], f['where']) if x)] for f in listed] + lines, 'listed': listed, 'names': company,
             'posters': _posters(look, unnamed, UNDER_A_MAP if on_it else INSTEAD_OF_ONE),
             'map': {'city': city, 'size': shape['size'], 'theatres': on_it} if on_it else None,
             'years': sorted({v.at.year for v in look.may_say(look.about.views)} | {look.facts.now.year}, reverse=True)}
@@ -305,8 +308,9 @@ def picture(card):
 
 
 def as_it_stands(card):
-    """What a posted one is known by: the month, and what it said."""
-    return f"{card['period']}:{hashlib.sha256(json.dumps([card['films'], card['lines']]).encode()).hexdigest()[:12]}"
+    """What a posted one is known by: the month, what it said, and whoever else is named on it (sharing.take_down_stats looks for them)."""
+    said = hashlib.sha256(json.dumps([card['films'], card['lines']]).encode()).hexdigest()[:12]
+    return f"{card['period']}:{said}" + (f":{card['names']}:" if card['names'] else '')
 
 
 def as_they_see(group, user, period):

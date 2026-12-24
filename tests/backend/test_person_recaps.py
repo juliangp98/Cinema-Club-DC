@@ -350,6 +350,21 @@ def test_a_film_she_said_not_to_share_is_counted_and_not_named(c, clock, monkeyp
     assert clubs['films'] == 3 and clubs['lines'][0][1] == 'Fine 2, AFI Silver' and 'Fine 1' not in str(clubs['lines'])
 
 
+def test_not_by_its_other_listing_either(c, clock):
+    """Listed twice, and nothing from TMDB on either to say they're one film: she said it about the one she didn't go to."""
+    from app import app, db, Movie, User, Watchlist
+    out(c, 'Hushed', 'Ana', day=-2), out(c, 'Fine', 'Ana', day=-3)
+    with app.app_context():
+        assert not Movie.query.filter_by(title='Hushed').one().tmdb_id
+        db.session.add(again := Movie(title='HUSHED'))
+        db.session.flush()
+        db.session.add(Watchlist(user_id=db.session.get(User, c['Ana']).id, movie_id=again.id, share_discord=False))
+        db.session.commit()
+    clubs = recap(c, 'Bo', 'Ana')
+    assert clubs['films'] == 2 and 'ushed' not in json.dumps(clubs) and 'Fine, AFI Silver' in json.dumps(clubs)
+    assert 'Hushed, AFI Silver' in json.dumps(recap(c, 'Ana')['lines'])
+
+
 def test_a_plan_nobody_took_back_is_counted_and_not_said_to_be_seen(c, clock, monkeypatch):
     out(c, 'Went', 'Ana', day=-3), says(c, 'Ana', show('Planned', day=-2))
     r = recap(c, 'Ana')
@@ -501,10 +516,58 @@ def test_a_no_later_leaves_what_she_posted_herself(c, clock, how):
     from app import app, DiscordPost
     known_things(c)
     went_out(post(c, 'Ana').json['id'])
-    shares(c, 'Ana', 'milestones', 'never') if how == 'never' else client(c['Ana']).put('/api/me/profile', json={'stats_shown': False})
+    says_no(c, 'Ana', how)
     assert due() == []
     with app.app_context():
         assert DiscordPost.query.filter_by(kind='recap').one().status == 'posted'
+
+
+def says_no(c, who, how):
+    """To being named there: Never, or their stats turned off."""
+    if how == 'never':
+        shares(c, who, 'milestones', 'never')
+    else:
+        assert client(c[who]).put('/api/auth/profile', json={'stats_shown': False}).status_code == 200
+
+
+def with_bo(c):
+    """Ana and Bo, out together four times, and the channel has heard both were."""
+    sids = [out(c, f'F{i}', 'Ana', 'Bo', day=-2 - i) for i in range(4)]
+    heard(c, 'Ana', *sids), heard(c, 'Bo', *sids)
+
+
+@pytest.mark.parametrize('how', ('never', 'off'))
+def test_somebody_else_on_it_changes_their_mind(c, clock, how):
+    """It's drawn again without them, and stays up. One they put up themselves stays as it is."""
+    with_bo(c)
+    hers, his = post(c, 'Ana').json['id'], post(c, 'Bo').json['id']
+    assert all(dict(it['data']['lines'])['Out with'] for it in due())
+    went_out(hers), went_out(his)
+    assert due() == []
+    shares(c, 'Cy', 'milestones', 'never')
+    assert due() == []                                                                   # Cy's on neither
+    says_no(c, 'Bo', how)
+    [it] = due()
+    assert (it['id'], it['action'], it['message_id']) == (hers, 'edit', '9') and 'Bo' not in json.dumps(it['data']) and it['data']['films'] == 4
+    client().post(f'/api/internal/discord/posts/{hers}/done', json={'action': 'edited'}, headers=H)
+    assert due() == [] and recap(c, 'Ana')['share']['post']['id'] == hers
+
+
+def test_one_from_discord_too(c, clock):
+    """There it's only a message: the bot says where it is, and it's kept if somebody else is on it."""
+    from app import app, DiscordPost
+    said = lambda who, message: client().post('/api/internal/person-recap', json={'discord_user_id': who, 'discord_name': 'x', 'group_id': 1, 'period': JUNE,
+                                                                                  'message_id': message, 'channel_id': '555'}, headers=H)
+    known_things(c)
+    assert said('71', '30').status_code == 200 and said('71', 'x').status_code == 400
+    with app.app_context():
+        assert DiscordPost.query.count() == 0
+    with_bo(c)
+    assert said('71', '31').status_code == 200 and due() == []
+    assert recap(c, 'Ana')['share']['post'] is None                                      # not one the site put up
+    shares(c, 'Bo', 'milestones', 'never')
+    [it] = due()
+    assert (it['action'], it['message_id'], it['channel_id']) == ('edit', '31', '555') and 'Bo' not in json.dumps(it['data'])
 
 
 def test_who_can_from_the_site(c, clock):

@@ -206,7 +206,14 @@ async def month_to_post(m, p='', u=''):
 @month_to_post.public
 async def my_month_card(_, p='', u=''):
     d, file = await recap_card(PUBLIC, p, by=u)
-    return menu.Card(people_embeds.recap_embed(d, file and file.filename), [under_a_month(u)], file=file)
+    return menu.Card(people_embeds.recap_embed(d, file and file.filename), [under_a_month(u)], file=file, posted=month_said(p))
+
+
+def month_said(p):
+    """For once theirs has gone up: whoever else is named on it can still say Never (sharing.recap_said)."""
+    async def say_so(press, up):
+        await api.post(RECAP, {**discord_identity(press), 'period': p, 'message_id': str(up.message_id), 'channel_id': str(press.channel_id)})
+    return say_so
 
 
 def under_a_month(u):
