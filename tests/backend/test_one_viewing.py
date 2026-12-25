@@ -1,6 +1,6 @@
 """One viewing is one watch, whichever way we hear of it and in whatever order: their Letterboxd feed, Filmlinkd's post,
 what they type, a photo, a tap, a check-in. And what they say about it is their feed's first; the rest fills in what that doesn't say."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 from itertools import permutations
 
 import pytest
@@ -68,7 +68,8 @@ def listed(channel):
     return channel
 
 
-STEPS = {'feed': lambda d: d(entry(1, 1, rating='3.0')), 'post': lambda d: post(1, 4.5), 'typed': lambda d: types('saw Heat yesterday'),
+YESTERDAY = lambda: 'tonight' if datetime.now().hour < 5 else 'yesterday'     # in the small hours, "yesterday" is the day before (typed.when)
+STEPS = {'feed': lambda d: d(entry(1, 1, rating='3.0')), 'post': lambda d: post(1, 4.5), 'typed': lambda d: types(f'saw Heat {YESTERDAY()}'),
          'site': lambda d: None}
 
 

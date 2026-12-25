@@ -11,7 +11,7 @@ import pytest
 
 from helpers import H, client
 from letterboxd_club import DISCORD, TODAY, ago, attendance, brought_in as rows, channel, club, export, line, showing, table, whole  # noqa: F401 — fixtures
-from test_one_viewing import diary, entry, heat, listed, post, stub, types, viewings  # noqa: F401 — fixtures
+from test_one_viewing import YESTERDAY, diary, entry, heat, listed, post, stub, types, viewings  # noqa: F401 — fixtures
 from news_club import c, clock  # noqa: F401 — fixtures
 from test_stubs import bot, earned, mid
 from test_tidbits import out, told
@@ -168,7 +168,6 @@ def test_what_they_like_shapes_whats_picked(club):
 
 # ─── One viewing is one watch ─────────────────────────────────────────────────
 
-YESTERDAY = lambda: 'tonight' if datetime.now().hour < 5 else 'yesterday'     # in the small hours, "yesterday" is the day before (typed.when)
 NTH = iter(range(10_000))                                    # (a message's id says when it was posted: a new one each time)
 STEPS = {'feed': lambda c, d: d(entry(1, 1, rating='3.0')), 'post': lambda c, d: post(1, 4.5, n=f'order {next(NTH)}'),
          'typed': lambda c, d: types(f'saw Heat {YESTERDAY()}', n=f'order {next(NTH)}'),
