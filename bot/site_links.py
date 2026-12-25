@@ -16,6 +16,7 @@ async def signed_in(api, url, site, who):
     try:
         code = (await api.post('/api/internal/site-link', who))['code']
     except Exception as e:
-        print(f'site link: {e!r}')
+        if getattr(e, 'status', None) != 404:                  # (404: they've no account, or no club)
+            print(f'site link: {e!r}')
         return url
     return f'{site}/auth/discord?next={quote(path, safe="/")}#{code}'

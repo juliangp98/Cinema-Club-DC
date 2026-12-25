@@ -117,7 +117,7 @@ def test_a_guests_plans_come_along_and_it_says_so(ana):
     assert post(c, t, go=True).status_code == 200 and me(c) == ana['ana']
 
 
-def test_which_links_it_is(ana):
+def test_which_links_it_is(ana, capsys):
     """The games, on this site. The code's after the #, which a browser keeps to itself. If the site can't make one, the plain page."""
     import site_links
 
@@ -128,11 +128,18 @@ def test_which_links_it_is(ana):
             if self.down:
                 raise OSError('no answer')
             return client().post(path, json=who, headers=H).json
+
+    async def nobody(path, who):
+        from api import ApiError
+        raise ApiError(404, 'no_club')
     api, link = Api(), lambda url: asyncio.run(site_links.signed_in(api, url, SITE, {'discord_user_id': '88001'}))
     front, secret = link(f'{SITE}/play/games/higher-lower').split('#')
     assert front == f'{SITE}/auth/discord?next=/play/games/higher-lower' and post(client(), secret).json['name'] == 'Ana'
     assert unquote(link(f'{SITE}/polls/new?draft=3').split('#')[0]).endswith('next=/polls/new?draft=3')
     for other in (f'{SITE}/films/3', f'{SITE}/me?tab=settings', 'https://elsewhere.test/play', f'{SITE}/playground', f'{SITE}.evil.test/play'):
         assert link(other) == other
+    capsys.readouterr()
     api.down = True
-    assert link(f'{SITE}/play') == f'{SITE}/play'
+    assert link(f'{SITE}/play') == f'{SITE}/play' and 'no answer' in capsys.readouterr().out
+    api.post = nobody
+    assert link(f'{SITE}/play') == f'{SITE}/play' and capsys.readouterr().out == ''                # somebody with no club: nothing's wrong
