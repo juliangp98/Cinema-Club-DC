@@ -214,7 +214,7 @@ def test_a_film_alert_has_its_poster_and_opens_the_film(club):
     alert(club, 1)
     club.run()
     ana = dm(club)
-    assert ana.embed.thumbnail.url == 'https://p.test/HEAT.jpg' and ana.labels == ["When it's playing", 'My alerts']
+    assert ana.embed.thumbnail.url == 'https://p.test/HEAT.jpg' and ana.labels == ["When it's playing", 'Stop these DMs', 'My alerts']
     ana.press("When it's playing")
     assert 'HEAT' in ana.embed.title
 
@@ -226,6 +226,161 @@ def test_two_films_are_one_message_with_both_posters(club):
     assert len(ana.channel.up) == 1 and '/api/poll-sheets/f' in ana.embed.image.url and not ana.embed.thumbnail
     ana.pick('See when one is playing', 'HEAT')
     assert 'HEAT' in ana.embed.title
+
+
+def settings(club, who='Ana'):
+    return client(club.ids[who]).get('/api/me/notifications').json
+
+
+def watch(club, *films, who='Ana'):
+    from app import app, db, Watchlist
+    with app.app_context():
+        db.session.add_all(Watchlist(user_id=club.ids[who], movie_id=club.movies[i]) for i in films)
+        db.session.commit()
+
+
+def watched(club, who='Ana'):
+    from app import app, db, Watchlist
+    with app.app_context():
+        return [mid for mid, in db.session.query(Watchlist.movie_id).filter_by(user_id=club.ids[who])]
+
+
+def test_a_film_comes_off_the_watchlist_from_the_dm(club):
+    watch(club, 0, 1)
+    alert(club, 1)
+    club.run()
+    ana = dm(club)
+    assert ana.labels == ["When it's playing", 'Off my watchlist', 'Stop these DMs', 'My alerts']
+    ana.press('Off my watchlist')
+    assert '**HEAT** is off your watchlist.' in ana.words and watched(club) == [club.movies[0]]
+    assert "When it's playing" in ana.channel.up[0].labels                          # the DM's still there
+
+
+def test_several_films_have_a_list_to_take_one_off(club):
+    watch(club, 0, 1)
+    alert(club, 0, 1)
+    club.run()
+    ana = dm(club)
+    ana.pick('Take one off my watchlist', 'HEAT')
+    assert watched(club) == [club.movies[0]]
+
+
+def test_one_press_stops_that_kind_and_only_that(club):
+    alert(club, 1)
+    club.run()
+    alert(club, 0)                                                                  # made already, and not sent yet
+    ana = dm(club)
+    ana.press('Stop these DMs')
+    assert ana.at.startswith('dms') and "won't DM you" in ana.text and len(ana.channel.up) == 1
+    assert [x['key'] for x in settings(club)['stopped']] == ['showings'] and settings(club)['types']['showings']
+    club.run()
+    assert len(ana.channel.up) == 1                                                  # what was waiting doesn't go out
+    assert 'GALAXY QUEST' in client(club.ids['Ana']).get('/api/notifications').text    # the bell has it
+    ana.press('Send them again')
+    assert not settings(club)['stopped']
+    alert(club, 0)
+    club.run()
+    assert len(ana.channel.up) == 2
+
+
+def test_stopping_one_kind_leaves_the_others(club):
+    import notify
+    from app import app, db, User
+    with app.app_context():
+        u = db.session.get(User, club.ids['Ana'])
+        notify.set_prefs(u, {'dms': {'showings': False, 'nonsense': False, 'on_sale': 'no'}})
+        assert notify.stopped(u) == ['showings'] and notify.wants_dm(u, 'on_sale') and not notify.wants_dm(u, 'showings') and notify.wants(u, 'showings')
+        notify.set_prefs(u, {'types': {'showings': True}})                            # on already: nothing's been asked for
+        assert notify.stopped(u) == ['showings']
+        notify.set_prefs(u, {'types': {'showings': False}})
+        notify.set_prefs(u, {'types': {'showings': True}})                            # off, and on again
+        assert not notify.stopped(u)
+        notify.set_prefs(u, {'dms': {'attendance': True}})
+        assert notify.prefs(u)['types']['attendance'] and notify.wants_dm(u, 'attendance')
+        notify.set_prefs(u, {'dms': {'attendance': False}})
+        assert not notify.wants_dm(u, 'attendance') and not notify.stopped(u)          # its own switch says it
+
+
+def test_a_mixed_dm_says_which_to_stop(club):
+    from app import app, db, Movie, Notification, SavedSearch
+    with app.app_context():
+        s = SavedSearch(user_id=club.ids['Ana'], label='Comedies', params_json='{}')
+        db.session.add(s)
+        db.session.flush()
+        m = db.session.get(Movie, club.movies[0])
+        db.session.add(Notification(user_id=club.ids['Ana'], kind='search', movie_id=m.id, channels='discord', ready_at=datetime.utcnow(),
+                                    payload_json=json.dumps({'title': m.title, 'search': 'Comedies', 'search_id': s.id})))
+        db.session.commit()
+    alert(club, 1)
+    club.run()
+    ana = dm(club)
+    ana.pick('Stop a saved search', 'Comedies')
+    assert not settings(club)['searches']
+    ana = dm(club)
+    ana.pick('Stop DMs about…', 'A film fits a saved search')
+    assert [x['label'] for x in settings(club)['stopped']] == ['A film fits a saved search']
+
+
+def test_what_was_stopped_can_be_had_again_under_alerts(club):
+    client(club.ids['Ana']).put('/api/me/notifications', json={'dms': {'bingo_win': False}})
+    club.went('Ana', 0, 14)
+    club.run()
+    assert dm(club).menu is None
+    alert(club, 1)
+    club.run()
+    ana = dm(club).press('My alerts')
+    assert 'Your bingo line or full card' in ana.text
+    ana.pick('Get DMs again', 'DM me again: Your bingo line or full card')
+    assert not settings(club)['stopped']
+
+
+def test_the_question_of_how_to_be_told_never_goes_stale(club):
+    """It's asked once, so its buttons are a menu's: nothing about them is kept in the bot."""
+    from app import app, db, User
+    with app.app_context():
+        db.session.get(User, club.ids['Ana']).notify_prefs = None
+        db.session.commit()
+    from features import alerts
+    ana = Phone('ana', uid=ANA)
+
+    async def asked(it, **_):
+        await it.response.defer(ephemeral=True, thinking=True)
+        await alerts.ask(it, alerts.ASK_ALERTS, 'dm', 'digest')
+    ana.type(NS(name='films', callback=asked))
+    ana.menu = ana.also.pop()
+    assert ana.labels == ['DM me', 'Mention me in the Monday digest', 'No thanks']
+    ana.press('DM me')
+    assert settings(club)['channels']['discord'] and ana.labels[:2] == ['Mention me in the Monday digest', 'No thanks']
+    ana.press('Mention me in the Monday digest')
+    assert 'My alerts' in ana.labels and 'No thanks' not in ana.labels
+
+
+@pytest.mark.parametrize('stopped', (False, True))
+def test_the_owners_notes_can_be_stopped_too(club, monkeypatch, stopped):
+    import embeds
+    from features import shared
+    monkeypatch.setitem(shared._owner, 'user', NS(id=ANA, send=club.dms[ANA].channel.send))
+    if stopped:
+        client(club.ids['Ana']).put('/api/me/notifications', json={'dms': {'owner': False}})
+    asyncio.run(shared.dm_owner(embeds.owner_embed('A key works.')))
+    assert len(club.dms[ANA].channel.up) == (not stopped)
+    if not stopped:
+        assert dm(club).labels == ['Stop these DMs', 'My alerts']
+
+
+def test_every_dm_the_bot_sends_can_be_stopped_from_it():
+    """Each kind of alert has a name to stop it by; and nothing's sent to anybody but through the frame that puts the buttons there."""
+    import os
+    import re
+    import notify
+    from features import alerts
+    assert {notify.type_of(k) for k in alerts.CARDS} <= set(notify.TYPES)
+    here = os.path.dirname(alerts.__file__)
+    code = {f: open(os.path.join(here, f), encoding='utf-8').read() for f in os.listdir(here) if f.endswith('.py')}
+    assert not [f for f, s in code.items() for call in re.findall(r'menu\.dm\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\)', s)
+                if not re.search(r"'(?:%s)'|about=|kinds\b" % '|'.join(notify.TYPES), call)]
+    by_hand = [f for f, s in code.items() for line in s.splitlines() if re.search(r"\b(?:user|author|_owner\['user'\])\.send\(", line) and 'my_alerts' not in line]
+    assert sorted(by_hand) == ['alerts.py', 'diary_file.py', 'games.py']                  # each with its own: attendance_view, "Don't tell me again", review_view
 
 
 def test_every_alert_says_where_to_turn_it_off(club):

@@ -740,7 +740,7 @@
     {
      "id": "email-messages",
      "q": "Will you email or message me?",
-     "a": "Not unless you say so. Nothing is emailed, sent by Discord DM or pushed until you turn that on in [Settings → Alerts](notify-settings). Alerts always land in [the bell](bell) on the site. Every one the bot sends you has My alerts under it, to turn it off."
+     "a": "Not unless you say so. Nothing is emailed, sent by Discord DM or pushed until you turn that on in [Settings → Alerts](notify-settings). Alerts always land in [the bell](bell) on the site. Every DM the bot sends you has Stop these DMs under it, which stops that kind (it stays in the bell), and My alerts, for all of them. One about a film on your watchlist has Off my watchlist too. Changed your mind? What you stopped is listed there, to get again."
     },
     {
      "id": "alert-kinds",

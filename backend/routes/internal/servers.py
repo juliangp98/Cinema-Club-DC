@@ -102,7 +102,9 @@ def internal_server_report(guild_id):
         return jsonify({'error': 'Unknown server'}), 404
     # Something new the bot can't do: tell whoever connected the server (once per change).
     admin = db.session.get(User, server.linked_by) if server.linked_by and server.missing_changed else None
-    return jsonify({'ok': True, 'notify_discord_user_id': admin.discord_user_id if admin else None})
+    import notify
+    told = admin and admin.discord_user_id and 'server' not in notify.stopped(admin)
+    return jsonify({'ok': True, 'notify_discord_user_id': admin.discord_user_id if told else None})
 
 
 @app.route('/api/internal/clubs')

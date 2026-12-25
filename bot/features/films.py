@@ -312,8 +312,7 @@ async def save_search(interaction, params):
 
     async def after():
         if r.get('alert_prompt'):
-            await interaction.followup.send(alerts.ASK_SEARCH, ephemeral=True, view=alerts.AskView(
-                discord_identity(interaction), [('DM me', {'channels': {'discord': True}})]))
+            await alerts.ask(interaction, alerts.ASK_SEARCH, 'dm')
     return (f"Saved **{r['search']['label']}**{now}. When a theatre books a film that fits, {how}. "
             'Stop it any time in `/profile`, under Alerts.'), after
 

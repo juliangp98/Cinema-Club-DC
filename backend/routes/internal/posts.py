@@ -327,6 +327,14 @@ def internal_notification_dm_sent():
     return jsonify({'marked': len(ids)})
 
 
+@app.route('/api/internal/notifications/takes')
+@require_internal
+def internal_notification_takes():
+    """?discord_user_id=&about=: {takes} — whether they still take DMs about this (notify.OTHER_DMS)."""
+    import notify
+    return jsonify({'takes': notify.dms_go_to(request.args.get('discord_user_id'), request.args.get('about'))})
+
+
 @app.route('/api/internal/privacy', methods=['GET', 'POST'])
 @require_internal
 def internal_privacy():
@@ -351,7 +359,7 @@ def internal_notification_settings():
     user, err = resolve_discord_user(data)
     if err:
         return err
-    if any(data.get(k) is not None for k in ('channels', 'types', 'digest', 'zips_quiet')):
+    if any(data.get(k) is not None for k in ('channels', 'types', 'digest', 'zips_quiet', 'dms')):
         notify.set_prefs(user, data)
     if isinstance(data.get('letterboxd_alerts'), bool):      # the films they brought in from Letterboxd alert them like the rest of their list
         user.letterboxd_watch_alerts = data['letterboxd_alerts']

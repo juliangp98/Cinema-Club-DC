@@ -212,7 +212,7 @@ async def _report(guild_id, guild, channel, missing, looking=None):
     if admin and missing and admin != looking:
         try:
             user = client.get_user(int(admin)) or await client.fetch_user(int(admin))
-            await user.send(embed=embeds.missing_permissions_embed(getattr(guild, 'name', 'your server'), channel, missing))
+            await menu.dm(user, None, embeds.missing_permissions_embed(getattr(guild, 'name', 'your server'), channel, missing), about='server')
         except Exception as e:
             print(f'servers: permissions DM failed: {e}')
 

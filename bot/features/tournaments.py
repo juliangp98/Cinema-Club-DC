@@ -360,7 +360,8 @@ async def send_tournament_invite(user, discord_user_id, tid):
     """An invite (members who chose Discord for challenge invites), with Accept and Decline."""
     t = await api.get(f'/api/internal/tournaments/{tid}', discord_user_id=str(discord_user_id))
     if t['you']['can_accept']:
-        await menu.dm(user, t['group_id'], play_embeds.cup_embed(t, "You're invited to a tournament."), lambda: [*doing(t), [menu.link(*site_of(t))]])
+        await menu.dm(user, t['group_id'], play_embeds.cup_embed(t, "You're invited to a tournament."), lambda: [*doing(t), [menu.link(*site_of(t))]],
+                      'challenge_invite')
 
 
 def tournament_post_content(p):

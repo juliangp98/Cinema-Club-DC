@@ -46,6 +46,12 @@ RUNNERS = {'reviews': ('organizer', 'admin'), 'join_requests': ('organizer',)}
 # The Monday digest is one choice, kept as two switches: whether there's a note in the bell, and whether it's sent out too.
 DIGEST = {'off': {'digest': False, 'digest_out': False}, 'bell': {'digest': True, 'digest_out': False}, 'all': {'digest': True, 'digest_out': True}}
 CHANNELS = ('discord', 'email', 'push')
+# A DM can be stopped from the DM itself ("Stop these DMs"), one kind at a time, and sent again from there or under Alerts. The bell and
+# the other channels go on having it. A notification's `kind` is one of TYPES, or here:
+TYPE_OF = {'announced': 'showings', 'favorite': 'favorites', 'search': 'searches', 'game_review': 'reviews', 'tournament_invite': 'challenge_invite',
+           'tournament_match': 'challenge_invite'}
+# DMs that aren't alerts, with nothing to switch on: they're only in Alerts once they've been stopped.
+OTHER_DMS = {'server': 'Something I can’t do in your server', 'owner': 'Notes for the site’s owner'}
 REALERT_AFTER = timedelta(days=3)         # a theatre's listing flickering doesn't re-alert
 RELEASE_AFTER = timedelta(minutes=30)     # a crashed scrape run still gets its alerts out
 EMAIL_RETRY_FOR = timedelta(days=3)       # an email the mail server refused is old news after this
@@ -88,6 +94,40 @@ def prefs(user):
     return {'channels': channels, 'types': types}
 
 
+def type_of(kind):
+    return TYPE_OF.get(kind, kind)
+
+
+def dm_name(type_):
+    return TYPES[type_][0] if type_ in TYPES else OTHER_DMS[type_]
+
+
+def stopped(user):
+    """The kinds of DM they've stopped (stop_dms)."""
+    return [t for t in _raw(user).get('no_dms') or [] if t in TYPES or t in OTHER_DMS]
+
+
+def dms_go_to(discord_id, type_):
+    """Whether whoever this is on Discord still takes the bot's DMs about `type_`."""
+    from app import User
+    user = User.query.filter_by(discord_user_id=str(discord_id)).first() if discord_id else None
+    return not user or type_ not in stopped(user)
+
+
+def _stop_dms(user, raw, type_, stop):
+    """One kind, stopped or sent again: into `raw`. What hasn't gone out yet doesn't."""
+    from app import Notification
+    if type_ == 'attendance':                              # only ever a DM: its switch is all there is to it
+        raw.setdefault('types', {})[type_] = not stop
+        return
+    kept = [t for t in raw.get('no_dms') or [] if t != type_]
+    raw['no_dms'] = [*kept, type_] if stop else kept
+    if stop:
+        for n in Notification.query.filter(Notification.user_id == user.id, Notification.discord_at.is_(None), Notification.channels.like('%discord%')):
+            if type_of(n.kind) == type_:
+                n.channels = ','.join(c for c in n.channels.split(',') if c != 'discord')
+
+
 def ask_once(user, key):
     """True the first time something could notify this person about `key`
     ('alerts': watchlist news; 'attendance': "Did you make it?" DMs) — the
@@ -113,8 +153,8 @@ def digest_choice(user):
 
 
 def set_prefs(user, data):
-    """Save the parts of {'channels': {...}, 'types': {...}, 'digest': one of DIGEST, 'zips_quiet': bool} that were sent."""
-    raw = _raw(user)
+    """Save the parts of {'channels': {...}, 'types': {...}, 'digest': one of DIGEST, 'zips_quiet': bool, 'dms': {type: bool}} that were sent."""
+    raw, was = _raw(user), prefs(user)['types']
     if isinstance((data or {}).get('zips_quiet'), bool) and user.discord_user_id:
         set_zips_quiet(user.discord_user_id, data['zips_quiet'])
     if (data or {}).get('digest') in DIGEST:
@@ -123,6 +163,11 @@ def set_prefs(user, data):
         for k, v in ((data or {}).get(key) or {}).items():
             if k in allowed and isinstance(v, bool):
                 raw.setdefault(key, {})[k] = v
+                if key == 'types' and v and not was[k]:            # switched on again: by DM too
+                    _stop_dms(user, raw, k, False)
+    for k, v in ((data or {}).get('dms') or {}).items():
+        if (k in TYPES or k in OTHER_DMS) and isinstance(v, bool):
+            _stop_dms(user, raw, k, not v)
     user.notify_prefs = json.dumps(raw)
 
 
@@ -156,14 +201,14 @@ def wants_dm(user, kind):
     p = prefs(user)
     if kind == 'attendance':
         return p['types']['attendance'] and bool(user.discord_user_id)
-    return p['types'].get(kind, True) and p['channels']['discord']
+    return p['types'].get(kind, True) and p['channels']['discord'] and kind not in stopped(user)
 
 
 def _make(db, Notification, user, kind, movie_id, theatre_id, payload, ready=False, channels=None):
     """`ready`: send at once (games, R14) rather than with the scrape run's bundle.
     `channels`: where besides the bell, if not the person's usual places (() — the bell only)."""
-    p = prefs(user)
-    chosen = [c for c in CHANNELS if p['channels'][c] and (channels is None or c in channels)]
+    p, no_dm = prefs(user), type_of(kind) in stopped(user)
+    chosen = [c for c in CHANNELS if p['channels'][c] and (channels is None or c in channels) and not (c == 'discord' and no_dm)]
     db.session.add(Notification(user_id=user.id, kind=kind, movie_id=movie_id, theatre_id=theatre_id,
                                 payload_json=json.dumps(payload), ready_at=_now() if ready else None,
                                 channels=','.join(chosen)))
@@ -829,11 +874,12 @@ _CARD_OF = {'game_review': 'post_id', 'challenge_invite': 'challenge_id', 'tourn
 
 def pending_dms(now=None):
     """[{discord_user_id, tz, title, sheet, items: [{id, headline, detail, url, movie_id, title, poster_url, theatre_color,
-    card}]}] for the bot. `card`: what to send in place of the words (_card). `title`: what several in words are called,
+    card, about, watching, search}]}] for the bot. `card`: what to send in place of the words (_card). `about`: the kind of DM it is
+    (type_of), to stop it by, and `about_name`; `watching`: the film's on their watchlist; `search`: {id, label} of the saved search it fits. `title`: what several in words are called,
     and `sheet` their films' posters; `tz`: theirs — no DMs at night there."""
     import places
     import poll_sheets
-    from app import Notification, FRONTEND_URL, Theatre, db
+    from app import Notification, FRONTEND_URL, SavedSearch, Theatre, Watchlist, db
     now = now or _now()
     pending = Notification.query.filter(_ready(Notification, now), Notification.discord_at.is_(None),
                                         Notification.channels.like('%discord%')).order_by(Notification.created_at).all()
@@ -844,12 +890,16 @@ def pending_dms(now=None):
     colors = dict(db.session.query(Theatre.slug, Theatre.color).tuples())
     out = []
     for uid, ns in by_user.items():
-        items = []
+        items, theirs = [], ns[0].user_id
+        watching = {mid for mid, in db.session.query(Watchlist.movie_id).filter_by(user_id=theirs)}
+        searches = {s.id: s.label for s in SavedSearch.query.filter_by(user_id=theirs)}
         for n in ns:
-            said, bell = describe(n), item(n)
+            said, bell, about = describe(n), item(n), json.loads(n.payload_json or '{}')
             items.append({'id': n.id, 'headline': said['headline'], 'detail': said['detail'], 'url': FRONTEND_URL + said['link'],
                           'movie_id': n.movie_id, 'title': bell['title'] or (n.movie.title if n.movie else None), 'poster_url': bell['poster_url'],
-                          'theatre_color': colors.get(bell['theatre_slug']), 'card': _card(n, json.loads(n.payload_json or '{}'))})
+                          'theatre_color': colors.get(bell['theatre_slug']), 'card': _card(n, about),
+                          'about': type_of(n.kind), 'about_name': dm_name(type_of(n.kind)), 'watching': n.movie_id in watching,
+                          'search': {'id': about['search_id'], 'label': searches[about['search_id']]} if about.get('search_id') in searches else None})
         told = [n for n, i in zip(ns, items) if not i['card']]
         out.append({'discord_user_id': uid, 'tz': places.person_zone(ns[0].user), 'title': bundle_title(told) if told else None,
                     'sheet': poll_sheets.of_films([n.movie_id for n in told])['sheet'], 'items': items})

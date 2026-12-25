@@ -326,7 +326,7 @@ def test_every_menu_and_form_runs_in_its_servers_club(two):
     def all_of(cls):
         return {c for s in cls.__subclasses__() for c in {s, *all_of(s)} if c.__module__.startswith('features.')}
     found = all_of(discord.ui.View) | all_of(discord.ui.Modal)
-    assert {c.__name__ for c in found} >= {'AskView', 'EditView', 'KernelsForm', 'DiscussModal'}
+    assert {c.__name__ for c in found} >= {'EditView', 'KernelsForm', 'DiscussModal'}
     for cls in found - {servers.ClubPicker}:
         assert cls.interaction_check is not discord.ui.View.interaction_check \
             and cls.interaction_check is not discord.ui.Modal.interaction_check, cls

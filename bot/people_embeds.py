@@ -322,10 +322,26 @@ def alert_settings_embed(s):
     embed.add_field(name='Where', inline=False, value=', '.join(where) or 'Only the bell on the site.')
     embed.add_field(name='Which', inline=False, value='\n'.join(label for _, label, _, on in alert_kinds(s) if on)[:1024] or 'None.')
     embed.add_field(name='The Monday digest', inline=False, value=next(f'{name}. {about}.' for key, name, about in DIGEST if key == s['digest']))
+    if s['stopped']:
+        embed.add_field(name='Not by DM, since you stopped those', inline=False, value='\n'.join(x['label'] for x in s['stopped']))
     searches = s.get('searches') or []
     embed.add_field(name=f'Saved searches ({len(searches)})', inline=False, value=embeds.fit_lines(
         [f"[{plain(x['label'])}]({SITE_URL}{x['path']})" for x in searches], 1000) or 'None yet. In `/films`, press Find, pick a kind of film, then Alert me.')
     return embed
+
+
+# What stopping one kind of DM doesn't stop. (The rest are in the bell on the site, as ever.)
+STILL = {'attendance': 'The site still asks.', 'server': '`/setup` says what I need in your server.', 'owner': "It's still in the site's log."}
+
+
+def dms_embed(s, kind):
+    """(One kind of DM, and whether they've stopped it; whether they have). None: there's no such kind for them."""
+    names = {**{t['key']: t['label'] for t in s['types_info']}, **{x['key']: x['label'] for x in s['stopped']}}
+    if kind not in names and kind not in STILL:
+        return None
+    off = not s['types'][kind] if kind == 'attendance' else kind in {x['key'] for x in s['stopped']}
+    still = STILL.get(kind, 'It still shows in the bell on the site.')
+    return _card(names.get(kind, 'These DMs'), f"I won't DM you about this anymore. {still}" if off else "You'll get DMs about this again."), off
 
 
 def whose_code_embed(r, site):

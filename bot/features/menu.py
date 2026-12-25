@@ -654,7 +654,7 @@ def view_of(rows, public=False):
     for n, row in enumerate(r for r in rows if r):
         for item in row if isinstance(row, (list, tuple)) else [row]:
             if public and isinstance(item, (MenuButton, MenuPick, MenuPeople)):
-                item.custom_id, item.open = f'mo{item.custom_id[1:]}', True
+                apart(item)
             held = getattr(item, 'custom_id', None)
             if held and held in seen:                                 # Discord takes each id once: two buttons to the same place
                 item.custom_id = held = f"{held}{'&' if '?' in held else '?'}_={len(seen)}"
@@ -664,28 +664,41 @@ def view_of(rows, public=False):
     return view
 
 
-async def dm(user, group_id, embed, rows=list):
+def apart(item):
+    """Pressed, it answers in a message of its own, and this one stays."""
+    item.custom_id, item.open = f'mo{item.custom_id[1:]}', True
+    return item
+
+
+async def dm(user, group_id, embed, rows=list, about=None):
     """Send somebody a card by DM, with a menu's buttons under it: in a DM those have to say which club they're for, so
-    `rows` is a function, called once that's settled. (None: no club in particular.) Everything sent like this is an alert
-    they chose, so it has the way to that choice under it."""
+    `rows` is a function, called once that's settled. (None: no club in particular.) Everything sent like this
+    can be stopped from right there: `about`, what kind it is (notify.TYPES), or several as [(what it's called, kind)]."""
     use_club(group_id)
     view = view_of(rows())
-    await user.send(embed=embed, view=my_alerts(view or discord.ui.View(timeout=None)))
+    await user.send(embed=embed, view=my_alerts(view or discord.ui.View(timeout=None), about))
 
 
-def my_alerts(view, row=None):
-    """Under an alert: "My alerts", where to turn it off. After its other buttons if there's room by the last of them, else in a row of its own."""
+def my_alerts(view, about=None, row=None):
+    """Under a DM: "Stop these DMs", and "My alerts", where all of them are. After its other buttons if there's room by the last of them,
+    else in a row of their own. Several kinds in one DM have a list to pick from."""
+    made = [button('My alerts', to('alerts'))]
+    if isinstance(about, str):
+        made.insert(0, apart(button('Stop these DMs', to('dm-stop', k=about))))
+    elif about:
+        several = apart(pick('Stop DMs about…', about, to('dm-stop', k=PICK)))
+        several.row = max((item.row if item.row is not None else item._rendered_row for item in view.children), default=-1) + 1
+        view.add_item(several)
     if row is None:
         full = {}                                                     # each row's width: a button is one of five, a list is all of it
         for item in view.children:
             at = item.row if item.row is not None else item._rendered_row
             full[at] = full.get(at, 0) + item.width
         last = max(full, default=0)
-        row = last if full.get(last, 0) < 5 else last + 1
-    if row < 5:
-        made = button('My alerts', to('alerts'))
-        made.row = row
-        view.add_item(made)
+        row = last if full.get(last, 0) + len(made) <= 5 else last + 1
+    for item in made if row < 5 else ():
+        item.row = row
+        view.add_item(item)
     return view
 
 

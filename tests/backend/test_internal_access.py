@@ -190,6 +190,7 @@ def table(i):
             ('GET', 'alerts', 'which theatres a club hears about'),
             ('GET', 'notifications/dm', 'DMs people asked for'),
             ('POST', 'notifications/dm-sent', 'and that they were sent'),
+            ('GET', 'notifications/takes', 'whether the site\'s owner still takes its notes by DM'),
             ('GET', 'attendance/prompts', 'who to ask whether they made it, by DM'),
             ('POST', 'attendance/prompted', 'and that they were asked'),
             ('POST', 'digest/delivered', 'the digest went up'),

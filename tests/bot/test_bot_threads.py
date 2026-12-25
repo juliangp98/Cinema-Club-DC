@@ -456,7 +456,7 @@ def test_missing_permissions(started, monkeypatch):
     comment(started, 'perm test')
     discussion(started)
     discussion(started)
-    assert len(started.owner_dms) == 1 and 'Manage Webhooks' in started.owner_dms[0]         # the owner is told once
+    assert len(started.owner_dms) == 1 and 'Manage Webhooks' in started.owner_dms[0].description         # the owner is told once
     assert "aren't set up yet" in discuss(started, started.s1, 'hello')                     # members get a clear message
     started.ch.forbid = False
     discussion(started)

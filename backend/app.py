@@ -530,6 +530,7 @@ def _notify_settings(user):
     roles = {m.role for m in GroupMembership.query.filter_by(user_id=user.id, status='active')}
     return {**notify.prefs(user), 'available': notify.available(user), 'push_ready': bool(VAPID_PUBLIC_KEY),
             'types_info': notify.types_for(roles), 'digest': notify.digest_choice(user),
+            'stopped': [{'key': t, 'label': notify.dm_name(t)} for t in notify.stopped(user)],                       # (from the DM itself)
             'zips_quiet': notify.zips_quiet(user.discord_user_id) if user.discord_user_id else None,          # (it's only ever a DM)
             'letterboxd_watchlist': _letterboxd_watchlist(user),
             'searches': [notify.search_dict(s) for s in

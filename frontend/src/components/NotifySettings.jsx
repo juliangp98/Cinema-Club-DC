@@ -127,7 +127,12 @@ export default function NotifySettings({ apiBase, email, save = fn => fn() }) {
   return (
     <div className="notify-settings">
       <SettingsGroup title="Send them to">
-        <SwitchRow label="Discord DMs" {...channel("discord")} hint={s.available.discord ? "CinemaBot messages you between 8 AM and 11 PM."
+        <SwitchRow label="Discord DMs" {...channel("discord")} links={s.stopped?.length > 0 && (
+          <span id="notify-stopped" className="filter-chips">
+            <span className="ui-hint">Not about these, since you stopped them. × sends them again.</span>
+            {s.stopped.map(x => <RemovableChip key={x.key} label={x.label} onRemove={() => put({ dms: { [x.key]: true } })}>{x.label}</RemovableChip>)}
+          </span>
+        )} hint={s.available.discord ? "CinemaBot messages you between 8 AM and 11 PM."
           : <>Connect Discord first, under <Link to="/me?tab=settings&page=account#profile-discord">Account</Link>.</>} />
         {s.available.email && <SwitchRow label="Email" {...channel("email")} hint={`${email ? `To ${email}, one` : "One"} for each batch of news.`} />}
         {s.push_ready && (s.available.push ? (

@@ -12,8 +12,8 @@ import embeds
 import people_embeds
 import wording
 from api import ApiError
-from .shared import (DIGEST_OFF_MSG, GONE_MSG, PUBLIC, SITE_URL, InItsClub, _unmarked, api, channel_for, client, club, club_now,
-                     connected_clubs, discord_identity, dm_owner, known_as, marked, register, reply_failure, send_once, tell, use_club, zone_now)
+from .shared import (DIGEST_OFF_MSG, GONE_MSG, PUBLIC, SITE_URL, _unmarked, api, channel_for, client, club, club_now,
+                     connected_clubs, discord_identity, dm_owner, known_as, marked, register, reply_failure, send_once, use_club, zone_now)
 from . import challenges, club as club_screens, games, menu, play, posting, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
 
@@ -219,9 +219,7 @@ def attendance_view(screenings):
         label = 'Went' if len(screenings) == 1 else f"Went · {s['title']}"[:80 - len(suffix)] + suffix
         view.add_item(AttendanceButton('went', s['showtime_id'], label=label, row=row))
         view.add_item(AttendanceButton('missed', s['showtime_id'], row=row))
-    if len(screenings) < 5:
-        menu.my_alerts(view, row=len(screenings))
-    return view
+    return menu.my_alerts(view, 'attendance', row=min(len(screenings), 4))
 
 
 def answered_view(message, showtime_id, status, result):
@@ -237,8 +235,9 @@ def answered_view(message, showtime_id, status, result):
                                                     style=comp.style, row=row))
             elif match:
                 view.add_item(AttendanceButton(match['status'], int(match['sid']), label=comp.label, row=row))
-            elif (comp.custom_id or '').startswith('m:'):       # My alerts
-                menu.my_alerts(view, row=row)
+            elif known := re.fullmatch(r'm(o?):\d*:(.+)', comp.custom_id or ''):       # Stop these DMs, My alerts
+                again = menu.MenuButton(known[2], label=comp.label, style=comp.style, row=row)
+                view.add_item(menu.apart(again) if known[1] else again)
             elif getattr(comp, 'url', None):       # a link (e.g. your stubs on the site)
                 view.add_item(discord.ui.Button(label=comp.label, url=comp.url, row=row))
             else:                                  # an earlier answer — keep it as is
@@ -354,7 +353,9 @@ async def _tell(user, p):
                 print(f"notify_loop: {what} {about} to {p['discord_user_id']}: {e!r}")
     if words:
         every = len(words) == sum(not i['card'] for i in p['items'])
-        await menu.dm(user, None, embeds.alerts_embed(words, *((p['title'], p['sheet']) if every else ())), lambda: film_rows(words))
+        kinds = {i['about']: i['about_name'] for i in words}
+        await menu.dm(user, None, embeds.alerts_embed(words, *((p['title'], p['sheet']) if every else ())), lambda: film_rows(words),
+                      next(iter(kinds)) if len(kinds) == 1 else [(name, k) for k, name in kinds.items()])
         ids = [i['id'] for i in words]
         _unmarked.update({('alert', i): True for i in ids})
         done += ids
@@ -362,11 +363,19 @@ async def _tell(user, p):
 
 
 def film_rows(items):
-    """Under alerts about films: when it's playing, or a list to pick one from."""
+    """Under alerts about films: when it's playing, off the watchlist, and an end to the search it fits. Several: lists to pick one from."""
     films = {i['movie_id']: i['title'] for i in items if i['movie_id'] and i['title']}
+    kept = {i['movie_id']: i['title'] for i in items if i['movie_id'] in films and i['watching']}
+    searches = {i['search']['id']: i['search']['label'] for i in items if i['search']}
     if len(films) > 1:
-        return [menu.pick('See when one is playing', [(title, mid) for mid, title in list(films.items())[:25]], menu.to('film', f=menu.PICK))]
-    return [[menu.button("When it's playing", menu.to('film', f=mid), 'main') for mid in films]]
+        return [menu.pick('See when one is playing', [(title, mid) for mid, title in list(films.items())[:25]], menu.to('film', f=menu.PICK)),
+                *([menu.apart(menu.pick('Take one off my watchlist', [(title, mid) for mid, title in list(kept.items())[:25]], menu.to('want', f=menu.PICK, off='1')))]
+                  if kept else []),
+                *([menu.apart(menu.pick('Stop a saved search', [(label, sid) for sid, label in list(searches.items())[:25]], menu.to('al-stop', x=menu.PICK)))]
+                  if searches else [])]
+    return [[*(menu.button("When it's playing", menu.to('film', f=mid), 'main') for mid in films),
+             *(menu.apart(menu.button('Off my watchlist', menu.to('want', f=mid, off='1'))) for mid in kept),
+             *(menu.apart(menu.button('Stop this search', menu.to('al-stop', x=sid))) for sid in list(searches)[:1])]]
 
 
 async def dm_digest(user, uid, group_id):
@@ -375,45 +384,12 @@ async def dm_digest(user, uid, group_id):
     digest, _, line = await _digest({'discord_user_id': uid})
     if digest.get('enabled'):
         _, embed, _, plans = embeds.digest_message(digest, line=line)
-        await menu.dm(user, group_id, embed, lambda: threads.digest_rows(plans))
+        await menu.dm(user, group_id, embed, lambda: threads.digest_rows(plans), 'digest')
 
 
 @notify_loop.before_loop
 async def before_notify():
     await client.wait_until_ready()
-
-
-class AskView(InItsClub, discord.ui.View):
-    """The one-time "how should we tell you?" question (opt-in notifications):
-    each button saves one yes; "No thanks" closes it. Only the asker sees it."""
-
-    def __init__(self, ident, choices):
-        super().__init__(timeout=900)
-        self.ident = ident
-        for label, change in choices:
-            b = discord.ui.Button(label=label, style=discord.ButtonStyle.success)
-            b.callback = self._save(b, change)
-            self.add_item(b)
-        done = discord.ui.Button(label='No thanks', style=discord.ButtonStyle.secondary)
-        done.callback = self._done
-        self.add_item(done)
-
-    def _save(self, button, change):
-        async def callback(interaction):
-            await interaction.response.defer()
-            try:
-                await api.post('/api/internal/notifications/settings', {**self.ident, **change})
-            except Exception as e:
-                print(f'opt-in save failed: {e}')
-                await tell(interaction, f"Couldn't save that. {WHERE_ALERTS}")
-                return
-            button.disabled, button.label = True, f'{button.label}: on'
-            await interaction.edit_original_response(view=self)
-        return callback
-
-    async def _done(self, interaction):
-        await interaction.response.edit_message(
-            content=f'Got it. {WHERE_ALERTS}', view=None)
 
 
 WHERE_ALERTS = 'Change this any time in `/profile`, under Alerts.'
@@ -425,21 +401,44 @@ ASK_ATTENDANCE = ('Want a DM after screenings you\'re going to, to log whether y
                   'It keeps your stubs (and kernels) right. Nothing is sent unless you choose.')
 
 
+# Each yes: its button, what it saves, and what's said about it.
+YES = {'dm': ('DM me', {'channels': {'discord': True}}, "I'll DM you when there's news about your films."),
+       'digest': ('Mention me in the Monday digest', {'digest_mentions': True}, 'The Monday digest will mention you when a film on your watchlist is in it.'),
+       'went': ('Yes, DM me', {'types': {'attendance': True}}, "I'll ask you the day after."),
+       'no': ('No thanks', None, 'Got it.')}
+
+
+async def ask(interaction, words, *keys):
+    """The one-time "how should we tell you?" (opt-in notifications): a button for each yes, and "No thanks". Only they see it. It's asked
+    once, so its buttons are a menu's, which go on working however long it's left."""
+    await interaction.followup.send(words, ephemeral=True, view=menu.view_of([_yeses(keys)]))
+
+
+def _yeses(keys):
+    return [*(menu.button(YES[k][0], menu.to('al-yes', k=k, more='.'.join(x for x in keys if x != k)), 'yes') for k in keys),
+            menu.button(YES['no'][0], menu.to('al-yes', k='no'))]
+
+
+@menu.action('al-yes')
+async def said_yes(m, k='', more=''):
+    """One of those; whatever else was asked with it is still there to say yes to."""
+    _, change, words = YES.get(k) or YES['no']
+    if change:
+        await api.post(SETTINGS, {**m.who, **change})
+    left = [x for x in more.split('.') if change and x in YES]
+    return menu.Card(None, [_yeses(left) if left else [], [menu.button('My alerts', menu.to('alerts'))]], text=f'{words} {WHERE_ALERTS}', post=False)
+
+
 async def ask_after_watch(interaction, result):
     """First watchlist add: ask how (if at all) to hear about watchlist news."""
-    if not result.get('alert_prompt'):
-        return
-    choices = [('DM me', {'channels': {'discord': True}})]
-    if result.get('digest_choice') == 'ask':
-        choices.append(('Mention me in the Monday digest', {'digest_mentions': True}))
-    await interaction.followup.send(ASK_ALERTS, view=AskView(discord_identity(interaction), choices), ephemeral=True)
+    if result.get('alert_prompt'):
+        await ask(interaction, ASK_ALERTS, 'dm', *(['digest'] if result.get('digest_choice') == 'ask' else []))
 
 
 async def ask_after_going(interaction, result):
     """First "Going": ask about "Did you make it?" DMs."""
     if result.get('attendance_prompt'):
-        await interaction.followup.send(ASK_ATTENDANCE, ephemeral=True, view=AskView(
-            discord_identity(interaction), [('Yes, DM me', {'types': {'attendance': True}})]))
+        await ask(interaction, ASK_ATTENDANCE, 'went')
 
 
 # ─── Your alerts ──────────────────────────────────────────────────────────────
@@ -460,8 +459,35 @@ async def your_alerts(m):
         menu.pick('Which: tick any', [(label, key, about) for key, label, about, _ in which], menu.to('al-which'),
                   chosen=[key for key, _, _, on in which if on], least=0, most=len(which)),
         menu.pick('The Monday digest', [(f'The Monday digest: {name}', key, about) for key, name, about in people_embeds.DIGEST], menu.to('al-digest', v=menu.PICK), chosen=s['digest']),
-        searches and menu.pick('Stop a saved search', [(x['label'], x['id']) for x in searches[:25]], menu.to('al-stop', x=menu.PICK))],
+        _to_stop_or_not(searches, s['stopped'])],
         site=('On the site', f'{SITE_URL}/me?tab=settings&page=alerts'))
+
+
+def _to_stop_or_not(searches, stopped):
+    """One list for both, since there's room for one: the saved searches to stop, and the DMs they stopped, to get again."""
+    again = [(f"DM me again: {x['label']}", f"@{menu.to('dm-stop', k=x['key'], on='1')}") for x in stopped]
+    says = 'Stop a saved search' if not again else 'Stop a search, or get DMs again' if searches else 'Get DMs again'
+    return (searches or again) and menu.pick(says, [*again, *((f"Stop: {x['label']}" if again else x['label'], x['id']) for x in searches)][:25],
+                                             menu.to('al-stop', x=menu.PICK))
+
+
+@menu.action('dm-stop', anywhere=True)
+async def stop_dms(m, k='', on=''):
+    """"Stop these DMs", on every one the bot sends, and the way back."""
+    await api.post(SETTINGS, {**m.who, 'dms': {k: bool(on)}})
+    return menu.to('dms', k=k)
+
+
+@menu.screen('dms', parent='alerts', anywhere=True)
+async def one_kind(m, k=''):
+    """One kind of DM: whether they get it, and the other way."""
+    s = await api.post(SETTINGS, m.who)
+    said = people_embeds.dms_embed(s, k)
+    if not said:
+        return menu.to('alerts')
+    embed, off = said
+    return menu.Card(embed, [[menu.button('Send them again' if off else 'Stop these DMs', menu.to('dm-stop', k=k, on='1' if off else '')),
+                              menu.button('My alerts', menu.to('alerts'))]])
 
 
 async def _change(m, **what):

@@ -323,7 +323,7 @@ def test_an_invite_by_dm_works_from_there(club, kernels):
     assert "You've been challenged." in got[0]['embed'].description
     dm._run(dm._new(False, **got[0]))
     [post] = dm.channel.up
-    assert post.labels == ['Accept (5 🍿)', 'Decline', 'On the site', 'My alerts']
+    assert post.labels == ['Accept (5 🍿)', 'Decline', 'On the site', 'Stop these DMs', 'My alerts']
     dm.menu = post
     dm.press('Accept (5 🍿)')
     assert dm.words == "You're in. Press Play when you're ready." and 'pot 10 🍿' in dm.text and 'Post it here' not in dm.labels

@@ -88,7 +88,7 @@ async def _stop(_):
 
 class InItsClub:
     """The same for the bot's own views and forms, which don't come through
-    from_custom_id: `class AskView(InItsClub, discord.ui.View)`. discord.py runs
+    from_custom_id: `class EditView(InItsClub, discord.ui.View)`. discord.py runs
     this check right before the button's (or form's) own code. `club_id`: the
     club it was opened for."""
     club_id = None
@@ -189,12 +189,19 @@ _owner = {}
 
 async def dm_owner(embed):
     """DM the bot's owner (the Discord application's owner) — for things the
-    channel doesn't need to see, like scraper errors and chatbot model switches."""
+    channel doesn't need to see, like scraper errors and chatbot model switches.
+    They can stop these like any other DM."""
+    from . import menu
     try:
         if 'user' not in _owner:
             info = await client.application_info()
             _owner['user'] = info.team.owner if info.team else info.owner
-        await _owner['user'].send(embed=embed)
+        try:
+            takes = (await api.get('/api/internal/notifications/takes', discord_user_id=str(_owner['user'].id), about='owner'))['takes']
+        except Exception:                                      # the site can't be asked: it may be what this is about
+            takes = True
+        if takes:
+            await menu.dm(_owner['user'], None, embed, about='owner')
     except Exception as e:
         print(f'owner DM failed: {e}')
 

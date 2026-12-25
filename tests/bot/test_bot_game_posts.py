@@ -100,7 +100,7 @@ def test_an_admin_reviews_by_dm(bot, monkeypatch):
     review = next(d for d in dms if d[2] is not None)
     assert review[0].startswith('Waiting for your OK') and 'The answer:' in review[0]
     labels = [i.label for i in items_of(review[2])]
-    assert labels == ['Post it', 'Try another', 'Skip', 'My alerts']
+    assert labels == ['Post it', 'Try another', 'Skip', 'Stop these DMs', 'My alerts']
     edits, order = [], []
 
     class Response:                                                   # answered first (a defer), then edited
@@ -160,7 +160,7 @@ def test_skipped_in_the_dm_then_posted_after_all(bot):
     run(bot.GameReviewButton('skip', pid).callback(it))
     note, view = edits[-1]
     assert note.startswith('Skipped') and 'until 2 AM' in note
-    after, _ = view.children                                    # (and My alerts)
+    after, *_ = view.children                                   # (and Stop these DMs, My alerts)
     assert getattr(after, 'item', after).label == 'Post it after all'
     run(after.callback(it))
     assert edits[-1][0].startswith('Approved')

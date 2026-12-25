@@ -128,9 +128,9 @@ def test_one_private_dm_listing_both_screenings(asked):
     [(embed, view)] = asked.users[6601].sent
     day = lambda ago: (real_datetime.now() - timedelta(days=ago)).strftime('%a %-m/%-d')
     assert embed.title == 'Did you make it to these?' and embed.description == f'**Sirât**, {day(2)}, AFI, 70mm\n**Hamnet**, {day(1)}, AFI'
-    *ids, mine = [c.custom_id for c in view.children]
+    *ids, stop, mine = [c.custom_id for c in view.children]
     assert len(ids) == 4 and all(asked.ATTENDANCE_ID_RE.fullmatch(i) for i in ids)            # a pair per screening
-    assert mine.endswith(':alerts') and [c.row for c in view.children] == [0, 0, 1, 1, 2]        # and under them, where to turn it off
+    assert stop.endswith(':dm-stop?k=attendance') and mine.endswith(':alerts') and [c.row for c in view.children] == [0, 0, 1, 1, 2, 2]        # and under them, where to turn it off
     assert all(len(label(c)) <= 80 for c in view.children) and view.timeout is None              # persistent
     run(asked.attendance_loop.coro())
     assert len(asked.users[6601].sent) == 1                                                     # never asked twice
@@ -150,12 +150,12 @@ def test_answering_in_the_dm(asked):
     new_view = edit[4]
     labels = [label(c) for c in new_view.children]
     first = getattr(new_view.children[0], 'item', new_view.children[0])
-    assert len(new_view.children) == 4 and labels[0].startswith('Went · Sirât') and first.disabled
+    assert len(new_view.children) == 5 and labels[0].startswith('Went · Sirât') and first.disabled
     assert all(not getattr(c, 'item', c).disabled for c in new_view.children[1:])           # the other stays clickable
     assert follow[1] and f'showtime={went_sid}' in follow[2]                                 # "went": a link to discuss it
     it2 = answer(asked, 'missed', missed_sid, new_view)
     final = [(label(c), getattr(c, 'item', c).disabled) for c in it2.log[1][4].children]
-    assert final == [(labels[0], True), ("Didn't go · Hamnet", True), ('My alerts', False)]
+    assert final == [(labels[0], True), ("Didn't go · Hamnet", True), ('Stop these DMs', False), ('My alerts', False)]
     assert len(it2.log) == 2                                                                 # "didn't go": nothing extra
 
 
@@ -164,7 +164,7 @@ def test_closed_dms_ask_after_the_next_command(asked):
     it = Interaction(6603)
     run(asked.on_app_command_completion(it, None))
     kind, ephemeral, _, embed, view = it.log[-1]
-    assert kind == 'followup' and ephemeral and embed.title == 'Did you make it to these?' and len(view.children) == 5
+    assert kind == 'followup' and ephemeral and embed.title == 'Did you make it to these?' and len(view.children) == 6
     assert '6603' not in alerts._dm_fallback                                                 # once
     run(asked.attendance_loop.coro())
     assert '6603' not in alerts._dm_fallback                                                 # marked asked: no retries

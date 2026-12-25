@@ -403,14 +403,15 @@ async def dm_bingo_win(user, uid, group_id, month, which=''):
     b = await _my_bingo({'discord_user_id': uid, 'group_id': group_id}, month, which)
     if b.get('enabled') and b['win']:
         await menu.dm(user, group_id, play_embeds.bingo_won_embed(b), lambda: [
-            [*_to_channel(b), menu.button('My card', menu.to('bingo', u=uid, n=month)), menu.link(*BINGO_SITE)]])
+            [*_to_channel(b), menu.button('My card', menu.to('bingo', u=uid, n=month)), menu.link(*BINGO_SITE)]], 'bingo_win')
 
 
 async def dm_bingo_card(user, uid, group_id, month):
     """A new month's card: theirs."""
     b = await _my_bingo({'discord_user_id': uid, 'group_id': group_id}, month)
     if b.get('enabled'):
-        await menu.dm(user, group_id, play_embeds.bingo_embed(b), lambda: [[menu.button('My card', menu.to('bingo', u=uid, n=month)), menu.link(*BINGO_SITE)]])
+        await menu.dm(user, group_id, play_embeds.bingo_embed(b), lambda: [[menu.button('My card', menu.to('bingo', u=uid, n=month)), menu.link(*BINGO_SITE)]],
+                      'bingo_card')
 
 
 async def dm_question(user, uid, group_id, question_id):
@@ -418,10 +419,10 @@ async def dm_question(user, uid, group_id, question_id):
     q = await api.get(f'/api/internal/trivia/{question_id}', discord_user_id=uid, group_id=group_id)
     if q['open']:
         card = lambda: _question(q, 'Question of the day')
-        await menu.dm(user, group_id, card().embed, lambda: [*card().rows, [menu.link(*card().site)]])
+        await menu.dm(user, group_id, card().embed, lambda: [*card().rows, [menu.link(*card().site)]], 'trivia_daily')
 
 
 async def dm_answer(user, uid, group_id, question_id):
     """Yesterday's question: its answer, whether they had it, and how the club did."""
     q = await api.get(f'/api/internal/trivia/{question_id}', discord_user_id=uid, group_id=group_id)
-    await menu.dm(user, group_id, play_embeds.trivia_yesterday_embed(q), lambda: [[menu.button("Today's question", menu.to('trivia'), 'main')]])
+    await menu.dm(user, group_id, play_embeds.trivia_yesterday_embed(q), lambda: [[menu.button("Today's question", menu.to('trivia'), 'main')]], 'trivia_result')

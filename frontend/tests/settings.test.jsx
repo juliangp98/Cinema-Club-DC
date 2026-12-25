@@ -151,6 +151,16 @@ test("alerts: your Letterboxd watchlist, saved searches, and the DM about a file
   expect(calls.at(-1).body).toEqual({ zips_quiet: false });
 });
 
+test("alerts: the DMs you stopped from the DM itself are listed, and × sends them again", async () => {
+  const base = { ...notify, channels: { ...notify.channels, discord: true }, available: { discord: true, email: false, push: false }, digest: "bell", searches: [] };
+  const calls = mockApi({ "GET /api/me/notifications": { ...base, stopped: [{ key: "on_sale", label: "Tickets go on sale" }] }, "PUT /api/me/notifications": { ...base, stopped: [] } });
+  myPage("alerts", { ...user, discord_linked: true });
+  await userEvent.click(await screen.findByRole("button", { name: "Remove Tickets go on sale" }));
+  expect(calls.at(-1).body).toEqual({ dms: { on_sale: true } });
+  await waitFor(() => expect(screen.queryByText("Tickets go on sale")).toBeNull());
+  expect(screen.queryByText(/since you stopped them/)).toBeNull();
+});
+
 test("an account with no email isn't offered email, nor told to add one: there's no way to", async () => {
   mockApi({ ...settingsRoutes, "GET /api/me/letterboxd": noLists, "GET /api/me/notifications": { ...notify, available: { discord: true, email: false, push: false } } });
   myPage("alerts", { ...user, email: null, discord_linked: true });

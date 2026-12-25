@@ -308,7 +308,7 @@ def test_an_invite_by_dm_works_from_there(club):
     assert "You're invited to a tournament." in got[0]['embed'].description
     dm._run(dm._new(False, **got[0]))
     [dm.menu] = dm.channel.up
-    assert dm.menu.labels == ['Accept', 'Decline', 'The bracket', 'My alerts'] and "You're in." in dm.press('Accept').words
+    assert dm.menu.labels == ['Accept', 'Decline', 'The bracket', 'Stop these DMs', 'My alerts'] and "You're in." in dm.press('Accept').words
     got.clear()
     dm._run(club.bot.send_tournament_invite(Bea(), 502, c))                                # answered: nothing to ask
     assert not got

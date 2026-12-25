@@ -173,7 +173,7 @@ def review_view(post):
             if action == 'another' and not post.get('can_swap'):
                 continue
             view.add_item(GameReviewButton(action, post['id']))
-    return menu.my_alerts(view)
+    return menu.my_alerts(view, 'reviews')
 
 
 async def send_review(user, discord_user_id, post_id):
