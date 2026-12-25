@@ -165,6 +165,7 @@ def note_gone(uid, made):
     """Somebody deleted their account: only their number, and when it was made, so an old copy that's put back doesn't bring them back."""
     if folder():
         os.makedirs(folder(), exist_ok=True)
+        # (again if it's there already: leaving.again)
         with open(os.open(os.path.join(folder(), 'gone.txt'), os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600), 'a', encoding='utf-8') as f:
             f.write(f'{uid} {made}\n')
 

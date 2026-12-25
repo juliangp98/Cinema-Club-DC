@@ -201,6 +201,66 @@ def test_an_admin_who_took_them_out_still_has_to_let_them_in(club):
         assert not [m for m in GroupMembership.query.filter_by(group_id=1, status='active') if m.user.discord_user_id == '9000']
 
 
+def test_a_name_somebody_else_has_too_is_left(club):
+    from app import app, db, GroupMembership, Notification
+    ana, bo = club.ids['Anastasia'], club.ids['Bo']
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=ana).one().club_name = 'Bo'
+        db.session.add_all(Notification(user_id=club.ids['Cy'], kind='member_edit', payload_json=json.dumps(p)) for p in (
+            {'winners': ['Bo', 'Anastasia']}, {'headline': 'Went to Anastasia: The Musical', 'detail': 'By Anastasia'}))
+        db.session.commit()
+        erase(ana)
+        now = [json.loads(n.payload_json) for n in Notification.query.filter_by(user_id=club.ids['Cy'], kind='member_edit').order_by(Notification.id)]
+    assert now == [{'winners': ['Bo', 'A former member']}, {'headline': 'Went to Anastasia: The Musical', 'detail': 'By A former member'}] and bo
+
+
+def test_what_they_wrote_in_the_channel_doesnt_bring_them_back(club):
+    """Their old messages may not have been read yet, and they may go on talking there. Only using the bot makes them somebody new."""
+    import stubs
+    from app import app, db, DiscordServer, DiscordServerMember, Group, GroupMembership, Movie, User
+    from helpers import H
+    ana = club.ids['Anastasia']
+    with app.app_context():
+        db.session.get(Group, 1).count_posts = True
+        DiscordServer.query.filter_by(group_id=1).delete()
+        db.session.add_all([Movie(title='HEAT', release_year='1995'), DiscordServer(guild_id='900', group_id=1), DiscordServerMember(guild_id='900', discord_user_id='9000')])
+        db.session.commit()
+    c, who = app.test_client(), {'discord_user_id': '9000', 'discord_name': 'Anastasia', 'group_id': 1, 'guild_id': '900', 'create': '1'}
+    room = {'group_id': 1, 'guild_id': '900', 'channel_id': '78'}
+    at = lambda **ago: str(stubs._id_from(datetime.utcnow() - timedelta(**ago)))
+    said = lambda mid: {**who, 'message_id': mid, 'text': 'watched Heat at home'}
+    there = lambda: User.query.filter_by(discord_user_id='9000').count()
+    with app.app_context():
+        erase(ana)
+    for path, body in (('older', {**room, 'what': 'typed', 'messages': [said(at(days=20))]}), ('missed', {**room, 'messages': [said(at(minutes=9))]}), ('message', said(at(seconds=5)))):
+        r = c.post(f'/api/internal/stubs/{path}', headers=H, json=body)
+        assert r.status_code == 200, (path, r.json)
+        with app.app_context():
+            assert there() == 0, path
+    assert c.post('/api/internal/watch', headers=H, json={**who, 'title': 'HEAT', 'action': 'add'}).status_code == 200                 # they use it again
+    with app.app_context():
+        assert there() == 1 and GroupMembership.query.join(User, User.id == GroupMembership.user_id).filter(User.discord_user_id == '9000').count() == 1
+    old, new = (c.post('/api/internal/stubs/older', headers=H, json={**room, 'what': 'typed', 'channel_id': ch, 'messages': [said(mid)]}) for ch, mid in (
+        ('81', at(days=30)), ('82', at(seconds=-2))))
+    with app.app_context():
+        from app import Stub
+        assert old.status_code == new.status_code == 200 and Stub.query.count() == 1                 # what they said before they left still isn't
+
+
+def test_nobody_can_let_the_empty_one_back_in(club):
+    from app import app, GroupMembership
+    import joining
+    ana, cy = club.ids['Anastasia'], client(club.ids['Cy'])
+    slug = cy.get('/api/groups/by-id/1').json['slug']
+    with app.app_context():
+        joining.leave(GroupMembership.query.filter_by(user_id=ana).one(), taken_out=True)
+        erase(ana)
+    assert 'A former member' not in cy.get(f'/api/groups/{slug}/members').text
+    assert cy.post(f'/api/groups/{slug}/members/{ana}/approve').status_code == 404
+    with app.app_context():
+        assert GroupMembership.query.filter_by(user_id=ana).one().removed_discord_id == '9000'
+
+
 # ─── Only them ────────────────────────────────────────────────────────────────
 
 def test_it_takes_a_link_from_their_email(club):
@@ -294,6 +354,42 @@ def test_an_old_backup_doesnt_bring_them_back(club):
         u = db.session.get(User, club.ids['Bo'])                      # a number that's somebody else's now is left alone
         club.backup.note_gone(u.id, 'another day')
         assert leaving.again() == 0 and u.own_name == 'Bo'
+
+
+def test_one_that_stopped_halfway_is_written_down_at_the_next_start(club, monkeypatch):
+    import leaving
+    import media
+    from app import app, db, User
+    ana = club.ids['Anastasia']
+
+    def full(*_):
+        raise PermissionError('no')
+    monkeypatch.setattr(media, 'delete', full)
+    with app.app_context():
+        erase(ana)                                                    # the picture's trouble isn't theirs
+        assert db.session.get(User, ana).gone_at and [i for i, _ in club.backup.gone()] == [ana]
+        (club.folder / 'gone.txt').unlink()
+    assert leaving.again() == 0 and [i for i, _ in club.backup.gone()] == [ana]
+    monkeypatch.setattr(club.backup, 'gone', full)
+    assert leaving.again() == 0                                       # it can't be read: the site starts all the same
+
+
+def test_a_club_only_they_were_in_goes_with_them(club):
+    """They'd deleted it, then their account; the backup has both."""
+    import leaving
+    from app import app, db, Group, GroupMembership, User
+    ana = club.ids['Anastasia']
+    with app.app_context():
+        u = db.session.get(User, ana)
+        g = Group(name='Just me', slug='just-me', created_by=ana)
+        db.session.add(g)
+        db.session.flush()
+        db.session.add(GroupMembership(user_id=ana, group_id=g.id, status='active', role='admin'))
+        db.session.commit()
+        club.backup.note_gone(ana, u.created_at)
+    assert leaving.again() == 1
+    with app.app_context():
+        assert db.session.get(User, ana).gone_at and not Group.query.filter_by(slug='just-me').first() and db.session.get(Group, 1)
 
 
 def test_their_photo_goes_from_the_backups_too(club, tmp_path):

@@ -174,7 +174,7 @@ async def read_older(group_id, guild_id, what):
 # it on hold, what's after that is read; and so is any one message the site couldn't take. Counted, like the older ones, without a word.
 
 _unheard = set()                                 # (channel, message) the site couldn't take when it was posted
-_up_to_date = {}                                 # {club: when it may be looked at again}: not here, there's something to catch up on
+_up_to_date = {}                                 # {club: 0, all of it's been read; or when to go on, where it had to stop}. Not here: not looked at yet
 _deaf = {'since': None}                          # Discord stopped talking to us (a message id)
 
 
@@ -202,7 +202,7 @@ async def catch_up(group_id, guild_id):
     club = {'group_id': group_id, 'guild_id': str(guild_id), 'channel_id': str(ch.id)}
     until = discord.utils.time_snowflake(discord.utils.utcnow() - IN_HAND)
     again = {m for c, m in _unheard if c == ch.id and m < until}
-    if again or group_id not in _up_to_date:
+    if again or _up_to_date.get(group_id) != 0:
         after, batch = int((await api.post(MISSED, club))['after']), []
 
         async def send(upto):

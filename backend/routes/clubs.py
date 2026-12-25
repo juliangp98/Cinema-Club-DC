@@ -615,6 +615,8 @@ def group_members(slug):
     result = []
     for m in GroupMembership.query.filter(GroupMembership.group_id == group.id, GroupMembership.status != REFUSED):
         # Join requests: whoever answers them. Invites, and people who left or were removed: admins.
+        if m.user.gone_at:                                # kept for `removed_discord_id` alone (leaving.py)
+            continue
         if m.status != 'active' and not role_at_least(membership, 'organizer' if m.status == 'pending' else 'admin'):
             continue
         result.append(m.to_dict(with_email=membership.role == 'admin'))   # emails: admins only
@@ -638,7 +640,7 @@ def approve_member(slug, uid):
 
     target = GroupMembership.query.filter(GroupMembership.user_id == uid, GroupMembership.group_id == group.id,
                                           GroupMembership.status.in_(('pending', REMOVED))).first()
-    if not target:
+    if not target or target.user.gone_at:
         return jsonify({'error': 'No pending request found'}), 404
     if target.status == 'pending':
         joining.answer(group, membership, target.id, 'in')

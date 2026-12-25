@@ -421,7 +421,7 @@ def _yeses(keys):
             menu.button(YES['no'][0], menu.to('al-yes', k='no'))]
 
 
-@menu.action('al-yes')
+@menu.action('al-yes', anywhere=True)
 async def said_yes(m, k='', more=''):
     """One of those; whatever else was asked with it is still there to say yes to."""
     _, change, words = YES.get(k) or YES['no']
@@ -449,7 +449,7 @@ async def ask_after_going(interaction, result):
 SETTINGS = '/api/internal/notifications/settings'
 
 
-@menu.screen('alerts', parent='profile')
+@menu.screen('alerts', parent='profile', anywhere=True)
 async def your_alerts(m):
     """Where they reach you, which you get, how you hear about the digest, and the saved searches: Settings, Alerts on the site.
     (What of yours goes in the channel is under Privacy: profile.py.)"""
@@ -498,13 +498,13 @@ async def _change(m, **what):
     return menu.to('alerts')
 
 
-@menu.action('al-where')
+@menu.action('al-where', anywhere=True)
 async def alerts_where(m):
     there = (await api.post(SETTINGS, m.who))['available']
     return await _change(m, channels={key: key in m.picked for key, _ in people_embeds.CHANNELS if there.get(key)})
 
 
-@menu.action('al-which')
+@menu.action('al-which', anywhere=True)
 async def alerts_which(m):
     """The types, and two that are kept elsewhere: a Letterboxd watchlist's films, and the DM about a file in a channel."""
     kinds = {key for key, *_ in people_embeds.alert_kinds(await api.post(SETTINGS, m.who))}
@@ -512,12 +512,12 @@ async def alerts_which(m):
     return await _change(m, types={k: k in m.picked for k in kinds - {'letterboxd', 'zips'}}, **more)
 
 
-@menu.action('al-digest')
+@menu.action('al-digest', anywhere=True)
 async def alerts_digest(m, v=''):
     return await _change(m, digest=v)
 
 
-@menu.action('al-stop')
+@menu.action('al-stop', anywhere=True)
 async def alerts_stop(m, x=''):
     return await _change(m, remove_search=int(x))
 

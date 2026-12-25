@@ -256,6 +256,24 @@ def test_a_film_comes_off_the_watchlist_from_the_dm(club):
     assert "When it's playing" in ana.channel.up[0].labels                          # the DM's still there
 
 
+def test_somebody_in_no_club_can_press_them_too(club):
+    from app import app, db, GroupMembership
+    watch(club, 1)
+    alert(club, 1)
+    club.run()
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=club.ids['Ana']).delete()
+        db.session.commit()
+    ana = dm(club)
+    ana.press('Off my watchlist')
+    assert '**HEAT** is off your watchlist.' in ana.words and not watched(club)
+    ana = dm(club)
+    ana.press('Stop these DMs')
+    assert "won't DM you" in ana.text
+    ana.press('My alerts')
+    assert 'My alerts' in ana.embed.title
+
+
 def test_several_films_have_a_list_to_take_one_off(club):
     watch(club, 0, 1)
     alert(club, 0, 1)

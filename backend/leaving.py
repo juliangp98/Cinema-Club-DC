@@ -11,8 +11,8 @@ They confirm it's them first, with a link by email or with Discord (sure), and i
 A backup from before has them in it still. Who's gone is written down beside the backups, as numbers, and putting one back deletes
 them again (again: at every start).
 """
+import hashlib
 import json
-import re
 import secrets
 from datetime import datetime, timedelta
 
@@ -31,7 +31,6 @@ KEPT = {('Challenge', 'created_by'), ('ChallengePlayer', 'user_id'), ('Challenge
         ('MemberEdit', 'actor_id'), ('MemberEdit', 'undone_by')}
 ALSO_GOES = {('PuzzlePlay', 'user_id')}          # could be nobody's, but it's only ever theirs
 OWN_POSTS = ('rsvp', 'invite', 'stat', 'recap', 'bingo')
-SAID_AS = ('headline', 'detail')                 # in what's kept about something: a line with names in it
 NOT_NAMES = ('title', 'prompt', 'answer', 'theatre', 'group', 'search')      # and a film can be called what they are
 
 
@@ -61,7 +60,7 @@ def erase(user):
     import joining
     import media
     import sharing
-    from app import GroupMembership, db
+    from app import BotSetting, GroupMembership, db
     if user.is_guest or user.gone_at:
         raise Refused("There's no account here to delete.", 404)
     if need := clubs_without_them(user):
@@ -77,15 +76,35 @@ def erase(user):
     _rows(user, email, discord_id)
     _named(uid, names)
     _empty(user)
+    if discord_id:
+        db.session.merge(BotSetting(key=_was_on_discord(discord_id), value=user.gone_at.isoformat()))
     db.session.commit()
-    media.delete(core.app.instance_path, picture)
-    backup.forget_picture(picture)
-    backup.note_gone(uid, user.created_at)
+    backup.note_gone(uid, user.created_at)                 # (if it all stops right here, the next start does this: again)
+    try:
+        media.delete(core.app.instance_path, picture)
+        backup.forget_picture(picture)
+    except OSError as e:
+        print(f'The picture of a deleted account is still there: {e}', flush=True)
+
+
+def _was_on_discord(discord_id):
+    """Where it's kept that whoever this is on Discord deleted their account: not who, only something nobody can read back."""
+    from app import app
+    return 'gone:' + hashlib.sha256(f'{app.secret_key}|gone|{discord_id}'.encode()).hexdigest()[:40]
+
+
+def went(discord_id):
+    """When whoever this is on Discord deleted their account (naive UTC), or None. What they wrote in a channel before that isn't read
+    again, and nothing they write there makes them a new one: only using the bot does."""
+    from app import BotSetting, db
+    row = db.session.get(BotSetting, _was_on_discord(discord_id)) if discord_id else None
+    return datetime.fromisoformat(row.value) if row else None
 
 
 def _posts_down(uid):
     """What they put in a club's channel about themselves. A poll's announcement is the club's."""
     from app import DiscordPost
+    DiscordPost.query.filter(DiscordPost.user_id == uid, DiscordPost.kind.in_(('rsvp', 'invite'))).update({'note': None}, synchronize_session='fetch')
     for p in DiscordPost.query.filter(DiscordPost.user_id == uid, DiscordPost.kind.in_(OWN_POSTS), DiscordPost.status.in_(('pending', 'posted'))):
         p.status, p.dirty = ('cancelled', False) if p.status == 'pending' else ('removing', True)
 
@@ -139,25 +158,25 @@ def _rows(user, email, discord_id):
 
 
 def _named(uid, names):
-    """Their name, wherever it was written down in words: other people's alerts, a club's digests and posts."""
-    from app import ClubDigest, GamePost, Notification
-    whole = re.compile(r'(?<!\w)(?:%s)(?!\w)' % '|'.join(re.escape(n) for n in sorted(names, key=len, reverse=True)))
+    """Their name, where it was written down in other people's alerts and a club's posts: as a name by itself, "Ana's in" (joining.py) or
+    "By Ana" (member_edits.py). A name somebody else goes by too is left: there's no telling whose it was."""
+    from app import GamePost, GroupMembership, Notification, User, db
+    others = {n for n, in db.session.query(User.own_name).filter(User.id != uid, User.is_active.is_(True))} | {
+        n for n, in db.session.query(GroupMembership.club_name).filter(GroupMembership.user_id != uid, GroupMembership.club_name.isnot(None))}
+    now = {w: s for n in names - others for w, s in ((n, NAME), (f"{n}'s in", f"{NAME}'s in"), (f'By {n}', f'By {NAME}'))}
+    page = f'/people/{uid}'
 
     def without(x, key=None):
         if isinstance(x, dict):
-            return {k: without(v, k) for k, v in x.items() if not (k == 'link' and v == f'/people/{uid}')} | ({'link': '/club'} if x.get('link') == f'/people/{uid}' else {})
+            return {k: without(v, k) for k, v in x.items()}
         if isinstance(x, list):
             return [without(v, key) for v in x]
-        if not isinstance(x, str) or key in NOT_NAMES:
-            return x
-        return NAME if x in names else whole.sub(NAME, x) if key in SAID_AS else x
-    for model in (Notification, ClubDigest, GamePost):
+        return '/club' if key == 'link' and x == page else now.get(x, x) if isinstance(x, str) and key not in NOT_NAMES else x
+    for model in (Notification, GamePost):
         for row in model.query.filter(model.payload_json.isnot(None)):
-            if any(json.dumps(n)[1:-1] in row.payload_json or n in row.payload_json for n in names):
-                was = json.loads(row.payload_json)
-                now = without(was)
-                if now != was:
-                    row.payload_json = json.dumps(now)
+            was = json.loads(row.payload_json)
+            if (said := without(was)) != was:
+                row.payload_json = json.dumps(said)
 
 
 def _empty(user):
@@ -169,19 +188,28 @@ def _empty(user):
 
 
 def again():
-    """Whoever deleted their account and is here all the same, since a backup from before was put back. How many."""
+    """Whoever deleted their account and is here all the same, since a backup from before was put back. How many. (And it writes down
+    anybody who's gone and isn't in that list: it stopped halfway.)"""
     import backup
     from app import User, app, db
     n = 0
     with app.app_context():
-        for uid, made in backup.gone():
+        try:
+            known = backup.gone()
+            for user in User.query.filter(User.gone_at.isnot(None)):
+                if (user.id, str(user.created_at)) not in known:
+                    backup.note_gone(user.id, user.created_at)
+        except OSError as e:                              # the site starts all the same
+            print(f"Can't read or write who deleted their account: {e}", flush=True)
+            return 0
+        for uid, made in known:
             user = db.session.get(User, uid)
             if user and not user.gone_at and not user.is_guest and str(user.created_at) == made:
                 try:
                     _hand_over(user)
                     erase(user)
                     n += 1
-                except Exception as e:                    # the site starts all the same, and it's tried again the next time
+                except Exception as e:                    # …and it's tried again the next time
                     db.session.rollback()
                     print(f'Deleting account {uid} again failed: {e!r}', flush=True)
     if n:
@@ -190,11 +218,15 @@ def again():
 
 
 def _hand_over(user):
-    """They'd made somebody else an admin before they went, and the backup doesn't know: whoever's been in the club longest is one."""
-    from app import GroupMembership, db
+    """They'd made somebody else an admin before they went, or deleted the club, and the backup doesn't know: whoever's been in it
+    longest is its admin; and with nobody else in it, it goes."""
+    import references
+    from app import GroupMembership, HOME_GROUP_ID, db
     for g in clubs_without_them(user):
         other = GroupMembership.query.filter(GroupMembership.group_id == g.id, GroupMembership.status == 'active', GroupMembership.user_id != user.id).order_by(
             GroupMembership.role != 'organizer', GroupMembership.joined_at).first()
         if other:
             other.role = 'admin'
+        elif g.id != HOME_GROUP_ID:
+            references.delete_club(g)
     db.session.commit()

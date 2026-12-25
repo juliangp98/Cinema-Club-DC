@@ -6,6 +6,7 @@ from contextlib import nullcontext
 
 import club_news
 import filmlinkd
+import leaving
 import photos
 import places
 import stat_news
@@ -61,6 +62,8 @@ def internal_stub_message():
     by, found = str(data.get('discord_user_id') or ''), []
 
     def whose():
+        if leaving.went(by) and not User.query.filter_by(discord_user_id=by).first():
+            return None                                     # they deleted their account: writing here doesn't make them another
         user, err = resolve_discord_user(data)
         found.append(err)
         return user if not err and on_discord(user, group.id) and not club_people(group.id) else None
@@ -148,6 +151,9 @@ def _messages(data):
 def _whose_older(data, group):
     def whose(m):
         known = User.query.filter_by(discord_user_id=str(m.get('discord_user_id') or '')).first()
+        left = leaving.went(m.get('discord_user_id'))
+        if left and (not known or stubs.posted_at(m.get('message_id')) < left):
+            return None                                     # from before they deleted their account
         if known and not GroupMembership.query.filter_by(user_id=known.id, group_id=group.id, status='active').first():
             return None
         user, err = resolve_discord_user({**m, 'group_id': group.id, 'guild_id': data.get('guild_id'), 'create': '1'})

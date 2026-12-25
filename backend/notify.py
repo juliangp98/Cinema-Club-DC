@@ -99,7 +99,7 @@ def type_of(kind):
 
 
 def dm_name(type_):
-    return TYPES[type_][0] if type_ in TYPES else OTHER_DMS[type_]
+    return TYPES[type_][0] if type_ in TYPES else OTHER_DMS.get(type_, 'DMs like this')
 
 
 def stopped(user):

@@ -486,7 +486,7 @@ async def film_dates(m, first, last, f='', p=''):
     return menu.to('film', f=f, w=_dates(first, last), p=p)
 
 
-@menu.action('want')
+@menu.action('want', anywhere=True)
 async def want(m, f='', off=''):
     """+ Watchlist, or take it off."""
     r = await api.post('/api/internal/watch', {**m.who, 'title': f'movie:{f}', 'action': 'remove' if off else 'add'})

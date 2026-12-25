@@ -2,6 +2,7 @@
 with reactions; a tap says where it was; the real bot against the real backend."""
 import asyncio
 import itertools
+import time
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -562,10 +563,12 @@ def test_it_stops_where_the_days_photos_run_out(gap, monkeypatch):
     run(gap.s.catch_up(1, 900))
     assert gap.films() == [('Bo', 'HEAT', 'message')] and gap.heard() < first.id
     assert run(gap.s.catch_up(1, 900)) == 0                                         # not again for an hour
+    assert gap.heard() < first.id
     monkeypatch.setattr(photos, 'look', look)
     gap.shows = ticket()
-    gap.s._up_to_date.clear()
-    run(gap.s.catch_up(1, 900))
+    now = time.monotonic()
+    monkeypatch.setattr(time, 'monotonic', lambda: now + gap.s.NOT_NOW + 1)
+    run(gap.s.catch_up(1, 900))                                                     # an hour on, from where it stopped
     assert [(who, title) for who, title, _ in gap.films()] == [('Ana', 'HEAT'), ('Ana', 'VERTIGO'), ('Bo', 'HEAT')] and attendance(gap.c['Ana'], gap.c['VERTIGO'])[0] == 'went'
 
 
