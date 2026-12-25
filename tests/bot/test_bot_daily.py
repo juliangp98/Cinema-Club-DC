@@ -157,9 +157,9 @@ def test_one_post_a_day_for_both(bot):
     async def post(**more):
         return games.game_post_message({'id': 1, 'kind': 'trivia', 'question': q, **more})
     embed, view = asyncio.run(post(puzzle={'label': 'Four reels', 'blurb': 'Sixteen films.'}))
-    said = [(i.row, i.item.label) for i in view.children]
-    assert sorted(said) == [(0, 'A'), (0, 'B'), (0, 'C'), (0, 'D'), (1, "Play today's puzzle")] and embed.fields[-1].name == "Today's puzzle: Four reels"
-    assert next(i.item.custom_id for i in view.children if i.row == 1).startswith('mo:')          # opens a menu of your own
+    rows = [[b['label'] for b in row['components']] for row in view.to_components()]               # (as Discord gets it)
+    assert rows == [['A', 'B', 'C', 'D'], ["Play today's puzzle"]] and embed.fields[-1].name == "Today's puzzle: Four reels"
+    assert view.to_components()[1]['components'][0]['custom_id'].startswith('mo:')                 # opens a menu of your own
     alone, view = asyncio.run(post())
     assert not alone.fields and len(view.children) == 4
 

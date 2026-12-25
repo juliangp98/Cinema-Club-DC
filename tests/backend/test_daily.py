@@ -231,7 +231,7 @@ def test_a_club_that_goes_leaves_people_their_results(club):
     with app.app_context():
         references.delete_club(db.session.get(Group, club['other']))
         db.session.commit()
-        assert [(p.user_id, p.group_id) for p in DailyPlay.query.all()] == [(club['Cy'], None)]
+        assert [(p.user_id, p.group_id, p.status, p.earned) for p in DailyPlay.query.all()] == [(club['Cy'], None, 'done', 0)]      # (the kernels were the club's)
 
 
 def test_visitors_have_a_ceiling_and_members_dont(club, monkeypatch):
@@ -242,3 +242,36 @@ def test_visitors_have_a_ceiling_and_members_dont(club, monkeypatch):
     r = move(second, None, start=True)
     assert r.status_code == 400 and r.json['error'] == visitors.FULL
     assert move(first, None, pick=[1, 2, 3, 4]).status_code == move(client(club['Ana']), start=True).status_code == 200      # whoever's begun goes on
+
+
+def test_a_puzzle_that_cant_come_along_doesnt_stop_a_sign_in(club, monkeypatch):
+    import daily
+    c = client()
+    play(c, None)
+
+    def broken(user, visitor):
+        raise OSError('database is locked')
+    monkeypatch.setattr(daily, 'claim', broken)
+    code = client().post('/api/internal/site-link', json={'discord_user_id': '6600'}, headers=H).json['code']
+    assert c.post('/api/auth/from-discord', json={'token': code, 'go': True}).status_code == 200
+    assert c.get('/api/auth/me').json['user']['name'] == 'Ana'
+
+
+def test_nobody_else_makes_one_thats_being_made(club, monkeypatch):
+    """Whoever asks meanwhile hears there's none yet, and doesn't start on it too."""
+    import daily
+    from app import app, db
+    asked, day = [], daily.today() + timedelta(days=1)
+
+    class Slow:
+        LABEL, BLURB, about = 'Slow', '', staticmethod(lambda state: [])
+
+        @staticmethod
+        def make(day, rng, avoid):
+            asked.append(daily.puzzle(day))                     # somebody asks while it's being made
+            return {'n': 1}
+    monkeypatch.setattr(daily, 'GAMES', {k: Slow for k in daily.GAMES})
+    monkeypatch.setattr(daily, '_failed', {})
+    with app.app_context():
+        assert daily.puzzle(day).state_json and asked == [None] and daily._failed == {}
+        assert daily.puzzle(day) and len(asked) == 1

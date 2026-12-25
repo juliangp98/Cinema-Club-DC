@@ -38,7 +38,7 @@ KEEP, VISITORS_FOR = timedelta(days=90), timedelta(days=3)
 ENOUGH_PLAYED = 5                   # others who've finished, before how you did beside them says anything
 GONE = "There's no puzzle today. There'll be one tomorrow."
 TRY_AGAIN = 600                     # seconds before one that couldn't be made is tried again: it goes through the whole catalog
-_failed = {}                        # {day: when it last couldn't be}
+_failed = {}                        # {day: when it was last tried, while there's none}
 
 
 def today(group=None):
@@ -54,6 +54,7 @@ def puzzle(day):
     row = db.session.get(DailyPuzzle, day)
     if row or time.monotonic() - _failed.get(day, -TRY_AGAIN) < TRY_AGAIN:
         return row
+    _failed[day] = time.monotonic()                            # until it's there: whoever else asks meanwhile doesn't make it too
     lately = DailyPuzzle.query.filter(DailyPuzzle.day >= day - AGAIN_AFTER, DailyPuzzle.day < day).all()
     first = ROTA[day.weekday()]
     for kind in [first, *(k for k in GAMES if k != first)]:   # one that can't be made today gives way to one that can
@@ -70,8 +71,8 @@ def puzzle(day):
                 db.session.commit()
             except IntegrityError:                             # somebody else asked at the same moment
                 db.session.rollback()
+            _failed.pop(day, None)
             return db.session.get(DailyPuzzle, day)
-    _failed[day] = time.monotonic()
     return None
 
 

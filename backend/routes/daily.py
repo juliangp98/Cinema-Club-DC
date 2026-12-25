@@ -27,7 +27,9 @@ def daily_puzzle():
     """?group_id=: {puzzle}: today's, and where you are in it (daily.look). None: there isn't one."""
     import daily
     who, err = _who(request.args.get('group_id', type=int))
-    return err or jsonify({'puzzle': None if _closed(who) else daily.look(**who)})
+    if err or (err := None if who['user'] else _too_fast()):
+        return err
+    return jsonify({'puzzle': None if _closed(who) else daily.look(**who)})
 
 
 @app.route('/api/daily', methods=['POST'])

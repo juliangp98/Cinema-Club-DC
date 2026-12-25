@@ -34,19 +34,15 @@ class TriviaMoreButton(discord.ui.DynamicItem[discord.ui.Button], template=r'tri
 
 def trivia_view(q, puzzle=None):
     """The question's answers, and under them the day's puzzle, if the club plays it: one post a day for both."""
-    view = menu.view_of([[menu.button("Play today's puzzle", menu.to('daily'))]], public=True) if puzzle else discord.ui.View(timeout=None)
-    for item in view.children:
-        item.row = 1
-    for i, says in enumerate(embeds.letters(q)):
-        view.add_item(TriviaButton(q['id'], i, says, first=q.get('shape') == 'order', row=0))
-    return view
+    answers = [TriviaButton(q['id'], i, says, first=q.get('shape') == 'order') for i, says in enumerate(embeds.letters(q))]
+    return menu.view_of([answers, [menu.button("Play today's puzzle", menu.to('daily'))] if puzzle else []], public=True)
 
 
 class TriviaButton(discord.ui.DynamicItem[discord.ui.Button], template=r'trivia:(?P<qid>[0-9]+):(?P<i>[0-3])(?P<first>o?)'):
     """A / B / C / D under the question of the day in the channel: answers privately (one try). One to put in order
     opens privately (`first`), with this one first."""
-    def __init__(self, question_id, choice, says=None, first=False, row=None):
-        super().__init__(discord.ui.Button(label=says or embeds.LETTERS[choice], style=discord.ButtonStyle.secondary, row=row,
+    def __init__(self, question_id, choice, says=None, first=False):
+        super().__init__(discord.ui.Button(label=says or embeds.LETTERS[choice], style=discord.ButtonStyle.secondary,
                                            custom_id=f"trivia:{question_id}:{choice}{'o' if first else ''}"))
         self.question_id, self.choice, self.first = question_id, choice, first
 

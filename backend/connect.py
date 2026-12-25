@@ -14,6 +14,7 @@ CAST, FILMS = 12, 24                # how many of a film's people, and of a pers
 MOST = 10                           # people tried before it's over
 PAR = (2, 2, 3)                     # the shortest way, as often as this
 MAKES = 60
+REMEMBERED = 400                    # places on the way whose choices are kept in memory
 SHOWN = 4                           # steps of the chain in its picture
 
 
@@ -99,8 +100,20 @@ def catch_up(state, mine, now):
     return mine['gave_up'] or _done(state, mine) or mine['tried'] >= MOST and len(mine['chain']) % 2 == 0
 
 
+_offered = {}                       # {how they got here: what there was to pick from}, the latest: it takes a look through every film, and people take the same ways
+
+
 def _choices(state, mine):
     """What there is to pick from: people of the film they're at, or films of the person they've picked."""
+    here = state['from']['id'], state['to']['id'], *(x['id'] for x in mine['chain'])
+    if here not in _offered:
+        while len(_offered) >= REMEMBERED:
+            _offered.pop(next(iter(_offered)), None)
+        _offered[here] = _look(state, mine)
+    return _offered[here]
+
+
+def _look(state, mine):
     chain, been = mine['chain'], {state['from']['id'], *(x['id'] for x in mine['chain'][1::2])}
     if len(chain) % 2:
         rows = [r for r in _rows(who=[chain[-1]['id']])[:FILMS] if r[0] not in been]
