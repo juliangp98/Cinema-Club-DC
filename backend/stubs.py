@@ -273,7 +273,7 @@ def tell(rows):
         past.setdefault(r.stub_id, []).append(r)
     came = dict(db.session.query(User.id, User.letterboxd_past_at).filter(User.id.in_({s.user_id for s in rows}))) if past else {}
     for s in rows:
-        for col, value in _words(fed.get((s.user_id, s.title_key, s.logged_on), []), posts.get(s.id, []), s, past.get(s.id, ()), came.get(s.user_id)).items():
+        for col, value in _words(its_own(s, fed.get((s.user_id, s.title_key, s.logged_on), [])), posts.get(s.id, []), s, past.get(s.id, ()), came.get(s.user_id)).items():
             setattr(s, col, value)
 
 
@@ -413,7 +413,7 @@ def feed_films(ids, group_id):
 
 def first_club(user):
     """(the first of their clubs to begin, counts_from it), or (None, None)."""
-    from app import Group, GroupMembership, db
+    from app import Group, GroupMembership
     clubs = Group.query.join(GroupMembership, GroupMembership.group_id == Group.id).filter(
         GroupMembership.user_id == user.id, GroupMembership.status == 'active').all()
     club = min(clubs, key=lambda g: (counts_from(g.id), g.id), default=None)
@@ -457,26 +457,97 @@ def put(user, film, day, source, theirs=None, logged=None, **how):
     `theirs`: all their stubs of that title, when they're at hand: a new one joins them. `logged(day)`: whether their diary has the
     film on that day (it's the feed's that's asked, without one). Not committed."""
     from app import db, Stub
-    key, diary, ask = title_key(film['title']), source in DIARY, theirs is None
+    key, diary, ask, beside = title_key(film['title']), source in DIARY, theirs is None, []
     theirs = Stub.query.filter_by(user_id=user.id, title_key=key).order_by(Stub.id).all() if ask else theirs
     logged = logged or (lambda d: _in_diary(user.id, key, d))
     same = [x for x in theirs if letterboxd.same_film_as(x.film, film)]
-    s = _viewing(same, day, diary) or next((x for x in theirs if x.seen_on == day), None) or (diary and _redated(user, same, film, day, source, logged)) or None
+    s = _viewing(same, day, diary) or next((x for x in theirs if x.seen_on == day and not two_films(x, film, day, source)), None) \
+        or (diary and _redated(user, same, film, day, source, logged)) or None
     if s is None:
-        s = Stub(user_id=user.id, title=film['title'][:200], title_key=key, seen_on=day, source=source, **how)
+        s = Stub(user_id=user.id, title=film['title'][:200], title_key=key, seen_on=day, twin=_free(x.twin for x in theirs if x.seen_on == day), source=source, **how)
         db.session.add(s)
+        beside = [x for x in theirs if x.seen_on == day]
         theirs.append(s)
     else:
+        if diary and not letterboxd.same_film_as(s.film, film):       # we'd taken it for another film of that title: their diary knows
+            s.title, s.year, s.tmdb_id, s.poster_url, s.poster_of = film['title'][:200], film.get('year'), film.get('tmdb_id'), None, None
         s.source = min(source, s.source, key=WHY.index)
         if diary and s.logged_on not in (None, day) and logged(s.logged_on) and logged(day):       # (their diary has both days, so it's this one, and the other is its own)
             other, s.logged_on = s.logged_on, day
             put(user, film, other, source, theirs, logged, **how)
     if diary:
-        s.logged_on = s.logged_on or day
+        s.logged_on, s.sure = s.logged_on or day, True
     s.year, s.tmdb_id = s.year or film.get('year'), s.tmdb_id or film.get('tmdb_id')
     if ask:
         db.session.flush()
+    if beside:
+        _takes_its_own(s, beside)
     return s
+
+
+def two_films(stub, film, day, source):
+    """Whether `film` is another one than `stub` is of, of the same title: an original and its remake, both seen that day. What somebody types
+    can be read as the wrong one of two, so only where it's sure which film each is: this one's from their diary, and so was the one that's
+    there. One they add by hand is the film they picked, whatever's there."""
+    if source not in (*DIARY, 'site') or letterboxd.same_film_as(stub.film, film):
+        return False
+    apart = bool(stub.year and film.get('year') and abs(stub.year - film['year']) > 1)
+    if source == 'site':
+        return apart or bool(stub.tmdb_id and film.get('tmdb_id'))
+    logged = _logged_that_day(stub, day)
+    if apart:
+        return stub.sure or stub.source in ('site', 'letterboxd', 'export') or any(letterboxd.same_film_as(stub.film, f) for f in logged)
+    return {stub.tmdb_id, film.get('tmdb_id')} <= {f['tmdb_id'] for f in logged if f['tmdb_id']}      # (two of one year: only the feed's own numbers will do)
+
+
+def _logged_that_day(stub, day):
+    """The films of its title their diary has on a day: by the feed, an export they brought in, or Filmlinkd's posts about it."""
+    from app import LetterboxdEntry, LetterboxdPast, StubPost
+    return [e.film for e in LetterboxdEntry.query.filter_by(user_id=stub.user_id, watched_on=day) if title_key(e.title or '') == stub.title_key] + [
+        r.film for r in LetterboxdPast.query.filter_by(user_id=stub.user_id, watched_on=day, title_key=stub.title_key)] + [
+        f for p in (StubPost.query.filter(StubPost.stub_id == stub.id, StubPost.username.isnot(None)) if stub.id else ()) if (f := _posted_film(p))]
+
+
+def _posted_film(post):
+    read = json.loads(post.read_json or '{}')
+    return {'title': read['title'], 'year': read.get('year'), 'tmdb_id': None} if read.get('title') else None
+
+
+def _takes_its_own(stub, beside):
+    """A film that was down as the other one of its title gets the posts and the export's lines that are about it."""
+    from app import LetterboxdPast, StubPost, db
+    db.session.flush()
+    ids = [x.id for x in beside if x.id]
+    for p in StubPost.query.filter(StubPost.stub_id.in_(ids), StubPost.username.isnot(None)) if ids else ():
+        if (f := _posted_film(p)) and letterboxd.same_film_as(stub.film, f):
+            p.stub = stub
+    for r in LetterboxdPast.query.filter(LetterboxdPast.stub_id.in_(ids)) if ids else ():
+        if letterboxd.same_film_as(stub.film, r.film):
+            r.stub = stub
+
+
+def apart(a, b):
+    """Two of one title, from two diaries: different films, by their years."""
+    return bool(a.logged_on and b.logged_on and a.year and b.year and abs(a.year - b.year) > 1)
+
+
+def _free(taken):
+    taken = set(taken)
+    return next(n for n in range(len(taken) + 1) if n not in taken)
+
+
+def put_on(stub, day):
+    """Their viewing was on this day. Another film of the title can be on it already."""
+    from app import db, Stub
+    with db.session.no_autoflush:
+        there = Stub.query.filter(Stub.user_id == stub.user_id, Stub.title_key == stub.title_key, Stub.seen_on == day, Stub.id != stub.id).all()
+    stub.seen_on, stub.twin = day, _free(x.twin for x in there if x.seen_on == day)
+
+
+def its_own(stub, entries):
+    """What a diary says about a viewing, of what it has for that title and day: only that film's, if there are two of them."""
+    several = any(not letterboxd.same_film_as(a.film, b.film) for a in entries[:1] for b in entries[1:])
+    return [e for e in entries if letterboxd.same_film_as(stub.film, e.film)] if several else entries
 
 
 def _redated(user, theirs, film, day, source, logged):
@@ -500,7 +571,7 @@ def _onto(s, day, others, leaving=None):
     at a screening of ours then (`leaving`: but for that one)."""
     at = screenings_of([s]).get(s.id)
     if s.seen_on == s.logged_on and (not at or at.id == leaving or letterboxd.that_night(at, day)) and not any(x.seen_on == day for x in others):
-        s.seen_on = day
+        put_on(s, day)
     s.logged_on = day
 
 
@@ -532,7 +603,7 @@ def _day_known(s, day, theirs):
         return
     guess = lambda p: json.loads(p.read_json or '{}').get('guess') == s.seen_on.isoformat()
     if s.source == 'tap' or any(guess(p) for p in StubPost.query.filter_by(stub_id=s.id)):
-        s.seen_on = day
+        put_on(s, day)
 
 
 def moved(user, entry, was, leaving=None):
@@ -643,13 +714,16 @@ def _from_diary(user, heard, new, sure):
     do. `heard`: the guids in the feed this time, `new`: the ones that weren't in it before, or were on another day.
     `sure`: they chose "always", so a screening that fits is a check-in without asking; otherwise "Did you make it?" does that."""
     from app import db, LetterboxdEntry, Stub
-    rows = lambda: db.session.query(Stub.id, Stub.title_key, Stub.logged_on, Stub.seen_on, Stub.tmdb_id).filter(Stub.user_id == user.id).all()
+    rows = lambda: db.session.query(Stub.id, Stub.title, Stub.title_key, Stub.year, Stub.logged_on, Stub.seen_on, Stub.tmdb_id).filter(Stub.user_id == user.id).all()
     theirs = rows()                                         # (not the stubs themselves: with their whole history here, that's thousands)
-    have, seen = {(s.title_key, s.logged_on): s for s in theirs}, {(s.title_key, s.seen_on) for s in theirs}
+    have, seen = {}, {(s.title_key, s.seen_on) for s in theirs}
+    for s in theirs:
+        have.setdefault((s.title_key, s.logged_on), []).append({'title': s.title, 'year': s.year, 'tmdb_id': s.tmdb_id})
     entries = LetterboxdEntry.query.filter_by(user_id=user.id).order_by(LetterboxdEntry.watched_on, LetterboxdEntry.id).all()
     of = lambda e: (title_key(e.title), e.watched_on)
     # (read from a post first: the diary knows which film it is; from the export: it's the feed's now)
-    todo = [e for e in entries if e.guid in new or of(e) not in have or (e.tmdb_id and not have[of(e)].tmdb_id)]
+    todo = [e for e in entries if e.guid in new or of(e) not in have or (e.tmdb_id and not any(f['tmdb_id'] for f in have[of(e)]))
+            or not any(letterboxd.same_film_as(f, e.film) for f in have[of(e)])]      # (the remake beside its original, or it isn't the one we took it for)
     todo.sort(key=lambda e: of(e) not in seen)               # one we have for that very day is that one, not the night before's
     films = [{**e.film, 'rewatch': e.rewatch} for e in todo]
     for e, film, shows in zip(todo, films, letterboxd.playing(user, films)):
@@ -666,10 +740,34 @@ def _from_diary(user, heard, new, sure):
 def not_here(user, entries):
     """They say these diary entries weren't at one of our theatres. Caller commits."""
     from app import Stub
-    those = {(title_key(e.title), e.watched_on) for e in entries}
+    those = {}
+    for e in entries:
+        those.setdefault((title_key(e.title), e.watched_on), []).append(e)
     for s in Stub.query.filter_by(user_id=user.id, told=False) if those else ():
-        if (s.title_key, s.logged_on) in those:
+        said = those.get((s.title_key, s.logged_on))
+        if said and (any(letterboxd.same_film_as(s.film, e.film) for e in said) or not _has_a_twin(s)):
             s.place = 'home'
+
+
+def no_doubles(user):
+    """After two accounts became one: the same film twice that day, each beside its remake, is once. Not committed."""
+    from app import db, Stub
+    days = {(s.title_key, s.seen_on) for s in Stub.query.filter(Stub.user_id == user.id, Stub.twin > 0)}
+    for key, day in days:
+        kept = []
+        for s in Stub.query.filter_by(user_id=user.id, title_key=key, seen_on=day).order_by(Stub.twin).all():
+            mine = next((x for x in kept if letterboxd.same_film_as(x.film, s.film)), None)
+            if mine:
+                fold(mine, s)
+                db.session.delete(s)
+            else:
+                kept.append(s)
+        db.session.flush()
+
+
+def _has_a_twin(stub):
+    from app import Stub
+    return bool(stub.twin) or Stub.query.filter(Stub.user_id == stub.user_id, Stub.title_key == stub.title_key, Stub.seen_on == stub.seen_on, Stub.twin > 0).count() > 0
 
 
 def forget_photos(user):
@@ -721,9 +819,11 @@ def still_said(rows):
     if not rows:
         return {}
     out = {i: 'export' for i, in LetterboxdPast.query.filter(LetterboxdPast.stub_id.in_([s.id for s in rows])).with_entities(LetterboxdPast.stub_id)}
-    fed = {(uid, title_key(title), day) for uid, title, day in LetterboxdEntry.query.filter(LetterboxdEntry.user_id.in_({s.user_id for s in rows}), LetterboxdEntry.watched_on.in_(
-        {d for s in rows for d in (s.logged_on, s.seen_on) if d})).with_entities(LetterboxdEntry.user_id, LetterboxdEntry.title, LetterboxdEntry.watched_on)}
-    return {**out, **{s.id: 'letterboxd' for s in rows if (s.user_id, s.title_key, s.logged_on or s.seen_on) in fed}}
+    fed = {}
+    for e in LetterboxdEntry.query.filter(LetterboxdEntry.user_id.in_({s.user_id for s in rows}), LetterboxdEntry.watched_on.in_({d for s in rows for d in (s.logged_on, s.seen_on) if d})):
+        fed.setdefault((e.user_id, title_key(e.title), e.watched_on), []).append(e.film)
+    of = lambda s: fed.get((s.user_id, s.title_key, s.logged_on or s.seen_on), ())
+    return {**out, **{s.id: 'letterboxd' for s in rows if of(s) and (any(letterboxd.same_film_as(s.film, f) for f in of(s)) or not _has_a_twin(s))}}
 
 
 def claim(user):
@@ -877,7 +977,8 @@ def _same_viewing(post, day, shows, read):
         drop([was])
         db.session.refresh(post)
     else:
-        was.seen_on, was.told = day, False
+        put_on(was, day)
+        was.told = False
     return day, shows
 
 
@@ -942,7 +1043,7 @@ def _brought_back(user, film, day, read):
         _take_back(s, [sid for k in kept for sid in k.pop('missed', [])])
         if at:
             s.place, s.theatre_id, s.theatre_name, s.told = None, None, None, False
-        s.seen_on = day
+        put_on(s, day)
         for p, k in zip(posts, kept):
             p.read_json = json.dumps({**k, 'guess': day.isoformat()})
         db.session.commit()
@@ -1056,7 +1157,8 @@ def named(group, user, by, message_id, data):
     if was and was.place == 'home' and not where:
         read['place'] = 'home'
     read['exact'] = read['exact'] and source == 'photo'
-    if was and was.title_key == title_key(film['title']):    # it was right: only the place or day is new
+    another = re.search(r'\b(?:19|20)\d\d\)?\s*$', str(data.get('title') or '')) and was and not letterboxd.same_film_as(was.film, film)      # (the remake, they say, with its year)
+    if was and was.title_key == title_key(film['title']) and not another:    # it was right: only the place or day is new
         fix(user, was, {'where': read['place'], 'theatre': where, 'seen_on': day.isoformat(), 'format': was.format})
         return facts(was, group)
     if was:
@@ -1622,7 +1724,7 @@ def fix(user, stub, data):
     today = places.person_now(user).date()
     latest = max(stub.seen_on, today + AHEAD) if stub.source == 'photo' else today       # (a ticket can be for later)
     day = read_day(data['seen_on'], latest) if data.get('seen_on') else stub.seen_on
-    if day != stub.seen_on and Stub.query.filter_by(user_id=user.id, title_key=stub.title_key, seen_on=day).first():
+    if day != stub.seen_on and any(letterboxd.same_film_as(x.film, stub.film) for x in Stub.query.filter_by(user_id=user.id, title_key=stub.title_key, seen_on=day)):
         raise Refused('That film is on your list for that day already.', 409)
     sid, show = _as_int(where), None
     if not sid and where not in WHERE:
@@ -1637,7 +1739,9 @@ def fix(user, stub, data):
         if sid and not show:
             raise Refused("That screening wasn't of this film that day. Pick another.", 409)
     _elsewhere(user, stub, at, but=show)
-    stub.seen_on, stub.told, stub.place, stub.undone_at = day, True, 'home' if where == 'home' else 'theatre', None
+    if day != stub.seen_on:
+        put_on(stub, day)
+    stub.told, stub.place, stub.undone_at = True, 'home' if where == 'home' else 'theatre', None
     stub.theatre_id, stub.theatre_name = theatre.id if theatre else None, name
     stub.format = data['format'] if where == 'theatre' and data.get('format') in FORMATS else None
     if show:

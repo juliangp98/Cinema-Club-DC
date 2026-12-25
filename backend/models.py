@@ -874,6 +874,9 @@ class Stub(db.Model):
     year = db.Column(db.Integer)
     tmdb_id = db.Column(db.Integer, index=True)
     seen_on = db.Column(db.Date, nullable=False)
+    # 0, but for a remake seen on the same day as the original (stubs.two_films): two films of one title, a day
+    twin = db.Column(db.Integer, nullable=False, default=0, server_default='0')
+    sure = False                                                               # (while a diary's being read: which film it is comes from there)
     logged_on = db.Column(db.Date)                                             # the day their diary has it (they can change seen_on)
     place = db.Column(db.String(8))                                            # 'home' | 'theatre' | None: not known
     told = db.Column(db.Boolean, default=False)                                # they said where themselves
@@ -892,7 +895,7 @@ class Stub(db.Model):
     undone_at = db.Column(db.DateTime)                                         # they took it off their history
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
     theatre = db.relationship('Theatre', lazy=True)
-    __table_args__ = (db.UniqueConstraint('user_id', 'seen_on', 'title_key'), db.Index('ix_stub_whose_source_day', 'user_id', 'source', 'seen_on'))
+    __table_args__ = (db.UniqueConstraint('user_id', 'seen_on', 'title_key', 'twin'), db.Index('ix_stub_whose_source_day', 'user_id', 'source', 'seen_on'))
 
     # Where theatre visits are counted (club_stats.py), it reads like a screening.
     event_label = None

@@ -127,6 +127,11 @@ def _move_everything(keep, gone):
                 rows = _move_most(model, col, uniques, rows, keep)
             for row in rows:
                 other = next((x for x in (_same(model, row, u, col, keep.id) for u in uniques) if x), None)
+                if model.__name__ == 'Stub' and other and stubs.apart(other, row):      # an original and its remake, one from each
+                    row.user_id = keep.id
+                    stubs.put_on(row, row.seen_on)
+                    db.session.flush()
+                    continue
                 if other is None:
                     setattr(row, col, keep.id)
                 else:
@@ -137,6 +142,7 @@ def _move_everything(keep, gone):
     for name, col in LOOSE:
         model = getattr(app, name)
         model.query.filter(getattr(model, col) == gone.id).update({col: keep.id}, synchronize_session='fetch')
+    stubs.no_doubles(keep)
     stubs.tell(folded)
     _to_yourself(keep)
     _in_results(keep.id, gone.id)

@@ -59,7 +59,9 @@ def viewings(facts):
     aside = {(s.user_id, at[s.id].id): s for s in rows if s.id in at}
     entries = LetterboxdEntry.query.filter(LetterboxdEntry.user_id.in_(raters)).order_by(LetterboxdEntry.id).all()
     at_show = {(e.user_id, e.showtime_id): e for e in entries if e.showtime_id}
-    that_day = {(e.user_id, stubs.title_key(e.title or ''), e.watched_on): e for e in entries}
+    that_day = {}
+    for e in entries:
+        that_day.setdefault((e.user_id, stubs.title_key(e.title or ''), e.watched_on), []).append(e)
     said = _in_channel(rows, group)
     showing = {u.id for u in User.query.filter(User.id.in_(raters), User.letterboxd_sync.is_(True), User.letterboxd_ratings.is_(True), letterboxd.counts_in(group))}
     # …their diary's. Stars that only a file they brought in has are never anybody else's to see.
@@ -68,7 +70,7 @@ def viewings(facts):
 
     def viewing(v):
         s = aside.get((v.who, v.show)) if v.show else v.row
-        entry = v.show and at_show.get((v.who, v.show)) or s and next((e for day in (s.logged_on, s.seen_on) if (e := that_day.get((v.who, s.title_key, day)))), None)
+        entry = v.show and at_show.get((v.who, v.show)) or s and next((e[-1] for day in (s.logged_on, s.seen_on) if (e := stubs.its_own(s, that_day.get((v.who, s.title_key, day), [])))), None)
         stars = s.rating if s and s.rating is not None else entry.rating if entry else None
         posted = bool(s) and stars is not None and stars in said.get(s.id, ())
         theirs = bool(s) and brought.get(s.id) == stars and not (entry and entry.rating == stars)

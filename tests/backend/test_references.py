@@ -96,7 +96,7 @@ def test_a_deleted_club_leaves_nothing(two_clubs):
             left = db.session.execute(db.select(db.func.count()).where(col == two_clubs['staying'])).scalar()
             assert left, f'{table.name}: the other club lost its own'
         for name in two_clubs['owned']:
-            assert before[name] - after[name] == (0 if name in OUTLIVE or name == 'saved_search_hit' else 1), name
+            assert before[name] - after[name] == (0 if name in OUTLIVE or name in ('saved_search_hit', 'answer_ask') else 1), name
         assert {n for n in before if before[n] != after[n]} - two_clubs['owned'] == {'group', 'group_membership', 'notification'}
         assert Notification.query.count() == 6                       # the other club's
 

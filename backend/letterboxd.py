@@ -327,11 +327,13 @@ def posters(entries):
     if not entries:
         return {}
     ours = stubs.ours(entries, of=lambda e: e.guid)
-    of = lambda s: (s.user_id, s.title_key)
-    logged = {of(s): s.poster_url for s in Stub.query.filter(Stub.user_id.in_({e.user_id for e in entries}), Stub.title_key.in_(
-        {stubs.title_key(e.title) for e in entries})) if s.poster_url}
+    logged = {}
+    for s in Stub.query.filter(Stub.user_id.in_({e.user_id for e in entries}), Stub.title_key.in_({stubs.title_key(e.title) for e in entries})):
+        if s.poster_url:
+            logged.setdefault((s.user_id, s.title_key), []).append(s)
+    theirs = lambda e: next((s.poster_url for s in logged.get((e.user_id, stubs.title_key(e.title)), ()) if same_film_as(s.film, e.film)), None)
     pool = {p.tmdb_id: p.poster_url for p in PoolFilm.query.filter(PoolFilm.tmdb_id.in_({e.tmdb_id for e in entries if e.tmdb_id}))}
-    return {e.guid: (ours[e.guid].poster_url if e.guid in ours else None) or logged.get((e.user_id, stubs.title_key(e.title))) or pool.get(e.tmdb_id)
+    return {e.guid: (ours[e.guid].poster_url if e.guid in ours else None) or theirs(e) or pool.get(e.tmdb_id)
             for e in entries}
 
 
@@ -564,12 +566,14 @@ def theatre_guesses(user):
     """[{id, title, year, watched_on, rating, poster_url, pick, options: [a screening]}]"""
     import check_ins
     import stubs
-    from app import db, LetterboxdEntry, Stub, _screening_item
+    from app import LetterboxdEntry, Stub, _screening_item
     entries = (LetterboxdEntry.query.filter_by(user_id=user.id, status='unmatched')
                .order_by(LetterboxdEntry.watched_on.desc(), LetterboxdEntry.id.desc()).all())
-    told = {tuple(s) for s in db.session.query(Stub.title_key, Stub.logged_on).filter(
-        Stub.user_id == user.id, db.or_(Stub.told.is_(True), Stub.undone_at.isnot(None)))} if entries else ()
-    entries = [e for e in entries if (stubs.title_key(e.title), e.watched_on) not in told]      # they've said, on Your stubs
+    told = {}
+    for s in Stub.query.filter(Stub.user_id == user.id, Stub.logged_on.in_({e.watched_on for e in entries})) if entries else ():
+        told.setdefault((s.title_key, s.logged_on), []).append(s)
+    its = lambda e: (lambda some: next((s for s in some if same_film_as(s.film, e.film)), some[0] if some else None))(told.get((stubs.title_key(e.title), e.watched_on), []))
+    entries = [e for e in entries if not (s := its(e)) or not (s.told or s.undone_at)]      # they've said, on Your stubs
     said = {a.showtime_id: a.status for a in check_ins.answers([user.id])} if entries else {}
     out = []
     for e, those in zip(entries, playing(user, [e.film for e in entries])):

@@ -31,7 +31,7 @@ TYPES = {
     'poll_result': ('How a poll came out', 'Your kernels and your place.'),
     'challenge_result': ('How a challenge came out', 'One you played or backed, and when somebody backs you.'),
     'challenge_open': ('New challenges to watch', 'When members start one the club can see.'),
-    'reviews': ('Something is waiting for your OK', 'The question of the day or the bingo card, where the club says Ask first, or an answer somebody says a puzzle should have taken.'),
+    'reviews': ('Something is waiting for your OK', 'A post, where the club says Ask first, or an answer somebody says a puzzle should have taken.'),
     # Running a club (R15): an email per join request (admins always get one)
     'join_requests': ('Someone asks to join', 'An email with a button to answer it, whatever you chose above. The club’s admins always get one.'),
 }

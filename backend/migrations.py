@@ -323,6 +323,7 @@ def migrate():
     _backfill_title_normalized()
     _migrate_server_members()
     _one_personal_plan()
+    _two_films_of_one_title()
     _index_lookups()
     # Cities: every theatre's city and area come from the scraper registry
     # (seed_theatres keeps them current; this fills them in before it runs).
@@ -593,6 +594,47 @@ def _migrate_trivia_slots():
     db.session.execute(db.text("DROP TABLE trivia_question"))
     db.session.execute(db.text("ALTER TABLE trivia_question_new RENAME TO trivia_question"))
     db.session.commit()
+
+
+def _two_films_of_one_title():
+    """A person had one film of a title a day; an original and its remake can be two (Stub.twin). What a table is unique by can only be
+    changed by making it again: all in one go, so it's the old one or the new one whatever happens, and never without a copy first."""
+    import sqlite3
+    from sqlalchemy.schema import CreateIndex, CreateTable
+    import backup
+    from app import Stub
+    db.session.commit()
+    path = db.engine.url.database
+    if db.engine.url.get_backend_name() != 'sqlite' or not path or path == ':memory:':
+        return
+    con = sqlite3.connect(path, timeout=60, isolation_level=None)
+    try:
+        have = [r[1] for r in con.execute('PRAGMA table_info(stub)')]
+        if not have or 'twin' in have:
+            return
+        if backup.folder() and not backup.save('before-update'):
+            return                                         # the next start tries again
+        table = Stub.__table__
+        made = str(CreateTable(table).compile(db.engine)).strip()
+        cols = ', '.join(c for c in have if c in table.columns)
+        con.execute('BEGIN IMMEDIATE')
+        try:
+            con.execute('DROP TABLE IF EXISTS stub_new')
+            con.execute(made.replace('CREATE TABLE stub ', 'CREATE TABLE stub_new ', 1))
+            con.execute(f'INSERT INTO stub_new ({cols}) SELECT {cols} FROM stub')
+            before, after = (con.execute(f'SELECT count(*), coalesce(sum(id), 0) FROM {t}').fetchone() for t in ('stub', 'stub_new'))
+            if before != after or set(have) - set(table.columns.keys()):
+                raise RuntimeError(f'the new table has {after}, and the old one {before}')
+            con.execute('DROP TABLE stub')
+            con.execute('ALTER TABLE stub_new RENAME TO stub')
+            for i in table.indexes:
+                con.execute(str(CreateIndex(i).compile(db.engine)))
+            con.execute('COMMIT')
+        except Exception:
+            con.execute('ROLLBACK')
+            raise
+    finally:
+        con.close()
 
 
 def seed_theatres():
