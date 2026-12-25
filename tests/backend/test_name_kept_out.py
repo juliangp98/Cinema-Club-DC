@@ -78,6 +78,35 @@ def test_two_accounts_that_become_one(c):
         assert out_since(vi) and set(share_prefs(vi).values()) == {'never'}
 
 
+def test_an_account_that_joins_one_kept_out(c):
+    """A stat somebody put up about the one that goes: it comes down, now that it's about somebody who keeps out."""
+    import accounts
+    from app import app, db, DiscordPost, User
+    out(c, 'Vi')
+    with app.app_context():
+        db.session.add(DiscordPost(group_id=1, kind='stat', user_id=c['Ana'], note=f"longest_sit:{c['Bo']}:2031", status='posted', post_at=NOON, message_id='66'))
+        db.session.commit()
+        accounts.merge(db.session.get(User, c['Vi']), db.session.get(User, c['Bo']))
+        db.session.commit()
+        assert DiscordPost.query.filter_by(message_id='66').one().status == 'removing'
+
+
+# ─── On the site, everything's as it was ──────────────────────────────────────
+
+def test_the_clubs_year_on_the_site_still_has_them(c):
+    """The switch is about the channel. (And a gap here would say they'd turned it on.)"""
+    for n in ('Ana', 'Bo'):
+        for i in range(6):
+            seen(c, f'{n} {i}', n, day=-2 - i, runtime_minutes=100 + i)
+    names = lambda: [x['user']['name'] for x in client(c['Ana']).get('/api/groups/1/recap', query_string={'period': '2031'}).json['everyone']]
+    before = names()
+    assert 'Bo' in before
+    out(c)
+    assert names() == before
+    out(c, on=False), shares(c, 'Bo', 'milestones', 'never')
+    assert 'Bo' not in names()                                              # that one's theirs to say about the page, too
+
+
 # ─── What the bot says by itself ──────────────────────────────────────────────
 
 @pytest.mark.parametrize('choice', ['ask', 'always'])
@@ -137,6 +166,36 @@ def test_new_stats(c):
     assert gone['gone'] in ('600', '601') and gone['alone']              # Bo's comes down, Cy's stays
     seen(c, 'Bo 200', 'Bo', runtime_minutes=200), seen(c, 'Cy 200', 'Cy', runtime_minutes=200)
     assert not [p for p in due('news') if 'Bo' in str(p.get('text'))]
+
+
+def test_a_stat_waiting_for_its_turn(c, clock):
+    """It was due when they turned it on. Off again a moment later, it's still not said."""
+    for n in ('Ana', 'Bo'):
+        seen(c, f'{n} 110', n, day=-20, runtime_minutes=110)
+    assert due('news') == []
+    clock(hour=4)
+    seen(c, 'Bo 160', 'Bo', runtime_minutes=160)
+    assert due('news') == []                                              # not at this hour
+    out(c), out(c, on=False)
+    clock(hour=12)
+    assert not [p for p in due('news') if 'Bo' in str(p.get('text'))]
+
+
+def test_one_of_the_clubs_that_names_them(c, clock):
+    """Cy put it up, and it's about Ana: "Heat went from one star to four and a half for Ana the second time"."""
+    from app import app, DiscordPost
+    from test_second_looks import rated
+    rated(c, 'Ana', 'Heat', -40, 1), rated(c, 'Ana', 'Heat', -2, 4.5)
+    r = client(c['Cy']).post('/api/discord/shares', json={'kind': 'stat', 'group_id': 1, 'stat': 'changed:club:2031-06'})
+    assert 'Ana' in str(due_posts())
+    went_out(r.json['id'])
+    status = lambda: [p.status for p in DiscordPost.query.filter_by(kind='stat')]
+    out(c, 'Bo')
+    with app.app_context():
+        assert status() == ['posted']                                     # it isn't about Bo
+    out(c, 'Ana')
+    with app.app_context():
+        assert status() == ['removing']
 
 
 def test_a_bingo(c):

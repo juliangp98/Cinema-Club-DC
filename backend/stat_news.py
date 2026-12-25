@@ -208,8 +208,12 @@ def told(group, d, now):
 
 def take_down(user):
     """What the channel was told of theirs comes down: the stats, and the replies when their stars moved. 'unsaid' until the bot has done it
-    (to_take_down). One that's on its way doesn't go up. The caller commits."""
-    from app import GamePost
+    (to_take_down). One that's on its way, or waiting for its turn, doesn't go up, even if they change their mind back. The caller commits."""
+    from app import GamePost, Group, GroupMembership
+    for group in Group.query.join(GroupMembership).filter(GroupMembership.user_id == user.id, GroupMembership.status == 'active'):
+        theirs = lambda d: d['user_id'] == user.id
+        if any(map(theirs, json.loads(club_news._raw(group) or '{}').get('due') or [])):
+            club_news._change(group, lambda was: {**was, 'due': [d for d in was.get('due') or [] if not theirs(d)]})
     for p in GamePost.query.filter(GamePost.kind == 'news', GamePost.status.in_(('approved', 'posted')),
                                    (GamePost.ref.like('stat:%') | GamePost.ref.like('reply:%'))):
         said = json.loads(p.payload_json or '{}')

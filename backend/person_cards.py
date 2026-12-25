@@ -20,6 +20,9 @@ up by itself (stat_news.py) are somebody else's to everyone.
 
 Their month or year (recap: person_recaps.py's) is only theirs to post, as their club sees it.
 """
+import re
+
+import club_names
 import club_news
 import person_recaps
 import stubs
@@ -110,6 +113,13 @@ def heard_of(user, group, facts=None):
         shows = Showtime.query.options(db.joinedload(Showtime.movie), db.joinedload(Showtime.theatre)).filter(Showtime.id.in_(ids)).all()
         return {sid for sid, it in club_news.heard(group, user, shows).items() if it['at']}
     return once(('heard of', group.id, user.id), read)
+
+
+def club_stat_names(group, name, user):
+    """Whether one of the club's has them in it ("Ana and Bo went together the most"), if they could be named."""
+    with club_names.in_club(group.id):
+        told = tidbits.one(group, name, named={*club_news.nameable(group), user.id}, heard=club_news.knows(group))
+        return bool(told) and re.search(rf'(?<!\w){re.escape(user.name)}(?!\w)', told['text']) is not None
 
 
 def with_share(group, stats, by):

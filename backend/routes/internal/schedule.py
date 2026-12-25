@@ -15,7 +15,7 @@ from app import (FRONTEND_URL, Group, Message, Movie, Poll, Showtime, ShowtimeTh
     tmdb_matches, too_many, watch_shared)
 from routes.schedule import open_film
 from routes.internal.common import _discord_member, club_or_channel, club_people, request_group, request_scope, require_internal, resolve_discord_user
-from sharing import kept_out, quiet_ids, sayable
+from sharing import kept_out, may_name_plan, sayable
 
 
 @app.route('/api/internal/films/find')
@@ -91,7 +91,8 @@ def internal_showtimes():
     group = request_scope(people=True)
     limit = min(request.args.get('limit', 200, type=int), 500)
     showtimes = _listed(group).order_by(Showtime.start_time).limit(limit).all()
-    return jsonify([for_discord(s.to_dict(group_id=group.id), group.id, public=request.args.get('public') == '1') for s in showtimes])
+    public = may_name_plan(group.id, [s.id for s in showtimes]) if request.args.get('public') == '1' else None
+    return jsonify([for_discord(s.to_dict(group_id=group.id), group.id, public) for s in showtimes])
 
 
 @app.route('/api/internal/showtimes/by-day')
@@ -115,17 +116,18 @@ def internal_showtime_titles():
     return jsonify(listings.titles(_listed(request_scope(people=request.args.get('planned') == '1'))))
 
 
-def for_discord(d, group_id, public=False):
+def for_discord(d, group_id, public=None):
     """A showtime dict as that club's server may show it: attendees / maybes
     name only members in its server (attendees_more / maybes_more count the
     rest), and reactions are counts only. No club (a server that isn't
     connected, another city's listings): nobody's plans, not even a count.
-    `public`: for a card in a channel, where nobody who never shares their plans is named."""
+    `public`: for a card in a channel, who may be named for it there (sharing.may_name_plan's answer)."""
     if not group_id:
         return {**d, 'attendees': [], 'maybes': [], 'attendees_more': 0, 'maybes_more': 0, 'reactions': {}, 'message_count': 0}
     shown, out = present_user_ids(group_id), kept_out(group_id) if public else {}
     if public:
-        shown = shown - quiet_ids([p['id'] for key in ('attendees', 'maybes') for p in d.get(key) or []])
+        going = {p['id'] for key in ('attendees', 'maybes') for p in d.get(key) or []}
+        shown = shown - (going - {u.id for u in User.query.filter(User.id.in_(going)) if public(u, d['id'])})
     for key in ('attendees', 'maybes'):
         people = d.get(key) or []
         d[key] = [p for p in people if p['id'] in shown]
@@ -370,15 +372,14 @@ def internal_digest():
 
     # Names are only members in the club's server (and, for watchlists, only
     # if they let the digest mention them); everyone else is a *_more count.
-    whos_going = []
+    whos_going, may = [], may_name_plan(group.id, [s.id for s in showtimes])
     for s in showtimes:
         going = [r.user for r in s.rsvps
                  if r.status == 'going' and r.user and r.group_id == group.id]
         if going:
-            # Members who never share their RSVPs are counted, not named.
             shown, more = split_present(going, group.id)
-            quiet = [u for u in shown if share_prefs(u)['rsvp'] == 'never']
-            shown, more = [u for u in shown if u not in quiet], more + len(quiet)
+            told = [u for u in shown if may(u, s.id)]            # (the rest haven't said so there themselves: they're counted)
+            shown, more = told, more + len(shown) - len(told)
             whos_going.append({**_showtime_brief(s), 'going': [u.name for u in shown], 'going_more': more})
 
     import notify

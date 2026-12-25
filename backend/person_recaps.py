@@ -265,7 +265,7 @@ def _who_else(group):
     from app import discord_group, share_prefs
     if discord_group(group.id):
         return {'named': set(club_news.nameable(group)), 'heard': recaps.knows(group)}
-    return {'named': {uid for uid, u in tidbits.facts(group).people.items() if share_prefs(u)['milestones'] != 'never'}, 'heard': lambda uid, show: {show.id: {'at': True}}}
+    return {'named': {uid for uid, u in tidbits.facts(group).people.items() if share_prefs(u, under=True)['milestones'] != 'never'}, 'heard': lambda uid, show: {show.id: {'at': True}}}
 
 
 def _all_at(films, out, home):

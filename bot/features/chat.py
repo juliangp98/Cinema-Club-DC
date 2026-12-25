@@ -243,7 +243,7 @@ def looks_like_injection(text):
 
 
 CHAT_HISTORY_TURNS = 6          # ~3 back-and-forth exchanges per channel (token budget)
-_chat_history = {}             # channel id -> deque[{role, content}]
+_chat_history = {}             # channel id -> deque[{role, content, at: when it was said (naive UTC, as text)}]
 
 # ── Anti-spam rate limiting for the @-mention chat ────────────────────────────
 # Tight per-user budget with occasional silly nudges (not silent drops), a
@@ -596,6 +596,16 @@ def by_name(message, text, unsaid=()):
     return leave_out(re.sub(r'<@!?(\d+)>', lambda m: names.get(m[1], 'someone'), text), unsaid)
 
 
+def as_shown(guild, unsaid):
+    """`unsaid`, with what each of them goes by on Discord too, which the backend doesn't know."""
+    out = []
+    for u in unsaid:
+        member = guild.get_member(int(u['id'])) if hasattr(guild, 'get_member') and str(u['id']).isdigit() else None
+        shown = {getattr(member, k, None) for k in ('display_name', 'global_name', 'name')} - {None, '', *(n for n, _ in u['names'])}
+        out.append({**u, 'names': sorted([*u['names'], *([n, ' ' not in n] for n in shown)], key=lambda n: -len(n[0]))})      # (one word: only just so)
+    return out
+
+
 def leave_out(text, unsaid):
     for name, just_so in (n for u in unsaid for n in u['names']):
         text = re.sub(rf'(?<!\w){re.escape(name)}(?!\w)', 'someone', text, flags=0 if just_so else re.I)
@@ -710,11 +720,16 @@ async def on_message(message: discord.Message):
             except Exception as e:
                 print(f'chat-context fetch failed: {e}')
                 ctx = {'user': {'linked': False}, 'upcoming': []}
+                if message.guild:                        # nobody knows who's to be left out: so nobody's named, and nothing's remembered
+                    prompt, ctx['unsaid'] = re.sub(r'<@!?\d+>', 'someone', prompt), None
 
-            unsaid = ctx.get('unsaid') or ()
+            unsaid = as_shown(message.guild, ctx.get('unsaid') or ())
             prompt = by_name(message, prompt, unsaid)
             hist = _chat_history.setdefault(message.channel.id,
                                             deque(maxlen=CHAT_HISTORY_TURNS))
+            # What was said before somebody last turned "Keep my name out" on may be about them, by a name nobody could look for.
+            since = max((u.get('since') or '' for u in unsaid), default='')
+            turns = [t for t in hist if t['at'] > since] if ctx.get('unsaid', ()) is not None else []
             # Context goes in the SYSTEM prompt as terse text (not appended to the
             # user turn as JSON — small models echo that straight back).
             system = chat_system(ctx.get('club')) + (DEFLECT_SIGNAL_INSTRUCTION if USE_DEFLECT_SIGNAL else '')
@@ -724,7 +739,7 @@ async def on_message(message: discord.Message):
                            'mention this block. Use it silently, and only if they ask '
                            "what's playing, want a rec, or ask what somebody has seen. ---\n" + ctx_text)
             messages = ([{'role': 'system', 'content': system}]
-                        + [{**turn, 'content': leave_out(turn['content'], unsaid)} for turn in hist]      # (they may have turned it on since)
+                        + [{'role': turn['role'], 'content': leave_out(turn['content'], unsaid)} for turn in turns]
                         + [{'role': 'user', 'content': prompt}])
             # Replies are 1–2 short sentences — a tight max_tokens keeps each
             # call's reserved budget small (Groq counts it against the daily cap)
@@ -742,8 +757,9 @@ async def on_message(message: discord.Message):
         blank = not reply
         reply = reply or '…my mind went blank. Ask me again?'
         # Keep only the bare prompt/reply in history (not the bulky context or link).
-        hist.append({'role': 'user', 'content': prompt})
-        hist.append({'role': 'assistant', 'content': reply})
+        at = discord.utils.utcnow().replace(tzinfo=None).isoformat()
+        hist.append({'role': 'user', 'content': prompt, 'at': at})
+        hist.append({'role': 'assistant', 'content': reply, 'at': at})
         if not (blank or deflected):
             reply = reply[:1850] + more_like_this(ctx)
         await message.reply(reply[:2000], mention_author=False)

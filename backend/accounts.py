@@ -53,6 +53,10 @@ def merge(keep, gone):
     db.session.flush()                 # free the unique Discord id first
     keep.discord_user_id = discord_id
     keep.discord_username = keep.discord_username or handle
+    import sharing
+    if sharing.share_prefs(keep)['milestones'] == 'never' or keep.stats_shown is False:      # theirs to say for what the other one had up, too
+        db.session.flush()
+        sharing.take_down_stats(keep)
     _drop(gone)
 
 

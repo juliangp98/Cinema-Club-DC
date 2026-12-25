@@ -96,13 +96,13 @@ def _find_people(group, text):
 
 def unsaid(group):
     """Whoever keeps their name out of the club's channel, for the bot to leave out of what it sends the AI, which could say it back: [{id: their
-    Discord id, names: [[a name, whether only when it's written just so]]}], by the same rules as above."""
+    Discord id, names: [[a name, whether only when it's written just so]], since: when they turned it on}], by the same rules as above."""
     import sharing
     people, kept = facts(group).people, sharing.kept_out(group.id)
     first = Counter(u.name.split()[0].lower() for u in people.values() if u.name.strip())
     names = lambda u: {u.name.strip(), *(n for n in u.name.split()[:1] if first[n.lower()] == 1), u.own_name.strip()} - {''}
-    return [{'id': people[uid].discord_user_id, 'names': [[n, all(quote_replies.is_word(w) for w in n.lower().split())] for n in sorted(names(people[uid]), key=len, reverse=True)]}
-            for uid in kept if uid in people]
+    return [{'id': people[uid].discord_user_id, 'names': [[n, all(quote_replies.is_word(w) for w in n.lower().split())] for n in sorted(names(people[uid]), key=len, reverse=True)],
+             'since': kept[uid].isoformat()} for uid in kept if uid in people]
 
 
 # ─── What's true ──────────────────────────────────────────────────────────────

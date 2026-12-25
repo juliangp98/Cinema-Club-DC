@@ -143,6 +143,15 @@ def test_polls_are_announced_only_for_server_members(synced):
         assert render_post(post)['creator'] is None                                  # never someone outside the server
 
 
+def posted_plan(g, who, sid):
+    """They put it in the club's channel themselves."""
+    from app import app, db, DiscordPost, SharedRsvp
+    with app.app_context():
+        db.session.add(DiscordPost(group_id=1, kind='rsvp', user_id=g[who], status='posted', post_at=datetime.now(), message_id=f'9{sid}{g[who]}',
+                                   rsvps=[SharedRsvp(user_id=g[who], showtime_id=sid)]))
+        db.session.commit()
+
+
 def test_bot_lists_name_server_members_and_count_the_rest(going):
     from app import app, db, Reaction
     g = going
@@ -150,7 +159,10 @@ def test_bot_lists_name_server_members_and_count_the_rest(going):
         db.session.add_all([Reaction(user_id=g['Cy'], showtime_id=g['S1'], group_id=1, emoji='🔥'),
                             Reaction(user_id=g['Ana'], showtime_id=g['S1'], group_id=1, emoji='🔥')])
         db.session.commit()
-    st = client().get('/api/internal/showtimes', query_string={'public': 1, 'group_id': 1, 'movie_id': g['M1']}, headers=H).json[0]
+    ask = lambda **q: client().get('/api/internal/showtimes', query_string={'group_id': 1, 'movie_id': g['M1'], **q}, headers=H).json[0]
+    c(g, 'Ana').put('/api/discord/prefs', json={'rsvp': 'always'})
+    posted_plan(g, 'Dee', g['S1'])
+    st = ask(public=1)
     assert [a['name'] for a in st['attendees']] == ['Ana', 'Dee'] and st['attendees_more'] == 2
     assert st['reactions']['🔥']['count'] == 2 and [u['name'] for u in st['reactions']['🔥']['users']] == ['Ana']
     card = client().get('/api/internal/discussion/thread', query_string={'showtime_id': g['S1'], 'group_id': 1}, headers=H).json['card']
@@ -217,13 +229,29 @@ def test_the_digest_names_only_those_who_said_yes(watching):
     assert one['watchers'] == [] and one['more'] == 1                                # on their list, but "never" wins
 
 
-def test_whos_going_respects_never_share(watching):
+def test_plans_nobody_posted_are_counted(watching):
+    """The digest, a film's card and a list in the channel: named are the ones who said so there themselves, or picked Always."""
     g = watching
-    going = next(x for x in digest()['whos_going'] if x['showtime_id'] == g['S1'])
-    assert going['going'] == ['Ana', 'Dee', 'Newbie'] and going['going_more'] == 2
+    public = {'public': 1, 'group_id': 1}
+
+    def said():
+        whos = next(x for x in digest()['whos_going'] if x['showtime_id'] == g['S1'])
+        film = client().get('/api/internal/showtimes', query_string={**public, 'movie_id': g['M1']}, headers=H).json[0]
+        rows = [r for d in client().get('/api/internal/showtimes/by-day', query_string=public, headers=H).json['days'] for r in d['rows'] if r['movie_id'] == g['M1']]
+        assert (whos['going'], whos['going_more']) == ([a['name'] for a in film['attendees']], film['attendees_more']) == (rows[0]['going'], rows[0]['going_more'])
+        return whos['going'], whos['going_more']
+    c(g, 'Ana').put('/api/discord/prefs', json={'rsvp': 'ask'})
+    assert said() == ([], 5)
+    c(g, 'Ana').put('/api/discord/prefs', json={'rsvp': 'always'})
+    assert said() == (['Ana'], 4)
+    posted_plan(g, 'Dee', g['S2'])
+    assert said() == (['Ana'], 4)                                                      # another screening's
+    posted_plan(g, 'Dee', g['S1'])
+    assert said() == (['Ana', 'Dee'], 3)
     c(g, 'Dee').put('/api/discord/prefs', json={'rsvp': 'never'})
-    going = next(x for x in digest()['whos_going'] if x['showtime_id'] == g['S1'])
-    assert going['going'] == ['Ana', 'Newbie'] and going['going_more'] == 3
+    assert said() == (['Ana'], 4)
+    mine = client().get('/api/internal/showtimes', query_string={'group_id': 1, 'movie_id': g['M1'], 'discord_user_id': '7101'}, headers=H).json[0]
+    assert [a['name'] for a in mine['attendees']] == ['Ana', 'Dee', 'Newbie']          # a menu only one member sees has everybody, as on the site
 
 
 def test_delivery_emails_only_those_who_chose_email(watching, monkeypatch):

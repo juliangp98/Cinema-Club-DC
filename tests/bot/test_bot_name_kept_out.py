@@ -266,6 +266,46 @@ def test_the_ai_is_never_told_who_she_is(club):
     assert 'someone' in club.asked_ai[-4][-1]['content']
 
 
+def test_what_was_said_before_isnt_remembered(club, monkeypatch):
+    """On Discord she goes by a name the site has never heard. What the bot said about her then doesn't go back to the AI, and her name there
+    is nobody's."""
+    from features import chat
+    chat._chat_history.clear()
+    shown = 'Willa D'
+
+    async def ai(messages, **_):
+        club.asked_ai.append(messages)
+        return 'Willa D has seen two, the latest was SEENMARK'
+    monkeypatch.setattr(chat.llm, 'chat', ai)
+    says_it(club, HIS, f'@CinemaBot what has <@{HER}> seen?', tags=[(HER, shown)])
+    says_it(club, HIS, '@CinemaBot and the latest one?')
+    assert shown in json.dumps(club.asked_ai[-1])
+    out(club)
+    says_it(club, HIS, '@CinemaBot and what was the latest one?')
+    assert shown not in json.dumps(club.asked_ai[-1]) and len(club.asked_ai[-1]) == 2
+    says_it(club, HIS, '@CinemaBot thanks, and since?')
+    assert len(club.asked_ai[-1]) == 4                                              # what's been said since is
+    member = NS(display_name=shown, global_name='willa', name='wilhelmina_d')
+    kept = chat.as_shown(NS(get_member=lambda i: member if i == HER else None), [{'id': str(HER), 'names': [['Wilhelmina', False]], 'since': '2026'}])
+    assert chat.leave_out('did willa d or wilhelmina_d like it? ask willa. Free will', kept) == 'did someone or someone like it? ask someone. Free will'
+
+
+def test_when_nobody_can_say_who_keeps_out_nobodys_named(club, monkeypatch):
+    from features import chat
+    chat._chat_history.clear()
+    says_it(club, HIS, f'@CinemaBot what has <@{HER}> seen?', tags=[(HER, 'Willa D')])
+    get = chat.api.get
+
+    async def down(path, **k):
+        if path == '/api/internal/chat-context':
+            raise OSError('down')
+        return await get(path, **k)
+    monkeypatch.setattr(chat, 'api', NS(get=down, post=chat.api.post))
+    says_it(club, HIS, f'@CinemaBot does <@{HER}> like it?', tags=[(HER, 'Willa D')])
+    asked = club.asked_ai[-1]
+    assert 'Willa' not in json.dumps(asked) and len(asked) == 2 and 'does someone like it' in asked[-1]['content']
+
+
 def test_a_question_about_her_ticket_has_no_name(club):
     from features.stubs import _ask
     tap = lambda: client().post('/api/internal/stubs/tap', headers=H, json={'message_id': '777002', 'group_id': 1, 'guild_id': str(GUILD), 'what': 'film', 'on': True,

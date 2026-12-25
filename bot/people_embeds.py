@@ -162,9 +162,9 @@ def not_here(name):
     return _card(plain(name), f"{plain(name)} isn't in this club.")
 
 
-def private(embed, name):
-    """The card can't be posted, and why, under it."""
-    embed.set_footer(text=f'Only for you. {name} keeps this out of the channel.')
+def private(embed):
+    """The card can't be posted. (It doesn't say who'd rather not.)"""
+    embed.set_footer(text="Only for you. This one doesn't go in the channel.")
     return embed
 
 
@@ -288,7 +288,7 @@ def privacy_embed(p):
 
 def _chosen(c):
     now = dict(map(tuple, c['modes']))[c['value']]
-    more = " What's on tonight only counts you, unless you've posted it." if (c['kind'], c['value']) == ('rsvp', 'ask') else ''
+    more = " I only count you, unless you've posted it." if (c['kind'], c['value']) == ('rsvp', 'ask') else ''
     return f"{c['label']}: **{now}{'.' if more else ''}**{more}"
 
 

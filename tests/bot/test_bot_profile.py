@@ -119,7 +119,7 @@ def test_only_you_can_post_what_your_own_screen_shows(pair):
     shares(ANA, milestones='never', watchlist='never')
     for screen, title in (('profile', 'Ana'), ('stubs', "Ana's stubs"), ('watchlist', "Ana's watchlist")):
         bo = phone().open(screen, u=str(ANA))
-        assert bo.embed.title == title and 'Post it here' not in bo.labels and 'Ana keeps this out of the channel' in bo.text
+        assert bo.embed.title == title and 'Post it here' not in bo.labels and "Only for you. This one doesn't go in the channel." in bo.text
 
 
 # ─── Stubs ────────────────────────────────────────────────────────────────────
@@ -348,7 +348,7 @@ def test_privacy_is_the_sites_page(pair):
     bo = profile(phone()).press('Privacy')
     assert bo.embed.title == 'Privacy' and 'Post it here' not in bo.labels
     [channel, page] = bo.embed.fields
-    assert channel.value.splitlines() == ["Your plans: **Ask me.** What's on tonight only counts you, unless you've posted it.", "Milestones, stats and the month's card: **On**",
+    assert channel.value.splitlines() == ["Your plans: **Ask me.** I only count you, unless you've posted it.", "Milestones, stats and the month's card: **On**",
                                           'Your bingo wins: **On**', 'Your watchlist: **Ask me**', 'Your comments: **Ask me**', 'Challenges and tournaments: **Ask me**']
     assert page.value == 'Your stats and movie habits. Not your taste.'                         # (no Letterboxd: nothing to say of the other two)
     ways = [label for label, _ in bo.options('Change one in')]
@@ -356,7 +356,7 @@ def test_privacy_is_the_sites_page(pair):
     bo.pick('Change one in', "Milestones, stats and the month's card: Off")
     assert bo.words == 'Saved.' and "card: **Off**" in bo.text
     bo.pick('Change one in', 'Your plans: Always')
-    assert {c['kind']: c['value'] for c in there()['choices']}['rsvp'] == 'always' and 'only counts you' not in bo.text
+    assert {c['kind']: c['value'] for c in there()['choices']}['rsvp'] == 'always' and 'only count you' not in bo.text
     bo.pick('On your page', 'taste', 'stats')
     assert {x['key'] for x in there()['page'] if x['on'] and not x['needs']} == {'taste', 'stats'} and 'Your taste and stats. Not your movie habits.' in bo.text
     bo.pick('On your page')
@@ -456,7 +456,7 @@ def test_never_means_nobody_else_can_post_it(pair):
         shares(ANA, **{kind: 'never'})
         assert open_before.press('Post it here').channel.up == [] and 'would rather not' in open_before.text, screen
         bo = phone().open(screen, u=str(ANA))
-        assert 'Post it here' not in bo.labels and 'Only for you. Ana keeps this out of the channel.' in bo.text, screen
+        assert 'Post it here' not in bo.labels and "Only for you. This one doesn't go in the channel." in bo.text, screen
         typed = phone().open(screen, show='channel', u=str(ANA))
         assert typed.channel.up == [], screen
         shares(ANA, **{kind: 'always'})

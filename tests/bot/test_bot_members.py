@@ -194,6 +194,18 @@ def test_who_can_open_it(server):
     assert "That's a bot" in it.last[1]
 
 
+def test_an_admin_who_isnt_one_anymore(server):
+    """They changed their own role: what's left of the card would only be refused."""
+    from app import app, db, GroupMembership
+    with app.app_context():
+        assert GroupMembership.query.filter_by(user_id=server['Ana'], group_id=1).update({'role': 'admin'})      # (the only one can't stop being one)
+        db.session.commit()
+    it = FakeInteraction(uid=ADM, name='Adm')
+    run(server['m'].edit_member_menu.callback(it, person(ADM, 'Adm')))
+    _, said, last = pick(it.last[2]['view'], 'Role', 'viewer').last
+    assert last['view'] is None and said == "You're not an admin of this club anymore." and last['embed'].fields[1].value == 'Read-only'
+
+
 def test_every_change_from_the_card(server):
     it, view = panel(server)
     assert labels(view)[:4] == ['Connect Letterboxd', 'Kernels', 'Add a watch', 'Name here'] and it.last[2]['ephemeral']

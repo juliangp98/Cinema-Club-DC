@@ -118,8 +118,8 @@ def tonight(group, now, day, posted=()):
     channel themselves, or has "Your plans" on Always; everybody else is counted. `posted`: the ones already on the post, which stay on it."""
     import digest
     import notify
-    from app import RSVP, Showtime, Watchlist, db, member_ids, share_prefs, split_present, watch_shared
-    from sharing import told_plans
+    from app import RSVP, Showtime, Watchlist, db, member_ids, split_present, watch_shared
+    from sharing import may_name_plan
     until, members, posted = datetime.combine(day, datetime.min.time()) + timedelta(days=1, hours=places.NIGHT_ENDS), member_ids(group.id), set(posted)
     said = {}
     for r in (RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id)
@@ -149,11 +149,7 @@ def tonight(group, now, day, posted=()):
         there, more = split_present(users, group.id)
         yes = [u.name for u in there if may(u)]
         return yes, more + len(there) - len(yes)
-    told = told_plans(group.id, on_it) if on_it else set()
-
-    def says_so(u, sid):
-        choice = share_prefs(u)['rsvp']
-        return choice == 'always' or choice == 'ask' and (u.id, sid) in told
+    says_so = may_name_plan(group.id, on_it)
     out = []
     for s in Showtime.query.filter(Showtime.id.in_(on_it)):
         by, row = said.get(s.id, {}), {**digest.showtime_brief(s), 'open': s.start_time > now and not s.is_cancelled,

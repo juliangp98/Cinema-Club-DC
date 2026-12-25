@@ -307,6 +307,9 @@ class EditView(InItsClub, discord.ui.View):
         except Exception as e:
             await reply_failure(interaction, e, 'edit member')
             return
+        if self.target['member_discord_id'] == str(interaction.user.id) and data['role'] != 'admin':      # their own role, and that was the last of it
+            await interaction.edit_original_response(content="You're not an admin of this club anymore.", embed=embeds.edit_member_embed(data), view=None)
+            return
         await interaction.edit_original_response(embed=embeds.edit_member_embed(data), view=EditView(self.target, data))
 
     async def letterboxd(self, interaction):

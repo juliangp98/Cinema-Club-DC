@@ -470,7 +470,7 @@ async def person(m, u=''):
             raise
         return menu.Card(people_embeds.not_here(_name(m, u)), [edit] if json.loads(e.body).get('may_edit') else [], post=False)
     embed = people_embeds.profile_embed(p)
-    return menu.Card(embed if p['may_post'] or m.dm else people_embeds.private(embed, p['user']['name']), films.rows_of(
+    return menu.Card(embed if p['may_post'] or m.dm else people_embeds.private(embed), films.rows_of(
         _under(p, u), [menu.button('Give kernels', menu.to('give', u=u))] + (edit if p['may_edit'] else [])),
         site=('On the site', f"{SITE_URL}/people/{p['user']['id']}"), post=p['may_post'])
 
@@ -491,7 +491,7 @@ async def their_stubs(m, u=''):
         return menu.to('stubs', u=u)
     d = await _about(api.get('/api/internal/history', **m.who, member_discord_id=u))
     embed = people_embeds.stubs_embed(d)
-    return menu.Card(embed if d['may_post'] or m.dm else people_embeds.private(embed, d['name']), [_about_them(u)],
+    return menu.Card(embed if d['may_post'] or m.dm else people_embeds.private(embed), [_about_them(u)],
                      site=('On the site', f"{SITE_URL}/people/{d['user_id']}"), post=d['may_post'])
 
 
@@ -530,7 +530,7 @@ async def their_list(m, u=''):
         return menu.to('watchlist', u=u)
     d = await _about(api.get('/api/internal/watchlist', **m.who, member_discord_id=u))
     embed = people_embeds.watchlist_embed(d['items'], d['owner'])
-    return menu.Card(embed if d['may_post'] or m.dm else people_embeds.private(embed, d['owner']), films.rows_of(
+    return menu.Card(embed if d['may_post'] or m.dm else people_embeds.private(embed), films.rows_of(
         d['items'] and menu.pick('Pick a film', _films(d['items']), menu.to('film', f=menu.PICK)), _about_them(u)), post=d['may_post'])
 
 
@@ -551,7 +551,7 @@ async def compare(m, u='', a=''):
         return menu.to('compare', u=u, a=m.uid)
     d = await _about(api.get('/api/internal/compare', **m.who, member_discord_id=u))
     embed = people_embeds.compare_embed(d)
-    return menu.Card(embed if d['may_post'] or m.dm else people_embeds.private(embed, d['name']), [_about_them(u)],
+    return menu.Card(embed if d['may_post'] or m.dm else people_embeds.private(embed), [_about_them(u)],
                      site=('On the site', f"{SITE_URL}/people/{d['user_id']}"), post=d['may_post'])
 
 

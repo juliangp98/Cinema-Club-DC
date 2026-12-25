@@ -28,8 +28,8 @@ SHARE_ONLY = {'games': ('always', 'never'),        # R14: your bingo, posted in 
 SHARE_DEFAULT = {'games': 'always', 'milestones': 'always'}
 # What each is called and what choosing it does, in the order Privacy lists them, on the site and in /profile. ({name}: theirs.)
 SHARE_WORDS = {
-    'rsvp': ('Your plans', "Ask me: you get a button to post each one. What's on tonight names you for the ones you've posted, and only counts you for the rest. "
-                           "The Monday digest and a showing's card still say you're going, unless it's Never."),
+    'rsvp': ('Your plans', "Ask me: you get a button to post each one. The bot names you for the ones you've posted, and only counts you for the rest. "
+                           "A screening's own thread and “who's in?” still say you're going, unless it's Never."),
     'milestones': ("Milestones, stats and the month's card", "“{name}'s 25th film of the year.” It also puts your name on the leaderboard and the keys, when somebody posts them. "
                                                              "Off: you're only counted, and the stats about you that are up come down."),
     'games': ('Your bingo wins', '“{name} got bingo”, with a picture of your card.'),
@@ -62,10 +62,11 @@ def out_since(user):
     return datetime.fromisoformat(at) if at else None
 
 
-def share_prefs(user):
-    """{kind: 'ask', 'always' or 'never'}: all Never while their name's kept out."""
+def share_prefs(user, under=False):
+    """{kind: 'ask', 'always' or 'never'}: all Never while their name's kept out. `under`: what they've chosen underneath that, for a page
+    of the site: the switch is about the channel."""
     raw = _chosen(user)
-    if raw.get('out'):
+    if raw.get('out') and not under:
         return dict.fromkeys(SHARE_KINDS, 'never')
     return {k: raw[k] if raw.get(k) in SHARE_ONLY.get(k, SHARE_CHOICES) else SHARE_DEFAULT.get(k, 'ask')
             for k in SHARE_KINDS}
@@ -132,12 +133,17 @@ def plans_changed(user_ids, group_id):
 def take_down_stats(user):
     """They'd rather their stats weren't in the channel: the ones that are there come down, whoever put them up, but for what they posted
     themselves (that one has its own button). Somebody else's month that names them is drawn again without them. The caller commits."""
+    import person_cards
     import stat_news
     for p in DiscordPost.query.filter(DiscordPost.kind == 'stat', DiscordPost.user_id != user.id, DiscordPost.note.like(f'%:{user.id}:%'),
                                       DiscordPost.status.in_(LIVE_POSTS)):
         p.status, p.dirty = ('cancelled', False) if p.status == 'pending' else ('removing', True)
     DiscordPost.query.filter(DiscordPost.kind == 'recap', DiscordPost.user_id != user.id, DiscordPost.note.like(f'%:{user.id}:'),
                              DiscordPost.status == 'posted').update({'dirty': True}, synchronize_session=False)
+    for p in DiscordPost.query.filter(DiscordPost.kind == 'stat', DiscordPost.note.like('%:club:%'), DiscordPost.group_id.in_(discord_clubs(user)),
+                                      DiscordPost.status == 'posted'):
+        if person_cards.club_stat_names(db.session.get(Group, p.group_id), p.note, user):
+            p.status, p.dirty = 'removing', True
     stat_news.take_down(user)
 
 
@@ -239,6 +245,17 @@ def told_plans(group_id, showtime_ids):
     here = [DiscordPost.channel_id.is_(None), *([DiscordPost.channel_id == server.channel_id] if server and server.channel_id else [])]
     return set(SharedRsvp.query.join(DiscordPost).filter(SharedRsvp.showtime_id.in_(set(showtime_ids)), DiscordPost.group_id == group_id, DiscordPost.kind == 'rsvp',
                                                          DiscordPost.status == 'posted', db.or_(*here)).with_entities(SharedRsvp.user_id, SharedRsvp.showtime_id).tuples())
+
+
+def may_name_plan(group_id, showtime_ids):
+    """(somebody, one of these screenings) → whether a post everybody reads may name them for a plan to go: they put that one in the club's
+    channel themselves, or have "Your plans" on Always. Everybody else is counted. (A screening's own card is more: screenings.screening_card.)"""
+    told = told_plans(group_id, showtime_ids) if showtime_ids else set()
+
+    def may(user, showtime_id):
+        choice = share_prefs(user)['rsvp']
+        return choice == 'always' or choice == 'ask' and (user.id, showtime_id) in told
+    return may
 
 
 def watch_shared(w, group_id=None):

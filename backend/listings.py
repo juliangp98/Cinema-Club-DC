@@ -51,9 +51,9 @@ def by_day(q, group, rows=ROWS_PER_DAY, public=False):
     """{total, films, days: [{date, showings, films, rows}]}. A row is one film
     that day: {title, movie_id, showings, places: [{name, times: [{at, format,
     sold_out, off_sale}]}], going, going_more}, the ones worth showing first.
-    `public`: for a card in a channel, where nobody who never shares their plans is named."""
+    `public`: for a card in a channel, which names whoever said so there themselves (sharing.may_name_plan)."""
     from app import Movie, RSVP, Showtime, Theatre, Watchlist, db, member_ids, split_present
-    from sharing import quiet_ids
+    from sharing import may_name_plan
     gid = getattr(group, 'id', None)
     found = q.order_by(Showtime.start_time, Showtime.id).with_entities(
         Showtime.id, Showtime.start_time, Showtime.format_label, Showtime.is_sold_out, Showtime.off_sale_at,
@@ -65,16 +65,18 @@ def by_day(q, group, rows=ROWS_PER_DAY, public=False):
         for mid, n in (db.session.query(Watchlist.movie_id, db.func.count(Watchlist.id))
                        .filter(Watchlist.user_id.in_(member_ids(gid))).group_by(Watchlist.movie_id)):
             wanted[mid] = n
+    may = may_name_plan(gid, set(going)) if public and going else None
     days, films, times_shown = {}, set(), {}
     for sid, at, fmt, sold, off, mid, title, name, short in found:
         films.add(mid)
         times_shown[mid] = times_shown.get(mid, 0) + 1
         row = days.setdefault(at.date().isoformat(), {}).setdefault(
-            mid, {'title': title, 'movie_id': mid, 'showings': 0, 'places': {}, 'people': []})
+            mid, {'title': title, 'movie_id': mid, 'showings': 0, 'places': {}, 'people': [], 'named': set()})
         row['showings'] += 1
         row['places'].setdefault(short or name, []).append(
             {'at': at.isoformat(), 'format': fmt or '', 'sold_out': bool(sold), 'off_sale': bool(off)})
         row['people'] += [u for u in going.get(sid, []) if u not in row['people']]
+        row['named'] |= {u.id for u in going.get(sid, []) if may(u, sid)} if public else set()
     out = []
     for date, by_film in sorted(days.items()):
         ranked = sorted(by_film.values(), key=lambda r: (-len(r['people']), -wanted.get(r['movie_id'], 0),
@@ -83,8 +85,7 @@ def by_day(q, group, rows=ROWS_PER_DAY, public=False):
         for r in ranked[:rows]:
             here, more = split_present(r['people'], gid) if r['people'] else ([], 0)
             if public and here:
-                quiet = quiet_ids([u.id for u in here])
-                here, more = [u for u in here if u.id not in quiet], more + len(quiet)
+                here, more = [u for u in here if u.id in r['named']], more + sum(u.id not in r['named'] for u in here)
             shown.append({'title': r['title'], 'movie_id': r['movie_id'], 'showings': r['showings'],
                           'places': [{'name': n, 'times': t} for n, t in r['places'].items()],
                           'going': [u.name for u in here], 'going_more': more})

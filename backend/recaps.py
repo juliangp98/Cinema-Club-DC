@@ -105,11 +105,12 @@ def knows(group):
 
 def everyone(group, year, people=None):
     """A line for each of them (years.everyone). `people`: it's for the club's channel, so only these, and only what it has heard. Without,
-    it's for the club's own page. Neither has anyone who turned off "Milestones, stats and the month's card" on it."""
-    import person_cards
+    it's for the club's own page. Neither has anyone who turned off "Milestones, stats and the month's card" on it.
+    (Keeping their name out of the channel is only about the channel.)"""
+    from app import share_prefs
     if people is not None:
         return years.everyone(group, year, people, said=lambda uid: was_at(group, uid))
-    return years.everyone(group, year, [uid for uid, u in tidbits.facts(group).people.items() if not person_cards.says_never(u, 'milestones')])
+    return years.everyone(group, year, [uid for uid, u in tidbits.facts(group).people.items() if share_prefs(u, under=True)['milestones'] != 'never'])
 
 
 def _most(count, users):
