@@ -264,14 +264,14 @@ def migrate():
         db.session.rollback()   # already added
     # So are Tonight, milestones, the month's card and new stats (Dec 2026). Each step on its own, so one
     # that's interrupted is finished the next time.
-    for column in ('tonight_post', 'milestones_post', 'recap_post', 'stats_post'):
+    for column in ('tonight_post', 'milestones_post', 'recap_post', 'stats_post', 'puzzle_enabled'):
         try:
             db.session.execute(db.text(f"ALTER TABLE 'group' ADD COLUMN {column} BOOLEAN DEFAULT 0"))
             db.session.commit()
         except Exception:
             db.session.rollback()   # already added
     for done, on in (('club_news_home_done', 'tonight_post = 1, milestones_post = 1'), ('recap_home_done', 'recap_post = 1'),
-                     ('stats_home_done', 'stats_post = 1')):
+                     ('stats_home_done', 'stats_post = 1'), ('puzzle_home_done', 'puzzle_enabled = 1')):
         if not db.session.get(BotSetting, done):
             db.session.execute(db.text(f"UPDATE 'group' SET {on} WHERE id = :g"), {'g': HOME_GROUP_ID})
             db.session.add(BotSetting(key=done, value='1'))

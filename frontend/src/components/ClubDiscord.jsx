@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getJson, send, useEditable } from "../api";
+import CopyButton from "../ui/CopyButton";
 import Icon from "../ui/Icon";
 import { CardState } from "../ui/Loading";
 import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
@@ -52,7 +53,6 @@ export default function ClubDiscord({ group, apiBase, isAdmin, club: { run, set 
   const base = `${apiBase}/api/groups/${group.slug}/discord`;
   const [info, setInfo, lost, reload] = useEditable(base);
   const [code, setCode] = useState(null);
-  const [copied, setCopied] = useState(false);
 
   // A code is out: watch for /setup to connect the server.
   const waiting = !!code && !info?.server;
@@ -72,10 +72,6 @@ export default function ClubDiscord({ group, apiBase, isAdmin, club: { run, set 
   if (!info) return <CardState what="the Discord connection" error={lost} onRetry={reload} />;
   const command = code && `/setup code:${code.code}`;
   const makeCode = () => run(async () => setCode(await send(`${base}/code`, "POST")), "Code ready");
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(command); setCopied(true); setTimeout(() => setCopied(false), 2000); }
-    catch { window.prompt("Copy this:", command); }
-  };
   const disconnect = async () => {
     if (!(await askFirst(`Disconnect ${info.server.name || "the server"}?`, { yes: "Disconnect", danger: true,
       detail: "The bot stops posting there and members' commands there no longer use this club. Your Discord settings here are kept." }))) return;
@@ -138,7 +134,7 @@ export default function ClubDiscord({ group, apiBase, isAdmin, club: { run, set 
           <div className="settings-inline">
             <input className="share-input club-discord-code" readOnly value={command} aria-label="Setup command"
                    onFocus={e => e.target.select()} />
-            <button type="button" className="btn btn-sm" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+            <CopyButton text={command} className="btn btn-sm" />
             <button type="button" className="btn btn-sm btn-ghost" onClick={makeCode}>New code</button>
           </div>
         ) : <button type="button" className="btn btn-sm" onClick={makeCode}>Make a code</button>}

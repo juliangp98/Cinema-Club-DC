@@ -456,7 +456,8 @@ def internal_games_on():
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
     if not group:
         return jsonify({'solo': [], 'versus': []})
-    solo = ([{'value': 'trivia', 'label': 'Trivia'}] if group.trivia_enabled or group.trivia_anytime else [])
+    solo = [{'value': 'daily', 'label': "Today's puzzle"}] if group.puzzle_enabled else []
+    solo += ([{'value': 'trivia', 'label': 'Trivia'}] if group.trivia_enabled or group.trivia_anytime else [])
     solo += [{'value': 'bingo', 'label': 'Bingo card'}] if group.bingo_enabled else []
     solo += [{'value': kind, 'label': g[0]} for kind, g in quizzes.GAMES.items() if quizzes.on(group, kind)]
     return jsonify({'solo': solo, 'versus': challenges.versus(group) if group.challenges_enabled else []})

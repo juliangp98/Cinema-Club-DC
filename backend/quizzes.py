@@ -131,16 +131,19 @@ def left_today(r):
 
 
 def kernels_for(user_ids, group_id=None, since=None):
-    """{uid: kernels from the quiz games} (one club's, or all; since a date)."""
+    """{uid: kernels from the quiz games and the day's puzzles} (one club's, or all; since a date)."""
+    import daily
     from app import db, QuizRound
     if not user_ids:
         return {}
+    puzzles = daily.kernels_for(user_ids, group_id, since)
     q = db.session.query(QuizRound.user_id, db.func.sum(QuizRound.earned)).filter(QuizRound.user_id.in_(list(user_ids)))
     if group_id:
         q = q.filter(QuizRound.group_id == group_id)
     if since:
         q = q.filter(QuizRound.day >= since.date())
-    return {uid: int(n or 0) for uid, n in q.group_by(QuizRound.user_id)}
+    games = dict(q.group_by(QuizRound.user_id).all())
+    return {uid: int(games.get(uid) or 0) + puzzles.get(uid, 0) for uid in {*games, *puzzles}}
 
 
 def _fresh(items, avoid, key=lambda f: f.key):

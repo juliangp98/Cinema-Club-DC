@@ -49,7 +49,7 @@ test("Today: what's waiting on you first, then a tile for each part", async () =
   expect(line("Games")).toHaveTextContent("6 🍿 left to earn today");
   const tabs = within(screen.getByRole("navigation", { name: "Play" }));
   expect(tabs.getAllByRole("link").map(a => a.textContent)).toEqual(
-    ["Today", "Challenges", "Trivia", "Bingo", "Polls", "Games", "Records", "Kernels"]);
+    ["Today", "Puzzle", "Challenges", "Trivia", "Bingo", "Polls", "Games", "Records", "Kernels"]);
   expect(tabs.getByRole("link", { name: "Today" })).toHaveClass("active");
 });
 

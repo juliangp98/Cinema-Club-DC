@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { send, useEditable } from "../api";
+import CopyButton from "../ui/CopyButton";
 import { CardState } from "../ui/Loading";
 import ActionError from "../ui/ActionError";
 import { askFirst } from "../ui/ask";
@@ -12,14 +13,9 @@ const google = url => `https://calendar.google.com/calendar/r?cid=${encodeURICom
 // appear and changed ones update.
 export default function CalendarLinks({ apiBase }) {
   const [links, setLinks, lost, reload] = useEditable(`${apiBase}/api/me/calendar`);
-  const [copied, setCopied] = useState("");
   const [error, setError] = useState("");
   if (!links) return <CardState what="your calendar links" error={lost} onRetry={reload} />;
 
-  async function copy(url, key) {
-    try { await navigator.clipboard.writeText(url); setCopied(key); setTimeout(() => setCopied(""), 2000); }
-    catch { window.prompt("Copy this link:", url); }
-  }
   async function reset(groupId) {
     if (!(await askFirst("Make a new link?", { yes: "Make a new link", detail: "Calendars subscribed to the old one stop updating; you'll need to subscribe again." }))) return;
     setError("");
@@ -41,9 +37,7 @@ export default function CalendarLinks({ apiBase }) {
           <div className="cal-link-actions">
             <a className="btn btn-sm btn-primary" href={google(row.url)} target="_blank" rel="noreferrer">Google Calendar</a>
             <a className="btn btn-sm" href={webcal(row.url)}>Apple / Outlook</a>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => copy(row.url, row.key)}>
-              {copied === row.key ? "Copied" : "Copy link"}
-            </button>
+            <CopyButton text={row.url} label="Copy link" what="this link" className="btn btn-sm btn-ghost" />
             <button type="button" className="share-link" onClick={() => reset(row.groupId)}>New link</button>
           </div>
         </div>

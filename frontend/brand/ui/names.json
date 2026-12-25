@@ -11,6 +11,7 @@
   "warning": {"means": "Something needs you", "site": true, "discord": true},
   "key": {"means": "Holds a theatre's key: more visits there than anyone", "site": true, "discord": true},
   "games": {"means": "Play, and any game", "site": true, "discord": true},
+  "puzzle": {"means": "The day's puzzle", "site": true, "discord": true},
   "clock": {"means": "Time left, or out of time", "site": true, "discord": true},
   "talk": {"means": "A discussion", "site": true, "discord": false},
   "watchlist": {"means": "On a watchlist", "site": true, "discord": false},

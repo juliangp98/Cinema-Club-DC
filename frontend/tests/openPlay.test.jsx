@@ -83,7 +83,9 @@ test("its tour is its own", () => {
   expect(tourFor("/play/trivia", false)).toBe("play-open");
   expect(tourFor("/play")).toBe("play");
   expect(tourFor("/calendar", false)).toBe("calendar");
-  expect(PAGE_TOURS["play-open"].steps).toHaveLength(3);
+  expect(PAGE_TOURS["play-open"].steps).toHaveLength(4);
+  expect(tourFor("/play/daily", false)).toBe("play-open");
+  expect(tourFor("/play/daily")).toBe("play-daily");
 });
 
 const landing = (props = {}) => (

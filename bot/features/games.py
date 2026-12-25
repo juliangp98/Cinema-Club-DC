@@ -32,18 +32,21 @@ class TriviaMoreButton(discord.ui.DynamicItem[discord.ui.Button], template=r'tri
         await menu.press(interaction, menu.to('trivia-more', c=self.level))
 
 
-def trivia_view(q):
-    view = discord.ui.View(timeout=None)
+def trivia_view(q, puzzle=None):
+    """The question's answers, and under them the day's puzzle, if the club plays it: one post a day for both."""
+    view = menu.view_of([[menu.button("Play today's puzzle", menu.to('daily'))]], public=True) if puzzle else discord.ui.View(timeout=None)
+    for item in view.children:
+        item.row = 1
     for i, says in enumerate(embeds.letters(q)):
-        view.add_item(TriviaButton(q['id'], i, says, first=q.get('shape') == 'order'))
+        view.add_item(TriviaButton(q['id'], i, says, first=q.get('shape') == 'order', row=0))
     return view
 
 
 class TriviaButton(discord.ui.DynamicItem[discord.ui.Button], template=r'trivia:(?P<qid>[0-9]+):(?P<i>[0-3])(?P<first>o?)'):
     """A / B / C / D under the question of the day in the channel: answers privately (one try). One to put in order
     opens privately (`first`), with this one first."""
-    def __init__(self, question_id, choice, says=None, first=False):
-        super().__init__(discord.ui.Button(label=says or embeds.LETTERS[choice], style=discord.ButtonStyle.secondary,
+    def __init__(self, question_id, choice, says=None, first=False, row=None):
+        super().__init__(discord.ui.Button(label=says or embeds.LETTERS[choice], style=discord.ButtonStyle.secondary, row=row,
                                            custom_id=f"trivia:{question_id}:{choice}{'o' if first else ''}"))
         self.question_id, self.choice, self.first = question_id, choice, first
 
@@ -110,8 +113,8 @@ GAME_POSTS = ('trivia', 'bingo_card', 'bingo_win')
 def game_post_message(post):
     """(embed, view) for a game post in #movies."""
     if post['kind'] == 'trivia':
-        return (embeds.trivia_embed(post['question'], post.get('yesterday'), posted=True),
-                trivia_view(post['question']))
+        return (embeds.trivia_embed(post['question'], post.get('yesterday'), posted=True, puzzle=post.get('puzzle')),
+                trivia_view(post['question'], post.get('puzzle')))
     return (embeds.bingo_card_post_embed if post['kind'] == 'bingo_card' else embeds.bingo_win_embed)(post), my_card()
 
 

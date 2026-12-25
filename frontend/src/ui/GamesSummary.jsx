@@ -12,7 +12,7 @@ import { RollUp } from "./motion";
 export const toVoteIn = summary => (summary.takes_part === false ? [] : summary.polls.filter(p => !p.you_voted));
 
 // Everything waiting on you, most pressing first: invites and your turn in
-// challenges and tournaments, today's trivia, polls to vote in. Each with
+// challenges and tournaments, today's trivia, the day's puzzle, polls to vote in. Each with
 // its icon (which game it is), where to go and the one thing to do there.
 // Play's Today and the feed's rail.
 export function waitingItems(summary) {
@@ -27,6 +27,8 @@ export function waitingItems(summary) {
     ...(ch?.your_turn || []).map(c => ({ key: `ct${c.id}`, icon: "challenge", text: `Your turn${c.against ? ` vs ${c.against}` : ""}: ${c.game}`,
                                          to: `/challenges/${c.id}`, action: "Play" })),
     trivia?.to_answer && { key: "t", icon: "trivia", text: "The question of the day", to: "/play/trivia", action: "Answer" },
+    summary.puzzle && !summary.puzzle.done && summary.takes_part !== false
+      && { key: "d", icon: "puzzle", text: `Today's puzzle: ${summary.puzzle.label}`, to: "/play/daily", action: summary.puzzle.begun ? "Go on" : "Play" },
     trivia?.waiting && { key: "w", icon: "trivia", text: "Your anytime question", to: "/play/trivia", action: "Answer" },
     ...toVoteIn(summary).map(p => ({ key: `p${p.id}`, icon: "poll", text: p.title, to: `/polls/${p.id}`, action: "Vote" })),
   ].filter(Boolean);
@@ -76,6 +78,7 @@ export function GamesStrip({ summary, className = "" }) {
           {trivia.to_answer ? "1 to answer" : trivia.waiting ? "your question" : trivia.answered ? (trivia.correct ? "got it" : "answered") : "anytime"}
         </Link>
       )}
+      {summary.puzzle && !summary.puzzle.done && summary.takes_part !== false && <Link to="/play/daily" className="chip gold"><Icon name="puzzle" size={16} />Today&apos;s puzzle</Link>}
       {bingo && <Link to="/play/bingo" className="chip"><Icon name="bingo" size={16} label="Bingo:" />{bingo.line ? "a line, " : ""}{bingo.filled}/8</Link>}
       {polls.length > 0 && (
         <Link to="/play/polls" className={`chip${toVote ? " gold" : ""}`}>{toVote ? <><Icon name="poll" size={16} label="Polls:" />{toVote} to vote</> : "Polls"}</Link>

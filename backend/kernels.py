@@ -12,7 +12,8 @@
   bingo      repertory bingo (bingo.py; off unless the club turned it on):
              +5 for a first line on the month's card, +15 for the full card
   games      the quiz games (quizzes.py; each off unless the club turned it
-             on): +1 a right call, at most 5 a day from each game
+             on): +1 a right call, at most 5 a day from each game; and the day's
+             puzzle (daily.py; the club's choice too): up to 5, once a day
   challenges members against each other (challenges.py; off unless the
              club turned it on): pots won or lost, and backing players
   members    what other members gave you (or took) for your activity
@@ -197,12 +198,14 @@ def rules(group_id=None):
     """How kernels are earned, for /play's My kernels and the site (trivia: only when
     the club has it on)."""
     import bingo
+    import daily
     import quizzes
     import trivia
     from app import db, Group
     group = db.session.get(Group, group_id) if group_id else None
     return {'went': WENT, 'home': HOME, 'home_per_day': HOME_PER_DAY, 'planned': PLANNED, 'trailblazer_max': TRAIL_MAX, 'crew_min': CREW_MIN, 'crew': CREW,
             'give': GIVE_PER_WEEK, 'take': TAKE_PER_WEEK,
+            'puzzle': daily.MOST_KERNELS if group and group.puzzle_enabled else None,
             'trivia': trivia.DAILY_KERNELS if group and group.trivia_enabled else None,      # by difficulty (R15)
             'trivia_anytime': {'each': trivia.ANYTIME_KERNEL_TABLE, 'per_day': trivia.ANYTIME_DAILY_CAP}
             if group and group.trivia_anytime else None,
@@ -234,6 +237,8 @@ def left_today(user, group):
         if on:
             parts.append({'key': kind, 'label': quizzes.GAMES[kind][0], 'to': '/play/games',
                           'left': max(0, quizzes.DAILY_CAP - quizzes.earned_today(user.id, group.id, kind))})
+    import daily
+    parts.append({'key': 'daily', 'label': "Today's puzzle", 'to': '/play/daily', 'left': daily.left_today(user, group)})
     parts = [p for p in parts if p['left'] > 0]
     return {'total': sum(p['left'] for p in parts), 'parts': parts}
 

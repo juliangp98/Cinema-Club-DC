@@ -88,6 +88,7 @@ DISCORD_CLIENT_SECRET = os.environ.get('DISCORD_CLIENT_SECRET', '')
 
 from models import (  # noqa: E402 — the tables (models.py), re-exported
     ActivityEvent, Announcement, Attendance, BingoCard, BingoKept, BotSetting, Challenge, ChallengeBet, ChallengePlayer, ClubDigest, CommandUse,
+    DailyPlay, DailyPuzzle,
     DiscordDeletion, DiscordPost,
     DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, EmojiPlotChoice, EmojiSuggestion, FilmFacts, FilmPlot, GamePost, Group,
     GroupMembership,
@@ -646,7 +647,7 @@ from migrations import migrate, prepare_db, seed_theatres  # noqa: E402,F401 —
 
 # ─── Routes ───────────────────────────────────────────────────────────────────
 # Each area registers its routes on `app` when imported (routes/*.py).
-from routes import (alerts, auth, challenges, clubs, discord, help, internal, people, plans, polls,  # noqa: E402,F401
+from routes import (alerts, auth, challenges, clubs, daily, discord, help, internal, people, plans, polls,  # noqa: E402,F401
                     quizzes, schedule, social, tidbits, tournaments, visitors)
 
 

@@ -46,6 +46,7 @@ def said(i):
         'on': dict(g='1'), 'on-dates': None, 'found': None, 'look': None, 'name': None, 'named': dict(q='the big evening'), 'alert': dict(q='noir'),
         'foryou': None, 'spin': None, 'theatres': None, 'theatre': dict(p='afi'), 'film': dict(f=i.film), 'film-dates': dict(f=i.film),
         'want': dict(f=i.film), 'show': dict(s=i.show), 'go': dict(s=i.show), 'unsay': dict(s=i.show), 'ask': dict(s=i.show), 'talk': dict(s=i.show),
+        'daily': None, 'daily-go': dict(c='start'), 'daily-say': None, 'daily-over': dict(u=w, n=i.day),
         'asked': dict(q=i.question), 'trivia-say': dict(q=i.question, c=0), 'trivia-more': None, 'quiz': dict(g='higher_lower'),
         'quiz-go': dict(g='higher_lower'), 'suggest': None, 'suggest-one': None, 'quiz-say': dict(r=i.round, t=1, c='a'), 'over': dict(r=i.round),
         'quiz-not': dict(r=i.round), 'bingo': dict(u=i.u['Wilhelmina']), 'bingo-post': dict(a='1'),

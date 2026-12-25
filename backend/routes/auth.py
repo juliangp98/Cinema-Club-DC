@@ -25,7 +25,10 @@ DISCORD_API = 'https://discord.com/api/v10'
 
 def _start_session(user):
     """Sign `user` in. Clears any previous session first so a pre-existing
-    cookie can't carry over."""
+    cookie can't carry over, but for a daily puzzle played before signing in: that's theirs (daily.claim)."""
+    import daily
+    daily.claim(user, session.get('visitor'))
+    db.session.commit()
     session.clear()
     session.permanent = True
     session['user_id'] = user.id

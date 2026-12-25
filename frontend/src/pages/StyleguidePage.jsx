@@ -5,6 +5,7 @@ import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import Panel from "../ui/Panel";
 import BigCount from "../ui/BigCount";
 import Prompt from "../ui/Prompt";
+import CopyButton from "../ui/CopyButton";
 import { RollUp, popUp } from "../ui/motion";
 import ToggleChip, { RemovableChip } from "../ui/ToggleChip";
 import { Segmented, ASK_ALWAYS_NEVER, POST_MODES } from "../ui/TicketRow";
@@ -167,6 +168,7 @@ export default function StyleguidePage() {
         <button type="button" className="btn btn-sm">Small</button>
         <button type="button" className="btn btn-lg">Large</button>
         <button type="button" className="linkish">A link-style button</button>
+        <CopyButton text="https://cinemaclubdc.com" label="Copy link" what="this link" className="btn btn-sm" />
       </div>
 
       <SectionTitle>Icons</SectionTitle>

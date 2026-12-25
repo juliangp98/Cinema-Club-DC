@@ -5,6 +5,7 @@ import PageHeader from "../ui/PageHeader";
 import Icon from "../ui/Icon";
 import RouteTabs from "../ui/RouteTabs";
 import PollList from "../components/PollList";
+import DailyPuzzle from "../components/DailyPuzzle";
 import QuizGames from "../components/QuizGames";
 import ChallengesSection from "../components/Challenges";
 import { GamesRunPanel, KernelStrip, LeftToday, Movers, MonthBoard, YourKernels } from "../components/PlaySide";
@@ -26,6 +27,7 @@ import { BingoPage, HigherLowerPage, TriviaPage } from "../components/GamePages"
 
 const PAGES = [
   { key: "today", label: "Today", to: "/play", end: true },
+  { key: "daily", label: "Puzzle", to: "/play/daily" },
   { key: "challenges", label: "Challenges", to: "/play/challenges" },
   { key: "trivia", label: "Trivia", to: "/play/trivia" },
   { key: "bingo", label: "Bingo", to: "/play/bingo" },
@@ -45,8 +47,10 @@ function tiles(s, canRun) {
   const ch = s.challenges;
   const waiting = ch ? ch.invites.length + ch.your_turn.length + (ch.tournaments?.length || 0) : 0;
   const toVote = toVoteIn(s).length;
-  const t = s.trivia, b = s.bingo, left = s.kernels.today?.total || 0;
+  const t = s.trivia, b = s.bingo, left = s.kernels.today?.total || 0, d = s.puzzle;
   return [
+    (d || (canRun && s.puzzle_on === false)) && { key: "daily", icon: "puzzle", label: "Today's puzzle", hot: !!d && !d.done && s.takes_part !== false,
+      line: !d ? "Off in this club" : d.done ? `${d.label}, done. Another tomorrow` : d.begun ? `${d.label}, still going` : d.label },
     (ch || canRun) && { key: "challenges", icon: "challenge", label: "Challenges", hot: waiting > 0,
                         line: !ch ? "Off in this club" : waiting ? `${plural(waiting, "thing")} waiting for you` : !ch.on ? "Off now, with one of yours still going" : "Challenge someone, or start a tournament" },
     (t || canRun) && { key: "trivia", icon: "trivia", label: "Trivia", hot: !!(t?.to_answer || t?.waiting),
@@ -148,6 +152,7 @@ export default function PlayPage({ user, apiBase, groupId }) {
       <div className={rail ? "play-layout ui-split" : "play-layout"}>
         <div className="play-main">
           {section === "today" && <Today summary={today.data} error={today.error} onRetry={today.reload} canRun={canRun} />}
+          {section === "daily" && <DailyPuzzle apiBase={apiBase} groupId={groupId} canRun={canRun} />}
           {section === "challenges" && <ChallengesSection apiBase={apiBase} groupId={groupId} viewerId={user.id} canRun={canRun} />}
           {section === "trivia" && <TriviaPage apiBase={apiBase} groupId={groupId} role={role} viewerId={user.id} />}
           {section === "bingo" && <BingoPage apiBase={apiBase} groupId={groupId} role={role} viewerId={user.id} />}

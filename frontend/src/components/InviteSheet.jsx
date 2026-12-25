@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { send, useEditable } from "../api";
 import ActionError, { useAction } from "../ui/ActionError";
+import CopyButton from "../ui/CopyButton";
 import Avatar from "../ui/Avatar";
 import Icon from "../ui/Icon";
 import { CardState } from "../ui/Loading";
@@ -14,14 +15,9 @@ import Sheet, { SheetTitle } from "../ui/Sheet";
 export default function InviteSheet({ group, apiBase, isAdmin, onClose, onChanged }) {
   const url = `${apiBase}/api/groups/${group.slug}/link`;
   const [d, setD, lost, reload] = useEditable(url);
-  const [copied, setCopied] = useState(false);
   const [error, run] = useAction();
   const canShare = typeof navigator !== "undefined" && !!navigator.share;
 
-  async function copy() {
-    try { await navigator.clipboard.writeText(d.url); setCopied(true); setTimeout(() => setCopied(false), 2000); }
-    catch { window.prompt("Copy this link:", d.url); }
-  }
   const share = () => navigator.share({ title: `Join ${group.name}`, url: d.url }).catch(() => { /* they changed their mind */ });
   async function another() {
     const now = await run(() => send(url), "Couldn't make a new link. Try again.");
@@ -41,7 +37,7 @@ export default function InviteSheet({ group, apiBase, isAdmin, onClose, onChange
                 <input className="share-input invite-link" readOnly value={d.url.replace(/^https?:\/\//, "")} aria-label="Your link" onFocus={e => e.target.select()} />
                 <div className="settings-inline">
                   {canShare && <button type="button" className="btn btn-primary" onClick={share}><Icon name="share" size={18} /> Share</button>}
-                  <button type="button" className={`btn${canShare ? "" : " btn-primary"}`} onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+                  <CopyButton text={d.url} what="this link" className={`btn${canShare ? "" : " btn-primary"}`} />
                 </div>
                 <p className="ui-hint">It's yours: they see that {d.name} asked them. <button type="button" className="linkish" onClick={another}>Get a new link</button> and
                   this one stops working.</p>

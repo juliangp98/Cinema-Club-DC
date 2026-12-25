@@ -843,6 +843,7 @@ HELP_SECTIONS = [
     ('Play', [
         ('/play', "what's waiting on you, and every game a button away"),
         ('Quicker', 'fill in `game:` and it opens right there, or `against:` to challenge someone'),
+        ("Today's puzzle", "in `/play`: one a day, the same for everybody. Deep cuts, Four reels or a run of Higher or lower, up to 5 🍿. It's yours alone until you post how it went"),
         ('Trivia', "in `/play`: the question of the day, from trivia or any other game that's on, then more trivia at any level. For films to put in order, press the letters first to last, then Submit"),
         ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there too, and decided ones question by question"),
         ('Tournaments', 'in `/play`: a bracket for 3 or more, with everyone you want in it picked at once'),
@@ -1019,14 +1020,16 @@ def question_picture(embed, q):
     return embed
 
 
-def trivia_embed(q, yesterday=None, title='Question of the day', placed=(), posted=False):
+def trivia_embed(q, yesterday=None, title='Question of the day', placed=(), posted=False, puzzle=None):
     """The question of the day (R10d), or one somebody asked for: how hard it is and what it's worth (R15), and
-    yesterday's answer underneath when there was one. `posted`: in the channel."""
+    yesterday's answer underneath when there was one. `posted`: in the channel, with the day's `puzzle` if the club plays it."""
     words = question_words(q, placed)
     embed = question_picture(discord.Embed(title=question_title(q, title), colour=AMBER, url=f'{SITE_URL}/play/trivia',
                                            description=lead('trivia', words) if posted else words), q)
     if yesterday and yesterday.get('answer') is not None:
         embed.add_field(name='Yesterday', inline=False, value=f"{plain(_short(yesterday['prompt'], 300))}\n{wording.yesterday(yesterday)}"[:1024])
+    if puzzle:
+        embed.add_field(name=f"Today's puzzle: {puzzle['label']}", inline=False, value=puzzle['blurb'])
     left = q.get('kernels_left_today')
     worth = f"{q.get('kernels', 2)} 🍿" if left is None or left > 0 else "just for fun (today's anytime kernels are used up)"
     level = LEVELS.get(q.get('difficulty'))

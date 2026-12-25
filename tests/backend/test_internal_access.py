@@ -93,6 +93,9 @@ def table(i):
         ('GET', '/api/internal/bingo'): (PEOPLE, {}),
         ('POST', '/api/internal/bingo/post'): (PEOPLE, {}),
         ('GET', '/api/internal/bingo/card'): (PEOPLE, {'member': W['member_discord_id']}),
+        ('GET', '/api/internal/daily'): (PEOPLE, {}),
+        ('POST', '/api/internal/daily'): (PEOPLE, {'start': True}),
+        ('GET', '/api/internal/daily/card'): (PEOPLE, {'member': W['member_discord_id'], 'day': i.day, 'gone': True}),
         ('GET', '/api/internal/quizzes'): (PEOPLE, {}),
         ('POST', '/api/internal/quizzes'): (PEOPLE, {'action': 'start', 'kind': 'higher_lower'}),
         ('GET', '/api/internal/quizzes/<int:round_id>'): (PEOPLE, {'round_id': i.round}),
@@ -363,8 +366,8 @@ def test_a_viewer_looks_and_changes_nothing(club):
 
 
 # What a read-only member may change that's the club's: what the site lets them do too (kernels.toss, the roast on Challenges),
-# their own stubs, and what they type in a showing's thread (Discord says who may, and it's on the site as they said it).
-A_VIEWER_MAY = {'discussion/messages', 'kernels/toss', 'challenges/scout/<int:user_id>/roast', 'stubs/name', 'stubs/fix', 'stubs/tap', 'stubs/message'}
+# the day's puzzle (anybody may play that, and it pays them nothing), their own stubs, and what they type in a showing's thread (Discord says who may, and it's on the site as they said it).
+A_VIEWER_MAY = {'daily', 'discussion/messages', 'kernels/toss', 'challenges/scout/<int:user_id>/roast', 'stubs/name', 'stubs/fix', 'stubs/tap', 'stubs/message'}
 
 
 @pytest.mark.parametrize('here', [False, True])

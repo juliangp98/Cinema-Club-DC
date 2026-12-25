@@ -111,6 +111,10 @@
    "label": "Play",
    "to": "/play"
   },
+  "play-daily": {
+   "label": "today's puzzle on Play",
+   "to": "/play/daily"
+  },
   "play-trivia": {
    "label": "trivia on Play",
    "to": "/play/trivia"
@@ -595,12 +599,17 @@
     {
      "id": "where-games",
      "q": "Where are the games?",
-     "a": "On [Play](play) (Play in the menu). Not in a club? [The film games are there for anyone](help:open-games). In one, its first page, Today, lists everything waiting on you, each with one button (the question of the day, polls to vote in, challenge invites, your matches), then a tile for each part of Play. Each part has its own page, in the tabs along the top: [Challenges](play-challenges), [Trivia](play-trivia), [Bingo](play-bingo), [Polls](play-polls), [Games](play-games), [Records](play-records) and [Kernels](play-kernels). On a wide screen your kernels and the boards sit beside Today; on a phone they're the Kernels page. Trivia, bingo and challenges appear once a club organizer or admin turns them on in [Club settings → Games](club-settings-games)."
+     "a": "On [Play](play) (Play in the menu). Not in a club? [The film games are there for anyone](help:open-games). In one, its first page, Today, lists everything waiting on you, each with one button (the day's puzzle, the question of the day, polls to vote in, challenge invites, your matches), then a tile for each part of Play. Each part has its own page, in the tabs along the top: [Puzzle](play-daily), [Challenges](play-challenges), [Trivia](play-trivia), [Bingo](play-bingo), [Polls](play-polls), [Games](play-games), [Records](play-records) and [Kernels](play-kernels). On a wide screen your kernels and the boards sit beside Today; on a phone they're the Kernels page. The puzzle, trivia, bingo and challenges appear once a club organizer or admin turns them on in [Club settings → Games](club-settings-games)."
     },
     {
      "id": "open-games",
      "q": "Can I play without an account?",
-     "a": "Yes. Open [Play](play) and press Play on any of the film games: Higher or lower, Who said it, Guess the still and trivia, at any level. Everyone who isn't in a club gets the same rounds, with new ones every day, up to 30 of each. Nothing's asked first, and who's playing isn't recorded: this browser holds a random number so your round is still there if you reload, the rounds are deleted after a few days, and what's kept is how many were played. Your best run of Higher or lower is remembered on this device. Kernels, records, bingo, polls, challenges and tournaments are for members of a [club](help:clubs)."
+     "a": "Yes. Open [Play](play) and press Play on [the day's puzzle](help:daily-puzzle) or any of the film games: Higher or lower, Who said it, Guess the still and trivia, at any level. Everyone who isn't in a club gets the same rounds, with new ones every day, up to 30 of each. Nothing's asked first, and who's playing isn't recorded: this browser holds a random number so your round is still there if you reload, the rounds are deleted after a few days, and what's kept is how many were played. Your best run of Higher or lower is remembered on this device. If you sign in later, a puzzle you finished here first comes along with you, without kernels. Kernels, records, bingo, polls, challenges and tournaments are for members of a [club](help:clubs)."
+    },
+    {
+     "id": "daily-puzzle",
+     "q": "What's the day's puzzle?",
+     "a": "One puzzle a day, the same for everybody, with or without an account: on [Play](play-daily), or in Discord under /play, Today's puzzle. It's a different game from one day to the next. Deep cuts: five times, name a film with somebody in it, or by them. The fewer people have rated it on TMDB, the deeper into the old cinema you go, from the Lobby (10 points) to The vault (100). You get 40 seconds a question on the site and 60 in Discord, and wrong answers only cost you time. Spelling doesn't have to be perfect. Four reels: sixteen films, four hidden groups of four: somebody who's in all of them, a director, or what they're about. You can make three mistakes, and the fourth ends it. The daily run: ten calls of Higher or lower, each by something else, until you miss. You play it once, for up to 5 kernels in your club. Afterwards you see how you did beside everyone else, and how others in your club did. Nobody in the club sees yours until they've finished it too. Nothing's posted by itself: Copy my result gives you words to send, and in Discord you can post it. An organizer or admin turns it on in [Club settings → Games](club-settings-games)."
     },
     {
      "id": "polls",
@@ -685,7 +694,7 @@
     {
      "id": "games-discord",
      "q": "Do the games post in the club's Discord?",
-     "a": "Only if a club organizer or admin says so, in [Club settings → What the bot posts](club-settings-server), while that game is on: the question of the day and each month's bingo card can be Never, Ask first or Always, and bingo wins Never or Always. With Ask first, an organizer or admin sees the post exactly as it'll look (on the site, or by DM) and can post it, skip it, swap the question or reshuffle the card. If nobody does, it isn't posted. Skipped one by mistake? Post it after all (on Play, in [Club settings](club-game-posts) or from the DM) until 2 AM for the question, or the month's end for the card. Posts never ping anyone."
+     "a": "Only if a club organizer or admin says so, in [Club settings → What the bot posts](club-settings-server), while that game is on: the question of the day and each month's bingo card can be Never, Ask first or Always, and bingo wins Never or Always. With Ask first, an organizer or admin sees the post exactly as it'll look (on the site, or by DM) and can post it, skip it, swap the question or reshuffle the card. If nobody does, it isn't posted. Skipped one by mistake? Post it after all (on Play, in [Club settings](club-game-posts) or from the DM) until 2 AM for the question, or the month's end for the card. The day's puzzle has no post of its own: the question of the day's gets a button for it. Posts never ping anyone."
     },
     {
      "id": "join-requests",
@@ -705,7 +714,7 @@
     {
      "id": "earn-kernels",
      "q": "How do I earn kernels?",
-     "a": "[Check in](help:check-in) after a screening (+5, and +2 more if you'd said you were going); a film watched anywhere else, logged on Letterboxd or [posted in your club's Discord channel](help:post-a-film) (+5 at another theatre, +2 at home, up to 3 films a day); be the first to say you're going to a screening others join (+1 each, up to 5); crew nights where 3+ members went (+3 each); right picks in [scored polls](help:polls); [trivia](help:trivia) and [bingo](help:bingo); and [kernels other members give you](help:give-kernels). Films you [bring in with Letterboxd's file](help:letterboxd-history) earn them from your club's first year on. The daily games reset each day: Play's side panel counts what's still on the table today, and your total and the standings update as you earn."
+     "a": "[Check in](help:check-in) after a screening (+5, and +2 more if you'd said you were going); a film watched anywhere else, logged on Letterboxd or [posted in your club's Discord channel](help:post-a-film) (+5 at another theatre, +2 at home, up to 3 films a day); be the first to say you're going to a screening others join (+1 each, up to 5); crew nights where 3+ members went (+3 each); right picks in [scored polls](help:polls); [the day's puzzle](help:daily-puzzle), [trivia](help:trivia) and [bingo](help:bingo); and [kernels other members give you](help:give-kernels). Films you [bring in with Letterboxd's file](help:letterboxd-history) earn them from your club's first year on. The daily games reset each day: Play's side panel counts what's still on the table today, and your total and the standings update as you earn."
     },
     {
      "id": "give-kernels",

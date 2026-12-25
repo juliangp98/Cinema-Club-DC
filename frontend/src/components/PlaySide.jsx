@@ -27,6 +27,7 @@ function earnList(r) {
     `Be first going to a screening: +1 for each member who joins (up to ${r.trailblazer_max})`,
     `Crew night, when ${r.crew_min}+ members check in to the same screening: +${r.crew} each`,
     "Right picks in scored polls",
+    r.puzzle && `Today's puzzle: up to ${r.puzzle}, once a day`,
     r.trivia && `Question of the day: ${byLevel(r.trivia)} for a right answer`,
     r.trivia_anytime && `Anytime trivia: ${byLevel(r.trivia_anytime.each)} each, up to ${r.trivia_anytime.per_day} a day`,
     ...(r.games || []).map(g => `${g.label}: ${g.by_step ? "3, 2 or 1 by how much you needed to see" : `+${g.each} a right call`}, up to ${g.per_day} a day`),
@@ -61,11 +62,11 @@ export function YourKernels({ k, month, viewerId }) {
 }
 
 // What's still to earn today in the daily games (kernels.left_today): the
-// question of the day, anytime trivia, each quiz game — gone once you've
+// question of the day, anytime trivia, each quiz game, the day's puzzle: gone once you've
 // earned it all. Hidden in clubs with no daily games.
 export function LeftToday({ k }) {
   const t = k?.today;
-  const daily = k?.rules && (k.rules.trivia || k.rules.trivia_anytime || k.rules.games?.length);
+  const daily = k?.rules && (k.rules.puzzle || k.rules.trivia || k.rules.trivia_anytime || k.rules.games?.length);
   if (!t || !daily) return null;
   return (
     <Panel as="div" tone="plain" title="Still on the table today" kicker className="play-today">

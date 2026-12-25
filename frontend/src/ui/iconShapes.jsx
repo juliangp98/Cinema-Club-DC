@@ -12,6 +12,7 @@ export const SHAPES = {
   warning: <><path d="M10.7 4.3a1.5 1.5 0 0 1 2.6 0l7.9 13.9a1.5 1.5 0 0 1-1.3 2.3H4.1a1.5 1.5 0 0 1-1.3-2.3Z" /><path d="M12 9.3v4.4" /><circle cx="12" cy="17.1" r="1.15" fill="currentColor" stroke="none" /></>,
   key: <><circle cx="8" cy="16" r="4.7" /><path d="M11.4 12.6 20.5 3.5M17 7l3 3M14 10l2.2 2.2" /></>,
   games: <><path d="M8 7h8a5.5 5.5 0 0 1 0 11H8A5.5 5.5 0 0 1 8 7Z" /><path d="M7.7 10.4v4.2M5.6 12.5h4.2" /><circle cx="15" cy="14" r="1.15" fill="currentColor" stroke="none" /><circle cx="18" cy="11" r="1.15" fill="currentColor" stroke="none" /></>,
+  puzzle: <><path d="M5 7.5h3.2a2.4 2.4 0 1 1 4 0h3.3A1.5 1.5 0 0 1 17 9v3a2.4 2.4 0 1 1 0 4v3.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5V9A1.5 1.5 0 0 1 5 7.5Z" /></>,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 3.2" /></>,
   talk: <><path d="M4.5 4H18a3 3 0 0 0 3 3v8.5a1.5 1.5 0 0 1-1.5 1.5H11l-4 4v-4H4.5A1.5 1.5 0 0 1 3 15.5v-10A1.5 1.5 0 0 1 4.5 4Z" /><path d="M7.5 9h6M7.5 12.5h8.5" /></>,
   watchlist: <><path d="M7 3h10a1.5 1.5 0 0 1 1.5 1.5V21L12 15.8 5.5 21V4.5A1.5 1.5 0 0 1 7 3Z" /></>,

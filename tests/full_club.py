@@ -65,7 +65,7 @@ def build():
             db.session.get(User, 4).name = t                                          # who the base data has as its admin
         g = db.session.get(Group, 1)
         g.name = CLUB_NAME
-        g.trivia_enabled = g.trivia_anytime = g.bingo_enabled = g.bingo_home = g.challenges_enabled = g.count_posts = True
+        g.puzzle_enabled = g.trivia_enabled = g.trivia_anytime = g.bingo_enabled = g.bingo_home = g.challenges_enabled = g.count_posts = True
         g.trivia_source, g.quizzes_json = 'local', json.dumps({k: True for k in ('higher_lower', 'who_said', 'emoji')})
         other = Group(name='Somewhere Else', slug='somewhere-else', is_public=False)
         db.session.add(other)
@@ -84,6 +84,14 @@ def build():
         for who in (w, t, b, o):                                                      # nobody's shy: what can be seen is
             for kind in ('rsvp', 'watchlist', 'milestones', 'stat', 'challenge'):
                 set_share_pref(who, kind, 'always')
+
+        # The day's puzzle: sixteen made-up films in four groups
+        import daily
+        from app import DailyPuzzle
+        ids.day = daily.today().isoformat()
+        groups = [{'key': f'about:{n}', 'name': n, 'films': list(range(k * 4 + 1, k * 4 + 5))} for k, n in enumerate(('A heist', 'Ghosts', 'Trains', 'Boxing'))]
+        db.session.add(DailyPuzzle(day=daily.today(), kind='four_reels', state_json=json.dumps({
+            'films': {str(i): {'id': i, 'title': f'Reel {i}', 'year': 1950 + i, 'poster_url': None} for i in range(1, 17)}, 'tiles': list(range(1, 17)), 'groups': groups})))
 
         # Films: ten with a year for the games, one on now that they're going to, one they want, one they saw
         afi, suns = (Theatre.query.filter_by(slug=s).one() for s in ('afi', 'suns'))

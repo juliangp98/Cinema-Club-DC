@@ -2,6 +2,7 @@
 bot's own menu (/club, Club settings, Games) show and change the same ones, from here."""
 
 COLUMNS = {                                     # Group's column: (its name, what it is)
+    'puzzle_enabled': ("Today's puzzle", 'One a day, the same for everybody: Deep cuts, Four reels, or a run of Higher or lower.'),
     'trivia_enabled': ('Question of the day', "One a day, the same for everyone, from trivia and any other game that's on."),
     'trivia_anytime': ('Trivia anytime', 'More questions whenever somebody likes, at any level.'),
     'bingo_enabled': ('Bingo', 'A 3×3 card a month for the whole club, filled in by check-ins.'),

@@ -1,12 +1,13 @@
 import { Link } from "react-router-dom";
 import { useJson } from "../api";
+import DailyPuzzle from "../components/DailyPuzzle";
 import { Game } from "../components/QuizGames";
 import Loading, { LoadError } from "../ui/Loading";
 import PageHeader from "../ui/PageHeader";
 import Panel from "../ui/Panel";
 
 // Play for anybody who isn't in a club, signed in or not (backend/visitors.py): the film games, with the same rounds for
-// everyone. Nothing's asked first. Kernels, bingo, polls and challenges are a club's, and there's a way there underneath.
+// everyone, and the day's puzzle on top. Nothing's asked first. Kernels, bingo, polls and challenges are a club's, and there's a way there underneath.
 // `focus`: the game an address was for (/play/trivia, /play/games/higher-lower), first in line.
 export default function OpenPlay({ user, apiBase, focus = null }) {
   const { data, error, reload } = useJson(`${apiBase}/api/open`);
@@ -15,13 +16,16 @@ export default function OpenPlay({ user, apiBase, focus = null }) {
   return (
     <div className="page play-page open-play">
       <PageHeader title="Play" />
-      <p className="open-lead">Film games for anybody, no account needed. Everyone gets the same rounds, with new ones every day.</p>
+      <p className="open-lead">Film games for anybody, no account needed. One puzzle a day, the same for everyone, and new rounds of the rest every day.</p>
       {!data ? (error ? <LoadError what="the games" onRetry={reload} /> : <Loading context="games" compact />)
         : !games.length ? <p className="ui-note">The games are only open to club members right now.</p>
         : (
-          <div className="quiz-games open-games">
-            {[...games].sort((a, b) => (b.kind === first) - (a.kind === first)).map(g => <Game key={g.kind} g={g} apiBase={apiBase} open />)}
-          </div>
+          <>
+            <DailyPuzzle apiBase={apiBase} />
+            <div className="quiz-games open-games">
+              {[...games].sort((a, b) => (b.kind === first) - (a.kind === first)).map(g => <Game key={g.kind} g={g} apiBase={apiBase} open />)}
+            </div>
+          </>
         )}
       <Panel tone="callout" className="open-join" title="Play with your club"
              actions={user && !user.is_guest ? <Link className="btn btn-primary" to="/groups">Find or start a club</Link>

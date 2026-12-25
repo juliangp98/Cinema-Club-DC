@@ -19,6 +19,7 @@ PUBLIC = {
     ('POST', '/api/auth/from-discord'),                                            # the bot's signed link is the key
     ('GET', '/api/open'), ('POST', '/api/open/start'), ('POST', '/api/open/answer'),       # the film games for anybody (visitors.py)
     ('GET', '/api/open/still/<int:shared_id>-<int:step>-<signed>.jpg'),
+    ('GET', '/api/daily'), ('POST', '/api/daily'),                                 # and the day's puzzle (daily.py)
     ('GET', '/api/discover'), ('GET', '/api/discover/browse'), ('GET', '/api/discover/calendar'),
     ('GET', '/api/discover/doubles'), ('GET', '/api/discover/spotlights'), ('GET', '/api/discover/surprise'),
     ('GET', '/api/films/<int:movie_id>'), ('GET', '/api/search/suggest'),

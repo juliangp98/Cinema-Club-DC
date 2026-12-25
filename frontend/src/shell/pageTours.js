@@ -5,7 +5,7 @@
 // off, phones) are skipped, as in the welcome tour.
 // Which tour the page at `pathname` has (the ? in the top bar), or null.
 const ROUTES = [[/^\/$/, "discover"], [/^\/calendar$/, "calendar"], [/^\/browse$/, "browse"], [/^\/theatres$/, "theatres"], [/^\/theatres\/[^/]+$/, "theatre"],
-                [/^\/films\/[^/]+$/, "film"], [/^\/feed$/, "feed"], [/^\/play$/, "play"], [/^\/play\/challenges$/, "play-challenges"],
+                [/^\/films\/[^/]+$/, "film"], [/^\/feed$/, "feed"], [/^\/play$/, "play"], [/^\/play\/daily$/, "play-daily"], [/^\/play\/challenges$/, "play-challenges"],
                 [/^\/play\/trivia$/, "play-trivia"], [/^\/play\/bingo$/, "play-bingo"], [/^\/play\/games\/higher-lower$/, "play-higher-lower"], [/^\/club$/, "club"],
                 [/^\/polls\/(?!new$)[^/]+$/, "poll"], [/^\/challenges\/[^/]+$/, "challenge"], [/^\/tournaments\/[^/]+$/, "tournament"],
                 [/^\/me$/, "me"]];
@@ -73,12 +73,20 @@ export const PAGE_TOURS = {
     { target: ".games-rail, .feed-strip", title: "Waiting for you", body: "The question of the day, polls to vote in, and your kernels." },
   ] },
   play: { title: "Play", help: "games", steps: [
-    { target: ".play-turn", title: "Your turn", body: "Everything waiting on you, with one button each: the question of the day, polls to vote in, challenge invites, your matches." },
+    { target: ".play-turn", title: "Your turn", body: "Everything waiting on you, with one button each: the day's puzzle, the question of the day, polls to vote in, challenge invites, your matches." },
     { target: ".play-tiles", title: "Every game", body: "A tile for each part of Play, with what's new in it. Tap one for its page." },
-    { target: ".route-tabs", title: "Play's pages", body: "Challenges, trivia, bingo, polls, the quiz games, records and your kernels, each on its own page." },
+    { target: ".route-tabs", title: "Play's pages", body: "The day's puzzle, challenges, trivia, bingo, polls, the quiz games, records and your kernels, each on its own page." },
     { target: ".play-side, .play-strip", title: "Your kernels", body: "Your kernels as you earn them, what's left to earn today, this month's board and this week's movers." },
   ] },
+  "play-daily": { title: "Today's puzzle", help: "daily-puzzle", steps: [
+    { target: ".daily-puzzle", title: "One a day", body: "The same for everybody, and a different game from one day to the next. You play it once, and nothing you do is posted." },
+    { target: ".deep-cuts .lift", title: "The lift", body: "The fewer people have rated your film, the deeper it takes you, and the more it's worth." },
+    { target: ".reel-tiles", title: "Sixteen films", body: "Tap four that go together, then Submit. Some would fit two groups, but only one answer works for all sixteen." },
+    { target: ".run-steps", title: "Ten calls", body: "A miss ends the run. Each question goes by something else: the year, the box office, the running time." },
+    { target: ".daily-results", title: "How it went", body: "What you earned, how that compares, and the club's results. Copy yours to send it: it gives nothing away." },
+  ] },
   "play-open": { title: "Play", help: "open-games", steps: [
+    { target: ".daily-puzzle", title: "Today's puzzle", body: "One a day, the same for everybody, and a different game from one day to the next." },
     { target: ".open-games", title: "Film games", body: "Press Play on any of them. There's no account to make, and everyone gets the same rounds, new every day." },
     { target: ".open-games .seg, .open-games .ui-select", title: "Ways to play", body: "Some have more than one: go by running time instead of the year, keep to a decade, finish the line, or pick a level." },
     { target: ".open-join", title: "With your club", body: "In a club your games earn kernels and keep your records, and there's bingo, polls, challenges and tournaments." },

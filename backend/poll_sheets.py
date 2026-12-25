@@ -3,7 +3,7 @@ them: a poll question's posters and photos in a grid, numbered like its list of
 answers, or the winners of a finished poll side by side. A trivia question's
 too, lettered like its buttons, a quiz round's (the actors behind Who said
 it's answers, once it's over), somebody's bingo card, with the poster of the
-film that filled each square, and the posters of the films a post is about.
+film that filled each square, the day's puzzle as somebody has it, and the posters of the films a post is about.
 
 Discord fetches a sheet from the site's public address, so its link is signed
 (nobody can walk through other clubs' polls) and names what's in it: change a
@@ -159,6 +159,21 @@ def _bingo_now(kind, card, user_id):
     return _bingo(bingo.for_channel(db.session.get(Group, card.group_id), user, p)) if user else (None, None)
 
 
+def of_puzzle(day, game, state, code):
+    """The day's puzzle as somebody has it: `code` is the game's own word for what to draw (its picture(), which drawn() reads)."""
+    return _address(f'y{day:%Y%m%d}.{code}', *game.drawn(state, code)) if code else None
+
+
+def _puzzle(what):
+    import json
+    from datetime import datetime
+    import daily
+    from app import DailyPuzzle, db
+    day, _, code = what[1:].partition('.')
+    row = db.session.get(DailyPuzzle, datetime.strptime(day, '%Y%m%d').date())
+    return daily.GAMES[row.kind].drawn(json.loads(row.state_json), code) if row else (None, None)
+
+
 FILMS = 5                        # posters in a row under a post about several films
 
 
@@ -183,6 +198,8 @@ def _asked(what):
     from app import BingoCard, Movie, Poll, PollCategory, PollDraft, QuizRound, db
     if what[0] in 'tc':
         return _trivia(what)
+    if what[0] == 'y':
+        return _puzzle(what)
     if what[0] == 'f':
         found = [db.session.get(Movie, int(i)) for i in what[1:].split('.')]
         return _films(found) if all(found) else (None, None)
@@ -225,7 +242,8 @@ def render(what, digest, sig):
         return whole_only(part) if os.path.exists(part) else None                      # as it was, if a poster didn't load then
     os.makedirs(folder, exist_ok=True)
     _tidy(folder)
-    whole, img = _card(urls, *names) if what[0] in 'bgm' else _draw(urls, numbered, *names, one_row=what[0] == 'f')
+    whole, img = (_card(urls, *names) if what[0] in 'bgm' else _lift(urls, numbered[1], *names) if isinstance(numbered, tuple)
+                  else _draw(urls, numbered, *names, across=len(urls) if what[0] == 'f' else 4 if isinstance(numbered, list) else None))
     tmp = f'{path}.{os.getpid()}.tmp'
     img.save(tmp, 'JPEG', quality=86, optimize=True)
     if not whole:                    # a picture didn't load: good enough for a while, then tried again
@@ -345,12 +363,50 @@ def _wrap(sheet, text, wide, size, kind):
     return lines
 
 
-def _draw(urls, numbered, names=(), one_row=False):
-    """(every picture loaded, the sheet). `one_row`: a post's films, side by side however many there are."""
+SHAFT, FLOOR = 74, 104                    # the lift's shaft, and how high a floor is
+
+
+def _lift(urls, at, spots):
+    """(every poster loaded, the old cinema's floors under the street), as the site draws it: the lift on floor `at` (None:
+    the street), and each film's poster on its floor. `spots`: a (floor, title) for each poster."""
+    import deep_cuts
+    import map_pictures as m
+    from PIL import Image
+    found, floors, t = _fetched(urls), deep_cuts.FLOORS, m.TWICE
+    at, wide = 0 if at is None else at + 1, (FLOOR - 16) * CELL[0] // CELL[1]
+    sheet = m._Sheet(760, (len(floors) + 1) * FLOOR, m.PANEL)
+    box = lambda x0, y0, x1, y1: [v * t for v in (x0, y0, x1, y1)]
+    for i, name, pay in [(0, 'Street', ''), *((n, f[0], str(f[2])) for n, f in enumerate(floors, 1))]:
+        y, here = i * FLOOR, i == at
+        sheet.pen.rectangle(box(SHAFT, y, 760, y + FLOOR), fill=_dark(i))
+        sheet.pen.line(box(SHAFT, y + FLOOR, 760, y + FLOOR), fill=_tint(.2), width=t)
+        sheet.text(SHAFT + 22, y + FLOOR / 2, name, 30, m.GOLD if here else m.CREAM if i else m.MUTED, 'bold' if here else 'body', 'lm')
+        sheet.text(738, y + FLOOR / 2, pay, 28, m.GOLD if here else m.MUTED, 'bold' if here else 'body', 'rm')
+        x = 738 - 70
+        for url, (floor, _) in reversed(list(zip(urls, spots))):
+            if floor + 1 == i and found.get(url):
+                x -= wide + 6
+                sheet.im.paste(found[url].resize((wide * t, (FLOOR - 16) * t), Image.LANCZOS), (x * t, (y + 8) * t))
+    sheet.pen.rounded_rectangle(box(6, 6, SHAFT - 10, sheet.h - 6), 10 * t, fill=INK, outline=_tint(.4), width=t)
+    sheet.pen.rounded_rectangle(box(12, at * FLOOR + 12, SHAFT - 16, (at + 1) * FLOOR - 12), 8 * t, fill=m.GOLD)
+    sheet.pen.line(box((SHAFT - 4) / 2, at * FLOOR + 20, (SHAFT - 4) / 2, (at + 1) * FLOOR - 20), fill=INK, width=2 * t)
+    return all(found.get(u) for u in urls if u), sheet.done()
+
+
+def _dark(i):
+    """A floor's color: the further down, the darker."""
+    import map_pictures as m
+    from PIL import ImageColor
+    return tuple(round(a + (b - a) * max(0, i - 1) / 5) for a, b in zip(ImageColor.getrgb(m.PANEL), INK))
+
+
+def _draw(urls, numbered, names=(), across=None):
+    """(every picture loaded, the sheet). `across`: how many side by side, where it isn't by how many there are. `numbered`:
+    False, True (1, 2, 3…), or what each is marked with; a list of them is a little larger, for a sheet of many on a phone."""
     from PIL import Image, ImageDraw, ImageFont
     found = _fetched(urls)
     n = len(urls)
-    across = n if n <= 4 or one_row else min(n, 3 if n <= 6 else 4 if n <= 8 else 5 if n <= 15 else 6)
+    across = across or (n if n <= 4 else min(n, 3 if n <= 6 else 4 if n <= 8 else 5 if n <= 15 else 6))
     down = -(-n // across)
     w, h = CELL
     sheet = Image.new('RGB', (across * (w + GAP) - GAP, down * (h + GAP) - GAP), INK)
@@ -366,8 +422,8 @@ def _draw(urls, numbered, names=(), one_row=False):
                 pen.multiline_text((x + w / 2, y + h / 2), names[i].replace(' ', '\n'), fill=GOLD, font=ImageFont.load_default(size=24),
                                    anchor='mm', align='center')
         if numbered:
-            r = 24
+            r = 28 if isinstance(numbered, list) else 24
             cx, cy = x + r + 6, y + r + 6
             pen.ellipse((cx - r, cy - r, cx + r, cy + r), fill=GOLD, outline=INK, width=3)
-            pen.text((cx, cy), numbered[i] if isinstance(numbered, str) else str(i + 1), fill=INK, font=ImageFont.load_default(size=30), anchor='mm')
+            pen.text((cx, cy), str(i + 1) if numbered is True else str(numbered[i]), fill=INK, font=ImageFont.load_default(size=r * 5 // 4), anchor='mm')
     return all(found.get(u) for u in urls if u), sheet

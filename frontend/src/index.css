@@ -1186,6 +1186,97 @@ a.profile-tab { text-decoration: none; }
 .puzzle-emojis { font-size: 1.5rem; letter-spacing: 0.08em; line-height: 1.3; }
 .puzzle-all { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.6rem 0; }
 .quiz-clues { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.45rem; font-family: var(--font-serif); }
+
+/* ── The day's puzzle (components/DailyPuzzle.jsx) ── */
+.daily-puzzle { margin-bottom: 1rem; }
+.daily-said { margin: 0; font-family: var(--font-serif); font-size: var(--fs-lg); color: var(--cream); }
+.daily-results { display: flex; flex-direction: column; gap: 0.6rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.daily-results p { margin: 0; }
+.daily-board .daily-board-name { flex: 1; min-width: 0; }
+.daily-next { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; }
+
+/* Deep cuts: five floors under the street, and the lift going down them. --at: how many floors down it is */
+.deep-cuts { display: grid; grid-template-columns: minmax(15rem, 20rem) 1fr; gap: 1.25rem; align-items: start; }
+.lift { --floor: 60px; position: relative; padding-left: 40px; }
+.lift::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 32px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); }
+.lift-car { position: absolute; z-index: 1; left: 3px; top: 5px; width: 26px; height: calc(var(--floor) - 10px); display: grid; place-items: center; border-radius: 4px;
+  background: var(--amber); color: var(--ink); transform: translateY(calc(var(--at) * var(--floor))); transition: transform calc(var(--slow) * 2) var(--ease); }
+.lift-floors { list-style: none; margin: 0; padding: 0; }
+.lift-floors li { height: var(--floor); display: flex; align-items: center; gap: 0.5rem; padding: 0 0.6rem; border-bottom: 1px solid var(--border); color: var(--parchment);
+  background: color-mix(in srgb, var(--bg) calc(var(--deep, 0) * 20%), transparent); }
+.lift-floors li:nth-child(3) { --deep: 1; } .lift-floors li:nth-child(4) { --deep: 2; } .lift-floors li:nth-child(5) { --deep: 3; } .lift-floors li:nth-child(6) { --deep: 4; }
+.lift-floors li.here { color: var(--amber); font-weight: 600; }
+.lift-street { color: var(--muted); }
+.lift-name { font-size: var(--fs-sm); }
+.lift-found { flex: 1; display: flex; justify-content: flex-end; gap: 0.25rem; }
+.lift-poster { width: 32px; aspect-ratio: 2 / 3; border-radius: 3px; object-fit: cover; animation: answer-pop var(--move) var(--spring); }
+.lift-points { min-width: 2.2ch; text-align: right; font-size: var(--fs-sm); color: var(--muted); }
+.cut-side { display: flex; flex-direction: column; gap: 0.9rem; min-width: 0; }
+.cut-side p { margin: 0; }
+.cut-score { font-size: var(--fs-xl); color: var(--amber); }
+.cut-question, .cut-answer { display: flex; flex-direction: column; gap: 0.6rem; }
+.cut-answer + .cut-answer { padding-top: 0.9rem; border-top: 1px solid var(--border); }
+.cut-ask { display: flex; align-items: center; gap: 0.9rem; }
+.cut-ask .trivia-q { font-size: var(--fs-lg); line-height: 1.35; }
+.cut-photo { flex: none; width: 92px; aspect-ratio: 2 / 3; border-radius: var(--radius); object-fit: cover; }
+.cut-clock { height: 6px; border-radius: var(--radius-pill); background: var(--gold-wash); overflow: hidden; }
+.cut-clock i { display: block; height: 100%; border-radius: inherit; background: var(--amber); transition: width var(--move) linear; }
+.cut-clock.low i { background: var(--red); }
+.cut-say { display: flex; gap: 0.5rem; }
+.cut-say .share-input { flex: 1; min-width: 0; }
+.cut-deepest ul { list-style: none; margin: 0.35rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.cut-deepest li { width: 7rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--fs-xs); color: var(--parchment); }
+.cut-poster { width: 60px; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); object-fit: cover; }
+
+/* Four reels: sixteen posters, and the groups found, each on its own strip of film */
+.four-reels { display: grid; gap: 0.75rem; }
+.reel { --reel: var(--series-trivia); padding: 0.7rem 0.9rem; border-radius: var(--radius); border-left: 6px solid var(--reel); background: color-mix(in srgb, var(--reel) 16%, var(--bg2));
+  animation: answer-pop var(--slow) var(--spring); }
+.reel-1 { --reel: var(--series-bingo); } .reel-2 { --reel: var(--green); } .reel-3 { --reel: var(--amber); }
+.reel.missed { border-left-style: dashed; }
+.reel-name { color: var(--cream); }
+.reel ul { list-style: none; margin: 0.45rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem 0.9rem; }
+.reel li { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: var(--fs-xs); color: var(--parchment); }
+.reel-poster { flex: none; width: 40px; aspect-ratio: 2 / 3; border-radius: 4px; object-fit: cover; }
+.reel-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
+.reel-tile { position: relative; display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; padding: 0.3rem; border: 2px solid transparent; border-radius: var(--radius); background: var(--bg2);
+  color: var(--cream); text-align: center; cursor: pointer; transition: transform var(--quick) var(--ease), border-color var(--quick); }
+.reel-tile .reel-tile-poster { position: static; width: 100%; height: auto; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); object-fit: cover; }
+.reel-tile:hover:not(:disabled) { border-color: var(--border-strong); }
+.reel-tile.on { border-color: var(--amber); background: var(--gold-wash); transform: translateY(-3px); }
+.reel-tile-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-xs); line-height: 1.25; }
+.reel-foot { display: flex; flex-direction: column; gap: 0.6rem; }
+.reel-left { margin: 0; }
+.reel-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+@media (min-width: 900px) {                    /* all sixteen in sight, with the buttons */
+  .four-reels { grid-template-columns: 1fr 1fr; }
+  .four-reels > :not(.reel) { grid-column: 1 / -1; }
+  .reel-tiles { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+
+/* The daily run: ten calls, and how far you are */
+.daily-run { display: flex; flex-direction: column; gap: 0.75rem; }
+.run-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; max-width: 24rem; width: 100%; align-self: center; }
+.run-steps li { height: 8px; border-radius: 2px; background: var(--gold-wash); }
+.run-steps li.got { background: var(--amber); }
+.run-steps li.missed { background: var(--red); }
+
+@media (max-width: 720px) {
+  .deep-cuts { grid-template-columns: 1fr; gap: 0.9rem; }
+  .lift { --floor: 38px; }
+  .deep-cuts.asking .lift { order: 1; }                    /* what's asked and the clock first, over the keyboard */
+  .cut-photo { width: 64px; }
+  .lift-poster { width: 22px; }
+  .cut-say { flex-wrap: wrap; }
+  .cut-say .share-input { flex-basis: 100%; }
+  .cut-say .btn { flex: 1; }
+  .reel-tiles { gap: 0.35rem; }
+  .reel-tile { padding: 0.15rem; border-radius: var(--radius-sm); }
+  .reel ul { gap: 0.45rem; }
+  .reel-poster { width: 30px; }
+  .reel-foot { position: sticky; z-index: 2; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); margin: 0 -0.3rem; padding: 0.6rem 0.3rem; background: var(--bg3); }      /* Submit's in reach of the last film you tapped */
+  .reel-actions .btn { flex: 1; }
+}
 .play-run .chip { align-self: flex-start; }
 .play-run-links { font-size: var(--fs-xs); color: var(--muted); }
 .game-skipped { list-style: none; margin: 0 0 0.5rem; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; font-size: var(--fs-sm); }

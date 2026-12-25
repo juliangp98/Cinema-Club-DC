@@ -100,8 +100,8 @@ def fill_gaps(keep, dup):
 # Not the club's to delete: they lose the club and stay. A server goes back to
 # having no club, a member's saved search covers their city again, and used-up
 # invites still count toward the day's limit.
-# (user: someone's Letterboxd can belong to one club — see delete_club. Never the person.)
-OUTLIVE = {'discord_server', 'saved_search', 'login_token', 'user'}
+# (user: someone's Letterboxd can belong to one club — see delete_club. Never the person. The day's puzzles they've played are theirs in any club.)
+OUTLIVE = {'discord_server', 'saved_search', 'login_token', 'user', 'daily_play'}
 
 
 def delete_club(group):

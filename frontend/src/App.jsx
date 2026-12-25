@@ -86,7 +86,7 @@ function RequireSignIn({ user, children }) {
 }
 
 // Play: a club's games for its members, the film games for everyone else. The rest of a club's pages there need an account.
-const OPEN_SECTIONS = { today: null, games: null, trivia: "trivia" };
+const OPEN_SECTIONS = { today: null, daily: null, games: null, trivia: "trivia" };
 function Play({ user, groupId }) {
   const { section = "today", game } = useParams();
   if (!groupId && section in OPEN_SECTIONS) return <OpenPlay user={user} apiBase={API_BASE} focus={game === "higher-lower" ? "higher_lower" : OPEN_SECTIONS[section]} />;

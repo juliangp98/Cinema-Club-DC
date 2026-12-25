@@ -199,6 +199,7 @@ class Group(db.Model):
     bingo_enabled = db.Column(db.Boolean, default=False)
     bingo_home = db.Column(db.Boolean, default=False)       # R15: Letterboxd diaries fill film squares
     trivia_source = db.Column(db.String(8), default='both')  # R15: local | tmdb | both (film_pool.SOURCES)
+    puzzle_enabled = db.Column(db.Boolean, default=False)    # the day's puzzle (daily.py), on Play and with the question of the day's post
     quizzes_json = db.Column(db.Text)                        # R15: {game: on} — each quiz game's switch (quizzes.GAMES)
     emoji_approval = db.Column(db.Boolean, default=False)    # Emoji plot: only puzzles an organizer or admin said yes to (emoji_plots.py)
     # Challenges (challenges.py): off to start; the most each player can stake; whether others may back players
@@ -251,7 +252,7 @@ class Group(db.Model):
                        'post': self.trivia_post or 'never', 'source': self.trivia_source or 'both'},
             'bingo': {'enabled': bool(self.bingo_enabled), 'card_post': self.bingo_card_post or 'never',
                       'wins_post': self.bingo_wins_post or 'never', 'home': bool(self.bingo_home)},
-            'notes': {'enabled': bool(self.notes_enabled)},
+            'notes': {'enabled': bool(self.notes_enabled)}, 'puzzle_enabled': bool(self.puzzle_enabled),
             'count_posts': bool(self.count_posts),
             'tonight_post': bool(self.tonight_post), 'milestones_post': bool(self.milestones_post), 'stats_post': bool(self.stats_post),
             'recap_post': bool(self.recap_post),
@@ -1120,6 +1121,33 @@ class VisitorCount(db.Model):
     kind = db.Column(db.String(20), primary_key=True)
     started = db.Column(db.Integer, nullable=False, default=0)
     finished = db.Column(db.Integer, nullable=False, default=0)
+
+
+class DailyPuzzle(db.Model):
+    """The day's puzzle (daily.py), the same for everybody. `state_json`: all of it, answers included."""
+    day = db.Column(db.Date, primary_key=True)
+    kind = db.Column(db.String(20), nullable=False)                      # daily.GAMES
+    state_json = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+
+
+class DailyPlay(db.Model):
+    """What somebody has done with a day's puzzle: a member (`user_id`), or a browser without an account (`visitor`, as
+    VisitorRound's). Once a day each. `group_id`: the club it was played in, which paid the kernels."""
+    id = db.Column(db.String(20), primary_key=True)
+    day = db.Column(db.Date, nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), index=True)
+    visitor = db.Column(db.String(40), index=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), index=True)
+    state_json = db.Column(db.Text, nullable=False)
+    status = db.Column(db.String(8), nullable=False, default='open')     # open | done
+    score = db.Column(db.Integer)
+    earned = db.Column(db.Integer, nullable=False, default=0)
+    source = db.Column(db.String(10))                                    # 'site' | 'discord'
+    created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    finished_at = db.Column(db.DateTime)
+    __table_args__ = (db.UniqueConstraint('user_id', 'day'), db.UniqueConstraint('visitor', 'day'))
 
 
 class Challenge(db.Model):
