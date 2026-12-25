@@ -147,6 +147,7 @@ def meant(move, films, fronts=True, said='say'):
 def _said_to_be(typed, films):
     """One of them that's known by this name since somebody said so (should_count.py)."""
     from app import db, FilmAlias
-    names = {loose(typed), loose(re.sub(r'[\s(]+(?:19|20)\d\d\)?$', '', typed.strip()))} - {''}
-    ids = {i for i, in db.session.query(FilmAlias.tmdb_id).filter(FilmAlias.name.in_(names))} if names else ()
-    return next((f for f in films if f.get('id') in ids), None) if ids else None
+    m = re.search(r'^(.+?)[\s(]+((?:19|20)\d\d)\)?$', typed.strip())
+    names = {loose(typed): None, **({loose(m[1]): int(m[2])} if m else {})}      # (a year said after it has to be that film's)
+    known = db.session.query(FilmAlias.name, FilmAlias.tmdb_id).filter(FilmAlias.name.in_([n for n in names if n])).all()
+    return next((f for name, i in known for f in films if f.get('id') == i and (names[name] is None or abs((f.get('year') or 0) - names[name]) < 2)), None)

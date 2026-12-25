@@ -140,6 +140,9 @@ def test_another_name_is_right_from_then_on(today, monkeypatch):
         deep_cuts.act(CUTS, mine, {'go': True}, datetime.utcnow())
         deep_cuts.act(CUTS, mine, {'say': 'the deadly sins movie (1995)'}, datetime.utcnow())
         assert mine['log'] == [{'film': 0, 'how': 'said'}]
+        deep_cuts.act(CUTS, mine, {'go': True}, datetime.utcnow())
+        deep_cuts.act(CUTS, mine, {'say': 'deadly sins movie 2010'}, datetime.utcnow())             # another year's isn't it
+        assert len(mine['log']) == 1 and mine['said']
 
 
 def test_a_better_answer_of_theirs_stays(today):
