@@ -6,7 +6,7 @@ import json
 from datetime import datetime, timedelta
 from types import SimpleNamespace as NS
 
-from helpers import H, all_linked_present, client, setup_db
+from helpers import H, all_linked_present, client, setup_db, todays_puzzle
 
 GUILD, OTHER_GUILD = 900, 4040                # the club's server, and one that isn't connected to any
 STRANGER = 999111                             # nobody: no account, in no server
@@ -107,6 +107,7 @@ def build():
         from app import Puzzle, PuzzlePlay
         ids.day = puzzles.today().isoformat()
         db.session.add(Puzzle(day=puzzles.today(), kind='four_reels', state_json=json.dumps(PUZZLES['four_reels'])))
+        todays_puzzle('four_reels')
 
         db.session.add_all([Puzzle(kind=kind, state_json=json.dumps(state)) for kind, state in PUZZLES.items() for _ in range(2)])      # and two of each any time
         db.session.flush()

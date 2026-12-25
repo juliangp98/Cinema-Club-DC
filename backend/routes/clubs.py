@@ -250,7 +250,7 @@ def get_group(slug):
 # details — is admins'.
 def organizer_fields():
     import game_posts
-    return {'theatres', 'puzzle_enabled', 'trivia_enabled', 'trivia_anytime', 'trivia_source', 'quizzes', 'emoji_approval', 'bingo_enabled', 'bingo_home',
+    return {'theatres', 'puzzle_enabled', 'rotation', 'trivia_enabled', 'trivia_anytime', 'trivia_source', 'quizzes', 'emoji_approval', 'bingo_enabled', 'bingo_home',
             'notes_enabled', 'digest_enabled', 'announce_theatres', 'tonight_post', 'milestones_post', 'stats_post', 'recap_post', 'quote_replies', 'show',
             'challenges_enabled', 'challenge_max_stake', 'challenge_backing',
             *game_posts.SETTINGS.values()}
@@ -315,6 +315,10 @@ def update_group(slug):
     import game_switches                                      # which games are on: the quiz games are a dict of their own
     game_switches.choose(group, {**{k: data.get(k) for k in game_switches.COLUMNS},
                                  **(data['quizzes'] if isinstance(data.get('quizzes'), dict) else {})})
+    if isinstance(data.get('rotation'), dict):                # what comes up each day: {puzzles, kinds, shuffled}
+        import rotation
+        if err := rotation.choose(group, data['rotation']):
+            return jsonify({'error': err}), 400
     if isinstance(data.get('bingo_home'), bool):              # diaries fill film squares (R15), off by default
         group.bingo_home = data['bingo_home']
     import film_pool
@@ -419,6 +423,15 @@ def club_bot_posts(slug):
     import bot_posts
     group, err = _club_for(slug, 'organizer')
     return err or jsonify(bot_posts.page(group, current_user()))
+
+
+@app.route('/api/groups/<slug>/rotation')
+@require_auth
+def club_rotation(slug):
+    """What comes up each day, for Club settings → Games (rotation.choices). Changed with the rest: PUT the club."""
+    import rotation
+    group, err = _club_for(slug, 'organizer')
+    return err or jsonify(rotation.choices(group))
 
 
 @app.route('/api/groups/<slug>/discord/code', methods=['POST'])

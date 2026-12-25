@@ -293,3 +293,10 @@ def a_ring_of_films():
             cast = [[300 + (i + k) % 16, f'Ring {(i + k) % 16}', None, 'Role'] for k in range(3)]
             row.cast_json, row.cast_names = json.dumps(cast), '\n'.join(c[1] for c in cast)
         db.session.commit()
+
+
+def todays_puzzle(kind):
+    """Every club's puzzle is this game, whatever day it is: it's the only one in their rotation."""
+    import rotation
+    from app import Group
+    Group.query.update({'rotation_json': json.dumps({'puzzle': [g for g in rotation.ROTA if g != kind]})}, synchronize_session='fetch')

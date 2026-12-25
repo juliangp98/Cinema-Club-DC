@@ -433,3 +433,24 @@ def test_everything_the_old_commands_did_is_still_here(bot):
         assert label in oz.open(screen, show='me').labels, old
     for old in ('quote', 'announcements', 'digest'):
         assert not commands.exists(old) and '`/club`' in commands.moved(old)
+
+
+def test_what_comes_up_each_day(bot):
+    """The day's puzzle's games and order, and the question's kinds, from /club: the same as on the site."""
+    from app import app, db, Group
+    oz = Phone('oz', uid=9204).open('club-games').press('What comes up each day')
+    assert "**The day's puzzle:** a game for each weekday." in oz.text and 'Monday: Deep cuts' in oz.text and 'Every kind comes up.' in oz.text
+    assert oz.labels[:3] == ["[The day's puzzle: tick any]", '[Its order]', '[The question of the day: tick any]']
+    assert [x for x, _ in oz.options("The day's puzzle: tick any")] == ['Deep cuts', 'Four reels', 'Ten in a row', 'The grid', 'Connect two films', 'Marquee', 'Timeline']
+    oz.pick("The day's puzzle: tick any", 'The grid', 'Marquee', 'Timeline')
+    assert oz.words == 'Saved.' and 'Left out: Deep cuts, Four reels, Ten in a row, Connect two films.' in oz.text
+    oz.pick('Its order', 'Shuffled')
+    assert 'shuffled, each game once' in oz.text and 'Monday:' not in oz.text
+    oz.pick('The question of the day: tick any', 'Who directed it', 'Odd one out')
+    assert 'Left out: ' in oz.text.split('question of the day:**')[1] and 'Two truths and a lie' in oz.text
+    with app.app_context():
+        import json
+        said = json.loads(db.session.get(Group, 1).rotation_json)
+        assert said['shuffled'] and set(said['puzzle']) == {'deep_cuts', 'four_reels', 'run', 'connect'} and 'odd' not in said['trivia']
+    a = ana().open('rotation')
+    assert a.labels[0] == 'Back' and 'organizer' in a.text.lower()                          # a member can look, and not change it

@@ -4,6 +4,8 @@ quote, and what the club has the bot do. (The leaderboard's is embeds.leaderboar
 The first four can go in the channel. Who's named there is the backend's to say: everyone it
 doesn't name is only counted.
 """
+from datetime import date
+
 import discord
 
 import embeds
@@ -196,6 +198,19 @@ def games_embed(s):
     lines = [f'**On:** {named(True)}', f'**Off:** {named(False)}', '',
              "A game that's off isn't in the question of the day or in challenges. What a game posts here is under What the bot posts."]
     return _card('Games', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}&page=games')
+
+
+def rotation_embed(s):
+    """What comes up each day: the puzzle's games and their order, and the kinds of question (rotation.choices)."""
+    r = s['rotation']
+    out = lambda rows: ', '.join(x['label'] for x in rows if not x['on'])
+    puzzle = [f"**The day's puzzle:** {'shuffled, each game once before any comes round again' if r['shuffled'] else 'a game for each weekday'}."
+              + (f" Left out: {out(r['puzzles'])}." if out(r['puzzles']) else '')]
+    if not r['shuffled']:
+        puzzle.append('\n'.join(f"-# {date.fromisoformat(d['day']):%A}: {d['label']}" for d in r['coming']))
+    lines = [*puzzle, '', '**The question of the day:** shuffled.' + (f" Left out: {out(r['kinds'])}." if out(r['kinds']) else ' Every kind comes up.'), '',
+             "Today's puzzle stays as it is: changes count from tomorrow. If nothing you've ticked can be made one day, something else stands in."]
+    return _card('What comes up each day', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}&page=games')
 
 
 def puzzle_embed(p):

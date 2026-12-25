@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from helpers import H, client, setup_db
+from helpers import H, client, setup_db, todays_puzzle
 
 GROUPS = [['Directed by Ada', [1, 2, 3, 4]], ['With Bo', [5, 6, 7, 8]], ['A heist', [9, 10, 11, 12]], ['Ghosts', [13, 14, 15, 16]]]
 PUZZLE = {'films': {str(i): {'id': i, 'title': f'Film {i}', 'year': 1990 + i, 'poster_url': None} for i in range(1, 17)}, 'tiles': list(range(1, 17)),
@@ -30,6 +30,7 @@ def club(monkeypatch):
         home = db.session.get(Group, 1)
         home.puzzle_enabled = True
         db.session.add(Puzzle(day=puzzles.today(), kind='four_reels', state_json=json.dumps(PUZZLE)))
+        todays_puzzle('four_reels')
         db.session.commit()
         return {**{n: u.id for n, u in people.items()}, 'other': other.id, 'slug': home.slug}
 
@@ -165,13 +166,14 @@ def test_a_new_day_a_new_one_and_what_goes(club, monkeypatch):
         def about(self, state):
             return [state.get('n', 'the real one')]
     monkeypatch.setattr(puzzles, 'GAMES', {'four_reels': Game('four_reels', 'raises'), 'deep_cuts': Game('deep_cuts', None), 'run': Game('run')})
+    monkeypatch.setattr(puzzles.rotation, 'turns', lambda group, day: ['four_reels', 'deep_cuts', 'run'])
     monkeypatch.setattr(puzzles, '_failed', {})
     monkeypatch.setattr(puzzles, 'UNSEEN', 0)
     monkeypatch.setattr(puzzles, 'STOCK', 0)                                                         # (the day's only)
     days = puzzles.stock
     with app.app_context():
         assert days() == 1 and days() == 0                                          # today's is there; tomorrow's is made, once
-        assert puzzles._of(puzzles.today() + timedelta(days=1)).kind == 'run' and made[-1][0] == 'run'
+        assert puzzles._days(None, puzzles.today() + timedelta(days=1)).kind == 'run' and made[-1][0] == 'run'
         puzzles.puzzle(puzzles.today() + timedelta(days=2))
         assert made[-1][0] == 'run' and made[-1][2]                                               # and knows what the last was about
         real = puzzles.today
@@ -182,8 +184,9 @@ def test_a_new_day_a_new_one_and_what_goes(club, monkeypatch):
 
 def test_every_day_of_the_week_has_a_game():
     import puzzles
-    assert len(puzzles.ROTA) == 7 and set(puzzles.ROTA) == set(puzzles.GAMES)
-    assert all(a != b for a, b in zip(puzzles.ROTA[:-1], puzzles.ROTA[1:])) and date(2026, 12, 28).weekday() == 0
+    from rotation import ROTA
+    assert len(ROTA) == 7 and set(ROTA) == set(puzzles.GAMES)
+    assert all(a != b for a, b in zip(ROTA[:-1], ROTA[1:])) and date(2026, 12, 28).weekday() == 0
     for game in puzzles.GAMES.values():
         assert all(callable(getattr(game, f)) for f in ('make', 'about', 'begin', 'catch_up', 'act', 'view', 'kernels', 'score', 'said')) and game.LABEL and game.BLURB
 
@@ -216,7 +219,7 @@ def test_two_presses_at_once_are_one(club):
     move(ana, start=True)
     with app.app_context():
         play, user, group = PuzzlePlay.query.one(), db.session.get(User, club['Ana']), db.session.get(Group, 1)
-        state, was = json.loads(puzzles._of(puzzles.today()).state_json), play.state_json
+        state, was = json.loads(puzzles._of(puzzles.today(), 'four_reels').state_json), play.state_json
         other = json.dumps({**json.loads(was), 'missed': 1})
         PuzzlePlay.query.update({'state_json': other}, synchronize_session=False)                     # the other one's in, since this one looked
         assert not puzzles._keep(play, puzzles.four_reels, state, {**json.loads(was), 'found': [0, 1, 2, 3]}, True, group, user)
@@ -396,7 +399,7 @@ def test_the_stock_and_yesterdays(club, monkeypatch):
             made.append(set(avoid))
             return {'n': len(made)}
     monkeypatch.setattr(puzzles, 'GAMES', {'four_reels': Game})
-    monkeypatch.setattr(puzzles, 'ROTA', ('four_reels',) * 7)
+    monkeypatch.setattr(puzzles.rotation, 'turns', lambda group, day: ['four_reels'])
     monkeypatch.setattr(puzzles, '_failed', {})
     monkeypatch.setattr(puzzles, 'STOCK', 3)
     with app.app_context():

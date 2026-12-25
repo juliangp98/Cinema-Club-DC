@@ -860,7 +860,7 @@ HELP_SECTIONS = [
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
         ('By myself', "what's on tonight, milestones, new stats and the month's card, if your club has them on. To keep your name out of all of it: `/profile`, Privacy"),
         ('In a DM', "most of this works there too, for a club you're in. In none? `/films` works for anybody"),
-        ('Club settings', "in `/club`, for organizers: what I post, who sees answers, and which games are on"),
+        ('Club settings', "in `/club`, for organizers: what I post, who sees answers, which games are on and what comes up each day"),
     ]),
 ]
 ADMIN_HELP = ('For server admins (members don\'t see these)', [

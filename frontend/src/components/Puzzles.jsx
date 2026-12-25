@@ -20,6 +20,7 @@ import Marquee from "./puzzles/Marquee";
 import Timeline from "./puzzles/Timeline";
 import TitleBox, { saying } from "./puzzles/TitleBox";
 import { filmed } from "./puzzles/film";
+import { PUZZLE_ICONS } from "./puzzles/icons";
 import "./puzzles/puzzles.css";
 
 // The puzzles (backend/puzzles.py): one a day, the same for everybody, and any of the games any time; with an account or
@@ -300,7 +301,6 @@ const Off = ({ canRun }) => (
 // The addresses of the games any time: /play/puzzles/deep-cuts.
 export const PUZZLE_PAGES = { "deep-cuts": "deep_cuts", "four-reels": "four_reels", "ten-in-a-row": "run", grid: "grid", connect: "connect", marquee: "marquee", timeline: "timeline" };
 const pageOf = kind => `/play/puzzles/${Object.keys(PUZZLE_PAGES).find(k => PUZZLE_PAGES[k] === kind)}`;
-const ICONS = { deep_cuts: "lift", four_reels: "reel", run: "higher", grid: "grid", connect: "chain", marquee: "marquee", timeline: "strip" };
 
 // Any of them, any time, as tiles.
 export function AnyTime({ apiBase, groupId = null }) {
@@ -315,7 +315,7 @@ export function AnyTime({ apiBase, groupId = null }) {
         {games.map(g => (
           <li key={g.kind}>
             <Link to={pageOf(g.kind)} state={{ go: true }} className={`play-tile${g.open ? " hot" : ""}`}>
-              <span className="play-tile-icon"><Icon name={ICONS[g.kind] || "puzzle"} size={24} /></span>
+              <span className="play-tile-icon"><Icon name={PUZZLE_ICONS[g.kind] || "puzzle"} size={24} /></span>
               <span className="play-tile-name">{g.label}</span>
               <span className="play-tile-line">{g.open ? "Go on with yours" : g.blurb}</span>
             </Link>

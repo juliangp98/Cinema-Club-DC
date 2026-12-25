@@ -12,6 +12,7 @@ import discord_servers
 import emoji_plots
 import game_switches
 import places
+import rotation
 import showing
 from sharing import out_since
 
@@ -152,9 +153,9 @@ def internal_showing():
 @app.route('/api/internal/club-settings', methods=['GET', 'POST'])
 @require_internal
 def internal_club_settings():
-    """A club's settings, for the bot's menu: {may, posts (bot_posts.py's rows), whens: what they're listed under, games (game_switches.py's), puzzles: whether
+    """A club's settings, for the bot's menu: {may, posts (bot_posts.py's rows), whens: what they're listed under, games (game_switches.py's), rotation: what comes up each day (rotation.choices), puzzles: whether
     there are emoji puzzles for this person to look after, admin: whether they can edit members, theatres: [{slug, name, short_name, on}]: the ones it follows, and any others
-    whose new showtimes go up}. POST {posts: {key: value}}, {games: {key: bool}} or {theatres: [slugs]}, …who: change them, as Club settings on the site does. `may`, and who can: common.runs_club."""
+    whose new showtimes go up}. POST {posts: {key: value}}, {games: {key: bool}}, {rotation: {puzzles, kinds, shuffled}} or {theatres: [slugs]}, …who: change them, as Club settings on the site does. `may`, and who can: common.runs_club."""
     data = (request.json or {}) if request.method == 'POST' else request.args
     group = db.session.get(Group, data.get('group_id')) if data.get('group_id') else None
     if not group:
@@ -167,6 +168,8 @@ def internal_club_settings():
             bot_posts.choose(group, data['posts'])
         if isinstance(data.get('games'), dict):
             game_switches.choose(group, data['games'])
+        if isinstance(data.get('rotation'), dict) and (wrong := rotation.choose(group, data['rotation'])):
+            return jsonify({'error': wrong}), 400
         if isinstance(data.get('theatres'), list):
             bot_posts.announce(group, data['theatres'])
         db.session.commit()
@@ -174,7 +177,7 @@ def internal_club_settings():
     check = emoji_plots.to_check(group)
     puzzles = bool(group.emoji_approval or check['waiting'] or check['in_game']) and organizes(data, group) is None      # (whoever runs the server, by itself, isn't)
     admin = club_admin(data)[2] is None
-    return jsonify({'may': err is None, 'admin': admin, 'posts': bot_posts.rows(group), 'games': game_switches.rows(group), 'puzzles': puzzles, 'whens': [list(w) for w in bot_posts.WHENS], 'theatres': [
+    return jsonify({'may': err is None, 'admin': admin, 'posts': bot_posts.rows(group), 'games': game_switches.rows(group), 'rotation': rotation.choices(group), 'puzzles': puzzles, 'whens': [list(w) for w in bot_posts.WHENS], 'theatres': [
         {'slug': t.slug, 'name': t.name, 'short_name': t.short_name or t.name, 'on': t.slug in on} for t in places.theatres_in() if t.slug in theirs or t.slug in on]})
 
 

@@ -200,6 +200,7 @@ class Group(db.Model):
     bingo_home = db.Column(db.Boolean, default=False)       # R15: Letterboxd diaries fill film squares
     trivia_source = db.Column(db.String(8), default='both')  # R15: local | tmdb | both (film_pool.SOURCES)
     puzzle_enabled = db.Column(db.Boolean, default=False)    # the puzzles (puzzles.py): the day's, on Play and with the question of the day's post, and any of them any time
+    rotation_json = db.Column(db.Text)                       # what comes up each day: what's left out of the day's puzzle and question, and the puzzle's order (rotation.py)
     quizzes_json = db.Column(db.Text)                        # R15: {game: on} — each quiz game's switch (quizzes.GAMES)
     emoji_approval = db.Column(db.Boolean, default=False)    # Emoji plot: only puzzles an organizer or admin said yes to (emoji_plots.py)
     # Challenges (challenges.py): off to start; the most each player can stake; whether others may back players
@@ -1129,9 +1130,10 @@ class Puzzle(db.Model):
     `state_json`: all of it, answers included."""
     id = db.Column(db.Integer, primary_key=True)
     kind = db.Column(db.String(20), nullable=False, index=True)          # puzzles.GAMES
-    day = db.Column(db.Date, unique=True)
+    day = db.Column(db.Date, index=True)
     state_json = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    __table_args__ = (db.UniqueConstraint('day', 'kind'),)               # a game a day: clubs that have it that day share it
 
 
 class PuzzlePlay(db.Model):

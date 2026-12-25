@@ -79,14 +79,14 @@ export const PAGE_TOURS = {
     { target: ".play-side, .play-strip", title: "Your kernels", body: "Your kernels as you earn them, what's left to earn today, this month's board and this week's movers." },
   ] },
   "play-puzzles": { title: "the puzzles", help: "daily-puzzle", steps: [
-    { target: ".daily-puzzle", title: "One a day", body: "The same for everybody, and another game each day of the week. You play it once, and nothing you do is posted." },
+    { target: ".daily-puzzle", title: "One a day", body: "The same for everybody, and another game from one day to the next. You play it once, and nothing you do is posted." },
     { target: ".any-time", title: "Any time", body: "Every one of the games, as many as you like. New one leaves the one you're in for another." },
     { target: ".reel-tiles", title: "Sixteen films", body: "Tap four that go together, then Submit. Some would fit two groups, but only one answer works for all sixteen." },
     { target: ".chain", title: "The chain", body: "Pick somebody in the film, then another film of theirs, until you're at the other end. Everybody you try counts." },
     { target: ".daily-results", title: "How it went", body: "What you earned, how that compares, and the club's results. Copy yours to send it: it gives nothing away." },
   ] },
   "play-open": { title: "Play", help: "open-games", steps: [
-    { target: ".daily-puzzle", title: "Today's puzzle", body: "One a day, the same for everybody, and another game each day of the week." },
+    { target: ".daily-puzzle", title: "Today's puzzle", body: "One a day, the same for everybody, and another game from one day to the next." },
     { target: ".open-games", title: "Film games", body: "Press Play on any of them. There's no account to make, and everyone gets the same rounds, new every day." },
     { target: ".open-games .seg, .open-games .ui-select", title: "Ways to play", body: "Some have more than one: go by running time instead of the year, keep to a decade, finish the line, or pick a level." },
     { target: ".open-join", title: "With your club", body: "In a club your games earn kernels and keep your records, and there's bingo, polls, challenges and tournaments." },

@@ -7,7 +7,7 @@ import re
 import pytest
 
 from discord_phone import Phone
-from helpers import all_linked_present, client
+from helpers import all_linked_present, client, todays_puzzle
 
 ANA, BO = 9711, 9712
 GROUPS = [('Directed by Ada', 0), ('With Bo', 4), ('A heist', 8), ('Ghosts', 12)]
@@ -43,6 +43,7 @@ def bot(bot):
             PuzzlePlay.query.delete()
             Puzzle.query.delete()
             db.session.add(Puzzle(day=puzzles.today(), kind=kind, state_json=json.dumps(state)))
+            todays_puzzle(kind)
             db.session.commit()
     bot.puzzle, bot.switch = puzzle, lambda **on: client(adm).put(f'/api/groups/{slug}', json=on)
     return bot

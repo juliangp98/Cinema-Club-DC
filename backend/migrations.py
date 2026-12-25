@@ -272,6 +272,11 @@ def migrate():
             db.session.commit()
         except Exception:
             db.session.rollback()   # already added
+    try:                                                      # what comes up each day (rotation.py)
+        db.session.execute(db.text("ALTER TABLE 'group' ADD COLUMN rotation_json TEXT"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()   # already added
     for done, on in (('club_news_home_done', 'tonight_post = 1, milestones_post = 1'), ('recap_home_done', 'recap_post = 1'),
                      ('stats_home_done', 'stats_post = 1'), ('puzzle_home_done', 'puzzle_enabled = 1')):
         if not db.session.get(BotSetting, done):

@@ -26,6 +26,7 @@ import film_pool
 import game_switches
 import places
 import questions
+import rotation
 from question_kinds import ANYTIME, DAILY
 
 # Kernels for a right answer by difficulty (R15; questions from before it count as medium).
@@ -128,7 +129,9 @@ def make_question(group, day, rng=None, recent=None, lately=None, level=None, wh
          'quotes': Quote.seen_by(group.id).order_by(Quote.id).all(), 'group': group, 'now': now, 'level': level}
     kinds = {k: kind for k, kind in questions.KINDS.items() if where in kind.where and game_switches.asked_about(group, k)}
     pictures = where == DAILY and sum(had for _, had in lately) < PICTURES
-    return _pick(rng, c, kinds, lately, level, pictures)
+    out = rotation.left_out(group) if where == DAILY else ()
+    some, others = ({k: kind for k, kind in kinds.items() if (k in out) is o} for o in (False, True))
+    return _pick(rng, c, some, lately, level, pictures) or (_pick(rng, c, others, lately, level, pictures) if others else None)      # (one they've left out beats no question)
 
 
 def question_for(group, day=None):

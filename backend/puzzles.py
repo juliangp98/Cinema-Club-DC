@@ -1,5 +1,6 @@
 """The puzzles: one a day, the same for everybody, and more of any of them whenever somebody likes; with an account or
-without, on the site and in Discord. A game for each day of the week (ROTA), so there's one thing to talk about and not seven.
+without, on the site and in Discord. One game a day, so there's one thing to talk about and not seven; which one is the club's
+choice (rotation.py): each on its own weekday, or shuffled.
 
 Each game's a module with the same few functions, so a new one needs only itself and a line in GAMES:
 
@@ -32,10 +33,10 @@ import four_reels
 import grid
 import marquee
 import places
+import rotation
 import timeline
 
 GAMES = {'deep_cuts': deep_cuts, 'four_reels': four_reels, 'run': daily_run, 'grid': grid, 'connect': connect, 'marquee': marquee, 'timeline': timeline}
-ROTA = ('deep_cuts', 'four_reels', 'run', 'grid', 'connect', 'marquee', 'timeline')      # Monday first
 MOST_KERNELS = 5                    # from the day's; and in a day from all the others
 AGAIN_AFTER = timedelta(days=60)    # before the day's may be about the same people or things
 APART = 12                          # and the others, from the latest this many of the game
@@ -46,7 +47,9 @@ GONE = "There's no puzzle today. There'll be one tomorrow."
 OUT = "That's every one of these there is right now. There are new ones every day."
 MADE_AN_HOUR = 20                   # for one member who's had all there are, while they wait
 TRY_AGAIN = 600                     # seconds before one that couldn't be made is tried again: it goes through the whole catalog
-_failed = {}                        # {a day, or a game: when it was last tried, while there's none}
+_failed = {}                        # {(a day, a game), or a game for the stock: when it was last tried, while there's none}
+_making = set()                     # {(a day, a game)}: being made right now
+NO_PUZZLE = 'no_puzzle:'            # BotSetting: a day's games that couldn't be made
 
 
 def today(group=None):
@@ -55,9 +58,9 @@ def today(group=None):
 
 # ─── The day's ────────────────────────────────────────────────────────────────
 
-def _of(day):
+def _of(day, kind):
     from app import Puzzle
-    return Puzzle.query.filter_by(day=day).first()
+    return Puzzle.query.filter_by(day=day, kind=kind).first()
 
 
 def _make(kind, day, rng, avoid):
@@ -72,28 +75,65 @@ def _make(kind, day, rng, avoid):
         return None
 
 
-def puzzle(day):
-    """The day's puzzle, made now if it hasn't been. None: nothing can be made (a new site, before the films are looked up)."""
+def _gone(day):
+    """The games that couldn't be made for a day, and gave way to another: they don't come back in the middle of it."""
+    from app import BotSetting, db
+    row = db.session.get(BotSetting, f'{NO_PUZZLE}{day.isoformat()}', populate_existing=True)
+    return row.value.split(',') if row and row.value else []
+
+
+def _give_way(day, kinds):
+    from app import BotSetting, db
+    db.session.merge(BotSetting(key=f'{NO_PUZZLE}{day.isoformat()}', value=','.join([*_gone(day), *kinds])))
+    db.session.commit()
+
+
+def _days(group, day=None):
+    """A club's puzzle for today (or `day`), if it's been made: nobody's page waits for it."""
+    day = day or today(group)
+    gone = _gone(day)
+    return _of(day, next((k for k in rotation.turns(group, day) if k not in gone), ''))
+
+
+def puzzle(day, group=None):
+    """A club's puzzle for a day, or (None) anybody's without one, made now if it hasn't been: the game whose turn it is
+    (rotation.py), the same one in every club that has that game that day. None: nothing can be made (a new site, before the
+    films are looked up), or it's being made this minute."""
+    gone, not_these = _gone(day), []
+    for kind in rotation.turns(group, day):
+        if kind in gone:
+            continue
+        if (day, kind) in _making:
+            return None
+        row = _of(day, kind) or _make_for(day, kind)
+        if row:
+            if not_these:                                      # one that can't be made today gives way to one that can
+                _give_way(day, not_these)
+            return row
+        not_these.append(kind)
+    return None
+
+
+def _make_for(day, kind):
     from sqlalchemy.exc import IntegrityError
     from app import db, Puzzle
-    row = _of(day)
-    if row or time.monotonic() - _failed.get(day, -TRY_AGAIN) < TRY_AGAIN:
-        return row
-    _failed[day] = time.monotonic()                            # until it's there: whoever else asks meanwhile doesn't make it too
-    lately = Puzzle.query.filter(Puzzle.day >= day - AGAIN_AFTER, Puzzle.day < day).all()
-    first = ROTA[day.weekday()]
-    for kind in [first, *(k for k in GAMES if k != first)]:   # one that can't be made today gives way to one that can
-        avoid = {x for p in lately if p.kind == kind for x in GAMES[kind].about(json.loads(p.state_json))}
-        state = _make(kind, day, random.Random(f'{day.isoformat()}:{kind}'), avoid)
-        if state:
-            db.session.add(Puzzle(day=day, kind=kind, state_json=json.dumps(state, ensure_ascii=False)))
-            try:
-                db.session.commit()
-            except IntegrityError:                             # somebody else asked at the same moment
-                db.session.rollback()
-            _failed.pop(day, None)
-            return _of(day)
-    return None
+    if time.monotonic() - _failed.get((day, kind), -TRY_AGAIN) < TRY_AGAIN:
+        return None
+    _making.add((day, kind))                                   # until it's there, whoever else asks doesn't make it too
+    try:
+        lately = Puzzle.query.filter(Puzzle.day >= day - AGAIN_AFTER, Puzzle.day < day, Puzzle.kind == kind).all()
+        state = _make(kind, day, random.Random(f'{day.isoformat()}:{kind}'), {x for p in lately for x in GAMES[kind].about(json.loads(p.state_json))})
+        if not state:
+            _failed[day, kind] = time.monotonic()
+            return None
+        db.session.add(Puzzle(day=day, kind=kind, state_json=json.dumps(state, ensure_ascii=False)))
+        try:
+            db.session.commit()
+        except IntegrityError:                                 # the other process was asked at the same moment
+            db.session.rollback()
+        return _of(day, kind)
+    finally:
+        _making.discard((day, kind))
 
 
 # ─── The others ───────────────────────────────────────────────────────────────
@@ -138,11 +178,14 @@ def _another(kind, user, visitor, group):
 def stock():
     """What's ready ahead of time (made_ahead.py): the day's and tomorrow's, so many of each game for any time, and more of one
     that somebody's going through quickly. And what's old goes. How many it made."""
-    from app import db, Puzzle, PuzzlePlay
+    from app import db, Group, Puzzle, PuzzlePlay
     made = 0
+    clubs = [None, *Group.query.filter(Group.puzzle_enabled.is_(True)).order_by(Group.id)]
     for day in (today(), today() + timedelta(days=1)):
-        if not _of(day):
-            made += bool(puzzle(day))
+        before = Puzzle.query.filter_by(day=day).count()
+        for club in clubs:
+            puzzle(day, club)
+        made += Puzzle.query.filter_by(day=day).count() - before
     for kind in GAMES:
         had = db.session.query(db.func.count(PuzzlePlay.id)).filter(PuzzlePlay.kind == kind, PuzzlePlay.user_id.isnot(None), PuzzlePlay.puzzle_id.isnot(None),
                                                                  db.or_(~PuzzlePlay.daily, PuzzlePlay.day < today() - timedelta(days=1))).group_by(PuzzlePlay.user_id)
@@ -156,13 +199,14 @@ def stock():
 
 
 def tidy():
-    from app import db, Puzzle, PuzzlePlay
+    from app import BotSetting, db, Puzzle, PuzzlePlay
     PuzzlePlay.query.filter(PuzzlePlay.user_id.is_(None), PuzzlePlay.day < today() - VISITORS_FOR).delete(synchronize_session=False)
     old = [i for i, in db.session.query(Puzzle.id).filter(db.func.coalesce(Puzzle.day, db.func.date(Puzzle.created_at)) < today() - KEEP)]
     if old:                                                    # a result outlives its puzzle
         PuzzlePlay.query.filter(PuzzlePlay.puzzle_id.in_(old), PuzzlePlay.status == 'open').update({'status': 'left'}, synchronize_session=False)
         PuzzlePlay.query.filter(PuzzlePlay.puzzle_id.in_(old)).update({'puzzle_id': None}, synchronize_session=False)
         Puzzle.query.filter(Puzzle.id.in_(old)).delete(synchronize_session=False)
+    BotSetting.query.filter(BotSetting.key.like(f'{NO_PUZZLE}%'), BotSetting.key < f'{NO_PUZZLE}{(today() - timedelta(days=2)).isoformat()}').delete(synchronize_session=False)
     db.session.commit()
 
 
@@ -193,7 +237,7 @@ def look(user=None, visitor=None, group=None, game=''):
     """The day's puzzle, or their one of `game`, as somebody sees it: {day (None any time), kind, label, blurb, most: the kernels
     it can pay them, play: None before they've begun, results: once they're done}. None: there isn't one."""
     if not game:
-        p = puzzle(today(group))
+        p = puzzle(today(group), group)
         return p and _seen(p, _theirs(p, user, visitor), user, group)
     if game not in GAMES:
         return None
@@ -245,7 +289,7 @@ TYPED = ('deep_cuts', 'grid', 'marquee')      # the games a title's typed in
 def typing(user, group):
     """[{game ('': the day's), kind, label, turn, clock (there's a time on it), x (what the title's for: 's' solves the marquee),
     squares: [{n, label}] of the grid that are empty}]: what a title typed by itself could be for, right now (/play answer:)."""
-    p, out = _of(today(group)), []
+    p, out = _days(group), []
     for play in [_theirs(p, user, None) if p and p.kind in TYPED else None, *(_open(k, user, None) for k in TYPED)]:
         now = play and play.status == 'open' and _seen(_puzzle(play), play, user, group)['play']
         if not now or now['done'] or play.kind == 'deep_cuts' and not now['question']:
@@ -321,7 +365,7 @@ def move(data, user=None, visitor=None, group=None, source='site'):
         if not play and not begins:
             return None, 'That one is over. Start another.'
     else:
-        p = puzzle(today(group))
+        p = puzzle(today(group), group)
         if not p:
             return None, GONE
         if data.get('day') not in (None, p.day.isoformat()):
@@ -426,14 +470,14 @@ def streak(user, day):
 
 def of_day(group, day):
     """{label, blurb} of a day's puzzle, for the question of the day's post. None: the club has them off, or it isn't made."""
-    p = _of(day) if group.puzzle_enabled else None
+    p = _days(group, day) if group.puzzle_enabled else None
     return p and {'label': GAMES[p.kind].LABEL, 'blurb': GAMES[p.kind].BLURB}
 
 
 def waiting(user, group):
     """For Play's list of what's waiting: {label, done, begun} of today's, or None where there isn't one (yet: nobody's feed
     waits while it's made)."""
-    p = _of(today(group)) if group.puzzle_enabled else None
+    p = _days(group) if group.puzzle_enabled else None
     play = p and _theirs(p, user, None)
     return p and {'label': GAMES[p.kind].LABEL, 'done': bool(play and play.status == 'done'), 'begun': bool(play)}
 

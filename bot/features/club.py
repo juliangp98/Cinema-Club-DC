@@ -257,7 +257,7 @@ async def club_games(m):
     s = await club_choices(m)
     rows = [menu.pick('Games: tick any', [(g['label'], g['key'], g['about']) for g in s['games']], menu.to('games-on'),
                       chosen=[g['key'] for g in s['games'] if g['on']], least=0, most=len(s['games'])),
-            *([[menu.button('Emoji puzzles', menu.to('puzzles'))]] if s['puzzles'] else [])] if s['may'] else []
+            [menu.button('What comes up each day', menu.to('rotation')), *([menu.button('Emoji puzzles', menu.to('puzzles'))] if s['puzzles'] else [])]] if s['may'] else []
     return menu.Card(club_embeds.games_embed(s), rows, site=('More on the site', f'{club_embeds.SETTINGS_URL}&page=games') if s['may'] else None)
 
 
@@ -265,6 +265,24 @@ async def club_games(m):
 async def games_on(m):
     await choose_for_club(m, games={g['key']: g['key'] in m.picked for g in (await club_choices(m))['games']})
     return menu.to('club-games')
+
+
+@menu.screen('rotation', parent='club-games')
+async def rotation(m):
+    """Which games the day's puzzle goes through and in what order, and what the question of the day is asked from; the same as on the site."""
+    s = await club_choices(m)
+    r = s['rotation']
+    ticks = lambda says, what, rows: menu.pick(says, [(x['label'], x['key']) for x in rows], menu.to('rotate', k=what), chosen=[x['key'] for x in rows if x['on']], least=1, most=len(rows))
+    return menu.Card(club_embeds.rotation_embed(s), [
+        ticks("The day's puzzle: tick any", 'puzzles', r['puzzles']),
+        menu.pick('Its order', [('A game for each weekday', 'week'), ('Shuffled', 'shuffled')], menu.to('rotate', k='order'), chosen='shuffled' if r['shuffled'] else 'week'),
+        ticks('The question of the day: tick any', 'kinds', r['kinds'])] if s['may'] else [], site=('On the site', f'{club_embeds.SETTINGS_URL}&page=games') if s['may'] else None)
+
+
+@menu.action('rotate')
+async def rotate(m, k=''):
+    await choose_for_club(m, rotation={'shuffled': m.picked == ['shuffled']} if k == 'order' else {k: list(m.picked)})
+    return menu.to('rotation')
 
 
 @menu.screen('puzzles', parent='club-games')

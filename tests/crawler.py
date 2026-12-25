@@ -31,7 +31,7 @@ import all_buttons
 from all_buttons import Watched, member, open_club
 from discord_phone import Post, Room, parts
 from full_club import GUILD, NEWCOMER, OTHER_GUILD, PEOPLE as THEM, RUNS_SERVER, told
-from helpers import forget_answers, patch_bot
+from helpers import forget_answers, patch_bot, todays_puzzle
 
 # Who presses: their Discord id, and whether they run the server.
 PEOPLE = {'an admin': (THEM['Orsolya'][0], True), 'a member': (THEM['Wilhelmina'][0], False), 'an organizer': (THEM['Benedek'][0], False),
@@ -296,6 +296,7 @@ class Stage:
         self.world.load(self.first)
         with app.app_context():
             Puzzle.query.filter(Puzzle.day.isnot(None)).update({'kind': kind, 'state_json': json.dumps(full_club.PUZZLES[kind])})
+            todays_puzzle(kind)
             db.session.commit()
         forget_answers()
         return self.world.save()
@@ -424,7 +425,7 @@ class Crawl:
     def _puzzle(who, where):
         """Whose day it is, of the seven: another for each round, and every one of them over all the rounds."""
         import puzzles
-        return puzzles.ROTA[(list(PEOPLE).index(who) + 3 * list(PLACES).index(where) + 2) % 7]
+        return puzzles.rotation.ROTA[(list(PEOPLE).index(who) + 3 * list(PLACES).index(where) + 2) % 7]
 
     def phone(self):
         phone = Finger(self.who, uid=self.uid, guild_id=self.guild, channel=self.room, manages=self.manages)

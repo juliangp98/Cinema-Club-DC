@@ -94,6 +94,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 │   ├── award_questions.py  # The question of the day after an awards night, from the club's ballot
 │   ├── poll_ai.py, awards.py, poll_rules.py, poll_pictures.py, poll_sheets.py   # Polls: drafts, awards ballots, scoring, posters and photos
 │   ├── bracket_pictures.py # A tournament's bracket as a picture for Discord
+│   ├── rotation.py     # What comes up each day in a club: the day's puzzle's games and their order, the kinds of question of the day
 │   ├── puzzles.py      # The puzzles: one a day for everybody, and any of them any time; the games are deep_cuts, four_reels, daily_run, grid, connect, marquee and timeline
 │   ├── game_pages.py   # Play's Trivia, Higher or lower and Bingo pages: your numbers, history, the club's board
 │   ├── letterboxd.py, taste.py, help_ai.py, ai.py, …

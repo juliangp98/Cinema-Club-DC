@@ -6,6 +6,7 @@ import { CLUB_SETTINGS, settingsPath } from "../settingsPages";
 import { count } from "../names";
 import EmojiPuzzles from "./EmojiPuzzles";
 import { QUIZ_GAMES } from "./QuizGames";
+import { PuzzleRotation, QuestionKinds, useRotation } from "./Rotation";
 
 // Club settings → Games: which ones are on, each with its own choices under it while it is. The bot has the same switches
 // (backend/game_switches.py). What they post in Discord is on What the bot posts.
@@ -27,6 +28,7 @@ export function gamesNow(group) {
 export default function ClubGames({ group, apiBase, club }) {
   const { run, update, set } = club;
   const { trivia = {}, bingo = {}, challenges = {}, quizzes = {} } = group;
+  const rotation = useRotation(group, apiBase, club);
   const visitors = useJson(`${apiBase}/api/open/played?group_id=${group.id}`).data?.played;      // (only the home club's admins are told)
   return (
     <>
@@ -36,11 +38,13 @@ export default function ClubGames({ group, apiBase, club }) {
         ? `${count(visitors.started, "round")} this week, ${visitors.finished} of them finished` : "none this week"}.</p>}
       <SettingsGroup title="Puzzles">
         <SwitchRow label="Puzzles" checked={!!group.puzzle_enabled} onChange={set("puzzle_enabled")}
-                   hint="One a day, the same for everybody, and another game each day of the week: Deep cuts, Four reels, a run of Higher or lower, The grid, Connect two films, Marquee and Timeline. All of them any time too. The day's pays up to 5 kernels, and the others together up to 5 a day. The question of the day's post in Discord has a button for it." />
+                   hint="One a day, the same for everybody, and all seven games any time. The day's pays up to 5 kernels, and the others together up to 5 a day. The question of the day's post in Discord has a button for it." />
+        {group.puzzle_enabled && <PuzzleRotation group={group} rotation={rotation} />}
       </SettingsGroup>
       <SettingsGroup title="Trivia">
         <SwitchRow label="Question of the day" checked={!!trivia.enabled} onChange={set("trivia_enabled")}
                    hint="One a day, the same for everyone, about films and classic quotes, or from a quiz game that's on. A right answer is worth 1, 2 or 3 kernels." />
+        {trivia.enabled && <QuestionKinds rotation={rotation} />}
         <SwitchRow label="Trivia anytime" checked={!!trivia.anytime} onChange={set("trivia_anytime")}
                    hint="More questions whenever members like, on Play or with /play in Discord. A kernel each (2 if it's hard), up to 5 a day." />
         {(trivia.enabled || trivia.anytime) && (
