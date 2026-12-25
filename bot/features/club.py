@@ -15,7 +15,7 @@ import people_embeds
 import wording
 from .shared import (DEFAULT_GROUP_ID, PUBLIC, SITE_URL, api, backend_ready, channel_for, client, club, club_for_guild, club_now,
                      connected_clubs, is_home_guild, movies_channel, recap_periods, refresh_servers, register)
-from . import films, front_desk, menu, profile      # used at call time, so the order they load in doesn't matter
+from . import alerts, front_desk, menu, profile      # used at call time, so the order they load in doesn't matter
 
 
 @menu.command('help', 'A quick guide to the club bot’s commands')
@@ -165,9 +165,9 @@ async def the_keys_card(_):
 
 
 # ─── Club settings ────────────────────────────────────────────────────────────
-# What the club has the bot do, the same as Club settings on the site. Anyone can look; its
+# What the club has the bot do, the same as Club settings on the site, by the same names. Anyone can look; its
 # organizers and admins change it, and whoever runs the server (the backend checks: runs_club).
-# New showtimes and the Monday digest are in alerts.py.
+# New showtimes' list and the Monday digest are in alerts.py, the members' screens in members.py.
 
 SETTINGS = '/api/internal/club-settings'
 
@@ -196,11 +196,10 @@ def where_it_posts():
 @menu.screen('club-settings', parent='club')
 async def club_settings(m):
     s, starts_now = await club_choices(m), await api.get('/api/internal/showing', group_id=club())
-    return menu.Card(club_embeds.settings_embed(s, starts_now), films.rows_of(*[[
-        menu.button('Where answers start', menu.to('starts')), menu.button('What the bot posts', menu.to('bot-posts')),
-        menu.button('New showtimes', menu.to('new-shows')), menu.button('Monday digest', menu.to('digest')),
-        menu.button('Games', menu.to('club-games'))],
-        [s.get('admin') and menu.button('No Letterboxd yet', menu.to('lb-club'))]] if s['may'] else []),
+    c, mine = await api.get('/api/internal/club', **m.who), await api.get('/api/internal/members/mine', **m.who)
+    return menu.Card(club_embeds.settings_embed(s, starts_now, c['members'], len(mine['asking'])), [[
+        menu.button('What the bot posts', menu.to('bot-posts')), menu.button('Who sees answers', menu.to('starts')),
+        menu.button('Games', menu.to('club-games')), menu.button('Members', menu.to('members'))]] if s['may'] else [],
         site=('All of them, on the site', club_embeds.SETTINGS_URL) if s['may'] else None)
 
 
@@ -210,7 +209,7 @@ async def starts(m):
     _in_a_server(m)
     now = await api.get('/api/internal/showing', **m.who, is_admin='1' if m.manages else None)
     channel = [k['key'] for k in now['kinds'] if now['show'][k['key']] == 'channel']
-    rows = [menu.pick('Starts in the channel: tick any', [(k['label'], k['key'], k['about']) for k in now['kinds']],
+    rows = [menu.pick('The channel sees: tick any', [(k['label'], k['key'], k['about']) for k in now['kinds']],
                       menu.to('start'), chosen=channel, least=0, most=len(now['kinds']))] if now['may'] else []
     return menu.Card(club_embeds.starts_embed(now), rows, site=('The same on the site', f'{club_embeds.SETTINGS_URL}&page=answers')
                      if now['may'] else None)
@@ -229,14 +228,14 @@ async def start(m):
 
 @menu.screen('bot-posts', parent='club-settings')
 async def bot_posts(m):
-    """What goes up without anyone asking: a tick for each, and a list for the ones that can ask first."""
+    """What goes up without anyone asking: a tick for each, a list for the ones that can ask first, and which theatres' new showtimes do."""
     s = await club_choices(m)
     switches, others = [r for r in s['posts'] if len(r['modes']) == 2], [r for r in s['posts'] if len(r['modes']) > 2]
-    rows = [menu.pick('Posts by itself: tick any', [(r['label'], r['key'], r['about']) for r in switches], menu.to('posts-on'),
+    rows = [menu.pick('Goes up by itself: tick any', [(r['label'], r['key'], r['about']) for r in switches], menu.to('posts-on'),
                       chosen=[r['key'] for r in switches if r['value'] == r['modes'][1][0]], least=0, most=len(switches)),
             *(menu.pick(r['label'], [(f"{r['label']}: {name}", v) for v, name in r['modes']], menu.to('post-mode', k=r['key'], v=menu.PICK), chosen=r['value'])
-              for r in others)] if s['may'] else []
-    return menu.Card(club_embeds.posts_embed(s, where_it_posts()), rows, site=('On the site', f'{club_embeds.SETTINGS_URL}&page=posts') if s['may'] else None)
+              for r in others), alerts.showtimes_list(s)] if s['may'] else []
+    return menu.Card(club_embeds.posts_embed(s, where_it_posts()), rows, last=[menu.button("This week's digest", menu.to('digest'))] if s['may'] else [], site=('On the site', f'{club_embeds.SETTINGS_URL}&page=posts') if s['may'] else None)
 
 
 @menu.action('posts-on')

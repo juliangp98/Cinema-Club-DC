@@ -152,8 +152,8 @@ def internal_showing():
 @app.route('/api/internal/club-settings', methods=['GET', 'POST'])
 @require_internal
 def internal_club_settings():
-    """A club's settings, for the bot's menu: {may, posts (bot_posts.py's rows), games (game_switches.py's), puzzles: whether
-    there are emoji puzzles for this person to look after, admin: whether they can edit members, theatres: [{slug, name, on}]: the ones it follows, and any others
+    """A club's settings, for the bot's menu: {may, posts (bot_posts.py's rows), whens: what they're listed under, games (game_switches.py's), puzzles: whether
+    there are emoji puzzles for this person to look after, admin: whether they can edit members, theatres: [{slug, name, short_name, on}]: the ones it follows, and any others
     whose new showtimes go up}. POST {posts: {key: value}}, {games: {key: bool}} or {theatres: [slugs]}, …who: change them, as Club settings on the site does. `may`, and who can: common.runs_club."""
     data = (request.json or {}) if request.method == 'POST' else request.args
     group = db.session.get(Group, data.get('group_id')) if data.get('group_id') else None
@@ -174,8 +174,8 @@ def internal_club_settings():
     check = emoji_plots.to_check(group)
     puzzles = bool(group.emoji_approval or check['waiting'] or check['in_game']) and organizes(data, group) is None      # (whoever runs the server, by itself, isn't)
     admin = club_admin(data)[2] is None
-    return jsonify({'may': err is None, 'admin': admin, 'posts': bot_posts.rows(group), 'games': game_switches.rows(group), 'puzzles': puzzles, 'theatres': [
-        {'slug': t.slug, 'name': t.name, 'on': t.slug in on} for t in places.theatres_in() if t.slug in theirs or t.slug in on]})
+    return jsonify({'may': err is None, 'admin': admin, 'posts': bot_posts.rows(group), 'games': game_switches.rows(group), 'puzzles': puzzles, 'whens': [list(w) for w in bot_posts.WHENS], 'theatres': [
+        {'slug': t.slug, 'name': t.name, 'short_name': t.short_name or t.name, 'on': t.slug in on} for t in places.theatres_in() if t.slug in theirs or t.slug in on]})
 
 
 @app.route('/api/internal/commands/used', methods=['GET', 'POST'])

@@ -41,8 +41,8 @@ MOVED = {
     'link': ('/profile', 'press Account, then Enter a code'),
     'notifications': ('/profile', 'press Alerts'),
     'quote': ('/club', 'fill in `page` with Quotes. Find, add, fix and remove are buttons there'),
-    'announcements': ('/club', 'press Club settings, then New showtimes'),
-    'digest': ('/club', 'press Club settings, then Monday digest'),
+    'announcements': ('/club', 'press Club settings, then What the bot posts'),
+    'digest': ('/club', "press Club settings, What the bot posts, then This week's digest"),
     'llm': ('/setup', 'press AI models'),
 }
 

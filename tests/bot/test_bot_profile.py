@@ -320,6 +320,27 @@ def test_alerts_are_off_until_you_say(pair):
     assert bo.chosen('Where') == []
 
 
+def test_the_digest_and_two_that_are_kept_elsewhere(pair):
+    """Off, Bell or Everywhere, as on the site; a Letterboxd watchlist's films; and the DM about a file in a channel."""
+    from app import app, db, LetterboxdWatch, User
+    there = lambda: client(pair.bo).get('/api/me/notifications').json
+    with app.app_context():
+        db.session.add(LetterboxdWatch(user_id=pair.bo, title='Heat', title_key='heat', year=1995))
+        User.query.filter_by(id=pair.bo).update({'letterboxd_watch_on': True, 'letterboxd_watch_alerts': True})
+        db.session.commit()
+    bo = phone().open('alerts')
+    assert bo.chosen('The Monday digest') == ['The Monday digest: Bell'] and 'The Monday digest' not in [label for label, _ in bo.options('Which')]
+    bo.pick('The Monday digest', 'The Monday digest: Everywhere')
+    assert bo.words == 'Saved.' and there()['digest'] == 'all' and "Everywhere. The note, and it's sent to you as well." in bo.text
+    assert {'Your Letterboxd watchlist too', 'Your Letterboxd file in a channel'} <= set(bo.chosen('Which'))
+    bo.pick('Which', 'One on your watchlist is booked')
+    now = there()
+    assert now['letterboxd_watchlist']['alerts'] is False and now['zips_quiet'] is True and now['digest'] == 'all' and now['types']['showings'] is True
+    bo.pick('Which', 'Your Letterboxd watchlist too', 'Your Letterboxd file in a channel')
+    now = there()
+    assert now['letterboxd_watchlist']['alerts'] is True and now['zips_quiet'] is False and now['types']['showings'] is False
+
+
 def test_privacy_is_the_sites_page(pair):
     """The same names, choices and state as Settings, Privacy; and a change here is a change there."""
     from app import app, User, share_prefs
@@ -522,7 +543,7 @@ def test_everything_the_old_commands_did_is_still_here(pair):
         assert old not in names and commands.MOVED[old][0] == '/profile', old
     assert [x.name for x in p.profile.parameters] == ['member', 'show']
     bo = profile(phone())
-    ways = {'Letterboxd': ['Connect Letterboxd'], 'Alerts': ['[Where: tick any]', '[Which: tick any]'], 'Account': ['Enter a code'],
+    ways = {'Letterboxd': ['Connect Letterboxd'], 'Alerts': ['[Where: tick any]', '[Which: tick any]', '[The Monday digest]'], 'Account': ['Enter a code'],
             'Taste': ['[Genres you like: tick any]', 'Edit your bio'], 'Watchlist': ['[Pick a film]', '[Take one off]'], 'Stubs': ['Went: SIRÂT', '[Fix one]']}
     for button, there in ways.items():
         bo = profile(phone()).press(button)

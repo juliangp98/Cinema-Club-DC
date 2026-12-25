@@ -347,8 +347,10 @@ def internal_notification_settings():
     user, err = resolve_discord_user(data)
     if err:
         return err
-    if data.get('channels') or data.get('types'):
+    if any(data.get(k) is not None for k in ('channels', 'types', 'digest', 'zips_quiet')):
         notify.set_prefs(user, data)
+    if isinstance(data.get('letterboxd_alerts'), bool):      # the films they brought in from Letterboxd alert them like the rest of their list
+        user.letterboxd_watch_alerts = data['letterboxd_alerts']
     if isinstance(data.get('digest_mentions'), bool):       # "mention me in the Monday digest"
         set_share_pref(user, 'watchlist', 'always' if data['digest_mentions'] else 'never')
     if isinstance(data.get('remove_search'), int):           # "stop alerts for" a saved search

@@ -664,9 +664,27 @@ def view_of(rows, public=False):
 
 async def dm(user, group_id, embed, rows=list):
     """Send somebody a card by DM, with a menu's buttons under it: in a DM those have to say which club they're for, so
-    `rows` is a function, called once that's settled. (None: no club in particular.)"""
+    `rows` is a function, called once that's settled. (None: no club in particular.) Everything sent like this is an alert
+    they chose, so it has the way to that choice under it."""
     use_club(group_id)
-    await user.send(embed=embed, view=view_of(rows()))
+    view = view_of(rows())
+    await user.send(embed=embed, view=my_alerts(view or discord.ui.View(timeout=None)))
+
+
+def my_alerts(view, row=None):
+    """Under an alert: "My alerts", where to turn it off. After its other buttons if there's room by the last of them, else in a row of its own."""
+    if row is None:
+        full = {}                                                     # each row's width: a button is one of five, a list is all of it
+        for item in view.children:
+            at = item.row if item.row is not None else item._rendered_row
+            full[at] = full.get(at, 0) + item.width
+        last = max(full, default=0)
+        row = last if full.get(last, 0) < 5 else last + 1
+    if row < 5:
+        made = button('My alerts', to('alerts'))
+        made.row = row
+        view.add_item(made)
+    return view
 
 
 # ─── In the channel ───────────────────────────────────────────────────────────

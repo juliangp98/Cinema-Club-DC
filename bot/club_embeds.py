@@ -10,7 +10,7 @@ import embeds
 import wording
 from embeds import AMBER, SITE_URL, plural
 from film_embeds import _card, day_and_time
-from wording import nth, plain
+from wording import nth, number, plain, start
 
 ORGANIZERS = "The club's organizers and admins change this, and whoever runs the server."
 SETTINGS_URL = f'{SITE_URL}/club?tab=settings'
@@ -145,34 +145,48 @@ def _said(rows):
     return ', '.join(r['label'] + (f" ({named[r['key']]})" if len(r['modes']) > 2 and r['value'] == 'ask' else '') for r in rows if _on(r))
 
 
-def settings_embed(s, starts):
-    """What the club has the bot do, at a glance."""
+def _theatres(s):
+    """The ones whose new showtimes go up: 'AFI, Suns'."""
+    return ', '.join(plain(t['short_name']) for t in s['theatres'] if t['on'])
+
+
+def _who_sees(starts):
+    return [(words, [k['label'] for k in starts['kinds'] if starts['show'][k['key']] == place]) for place, words in (('channel', 'The channel'), ('me', 'Only them'))]
+
+
+def settings_embed(s, starts, members, asking):
+    """What the club has the bot do, at a glance, by the names it has on the site. `asking`: how many are waiting for an answer, for whoever gives those."""
     embed = _card('Club settings', '' if s['may'] else ORGANIZERS, SETTINGS_URL)
-    channel = [k['label'] for k in starts['kinds'] if starts['show'][k['key']] == 'channel']
-    for name, said in (('Answers that start in the channel', ', '.join(channel)), ('What I post by myself', _said(s['posts'])),
-                       ('New showtimes', ', '.join(plain(t['name']) for t in s['theatres'] if t['on'])),
-                       ('Games', ', '.join(g['label'] for g in s['games'] if g['on']))):
+    posts = [x for x in (_said(s['posts']), _theatres(s) and f'New showtimes at {_theatres(s)}') if x]
+    for name, said in (('What the bot posts', ', '.join(posts)), ('Who sees answers', '\n'.join(f"{words}: {', '.join(kinds)}" for words, kinds in _who_sees(starts) if kinds)),
+                       ('Games', ', '.join(g['label'] for g in s['games'] if g['on'])),
+                       ('Members', f"{members}." + (f" {start(number(asking))} {'person is' if asking == 1 else 'people are'} asking to join." if asking else ''))):
         embed.add_field(name=name, value=embeds._short(said, 1024) or 'None', inline=False)
     return embed
 
 
 def starts_embed(now):
-    """Where answers start: which kinds go in the channel when they're typed, and which are private first."""
-    lines = ['What people type the command for goes where it says here. They can pick each time, and their own Always or Never comes first.', '']
-    for place, words in (('channel', 'In the channel'), ('me', 'Only them')):
-        kinds = [k['label'] for k in now['kinds'] if now['show'][k['key']] == place]
-        lines.append(f"**{words}:** {', '.join(kinds) or 'nothing'}")
-    return _card('Where answers start', '\n'.join([*lines, *([] if now['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}&page=answers')
+    """Who sees answers: which kinds go in the channel when they're typed, and which are private first."""
+    lines = ["Who sees the answer when somebody types a command here: the channel, or only them. They can pick each time, and their own Always or Never comes first.", '']
+    lines += [f"**{words}:** {', '.join(kinds) or 'nothing'}" for words, kinds in _who_sees(now)]
+    return _card('Who sees answers', '\n'.join([*lines, *([] if now['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}&page=answers')
 
 
 def posts_embed(s, there=None):
-    """What the bot puts up by itself. `there`: the channel."""
-    off = [r['label'] for r in s['posts'] if not _on(r)]
-    lines = [f"These go up in {there or 'your channel'} without anyone asking.", '', f"**On:** {_said(s['posts']) or 'nothing'}",
-             f"**Off:** {', '.join(off) or 'nothing'}"]
+    """What the bot puts up by itself, by when: in the site's groups, the ones set the same way on a line. `there`: the channel."""
+    embed = _card('What the bot posts', f"These go up in {there or 'your channel'} without anyone asking." + ('' if s['may'] else f'\n\n{ORGANIZERS}'), f'{SETTINGS_URL}&page=posts')
+    for when, title in s['whens']:
+        lines = {}
+        if when == 'happens':
+            lines[_theatres(s) or 'Off'] = ['New showtimes']
+        for r in s['posts']:
+            if r['when'] == when:
+                lines.setdefault(dict((v, name) for v, name in r['modes'])[r['value']], []).append(r['label'])
+        if lines:
+            embed.add_field(name=title, inline=False, value='\n'.join(f"{', '.join(labels)}: **{embeds._short(how, 700)}**" for how, labels in lines.items()))
     if any(['ask', 'Ask first'] in r['modes'] for r in s['posts']):
-        lines += ['', 'Ask first: an organizer or admin has a look before it goes up.']
-    return _card('What the bot posts', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}&page=posts')
+        embed.set_footer(text='Ask first: an organizer or admin has a look before it goes up.')
+    return embed
 
 
 def games_embed(s):
@@ -205,17 +219,6 @@ def puzzle_option(p):
     film = p['film']
     return f"{p['emojis']} {film['title']}" + (f" ({film['year']})" if film['year'] else ''), p['id'], f"Suggested by {p['by']}"
 
-
-def announced_embed(s, there=None):
-    """Which theatres' new showtimes go up as they're booked."""
-    on = [plain(t['name']) for t in s['theatres'] if t['on']]
-    digest = next((r['value'] for r in s['posts'] if r['key'] == 'digest_enabled'), False)
-    lines = [f"New showtimes at {wording.both(on)} go up in {there or 'your channel'} as they're booked." if on else
-             f"No theatre's new showtimes go up in {there or 'your channel'}."]
-    if digest:
-        lines.append("The rest are in Monday's digest." if on else "They're in Monday's digest.")
-    lines += ['', 'Alerts for a film or a search of your own are in `/profile`.']
-    return _card('New showtimes', '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}&page=posts#post-announce_theatres')
 
 
 # ─── /setup ───────────────────────────────────────────────────────────────────

@@ -217,6 +217,8 @@ def attendance_view(screenings):
         label = 'Went' if len(screenings) == 1 else f"Went · {s['title']}"[:80 - len(suffix)] + suffix
         view.add_item(AttendanceButton('went', s['showtime_id'], label=label, row=row))
         view.add_item(AttendanceButton('missed', s['showtime_id'], row=row))
+    if len(screenings) < 5:
+        menu.my_alerts(view, row=len(screenings))
     return view
 
 
@@ -233,6 +235,8 @@ def answered_view(message, showtime_id, status, result):
                                                     style=comp.style, row=row))
             elif match:
                 view.add_item(AttendanceButton(match['status'], int(match['sid']), label=comp.label, row=row))
+            elif (comp.custom_id or '').startswith('m:'):       # My alerts
+                menu.my_alerts(view, row=row)
             elif getattr(comp, 'url', None):       # a link (e.g. your stubs on the site)
                 view.add_item(discord.ui.Button(label=comp.label, url=comp.url, row=row))
             else:                                  # an earlier answer — keep it as is
@@ -444,14 +448,16 @@ SETTINGS = '/api/internal/notifications/settings'
 
 @menu.screen('alerts', parent='profile')
 async def your_alerts(m):
-    """Where they reach you, which you get, and the saved searches. (What of yours goes in the channel is under Privacy: profile.py.)"""
+    """Where they reach you, which you get, how you hear about the digest, and the saved searches: Settings, Alerts on the site.
+    (What of yours goes in the channel is under Privacy: profile.py.)"""
     s = await api.post(SETTINGS, m.who)
     ways = [(label, key) for key, label in people_embeds.CHANNELS if s['available'].get(key)]
-    which, searches = s['types_info'], s.get('searches') or []
+    which, searches = people_embeds.alert_kinds(s), s.get('searches') or []
     return menu.Card(people_embeds.alert_settings_embed(s), [
         ways and menu.pick('Where: tick any', ways, menu.to('al-where'), chosen=[k for _, k in ways if s['channels'][k]], least=0, most=len(ways)),
-        menu.pick('Which: tick any', [(t['label'], t['key'], t['hint']) for t in which], menu.to('al-which'),
-                  chosen=[t['key'] for t in which if s['types'][t['key']]], least=0, most=len(which)),
+        menu.pick('Which: tick any', [(label, key, about) for key, label, about, _ in which], menu.to('al-which'),
+                  chosen=[key for key, _, _, on in which if on], least=0, most=len(which)),
+        menu.pick('The Monday digest', [(f'The Monday digest: {name}', key, about) for key, name, about in people_embeds.DIGEST], menu.to('al-digest', v=menu.PICK), chosen=s['digest']),
         searches and menu.pick('Stop a saved search', [(x['label'], x['id']) for x in searches[:25]], menu.to('al-stop', x=menu.PICK))],
         site=('On the site', f'{SITE_URL}/me?tab=settings&page=alerts'))
 
@@ -470,8 +476,15 @@ async def alerts_where(m):
 
 @menu.action('al-which')
 async def alerts_which(m):
-    kinds = [t['key'] for t in (await api.post(SETTINGS, m.who))['types_info']]
-    return await _change(m, types={k: k in m.picked for k in kinds})
+    """The types, and two that are kept elsewhere: a Letterboxd watchlist's films, and the DM about a file in a channel."""
+    kinds = {key for key, *_ in people_embeds.alert_kinds(await api.post(SETTINGS, m.who))}
+    more = {**({'letterboxd_alerts': 'letterboxd' in m.picked} if 'letterboxd' in kinds else {}), **({'zips_quiet': 'zips' not in m.picked} if 'zips' in kinds else {})}
+    return await _change(m, types={k: k in m.picked for k in kinds - {'letterboxd', 'zips'}}, **more)
+
+
+@menu.action('al-digest')
+async def alerts_digest(m, v=''):
+    return await _change(m, digest=v)
 
 
 @menu.action('al-stop')
@@ -498,27 +511,29 @@ async def ask_waiting(interaction):
         print(f'attendance fallback prompt failed: {e}')
 
 
-# ─── Club settings: new showtimes, and the Monday digest ──────────────────────
+# ─── What the bot posts: new showtimes, and the Monday digest ─────────────────
 
 @menu.screen('new-shows', parent='club-settings')
 async def new_showtimes(m):
-    """Which theatres' new showtimes go up as they're booked."""
-    s = await club_screens.club_choices(m)
-    listed = s['theatres'][:LISTED]
-    return menu.Card(club_embeds.announced_embed(s, club_screens.where_it_posts()), [
-        s['may'] and listed and menu.pick('Post new showtimes at: tick any', [(t['name'], t['slug']) for t in listed], menu.to('new-shows-on'),
-                                          chosen=[t['slug'] for t in listed if t['on']], least=0, most=len(listed))],
-        site=('On the site', f'{club_embeds.SETTINGS_URL}&page=posts#post-announce_theatres') if s['may'] else None)
+    """Had a screen of its own once, and buttons on old messages still come here: it's a list in What the bot posts."""
+    return menu.to('bot-posts')
 
 
 LISTED = 25                      # what a list holds: a club that follows more has the rest on the site
+
+
+def showtimes_list(s):
+    """Which theatres' new showtimes go up as they're booked."""
+    listed = s['theatres'][:LISTED]
+    on = [t['slug'] for t in listed if t['on']]
+    return listed and menu.pick('New showtimes: tick any theatre', [(t['name'], t['slug']) for t in listed], menu.to('new-shows-on'), chosen=on, least=0, most=len(listed))
 
 
 @menu.action('new-shows-on')
 async def new_showtimes_on(m):
     beyond = [t['slug'] for t in (await club_screens.club_choices(m))['theatres'][LISTED:] if t['on']]
     await club_screens.choose_for_club(m, theatres=[*m.picked, *beyond])
-    return menu.to('new-shows')
+    return menu.to('bot-posts')
 
 
 async def _digest(asker):
@@ -533,7 +548,7 @@ async def _may_post(m):
         raise menu.Sorry(club_embeds.ORGANIZERS)
 
 
-@menu.screen('digest', parent='club-settings', slow=True)
+@menu.screen('digest', parent='bot-posts', slow=True)
 async def the_digest(m):
     """This week's, as it would go up. The posted one is its own message, with its Going buttons."""
     await _may_post(m)

@@ -21,7 +21,7 @@ SWITCHES = {                                    # Group's column: (its name, wha
 GAMES = {                                       # game_posts.py's kinds, while the club has that game on
     'trivia': ('trivia_enabled', 'Question of the day', 'Around 9 AM. Answers stay private.',
                "Around 9 AM. Ask first: an organizer OKs it, and with no OK by 2 AM it's skipped.", 'day'),
-    'bingo_win': ('bingo_enabled', 'Bingo wins', "Who got a line or the full card, with a picture of it. Not for members who said Never to it.",
+    'bingo_win': ('bingo_enabled', 'Bingo wins', "Who got a line or the full card, with a picture of it. Not for members who turned that off.",
                   "Who got a line or the whole card, with a picture of it.", 'happens'),
     'bingo_card': ('bingo_enabled', "The month's bingo card", 'On the 1st: a picture of the new card.',
                    'On the 1st, a picture of the new card. Ask first: you can reshuffle it before it goes up.', 'month'),

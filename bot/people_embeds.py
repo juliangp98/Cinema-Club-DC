@@ -301,12 +301,27 @@ def _low(text):
     return text[:1].lower() + text[1:]
 
 
+DIGEST = (('off', 'Off', 'Not even in the bell'), ('bell', 'Bell', "A note in the bell when it's up"), ('all', 'Everywhere', "The note, and it's sent to you as well"))
+
+
+def alert_kinds(s):
+    """[(key, label, about, whether it's on)]: which alerts there are, as Settings, Alerts on the site has them. The digest is a choice of three, by itself."""
+    out = [(t['key'], t['label'], t['hint'], s['types'][t['key']]) for t in s['types_info'] if t['key'] != 'digest']
+    if s.get('letterboxd_watchlist'):
+        n = s['letterboxd_watchlist']['films']
+        out.insert(1, ('letterboxd', 'Your Letterboxd watchlist too', f"The {plural(n, 'film', 'films')} you brought in count the same", s['letterboxd_watchlist']['alerts']))
+    if s.get('zips_quiet') is not None:
+        out.append(('zips', 'Your Letterboxd file in a channel', 'A DM if you put the zip where everybody can download it. Once a month at most', not s['zips_quiet']))
+    return out
+
+
 def alert_settings_embed(s):
     """Where your alerts reach you, and which you get."""
     embed = _card('My alerts', 'The same settings as on the site. Every alert also shows in the bell there.', f'{SITE_URL}/me?tab=settings&page=alerts')
     where = [label for key, label in CHANNELS if s['available'].get(key) and s['channels'][key]]
     embed.add_field(name='Where', inline=False, value=', '.join(where) or 'Only the bell on the site.')
-    embed.add_field(name='Which', inline=False, value='\n'.join(t['label'] for t in s['types_info'] if s['types'][t['key']])[:1024] or 'None.')
+    embed.add_field(name='Which', inline=False, value='\n'.join(label for _, label, _, on in alert_kinds(s) if on)[:1024] or 'None.')
+    embed.add_field(name='The Monday digest', inline=False, value=next(f'{name}. {about}.' for key, name, about in DIGEST if key == s['digest']))
     searches = s.get('searches') or []
     embed.add_field(name=f'Saved searches ({len(searches)})', inline=False, value=embeds.fit_lines(
         [f"[{plain(x['label'])}]({SITE_URL}{x['path']})" for x in searches], 1000) or 'None yet. In `/films`, press Find, pick a kind of film, then Alert me.')

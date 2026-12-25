@@ -41,6 +41,9 @@ QUICK = [('a member', 'the server'), ('an admin', 'the server'), ('read-only', '
 ONLY = {'another channel': ('runs the server',), 'the server with its games off': ('a member', 'an admin')}      # where the rest see nothing new
 ALL = [(who, where) for where in PLACES for who in ONLY.get(where, PEOPLE)]
 
+# Screens that aren't one anymore, for the buttons on old messages: nothing new leads there.
+FROM_BEFORE = ('new-shows',)
+
 
 def test_everywhere(monkeypatch, capsys):
     only = os.environ.get('CRAWL', '')
@@ -70,7 +73,7 @@ def test_everywhere(monkeypatch, capsys):
             wrong((path,), 'puts this in the channel, and they never asked for that: say why in PUTS_UP, or make it a Post button', post)
     if rounds in (ALL, QUICK):
         for name in dict.fromkeys(everything()):
-            if not stage.reached[name]:
+            if not stage.reached[name] and name not in FROM_BEFORE:
                 wrong((name,), 'nothing leads there: put in the made-up club what it takes to see it (tests/club_posts.py), or take it out of the bot', '')
         for what in PUTS_UP:
             if what not in puts_up:

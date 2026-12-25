@@ -214,7 +214,7 @@ def test_a_film_alert_has_its_poster_and_opens_the_film(club):
     alert(club, 1)
     club.run()
     ana = dm(club)
-    assert ana.embed.thumbnail.url == 'https://p.test/HEAT.jpg' and ana.labels == ["When it's playing"]
+    assert ana.embed.thumbnail.url == 'https://p.test/HEAT.jpg' and ana.labels == ["When it's playing", 'My alerts']
     ana.press("When it's playing")
     assert 'HEAT' in ana.embed.title
 
@@ -226,6 +226,13 @@ def test_two_films_are_one_message_with_both_posters(club):
     assert len(ana.channel.up) == 1 and '/api/poll-sheets/f' in ana.embed.image.url and not ana.embed.thumbnail
     ana.pick('See when one is playing', 'HEAT')
     assert 'HEAT' in ana.embed.title
+
+
+def test_every_alert_says_where_to_turn_it_off(club):
+    alert(club, 0, 1)
+    club.run()
+    ana = dm(club).press('My alerts')
+    assert ana.at == 'alerts' and 'One on your watchlist is booked' in ana.chosen('Which')
 
 
 def test_one_that_fails_doesnt_hold_up_the_rest(club, monkeypatch):

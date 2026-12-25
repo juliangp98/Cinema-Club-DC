@@ -239,18 +239,24 @@ def test_club_settings_are_the_organizers_and_whoever_runs_the_server(bot):
     assert 'Club settings' not in ana().open('club').labels
     for phone in (Phone('oz', uid=9204), Phone('sam', uid=9299, manages=True)):
         phone.open('club').press('Club settings')
-        assert phone.labels == ['Where answers start', 'What the bot posts', 'New showtimes', 'Monday digest', 'Games', 'Back', 'Home', 'All of them, on the site']
-        assert fields(phone.embed)['What I post by myself'] == 'Quotes in the talk, Monday digest' and fields(phone.embed)['New showtimes'] == 'None'
+        assert phone.labels == ['What the bot posts', 'Who sees answers', 'Games', 'Members', 'Back', 'Home', 'All of them, on the site']      # the site's names
+        said = fields(phone.embed)
+        assert list(said) == ['What the bot posts', 'Who sees answers', 'Games', 'Members'] and said['What the bot posts'] == 'Quotes in the talk, Monday digest'
+        assert said['Who sees answers'].startswith('The channel: ') and '\nOnly them: ' in said['Who sees answers'] and said['Members'] in ('5.', '6.')            # (Sam's in it from now on)
+        assert phone.press('Members').at == 'members' and phone.press('Back').at == 'club-settings'
     assert 'each server\'s own' in Phone('oz', uid=9204, guild_id=None).open('club-settings').text
 
 
 def test_what_the_bot_posts(bot):
+    """All of it on one screen, in the site's groups: a tick for each, a list for the two that can ask first, and new showtimes."""
     from app import app, db, Group
     group = lambda: db.session.get(Group, 1)
     oz = Phone('oz', uid=9204).open('bot-posts')
-    assert oz.chosen('Posts by itself') == ['Quotes in the talk', 'Monday digest'] and not [l for l in oz.labels if 'Question' in l]      # trivia's off here
-    oz.pick('Posts by itself', 'Milestones', 'New stats', "The month's card")
-    assert oz.words == 'Saved.' and "**On:** Milestones, New stats, The month's card\n**Off:** What's on tonight, Quotes in the talk, Monday digest" in oz.text
+    assert oz.chosen('Goes up by itself') == ['Quotes in the talk', 'Monday digest'] and not [l for l in oz.labels if 'Question' in l]      # trivia's off here
+    assert fields(oz.embed) == {'Every day': "What's on tonight: **Off**", 'When something happens': 'New showtimes, Milestones, New stats: **Off**\nQuotes in the talk: **On**',
+                                'Every week and month': "Monday digest: **On**\nThe month's card: **Off**"}
+    oz.pick('Goes up by itself', 'Milestones', 'New stats', "The month's card")
+    assert oz.words == 'Saved.' and fields(oz.embed)['Every week and month'] == "Monday digest: **Off**\nThe month's card: **On**"
     with app.app_context():
         assert (group().tonight_post, group().milestones_post, group().recap_post, group().digest_enabled) == (False, True, True, False)
         assert group().quote_replies is False and group().stats_post is True
@@ -258,8 +264,11 @@ def test_what_the_bot_posts(bot):
         db.session.commit()
     oz.open('bot-posts')
     assert oz.options('Question of the day')[1] == ('Question of the day: Ask first', 'ask')
-    oz.pick('Question of the day', 'ask').pick("The month's bingo card", 'always').pick('Posts by itself', 'Bingo wins')
-    assert "**On:** Question of the day (Ask first), Bingo wins, The month's bingo card" in oz.text
+    oz.pick('Question of the day', 'ask').pick("The month's bingo card", 'always').pick('Goes up by itself', 'Bingo wins').pick('New showtimes', 'suns')
+    said = fields(oz.embed)
+    assert said['Every day'] == "What's on tonight: **Off**\nQuestion of the day: **Ask first**" and said['Every week and month'].endswith("The month's bingo card: **Always**")
+    assert said['When something happens'].startswith('New showtimes: **SUNS**\n') and 'Bingo wins: **Always**' in said['When something happens']
+    assert oz.labels == ['[Goes up by itself: tick any]', '[Question of the day]', "[The month's bingo card]", '[New showtimes: tick any theatre]', "This week's digest", 'Back', 'Home', 'On the site']
     with app.app_context():
         assert (group().trivia_post, group().bingo_card_post, group().bingo_wins_post, group().milestones_post) == ('ask', 'always', 'always', False)
 
@@ -339,25 +348,25 @@ def test_the_sites_page_of_them(ids):
 
 def test_new_showtimes(bot):
     from app import app, db, Group
-    oz = Phone('oz', uid=9204).open('new-shows')
-    assert "No theatre's new showtimes go up in" in oz.text and oz.chosen('Post new showtimes') == []
-    assert all(len(label) <= 100 for label, _ in oz.options('Post new showtimes'))
-    oz.pick('Post new showtimes', 'afi', 'suns')
-    assert oz.words == 'Saved.' and len(oz.chosen('Post new showtimes')) == 2 and "The rest are in Monday's digest." in oz.text
+    oz = Phone('oz', uid=9204).open('new-shows')                                   # a screen of its own once: old buttons still lead to it
+    assert oz.at == 'bot-posts' and oz.chosen('New showtimes') == []
+    assert all(len(label) <= 100 for label, _ in oz.options('New showtimes'))
+    oz.pick('New showtimes', 'afi', 'suns')
+    assert oz.words == 'Saved.' and len(oz.chosen('New showtimes')) == 2 and 'New showtimes: **AFI, SUNS**' in oz.text
     with app.app_context():
         assert set(db.session.get(Group, 1).announce_enabled_theatres.split(',')) == {'afi', 'suns'}
-    oz.pick('Post new showtimes')
-    assert oz.chosen('Post new showtimes') == []
-    assert '[Post new showtimes at: tick any]' not in ana().open('new-shows').labels
+    oz.pick('New showtimes')
+    assert oz.chosen('New showtimes') == []
+    assert ana().open('new-shows').labels == ['Back', 'Home']
 
 
 def test_theatres_past_what_a_list_holds_stay_on(bot, monkeypatch):
     from features import alerts
     monkeypatch.setattr(alerts, 'LISTED', 1)
     client().post('/api/internal/club-settings', headers=H, json={'group_id': 1, 'is_admin': True, 'theatres': ['afi', 'suns']})
-    oz = Phone('oz', uid=9204).open('new-shows')
-    [(_, first)] = oz.options('Post new showtimes')
-    oz.pick('Post new showtimes', first)
+    oz = Phone('oz', uid=9204).open('bot-posts')
+    [(_, first)] = oz.options('New showtimes')
+    oz.pick('New showtimes', first)
     assert {'afi', 'suns'} <= set(client().get('/api/internal/alerts?group_id=1', headers=H).json['slugs'])
 
 
@@ -382,7 +391,7 @@ def test_the_digest_seen_first_then_posted(bot, monkeypatch):
         sent.append((path, body))
         return await real(path, body, **k)
     monkeypatch.setattr(bot.api, 'post', post)
-    oz = Phone('oz', uid=9204).open('club-settings').press('Monday digest')
+    oz = Phone('oz', uid=9204).open('club-settings').press('What the bot posts').press("This week's digest")
     assert oz.embed.title.startswith('This week at the movies') and oz.menu.private and oz.channel.up == []
     oz.press('Post it here')
     [up] = oz.channel.up
@@ -418,7 +427,7 @@ def test_a_member_cant_post_the_digest(bot):
 def test_everything_the_old_commands_did_is_still_here(bot):
     from features import commands
     oz = Phone('oz', uid=9204)
-    places = {'announcements show, enable, disable': ('new-shows', '[Post new showtimes at: tick any]'), 'digest preview, post': ('digest', 'Post it here'),
+    places = {'announcements show, enable, disable': ('new-shows', '[New showtimes: tick any theatre]'), 'digest preview, post': ('digest', 'Post it here'),
               'quote random': ('quotes', 'Another'), 'quote add': ('quotes', 'Add one'), 'quote find': ('quotes', 'Find')}
     for old, (screen, label) in places.items():
         assert label in oz.open(screen, show='me').labels, old
