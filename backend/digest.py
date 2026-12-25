@@ -61,10 +61,16 @@ def week(group, now, days=7):
 
 
 def _before(group, now):
-    """What the digest before this week's was like, so this one isn't."""
+    """What the digest before this week's was like, so this one isn't, with `ago`: {section: how many digests ago it was last in one}."""
     from app import ClubDigest
-    d = ClubDigest.query.filter(ClubDigest.group_id == group.id, ClubDigest.week_of < week_of(now)).order_by(ClubDigest.week_of.desc()).first()
-    return json.loads(d.payload_json or '{}') if d else None
+    import digest_sections
+    before = [json.loads(d.payload_json or '{}') for d in ClubDigest.query.filter(ClubDigest.group_id == group.id, ClubDigest.week_of < week_of(now))
+              .order_by(ClubDigest.week_of.desc()).limit(digest_sections.LONG_AGO)]
+    ago = {}
+    for n, d in enumerate(before, 1):
+        for key in d.get('kinds') or ():
+            ago.setdefault(key, n)
+    return {**before[0], 'ago': ago} if before else None
 
 
 def snapshot(group, now):

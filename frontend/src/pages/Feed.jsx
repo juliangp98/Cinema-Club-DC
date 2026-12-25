@@ -15,7 +15,7 @@ import Poster from "../ui/Poster";
 import DiaryNote from "../ui/DiaryNote";
 import PaperTicket, { PaperStrip } from "../ui/PaperTicket";
 import PersonLink, { personPath } from "../ui/PersonLink";
-import { ago, dayDate, dayDateTime, hasStarted } from "../dates";
+import { ago, dayDate, dayDateTime, hasStarted, time } from "../dates";
 import { changed, getJson, send, rsvp, attend } from "../api";
 import { NOTE_TAGS } from "../ui/ScreeningNotes";
 
@@ -443,10 +443,14 @@ export function DigestCard({ card, onOpenShowtime }) {
   const monday = new Date(`${d.week_of}T00:00`);
   const span = `${monday.toLocaleDateString(undefined, { month: "short", day: "numeric" })} – ${
     new Date(monday.getTime() + 6 * 864e5).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
-  const line = (x, extra) => (
-    <li key={x.showtime_id}>
-      <button type="button" className="linkish" onClick={() => onOpenShowtime(x.showtime_id)}>{x.title}</button>
-      {" "}— {formatWhen(x.start_time)} @ {x.theatre}{x.format_label && !extra?.includes(x.format_label) && ` · ${x.format_label}`}{extra && ` · ${extra}`}
+  const film = x => <button type="button" className="linkish" onClick={() => onOpenShowtime(x.showtime_id)}>{x.title}</button>;
+  const line = (x, extra) => !x.showtime_id ? (                        // announced: a day, and no showing to open yet
+    <li key={`film-${x.movie_id}`}><Link to={`/films/${x.movie_id}`}>{x.title}</Link> — {dayDate(`${x.start_time}T12:00`)} @ {x.theatre}</li>
+  ) : (
+    <li key={x.then ? `${x.showtime_id}-${x.then.showtime_id}` : x.showtime_id}>
+      {film(x)}{x.then && <>, then {film(x.then)}</>}
+      {" "}— {formatWhen(x.start_time)}{x.then && ` and ${time(x.then.start_time)}`} @ {x.theatre}
+      {x.format_label && !x.then && !extra?.includes(x.format_label) && ` · ${x.format_label}`}{extra && ` · ${extra}`}
     </li>
   );
   return (

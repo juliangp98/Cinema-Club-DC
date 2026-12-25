@@ -9,7 +9,7 @@ from helpers import H, all_linked_present, client, setup_db
 
 
 @pytest.fixture
-def digest():
+def digest(monkeypatch):
     """A club at AFI + Suns over the next week: a one-night 35mm 1974 print, a
     wide re-release, a new film once on 35mm, an indie doc with a Q&A, six
     classics, SINNERS (2 watchers, nobody going), HOT TICKET (2 watchers,
@@ -19,6 +19,8 @@ def digest():
     lets the digest mention their watchlist."""
     from app import (app, ClubDigest, db, User, Group, GroupMembership, RSVP, Showtime, Movie, Theatre, Watchlist,
                      Attendance, Message, Poll, PollCategory, PollOption, PollVote, ScrapeEvent)
+    import digest_sections
+    monkeypatch.setattr(digest_sections, '_doubles', lambda films: None)      # (it would have the best of these: tests/backend/test_digest_sections.py)
     setup_db()
     with app.app_context():
         now = datetime.now().replace(minute=0, second=0, microsecond=0)
@@ -161,3 +163,13 @@ def test_the_discord_post(post):
     assert 'SINNERS' not in field['On your watchlists'] and 'SINNERS' in content     # under plans only — but still pinged
     assert sum(f.value.count('\n') + 1 for f in embed.fields) <= 27          # short
     assert [p['title'] for p in plans] == ['SINNERS']                          # for the Going buttons
+
+
+def test_a_double_feature_and_a_film_thats_only_announced():
+    """Both films and both times on a line, and the day alone when that's all anybody knows."""
+    import embeds
+    row = lambda **k: {'showtime_id': 1, 'movie_id': 1, 'title': 'The Warriors', 'start_time': '2027-01-05T18:30:00', 'theatre': 'ALAMO CC', 'format_label': '35mm', 'note': None, **k}
+    bill = row(note='both on 35mm', then=row(title='Invasion of the Body Snatchers', start_time='2027-01-05T21:00:00'))
+    said = "**The Warriors**, Tue 1/5 6:30 PM, then **Invasion of the Body Snatchers**, 9 PM, ALAMO CC · both on 35mm"
+    assert embeds._digest_row(bill) == embeds._digest_row(bill, by_day=True) == said                 # (it isn't under its day, in a week set out by day)
+    assert embeds._digest_row(row(showtime_id=None, title='Solaris', start_time='2027-01-12', theatre='SUNS', format_label=None)) == '**Solaris**, Tue 1/12, SUNS'

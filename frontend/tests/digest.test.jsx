@@ -33,6 +33,20 @@ test("the card: your watchlist, then the week's picks; titles open the showtime"
   expect(onOpen).toHaveBeenCalledWith(3);
 });
 
+test("a double feature opens either film, and one that's only announced has its page", async () => {
+  const onOpen = vi.fn();
+  const card = { key: "d", at: "2026-10-19T14:00:00Z", type: "digest", digest: { week_of: "2026-10-19", yours: [], yours_more: 0, plans: [], polls: [], new_on_calendar: [], sections: [
+    { key: "doubles", title: "Make it a double feature", more: 0, path: null, rows: [show(3, "THE WARRIORS", { note: "both from the '70s", then: show(4, "BODY SNATCHERS", { start_time: "2026-10-21T21:45:00" }) })] },
+    { key: "announced", title: "Announced, no tickets yet", more: 0, path: null, rows: [{ ...show(null, "SOLARIS"), movie_id: 12, start_time: "2026-10-29" }] }] } };
+  renderPage(<DigestCard card={card} onOpenShowtime={onOpen} />);
+  const bill = screen.getByText("Make it a double feature").closest("section");
+  expect(bill.querySelector("li").textContent.replace(/\s+/g, " ")).toBe("THE WARRIORS, then BODY SNATCHERS — Wed, Oct 21 · 7:30 PM and 9:45 PM @ AFI · both from the '70s");
+  await userEvent.click(within(bill).getByRole("button", { name: "BODY SNATCHERS" }));
+  expect(onOpen).toHaveBeenCalledWith(4);
+  expect(screen.getByRole("link", { name: "SOLARIS" })).toHaveAttribute("href", "/films/12");
+  expect(screen.getByRole("link", { name: "SOLARIS" }).closest("li")).toHaveTextContent("SOLARIS — Thu, Oct 29 @ AFI");
+});
+
 test("a quiet week says so", () => {
   const card = { key: "d", at: "2026-10-19T14:00:00Z", type: "digest", digest: {
     week_of: "2026-10-19", yours: [], yours_more: 0, plans: [], sections: [], polls: [], new_on_calendar: [] } };

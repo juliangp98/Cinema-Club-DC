@@ -424,10 +424,12 @@ def _names(names, limit=3, more=0):
 
 def _digest_row(x, by_day=False):
     """A film in one of the digest's sections. `note`: why it's there; the print's said once, there or by itself. `by_day`: its heading's the day."""
-    at = datetime.fromisoformat(x['start_time'])
-    when = at.strftime('%-I:%M %p').replace(':00 ', ' ') if by_day else _short_when(x['start_time'])
-    fmt = x.get('format_label') if x.get('format_label') and x['format_label'] not in (x.get('note') or '') else None
-    return f"**{plain(x['title'])}**, {when}, {x['theatre']}" + ''.join(f' · {plain(w)}' for w in (fmt, x.get('note')) if w)
+    at, then = datetime.fromisoformat(x['start_time']), x.get('then')
+    clock = lambda at: at.strftime('%-I:%M %p').replace(':00 ', ' ')
+    when = at.strftime('%a %-m/%-d') if 'T' not in x['start_time'] else clock(at) if by_day and not then else _short_when(x['start_time'])      # (announced: only the day)
+    fmt = x.get('format_label') if x.get('format_label') and x['format_label'] not in (x.get('note') or '') and not then else None
+    after = f", then **{plain(then['title'])}**, {clock(datetime.fromisoformat(then['start_time']))}" if then else ''
+    return f"**{plain(x['title'])}**, {when}{after}, {x['theatre']}" + ''.join(f' · {plain(w)}' for w in (fmt, x.get('note')) if w)
 
 
 def digest_message(digest, tag_watchers=False, line=None):

@@ -83,7 +83,7 @@ def test_up_to_five_and_a_way_to_the_rest(club):
     said = club.week()
     rare = said['sections'][0]
     assert (said['layout'], rare['key'], len(rare['rows']), rare['path']) == ('kinds', 'rare', 5, '/browse?when=week&shelf=rare')
-    assert rare['more'] == 22 - sum(len(s['rows']) for s in said['sections']) > 0             # what isn't listed anywhere
+    assert rare['more'] == 22 - sum(1 + ('then' in r) for s in said['sections'] for r in s['rows']) > 0             # what isn't listed anywhere
     assert [r['start_time'] for r in rare['rows']] == sorted(r['start_time'] for r in rare['rows'])
     assert rare['rows'][0]['note'] == '2 showings · 35mm · 1961'
 
@@ -191,3 +191,149 @@ def test_digests_from_before_still_open(club):
     old = digest._as_now({'plans': [], 'rare': [{'title': 'X', 'reasons': ['35mm', '1961']}], 'last_chance': [], 'opening': [{'title': 'Y', 'theatres': 3}], 'polls': [], 'said': 'once'})
     assert [(s['title'], s['rows'][0]['note']) for s in old['sections']] == [('Rare this week', '35mm · 1961'), ('Opening this week', 'at 3 theatres')]
     assert 'said' not in old and old['new_on_calendar'] == []
+
+
+# ─── What Discover has besides its shelves ────────────────────────────────────
+
+def section(said, key):
+    return next((s for s in said['sections'] if s['key'] == key), None)
+
+
+def bills(said):
+    return [(r['title'], r['then']['title'], r['note']) for r in (section(said, 'doubles') or {'rows': []})['rows']]
+
+
+@pytest.mark.parametrize('first, second, why', [
+    ({'director': 'Agnès Varda'}, {'director': 'Agnès Varda'}, 'both by Agnès Varda'),
+    ({'cast_json': json.dumps([{'name': 'Bill Murray'}])}, {'cast_json': json.dumps([{'name': 'Bill Murray'}])}, 'both with Bill Murray'),
+    ({'fmt': '35mm'}, {'fmt': '35mm'}, 'both on 35mm'), ({'fmt': '35mm'}, {'fmt': '16mm'}, 'both on film'),
+    ({'genres': 'Horror, Drama'}, {'genres': 'Horror'}, 'two horror films'),
+    ({'year': 1984}, {'year': 1987}, "both from the '80s"), ({'year': 1984}, {'year': 1984}, 'both from 1984'),
+    ({'genres': 'Drama'}, {'genres': 'Drama'}, None), ({}, {}, None)])
+def test_two_that_go_together(club, first, second, why):
+    """At one theatre, one night, with time in between. That they're on one after the other isn't a reason by itself."""
+    for title, hours, facts in (('Early', 32, first), ('Late', 34.5, second)):
+        year = facts.pop('year', 1995 if title == 'Early' else 2012)
+        club.film(title, year, hours, runtime_minutes=100, **facts)
+        club.film(f'{title} again', 2015, 400)
+    if why and 'both by' in why:
+        for n in range(3):                                                       # (or they'd be a spotlight: that's had its turn)
+            club.film(f'Filler {n}', 2015, 12, 13)
+    assert bills(club.week(last={'layout': 'kinds', 'kinds': ['spotlight'], 'sections': [{'key': 'spotlight', 'title': 'Spotlight: Agnès Varda', 'rows': []}]})) == (
+        [('Early', 'Late', why)] if why else [])
+
+
+def test_a_pairs_films_are_only_said_there(club):
+    """Not among what's rare as well. One that's about to go stays where that's said."""
+    horror = {'genres': 'Horror', 'runtime_minutes': 100}
+    club.film('Rare', 1968, 32, fmt='35mm', **horror), club.film('After it', 2012, 34.5, **horror)
+    club.film('Another', 1950, 60, fmt='35mm')
+    said = club.week()
+    assert bills(said) == [('Rare', 'After it', 'two horror films')] and titles(said, 'rare') == ['Another']
+    club.film('Leaving', 1990, -90, -60, 80, **horror), club.film('And this', 1973, 82.5, **horror)
+    club.film('Goes on', 2015, *range(-80, 320, 20))
+    said = club.week()
+    assert titles(said, 'last_chance') == ['Leaving'] and bills(said) == [('Rare', 'After it', 'two horror films')]
+
+
+def test_not_with_something_playing_everywhere(club):
+    from app import app, db, Group, Theatre
+    with app.app_context():
+        club.at['avalon'] = Theatre.query.filter_by(slug='avalon').one().id
+        db.session.get(Group, club.gid).theatres = 'afi,suns,avalon'
+        db.session.commit()
+    for title, start in (('Big One', 30), ('Big Two', 32)):
+        club.film(title, YEAR, *range(start, start + 20, 4), *(('suns', h) for h in range(start, start + 20, 4)), ('avalon', start), genres='Horror', runtime_minutes=90)
+    assert bills(club.week()) == []
+
+
+def test_a_turn_somebody_has_had_isnt_taken_back(club):
+    """Films they've loved go first, and then a pair: made of what's left."""
+    for n in range(4):
+        club.film(f'Loved {n}', 2015, 30 + n, 31, 32, 33, 34, 35, 36, fmt='35mm')
+        for who in (0, 1, 2):
+            club.saw(who, f'Loved {n}', 5)
+    club.film('Early', 1968, 57.5, genres='Horror', runtime_minutes=90), club.film('Late', 2012, 60, genres='Horror', runtime_minutes=90)
+    said = club.week(last={'layout': 'days', 'kinds': []})
+    assert set(titles(said, 'loved')) <= {f'Loved {n}' for n in range(4)} and bills(said) == [('Early', 'Late', 'two horror films')]
+
+
+def test_somebody_with_a_run_of_films_on(club):
+    """They go together under the name, not scattered among what's rare. Not the same person two weeks running."""
+    for n, title in enumerate(('Cléo', 'Vagabond', 'Le Bonheur')):
+        club.film(title, 1962 + n, 30 + 24 * n, fmt='35mm', director='Agnès Varda')
+    for n in range(4):
+        club.film(f'Rare {n}', 1950 + n, 35 + 24 * n, fmt='35mm')
+    said = club.week(last={'layout': 'days', 'kinds': []})
+    spot = section(said, 'spotlight')
+    assert spot['title'] == 'Spotlight: Agnès Varda' and [r['title'] for r in spot['rows']] == ['Cléo', 'Vagabond', 'Le Bonheur']
+    assert set(titles(said, 'rare')) == {f'Rare {n}' for n in range(4)}
+    again = club.week(last={**said, 'layout': 'days'})
+    assert not section(again, 'spotlight') and 'Cléo' in json.dumps(again, ensure_ascii=False)
+
+
+def test_two_in_a_film_arent_a_run_for_an_actor(club):
+    for n in range(2):
+        club.film(f'With {n}', 1980 + n, 30 + 24 * n, 31 + 24 * n, cast_json=json.dumps([{'name': 'Isabelle Huppert'}]))
+    assert not section(club.week(), 'spotlight')
+    club.film('With 2', 1982, 100, 101, cast_json=json.dumps([{'name': 'Isabelle Huppert'}]))
+    assert section(club.week(), 'spotlight')['title'] == 'Spotlight: Isabelle Huppert'
+
+
+def test_the_longer_its_been_the_sooner_its_back(club, monkeypatch):
+    """Two sections that are as good as each other, and room for one: the one that hasn't been in for longer."""
+    import digest_sections as ds
+    import discover
+    from app import app, db, Group
+    for n in range(4):
+        club.film(f'Rare {n}', 1950 + n, 35 + 24 * n, fmt='35mm')
+        club.film(f'New {n}', YEAR, 36 + n)
+        club.film(f'Film {n}', 2015, *range(30, 50, 3))
+    any_film = lambda key: lambda films, seen, ctx: ds.Section(key, key, [ds.Pick(f, f.next) for f in films])
+    monkeypatch.setattr(ds, 'TAKING_TURNS', [any_film('one'), any_film('two')])
+    monkeypatch.setattr(ds, 'TURNS', 1)
+
+    def turn(kinds=(), **ago):
+        with app.test_request_context():
+            g = db.session.get(Group, club.gid)
+            films, picks, ctx = discover.weekly(g, MONDAY, 7, 2)
+            return [k for k in ds.arrange(g, MONDAY, picks, films, ctx, {'layout': 'days', 'kinds': kinds, 'ago': ago})['kinds'] if k in ('one', 'two')]
+    assert turn(one=2, two=5) == ['two'] and turn(one=5, two=2) == ['one'] and turn(one=2) == ['two']            # (never is longest)
+    assert turn(['one'], one=1, two=2) == ['two']
+
+
+def test_how_long_its_been_is_counted_from_the_digests_before(club):
+    import digest
+    from app import app, db, ClubDigest, Group
+    with app.test_request_context():
+        for weeks, kinds in ((1, ['rare', 'classics']), (3, ['doubles', 'classics']), (20, ['epics'])):
+            db.session.add(ClubDigest(group_id=club.gid, week_of=digest.week_of(MONDAY) - timedelta(days=7 * weeks), published_at=datetime.utcnow(),
+                                      payload_json=json.dumps({'kinds': kinds, 'layout': 'kinds'})))
+        db.session.commit()
+        before = digest._before(db.session.get(Group, club.gid), MONDAY)
+    assert before['kinds'] == ['rare', 'classics'] and before['ago'] == {'rare': 1, 'classics': 1, 'doubles': 2, 'epics': 3}      # digests, not weeks: one may not have gone out
+
+
+def test_announced_with_no_tickets_yet(club):
+    from app import app, db, Announcement, Movie
+    with app.app_context():
+        for n, days in enumerate((9, 12, 40)):
+            db.session.add(m := Movie(title=f'Coming {n}', release_year='1970'))
+            db.session.flush()
+            db.session.add(Announcement(theatre_id=club.at['suns'], movie_id=m.id, expected_on=(MONDAY + timedelta(days=days)).date()))
+        db.session.commit()
+    coming = section(club.week(), 'announced')
+    assert [(r['title'], r['start_time'], r['showtime_id']) for r in coming['rows']] == [      # (six weeks off is for later)
+        (f'Coming {n}', (MONDAY + timedelta(days=d)).date().isoformat(), None) for n, d in enumerate((9, 12))]
+
+
+def test_by_day_a_double_feature_keeps_its_own_heading(club):
+    for n in range(10):
+        club.film(f'Night {n}', 1961, 9 + 24 * (n % 6), fmt='35mm')
+        club.film(f'Beyond {n}', 1961, 400)
+    club.film('Early', 1968, 57.5, ('suns', 57), genres='Horror', runtime_minutes=90), club.film('Late', 2012, 60, ('suns', 90), genres='Horror', runtime_minutes=90)
+    said = club.week()
+    if said['layout'] == 'days' and 'doubles' in said['kinds']:
+        assert said['sections'][-1]['key'] == 'doubles' and bills(said) == [('Early', 'Late', 'two horror films')]
+    else:
+        pytest.fail(json.dumps(said)[:600])

@@ -683,16 +683,13 @@ def surprise(group, viewer, when='tonight', exclude=(), now=None, rng=random, th
     return {**card(f, why), 'when': w}
 
 
-def double_features(films, limit=8, per_theatre=3, every=False):
-    """Two films at the same theatre the same day, with a 15–75 minute gap.
-    Discover's list keeps variety (each film once, a few per theatre); with
-    `every`, the full list (R7b): each showing in one pair at most, soonest
-    first, and a bill that repeats is listed once with its other dates."""
+def pairs(films):
+    """[(score, the first showing, the second, minutes between)]: two films at one theatre the same day, 15 to 75 minutes apart, the best first."""
     shows = sorted((s for f in films.values() for s in f.shows), key=lambda s: s.start_time)
     by_venue_day = {}
     for s in shows:
         by_venue_day.setdefault((s.theatre_id, s.start_time.date()), []).append(s)
-    pairs = []
+    out = []
     for group_shows in by_venue_day.values():
         for a in group_shows:
             a_end = a.end_time or a.start_time + timedelta(minutes=(a.movie.runtime_minutes or 110) + 15)
@@ -702,14 +699,21 @@ def double_features(films, limit=8, per_theatre=3, every=False):
                     fa, fb = films[a.movie_id], films[b.movie_id]
                     score = max(0, fa.rare_score) + max(0, fb.rare_score) + fa.wanted + fb.wanted \
                         + (2 if fa.genres & fb.genres else 0)
-                    pairs.append((score, a, b, int(gap)))
-    pairs.sort(key=lambda p: (-p[0], p[1].start_time))
+                    out.append((score, a, b, int(gap)))
+    return sorted(out, key=lambda p: (-p[0], p[1].start_time))
+
+
+def double_features(films, limit=8, per_theatre=3, every=False):
+    """Two films at the same theatre the same day, with a 15–75 minute gap.
+    Discover's list keeps variety (each film once, a few per theatre); with
+    `every`, the full list (R7b): each showing in one pair at most, soonest
+    first, and a bill that repeats is listed once with its other dates."""
     if every:
-        return _every_double(films, pairs)
+        return _every_double(films, pairs(films))
     # Variety: each film in at most one pair, at most three pairs per theatre
     # (otherwise one repertory series fills the whole list).
     used, count, out = set(), {}, []
-    for score, a, b, gap in pairs:
+    for score, a, b, gap in pairs(films):
         if a.movie_id in used or b.movie_id in used or count.get(a.theatre_id, 0) >= per_theatre:
             continue
         used.update((a.movie_id, b.movie_id))
