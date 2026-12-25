@@ -238,7 +238,7 @@ class Group(db.Model):
             'description': self.description or '',
             'is_public': self.is_public,
             'member_links': self.member_links is not False,
-            'theatres': [t.strip() for t in (self.theatres or '').split(',') if t.strip()],
+            'theatres': sorted(places.club_slugs(self)),     # (none picked yet: all of its city's, and that's what it says)
             'city': self.city or cities.DEFAULT_CITY,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'member_count': sum(1 for m in self.memberships if m.status == 'active'),

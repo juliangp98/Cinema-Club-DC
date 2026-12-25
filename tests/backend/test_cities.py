@@ -112,6 +112,17 @@ def test_a_clubs_theatres_and_clock_are_its_citys(two_cities):
     assert client(two_cities['tess']).put('/api/groups/testville-club', json={'city': 'dc'}).json['city'] == 'dc'
 
 
+def test_a_club_that_picked_none_follows_its_citys_and_says_so(two_cities):
+    """Settings showed none of them as followed, and switching one on would have left it with only that one."""
+    import places
+    from app import app, db, Group
+    with app.app_context():
+        db.session.get(Group, two_cities['club']).theatres = None
+        db.session.commit()
+        all_of_it = sorted(places.theatre_slugs('testville'))
+    assert client(two_cities['tess']).get('/api/groups/testville-club').json['theatres'] == all_of_it == ['tv-house']
+
+
 def test_clubs_in_your_city_come_first(two_cities):
     listed = client(two_cities['tess']).get('/api/groups/discover', query_string={'city': 'testville'}).json['groups']
     assert listed[0]['city'] == 'testville'

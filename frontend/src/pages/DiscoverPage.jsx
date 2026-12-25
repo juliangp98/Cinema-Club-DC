@@ -302,7 +302,8 @@ export function Coverage({ apiBase, group }) {
   const home = shell?.city || DEFAULT_CITY;
   const city = cityOf(shell?.cities, home);
   const theatres = every.filter(t => (t.city || home) === home);             // without a club: your city's
-  const picked = group?.theatres?.length ? theatres.filter(t => group.theatres.includes(t.slug)) : null;
+  const follows = theatres.filter(t => group?.theatres?.includes(t.slug));
+  const picked = follows.length && follows.length < theatres.length ? follows : null;             // all of them: it says so
   const rest = picked ? picked.length - COVERAGE_SHOWN : 0;
   const items = picked ? [
     { key: "n", label: `The club's ${picked.length} theatre${picked.length === 1 ? "" : "s"}`, gold: true, to: "/theatres" },
