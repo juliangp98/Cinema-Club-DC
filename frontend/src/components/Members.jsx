@@ -38,6 +38,7 @@ export default function Members({ group, apiBase, viewerId, role, requests, onCh
   const { data: stats } = useJson(`${apiBase}/api/groups/${group.id}/stats`);
   const [names, , , reloadNames] = useEditable(isAdmin ? `${base}/letterboxd-names` : null);
   const [editing, setEditing] = useState(null);
+  const [byMe, setByMe] = useState(false);               // answered here, just now: that says how it went
   if (!data) return <CardState what="the members" error={error} onRetry={reload} />;
 
   const has = status => data.filter(m => m.status === status && m.user);
@@ -51,12 +52,12 @@ export default function Members({ group, apiBase, viewerId, role, requests, onCh
   const show = filters.find(([key]) => key === params.get("show"))?.[0] || "in";
   const pick = key => setParams(was => { const next = new URLSearchParams(was); if (key === "in") next.delete("show"); else next.set("show", key); return next; }, { replace: true });
   const refresh = () => { reload(); reloadNames(); onChanged?.(); };
-  const answered = /^#ask-\d+$/.test(hash) && requests && ![...waiting, ...ignored].some(r => hash === `#ask-${r.id}`);
+  const answered = !byMe && /^#ask-\d+$/.test(hash) && requests && ![...waiting, ...ignored].some(r => hash === `#ask-${r.id}`);
 
   return (
     <>
       {answered && <p className="ui-hint asking-gone">That request has been answered already.</p>}
-      {show === "in" && <AskingToJoin rows={waiting} apiBase={apiBase} slug={group.slug} onAnswered={refresh} />}
+      {show === "in" && <AskingToJoin rows={waiting} apiBase={apiBase} slug={group.slug} onAnswered={() => { setByMe(true); refresh(); }} />}
       {filters.length > 1 && (
         <div className="filter-chips members-filter" role="group" aria-label="Which members">
           {filters.map(([key, label, n]) => <ToggleChip key={key} on={show === key} count={n} onClick={() => pick(key)}>{label}</ToggleChip>)}

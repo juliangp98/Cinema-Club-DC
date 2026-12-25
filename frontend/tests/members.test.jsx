@@ -133,6 +133,17 @@ test("the email's link: the right club, and a request that's gone says so", asyn
   expect(await screen.findByText("That request has been answered already.")).toBeInTheDocument();
 });
 
+test("answering from the email's link says how it went, and not that somebody has already", async () => {
+  let waiting = [LOU];
+  open("/club?tab=members&club=1#ask-31", { role: "organizer", me: 2, groups: [CLUB], routes: {
+    "GET /api/groups/club/requests": () => ({ waiting, ignored: [] }),
+    "POST /api/groups/club/requests/31": () => { waiting = []; return { status: "in", said: "Lou's in." }; } } });
+  await userEvent.click(await screen.findByRole("button", { name: "Let them in: Lou" }));
+  expect(await screen.findByText("Lou's in.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Let them in: Lou" })).toBeNull());
+  expect(screen.queryByText("That request has been answered already.")).toBeNull();
+});
+
 test("members don't ask the server who's asking", async () => {
   const { calls } = open("/club?tab=members");
   await screen.findByText("Ben");
