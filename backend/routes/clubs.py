@@ -533,6 +533,14 @@ def my_asks():
     return jsonify(joining.asked_by(current_user()))
 
 
+@app.route('/api/me/asks/<int:ask_id>', methods=['DELETE'])
+@require_auth
+def take_back_ask(ask_id):
+    """Take back a request to join, whatever kind of club it's to."""
+    joining.take_back(current_user(), ask_id)
+    return jsonify({'ok': True})
+
+
 @app.route('/api/groups/<slug>/link', methods=['GET', 'POST'])
 @require_auth
 def my_link(slug):
@@ -661,7 +669,9 @@ def remove_member(slug, uid):
         target = GroupMembership.query.filter(GroupMembership.user_id == uid, GroupMembership.group_id == group.id,
                                               GroupMembership.status.in_(('active', 'pending'))).first()   # invites: withdraw_invite
 
-    if not target:
+    target = joining.hold(target) if target else None        # (somebody may be answering them this very moment)
+    if not target or target.status not in ('active', 'pending', 'invited'):
+        db.session.rollback()
         return jsonify({'error': 'Member not found'}), 404
     if _is_last_admin(target):
         return jsonify({'error': "The club's only admin can't leave. Make someone else an admin first.", 'code': 'last_admin'}), 400

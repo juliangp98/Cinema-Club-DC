@@ -820,6 +820,7 @@ button.list-row:hover .list-row-title { color: var(--amber); }
 .club-find-card.active { border-color: var(--gold-line); }
 .club-asks { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
 .club-ask { display: flex; align-items: center; gap: 0.75rem; }
+.club-ask .btn { margin-left: auto; flex: none; }
 .club-ask-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; overflow-wrap: anywhere; }
 .club-find-desc { margin: 0; color: var(--cream); font-size: var(--fs-sm); line-height: 1.5; }
 .clubs-pages { display: flex; align-items: center; justify-content: center; gap: 0.9rem; margin-top: 1rem; }

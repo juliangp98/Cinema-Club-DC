@@ -86,6 +86,11 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
     fetchInvites();
   }
 
+  async function takeBack(ask) {
+    if (await run(() => send(`${apiBase}/api/me/asks/${ask.id}`, "DELETE"), "Couldn't take it back. Try again.")) fetchPublicGroups(page, query);
+    fetchInvites();
+  }
+
   async function fetchPublicGroups(pageNum = 1, searchQuery = "") {
     setLoadingPublic(true);
     setFindLost(null);
@@ -180,10 +185,11 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
             <section className="clubs-section">
               <SectionTitle>You've asked to join</SectionTitle>
               <ul className="club-asks">
-                {asks.map((g, i) => (
-                  <li key={i} className="club-ask"><ClubBadge group={g} size={36} />
+                {asks.map(g => (
+                  <li key={g.id} className="club-ask"><ClubBadge group={g} size={36} />
                     <span className="club-ask-text"><strong>{g.name}</strong>
-                      <span className="ui-hint">{g.status === "no" ? `Not this time. You can ask again from ${monthDay(g.again)}.` : "Somebody will say yes or no."}</span></span></li>
+                      <span className="ui-hint">{g.status === "no" ? `Not this time. You can ask again from ${monthDay(g.again)}.` : "Somebody will say yes or no."}</span></span>
+                    {g.status === "asked" && <button className="btn btn-sm btn-ghost" onClick={() => takeBack(g)}>Take it back</button>}</li>
                 ))}
               </ul>
             </section>

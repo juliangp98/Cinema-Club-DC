@@ -6,8 +6,8 @@ import { SITE_NAME } from "../site";
 
 // `keeping`: a guest is keeping their profile (R5b) — signing up turns it into
 // the account; signing in (or Discord) brings their plans to the account they have.
-// On the way to a club's invite (`next`: /join/…) it says that signing in sends the
-// request, and the emailed link remembers which club, whatever browser it's opened in.
+// On the way to a club's invite (`next`: /join/…) the emailed link remembers which club,
+// whatever browser it's opened in.
 export default function Login({ apiBase, next, keeping = false }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -97,7 +97,7 @@ export default function Login({ apiBase, next, keeping = false }) {
           </p>
         )}
 
-        {join && <p className="auth-note">Once you're signed in, your request to join goes to whoever runs the club.</p>}
+        {join && <p className="auth-note">Once you're signed in, you can ask to join.</p>}
 
         <form onSubmit={handleSubmit}>
           {error && <div className="auth-error" role="alert">{error}</div>}

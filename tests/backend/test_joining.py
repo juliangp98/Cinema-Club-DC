@@ -3,6 +3,7 @@ says to whom, what stops one, and what an answer does to everybody it's about.""
 import json
 import re
 import threading
+import time
 from datetime import timedelta
 
 import pytest
@@ -160,7 +161,7 @@ def test_somebody_waiting_learns_no_more_about_an_invite_only_club(club):
     assert lou.get('/api/groups/matinee').status_code == 404 and lou.get(f"/api/groups/by-id/{club['G']}").status_code == 404
     assert lou.get('/api/groups/matinee/members').status_code == 404 and lou.get('/api/groups/matinee/requests').status_code == 404
     [mine] = lou.get('/api/me/asks').json
-    assert mine == {'name': 'Matinee Club', 'emoji': '🎟️', 'photo_url': None, 'status': 'asked', 'again': None}
+    assert mine == {'id': row(club)['id'], 'name': 'Matinee Club', 'emoji': '🎟️', 'photo_url': None, 'status': 'asked', 'again': None}
 
 
 def test_asking_twice_is_one_request_and_the_first_keeps_the_credit(club, mail):
@@ -543,6 +544,103 @@ def test_two_accounts_becoming_one(club):
     assert row(club)['status'] == 'pending' and row(club)['ignored_at'] and row(club)['invited_by'] is None
 
 
+def test_two_accounts_becoming_one_keeps_a_no(club):
+    """Lou left once; the other account asked since, and was told no: that goes along, or Lou could ask again at once."""
+    import accounts
+    from app import app, db, User, _utcnow_naive
+    ask(club), answer(club, 'in')
+    client(club['Lou']).delete(f"/api/groups/matinee/members/{club['Lou']}")
+    with app.app_context():
+        db.session.add(other := User(name='Lou', discord_user_id='77021', is_active=True))
+        db.session.commit()
+        club['LouD'] = other.id
+    ask(club, 'LouD'), answer(club, 'no')
+    with app.app_context():
+        accounts.merge(db.session.get(User, club['Lou']), db.session.get(User, club['LouD']))
+        db.session.commit()
+    assert row(club)['refused_at'] and row(club)['left_at'] and ask(club).status_code == 409
+
+
+def test_somebody_with_no_date_on_them(club):
+    """Added by an admin, from Discord: nobody wrote down when. Whoever invited them still sees their people."""
+    ask(club), answer(club, 'in')
+    row(club, joined_at=None, asked_at=None)
+    [p] = client(club['Dee']).get('/api/groups/matinee/link').json['people']
+    assert (p['name'], p['said']) == ('Lou', 'In the club')
+
+
+@pytest.mark.parametrize('listed', (True, False))
+def test_a_request_can_be_taken_back(club, listed):
+    """Whatever club it's to: they may never have meant to ask."""
+    group(club, is_public=listed)
+    ask(club)
+    lou = client(club['Lou'])
+    [mine] = lou.get('/api/me/asks').json
+    assert client(club['Pia']).delete(f"/api/me/asks/{mine['id']}").status_code == 409 and len(waiting(club)) == 1      # nobody else's
+    assert lou.delete(f"/api/me/asks/{mine['id']}").status_code == 200
+    assert row(club) is None and waiting(club) == [] and lou.get('/api/me/asks').json == []
+    assert lou.delete(f"/api/me/asks/{mine['id']}").status_code == 409
+    ask(club), answer(club, 'in')
+    [in_now] = [m for m in client(club['Ana']).get('/api/groups/matinee/members').json if m['user']['id'] == club['Lou']]
+    assert lou.delete(f"/api/me/asks/{row(club)['id']}").status_code == 409 and row(club)['status'] == 'active' and in_now      # it's no way to leave
+
+
+def test_read_only_stays_read_only(club):
+    """Leaving and asking again isn't a way to be more than an admin made them."""
+    otis = client(club['Otis'])
+    assert otis.delete(f"/api/groups/matinee/members/{club['Otis']}").status_code == 200
+    ask(club, 'Otis')
+    [q] = waiting(club)
+    assert q['before'] == 'Left the club before, and comes back read-only'
+    answer(club, 'in', name='Otis')
+    assert (row(club, 'Otis')['status'], row(club, 'Otis')['role']) == ('active', 'viewer')
+    client(club['Ben']).delete(f"/api/groups/matinee/members/{club['Ben']}")                      # an organizer comes back as a member
+    ask(club, 'Ben'), answer(club, 'in', 'Ana', 'Ben')
+    assert row(club, 'Ben')['role'] == 'member'
+
+
+def test_another_account_isnt_a_way_back_in(club):
+    """Eli's on the club's Discord server. An admin takes Eli out, and Eli links that Discord account to a second site account."""
+    from app import app, db, DiscordServer, DiscordServerMember, User
+    with app.app_context():
+        db.session.add_all([DiscordServer(guild_id='777', group_id=club['G'], channel_id='1'), DiscordServerMember(guild_id='777', discord_user_id='77040')])
+        db.session.get(User, club['Eli']).discord_user_id = '77040'
+        db.session.commit()
+    uses = lambda: client().get('/api/internal/clubs/mine', query_string={'discord_user_id': '77040', 'discord_name': 'Eli', 'group_id': club['G'], 'guild_id': '777'}, headers=H)
+    assert uses().status_code == 200
+    assert client(club['Ana']).delete(f"/api/groups/matinee/members/{club['Eli']}").status_code == 200
+    assert uses().status_code == 403
+    with app.app_context():
+        db.session.get(User, club['Eli']).discord_user_id = None
+        db.session.flush()
+        db.session.get(User, club['Pia']).discord_user_id = '77040'
+        db.session.commit()
+    assert uses().status_code == 403 and (row(club, 'Pia') or {}).get('status') != 'active'
+    assert client(club['Pia']).get(f'/api/join/{token(club)}').json['you'] == {'status': 'new', 'straight_in': False}
+    assert ask(club, 'Pia').json['you']['status'] == 'asked' and uses().status_code == 403
+    [q] = waiting(club)
+    assert q['before'] == 'An admin removed them before' and q['can_answer'] is False and answer(club, 'in', name='Pia').status_code == 403
+    assert answer(club, 'in', 'Ana', 'Pia').status_code == 200 and uses().status_code == 200
+
+
+def test_taking_it_back_while_somebody_answers(club, monkeypatch):
+    """Ben lets Lou in after Lou's page was read and before Lou's DELETE changes anything: it goes by how things are now."""
+    import joining
+    from routes import clubs
+    group(club, is_public=True)
+    ask(club)
+    hold, once = joining.hold, []
+
+    def late(m):
+        if not once:
+            once.append(1)
+            threading.Thread(target=lambda: answer(club, 'in')).start() or time.sleep(.6)
+        return hold(m)
+    monkeypatch.setattr(clubs.joining, 'hold', late)
+    assert client(club['Lou']).delete(f"/api/groups/matinee/members/{club['Lou']}").status_code == 200
+    assert row(club)['status'] == 'removed' and row(club)['left_at']                              # in for a moment, and left: not a row that's vanished
+
+
 def test_a_deleted_club_takes_its_links_with_it(club):
     link = token(club)
     ask(club)
@@ -591,3 +689,17 @@ def test_in_discord(club):
     press = lambda i, **k: bot.post('/api/internal/members/answer', json={**who(i), 'id': q['id'], **k}, headers=H)
     assert press(2, say='in').status_code == 403 and press(3, say='in', is_admin=True).status_code == 403      # running the server isn't enough
     assert press(1, say='in').json['said'] == "Lou's in." and row(club)['status'] == 'active'
+
+
+def test_somebody_taken_out_before_the_update(club):
+    """Who they were on Discord is filled in on first start, and starting again changes nothing."""
+    from app import app, db, User, _utcnow_naive
+    from migrations import migrate
+    with app.app_context():
+        db.session.get(User, club['Eli']).discord_user_id = '77041'
+        db.session.commit()
+    row(club, 'Eli', status='removed', removed_at=_utcnow_naive(), removed_discord_id=None)
+    for _ in range(2):
+        with app.app_context():
+            migrate()
+        assert row(club, 'Eli')['removed_discord_id'] == '77041' and row(club, 'Dee')['removed_discord_id'] is None

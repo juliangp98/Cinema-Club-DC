@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { send, useEditable, useJson } from "../api";
 import { monthDay } from "../dates";
 import { joinPath, rememberAsk, takeAsk } from "../joinAsk";
@@ -8,12 +8,12 @@ import { SITE_NAME } from "../site";
 import { ClubBadge } from "../ui/Avatar";
 
 // A member's invite link (/join/:token): the club's name and picture, and who sent it. Somebody signed in asks to
-// join with a press; anybody else signs in or makes an account first (a guest's plans come along), and that sends
-// it. Coming back, it says how it went: they've asked, not this time, or they're in. A link that's stopped says so
+// join with a press; anybody else presses it on the way to signing in or making an account (a guest's plans come
+// along), and it's sent once they're back in that tab. After that it says how it went: they've asked, not this time, or they're in. A link that's stopped says so
 // and nothing about the club. (An emailed invite is InvitePage: the club has said yes already.)
 export default function JoinPage({ user, setGroupId, apiBase }) {
   const { token } = useParams();
-  const navigate = useNavigate(), { state } = useLocation();
+  const navigate = useNavigate();
   const url = `${apiBase}/api/join/${encodeURIComponent(token)}`;
   const [d, setD, lost] = useEditable(url);
   const { data: providers } = useJson(`${apiBase}/api/auth/providers`);
@@ -34,12 +34,11 @@ export default function JoinPage({ user, setGroupId, apiBase }) {
       setError(e.data?.error || "Couldn't reach the server. Try again.");
     } finally { setBusy(false); }
   }
-  // Back from signing in, having pressed Ask (here, or in the email's link): that sends it.
+  // Back from signing in, having pressed Ask in this tab: that sends it.
   useEffect(() => {
     if (tried.current || !you) return;
     tried.current = true;
-    const pressed = takeAsk(token);
-    if (you.status === "new" && (pressed || state?.ask)) ask();
+    if (takeAsk(token) && you.status === "new") ask();
   }, [you]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const next = encodeURIComponent(joinPath(token));

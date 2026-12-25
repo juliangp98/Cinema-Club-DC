@@ -168,7 +168,8 @@ def _clash(mine, theirs, keep):
             mine.status = 'active'
         elif mine.status != 'active':                      # being out goes along: asking from the other account isn't a way back in
             mine.removed_at, mine.left_at = mine.removed_at or theirs.removed_at, mine.left_at or theirs.left_at
-            mine.ignored_at = mine.ignored_at or theirs.ignored_at
+            mine.removed_discord_id = mine.removed_discord_id or theirs.removed_discord_id
+            mine.ignored_at, mine.refused_at = mine.ignored_at or theirs.ignored_at, mine.refused_at or theirs.refused_at
         # An organizer or admin stays one. Plain membership never lifts "Read-only".
         if ROLE_RANK.get(theirs.role, 1) > ROLE_RANK.get(mine.role, 1) and theirs.role in ('organizer', 'admin'):
             mine.role = theirs.role

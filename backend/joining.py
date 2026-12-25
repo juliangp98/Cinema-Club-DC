@@ -10,7 +10,9 @@ nobody's in until somebody who runs it says yes). They sign in or make an accoun
   * An organizer or admin lets them in, says no, or ignores it, on the site or in Discord. A no sends
     nothing: it's there if they look, and they can ask again after AGAIN_AFTER. Being ignored looks
     like waiting, to them and to whoever asked them along, and can still be answered. Somebody an admin
-    took out is an admin's to answer.
+    took out is an admin's to answer, whichever account they ask from.
+  * Nothing asks for them. Opening a link, or signing in on the way (anybody could have typed their email
+    in), shows the club and a button.
   * It can't be used to bother anyone: one request from each person, FROM_ONE_LINK waiting from one
     member's link, EMAILS_A_DAY emails a day about a club.
 
@@ -63,7 +65,8 @@ def _asked_along(group, membership):
     from app import GroupMembership
     out = []
     for m in GroupMembership.query.filter_by(group_id=group.id, invited_by=membership.user_id).order_by(GroupMembership.asked_at.desc(), GroupMembership.id.desc()):
-        said = ({'pending': 'Waiting for a yes', 'active': f'In since {_month(m)}'}.get(m.status) or ('Not this time' if again_on(m) else None))
+        said = ({'pending': 'Waiting for a yes', 'active': f'In since {_month(m)}' if _month(m) else 'In the club'}.get(m.status)
+                or ('Not this time' if again_on(m) else None))
         if said and m.user and m.user.is_active:
             out.append({'id': m.user_id if m.status == 'active' else None, 'said': said,
                         **{k: getattr(m.user, k) for k in ('name', 'avatar_color', 'avatar_url', 'avatar_emoji')}})
@@ -72,8 +75,8 @@ def _asked_along(group, membership):
 
 def _month(m):
     from app import _utcnow_naive
-    at, now = max(d for d in (m.joined_at, m.asked_at) if d), _utcnow_naive()
-    return at.strftime('%B' if at.year == now.year else '%B %Y')
+    at, now = max((d for d in (m.joined_at, m.asked_at) if d), default=None), _utcnow_naive()
+    return at and at.strftime('%B' if at.year == now.year else '%B %Y')      # (somebody an admin added: nobody wrote down when)
 
 
 def _opened(token):
@@ -103,7 +106,7 @@ def where(user, group):
     if m and (again := again_on(m)):
         return {'status': 'no', 'again': utc_iso(again)}
     # (Straight in: an admin invited them, or they're in the club's Discord server, where using the bot does the same.)
-    return {'status': 'new', 'straight_in': bool(m and m.status == 'invited') or on_discord(user, group.id)}
+    return {'status': 'new', 'straight_in': bool(m and m.status == 'invited') or on_discord(user, group.id) and not taken_out(group.id, user.discord_user_id)}
 
 
 def ask_with(token, user):
@@ -121,7 +124,15 @@ def again_on(m):
     return on if on and on > _utcnow_naive() else None
 
 
-def _hold(m):
+def taken_out(group_id, discord_id):
+    """When an admin took whoever this is on Discord out of the club, from any site account they've had. None: nobody did, or they've been let back in."""
+    from app import GroupMembership
+    row = discord_id and GroupMembership.query.filter(GroupMembership.group_id == group_id, GroupMembership.removed_discord_id == str(discord_id),
+                                                      GroupMembership.removed_at.isnot(None)).first()
+    return row.removed_at if row else None
+
+
+def hold(m):
     """The row as it is this moment, and nobody else's to change until this commits: two people can answer
     a request at once, in two processes. None: it's gone."""
     from app import GroupMembership, db
@@ -138,15 +149,19 @@ def ask(user, group, by=None):
     from app import GroupMembership, IntegrityError, _utcnow_naive, db, on_discord
     now = _utcnow_naive()
     m = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
-    m = _hold(m) if m else None
+    m = hold(m) if m else None
     if m and m.status in ('active', 'pending'):               # (whoever asked them along first keeps the credit)
         db.session.rollback()
         return m
     if m and again_on(m):
         raise Refused('Not this time. You can ask again in a while.', 409, 'refused')
-    straight_in = bool(m and m.status == 'invited') or bool(by) and on_discord(user, group.id)
+    invited, out = bool(m and m.status == 'invited'), taken_out(group.id, user.discord_user_id)
+    straight_in = invited or bool(by) and on_discord(user, group.id) and not out
     m = m or GroupMembership(user_id=user.id, group_id=group.id)
-    m.role, m.status, m.asked_at, m.refused_at = 'member', 'pending', now, None      # (ignored before: still is)
+    m.role = 'viewer' if m.is_out and m.role == 'viewer' else 'member'
+    m.status, m.asked_at, m.refused_at = 'pending', now, None      # (ignored before: still is)
+    if out and not invited:                                   # (another account of somebody an admin took out)
+        m.removed_at = m.removed_at or out
     m.invited_by = by.user_id if by else None
     db.session.add(m)
     try:
@@ -163,6 +178,18 @@ def ask(user, group, by=None):
     db.session.commit()
     _email(m, now)
     return m
+
+
+def take_back(user, ask_id):
+    """Somebody changes their mind about a request of theirs (`ask_id`: asked_by's), in any club: they may never have meant to."""
+    from app import GroupMembership, db
+    m = GroupMembership.query.filter_by(id=ask_id, user_id=user.id).first()
+    m = hold(m) if m else None
+    if not m or m.status != 'pending':
+        db.session.rollback()
+        raise Refused("Somebody's answered that one already.", 409, 'answered')
+    m.end()
+    db.session.commit()
 
 
 def _waiting_from(by, now):
@@ -199,13 +226,13 @@ def _may_email(m, now):
 
 
 def asked_by(user):
-    """The clubs they've asked, for their Clubs page: {name, emoji, photo_url, status: 'asked' | 'no', again}."""
+    """The clubs they've asked, for their Clubs page: {id: the request's, name, emoji, photo_url, status: 'asked' | 'no', again}."""
     from app import GroupMembership, utc_iso
     out = []
     for m in GroupMembership.query.filter_by(user_id=user.id).order_by(GroupMembership.asked_at.desc()):
         again = again_on(m)
         if m.group and (m.status == 'pending' or again):
-            out.append({**{k: getattr(m.group, k) for k in ('name', 'emoji', 'photo_url')}, 'status': 'no' if again else 'asked', 'again': utc_iso(again)})
+            out.append({'id': m.id, **{k: getattr(m.group, k) for k in ('name', 'emoji', 'photo_url')}, 'status': 'no' if again else 'asked', 'again': utc_iso(again)})
     return out
 
 
@@ -227,9 +254,15 @@ def requests(group, membership):
         if m.user:
             out['ignored' if m.ignored_at else 'waiting'].append({
                 'id': m.id, 'user': m.user.public_dict(clubs=(group.id,)), 'how': how_they_came(m), 'at': utc_iso(m.asked_at or m.joined_at),
-                'before': 'An admin removed them before' if m.removed_at else 'Left the club before' if m.left_at else None,
+                'before': _before(m),
                 'can_answer': not m.removed_at or role_at_least(membership, 'admin')})
     return out
+
+
+def _before(m):
+    if m.removed_at:
+        return 'An admin removed them before'
+    return ('Left the club before, and comes back read-only' if m.role == 'viewer' else 'Left the club before') if m.left_at else None
 
 
 ANSWERS = ('in', 'no', 'ignore')
@@ -242,7 +275,7 @@ def answer(group, membership, request_id, do):
     if do not in ANSWERS:
         raise Refused('Let them in, say no, or ignore it.')
     m = GroupMembership.query.filter_by(id=request_id, group_id=group.id).first()
-    m = _hold(m) if m else None
+    m = hold(m) if m else None
     if not m or m.status != 'pending':
         said = f"{m.user.name}'s in already." if m and m.status == 'active' else "Somebody's answered that one already."
         raise Refused(said, 409, 'answered')

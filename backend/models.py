@@ -279,6 +279,7 @@ class GroupMembership(db.Model):
     joined_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     calendar_token = db.Column(db.String(64), unique=True)   # R7a: this member's club-plans link
     removed_at = db.Column(db.DateTime)                      # an admin took them out: only an admin lets them back in
+    removed_discord_id = db.Column(db.String(30))            # …and who they were on Discord then: another site account isn't a way back in either
     left_at = db.Column(db.DateTime)                         # they left: somebody who runs the club has to say yes to them again
     club_name = db.Column(db.String(40))                     # what they go by in this club, if an admin set it (club_names.py)
     # Asking to join (joining.py): their own link to invite people with, and about their own request, when they last
@@ -295,7 +296,7 @@ class GroupMembership(db.Model):
     @db.validates('status')
     def _back_in(self, _, status):
         if status == 'active':
-            self.removed_at = self.left_at = None
+            self.removed_at = self.removed_discord_id = self.left_at = None
         else:
             self.join_token = None                           # their link stops with them
         if status in ('active', 'invited'):                  # whatever was said to an earlier request, the club wants them now
@@ -316,10 +317,10 @@ class GroupMembership(db.Model):
 
     def leave(self, taken_out=False):
         """They left, or an admin took them out. It stays on record, or using the bot in the club's server would
-        put them straight back in."""
-        self.status, self.role, self.calendar_token = core.REMOVED, 'member', None
+        put them straight back in. Read-only stays read-only: that was an admin's to say."""
+        self.status, self.role, self.calendar_token = core.REMOVED, 'viewer' if self.role == 'viewer' else 'member', None
         if taken_out:
-            self.removed_at = datetime.utcnow()
+            self.removed_at, self.removed_discord_id = datetime.utcnow(), self.user.discord_user_id if self.user else None
         else:
             self.left_at = datetime.utcnow()
 

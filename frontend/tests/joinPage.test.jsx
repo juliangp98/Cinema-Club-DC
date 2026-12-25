@@ -18,12 +18,12 @@ const LOU = { id: 9, name: "Lou" };
 const link = you => ({ club: { name: "Matinee Club", emoji: "🎟️", photo_url: null }, by: "Dee", you });
 const NEW = { status: "new", straight_in: false }, ASKED = { status: "asked", email: true };
 
-beforeEach(() => { clearCache(); localStorage.clear(); });
+beforeEach(() => { clearCache(); localStorage.clear(); sessionStorage.clear(); });
 
-function open(user, routes, state) {
+function open(user, routes) {
   const setGroupId = vi.fn();
   const calls = mockApi({ "GET /api/auth/providers": { discord: true }, ...routes });
-  render(<MemoryRouter useTransitions={false} initialEntries={[{ pathname: `/join/${TOKEN}`, state }]}><Routes>
+  render(<MemoryRouter useTransitions={false} initialEntries={[`/join/${TOKEN}`]}><Routes>
     <Route path="/join/:token" element={<JoinPage user={user} apiBase="" setGroupId={setGroupId} />} />
     <Route path="/club" element={<p>the club page</p>} />
   </Routes></MemoryRouter>);
@@ -63,9 +63,7 @@ test("back from signing in, having pressed Ask, sends it", async () => {
   expect(posts()).toBe(1);
   expect(takeAsk(TOKEN)).toBe(false);                                                            // once
   cleanup();
-  ({ posts } = open(LOU, { [`GET ${URL}`]: link(NEW), [`POST ${URL}`]: link(ASKED) }, { ask: true }));      // the email, opened in another browser
-  await waitFor(() => expect(posts()).toBe(1));
-  cleanup();
+  expect(localStorage).toHaveLength(0);                                                          // another tab, or somebody else here later, finds nothing
   rememberAsk("another-link-entirely-123");
   ({ posts } = open(LOU, { [`GET ${URL}`]: link(NEW) }));
   await screen.findByRole("button", { name: "Ask to join" });
@@ -98,10 +96,10 @@ test("a link that's stopped, and one with no room left", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Try again in a few days.");
 });
 
-test("signing in on the way: it says what that sends, and the email remembers the link", async () => {
+test("signing in on the way: the email remembers the link", async () => {
   const calls = mockApi({ "GET /api/auth/providers": {}, "POST /api/auth/signup": { sent: true, email: "lou@x.test" } });
   renderPage(<Login apiBase="" next={`/join/${TOKEN}`} />);
-  expect(screen.getByText(/your request to join goes to whoever runs the club/)).toBeInTheDocument();
+  expect(screen.getByText("Once you're signed in, you can ask to join.")).toBeInTheDocument();
   await userEvent.type(screen.getByLabelText("Your Email"), "lou@x.test");
   await userEvent.type(screen.getByLabelText("Your Name"), "Lou");                                // most people with an invite are new here
   await userEvent.click(screen.getByRole("button", { name: "Email me a link" }));
@@ -109,23 +107,26 @@ test("signing in on the way: it says what that sends, and the email remembers th
   expect(calls.find(c => c.method === "POST").body).toEqual({ email: "lou@x.test", name: "Lou", join: TOKEN });
 });
 
-test("the emailed link says it asks, and goes on to the invite", async () => {
-  mockApi({ "POST /api/auth/verify": { user: LOU, join: TOKEN } });
-  const { useLocation } = await import("react-router-dom");
-  const At = () => { const l = useLocation(); return <p>{l.pathname} {JSON.stringify(l.state)}</p>; };
-  renderPage(<Routes><Route path="/auth/verify" element={<VerifySignin apiBase="" onLogin={() => {}} />} /><Route path="/join/:token" element={<At />} /></Routes>,
-             { route: "/auth/verify?token=abc&join=1" });
-  expect(screen.getByText(/and to ask to join the club you were invited to/)).toBeInTheDocument();
+test("the emailed link goes on to the invite, and asks nothing: somebody else may have typed the address in", async () => {
+  const calls = mockApi({ "POST /api/auth/verify": { user: LOU, join: TOKEN }, "GET /api/auth/providers": {}, [`GET ${URL}`]: link(NEW) });
+  renderPage(<Routes><Route path="/auth/verify" element={<VerifySignin apiBase="" onLogin={() => {}} />} />
+    <Route path="/join/:token" element={<JoinPage user={LOU} apiBase="" setGroupId={() => {}} />} /></Routes>, { route: "/auth/verify?token=abc&join=1" });
+  expect(screen.getByText(/Then you'll see the club you were invited to, and can ask to join./)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(await screen.findByText(`/join/${TOKEN} {"ask":true}`)).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Ask to join" })).toBeInTheDocument();
+  expect(screen.getByText(/Dee asked you along./)).toBeInTheDocument();
+  expect(calls.filter(c => c.method === "POST").map(c => c.path)).toEqual(["/api/auth/verify"]);
 });
 
-test("the Clubs page says how your asks are going", async () => {
-  mockApi({ "GET /api/me/invites": [], "GET /api/groups": [], "GET /api/theatres": [],
-            "GET /api/me/asks": [{ name: "Matinee Club", status: "asked", again: null }, { name: "Night Owls", status: "no", again: "2027-01-23T18:00:00+00:00" }],
+test("the Clubs page says how your asks are going, and one can be taken back", async () => {
+  const calls = mockApi({ "GET /api/me/invites": [], "GET /api/groups": [], "GET /api/theatres": [], "DELETE /api/me/asks/31": { ok: true },
+            "GET /api/me/asks": [{ id: 31, name: "Matinee Club", status: "asked", again: null }, { id: 32, name: "Night Owls", status: "no", again: "2027-01-23T18:00:00+00:00" }],
             "GET /api/groups/discover": { groups: [{ id: 5, slug: "owls", name: "Night Owls", member_count: 3, membership_status: "refused" }], page: 1, pages: 1 } });
   renderPage(<GroupDiscovery apiBase="" setGroupId={() => {}} />);
   expect(await screen.findByText("Somebody will say yes or no.")).toBeInTheDocument();
   expect(screen.getByText("Not this time. You can ask again from Jan 23.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Ask to join" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Take it back" }));                  // only the one that's waiting has it
+  await waitFor(() => expect(calls.filter(c => c.path === "/api/me/asks" && c.method === "GET")).toHaveLength(2));
+  expect(calls.some(c => c.method === "DELETE" && c.path === "/api/me/asks/31")).toBe(true);
 });
