@@ -311,9 +311,11 @@ export default function StyleguidePage() {
 
       <SectionTitle>Tabs</SectionTitle>
       <p className="ui-hint">RouteTabs: tabs that are pages, each with its own address (Play's Today, Challenges, Trivia…).
-        Segmented is for a choice inside one page.</p>
+        Segmented is for a choice inside one page. `count` says how many wait on a tab, and `pin` keeps one at the row's end.</p>
       <RouteTabs label="Sample tabs" tabs={[{ to: "/styleguide", label: "Style guide", end: true }, { to: "/play", label: "Play" },
                                             { to: "/play/records", label: "Records" }]} />
+      <RouteTabs label="More sample tabs" tabs={[{ to: "/styleguide", label: "Members", on: true, count: 1, counted: "1 asking to join" }]}
+                 pin={{ to: "/club?tab=settings", label: "Settings", icon: "filter" }} />
 
       <SectionTitle>Numbers and tables</SectionTitle>
       <p className="ui-hint">Numbers people can scan, never a run-on line joined with dots. StatTiles for numbers at a glance

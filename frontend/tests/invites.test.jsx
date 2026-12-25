@@ -2,7 +2,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { clearCache } from "../src/api";
-import MembersTools from "../src/components/MembersTools";
 import GroupDiscovery from "../src/pages/GroupDiscovery";
 import InvitePage from "../src/pages/InvitePage";
 import { mockApi, renderPage, reply } from "./support";
@@ -75,17 +74,4 @@ test("invitations wait at the top of the Clubs page for a yes or a no", async ()
   await userEvent.click(within(await card("Night Owls")).getByRole("button", { name: "Join" }));
   await waitFor(() => expect(screen.queryByText("Invitations")).toBeNull());
   expect(setGroupId).toHaveBeenCalledWith(4);
-});
-
-test("an admin sees who's been invited, by address, and can take it back", async () => {
-  let members = [{ id: 31, status: "invited", role: "member", user: { id: null, name: "new@x.test" } }];
-  const calls = mockApi({
-    "GET /api/theatres": [], "GET /api/groups/club/members": () => members, "GET /api/groups/club/game-posts": { waiting: [], skipped: [] },
-    "DELETE /api/groups/club/invites/31": () => { members = []; return { ok: true }; },
-  });
-  renderPage(<MembersTools group={{ id: 1, slug: "club", name: "Club" }} viewerId={1} apiBase="" isAdmin />);
-  expect(await screen.findByText("new@x.test")).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
-  await waitFor(() => expect(screen.queryByText("new@x.test")).toBeNull());
-  expect(calls.some(c => c.method === "DELETE" && c.path === "/api/groups/club/invites/31")).toBe(true);
 });

@@ -15,6 +15,7 @@ PUBLIC = {
     ('GET', '/api/auth/providers'), ('GET', '/api/auth/discord/start'), ('GET', '/api/auth/discord/callback'),
     ('POST', '/api/auth/login'), ('POST', '/api/auth/signup'), ('POST', '/api/auth/verify'),
     ('POST', '/api/auth/accept-invite'), ('GET', '/api/auth/invite/<token>'),      # the emailed token is the key
+    ('GET', '/api/join/<token>'), ('GET', '/api/og/join/<token>'),                 # a member's invite link: looking (asking takes an account)
     ('GET', '/api/discover'), ('GET', '/api/discover/browse'), ('GET', '/api/discover/calendar'),
     ('GET', '/api/discover/doubles'), ('GET', '/api/discover/spotlights'), ('GET', '/api/discover/surprise'),
     ('GET', '/api/films/<int:movie_id>'), ('GET', '/api/search/suggest'),

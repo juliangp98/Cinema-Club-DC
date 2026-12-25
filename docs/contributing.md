@@ -57,7 +57,9 @@ UI shows only with more than one city.
 **Notifications are opt-in.** Nothing emails, DMs, pushes or pings anyone until they've said yes; ask once,
 at the moment it first matters. **New games and features start switched off** (a club setting) until a
 club's admins turn them on. **What members see stays in their clubs** — only theatres, films and showtimes
-are public (and indexed); everything personal is `noindex` and behind membership.
+are public (and indexed); everything personal is `noindex` and behind membership. The one door from outside is a
+member's invite link (`backend/joining.py`): it says the club's name, its picture and who sent it, and nobody's in
+until somebody who runs the club says yes.
 
 **Writing.** Plain words, short sentences, sentence case, "you". Say what something does, not how it
 works. Go easy on em dashes: one where it reads best, never two in a line (a test counts them);

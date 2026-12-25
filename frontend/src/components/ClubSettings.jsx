@@ -58,7 +58,7 @@ function Front({ group, apiBase, base, pages, isAdmin }) {
   const shell = useShell();
   const server = discord?.server;
   const now = {
-    about: `Name, picture${shell?.multiCity ? ", home city" : " and description"}. ${group.is_public ? "Anyone can find it" : "Not on the Clubs page"}`,      // (whether members can invite goes here too)
+    about: `Name, picture${shell?.multiCity ? ", home city" : " and description"}. ${group.is_public ? "Anyone can find it" : "Not on the Clubs page"}${group.member_links === false ? ". Members can't invite" : ""}`,
     theatres: `${(group.theatres || []).length} followed. ${group.notes?.enabled ? "Members can leave notes on a night" : "No notes on a night"}`,
     games: gamesNow(group),
     posts: postsNow(group, bot),
@@ -80,7 +80,7 @@ function Front({ group, apiBase, base, pages, isAdmin }) {
       )}
       <SettingsFront set={CLUB_SETTINGS} items={pages.map(page => ({ page, now: now[page.key] }))} />
       <p className="ui-hint set-note">{isAdmin ? <>Roles, invites and requests are on the <Link to="/club?tab=members">Members</Link> tab.</>
-        : "The club's name, picture and city are for admins."}</p>
+        : <>Whoever's asking to join is on the <Link to="/club?tab=members">Members</Link> tab. The club's name, picture and city are for admins.</>}</p>
     </div>
   );
 }
@@ -140,8 +140,10 @@ function About({ group, base, club, onChanged, onDeleted }) {
       <SettingsGroup title="Who can join">
         <SwitchRow label="Anyone can find it" checked={!!group.is_public} onChange={set("is_public")}
                    hint={group.is_public ? "It's on the Clubs page, and anyone signed in can ask to join. Nobody's in until somebody who runs the club says yes."
-                     : "It isn't on the Clubs page, and people come in when they're invited."} />
-        {/* "Members can invite people" goes here: another SwitchRow. */}
+                     : "It isn't on the Clubs page. People come in with a member's link, or an admin's invite."} />
+        <SwitchRow label="Members can invite people" checked={group.member_links !== false} onChange={set("member_links")}
+                   hint={group.member_links !== false ? "Each member has a link of their own to send a friend, who can ask to join with it. Nobody's in until an organizer or admin says yes."
+                     : "Members' links don't work. Turned on again, the same ones do."} />
       </SettingsGroup>
       {shell?.multiCity && (
         <SettingsGroup title="Where it is">

@@ -1,16 +1,20 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getJson, send } from "../api";
+import { joinToken } from "../joinAsk";
 import { SITE_NAME } from "../site";
 
 // `keeping`: a guest is keeping their profile (R5b) — signing up turns it into
 // the account; signing in (or Discord) brings their plans to the account they have.
+// On the way to a club's invite (`next`: /join/…) the emailed link remembers which club,
+// whatever browser it's opened in.
 export default function Login({ apiBase, next, keeping = false }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState(keeping ? "signup" : "login"); // "login" | "signup"
+  const join = joinToken(next);
+  const [mode, setMode] = useState(keeping || join ? "signup" : "login"); // "login" | "signup" (most people with an invite are new)
   const [sentTo, setSentTo] = useState("");  // address a sign-in link was emailed to
   const [discordEnabled, setDiscordEnabled] = useState(false);
 
@@ -28,6 +32,7 @@ export default function Login({ apiBase, next, keeping = false }) {
     const path = mode === "signup" ? "/api/auth/signup" : "/api/auth/login";
     const body = { email: email.trim().toLowerCase() };
     if (mode === "signup") body.name = name.trim();
+    if (join) body.join = join;
     try {
       const d = await send(`${apiBase}${path}`, "POST", body);
       setSentTo(d.email || body.email);
@@ -83,7 +88,7 @@ export default function Login({ apiBase, next, keeping = false }) {
       <div className="auth-box">
         <span className="auth-logo">{SITE_NAME.toUpperCase()}</span>
         <p className="auth-subtitle">
-          {keeping ? "Keep Your Profile" : mode === "signup" ? "Create Your Account" : "Private Cinema Schedule"}
+          {join ? "Club invite" : keeping ? "Keep Your Profile" : mode === "signup" ? "Create Your Account" : "Private Cinema Schedule"}
         </p>
         {keeping && (
           <p className="auth-note">
@@ -91,6 +96,8 @@ export default function Login({ apiBase, next, keeping = false }) {
             they'll be added to it.
           </p>
         )}
+
+        {join && <p className="auth-note">Once you're signed in, you can ask to join.</p>}
 
         <form onSubmit={handleSubmit}>
           {error && <div className="auth-error" role="alert">{error}</div>}

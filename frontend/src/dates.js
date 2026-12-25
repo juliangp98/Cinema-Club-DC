@@ -26,6 +26,13 @@ export const dayShortTime = v => `${weekday(v)} ${shortTime(v)}`;               
 // carries that city's offset, so this is right wherever the viewer is.
 export const hasStarted = s => new Date(s.starts_at || s.start_time) <= new Date();
 
+// "today", "yesterday", "on Tuesday", "on Dec 2": the day something happened, at the end of a sentence.
+export function whichDay(v, now = new Date()) {
+  const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((midnight(now) - midnight(new Date(v))) / 86400000);
+  return days < 1 ? "today" : days === 1 ? "yesterday" : `on ${days < 7 ? longWeekday(v) : monthDay(v)}`;
+}
+
 // "just now", "5m ago", "3h ago", "2d ago", then the date.
 export function ago(v) {
   const s = Math.max(0, Math.floor((Date.now() - new Date(v)) / 1000));

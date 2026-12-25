@@ -16,14 +16,17 @@ ORGANIZERS = "The club's organizers and admins change this, and whoever runs the
 SETTINGS_URL = f'{SITE_URL}/club?tab=settings'
 
 
-def _names(names, on_site, room, none=''):
-    """'Ana, Bo, Cy and 4 more, and 3 on the site': as many as there's room for."""
+def _names(names, on_site, room, none='', public=False):
+    """'Ana, Bo, Cy and 4 more, and 3 on the site': as many as there's room for. On a card for the channel (`public`) it's 'Ana, Bo and 7 more': some of
+    the ones it doesn't name are in the server, and keep their name out of it."""
     kept = []
     for n in map(plain, names):
         if sum(len(k) + 2 for k in kept) + len(n) > room:
             break
         kept.append(n)
-    more = len(names) - len(kept)
+    more = len(names) - len(kept) + (on_site if public else 0)
+    if public:
+        return ', '.join(kept) + (f' and {more} more' if more and kept else '') or none
     said = ', '.join(kept) + (f' and {more} more' if more else '')
     return said + (f"{', and ' if said else ''}{on_site} on the site" if on_site else '') or none
 
@@ -49,14 +52,43 @@ def club_embed(c):
                     value=embeds._short(', '.join(plain(t['short_name']) for t in c['theatres']), 1024) or 'All of them')
     if c.get('announced'):
         embed.add_field(name='New showtimes go up here for', inline=False, value=embeds._short(', '.join(map(plain, c['announced'])), 1024))
-    embed.add_field(name=plural(c['members'], 'member', 'members'), inline=False, value=_names(c['named'][:20], 0, 900, 'All on the site')
-                    + (f" and {c['members'] - 20} more" if len(c['named']) > 20 else f", and {c['on_site']} on the site" if c['on_site'] and c['named'] else ''))
+    embed.add_field(name=plural(c['members'], 'member', 'members'), inline=False, value=_names(c['named'][:20], 0, 900, 'Counted, not named.' if c.get('public') else 'All on the site')
+                    + (f" and {c['members'] - 20} more" if len(c['named']) > 20 else '' if not (c['on_site'] and c['named'])
+                       else f" and {c['on_site']} more" if c.get('public') else f", and {c['on_site']} on the site"))
     return embed
 
 
-def members_embed(c):
-    """Everyone in the club: by name if they're in its server, the rest counted."""
-    return _card(plural(c['members'], 'member', 'members'), _names(c['named'], c['on_site'], 3700, 'Nobody yet.'), f'{SITE_URL}/club?tab=members')
+MEMBERS_URL = f'{SITE_URL}/club?tab=members'
+
+
+def members_embed(c, asking=()):
+    """Everyone in the club: by name if they're in its server, the rest counted. `asking`: who's waiting for an answer,
+    on the screen of somebody who runs the club."""
+    embed = _card(plural(c['members'], 'member', 'members'), _names(c['named'], c['on_site'], 3700, 'Counted, not named.' if c.get('public') else 'Nobody yet.', c.get('public')), MEMBERS_URL)
+    if asking:
+        lines = [f"**{plain(r['user']['name'])}.** {_how(r)}" for r in asking[:8]]
+        embed.add_field(name='Asking to join', inline=False, value='\n'.join([*lines, *([f'{len(asking) - 8} more on the site'] if len(asking) > 8 else [])])[:1024])
+    return embed
+
+
+def _how(r, when=''):
+    """"Dee asked them along. Left the club before.", and who has to answer it, if it isn't whoever's looking."""
+    said = [f"{plain(r['how'])}{when}."]
+    if r['before']:
+        said.append(f"{r['before']}{'' if r['can_answer'] else ', so an admin answers this one'}.")
+    return ' '.join(said)
+
+
+def request_embed(r, when):
+    """Somebody who's asking to join, and what Ignore does."""
+    return _card(f"{plain(r['user']['name'])} is asking to join", f"{_how(r, f' {when}')}\n\n"
+                 "Ignore puts it out of the way and tells nobody. It's under Members on the site if you change your mind.", MEMBERS_URL)
+
+
+def invite_embed(d):
+    """Somebody's own invite link. Only they see it."""
+    return _card(f"Your link for {plain(d['club'])}", f"{d['url']}\n\nSend it to a friend. They can ask to join with it, and an organizer says yes before they're in.\n\n"
+                 "Somebody in this server doesn't need it: they're in the club once they use me here.", d['url'])
 
 
 def month_embed(card, now=False, picture=None):

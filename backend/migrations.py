@@ -177,6 +177,18 @@ def migrate():
         "ALTER TABLE group_membership ADD COLUMN club_name VARCHAR(40)",
         "ALTER TABLE user ADD COLUMN letterboxd_club_id INTEGER REFERENCES 'group'(id)",
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_membership_calendar_token ON group_membership (calendar_token)",
+        # Members' invite links, and what became of a request to join (joining.py)
+        "ALTER TABLE 'group' ADD COLUMN member_links BOOLEAN DEFAULT 1",
+        "ALTER TABLE group_membership ADD COLUMN join_token VARCHAR(64)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_membership_join_token ON group_membership (join_token)",
+        "ALTER TABLE group_membership ADD COLUMN asked_at DATETIME",
+        "ALTER TABLE group_membership ADD COLUMN invited_by INTEGER REFERENCES user(id)",
+        "ALTER TABLE group_membership ADD COLUMN ignored_at DATETIME",
+        "ALTER TABLE group_membership ADD COLUMN refused_at DATETIME",
+        "ALTER TABLE login_token ADD COLUMN join_token VARCHAR(64)",
+        "ALTER TABLE group_membership ADD COLUMN removed_discord_id VARCHAR(30)",
+        "UPDATE group_membership SET removed_discord_id = (SELECT discord_user_id FROM user WHERE user.id = group_membership.user_id) "
+        "WHERE removed_at IS NOT NULL AND removed_discord_id IS NULL",
         # R8: alerts
         "ALTER TABLE user ADD COLUMN notify_prefs TEXT",
         # Phase 8: a show gone from the venue's site is off sale (likely sold out), not cancelled

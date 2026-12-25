@@ -13,12 +13,13 @@ import { SaveStatus, SettingRow, SettingsGroup, useSaveStatus } from "../ui/Sett
 import Sheet, { SheetTitle } from "../ui/Sheet";
 import { askFirst } from "../ui/ask";
 
-// What a club's admin can change for a member (the same things as Edit member in
-// Discord; the server decides, member_edits.py). Each change saves at once, is
+// What a club's admin can change for a member, from Members and from their own page
+// (the same things as Edit member in Discord; the server decides, member_edits.py).
+// Their stubs first: it's what an admin comes for most. Each change saves at once, is
 // listed at the bottom with Undo, and the member is told. Everything else of
 // theirs — email, sign-in, notifications, privacy, ratings — stays their own.
 
-const FEW = 4;                                            // of their history, until you ask for the rest
+const FEW = 2;                                            // of their stubs, until you ask for the rest: the role is under them
 const ticketOf = s => ({ title: s.title, poster: s.poster_url, at: s.start_time, format: s.format_label,
                          theatre: { name: s.theatre, slug: s.theatre_slug, color: s.theatre_color } });
 // Their screenings and the films they watched anywhere else, newest first.
@@ -128,7 +129,8 @@ function Watches({ d, base, change, busy }) {
   );
 }
 
-export default function EditMember({ base, member, viewerId, onClose, onChanged, onRemove }) {
+// `onRemoved`: they're out of the club.
+export default function EditMember({ base, member, viewerId, onClose, onChanged, onRemoved }) {
   const url = `${base}/members/${member.id}/edit`;
   const [d, setD, lost, reload] = useEditable(url);
   const [status, save] = useSaveStatus();
@@ -141,6 +143,14 @@ export default function EditMember({ base, member, viewerId, onClose, onChanged,
     if (now) { setD(now); onChanged?.(); }
     return !!now;
   }
+  async function remove() {
+    if (!(await askFirst(`Remove ${d.name} from the club?`, { yes: "Remove", danger: true,
+      detail: "They're out until an admin lets them back in, from Members or with an invite." }))) return;
+    setBusy(true);
+    const gone = await save(() => send(`${base}/members/${member.id}`, "DELETE"), "Removed");
+    setBusy(false);
+    if (gone) onRemoved?.();
+  }
 
   return (
     <Sheet label={`Edit ${member.name}`} onClose={onClose} className="share-sheet">
@@ -150,6 +160,7 @@ export default function EditMember({ base, member, viewerId, onClose, onChanged,
         <SaveStatus status={status} />
         {!d ? <CardState what="this member" error={lost} onRetry={reload} /> : (
           <>
+            <Watches d={d} base={base} change={change} busy={busy} />
             <SettingsGroup title="In this club">
               <SettingRow label="Role" hint={ROLES.find(r => r.value === d.role)?.hint}>
                 <Select size="sm" label="Role" value={d.role} options={ROLES} onChange={role => change({ do: "role", role })} />
@@ -161,15 +172,14 @@ export default function EditMember({ base, member, viewerId, onClose, onChanged,
               <LetterboxdRow key={d.letterboxd?.username || ""} lb={d.letterboxd} canConnect={d.can_connect} isMe={d.id === viewerId}
                              change={change} busy={busy} />
             </SettingsGroup>
-            <Watches d={d} base={base} change={change} busy={busy} />
             {d.log.length > 0 && (
               <SettingsGroup title="Changes">
                 <ChangeList items={d.log} busy={busy} onUndo={e => change({ do: "undo", edit_id: e.id }, "Undone")} />
               </SettingsGroup>
             )}
-            {onRemove && d.role !== "admin" && (
+            {onRemoved && d.role !== "admin" && (
               <div className="share-sheet-foot">
-                <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={onRemove}>Remove from the club</button>
+                <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={remove}>Remove from the club</button>
               </div>
             )}
           </>

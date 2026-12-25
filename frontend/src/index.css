@@ -421,14 +421,6 @@ input { font-family: inherit; }
 .profile-tab:hover { color: var(--cream); }
 .profile-tab.active { color: var(--amber); border-bottom-color: var(--amber); }
 .profile-tab-panel { min-height: 120px; }
-/* A row of tabs with one pinned at its end (the club's Settings), which never scrolls away. */
-.route-tabs-wrap { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); margin-bottom: 0.75rem; }
-.route-tabs-wrap .route-tabs { flex: 1; min-width: 0; border-bottom: 0; margin-bottom: 0; }
-.route-tabs-pin { flex: none; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.35rem 0.3rem 0.7rem; color: var(--muted); text-decoration: none;
-                  border-left: 1px solid var(--border); font-size: var(--fs-sm); letter-spacing: 0.06em; text-transform: uppercase; }
-.route-tabs-pin:hover { color: var(--cream); }
-.route-tabs-pin.active { color: var(--amber); }
-@media (max-width: 767px) { .route-tabs-pin { min-width: 44px; justify-content: center; } .route-tabs-pin span { display: none; } }
 
 .list-empty { color: var(--muted); font-size: var(--fs-sm); padding: 0.5rem 0; }
 .list-count { font-size: var(--fs-sm); color: var(--muted); margin-bottom: 0.25rem; }
@@ -826,6 +818,10 @@ button.list-row:hover .list-row-title { color: var(--amber); }
 .clubs-city > .ui-group-label { margin: 0 0 0.45rem; }
 .club-find-card .ui-panel-title { display: inline-flex; align-items: center; gap: 0.55rem; }
 .club-find-card.active { border-color: var(--gold-line); }
+.club-asks { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.club-ask { display: flex; align-items: center; gap: 0.75rem; }
+.club-ask .btn { margin-left: auto; flex: none; }
+.club-ask-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; overflow-wrap: anywhere; }
 .club-find-desc { margin: 0; color: var(--cream); font-size: var(--fs-sm); line-height: 1.5; }
 .clubs-pages { display: flex; align-items: center; justify-content: center; gap: 0.9rem; margin-top: 1rem; }
 .clubs-start { align-self: flex-start; }
@@ -1150,6 +1146,16 @@ button.feed-title:hover { color: var(--amber); }
   .play-tile-name { font-size: var(--fs-md); }
 }
 a.profile-tab { text-decoration: none; }
+.profile-tab .count { display: inline-block; min-width: 1.15rem; margin-left: 0.35rem; padding: 0 0.3rem; border-radius: 9px; background: var(--amber); color: var(--bg);
+  font-size: var(--fs-2xs); font-weight: 700; line-height: 1.15rem; text-align: center; letter-spacing: 0; }
+/* A tab that stays at the end of the row, however far the rest is scrolled (ui/RouteTabs `pin`). */
+.route-tabs-row { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); margin-bottom: 0.75rem; }
+.route-tabs-row .route-tabs { flex: 1; min-width: 0; border-bottom: 0; margin-bottom: 0; }
+.route-tabs-pin { flex: none; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.35rem 0.3rem 0.7rem; color: var(--muted); border-left: 1px solid var(--border);
+  font-size: var(--fs-sm); letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; }
+.route-tabs-pin:hover { color: var(--cream); }
+.route-tabs-pin.active { color: var(--amber); }
+@media (max-width: 767px) { .route-tabs-pin { min-width: 44px; justify-content: center; } .route-tabs-pin span { display: none; } }
 .play-board-gap { justify-content: center; color: var(--muted); }
 /* Quiz games on Play (R15) */
 .quiz-games { display: flex; flex-direction: column; gap: 0.75rem; }

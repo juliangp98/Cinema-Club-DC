@@ -1,5 +1,5 @@
 """/club: the club at a glance, the leaderboard (/leaderboard goes straight to it), the month,
-theatres and keys, members, and the club's settings for the bot. Screens on the menus' frame (menu.py); Quotes are in chat.py, New
+theatres and keys, and the club's settings for the bot. Screens on the menus' frame (menu.py); Members are in members.py, Quotes in chat.py, New
 showtimes and the Monday digest in alerts.py. Also /help, and who's in the server (joins,
 leaves, the sync with the site).
 
@@ -164,20 +164,6 @@ async def the_keys_card(_):
     return await _keys(PUBLIC)
 
 
-# ─── Members ──────────────────────────────────────────────────────────────────
-
-@menu.screen('members', parent='club', kind='own')
-async def the_members(m):
-    c = await api.get('/api/internal/club', **m.who)
-    return menu.Card(club_embeds.members_embed(c), [] if m.dm else [menu.people("Someone's profile", menu.to('person', u=menu.PICK))],
-                     site=('Members on the site', f'{SITE_URL}/club?tab=members'))
-
-
-@the_members.public
-async def the_members_card(_):
-    return menu.Card(club_embeds.members_embed(await api.get('/api/internal/club', **PUBLIC, group_id=club())))
-
-
 # ─── Club settings ────────────────────────────────────────────────────────────
 # What the club has the bot do, the same as Club settings on the site. Anyone can look; its
 # organizers and admins change it, and whoever runs the server (the backend checks: runs_club).
@@ -214,7 +200,7 @@ async def club_settings(m):
         menu.button('Where answers start', menu.to('starts')), menu.button('What the bot posts', menu.to('bot-posts')),
         menu.button('New showtimes', menu.to('new-shows')), menu.button('Monday digest', menu.to('digest')),
         menu.button('Games', menu.to('club-games'))],
-        [s.get('admin') and menu.button("Everyone's Letterboxd", menu.to('lb-club'))]] if s['may'] else []),
+        [s.get('admin') and menu.button('No Letterboxd yet', menu.to('lb-club'))]] if s['may'] else []),
         site=('All of them, on the site', club_embeds.SETTINGS_URL) if s['may'] else None)
 
 

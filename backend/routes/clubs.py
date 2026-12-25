@@ -9,8 +9,9 @@ from html import escape as esc
 import app as core
 import challenges
 import invites
+import joining
 import member_edits
-from app import (BotSetting, FRONTEND_URL, Group, GroupMembership, REMOVED, RSVP, SITE_NAME,
+from app import (FRONTEND_URL, Group, GroupMembership, REFUSED, REMOVED, RSVP, SITE_NAME,
     ShowtimeThread, Theatre, User, _active_membership, _as_int, _screening_item, _upload, app, current_user, datetime,
     db, email_button, email_page, email_small, guest_blocked, jsonify, request, require_auth, require_role, role_at_least,
     rsvp_changed, take_plans_along, timezone, upcoming_rsvps)
@@ -26,11 +27,12 @@ def email_invite(to_email, group_name, invite_url):
         {email_small(f"Or copy this link: {invite_url}<br>Don't know this club? Ignore this email.")}"""))
 
 
-def email_join_request(admin_email, requester_name, group_name):
+def email_join_request(admin_email, requester_name, group_name, how, path):
+    """`how`: how they came to ask, in words. `path`: where the request is, with its answers."""
     core.send_email(admin_email, f"{requester_name} wants to join {group_name}", email_page(
-        f"""<p><strong>{esc(requester_name)}</strong> has requested to join <strong>{esc(group_name)}</strong>.</p>
-        <p>Log in to {esc(SITE_NAME)} to approve or deny the request.</p>
-        {email_button(FRONTEND_URL + '/groups', 'Manage Group')}"""))
+        f"""<p><strong>{esc(requester_name)}</strong> wants to join <strong>{esc(group_name)}</strong>. {esc(how)}.</p>
+        <p>Let them in, say no, or ignore it: whoever answers first settles it.</p>
+        {email_button(FRONTEND_URL + path, 'Answer it')}"""))
 
 
 def email_approved(to_email, group_name):
@@ -51,14 +53,15 @@ CLUB_DELETES_PER_DAY = 3
 def _membership(user, group):
     """Their membership as they know it: one that's ended is none."""
     m = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
-    return None if m and m.status == REMOVED else m
+    return None if m and m.status in (REMOVED, REFUSED) else m
 
 
 def _visible_club(user, group):
-    """(their membership, error): an invite-only club shows itself to the people
-    in it, and to those it invited or who asked."""
+    """(their membership, error): an invite-only club shows itself to the people in it, and to
+    those it invited. Somebody who asked with a member's link has seen its name and picture, and
+    that's all there is for them until somebody says yes."""
     m = _membership(user, group) if group else None
-    if not group or not (m or group.is_public):
+    if not group or not (group.is_public or m and m.status != 'pending'):
         return None, (jsonify({'error': 'Group not found'}), 404)
     return m, None
 
@@ -190,17 +193,18 @@ def discover_groups():
     if q:
         query = query.filter(Group.name.ilike(f'%{q}%'))
 
-    mine = places.viewer_city(user, None, request.args.get('city'))      # your city's clubs first
-    pagination = query.order_by(db.case((Group.city == mine, 0), else_=1), Group.city, Group.id.desc()).paginate(
+    city = places.viewer_city(user, None, request.args.get('city'))      # your city's clubs first
+    pagination = query.order_by(db.case((Group.city == city, 0), else_=1), Group.city, Group.id.desc()).paginate(
         page=page, per_page=per_page, error_out=False
     )
 
-    user_memberships = {m.group_id: m.status for m in GroupMembership.query.filter_by(user_id=user.id) if m.status != REMOVED}
+    mine = {m.group_id: m for m in GroupMembership.query.filter_by(user_id=user.id)}
+    status = lambda m: m and ('refused' if joining.again_on(m) else None if m.status in (REMOVED, REFUSED) else m.status)
 
     result = []
     for g in pagination.items:
         d = g.to_dict()
-        d['membership_status'] = user_memberships.get(g.id)
+        d['membership_status'] = status(mine.get(g.id))
         result.append(d)
 
     return jsonify({
@@ -275,6 +279,8 @@ def update_group(slug):
         group.description = desc[:500]
     if isinstance(data.get('is_public'), bool):             # listed on Clubs, open to join requests (admins)
         group.is_public = data['is_public']
+    if isinstance(data.get('member_links'), bool):          # each member's invite link (admins; joining.py)
+        group.member_links = data['member_links']
 
     import cities
     if data.get('city') is not None:                          # its home city (admins): its clock, its theatres
@@ -501,36 +507,85 @@ def join_group(slug):
     if not group:
         return jsonify({'error': 'Group not found'}), 404
 
-    existing = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
-    ended = existing if existing and existing.status == REMOVED else None       # they may ask to come back
-    existing = None if ended else existing
-    if existing and existing.status == 'invited':            # the club asked first: that's both sides
-        return jsonify({'message': "You're in", 'status': invites.answer(user, group, True)}), 200
-    if existing:
-        return jsonify({'error': 'Already a member or request pending', 'status': existing.status}), 409
-    membership = ended or GroupMembership(user_id=user.id, group_id=group.id)
-    membership.role, membership.status = 'member', 'pending'       # (an invite-only club was "not found" above)
-    db.session.add(membership)
-    db.session.commit()
-
-    # Email the club's admins about the request — and its organizers who
-    # asked for these emails (R15; off until they turn it on). Once a day
-    # each: asking, leaving and asking again doesn't send another.
-    import notify
-    today = datetime.utcnow().date().isoformat()
-    asked = db.session.get(BotSetting, f'join_email:{group.id}:{user.id}') or BotSetting(key=f'join_email:{group.id}:{user.id}')
-    if asked.value == today:
-        return jsonify({'message': 'Join request sent', 'status': 'pending'}), 202
-    asked.value = today
-    db.session.add(asked)
-    db.session.commit()
-    for m in GroupMembership.query.filter(GroupMembership.group_id == group.id, GroupMembership.status == 'active',
-                                          GroupMembership.role.in_(('admin', 'organizer'))):
-        who = db.session.get(User, m.user_id)
-        if who and who.email and (m.role == 'admin' or notify.prefs(who)['types']['join_requests']):
-            email_join_request(who.email, user.name, group.name)
-
+    before = _membership(user, group)
+    if before and before.status in ('active', 'pending'):
+        return jsonify({'error': 'Already a member or request pending', 'status': before.status}), 409
+    m = joining.ask(user, group)
+    if m.status == 'active':                                 # the club asked first: that's both sides
+        return jsonify({'message': "You're in", 'status': 'active'}), 200
     return jsonify({'message': 'Join request sent', 'status': 'pending'}), 202
+
+
+# ─── Asking to join with a member's link, and answering (joining.py) ──────────
+
+@app.route('/api/join/<token>')
+def look_at_link(token):
+    """What a member's invite link opens: the club's name and picture, and who sent it. Anyone can look."""
+    return jsonify(joining.look(token, current_user()))
+
+
+@app.route('/api/join/<token>', methods=['POST'])
+@require_auth
+def ask_with_link(token):
+    user = current_user()
+    blocked = guest_blocked(user)
+    if blocked:
+        return blocked
+    joining.ask_with(token, user)
+    return jsonify(joining.look(token, user))
+
+
+@app.route('/api/me/asks')
+@require_auth
+def my_asks():
+    """The clubs you've asked to join, and the ones that said no lately (the Clubs page)."""
+    return jsonify(joining.asked_by(current_user()))
+
+
+@app.route('/api/me/asks/<int:ask_id>', methods=['DELETE'])
+@require_auth
+def take_back_ask(ask_id):
+    """Take back a request to join, whatever kind of club it's to."""
+    joining.take_back(current_user(), ask_id)
+    return jsonify({'ok': True})
+
+
+@app.route('/api/groups/<slug>/link', methods=['GET', 'POST'])
+@require_auth
+def my_link(slug):
+    """Invite someone: your own link, and who's used it. POST: a new one (the old one stops)."""
+    group = _club(slug)
+    if not group:
+        return jsonify({'error': 'Group not found'}), 404
+    membership, err = require_role(current_user(), group.id, 'member')
+    return err or jsonify(joining.mine(group, membership, new=request.method == 'POST'))
+
+
+@app.route('/api/groups/<slug>/requests')
+@require_auth
+def join_requests(slug):
+    """{waiting, ignored}: who's asking to join, for its organizers and admins."""
+    group, membership, err = _runs(slug)
+    return err or jsonify(joining.requests(group, membership))
+
+
+@app.route('/api/groups/<slug>/requests/<int:request_id>', methods=['POST'])
+@require_auth
+def answer_request(slug, request_id):
+    """{say: in | no | ignore}. Answers with what's said about it, and who's still asking."""
+    group, membership, err = _runs(slug)
+    if err:
+        return err
+    done = joining.answer(group, membership, request_id, (request.json or {}).get('say'))
+    return jsonify({**done, **joining.requests(group, membership)})
+
+
+def _runs(slug):
+    """(the club, the membership of whoever's asking, error) for what its organizers and admins do."""
+    group = _club(slug)
+    if not group:
+        return None, None, (jsonify({'error': 'Group not found'}), 404)
+    return group, *require_role(current_user(), group.id, 'organizer')
 
 
 @app.route('/api/groups/<slug>/members')
@@ -546,7 +601,7 @@ def group_members(slug):
         return jsonify({'error': 'Not a member'}), 403
 
     result = []
-    for m in GroupMembership.query.filter_by(group_id=group.id):
+    for m in GroupMembership.query.filter(GroupMembership.group_id == group.id, GroupMembership.status != REFUSED):
         # Join requests: whoever answers them. Invites, and people who left or were removed: admins.
         if m.status != 'active' and not role_at_least(membership, 'organizer' if m.status == 'pending' else 'admin'):
             continue
@@ -573,19 +628,14 @@ def approve_member(slug, uid):
                                           GroupMembership.status.in_(('pending', REMOVED))).first()
     if not target:
         return jsonify({'error': 'No pending request found'}), 404
-    if (target.removed_at or target.status == REMOVED) and not role_at_least(membership, 'admin'):
+    if target.status == 'pending':
+        joining.answer(group, membership, target.id, 'in')
+        return jsonify({'message': 'Member approved'})
+    if not role_at_least(membership, 'admin'):
         return jsonify({'error': 'An admin removed them before, so an admin has to let them back in.' if target.removed_at
                         else "They left and haven't asked to come back, so only an admin can let them in.", 'code': 'role'}), 403
-
-    asked = target.status == 'pending'
     target.status = 'active'
     db.session.commit()
-
-    # Email the approved user
-    approved_user = db.session.get(User, uid)
-    if approved_user and asked:
-        email_approved(approved_user.email, group.name)
-
     return jsonify({'message': 'Member approved'})
 
 
@@ -597,16 +647,14 @@ def deny_member(slug, uid):
     if not group:
         return jsonify({'error': 'Group not found'}), 404
 
-    _, err = require_role(user, group.id, 'organizer')       # organizers answer join requests too (R15)
+    membership, err = require_role(user, group.id, 'organizer')       # organizers answer join requests too (R15)
     if err:
         return err
 
     target = GroupMembership.query.filter_by(user_id=uid, group_id=group.id, status='pending').first()
     if not target:
         return jsonify({'error': 'No pending request found'}), 404
-
-    target.end()
-    db.session.commit()
+    joining.answer(group, membership, target.id, 'no')
     return jsonify({'message': 'Request denied'})
 
 
@@ -630,7 +678,9 @@ def remove_member(slug, uid):
         target = GroupMembership.query.filter(GroupMembership.user_id == uid, GroupMembership.group_id == group.id,
                                               GroupMembership.status.in_(('active', 'pending'))).first()   # invites: withdraw_invite
 
-    if not target:
+    target = joining.hold(target) if target else None        # (somebody may be answering them this very moment)
+    if not target or target.status not in ('active', 'pending', 'invited'):
+        db.session.rollback()
         return jsonify({'error': 'Member not found'}), 404
     if _is_last_admin(target):
         return jsonify({'error': "The club's only admin can't leave. Make someone else an admin first.", 'code': 'last_admin'}), 400

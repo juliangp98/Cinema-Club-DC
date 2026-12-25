@@ -7,6 +7,7 @@ import { ClubBadge } from "../ui/Avatar";
 import TheatrePicker from "../ui/TheatrePicker";
 import { Segmented } from "../ui/TicketRow";
 import { useShell } from "../shell/AppShell";
+import { monthDay } from "../dates";
 import { DEFAULT_CITY, cityOf } from "../places";
 import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import Panel from "../ui/Panel";
@@ -21,6 +22,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
   const [query, setQuery] = useState("");
   const [myGroups, setMyGroups] = useState([]);
   const [invites, setInvites] = useState([]);         // clubs that invited you, waiting for a yes
+  const [asks, setAsks] = useState([]);               // clubs you've asked to join, and the ones that said no lately
   const [error, run] = useAction();
   const [createError, runCreate] = useAction();
   const [mineLost, setMineLost] = useState(null);     // why your clubs / the ones to find couldn't load
@@ -71,6 +73,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
   async function fetchInvites() {
     try {
       setInvites(await getJson(`${apiBase}/api/me/invites`, { cache: false }));
+      setAsks(await getJson(`${apiBase}/api/me/asks`, { cache: false }));
     } catch { /* the rest of the page still works */ }
   }
 
@@ -80,6 +83,11 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
       fetchMyGroups();
       fetchPublicGroups(page, query);
     }
+    fetchInvites();
+  }
+
+  async function takeBack(ask) {
+    if (await run(() => send(`${apiBase}/api/me/asks/${ask.id}`, "DELETE"), "Couldn't take it back. Try again.")) fetchPublicGroups(page, query);
     fetchInvites();
   }
 
@@ -113,6 +121,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
     if (!(await run(() => send(`${apiBase}/api/groups/${slug}/join`), "Couldn't ask to join. Try again."))) return;
     fetchPublicGroups(page, query);
     fetchMyGroups();
+    fetchInvites();
   }
 
   async function handleCreate(e) {
@@ -172,6 +181,19 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
               </div>
             </section>
           )}
+          {asks.length > 0 && (
+            <section className="clubs-section">
+              <SectionTitle>You've asked to join</SectionTitle>
+              <ul className="club-asks">
+                {asks.map(g => (
+                  <li key={g.id} className="club-ask"><ClubBadge group={g} size={36} />
+                    <span className="club-ask-text"><strong>{g.name}</strong>
+                      <span className="ui-hint">{g.status === "no" ? `Not this time. You can ask again from ${monthDay(g.again)}.` : "Somebody will say yes or no."}</span></span>
+                    {g.status === "asked" && <button className="btn btn-sm btn-ghost" onClick={() => takeBack(g)}>Take it back</button>}</li>
+                ))}
+              </ul>
+            </section>
+          )}
           {mineLost && !myGroups.length && <CardState what="your clubs" error={mineLost} onRetry={fetchMyGroups} />}
           {myGroups.length > 0 && (
             <section className="clubs-section">
@@ -211,6 +233,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
                            title={<><ClubBadge group={g} size={36} /> {g.name}</>} hint={plural(g.member_count, "member")}
                            actions={g.membership_status === "active" ? <span className="ui-badge go">Member</span>
                              : g.membership_status === "pending" ? <span className="ui-badge gold">Asked to join</span>
+                             : g.membership_status === "refused" ? <span className="ui-badge">Not this time</span>
                              : g.membership_status === "invited" ? <span className="ui-badge gold">Invited you</span>
                              : <button className="btn btn-sm btn-primary" onClick={() => handleJoin(g.slug)}>Ask to join</button>}>
                       {g.description && <p className="club-find-desc">{g.description}</p>}
@@ -240,7 +263,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
           <Panel tone="gold" title="Start a club" hint="You'll be its admin">
             {!showCreate ? (
               <>
-                <p className="ui-hint">Pick its theatres and invite people from Club settings once it's made.</p>
+                <p className="ui-hint">Once it's made, pick its theatres in Club settings and invite people from Members.</p>
                 <button className="btn btn-sm btn-primary clubs-start" onClick={() => setShowCreate(true)}>＋ Start a club</button>
               </>
             ) : (
@@ -249,7 +272,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
                        onChange={e => setNewName(e.target.value)} required />
                 <input className="share-input" placeholder="Description (optional)" aria-label="Description" value={newDesc}
                        onChange={e => setNewDesc(e.target.value)} />
-                <SwitchRow label="Anyone can find it" hint="Off: only people you invite." checked={newPublic} onChange={setNewPublic} />
+                <SwitchRow label="Anyone can find it" hint="Off: only people who are invited." checked={newPublic} onChange={setNewPublic} />
                 {multiCity && (
                   <fieldset className="clubs-theatres"><legend className="profile-section-label">City</legend>
                     <Segmented label="City" value={newCity} options={cities.map(c => ({ status: c.slug, label: c.short }))}

@@ -96,6 +96,12 @@ def when_it_was(at, now):
     return at.strftime('on %A' if 1 < days < 7 else 'on %A %-m/%-d')
 
 
+def day_it_was(at, now):
+    """'today', 'yesterday', 'on Thursday', 'on December 2': something that happened, from `now`."""
+    days = (now.date() - at.date()).days
+    return ('today', 'yesterday')[max(days, 0)] if days < 2 else at.strftime('on %A' if days < 7 else 'on %B %-d')
+
+
 # ─── What's on ────────────────────────────────────────────────────────────────
 
 ENOUGH_GOING = 3                          # to be worth a line of their own

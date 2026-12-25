@@ -33,7 +33,7 @@ TYPES = {
     'challenge_open': ('New challenges to watch', 'When members start one the club can see.'),
     'reviews': ('A post is waiting for your OK', 'The question of the day or the bingo card, where the club says Ask first.'),
     # Running a club (R15): an email per join request (admins always get one)
-    'join_requests': ('Someone asks to join', 'An email, whatever you chose above. The club’s admins always get one.'),
+    'join_requests': ('Someone asks to join', 'An email with a button to answer it, whatever you chose above. The club’s admins always get one.'),
 }
 # How Settings → Alerts groups them (7g), in this order. (digest_out is part of the digest's one choice.)
 TYPE_GROUPS = (('films', 'Films you want', ('showings', 'on_sale', 'favorites', 'searches')),
@@ -493,7 +493,7 @@ def describe(n):
         return {'headline': f'{title} is playing', 'detail': ' · '.join(b for b in bits if b), 'link': link}
     if n.kind in GAME_KINDS:
         return _describe_game(n.kind, p)
-    if n.kind == 'member_edit':                              # a club admin changed something for you
+    if n.kind in ('member_edit', 'invited_in'):              # a club admin changed something for you; somebody you invited is in
         return {'headline': p['headline'], 'detail': p['detail'], 'link': p['link']}
     if n.kind == 'digest':
         picks = p.get('picks', 0)
@@ -548,7 +548,7 @@ def bundle_title(ns):
 
 
 # The bell's icon for alerts that aren't about one film: which game it is, mostly (ui/Icon.jsx has them).
-ICONS = {'digest': 'calendar', 'member_edit': 'user', **{kind: kind.partition('_')[0] for kind in GAME_KINDS}, 'game_review': 'games'}
+ICONS = {'digest': 'calendar', 'member_edit': 'user', 'invited_in': 'users', **{kind: kind.partition('_')[0] for kind in GAME_KINDS}, 'game_review': 'games'}
 
 
 def _describe_challenge(kind, p):

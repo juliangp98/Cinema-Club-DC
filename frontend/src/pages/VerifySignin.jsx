@@ -2,12 +2,15 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { takeNext } from "../afterSignIn";
 import { send } from "../api";
+import { joinPath } from "../joinAsk";
 import { SITE_NAME } from "../site";
 
 // Landing page for emailed sign-in links (/auth/verify?token=...). The token is
 // redeemed on an explicit click rather than on page load: some mail providers
 // open links in advance to scan them, which would use up a one-time link
-// before the person ever sees it.
+// before the person ever sees it. `join`: it was asked for from a club's invite, so
+// that's where it goes on to (JoinPage). Whoever typed the address in may be
+// somebody else, so nothing is asked in their name until they press it there.
 export default function VerifySignin({ apiBase, onLogin }) {
   const [params] = useSearchParams();
   const token = params.get("token") || "";
@@ -21,7 +24,9 @@ export default function VerifySignin({ apiBase, onLogin }) {
     try {
       const d = await send(`${apiBase}/api/auth/verify`, "POST", { token });
       onLogin(d.user);
-      navigate(takeNext() || "/", { replace: true });
+      const back = takeNext();
+      if (d.join) navigate(joinPath(d.join), { replace: true });
+      else navigate(back || "/", { replace: true });
     } catch (e) {
       setError(e.status ? e.data?.error || "Could not sign you in" : "Could not connect to server");
     } finally {
@@ -43,7 +48,7 @@ export default function VerifySignin({ apiBase, onLogin }) {
           </>
         ) : (
           <>
-            <p className="auth-note">You're one step away. Continue to finish signing in on this device.</p>
+            <p className="auth-note">You're one step away. Continue to finish signing in on this device.{params.has("join") && " Then you'll see the club you were invited to, and can ask to join."}</p>
             <button className="btn btn-primary btn-block btn-lg" type="button" onClick={handleContinue} disabled={loading} autoFocus>
               {loading ? "..." : "Continue"}
             </button>

@@ -136,7 +136,7 @@ test("an organizer has every page but About the club, by its address too", async
   open("/club?tab=settings", "organizer");
   await screen.findByRole("heading", { level: 1, name: "Club settings" });
   expect([...document.querySelectorAll(".set-pages a > span")].map(s => s.firstChild.textContent)).toEqual(["Theatres", "Games", "What the bot posts", "Who sees answers", "Discord server"]);
-  expect(screen.getByText("The club's name, picture and city are for admins.")).toBeInTheDocument();
+  expect(screen.getByText(/The club.s name, picture and city are for admins\./)).toBeInTheDocument();
   cleanup();
   open("/club?tab=settings#settings-club", "organizer");
   expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Club settings");

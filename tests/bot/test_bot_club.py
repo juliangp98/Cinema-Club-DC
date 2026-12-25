@@ -120,7 +120,7 @@ def test_members(bot):
     a = ana().open('club').press('Members')
     assert a.embed.title == '5 members' and a.embed.description == 'Ana, Cy, Oz, and 2 on the site'
     a.press('Post it here')
-    assert a.channel.up[0].text.startswith('5 members\nAna, Oz, and 3 on the site')
+    assert a.channel.up[0].text.startswith('5 members\nAna, Oz and 3 more')
     a.pick("Someone's profile", 9203)
     assert a.embed.title == 'Cy' and a.press('Back').embed.title == '5 members'
 

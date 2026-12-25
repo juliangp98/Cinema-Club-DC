@@ -15,6 +15,7 @@ const ChallengePage = lazyPage(() => import("./pages/ChallengePage"));
 const TournamentPage = lazyPage(() => import("./pages/TournamentPage"));
 const VerifySignin = lazyPage(() => import("./pages/VerifySignin"));
 const InvitePage = lazyPage(() => import("./pages/InvitePage"));
+const JoinPage = lazyPage(() => import("./pages/JoinPage"));
 const MePage = lazyPage(() => import("./pages/MePage"));
 const FilmPage = lazyPage(() => import("./pages/FilmPage"));
 const BrowsePage = lazyPage(() => import("./pages/BrowsePage"));
@@ -175,6 +176,8 @@ export default function App() {
         {/* Emailed sign-in links land here. */}
         <Route path="/auth/verify" element={<VerifySignin apiBase={API_BASE} onLogin={handleLogin} />} />
         <Route path="/signin" element={<SignIn user={user} apiBase={API_BASE} />} />
+        {/* A member's own link to ask to join their club, and an admin's emailed invite. */}
+        <Route path="/join/:token" element={<JoinPage user={user} setGroupId={handleSetGroupId} apiBase={API_BASE} />} />
         <Route path="/invite/:token" element={<InvitePage user={user} onLogin={handleLogin} setGroupId={handleSetGroupId} apiBase={API_BASE} />} />
         {/* Every page shares the app shell; what's playing is public (R5a). */}
         <Route element={<AppShell user={user} setUser={setUser} apiBase={API_BASE} groupId={scopeGroupId} group={scopeGroup}

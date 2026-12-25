@@ -573,6 +573,15 @@ def og_site():
     return _og_page(SITE_NAME, site_pitch(), SHARE_CARD, '/', large=True)
 
 
+@app.route('/api/og/join/<token>')
+def og_join(token):
+    """A member's invite link, wherever it's pasted: that it's an invite, and nothing about whose
+    or to what. (It isn't even looked up.)"""
+    page = _og_page('Club invite', 'Somebody asked you along.', None, f'/join/{token}')
+    page.headers['Cache-Control'] = 'no-store'
+    return page
+
+
 @app.route('/api/og/films/<int:movie_id>')
 def og_film(movie_id):
     movie = db.session.get(Movie, movie_id)

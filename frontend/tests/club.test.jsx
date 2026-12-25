@@ -8,10 +8,8 @@ import { clubPage, mockApi, renderPage } from "./support";
 
 const group = { id: 1, slug: "club", name: "Club", discord: true, theatres: ["afi"],
   trivia: { enabled: true, anytime: false, post: "never" }, bingo: { enabled: false }, notes: { enabled: false } };
-const person = (id, name, extra = {}) => ({ id: 10 + id, status: "active", role: "member", user: { id, name }, ...extra });
 const settingsApi = () => mockApi({
   "GET /api/theatres": [{ slug: "afi", name: "AFI Silver", color: "#c33" }, { slug: "suns", name: "Suns", color: "#3c3" }],
-  "GET /api/groups/club/members": [person(1, "Ana", { role: "admin" }), person(2, "Newt", { status: "pending" })],
   "GET /api/groups/club/game-posts": { waiting: [] },
   "PUT /api/groups/club": body => ({ ...group, ...body }),
 });
@@ -27,6 +25,9 @@ test("organizers pick the club's theatres; its name and picture are admins'", as
   clubPage("about", group);
   expect(screen.getByRole("textbox", { name: "Club name" })).toHaveValue("Club");
   expect(screen.getByRole("button", { name: "Delete club" })).toBeInTheDocument();
+  expect(calls.some(c => c.path.startsWith("/api/groups/club/members"))).toBe(false);       // people are on the Members tab
+  await userEvent.click(screen.getByRole("switch", { name: "Members can invite people" }));     // on to start
+  expect(calls.filter(c => c.method === "PUT").at(-1).body).toEqual({ member_links: false });
 });
 
 const stats = { screenings: 3, film_prints: 1, theatres: 2, late: 1, crew_nights: 0, week_streak: 2, first_going: 1,

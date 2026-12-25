@@ -1,12 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import MembersTools from "../src/components/MembersTools";
+import Members from "../src/components/Members";
 import Stubs from "../src/components/Stubs";
 import { kernelParts } from "../src/kernels";
 import { ActivityPanel } from "../src/shell/Activity";
 import { answerAsk, mockApi, myPage, renderPage, reply } from "./support";
 
-// A club admin editing a member (Club settings → Members → Edit), and what the
+// A club admin editing a member (Members → Edit, and Edit on their own page: members.test.jsx), and what the
 // member sees of it: "is this yours?" in Settings and the bell, the list of
 // changes, and the films their diary had that were playing here.
 
@@ -19,14 +19,14 @@ const EDIT = "/api/groups/club/members/2/edit";
 async function openEdit(view = ana, answer) {
   let now = view;
   const calls = mockApi({
-    "GET /api/theatres": [], "GET /api/groups/club/game-posts": { waiting: [] },
+    "GET /api/groups/club/letterboxd-names": [], "GET /api/groups/1/stats": { members: {} },
     "GET /api/groups/club/members": [{ id: 11, status: "active", role: "admin", user: { id: 1, name: "Adm" } },
                                      { id: 12, status: "active", role: "member", user: { id: 2, name: "Ana", letterboxd_username: "ana", letterboxd_connected: true } }],
     [`GET ${EDIT}`]: () => now, [`POST ${EDIT}`]: body => (answer ? answer(body) : (now = { ...now })),
     "GET /api/groups/club/screenings": [show(9, "HIGH NOON"), show(7, "VERTIGO")],
     "DELETE /api/groups/club/members/2": {},
   });
-  renderPage(<MembersTools group={group} apiBase="" viewerId={1} isAdmin onChanged={() => {}} />);
+  renderPage(<Members group={group} apiBase="" viewerId={1} role="admin" requests={{ waiting: [], ignored: [] }} />);
   await userEvent.click(await screen.findByRole("button", { name: "Edit Ana" }));
   const sheet = await screen.findByRole("dialog", { name: "Edit Ana" });
   await within(sheet).findByRole("combobox", { name: "Role" });

@@ -50,6 +50,10 @@ def table(i):
         ('GET', '/api/internal/members/edit'): (PEOPLE, {**W, **admin}),
         ('POST', '/api/internal/members/edit'): (PEOPLE, {**W, **admin, 'do': 'kernels', 'amount': 1, 'note': 'For the tickets'}),
         ('GET', '/api/internal/members/screenings'): (PEOPLE, {'q': '', **admin}),
+        ('GET', '/api/internal/members/mine'): (PEOPLE, admin),
+        ('GET', '/api/internal/members/link'): (PEOPLE, {}),
+        ('POST', '/api/internal/members/link'): (PEOPLE, {}),
+        ('POST', '/api/internal/members/answer'): (PEOPLE, {'id': i.request, 'say': 'ignore', **admin}),
         # Quotes and stubs
         ('GET', '/api/internal/quotes'): (PEOPLE, {}),
         ('GET', '/api/internal/quotes/<int:quote_id>'): (PEOPLE, {'quote_id': i.quote}),

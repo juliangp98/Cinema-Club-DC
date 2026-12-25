@@ -30,17 +30,16 @@ def _limited(admin, email, ip, now):
 
 def send(group, admin, email, ip=None):
     """Invite `email`. ({'status', 'message'}, None) or (None, (error, http status))."""
-    from app import AVATAR_COLORS, FRONTEND_URL, GroupMembership, LoginToken, REMOVED, User, _utcnow_naive, db
+    from app import AVATAR_COLORS, FRONTEND_URL, GroupMembership, LoginToken, REFUSED, REMOVED, User, _utcnow_naive, db
     from routes import auth, clubs
+    import joining
     now = _utcnow_naive()
     user = User.query.filter_by(email=email).first()
     member = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first() if user else None
     if member and member.status == 'active':
         return None, (f'{email} is already in the club.', 409)
     if member and member.status == 'pending':                  # they asked first: that's both sides
-        member.status = 'active'
-        db.session.commit()
-        clubs.email_approved(email, group.name)
+        joining.let_in(member, email=True)
         return {'status': 'joined', 'message': f'{email} had asked to join, so they\'re in now.'}, None
     if _limited(admin, email, ip, now):
         return None, ('That\'s a lot of invites for one day. Try again tomorrow.', 429)
@@ -49,7 +48,7 @@ def send(group, admin, email, ip=None):
         user = User(email=email, name=email.split('@')[0], avatar_color=random.choice(AVATAR_COLORS), is_active=False)
         db.session.add(user)
         db.session.flush()
-    if member and member.status == REMOVED:                    # asked back
+    if member and member.status in (REMOVED, REFUSED):         # asked back, or after a no
         member.status, member.role = 'invited', 'member'
     if not member:
         db.session.add(GroupMembership(user_id=user.id, group_id=group.id, role='member', status='invited'))

@@ -24,7 +24,7 @@
    is a card that pulls up over it as you scroll. --peek: how much of it shows. */
 @media (max-width: 767px) {
   .theatres { --peek: clamp(150px, 31dvh, 262px); }
-  .theatres > .route-tabs + .ui-page-header .ui-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }    /* the tab above says it */
+  .theatres > :is(.route-tabs, .route-tabs-row) + .ui-page-header .ui-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }    /* the tab above says it */
   .theatres .ui-page-header { margin-bottom: 0.75rem; }
   .theatres .ui-page-header-row { padding: 0; border: 0; }
   .theatres .ui-page-actions, .theatres .seg { flex: 1; }

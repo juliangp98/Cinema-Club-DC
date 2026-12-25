@@ -162,6 +162,7 @@ class LoginToken(db.Model):
     expires_at = db.Column(db.DateTime, nullable=False)
     used_at = db.Column(db.DateTime)
     guest_user_id = db.Column(db.Integer)           # R5b: the guest who asked for it (kept on redeem)
+    join_token = db.Column(db.String(64))           # signing in to ask to join a club: whose invite link it was (joining.py)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'))      # invites
     created_by = db.Column(db.Integer, db.ForeignKey('user.id'))
 
@@ -225,6 +226,8 @@ class Group(db.Model):
     # The Monday digest: in the Feed and the bell, and in the club's Discord
     # server. Off for new clubs; on for the home club, which always had it.
     digest_enabled = db.Column(db.Boolean, default=False)
+    # Members can invite people, each with a link of their own (joining.py). On to start: nobody's in without a yes.
+    member_links = db.Column(db.Boolean, default=True)
     memberships = db.relationship('GroupMembership', backref='group', lazy=True)
 
     def to_dict(self, include_members=False, with_email=False):
@@ -234,6 +237,7 @@ class Group(db.Model):
             'slug': self.slug,
             'description': self.description or '',
             'is_public': self.is_public,
+            'member_links': self.member_links is not False,
             'theatres': [t.strip() for t in (self.theatres or '').split(',') if t.strip()],
             'city': self.city or cities.DEFAULT_CITY,
             'created_at': self.created_at.isoformat() if self.created_at else None,
@@ -270,20 +274,40 @@ class GroupMembership(db.Model):
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
     role = db.Column(db.String(20), default='member')  # see ROLE_RANK: viewer, member, organizer, admin
     # 'active' · 'pending': asked to join · 'invited': hasn't said yes · 'removed': they left, or an admin took them out
+    # · 'refused': asked, and was told no (or took back a request that was being ignored), and was never in
     status = db.Column(db.String(20), default='active')
     joined_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     calendar_token = db.Column(db.String(64), unique=True)   # R7a: this member's club-plans link
     removed_at = db.Column(db.DateTime)                      # an admin took them out: only an admin lets them back in
+    removed_discord_id = db.Column(db.String(30))            # …and who they were on Discord then: another site account isn't a way back in either
     left_at = db.Column(db.DateTime)                         # they left: somebody who runs the club has to say yes to them again
     club_name = db.Column(db.String(40))                     # what they go by in this club, if an admin set it (club_names.py)
-    user = db.relationship('User', lazy=True)
+    # Asking to join (joining.py): their own link to invite people with, and about their own request, when they last
+    # asked, who asked them along, and whether it's being ignored or was a no.
+    join_token = db.Column(db.String(64), unique=True)
+    asked_at = db.Column(db.DateTime)
+    invited_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    ignored_at = db.Column(db.DateTime)
+    refused_at = db.Column(db.DateTime)
+    user = db.relationship('User', foreign_keys=[user_id], lazy=True)
+    inviter = db.relationship('User', foreign_keys=[invited_by], lazy=True)
     __table_args__ = (db.UniqueConstraint('user_id', 'group_id'),)
 
     @db.validates('status')
     def _back_in(self, _, status):
         if status == 'active':
-            self.removed_at = self.left_at = None
+            self.removed_at = self.removed_discord_id = self.left_at = None
+        else:
+            self.join_token = None                           # their link stops with them
+        if status in ('active', 'invited'):                  # whatever was said to an earlier request, the club wants them now
+            self.ignored_at = self.refused_at = None
         return status
+
+    @db.validates('role')
+    def _looks_on(self, _, role):
+        if role == 'viewer':
+            self.join_token = None                           # they're there to look on: no link
+        return role
 
     @property
     def is_out(self):
@@ -293,17 +317,20 @@ class GroupMembership(db.Model):
 
     def leave(self, taken_out=False):
         """They left, or an admin took them out. It stays on record, or using the bot in the club's server would
-        put them straight back in."""
-        self.status, self.role, self.calendar_token = core.REMOVED, 'member', None
+        put them straight back in. Read-only stays read-only: that was an admin's to say."""
+        self.status, self.role, self.calendar_token = core.REMOVED, 'viewer' if self.role == 'viewer' else 'member', None
         if taken_out:
-            self.removed_at = datetime.utcnow()
+            self.removed_at, self.removed_discord_id = datetime.utcnow(), self.user.discord_user_id if self.user else None
         else:
             self.left_at = datetime.utcnow()
 
     def end(self):
-        """A request or an invite came to nothing: the row goes. Somebody who was in before stays on record as out."""
+        """A request or an invite came to nothing: the row goes. Somebody who was in before stays on record as out,
+        and a request that was ignored or refused as that, or asking once more would start it over."""
         if self.is_out:
             self.status = core.REMOVED
+        elif self.ignored_at or self.refused_at:
+            self.status = core.REFUSED
         else:
             db.session.delete(self)
 

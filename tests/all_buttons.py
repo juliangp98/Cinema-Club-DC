@@ -59,6 +59,7 @@ def said(i):
         'watchlist': dict(u=w), 'bio': None, 'code': None, 'whose-code': dict(c='NOTACODE'), 'use-code': dict(c='NOTACODE'), 'person': dict(u=w), 'their-stubs': dict(u=w), 'their-stats': dict(u=w),
         'their-stat': dict(n='nights:me:2026', u=w), 'their-list': dict(u=w), 'compare': dict(u=w, a=t), 'edit': dict(u=w), 'give': dict(u=w, s=i.past),
         'toss': dict(u=w, s=i.past),
+        'join-ask': dict(i=i.request), 'join-say': dict(i=i.request, a='in'),
         'leaderboard': None, 'month': None, 'club-stat': dict(n='nights:club:2026'), 'post-mode': dict(k='films', v='me'), 'puzzle-say': dict(p=1, ok='1'),
         'puzzle-out': dict(p=1), 'al-stop': dict(x=i.search),
         'quotes': dict(i=i.quote), 'quote': dict(i=i.quote), 'quote-find': None, 'quotes-found': dict(q='quotemark'), 'quote-add': None,

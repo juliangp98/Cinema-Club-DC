@@ -1,8 +1,8 @@
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { useShell } from "../shell/AppShell";
-import Icon from "../ui/Icon";
 import RouteTabs from "../ui/RouteTabs";
 import { runsClub } from "../roles";
+import { answerable, useRequests } from "./JoinRequests";
 
 // A section's pages, in the same row at the top of each, for club members (the
 // menu is just Discover, Club and Play for them; everyone else's menu has
@@ -18,19 +18,18 @@ export function DiscoverTabs() {
 
 export const CLUB_TABS = ["members", "leaderboard", "settings"];             // the Club page's own, by ?tab=
 
-export default function ClubTabs() {
+// `requests`: who's asking to join (useRequests), where the page has them already.
+export default function ClubTabs({ requests }) {
   const shell = useShell(), { pathname } = useLocation(), [params] = useSearchParams();
+  const { data } = useRequests(requests || !usable(shell) ? null : shell);
   if (!usable(shell)) return null;
   const runs = runsClub(shell.role), asked = params.get("tab");
   const tab = CLUB_TABS.includes(asked) && (asked !== "settings" || runs) ? asked : null;
   const page = (to, label) => ({ to, label, on: pathname === to && (to !== "/club" || !tab) });
   const own = (key, label) => ({ to: `/club?tab=${key}`, label, on: pathname === "/club" && tab === key });
-  // Settings is pinned at the end, so it's never off the side of a phone.
-  return (
-    <div className="route-tabs-wrap">
-      <RouteTabs label="Club" tabs={[page("/club", "Home"), page("/feed", "Feed"), own("members", "Members"), own("leaderboard", "Leaderboard"), page("/theatres", "Theatres")]} />
-      {runs && <Link to="/club?tab=settings" className={`route-tabs-pin${pathname === "/club" && tab === "settings" ? " active" : ""}`}
-                     aria-label="Club settings" aria-current={pathname === "/club" && tab === "settings" ? "page" : undefined}><Icon name="filter" size={20} /><span>Settings</span></Link>}
-    </div>
-  );
+  const asking = answerable(requests || data).length;
+  return <RouteTabs label="Club" tabs={[page("/club", "Home"), page("/feed", "Feed"),
+                                        { ...own("members", "Members"), count: asking, counted: `${asking} asking to join` },
+                                        own("leaderboard", "Leaderboard"), page("/theatres", "Theatres")]}
+                    pin={runs ? { ...own("settings", "Settings"), icon: "filter" } : null} />;
 }

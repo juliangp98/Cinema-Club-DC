@@ -40,7 +40,7 @@ def internal_club():
     o = club_stats.overview(group)
     o.pop('members', None)
     o['top'] = [{'name': r['user']['name'], 'kernels': r['kernels'], 'place': r['place']} for r in o['top'] if r['user']['id'] in shown]
-    return jsonify({'name': group.name, 'emoji': group.emoji, 'description': group.description or '',
+    return jsonify({'public': bool(request.args.get('public')), 'name': group.name, 'emoji': group.emoji, 'description': group.description or '',
                     'members': len(members), 'named': named, 'on_site': len(members) - len(named),
                     'theatres': [{'slug': t.slug, 'name': t.name, 'short_name': t.short_name or t.name} for t in theatres],
                     'announced': [t.short_name or t.name for t in places.theatres_in() if t.slug in on],

@@ -352,7 +352,7 @@ def edit_member_embed(d):
     embed.add_field(name='Kernels here', value=str(d['kernels']))
     watched = all_watched(d['watches'], d['films'])
     seen = [w for w in watched if not w.get('taken_off')][:5]
-    more = (f"\n-# The list below has the latest 25. More are on the site: {SITE_URL}/club?tab=members"
+    more = (f"\n-# The list below has the latest 25. More are on the site: {SITE_URL}/people/{d['id']}?edit=1"
             if len(watched) > 25 else '')                    # what a Discord list holds
     embed.add_field(name='Last seen', inline=False, value='\n'.join(
         f"{w['title']} · {watched_when(w)}" for w in seen)[:1024 - len(more)] + more or 'Nothing yet')
@@ -849,19 +849,20 @@ HELP_SECTIONS = [
         ('Polls', "in `/play`: what's open, and your ballot. Organizers make them there, and whoever runs one marks its answers"),
     ]),
     ('You and the club', [
-        ('/profile', "yours: stubs (check in, fix one), stats, your month on a card, watchlist, taste, Letterboxd, your site account, alerts (what I send you) and privacy (what I say about you)"),
+        ('/profile', "yours: stubs (check in, fix one), watchlist, stats, your month on a card. Then your settings: taste, Letterboxd, alerts, privacy (what I say about you) and account"),
         ('Someone else', "`/profile member:` their stubs, stats, month and watchlist, compare, give kernels"),
-        ('/club', "the club at a glance: the leaderboard, the month's card and the year's, stats, theatres and keys, members"),
+        ('/club', "the club at a glance: the leaderboard, the month's card and the year's, theatres and keys, and Members"),
+        ('Invite someone', "in `/club`, Members: your own link, for a friend. Organizers answer whoever asks"),
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
-        ('By myself', "what's on tonight, milestones, someone's new stats and the month's card, if your club has them on. To keep your name out: `/profile`, Privacy"),
+        ('By myself', "what's on tonight, milestones, new stats and the month's card, if your club has them on. To keep your name out of all of it: `/profile`, Privacy"),
         ('In a DM', "most of this works there too, for a club you're in. In none? `/films` works for anybody"),
-        ('Club settings', "in `/club`, for organizers: what I post, where answers start, new showtimes, the Monday digest, and which games are on"),
+        ('Club settings', "in `/club`, for organizers: what I post, who sees answers, and which games are on"),
     ]),
 ]
 ADMIN_HELP = ('For server admins (members don\'t see these)', [
     ('/setup', "connect this server to your club, see where I post, or move me. Club settings are there too"),
     ('Edit member', 'press and hold (or right-click) someone, then Apps: their Letterboxd and watches'),
-    ("Everyone's Letterboxd", 'in `/club`, Club settings: who has theirs connected, a box for each who hasn\'t, and a Connect button for the channel'),
+    ('Members', "in `/club`, for the club's admins: Edit someone, and No Letterboxd yet, with a box for each and a Connect button for the channel"),
 ])
 
 

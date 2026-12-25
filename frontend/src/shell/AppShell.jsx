@@ -153,7 +153,7 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
   // Your role in the club you're viewing (R5c): read-only members see, but don't post.
   const role = group?.role || null;
   const canParticipate = !!groupId && role !== "viewer";
-  const shell = { user, setUser, apiBase, groupId, group, role, canParticipate, setGroupId, refreshGroups, logout, ensureProfile,
+  const shell = { user, setUser, apiBase, groupId, group, groups, role, canParticipate, setGroupId, refreshGroups, logout, ensureProfile,
                   city, cityName, cities: cityList, multiCity: !!cityData?.multi, pickCity,
                   editProfile: () => navigate("/me?tab=settings"), startTour: () => setTouring(true),
                   startPageTour,
