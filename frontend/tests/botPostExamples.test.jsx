@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import EXAMPLES from "../src/botPostExamples.json";
 import { lately } from "../src/dates";
@@ -18,11 +18,13 @@ test("every post has an example, and none of them is anybody's", async () => {
   clubPage("posts", group);
   const buttons = await screen.findAllByRole("button", { name: /^See one: / });
   expect(buttons).toHaveLength(KEYS.length);
-  const before = calls.mock.calls.length;
+  const asked = () => calls.mock.calls.map(([url]) => new URL(url, "http://x").pathname).sort();
+  const opening = ["/api/groups/club/bot-posts", "/api/groups/club/game-posts", "/api/theatres"];
+  await waitFor(() => expect(asked()).toEqual(opening));                                          // the page's own, which can still be on their way
   for (const b of buttons) await userEvent.click(b);
   expect(screen.getAllByRole("figure")).toHaveLength(KEYS.length);
   expect(screen.getAllByText("Made up, to show how it looks.")).toHaveLength(KEYS.length);
-  expect(calls.mock.calls).toHaveLength(before);                                                  // it's drawn here: nothing's asked, and nothing's saved
+  expect(asked()).toEqual(opening);                                                               // it's drawn here: nothing's asked, and nothing's saved
   const tonight = screen.getAllByRole("figure")[0];
   expect(within(tonight).getByText("Tonight")).toBeInTheDocument();
   expect(tonight).toHaveTextContent("Going: Ana, Ben. Maybe: Dee");
