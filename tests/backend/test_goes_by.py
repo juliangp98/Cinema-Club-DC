@@ -13,6 +13,7 @@ M = 1_000_000
 FILMS = [('Shark', 1975, 470 * M, 7 * M, 7.7, 97, 3, 124, 1), ('Shark Two', 1978, 208 * M, 20 * M, 5.9, 60, None, 116, 1), ('Shark Three', 1983, 88 * M, 18 * M, 4.4, 11, None, 99, 1),
          ('Shark Four', 1987, 52 * M, 23 * M, 3.5, 2, None, 89, 1), ('Boat', 1997, 2264 * M, 200 * M, 7.9, 88, 11, 194, None), ('Wet World', 1995, 264 * M, 175 * M, 6.3, 45, 0, 135, None),
          ('Drums', 2014, 50 * M, 3 * M + 300_000, 8.4, 94, 3, 107, None), ('Mob on a Stream', 2019, 968_853, 159 * M, 7.6, 95, 0, 209, None), ('Token Run', 2020, 5 * M, 160 * M, 6.0, 40, None, 118, None),
+         ('Divorce at Home', 2019, 2_333_686, 18 * M, 7.7, 94, 1, 137, None), ('Real Flop', 1984, 5_500_000, 30 * M, 8.4, 87, None, 229, None), ('Tiny', 2003, 1_100_000, 9 * M + 900_000, 6.1, 50, None, 91, None),
          ('Slip', 2006, 3746, 4 * M, 6.2, None, None, 98, None), ('Quiet One', 1999, 14 * M, 9 * M, 7.0, 70, None, 101, None), ('Loud One', 2001, 700 * M, 90 * M, 7.2, 72, 1, 150, None)]
 
 
@@ -74,10 +75,10 @@ def call(r):
 def test_what_a_film_made_only_when_that_means_something(club):
     """Not a token run of a film made for streaming, and not a slip."""
     gross = numbers(club, 'gross')
-    assert {'Shark', 'Boat', 'Quiet One'} <= set(gross) and not {'Mob on a Stream', 'Token Run', 'Slip'} & set(gross)
+    assert {'Shark', 'Boat', 'Quiet One', 'Real Flop'} <= set(gross) and not {'Mob on a Stream', 'Token Run', 'Divorce at Home', 'Slip'} & set(gross)
     back = numbers(club, 'back')
-    assert back['Shark'] == 67.1 and back['Wet World'] == 1.5 and 'Token Run' not in back and 'Token Run' in numbers(club, 'budget')
-    assert numbers(club, 'oscars') == {'Shark': 3, 'Boat': 11, 'Wet World': 0, 'Drums': 3, 'Mob on a Stream': 0, 'Loud One': 1}
+    assert back['Shark'] == 67.1 and back['Wet World'] == 1.5 and back['Real Flop'] == .2 and all(back.values()) and 'Token Run' not in back and 'Token Run' in numbers(club, 'budget')
+    assert numbers(club, 'oscars') == {'Shark': 3, 'Boat': 11, 'Wet World': 0, 'Drums': 3, 'Mob on a Stream': 0, 'Loud One': 1, 'Divorce at Home': 1}
 
 
 def test_in_words():

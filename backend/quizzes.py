@@ -188,6 +188,7 @@ MODE_FILMS = 12                     # a decade, or another thing to go by, is a 
 YEARS = (1, 30)                     # how far apart two films in a row are, by year; by anything else, compare.py says
 AHEAD = 10                          # films of a run made at once: an answer needn't go through the catalog again
 IN_A_SERIES, SERIES_APART = 4, 1.15  # films a series needs for a run, and how far apart what they made has to be
+FOR_A_MIX = 3                       # numbers we have to know of a film, its year aside, for a bit of everything
 
 
 def _goes_by(mode):
@@ -214,6 +215,9 @@ def _hl_films(group, *modes):
     for mode in modes or ('',):
         value, decade = _values(_goes_by(mode), group), mode.isdigit()
         films = [f for f in clear if value(f) is not None and (not decade or f.year // 10 * 10 == int(mode))]
+        if mode == 'mixed':
+            numbers = [_values(way, group) for way in _ways_for(group)]
+            films = [f for f in films if sum(n(f) is not None for n in numbers) >= FOR_A_MIX]
         found.append([f for one in _series(films).values() for f in one] if mode == 'series' else films)
     return found if len(found) > 1 else found[0]
 
@@ -230,10 +234,10 @@ def _series(films):
 def _hl_modes(group):
     """The other ways to play a run, each with enough films for one: by another number, a bit of everything, one series, a decade."""
     ways = _ways_for(group)
-    dated, series, *by = _hl_films(group, '', 'series', *ways)
+    dated, series, mixed, *by = _hl_films(group, '', 'series', 'mixed', *ways)
     enough = [k for k, films in zip(ways, by) if len(films) >= MODE_FILMS]
     decades = Counter(f.year // 10 * 10 for f in dated)
-    return [*enough, *(['mixed'] if len(enough) > 1 else []), *(['series'] if len(series) >= MODE_FILMS else []),
+    return [*enough, *(['mixed'] if len(enough) > 1 and len(mixed) >= MODE_FILMS else []), *(['series'] if len(series) >= MODE_FILMS else []),
             *(str(d) for d in sorted(decades, reverse=True) if decades[d] >= MODE_FILMS)]
 
 

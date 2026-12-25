@@ -351,7 +351,7 @@ def test_higher_or_lower_by_running_time_and_critics_scores(club, monkeypatch):
     turn_on(club, higher_lower=True)
     ways = lambda: [m['value'] for m in client(club['bo']).get('/api/play/higher-lower', query_string={'group_id': club['G']}).json['modes']]
     names = timed_and_scored(club, [90, 100, 118, None], ['40%', '45%', '90%', None])
-    assert ways()[0] == '' and {'critics', 'runtime', 'mixed'} <= set(ways()) and not {'gross', 'seen'} & set(ways())      # (nobody knows what these made)
+    assert ways()[0] == '' and {'critics', 'runtime'} <= set(ways()) and not {'gross', 'seen', 'mixed'} & set(ways())      # (nobody knows what these made)
     for mode, label, own in (('runtime', 'running times', [90, 100, 118]), ('critics', 'critics’ scores', [40, 45, 90])):
         own = dict(zip(names, own))
         for _ in range(8):

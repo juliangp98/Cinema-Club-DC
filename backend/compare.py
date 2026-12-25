@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 from once import once
 
-TIED_TO_A_STREAM = 40_000_000, .05  # a film that cost this much and made less than this share of it was hardly in theatres
+TIED_TO_A_STREAM = 10_000_000, .15  # a film that cost this much and made less than this share of it was hardly in theatres
 REAL_MONEY = 1_000_000              # TMDB's figures below this are mostly slips
 RATED = 300                         # votes at TMDB before its score means something
 A_FEW_SHOWINGS = 3
@@ -64,7 +64,7 @@ def _budget(group):
 
 def _back(group):
     gross, budget = _gross(group), _budget(group)
-    return lambda f: round(gross(f) / budget(f), 1) if gross(f) and budget(f) else None
+    return lambda f: (round(gross(f) / budget(f), 1) or None) if gross(f) and budget(f) else None
 
 
 def _audience(group):
