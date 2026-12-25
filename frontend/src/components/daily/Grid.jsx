@@ -41,7 +41,7 @@ export default function Grid({ play, busy, onMove }) {
           </p>
           <label className="ui-hint" htmlFor="grid-film">{here == null ? "Pick a square" : `${rows[Math.floor(here / 3)].name}, ${cols[here % 3]}`}</label>
           <div className="cut-say">
-            <input id="grid-film" ref={box} className="share-input" value={text} onChange={e => setText(e.target.value)} maxLength={150} placeholder="A film's title" disabled={here == null}
+            <input id="grid-film" ref={box} className="share-input" value={text} onChange={e => setText(e.target.value)} maxLength={150} placeholder="A film's title"
                    autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="send" />
             <button type="submit" className="btn btn-primary" disabled={busy || here == null || !text.trim()}>Say it</button>
           </div>

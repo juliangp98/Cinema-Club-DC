@@ -152,7 +152,7 @@ export default function PlayPage({ user, apiBase, groupId }) {
       <div className={rail ? "play-layout ui-split" : "play-layout"}>
         <div className="play-main">
           {section === "today" && <Today summary={today.data} error={today.error} onRetry={today.reload} canRun={canRun} />}
-          {section === "daily" && <DailyPuzzle apiBase={apiBase} groupId={groupId} canRun={canRun} />}
+          {section === "daily" && <DailyPuzzle key={groupId} apiBase={apiBase} groupId={groupId} canRun={canRun} />}
           {section === "challenges" && <ChallengesSection apiBase={apiBase} groupId={groupId} viewerId={user.id} canRun={canRun} />}
           {section === "trivia" && <TriviaPage apiBase={apiBase} groupId={groupId} role={role} viewerId={user.id} />}
           {section === "bingo" && <BingoPage apiBase={apiBase} groupId={groupId} role={role} viewerId={user.id} />}

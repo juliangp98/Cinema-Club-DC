@@ -74,10 +74,14 @@ function CutQuestion({ q, seconds, busy, onMove }) {
   const [text, setText] = useState("");
   const box = useRef(null);
   // Out of time: what's in the box is their answer, and if that isn't one either, it's over.
-  const left = useCountdown(q.left, async () => {
-    if (text.trim() && (await onMove({ say: text }))?.play?.question == null) return;
-    onMove({ skip: true });
-  });
+  const again = useRef(null);
+  useEffect(() => () => clearTimeout(again.current), []);
+  async function over(said) {
+    const now = said && (await onMove({ say: said }));
+    if (now && !now.play.question) return;
+    if (!(await onMove({ skip: true }))) again.current = setTimeout(over, 4000);      // the site couldn't be reached: it has to hear about it, or this one never ends
+  }
+  const left = useCountdown(q.left, () => over(text.trim()));
   useEffect(() => { box.current?.focus(); }, [q.ask]);
   useEffect(() => { if (q.not_one) setText(""); }, [q]);
   return (
@@ -112,7 +116,7 @@ function CutAnswer({ x, floors }) {
       ) : <p className="quiz-result cross"><Icon name="cross" size={16} /> {why}</p>}
       {x.deepest.length > 0 && (
         <div className="cut-deepest">
-          <span className="ui-hint">The deepest of the {x.fit} that fit</span>
+          <span className="ui-hint">Some of the deepest, of the {x.fit} that fit</span>
           <ul>{x.deepest.map(f => <li key={filmed(f)}><Poster movie={f} className="cut-poster" wide={60} alt="" /><span>{filmed(f)}</span></li>)}</ul>
         </div>
       )}
@@ -234,11 +238,11 @@ function Results({ p, member }) {
 export default function DailyPuzzle({ apiBase, groupId = null, canRun = false }) {
   const base = `${apiBase}/api/daily`, url = groupId ? `${base}?group_id=${groupId}` : base;
   const { data, error, reload } = useJson(url);
-  const [mine, setMine] = useState(null);                   // where you are, once you've done something here
+  const [mine, setMine] = useState(undefined);              // where you are, once you've done something here (null: there's none anymore)
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState(null);
   const sending = useRef(false);                            // a second tap is the same one
-  const p = mine || data?.puzzle;
+  const p = mine === undefined ? data?.puzzle : mine;
   const at = useRef(null);                                  // the same, for a move that follows on another before it's drawn
   at.current = p;
   const show = puzzle => { at.current = puzzle; setMine(puzzle); };

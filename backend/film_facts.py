@@ -1,6 +1,6 @@
 """What the games ask about, looked up ahead of time, so nobody waits on TMDB while they play: a film's directors and
 cast with their photos, everyone credited in it (a wrong answer mustn't be right), stills, how long it runs, its
-language and its series, what it made and cost, its users' score, what it's about, and posters with no words on them.
+language and its series, what else it's called in English, what it made and cost, its users' score, what it's about, and posters with no words on them.
 
 One TMDB call a film, and another every five months, which renews everything we keep of TMDB's about it (tmdb_terms.py):
 ours first, then the pool's known ones (film_pool), best known first. When there's something new to keep (WANTS), every film's
@@ -32,8 +32,9 @@ DOWN_AFTER = 3                      # this many failures in a row: it's TMDB, no
 WAIT, LONGEST_WAIT = 300, 6 * 3600  # seconds to leave TMDB alone then, doubled each time
 TOP = 12                            # of the cast, with their photos and who they play
 STILLS = 5
-POSTERS, KEYWORDS = 3, 40
-WANTS = 1                           # one more whenever _look_up keeps something it didn't: then each film's asked again, once
+POSTERS, KEYWORDS, ALSO = 3, 40, 15
+ENGLISH = ('US', 'GB', 'AU')
+WANTS = 2                           # one more whenever _look_up keeps something it didn't: then each film's asked again, once
 AGAIN, TRIES = timedelta(days=30), 3
 NO_SUCH_FILM = 34                   # TMDB's own code for it: a 404 without that is something else's
 TOO_MANY = 3                        # films it says it hasn't got, in one batch: that's not the films
@@ -68,7 +69,7 @@ def _ask(path, **params):
 
 def _look_up(tmdb_id):
     """A film's facts from TMDB, or None if it has no such film."""
-    d = _ask(f'/movie/{tmdb_id}', append_to_response='credits,images,videos,keywords', include_image_language='null')
+    d = _ask(f'/movie/{tmdb_id}', append_to_response='credits,images,videos,keywords,alternative_titles', include_image_language='null')
     if d is None:
         return None
     try:
@@ -85,12 +86,27 @@ def _look_up(tmdb_id):
             'keywords': [k['name'] for k in (d.get('keywords') or {}).get('keywords') or [] if k.get('name')][:KEYWORDS],
             'revenue': d.get('revenue') or None, 'budget': d.get('budget') or None, 'audience': d.get('vote_average') or None,
             'runtime': d.get('runtime') or None, 'language': d.get('original_language') or None,
-            'series': (d.get('belongs_to_collection') or {}).get('id'),
+            'series': (d.get('belongs_to_collection') or {}).get('id'), 'also': _also(d),
             'votes': d.get('vote_count'), 'popularity': d.get('popularity'),
             'film': enrich.read_details(tmdb_id, d),
         }
     except (AttributeError, KeyError, TypeError) as e:
         raise Unreachable(f'/movie/{tmdb_id}: {type(e).__name__}') from e
+
+
+def _also(d):
+    """What else a film's called in English, for whoever types it (answers.py): "Seven", "Fast 8". What it was called while
+    they made it only if it's a number of the same thing, or the start of its title: nobody calls Tenet "Merry-Go-Round"."""
+    from answers import loose
+    title, out = d.get('title') or '', {}
+    for t in (d.get('alternative_titles') or {}).get('titles') or []:
+        name = ' '.join((t.get('title') or '').split())[:120]
+        if t.get('iso_3166_1') not in ENGLISH or not loose(name) or loose(name) == loose(title):
+            continue
+        if 'working' in (t.get('type') or '').lower() and not any(c.isdigit() for c in loose(name)) and not loose(title).startswith(loose(name)):
+            continue
+        out.setdefault(loose(name), name)
+    return list(out.values())[:ALSO]
 
 
 def _save(tmdb_id, facts):
@@ -116,7 +132,7 @@ def _save(tmdb_id, facts):
     row.cast_names = '\n'.join(f.get('names') or [])
     row.runtime, row.language, row.series_id = f.get('runtime'), f.get('language'), f.get('series')
     row.revenue, row.budget, row.audience = f.get('revenue'), f.get('budget'), f.get('audience')
-    row.keywords_json, row.posters_json, row.asked_for = keep(f.get('keywords')), keep(f.get('posters')), WANTS
+    row.keywords_json, row.posters_json, row.also_json, row.asked_for = keep(f.get('keywords')), keep(f.get('posters')), keep(f.get('also')), WANTS
     row.genres, row.imdb_id = (f['film']['genres'], f['film']['imdb_id'] or None) if facts else (None, None)
     row.asked_at, row.missing_at, row.tries = now, None, row.tries + 1
     p = PoolFilm.query.filter_by(tmdb_id=tmdb_id).first()

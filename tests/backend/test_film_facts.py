@@ -82,7 +82,7 @@ def more_films(n, start=100):
 def test_each_film_is_looked_up_once_ours_first(tmdb):
     from app import app, db, FilmFacts, PoolFilm
     assert fill() == 4 and tmdb.asked == [11, 950, 12, 13]                       # one in both: one call; a deep cut: none
-    assert tmdb.params[0] == {'append_to_response': 'credits,images,videos,keywords', 'include_image_language': 'null'}
+    assert tmdb.params[0] == {'append_to_response': 'credits,images,videos,keywords,alternative_titles', 'include_image_language': 'null'}
     with app.app_context():
         f = db.session.get(FilmFacts, 12)
         assert json.loads(f.directors_json) == [[12090, 'Actor 12-90', '/p12-90.jpg'], [12092, 'Actor 12-92', None]]
@@ -274,3 +274,13 @@ def test_nobody_in_the_film_is_a_wrong_answer(tmdb):
         db.session.add(FilmFacts(tmdb_id=1, cast_names='Ann\nBen\nCat\nZed\nDee', asked_at=_utcnow_naive()))
         db.session.commit()
         assert offered() == {'Eli', 'Gus', 'Hal', 'Ivy'}
+
+
+def test_what_else_a_films_called():
+    """In English, once each; and what they called it while making it only if anybody would (answers.py)."""
+    import film_facts
+    said = lambda title, *names: film_facts._also({'title': title, 'alternative_titles': {'titles': [{'iso_3166_1': c, 'title': t, 'type': k} for c, t, k in names]}})
+    assert said('The Fate of the Furious', ('US', 'Fast 8', 'working title'), ('US', 'Fast and Furious 8', ''), ('GB', 'Fast & Furious 8', ''), ('FR', 'Fast 8 en français', '')) == ['Fast 8', 'Fast and Furious 8']
+    assert said('Tenet', ('US', 'Merry-Go-Round', 'Working title'), ('GB', 'TENET', ''), ('US', '', '')) == []
+    assert said('A.I. Artificial Intelligence', ('US', 'A.I.', 'working / promo title')) == ['A.I.']
+    assert film_facts._also({'title': 'Heat'}) == []

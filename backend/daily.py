@@ -119,7 +119,7 @@ def look(user=None, visitor=None, group=None):
 
 def _played(play, game, state, user, group):
     mine, over = json.loads(play.state_json), play.status == 'done'
-    return {'play': {'id': play.id, 'turn': _turn(mine), 'done': over, 'earned': play.earned, **game.view(state, mine, over, datetime.utcnow()),
+    return {'play': {'id': play.id, 'turn': _turn(play, mine), 'done': over, 'earned': play.earned, **game.view(state, mine, over, datetime.utcnow()),
                      **({'said': game.said(state, mine), 'worth': game.kernels(state, mine)} if over else {})},
             'results': _results(play, game, state, user, group) if over else None}
 
@@ -152,10 +152,10 @@ def _pays(user, group):
     return bool(user and group and group.puzzle_enabled and not only_looks_on(user, group.id))
 
 
-def _turn(mine):
-    """Where they are, so a second press of the same button is seen for what it is."""
+def _turn(play, mine):
+    """Where they are, and in which day's, so a second press of the same button, or one from last week, is seen for what it is."""
     import hashlib
-    return hashlib.sha256(json.dumps(mine, sort_keys=True).encode()).hexdigest()[:8]
+    return hashlib.sha256(f'{play.day}{json.dumps(mine, sort_keys=True)}'.encode()).hexdigest()[:8]
 
 
 def move(data, user=None, visitor=None, group=None, source='site'):
@@ -187,7 +187,7 @@ def move(data, user=None, visitor=None, group=None, source='site'):
     if data.get('start') or play.status == 'done':
         return look(user, visitor, group), None
     mine = json.loads(play.state_json)
-    if data.get('turn') not in (None, _turn(mine)):
+    if data.get('turn') not in (None, _turn(play, mine)):
         return None, quizzes.STALE
     over, err = game.catch_up(state, mine, now), None
     if not over:

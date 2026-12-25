@@ -52,6 +52,7 @@ def _films(who, directing):
     """Everything somebody's in (or directed), as TMDB has it: [{names, year, votes, poster, id}], best known first."""
     import enrich
     import film_facts
+    from app import db, FilmFacts
     d = film_facts._ask(f'/person/{who}/movie_credits') or {}
     out, today = {}, places.today_in().isoformat()
     for c in d.get('crew' if directing else 'cast') or []:
@@ -62,6 +63,8 @@ def _films(who, directing):
             continue
         out[c['id']] = {'id': c['id'], 'names': list(dict.fromkeys([c['title'], c.get('original_title') or c['title']])), 'year': int(c['release_date'][:4]),
                         'votes': c.get('vote_count') or 0, 'genres': c.get('genre_ids') or [], 'poster': f"{enrich.TMDB_IMG_POSTER}{c['poster_path']}" if c.get('poster_path') else None}
+    for tid, also in db.session.query(FilmFacts.tmdb_id, FilmFacts.also_json).filter(FilmFacts.tmdb_id.in_(list(out)), FilmFacts.also_json.isnot(None)):
+        out[tid]['also'] = json.loads(also)                    # what else people call it
     return sorted(out.values(), key=lambda f: (-f['votes'], f['id']))
 
 

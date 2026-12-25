@@ -65,7 +65,7 @@ test("Deep cuts: a film typed, the wrong one said back, and the lift goes down t
   expect(await screen.findByText("Next question")).toBeInTheDocument();
   expect(document.querySelector(".lift-floors .here")).toHaveTextContent(/^The vault.*100$/);
   expect(document.querySelector(".cut-side")).toHaveTextContent("100 points, 4 questions to go");
-  expect(screen.getByText("The deepest of the 40 that fit")).toBeInTheDocument();
+  expect(screen.getByText("Some of the deepest, of the 40 that fit")).toBeInTheDocument();
 });
 
 test("out of time: what's in the box is their answer, and if it isn't one, it's over", async () => {
@@ -79,6 +79,20 @@ test("out of time: what's in the box is their answer, and if it isn't one, it's 
     await waitFor(() => expect(screen.getByText("Out of time.")).toBeInTheDocument());
     const sent = calls.filter(c => c.method === "POST").map(c => c.body);
     expect(sent.slice(0, 2)).toEqual([{ day: "2026-12-28", turn: "c1", say: "Tita" }, { day: "2026-12-28", turn: "c2", skip: true }]);
+  } finally { vi.useRealTimers(); }
+});
+
+test("out of time and the site can't be reached: it's told again, until it hears", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    let tries = 0;
+    const calls = mockApi({ "GET /api/daily": puzzle("deep_cuts", "Deep cuts", cuts({ question: { ...ASK, left: 1 } })),
+      "POST /api/daily": () => { tries += 1; if (tries < 3) return reply(502, null); return puzzle("deep_cuts", "Deep cuts", cuts({ turn: "c3", n: 1, log: [{ ...VAULT, how: "time", film: null }] })); } });
+    show();
+    await screen.findByRole("textbox", { name: "A film" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(11000); });
+    await waitFor(() => expect(screen.getByText("Out of time.")).toBeInTheDocument());
+    expect(calls.filter(c => c.method === "POST").map(c => c.body.skip)).toEqual([true, true, true]);
   } finally { vi.useRealTimers(); }
 });
 
@@ -146,7 +160,8 @@ test("the grid: tap a square, type a film; why one doesn't fit; and what would h
   const next = [GRID({ turn: "g2", left: 3, last: { cell: 4, right: false, why: "Ronin isn't it: it's from 1998." } }), GRID({ turn: "g3", left: 3, cells: filled, filled: 1, last: { cell: 4, right: true, title: "Heat" } })];
   const calls = mockApi({ "GET /api/daily": puzzle("grid", "The grid", GRID()), "POST /api/daily": () => puzzle("grid", "The grid", next.shift()) });
   const { unmount } = show();
-  await userEvent.click(await screen.findByRole("button", { name: "Bo, Comedy: empty" }));
+  await screen.findByRole("button", { name: "Bo, Comedy: empty" });
+  await userEvent.click(screen.getByRole("button", { name: "Bo, Comedy: empty" }));
   const box = screen.getByLabelText("Bo, Comedy");
   expect(box).toHaveFocus();
   await userEvent.type(box, "Ronin{Enter}");
@@ -156,6 +171,8 @@ test("the grid: tap a square, type a film; why one doesn't fit; and what would h
   await userEvent.type(box, "Heat{Enter}");
   expect(await screen.findByRole("button", { name: "Bo, Comedy: Heat (1995)" })).toBeDisabled();
   expect(screen.getByLabelText("Pick a square")).toHaveValue("");
+  await userEvent.click(screen.getByRole("button", { name: "Cy, Drama: empty" }));
+  expect(screen.getByLabelText("Cy, Drama")).toHaveFocus();                                 // one tap, and you're typing
   unmount();
   const over = GRID({ done: true, said: "filled 8 of the nine squares", filled: 8, cells: GRID().cells.map(c => (c.n ? { n: c.n, film: { title: `F${c.n}`, year: 1990, poster_url: null }, fit: 1, could: [] } : { n: 0, film: null, fit: 5, could: [{ title: "Clue", year: 1985 }] })) });
   mockApi({ "GET /api/daily": puzzle("grid", "The grid", over, { ...DONE, club: [] }) });
@@ -190,7 +207,7 @@ test("connect two films: people, then films, back one, and a shorter way at the 
   expect(await screen.findByText("Which of Ann's films?")).toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent("9 more people to try");
   await userEvent.click(within(screen.getByRole("group", { name: "Films" })).getByRole("button", { name: /Ran/ }));
-  expect(within(await screen.findByRole("list", { name: "A shortest way" })).getAllByText("Bea").at(-1)).toHaveTextContent("Bea");
+  expect(within(await screen.findByRole("list", { name: "One way there" })).getAllByText("Bea").at(-1)).toHaveTextContent("Bea");
 });
 
 test("marquee: letters by the keys or a keyboard, bulbs that go out, and solving it", async () => {

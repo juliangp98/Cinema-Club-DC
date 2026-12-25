@@ -1324,6 +1324,7 @@ class FilmFacts(db.Model):
     audience = db.Column(db.Float)                            # its users' score, of 10
     keywords_json = db.Column(db.Text)                        # JSON: [what it's about, …]
     posters_json = db.Column(db.Text)                         # JSON: [a poster with no words on it, …], best first
+    also_json = db.Column(db.Text)                            # JSON: [what else it's called in English, …] (answers.py)
     asked_for = db.Column(db.Integer, nullable=False, default=0)      # which of the above it was asked for: film_facts.WANTS
     critics = db.Column(db.Integer)                           # OMDb's (film_scores.py): Rotten Tomatoes, of 100
     oscars = db.Column(db.Integer)                            # and the Oscars it won. None: it wasn't up for any

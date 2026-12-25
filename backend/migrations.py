@@ -101,6 +101,7 @@ def migrate():
         "ALTER TABLE film_facts ADD COLUMN audience FLOAT",
         "ALTER TABLE film_facts ADD COLUMN keywords_json TEXT",
         "ALTER TABLE film_facts ADD COLUMN posters_json TEXT",
+        "ALTER TABLE film_facts ADD COLUMN also_json TEXT",
         "ALTER TABLE film_facts ADD COLUMN asked_for INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE film_facts ADD COLUMN critics INTEGER",
         "ALTER TABLE film_facts ADD COLUMN oscars INTEGER",

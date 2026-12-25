@@ -15,13 +15,15 @@ FINE = re.compile(r"[A-Za-z][A-Za-z '’:,&.!?-]*")
 
 
 def make(day, rng, avoid):
-    from app import PoolFilm
+    import json
+    from app import db, FilmFacts, PoolFilm
     films = [p for p in PoolFilm.query.filter(PoolFilm.vote_count >= FAMOUS).order_by(PoolFilm.tmdb_id) if p.poster_url and p.year and str(p.tmdb_id) not in avoid
              and FINE.fullmatch(p.title) and WORDS[0] <= len(p.title.split()) <= WORDS[1] and LETTERS[0] <= sum(c.isalpha() for c in p.title) <= LETTERS[1]]
     if not films:
         return None
     p = rng.choice(films)
-    return {'film': {'id': p.tmdb_id, 'title': p.title, 'year': p.year, 'poster_url': p.poster_url}, 'genre': (p.genres or '').split(',')[0].strip()}
+    facts = db.session.get(FilmFacts, p.tmdb_id)
+    return {'also': json.loads(facts.also_json or '[]') if facts else [], 'film': {'id': p.tmdb_id, 'title': p.title, 'year': p.year, 'poster_url': p.poster_url}, 'genre': (p.genres or '').split(',')[0].strip()}
 
 
 def about(state):
@@ -50,7 +52,7 @@ def act(state, mine, move, now):
         said = str(move.get('solve') or '').strip()
         if not said:
             return 'Type a title.', False
-        right = bool(answers.find(said, [{'names': [state['film']['title']], 'year': state['film']['year']}]))
+        right = bool(answers.find(said, [{'names': [state['film']['title']], 'also': state.get('also'), 'year': state['film']['year']}], fronts=False))
         mine['solved'] = right
         mine['last'] = {'said': said[:80], 'right': right}
     else:

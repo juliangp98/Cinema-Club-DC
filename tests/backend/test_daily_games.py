@@ -14,19 +14,66 @@ film = lambda *names, year=2000, **k: {'names': list(names), 'year': year, **k}
 # ─── What somebody typed ──────────────────────────────────────────────────────
 
 SHELF = [film('The Hunger Games: Mockingjay - Part 1', year=2014), film("Muriel's Wedding", year=1994), film('Hereditary', year=2018), film('Little Miss Sunshine', year=2006),
-         film('Shaft', year=2000), film('Shaft', year=2019), film('Amélie', 'Le Fabuleux Destin d’Amélie Poulain', year=2001), film('Se7en', year=1995), film('Rocky II', year=1979), film('Rocky III', year=1982),
-         film('Knives Out', year=2019), film('Heat', year=1995), film('Fast & Furious', year=2009), film('8½', year=1963)]
+         film('Shaft', year=2000), film('Shaft', year=2019), film('Amélie', 'Le Fabuleux Destin d’Amélie Poulain', year=2001), film('Se7en', year=1995, also=['Seven']), film('Rocky II', year=1979),
+         film('Rocky III', year=1982), film('Knives Out', year=2019), film('Heat', year=1995), film('Fast & Furious', year=2009), film('8½', year=1963), film('Rocky V', year=1990),
+         film('Avengers: Infinity War', year=2018, votes=30000, also=['Avengers 3']), film('Alien: Covenant', year=2017), film("Ocean's Eleven", year=2001), film('The Godfather Part II', year=1974),
+         film('Harry Potter and the Goblet of Fire', year=2005), film('Harry Potter and the Deathly Hallows: Part 1', year=2010, votes=18000), film('Harry Potter and the Deathly Hallows: Part 2', year=2011, votes=20000),
+         film('Romeo + Juliet', year=1996), film('Batman v Superman: Dawn of Justice', year=2016), film('Dune: Part Two', year=2024), film('Fear and Loathing in Las Vegas', year=1998),
+         film('Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb', year=1964), film("Pirates of the Caribbean: Dead Man's Chest", year=2006), film('21 Jump Street', year=2012),
+         film('Mission: Impossible - Ghost Protocol', year=2011), film('Argo', year=2012), film('Top Gun: Maverick', year=2022), film('F9', year=2021, also=['Fast 9', 'F9: The Fast Saga']), film('X-Men', year=2000),
+         film('Blade Runner 2049', year=2017), film('The Rock', year=1996), film('Birdman or (The Unexpected Virtue of Ignorance)', year=2014)]
+OTHERS = [('Alien', 1979), ('Fargo', 1996), ('The Mission', 1986), ('Rocky', 1976), ('Dune', 1984), ('Maverick', 1994), ('Little Women', 2019), ('Little Shop of Horrors', 1986), ('The Exorcist', 1973), ('Batman', 1989)]
 
 
-@pytest.mark.parametrize('typed, title, year', [
-    ('muriels wedding', "Muriel's Wedding", 1994), ('MURIEL’S WEDDNIG', "Muriel's Wedding", 1994), ('amelie', 'Amélie', 2001), ('le fabuleux destin d amelie poulain', 'Amélie', 2001),
-    ('Le fabuleux destin d’Amélie Poulain', 'Amélie', 2001), ('hunger games', 'The Hunger Games: Mockingjay - Part 1', 2014), ('shaft', 'Shaft', 2000), ('Shaft (2019)', 'Shaft', 2019), ('shaft 2019', 'Shaft', 2019),
-    ('rocky 2', 'Rocky II', 1979), ('rocky iii', 'Rocky III', 1982), ('Heat', 'Heat', 1995), ('heta', None, None), ('fast and furious', 'Fast & Furious', 2009), ('little mis sunshne', 'Little Miss Sunshine', 2006),
-    ('rocky 4', None, None), ('rocky iiii', None, None), ('knives', None, None), ('', None, None), ('   ', None, None), ('the', None, None), ('x' * 5000, None, None)])
-def test_which_film_they_mean(typed, title, year):
+@pytest.fixture(autouse=True)
+def ready():
+    """What somebody typed is looked for among the well-known films too."""
+    from app import app
+    setup_db()
+    with app.app_context():
+        yield
+
+
+@pytest.fixture
+def others():
+    """Well-known films that aren't on the shelf."""
+    from app import app, db, PoolFilm
+    with app.app_context():
+        PoolFilm.query.delete()
+        db.session.add_all([PoolFilm(tmdb_id=890000 + n, title=t, year=y, vote_count=9000) for n, (t, y) in enumerate(OTHERS)])
+        db.session.add(PoolFilm(tmdb_id=890099, title='Endgame', year=1983, vote_count=40))         # (hardly anybody's heard of this one)
+        db.session.commit()
+
+
+MEANT = [
+    ('muriels wedding', "Muriel's Wedding"), ('MURIEL’S WEDDNIG', "Muriel's Wedding"), ('amelie', 'Amélie'), ('le fabuleux destin d amelie poulain', 'Amélie'), ('hunger games', 'The Hunger Games: Mockingjay - Part 1'),
+    ('shaft', 2000), ('Shaft (2019)', 2019), ('shaft 2019', 2019), ('rocky 2', 'Rocky II'), ('rocky iii', 'Rocky III'), ('rocky 5', 'Rocky V'), ('Heat', 'Heat'), ('fast and furious', 'Fast & Furious'),
+    ('little mis sunshne', 'Little Miss Sunshine'), ('seven', 'Se7en'), ('se7en', 'Se7en'), ('Seven (1995)', 'Se7en'), ('infinity war', 'Avengers: Infinity War'), ('avengers 3', 'Avengers: Infinity War'),
+    ('oceans 11', "Ocean's Eleven"), ('godfather 2', 'The Godfather Part II'), ('the godfather part ii', 'The Godfather Part II'), ('goblet of fire', 'Harry Potter and the Goblet of Fire'), ('harry potter', 'Harry Potter and the Goblet of Fire'),
+    ('deathly hallows', 2010), ('deathly hallows part 2', 2011), ('romeo and juliet', 'Romeo + Juliet'), ('batman vs superman', 'Batman v Superman: Dawn of Justice'), ('dune 2', 'Dune: Part Two'),
+    ('dune two', 'Dune: Part Two'), ('dune 2024', 'Dune: Part Two'), ('fear and loathing', 'Fear and Loathing in Las Vegas'), ('doctor strangelove', 1964), ('pirates of the carribean', "Pirates of the Caribbean: Dead Man's Chest"),
+    ('twenty one jump street', '21 Jump Street'), ('ghost protocol', 2011), ('mission impossible', 2011), ('maverick', 'Top Gun: Maverick'), ('fast 9', 'F9'), ('xmen', 'X-Men'), ('blade runer 2049', 'Blade Runner 2049'),
+    ('blade runner 2049', 'Blade Runner 2049'), ('birdman', 2014), ('alien covenant', 'Alien: Covenant'), ('covenant', 'Alien: Covenant'), ('argoo', None), ('shaft 1971', None), ('heta', None), ('rocky 4', None), ('rocky iiii', None),
+    ('knives', 'Knives Out'), ('little', None), ('', None), ('   ', None), ('the', None), ('part 1', None), ('x' * 5000, None), ('impossible', None),
+    # Another film's title is that film, and not half of one of these or a slip
+    ('alien', None), ('Alien (1979)', None), ('alien 1979', None), ('fargo', None), ('the mission', None), ('rocky', None), ('dune', None), ('the exorcist', None), ('batman', None)]
+
+
+def test_which_film_they_mean(others):
     import answers
-    f = answers.find(typed, SHELF)
-    assert (f and (f['names'][0], f['year'])) == (title and (title, year))
+    wrong = []
+    for typed, title in MEANT:
+        f = answers.find(typed, SHELF)
+        if (got := f and (f['year'] if isinstance(title, int) else f['names'][0])) != title:
+            wrong.append((typed[:40], title, got))
+    assert not wrong
+
+
+def test_half_a_title_doesnt_solve_a_marquee(others):
+    import answers
+    board = lambda title, year, *also: [film(title, year=year, also=list(also))]
+    assert not answers.find('Dune', board('Dune: Part Two', 2024), fronts=False) and not answers.find('Pirates of the Caribbean', board("Pirates of the Caribbean: Dead Man's Chest", 2006), fronts=False)
+    assert all(answers.find(said, board(*b), fronts=False) for said, b in (('dune 2', ('Dune: Part Two', 2024)), ('endgame', ('Avengers: Endgame', 2019)), ('sorcerers stone', ("Harry Potter and the Philosopher's Stone", 2001, "Harry Potter and the Sorcerer's Stone"))))
 
 
 def test_slips():
@@ -293,7 +340,8 @@ def ring(pool):
         PoolFilm.query.filter(PoolFilm.tmdb_id >= 860016).delete()
         for i in range(16):
             cast = [[300 + (i + k) % 16, f'Ring {(i + k) % 16}', None, 'Role'] for k in range(3)]
-            db.session.get(FilmFacts, 860000 + i).cast_json = json.dumps(cast)
+            row = db.session.get(FilmFacts, 860000 + i)
+            row.cast_json, row.cast_names = json.dumps(cast), f'Only in {i}'
         db.session.commit()
 
 
@@ -317,8 +365,18 @@ def test_theres_a_way_and_whats_offered_is_on_it(ring):
             mine = c.begin(NOW)
             first = c.view(st, mine, False, NOW)
             assert first['of'] == 'people' and 'way' not in first and 'par' not in first
-            assert a_way_through(st, mine) and c.kernels(st, mine) == 5 and c.said(st, mine).endswith(', the fewest there are')
+            assert a_way_through(st, mine) and c.kernels(st, mine) == 5 and c.said(st, mine).endswith(', the shortest way we know')
             assert c.view(st, mine, True, NOW)['connected']
+
+
+def test_not_two_films_somebodys_in_both_of(ring):
+    """However far down the list they are: there'd be a shorter way than the one it knows."""
+    import connect as c
+    from app import app, db, FilmFacts
+    with app.app_context():
+        FilmFacts.query.filter(FilmFacts.tmdb_id < 860016).update({'cast_names': 'A Face in the Crowd'}, synchronize_session=False)
+        db.session.commit()
+        assert c.make(NOW.date(), random.Random(1), set()) is None
 
 
 def test_going_back_and_giving_up(ring):

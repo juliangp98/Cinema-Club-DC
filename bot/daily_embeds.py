@@ -20,7 +20,7 @@ titles = lambda films: both([plain(f['title']) for f in films])
 def _cut(x, floors):
     """How a question of Deep cuts went, and how deep it could have gone."""
     said = f"{_film(x['film'])}: {floors[x['film']['floor']]['name']}, {x['film']['points']} points" if x['film'] else 'Out of time.' if x['how'] == 'time' else 'Skipped.'
-    return f"{x['ask']}\n{said}" + (f"\n-# The deepest: {titles(x['deepest'])}" if x['deepest'] else '')
+    return f"{x['ask']}\n{said}" + (f"\n-# Some of the deepest: {titles(x['deepest'])}" if x['deepest'] else '')
 
 
 def _deep_cuts(p, now, picked):
@@ -117,7 +117,7 @@ def _answers(p, now):
         could = [f"**{plain(now['rows'][c['n'] // 3]['name'])}, {now['cols'][c['n'] % 3]}**: {titles(c['could'])}" for c in now['cells'] if not c['film']]
         return ['What would have fit:', *could] if could else []
     if kind == 'connect':
-        return [_chain([now['from'], *now['chain'], now['to']])] if now['connected'] and now['tried'] <= now['par'] else ['A shortest way:', _chain(now['way'])]
+        return [_chain([now['from'], *now['chain'], now['to']])] if now['connected'] and now['tried'] <= now['par'] else ['One way there:', _chain(now['way'])]
     if kind == 'marquee':
         return [f"It's {_film(now['film'])}."]
     return [_placed(now), *(f"{f['year']} {plain(f['title'])}{' (missed)' if f['missed'] else ''}" for f in now['strip'])]

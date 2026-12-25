@@ -53,8 +53,8 @@ export default function Connect({ play, busy, onMove }) {
       )}
       {play.done && (!play.connected || tried > play.par) && (
         <>
-          <p className="ui-hint"><Icon name="compass" size={16} /> A shortest way, through {count(play.par, "person").replace("persons", "people")}</p>
-          <Chain items={play.way} label="A shortest way" />
+          <p className="ui-hint"><Icon name="compass" size={16} /> One way there, through {count(play.par, "person").replace("persons", "people")}</p>
+          <Chain items={play.way} label="One way there" />
         </>
       )}
     </div>

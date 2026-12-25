@@ -68,13 +68,16 @@ def make(day, rng, avoid):
         for c in r[4]:
             if len(of[c[0]]) < FILMS:
                 of[c[0]].append(r[0])
-    from app import db, PoolFilm
+    from app import db, FilmFacts, PoolFilm
     famous = [i for i, in db.session.query(PoolFilm.tmdb_id).filter(PoolFilm.vote_count >= FAMOUS).order_by(PoolFilm.tmdb_id) if i in films and str(i) not in avoid]
     if len(famous) < 2:
         return None
     par = rng.choice(PAR)
+    everyone = lambda i: set(db.session.get(FilmFacts, i).cast_names.split('\n'))
     for n in range(MAKES):
         a, z = rng.sample(famous, 2)
+        if everyone(a) & everyone(z):                          # somebody's in both, if only for a line: there'd be a shorter way than the one we know
+            continue
         way = _way(films, of, a, z)
         if way and (len(way) // 2 == par or n > MAKES // 2 and 2 <= len(way) // 2 <= 4):
             faces = {c[0]: _face(c) for i in way[::2] for c in by_id[i][4]}
@@ -181,4 +184,4 @@ def said(state, mine):
         return 'didn’t get there'
     links, n = (len(mine['chain']) + 1) // 2, mine['tried']
     how = f"connected them through {links} {'person' if links == 1 else 'people'}"
-    return how + (', the fewest there are' if n <= _par(state) else f' after trying {n}' if n > links else '')
+    return how + (', the shortest way we know' if n <= _par(state) else f' after trying {n}' if n > links else '')

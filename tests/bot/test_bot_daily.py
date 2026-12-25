@@ -208,7 +208,7 @@ def test_connect_two_films(bot):
     ana.pick('Who from Station 0?', 'Actor 1')
     assert 'Station 0 (1970) → Actor 1 → … → Station 2 (1972)' in ana.text and '9 more people to try.' in ana.text and re.search(r'\.c0\.1f5-', ana.embed.image.url)
     ana.press('Go back one').pick('Who from Station 0?', 'Actor 1').pick("Which of Actor 1's films?", 'Station 1 (1971)').pick('Who from Station 1?', 'Actor 2')
-    assert 'You connected them through 2 people after trying 3. +4 🍿' in ana.text and 'A shortest way:' in ana.text
+    assert 'You connected them through 2 people after trying 3. +4 🍿' in ana.text and 'One way there:' in ana.text
     bot.puzzle('connect', {'from': film(0), 'to': film(2), 'cast': [502, 503], 'way': [film(0), face(1), film(1), face(2), film(2)]})
     assert 'You didn’t get there.' in do(play(), "Today's puzzle", 'Play', 'Give up').text
 
