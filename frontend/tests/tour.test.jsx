@@ -143,16 +143,20 @@ describe("a page's tour", () => {
       expect(t.steps.length + 1).toBeGreaterThanOrEqual(3);
       expect(t.steps.length + 1).toBeLessThanOrEqual(6);
     }
-    expect(Object.keys(PAGE_TOURS).sort()).toEqual(["browse", "calendar", "challenge", "club", "discover", "feed", "film", "me", "play", "play-bingo", "play-challenges", "play-higher-lower", "play-trivia", "poll", "theatre", "theatres", "tournament"]);
+    expect(Object.keys(PAGE_TOURS).sort()).toEqual(["browse", "calendar", "challenge", "club", "discover", "feed", "film", "me", "play", "play-bingo", "play-challenges", "play-higher-lower", "play-open", "play-trivia", "poll", "theatre", "theatres", "tournament"]);
   });
 });
 
 test("the ? in the top bar, on pages with a tour", async () => {
-  const shell = { startPageTour: vi.fn() };
+  const shell = { startPageTour: vi.fn(), group: { id: 1 } };
   const { unmount } = renderPage(<TopbarTour />, { shell, route: "/play" });
   await userEvent.click(screen.getByRole("button", { name: "Tour of Play" }));
   expect(shell.startPageTour).toHaveBeenLastCalledWith("play");
   unmount();
+  const out = renderPage(<TopbarTour />, { shell: { ...shell, group: null }, route: "/play" });
+  await userEvent.click(screen.getByRole("button", { name: "Tour of Play" }));
+  expect(shell.startPageTour).toHaveBeenLastCalledWith("play-open");             // without a club it's another page
+  out.unmount();
   renderPage(<TopbarTour />, { shell, route: "/help" });
   expect(screen.queryByRole("button", { name: /Tour of/ })).toBeNull();            // Help has no tour of its own
 });

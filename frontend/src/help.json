@@ -369,12 +369,12 @@
     {
      "id": "need-account",
      "q": "Do I need an account?",
-     "a": "No, anyone can browse. The first time you RSVP, add to a watchlist or react, you get a private guest profile in this browser. Keep it by adding an email or signing in with Discord ([account menu → Keep your profile](me)); otherwise it stays on this device only."
+     "a": "No, anyone can browse, and [play the film games](help:open-games). The first time you RSVP, add to a watchlist or react, you get a private guest profile in this browser. Keep it by adding an email or signing in with Discord ([account menu → Keep your profile](me)); otherwise it stays on this device only."
     },
     {
      "id": "sign-in",
      "q": "How do I sign in?",
-     "a": "With an email link (no passwords: we send you a link that signs you in) or with Discord."
+     "a": "With an email link (no passwords: we send you a link that signs you in) or with Discord. Coming from the bot there's nothing to type: a link to a game in its private menu signs you in on the way. It says whose account it is first, works once, and only for five minutes, so don't pass it on: whoever opens it is signed in as you."
     },
     {
      "id": "clubs",
@@ -595,7 +595,12 @@
     {
      "id": "where-games",
      "q": "Where are the games?",
-     "a": "On [Play](play) (Play in the menu). Its first page, Today, lists everything waiting on you, each with one button (the question of the day, polls to vote in, challenge invites, your matches), then a tile for each part of Play. Each part has its own page, in the tabs along the top: [Challenges](play-challenges), [Trivia](play-trivia), [Bingo](play-bingo), [Polls](play-polls), [Games](play-games), [Records](play-records) and [Kernels](play-kernels). On a wide screen your kernels and the boards sit beside Today; on a phone they're the Kernels page. Trivia, bingo and challenges appear once a club organizer or admin turns them on in [Club settings → Games](club-settings-games)."
+     "a": "On [Play](play) (Play in the menu). Not in a club? [The film games are there for anyone](help:open-games). In one, its first page, Today, lists everything waiting on you, each with one button (the question of the day, polls to vote in, challenge invites, your matches), then a tile for each part of Play. Each part has its own page, in the tabs along the top: [Challenges](play-challenges), [Trivia](play-trivia), [Bingo](play-bingo), [Polls](play-polls), [Games](play-games), [Records](play-records) and [Kernels](play-kernels). On a wide screen your kernels and the boards sit beside Today; on a phone they're the Kernels page. Trivia, bingo and challenges appear once a club organizer or admin turns them on in [Club settings → Games](club-settings-games)."
+    },
+    {
+     "id": "open-games",
+     "q": "Can I play without an account?",
+     "a": "Yes. Open [Play](play) and press Play on any of the film games: Higher or lower, Who said it, Guess the still and trivia, at any level. Everyone who isn't in a club gets the same rounds, with new ones every day, up to 30 of each. Nothing's asked first, and who's playing isn't recorded: this browser holds a random number so your round is still there if you reload, the rounds are deleted after a few days, and what's kept is how many were played. Your best run of Higher or lower is remembered on this device. Kernels, records, bingo, polls, challenges and tournaments are for members of a [club](help:clubs)."
     },
     {
      "id": "polls",
@@ -879,7 +884,7 @@
     {
      "id": "public",
      "q": "Is anything public?",
-     "a": "What's playing is public. Your plans, comments and lists are only shown to members of your clubs (a guest profile's are private to you). [Calendar subscription links](me-calendar) work for anyone who has them; New link turns an old one off."
+     "a": "What's playing is public, and so are [the film games](help:open-games), which never use anything a member wrote or did. Your plans, comments and lists are only shown to members of your clubs (a guest profile's are private to you). [Calendar subscription links](me-calendar) work for anyone who has them; New link turns an old one off."
     }
    ]
   }

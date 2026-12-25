@@ -37,10 +37,12 @@ test("each address: its title, and noindex for private pages and filtered Browse
   setPageMeta(routeMeta("/calendar"));
   expect(head()).toMatchObject({ title: "Calendar · Cinema Club DC", robots: "index, follow" });
   expect(head().canonical).toMatch(/\/calendar$/);
-  for (const p of ["/me", "/club", "/feed", "/play", "/people/4", "/polls/3", "/challenges/3", "/tournaments/3", "/groups"]) {
+  for (const p of ["/me", "/club", "/feed", "/play/kernels", "/people/4", "/polls/3", "/challenges/3", "/tournaments/3", "/groups"]) {
     setPageMeta(routeMeta(p));
     expect(head().robots).toBe("noindex, follow");
   }
+  setPageMeta(routeMeta("/play"));                                       // the film games are for anybody
+  expect(head()).toMatchObject({ title: "Play · Cinema Club DC", robots: "index, follow" });
   setPageMeta(routeMeta("/browse", "?genres=horror"));
   expect(head().robots).toBe("noindex, follow");
   expect(head().canonical).toMatch(/\/browse$/);

@@ -12,7 +12,7 @@ Disallow: /polls
 Disallow: /members
 Disallow: /leaderboard
 Disallow: /feed
-Disallow: /play
+Disallow: /play/
 Disallow: /people
 Disallow: /styleguide
 Allow: /

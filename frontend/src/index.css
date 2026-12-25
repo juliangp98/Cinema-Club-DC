@@ -116,6 +116,7 @@ input { font-family: inherit; }
   background: var(--bg2);
   padding: 2.5rem;
 }
+.auth-box .btn-block + .btn-block { margin-top: 0.6rem; }
 .auth-note {
   font-size: var(--fs-md);
   line-height: 1.6;
@@ -1159,6 +1160,8 @@ a.profile-tab { text-decoration: none; }
 .play-board-gap { justify-content: center; color: var(--muted); }
 /* Quiz games on Play (R15) */
 .quiz-games { display: flex; flex-direction: column; gap: 0.75rem; }
+.open-lead { margin: 0 0 1.25rem; max-width: 62ch; }
+.open-games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; margin-bottom: 1.5rem; }
 .quiz-pair { display: flex; align-items: flex-start; gap: 0.75rem; }
 .quiz-film { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.25rem; text-align: center; }
 .quiz-film-poster { width: 84px; aspect-ratio: 2 / 3; border-radius: var(--radius); object-fit: cover; }

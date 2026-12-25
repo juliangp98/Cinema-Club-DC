@@ -64,7 +64,7 @@ def test_the_draft_is_only_yours_until_you_create_it(orga):
     assert orga.embed.fields[0].name == 'Scariest' and 'Hausu' in orga.embed.fields[0].value
     assert orga.labels[:3] == ['Create now', 'Wrong picks: cost nothing', 'Tell the channel: yes'] and 'Open in editor' in orga.labels and not any('Post' in x for x in orga.labels)
     editor = next(i for i in orga.menu.items if getattr(i, 'label', None) == 'Open in editor')
-    assert editor.url.endswith(f"/polls/new?draft={orga.at.split('d=')[1].split('&')[0]}")
+    assert f"next=/polls/new%3Fdraft%3D{orga.at.split('d=')[1].split('&')[0]}#" in editor.url                 # (and it signs them in on the way)
 
 
 def test_create_now_opens_it_once_and_tells_this_channel(bot, orga):

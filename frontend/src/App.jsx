@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, Suspense } from "react";
 import PageLoading, { LoadError } from "./ui/Loading";
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import DiscoverPage from "./pages/DiscoverPage";       // home: in the main bundle
 import lazyPage from "./lazyPage";
 
@@ -21,6 +21,8 @@ const FilmPage = lazyPage(() => import("./pages/FilmPage"));
 const BrowsePage = lazyPage(() => import("./pages/BrowsePage"));
 const FeedPage = lazyPage(() => import("./pages/FeedPage"));
 const PlayPage = lazyPage(() => import("./pages/PlayPage"));
+const OpenPlay = lazyPage(() => import("./pages/OpenPlay"));
+const FromDiscord = lazyPage(() => import("./pages/FromDiscord"));
 const HelpPage = lazyPage(() => import("./pages/HelpPage"));
 const TheatresPage = lazyPage(() => import("./pages/Theatres"), "TheatresPage");
 const TheatrePage = lazyPage(() => import("./pages/Theatres"), "TheatrePage");
@@ -81,6 +83,14 @@ function RequireSignIn({ user, children }) {
   const location = useLocation();
   if (!user) return <Navigate to={`/signin?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   return children;
+}
+
+// Play: a club's games for its members, the film games for everyone else. The rest of a club's pages there need an account.
+const OPEN_SECTIONS = { today: null, games: null, trivia: "trivia" };
+function Play({ user, groupId }) {
+  const { section = "today", game } = useParams();
+  if (!groupId && section in OPEN_SECTIONS) return <OpenPlay user={user} apiBase={API_BASE} focus={game === "higher-lower" ? "higher_lower" : OPEN_SECTIONS[section]} />;
+  return <RequireSignIn user={user}><PlayPage user={user} apiBase={API_BASE} groupId={groupId} /></RequireSignIn>;
 }
 
 const GROUP_KEY = "cinemaclub_group_id";             // the club you were last in, on this device
@@ -175,6 +185,7 @@ export default function App() {
       <Routes>
         {/* Emailed sign-in links land here. */}
         <Route path="/auth/verify" element={<VerifySignin apiBase={API_BASE} onLogin={handleLogin} />} />
+        <Route path="/auth/discord" element={<FromDiscord user={user} apiBase={API_BASE} onLogin={handleLogin} />} />
         <Route path="/signin" element={<SignIn user={user} apiBase={API_BASE} />} />
         {/* A member's own link to ask to join their club, and an admin's emailed invite. */}
         <Route path="/join/:token" element={<JoinPage user={user} setGroupId={handleSetGroupId} apiBase={API_BASE} />} />
@@ -203,12 +214,9 @@ export default function App() {
           <Route path="/people/:id" element={
             <RequireSignIn user={user}><PersonPage user={user} apiBase={API_BASE} groupId={scopeGroupId} /></RequireSignIn>} />
           <Route path="/styleguide" element={<RequireSignIn user={user}><StyleguidePage /></RequireSignIn>} />
-          <Route path="/play" element={
-            <RequireSignIn user={user}><PlayPage user={user} apiBase={API_BASE} groupId={scopeGroupId} /></RequireSignIn>} />
-          <Route path="/play/:section" element={
-            <RequireSignIn user={user}><PlayPage user={user} apiBase={API_BASE} groupId={scopeGroupId} /></RequireSignIn>} />
-          <Route path="/play/:section/:game" element={
-            <RequireSignIn user={user}><PlayPage user={user} apiBase={API_BASE} groupId={scopeGroupId} /></RequireSignIn>} />
+          {["/play", "/play/:section", "/play/:section/:game"].map(path => (
+            <Route key={path} path={path} element={<Play user={user} groupId={scopeGroupId} />} />
+          ))}
           <Route path="/club" element={
             <RequireSignIn user={user}><ClubPage user={user} apiBase={API_BASE} /></RequireSignIn>} />
           {/* The old Members and Leaderboard pages are on the Club page (R6b). */}

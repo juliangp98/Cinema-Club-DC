@@ -9,7 +9,8 @@ const ROUTES = [[/^\/$/, "discover"], [/^\/calendar$/, "calendar"], [/^\/browse$
                 [/^\/play\/trivia$/, "play-trivia"], [/^\/play\/bingo$/, "play-bingo"], [/^\/play\/games\/higher-lower$/, "play-higher-lower"], [/^\/club$/, "club"],
                 [/^\/polls\/(?!new$)[^/]+$/, "poll"], [/^\/challenges\/[^/]+$/, "challenge"], [/^\/tournaments\/[^/]+$/, "tournament"],
                 [/^\/me$/, "me"]];
-export const tourFor = pathname => ROUTES.find(([re]) => re.test(pathname))?.[1] || null;
+// Play without a club is its own page (pages/OpenPlay.jsx), with its own tour.
+export const tourFor = (pathname, inClub = true) => (!inClub && /^\/play(\/|$)/.test(pathname) ? "play-open" : ROUTES.find(([re]) => re.test(pathname))?.[1] || null);
 
 export const PAGE_TOURS = {
   discover: { title: "Discover", help: "finding", steps: [
@@ -76,6 +77,11 @@ export const PAGE_TOURS = {
     { target: ".play-tiles", title: "Every game", body: "A tile for each part of Play, with what's new in it. Tap one for its page." },
     { target: ".route-tabs", title: "Play's pages", body: "Challenges, trivia, bingo, polls, the quiz games, records and your kernels, each on its own page." },
     { target: ".play-side, .play-strip", title: "Your kernels", body: "Your kernels as you earn them, what's left to earn today, this month's board and this week's movers." },
+  ] },
+  "play-open": { title: "Play", help: "open-games", steps: [
+    { target: ".open-games", title: "Film games", body: "Press Play on any of them. There's no account to make, and everyone gets the same rounds, new every day." },
+    { target: ".open-games .seg, .open-games .ui-select", title: "Ways to play", body: "Some have more than one: go by running time instead of the year, keep to a decade, finish the line, or pick a level." },
+    { target: ".open-join", title: "With your club", body: "In a club your games earn kernels and keep your records, and there's bingo, polls, challenges and tournaments." },
   ] },
   "play-challenges": { title: "Challenges", help: "challenges", steps: [
     { target: ".ch-head", title: "Start one", body: "Challenge members to a game or a gauntlet for a pot of kernels, or start a tournament for three or more." },

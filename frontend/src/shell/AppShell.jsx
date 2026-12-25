@@ -42,6 +42,7 @@ const PUBLIC_NAV = [
   { ...DISCOVER, also: ["/browse", "/films", "/discover"] },
   { to: "/calendar", label: "Calendar", icon: "calendar" },
   { to: "/theatres", label: "Theatres", icon: "theatre" },
+  { to: "/play", label: "Play", icon: "games" },
 ];
 const CLUB_NAV = [
   { ...DISCOVER, also: ["/browse", "/films", "/discover", "/calendar"] },

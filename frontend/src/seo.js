@@ -89,7 +89,7 @@ export function faqLd(items) {
 // Private pages — accounts, clubs, games — are noindex; Browse's filtered
 // addresses too (the same films in endless combinations), with /browse as
 // their canonical.
-const PRIVATE = /^\/(me|club|feed|play|polls|challenges|tournaments|people|groups|signin|auth|invite|join|styleguide)(\/|$)/;
+const PRIVATE = /^\/(me|club|feed|play(?=\/)|polls|challenges|tournaments|people|groups|signin|auth|invite|join|styleguide)(\/|$)/;
 const ROUTES = [
   [/^\/$/, () => ({})],
   [/^\/calendar$/, () => ({ title: "Calendar", description: `Every showtime at ${city.phrase} repertory and independent theatres, day by day: film prints, Q&As, one-night-only shows and what's coming soon.` })],
@@ -97,6 +97,7 @@ const ROUTES = [
   [/^\/theatres$/, () => ({ title: "Theatres", description: `${city.phrase} independent and repertory theatres${knownFor().replace(/ —$/, ":")} a map of what plays at each, what's on tonight, and how to get there.` })],
   [/^\/theatres\/[^/]+$/, () => ({ title: "Theatre" })],
   [/^\/films\/[^/]+$/, () => ({ title: "Film" })],
+  [/^\/play$/, () => ({ title: "Play", description: "Film games for anybody, no account needed: higher or lower, guess the still, who said it, and film trivia. New rounds every day." })],
   [/^\/help$/, () => ({ title: "Help", description: `How ${SITE} works: finding films, making plans with a club, alerts, Discord and more.` })],
 ];
 const PRIVATE_TITLES = { me: "Me", club: "Club", feed: "Club feed", play: "Play", polls: "Poll", challenges: "Challenge", tournaments: "Tournament", people: "Member", groups: "Clubs",

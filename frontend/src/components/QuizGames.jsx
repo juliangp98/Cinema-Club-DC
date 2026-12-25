@@ -9,6 +9,7 @@ import { Segmented } from "../ui/TicketRow";
 import Loading, { LoadError } from "../ui/Loading";
 import Question, { Choices as Answers } from "../ui/Question";
 import { changed, getJson, send, useJson } from "../api";
+import { keep, recall } from "../storage";
 import SuggestPuzzle from "./SuggestPuzzle";
 
 // The quiz games (R15, quizzes.py): each its own switch in Club settings.
@@ -116,6 +117,9 @@ function Choices({ r, busy, onAnswer }) {
   return <Answers q={r} picked={r.picked} off={busy} onPick={onAnswer} label="Which film?" />;
 }
 
+// What a right answer's worth: kernels, or points for somebody who isn't in a club.
+const Worth = ({ r }) => `worth ${r.worth} ${r.visitor ? (r.worth === 1 ? "point" : "points") : "🍿"} now`;
+
 // "Show more" for the games that pay by how much you needed (still, reviews).
 function More({ r, busy, onAnswer, label }) {
   if (r.done || r.step >= r.steps) return null;
@@ -139,7 +143,7 @@ function Still({ r, busy, onAnswer, onNotThis, apiBase }) {
     <>
       <Poster className="quiz-still" wide={560} loading="eager" alt={r.done ? `A still from ${r.film.title}` : "A still, close up"}
               movie={{ poster_url: `${apiBase}${r.image}`, title: r.done ? r.film.title : "This still won't load" }} />
-      {!r.done && <p className="ui-hint">Step {r.step} of 3, worth {r.worth} 🍿 now</p>}
+      {!r.done && <p className="ui-hint">Step {r.step} of 3, <Worth r={r} /></p>}
       <Choices r={r} busy={busy} onAnswer={onAnswer} />
       <More r={r} busy={busy} onAnswer={onAnswer} label="Zoom out" />
       <Result r={r} />
@@ -197,9 +201,15 @@ function Ways({ modes, value, onChange }) {
                     value={value || "usual"} onChange={v => v && onChange(v === "usual" ? "" : v)} />;
 }
 
+// The best run of Higher or lower on this device, for somebody who isn't in a club.
+const BEST = "cinemaclub_open_best";
+
 // One game, played in place. `modes`: the ways to play it, where the game itself doesn't say (Higher or lower's
-// page); `more`: a link under it (to the game's own page).
-export function Game({ g, apiBase, groupId, modes = g.modes || [], more = null }) {
+// page); `more`: a link under it (to the game's own page). `open`: for anybody, with no club (pages/OpenPlay.jsx):
+// the same games from /api/open, with nothing earned.
+export function Game({ g, apiBase, groupId, modes = g.modes || [], more = null, open = false }) {
+  const base = `${apiBase}/api/${open ? "open" : "quizzes"}`;
+  const [best, setBest] = useState(() => (open ? parseInt(recall(BEST), 10) || 0 : g.best));
   const [r, setR] = useState(g.round);
   const [mode, setMode] = useState(g.round?.mode || "");
   const [busy, setBusy] = useState(false);           // "start" (a new round coming) or "answer"
@@ -213,8 +223,9 @@ export function Game({ g, apiBase, groupId, modes = g.modes || [], more = null }
     setBusy(path);
     setError(null);
     try {
-      const next = await send(`${apiBase}/api/quizzes/${path}`, "POST", { group_id: groupId, ...body });
+      const next = await send(`${base}/${path}`, "POST", open ? body : { group_id: groupId, ...body });
       setR(next);
+      if (open && next.kind === "higher_lower" && next.score > best) { setBest(next.score); keep(BEST, next.score); }
       if (path === "answer" && next.last?.paid) changed("kernels");      // your total, the month's board and the movers catch up
       if (path === "answer" && next.done) changed("games");               // and the game's page
     } catch (e) {
@@ -227,14 +238,15 @@ export function Game({ g, apiBase, groupId, modes = g.modes || [], more = null }
     }
   }
   async function catchUp() {
-    const now = await getJson(`${apiBase}/api/quizzes?group_id=${groupId}`, { cache: false }).catch(() => null);
+    const now = await getJson(open ? base : `${base}?group_id=${groupId}`, { cache: false }).catch(() => null);
     if (now) setR(now.games.find(x => x.kind === g.kind)?.round || null);
   }
   const Round = ROUNDS[g.kind];
   const between = (!r || r.done) && !(g.nothing && !r);
   return (
     <Panel tone="gold" className="quiz-game" title={`${g.label}${r?.mode_label ? `, ${r.mode_label}` : ""}`}
-           hint={`${g.by_step ? "3, 2 or 1 🍿" : `+${g.each} 🍿 a right call`}, ${r ? r.left_today : g.cap - g.earned_today} left today${g.best && !g.by_step ? `, best ${g.best}` : ""}`}
+           hint={open ? (g.by_step ? "3, 2 or 1 points" : g.kind === "higher_lower" && best > 0 ? `Your best run here: ${best}` : null)
+             : `${g.by_step ? "3, 2 or 1 🍿" : `+${g.each} 🍿 a right call`}, ${r ? r.left_today : g.cap - g.earned_today} left today${g.best && !g.by_step ? `, best ${g.best}` : ""}`}
            actions={between && (
              <button type="button" className="btn btn-sm btn-primary" disabled={!!busy}
                      onClick={() => call("start", { kind: g.kind, ...(mode ? { mode } : {}) })}>

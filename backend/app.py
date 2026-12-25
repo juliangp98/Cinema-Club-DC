@@ -93,9 +93,9 @@ from models import (  # noqa: E402 — the tables (models.py), re-exported
     GroupMembership,
     KernelGift, LetterboxdEntry, LetterboxdPast, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
     PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PosterColor, PushSubscription, QuizRound, Quote, RSVP,
-    Reaction, ReviewClues, Roast, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SentOnce, SharedRsvp, Showtime,
+    Reaction, ReviewClues, Roast, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SentOnce, SharedRound, SharedRsvp, Showtime,
     ShowtimeThread, StillOut, Stub, StubPost, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
-    TriviaQuestion, User, Watchlist)
+    TriviaQuestion, User, VisitorCount, VisitorRound, Watchlist)
 import bingo  # noqa: E402,F401 — it listens for a film's details changing, whoever changes them
 
 
@@ -644,7 +644,7 @@ from migrations import migrate, prepare_db, seed_theatres  # noqa: E402,F401 —
 # ─── Routes ───────────────────────────────────────────────────────────────────
 # Each area registers its routes on `app` when imported (routes/*.py).
 from routes import (alerts, auth, challenges, clubs, discord, help, internal, people, plans, polls,  # noqa: E402,F401
-                    quizzes, schedule, social, tidbits, tournaments)
+                    quizzes, schedule, social, tidbits, tournaments, visitors)
 
 
 if os.environ.get('WARM_PUBLIC_CACHE') == '1':      # the real server (not tests or scripts)

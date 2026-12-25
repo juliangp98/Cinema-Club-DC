@@ -7,7 +7,7 @@ import Icon from "./Icon";
 // welcome tour ends on it; nothing on the page itself offers one.
 export function TopbarTour() {
   const shell = useShell() || {};
-  const page = tourFor(useLocation().pathname);
+  const page = tourFor(useLocation().pathname, !!shell.group);
   if (!page || !shell.startPageTour) return null;
   return (
     <button type="button" className="topbar-icon topbar-tour" aria-label={`Tour of ${PAGE_TOURS[page].title}`}

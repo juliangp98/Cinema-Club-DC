@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useJson } from "../api";
 import { Segmented } from "../ui/TicketRow";
 import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
 import { CLUB_SETTINGS, settingsPath } from "../settingsPages";
@@ -26,10 +27,13 @@ export function gamesNow(group) {
 export default function ClubGames({ group, apiBase, club }) {
   const { run, update, set } = club;
   const { trivia = {}, bingo = {}, challenges = {}, quizzes = {} } = group;
+  const visitors = useJson(`${apiBase}/api/open/played?group_id=${group.id}`).data?.played;      // (only the home club's admins are told)
   return (
     <>
       <p className="ui-hint ui-settings-intro">Each is off until you turn it on. What they post in Discord is under <Link to={settingsPath(CLUB_SETTINGS, "posts")}>What
         the bot posts</Link>, and members choose their own reminders in their Alerts.</p>
+      {visitors && <p className="ui-hint ui-settings-intro">People who aren&apos;t in a club can play the film games too: {visitors.started
+        ? `${count(visitors.started, "round")} this week, ${visitors.finished} of them finished` : "none this week"}.</p>}
       <SettingsGroup title="Trivia">
         <SwitchRow label="Question of the day" checked={!!trivia.enabled} onChange={set("trivia_enabled")}
                    hint="One a day, the same for everyone, about films and classic quotes, or from a quiz game that's on. A right answer is worth 1, 2 or 3 kernels." />

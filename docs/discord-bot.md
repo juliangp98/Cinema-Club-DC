@@ -8,7 +8,9 @@ and the bot serves each for that club. It talks only to the backend's internal A
 
 Nobody needs a site account to use it: the first personal command a member uses in a connected server
 makes them a Discord-only account in that server's club. "Sign in with Discord" on the site (or a code from there, in `/profile`)
-joins it to a site account later.
+joins it to a site account later. In the menus only they see, a link to one of the site's games signs in whoever pressed
+(`bot/site_links.py`, `/api/auth/from-discord`): it names the account first, works once and for five minutes. Links in posts are plain ones, and
+land on the film games anybody may play (`backend/visitors.py`).
 
 ## What it does
 

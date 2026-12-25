@@ -1084,6 +1084,44 @@ class QuizRound(db.Model):
     finished_at = db.Column(db.DateTime)
 
 
+class SharedRound(db.Model):
+    """A round of a game that everybody without an account gets (visitors.py): a day's first of its kind, its second… `state_json`:
+    all of it, answers included. Goes after a few days."""
+    id = db.Column(db.Integer, primary_key=True)
+    day = db.Column(db.Date, nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    mode = db.Column(db.String(20), nullable=False, default='')
+    n = db.Column(db.Integer, nullable=False)
+    state_json = db.Column(db.Text, nullable=False)
+    __table_args__ = (db.UniqueConstraint('day', 'kind', 'mode', 'n'),)
+
+
+class VisitorRound(db.Model):
+    """What somebody without an account has done with a SharedRound. `visitor`: a random number in their browser's session
+    ('u<id>' for an account with no club). `state_json`: how far they are and what they picked. Goes after a few days too."""
+    id = db.Column(db.String(20), primary_key=True)
+    visitor = db.Column(db.String(40), nullable=False, index=True)
+    shared_id = db.Column(db.Integer, db.ForeignKey('shared_round.id'), nullable=False)
+    day = db.Column(db.Date, nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    mode = db.Column(db.String(20), nullable=False, default='')
+    n = db.Column(db.Integer, nullable=False)
+    state_json = db.Column(db.Text, nullable=False)
+    status = db.Column(db.String(8), nullable=False, default='open')     # open | done
+    score = db.Column(db.Integer, nullable=False, default=0)
+    created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    shared = db.relationship('SharedRound', lazy='joined')
+    __table_args__ = (db.UniqueConstraint('visitor', 'day', 'kind', 'mode', 'n'),)
+
+
+class VisitorCount(db.Model):
+    """How many rounds visitors began and finished, a day and a game. All that's kept of them."""
+    day = db.Column(db.Date, primary_key=True)
+    kind = db.Column(db.String(20), primary_key=True)
+    started = db.Column(db.Integer, nullable=False, default=0)
+    finished = db.Column(db.Integer, nullable=False, default=0)
+
+
 class Challenge(db.Model):
     """Members playing the same set of a game against each other, with
     kernels on the line (challenges.py). `state_json`: the questions, made as

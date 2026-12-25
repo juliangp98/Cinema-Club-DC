@@ -51,8 +51,9 @@ import discord
 from discord import app_commands
 
 import embeds
+import site_links
 from wording import plain
-from .shared import (InItsClub, Unreached, api, api_failure, client, club, club_of, discord_identity, dm_clubs, manages_server,
+from .shared import (SITE_URL, InItsClub, Unreached, api, api_failure, client, club, club_of, discord_identity, dm_clubs, manages_server,
                      no_club_words, register, takes_part, use_club)
 
 PATIENCE = 1.2                   # seconds before a screen says it's coming
@@ -625,8 +626,9 @@ class _Drawn:
                 last += [link('See it', up.url), MenuTakeDown(up.channel_id, up.message_id)]
             else:
                 last.append(MenuPost(posting.label(interaction), posting.start(interaction, place.kind, own=card.own) == 'channel'))
-        if card.site:
-            last.append(link(*card.site))
+        if card.site:                                        # (only they see this message: a link to a game signs them in)
+            label, url = card.site
+            last.append(link(label, site_links.signed_in(url, SITE_URL, interaction.user.id)))
         embed = card.embed
         if embed is not None and club() and not interaction.guild_id and not embed.author.name:
             name = await _which_club(interaction)
