@@ -181,7 +181,8 @@ def posts_embed(s, there=None):
             lines[_theatres(s) or 'Off'] = ['New showtimes']
         for r in s['posts']:
             if r['when'] == when:
-                lines.setdefault(dict((v, name) for v, name in r['modes'])[r['value']], []).append(r['label'])
+                how = dict((v, name) for v, name in r['modes'])[r['value']] if len(r['modes']) > 2 else 'On' if _on(r) else 'Off'
+                lines.setdefault(how, []).append(r['label'])
         if lines:
             embed.add_field(name=title, inline=False, value='\n'.join(f"{', '.join(labels)}: **{embeds._short(how, 700)}**" for how, labels in lines.items()))
     if any(['ask', 'Ask first'] in r['modes'] for r in s['posts']):

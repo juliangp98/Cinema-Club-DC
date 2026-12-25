@@ -267,7 +267,7 @@ def test_what_the_bot_posts(bot):
     oz.pick('Question of the day', 'ask').pick("The month's bingo card", 'always').pick('Goes up by itself', 'Bingo wins').pick('New showtimes', 'suns')
     said = fields(oz.embed)
     assert said['Every day'] == "What's on tonight: **Off**\nQuestion of the day: **Ask first**" and said['Every week and month'].endswith("The month's bingo card: **Always**")
-    assert said['When something happens'].startswith('New showtimes: **SUNS**\n') and 'Bingo wins: **Always**' in said['When something happens']
+    assert said['When something happens'].startswith('New showtimes: **SUNS**\n') and said['When something happens'].endswith('\nBingo wins: **On**')
     assert oz.labels == ['[Goes up by itself: tick any]', '[Question of the day]', "[The month's bingo card]", '[New showtimes: tick any theatre]', "This week's digest", 'Back', 'Home', 'On the site']
     with app.app_context():
         assert (group().trivia_post, group().bingo_card_post, group().bingo_wins_post, group().milestones_post) == ('ask', 'always', 'always', False)
