@@ -144,7 +144,7 @@ def test_typing_a_game_goes_right_to_it(club):
     assert typed(phone(), game='grid').at == 'pz?g=gr' and typed(phone(), game="Today's puzzle").at.startswith('pz')
     assert 'said' in typed(phone(), game='who said').at                                    # typed, not picked
     ana = typed(phone(), game='still')
-    assert ana.also[0].text == "That game isn't on in this club. There's Today's puzzle, Deep cuts, Four reels, Ten in a row, The grid, Connect two films, Marquee, Timeline, Trivia, Bingo card, Higher or lower and Who said it."
+    assert ana.also[0].text == "That game isn't on in this club. There's Today's puzzle, Deep cuts, Four reels, Ten in a row, The grid, Connect two films, Marquee, Timeline, Trivia, Bingo card, Higher or lower, Who said it and Closest without going over."
 
 
 def test_buttons_from_before_the_menus_still_work(club):
