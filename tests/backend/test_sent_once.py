@@ -99,7 +99,7 @@ def test_what_the_screen_is_told(two):
     who = {'discord_user_id': '501', 'group_id': 1}
     s = c.get('/api/internal/challenges/setup', headers=H, query_string={**who, 'users': '502,777', 'key': 'k'}).json
     assert s['names'] == {'502': 'Bea'} and s['available'] == 10 and s['used'] is False and s['members'] is None
-    assert [g['value'] for g in s['games']] == ['higher_lower', 'random', 'gauntlet'] and set(s['closes']) == {'hour', 'tonight', 'days'}
+    assert [g['value'] for g in s['games']] == ['higher_lower', 'connect', 'random', 'gauntlet'] and set(s['closes']) == {'hour', 'tonight', 'days'}
     send(key='k')
     s = c.get('/api/internal/challenges/setup', headers=H, query_string={**who, 'key': 'k', 'members': '1'}).json
     assert s['used'] is True and {'key': '502', 'name': 'Bea'} in s['members'] and len(s['members']) <= 25

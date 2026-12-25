@@ -123,7 +123,7 @@ def test_read_only_people_are_told_before_they_set_one_up(club):
     shared._takes_part.clear()                                 # (remembered for a minute)
     for at in ('new', 'cup-new'):
         assert club.bot.READ_ONLY_MSG in club.cal.open(at).text and club.cal.labels == ['Back', 'Home']
-    assert club.cal.type(play.play).labels == ['Quiz games', 'Challenges', 'Tournaments', 'Who to challenge', 'Polls', 'My kernels',
+    assert club.cal.type(play.play).labels == ['Quiz games', 'Challenges', 'Tournaments', 'Who to challenge', 'Closest', 'Polls', 'My kernels',
                                                'Back', 'Home', 'Play on the site']               # no Challenge someone
     for at in (('quiz', {'g': 'higher_lower'}), ('cups', {}), ('challenges', {})):
         screen = club.cal.open(at[0], **at[1])
