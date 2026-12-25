@@ -203,6 +203,7 @@ def migrate():
         "WHERE removed_at IS NOT NULL AND removed_discord_id IS NULL",
         # R8: alerts
         "ALTER TABLE user ADD COLUMN notify_prefs TEXT",
+        "ALTER TABLE user ADD COLUMN gone_at DATETIME",
         # Phase 8: a show gone from the venue's site is off sale (likely sold out), not cancelled
         "ALTER TABLE showtime ADD COLUMN off_sale_at DATETIME",
         "ALTER TABLE scrape_run ADD COLUMN off_sale_showtimes INTEGER DEFAULT 0",
@@ -639,6 +640,8 @@ def prepare_db():
             print(f'Merging repeated films failed: {type(e).__name__}: {e}', flush=True)
         seed_theatres()
         seed_admin()
+    import leaving
+    leaving.again()                                        # (if a backup from before somebody left was put back)
 
 
 def seed_admin():
@@ -648,6 +651,8 @@ def seed_admin():
     if not email:
         return
     user = User.query.filter_by(email=email).first()
+    if not user and GroupMembership.query.filter_by(role='admin', status='active').first():
+        return                                             # it's been set up, and they've deleted their account since
     if not user:
         user = User(
             email=email,

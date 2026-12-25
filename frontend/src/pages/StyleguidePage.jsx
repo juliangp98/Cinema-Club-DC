@@ -287,6 +287,7 @@ export default function StyleguidePage() {
         <Panel tone="gold" title="Gold" hint="Games">For games and highlights.</Panel>
         <Panel tone="go" title="Go" hint="Green edge">"Did you make it?" and other yes-moments.</Panel>
         <Panel tone="tile" title="Tile" kicker>Compact, for side rails.</Panel>
+        <Panel title="With a list"><ul className="ui-bullets"><li>One thing to know.</li><li>And another.</li></ul></Panel>
         <Panel tone="plain" title="Plain" kicker>No box: something to read. A box is for what you can act on.</Panel>
       </div>
       <Panel tone="callout" title="Callout" actions={<button type="button" className="btn btn-primary">Do the thing</button>}>

@@ -43,6 +43,7 @@ class User(db.Model):
     # R3d: what to do with your site actions in Discord, per kind:
     # {"rsvp"|"poll"|"comment": "ask"|"always"|"never"} (missing = ask)
     share_prefs = db.Column(db.Text)
+    gone_at = db.Column(db.DateTime)                 # they deleted their account: nothing of them is left in this row (leaving.py)
     # R5b: a guest profile — made automatically on a visitor's first RSVP,
     # watchlist add or reaction; private to them until they keep it.
     is_guest = db.Column(db.Boolean, default=False)
@@ -121,6 +122,7 @@ class User(db.Model):
             'letterboxd_connected': bool(self.letterboxd_sync),      # diary sync on (R10f)
             'share_prefs': core.share_prefs(self),
             'is_guest': bool(self.is_guest),
+            **({'gone': True} if self.gone_at else {}),
             'tour_seen': self.tour_seen_at is not None,
             'taste_public': bool(self.taste_public),
             'roastable': self.roastable is not False,
@@ -155,7 +157,7 @@ class LoginToken(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     token_hash = db.Column(db.String(64), unique=True, nullable=False)
     email = db.Column(db.String(120), nullable=False, index=True)
-    purpose = db.Column(db.String(10), nullable=False)  # 'login' | 'signup' | 'invite'
+    purpose = db.Column(db.String(10), nullable=False)  # 'login' | 'signup' | 'invite' | 'discord' | 'delete'
     name = db.Column(db.String(100))                    # display name, for signups
     request_ip = db.Column(db.String(64), index=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))

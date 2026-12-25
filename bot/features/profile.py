@@ -417,7 +417,8 @@ async def privacy_out(m, on=''):
 @menu.screen('account', parent='profile')
 async def account(m):
     p = await api.get('/api/internal/profile', **m.who)
-    return menu.Card(people_embeds.account_embed(p, SITE_NAME), [[menu.button('Enter a code', menu.to('code'))]], site=('Open the site', SITE_URL))
+    return menu.Card(people_embeds.account_embed(p, SITE_NAME), [[menu.button('Enter a code', menu.to('code')), menu.link('Delete my account', f'{SITE_URL}/delete-account')]],
+                     site=('Open the site', SITE_URL))
 
 
 @menu.form('code', 'Your code from the site', [menu.Field('code', 'Code', 'The six characters, from Settings on the site, beside Discord', max=12)])

@@ -254,6 +254,26 @@ def test_rematch_and_double_or_nothing(club):
     assert client(club['Ana']).get(f'/api/challenges/{cid}').json['rematch'] == r.json['id']
 
 
+def test_a_rematch_asks_whoever_is_still_in_the_club(club):
+    from app import app, GroupMembership
+    import joining
+    cid = make(club, opponents=[club['Bo'], club['Cy']], stake=0).json['id']
+    for who in ('Bo', 'Cy'):
+        act(club, who, cid, 'respond', accept=True)
+    for who in ('Ana', 'Bo', 'Cy'):
+        play(club, who, cid, [True, False, True])
+    out = lambda who: joining.leave(GroupMembership.query.filter_by(user_id=club[who], status='active').one())
+    offered = lambda: client(club['Ana']).get(f'/api/challenges/{cid}').json['you']['can_rematch']
+    with app.app_context():
+        out('Cy')
+    assert offered()
+    r = act(club, 'Ana', cid, 'rematch')
+    assert r.status_code == 201 and [p['user']['name'] for p in r.json['players']] == ['Ana', 'Bo']
+    with app.app_context():
+        out('Bo')
+    assert not offered() and act(club, 'Ana', cid, 'rematch').status_code == 400
+
+
 def test_higher_or_lower_is_one_run_on_the_same_films(club):
     cid = make(club, kind='higher_lower', opponents=[club['Bo']]).json['id']
     act(club, 'Bo', cid, 'respond', accept=True)

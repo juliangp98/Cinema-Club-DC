@@ -129,9 +129,12 @@ def email_signin_link(to_email, link_url, purpose):
         subject, intro, button = (f'Confirm your {SITE_NAME} account',
                                   'Confirm your email to finish creating your account.',
                                   'Confirm &amp; Sign In')
+    elif purpose == 'delete':
+        subject, intro, button = (f'Delete your {SITE_NAME} account?',
+                                  "Use this link to confirm it's you. Nothing is deleted until you press Delete on the page it opens.", "It's me")
     else:
         subject, intro, button = (f'Your {SITE_NAME} sign-in link',
                                   'Use this link to sign in.', 'Sign In')
     return core.send_email(to_email, subject, email_page(
         f"""<p>{intro} It works once and expires in 15 minutes.</p>{email_button(link_url, button)}
-        {email_small("If you didn't ask for this, you can ignore this email. Nobody can sign in without this link.")}"""))
+        {email_small("If you didn't ask for this, you can ignore this email. Nobody can " + ('delete it' if purpose == 'delete' else 'sign in') + " without this link.")}"""))

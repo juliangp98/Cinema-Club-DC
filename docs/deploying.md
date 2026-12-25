@@ -166,7 +166,8 @@ project folder every night at 4 (the newest 14 are kept), before the day's first
 update's migrations (the newest 5), again before an update rewrites what's saved (`before-update`, the newest 3), and
 before a club is deleted (`before-delete`, the newest 5). The pictures people uploaded go along in `backups/media/`, each once,
 and a restore puts back any that are missing. Each copy is checked before it gets its name. They hold members' emails:
-`backups/` stays out of git and the images, so add it to Hyper Backup to have a copy off the NAS.
+`backups/gone.txt` has the numbers of accounts people deleted, so that putting back an older copy deletes them again when the backend
+starts: keep it with the copies. `backups/` stays out of git and the images, so add it to Hyper Backup to have a copy off the NAS.
 `sudo docker logs cinemaclub-backend | grep -i backup` says when the last ones were made, or why one failed.
 
 ```bash

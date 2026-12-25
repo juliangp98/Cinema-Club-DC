@@ -128,6 +128,8 @@ a.chip:hover { border-color: var(--amber); color: var(--amber); }
 p.ui-hint { margin: 0.35rem 0; }
 .ui-hint a { color: var(--amber); text-decoration: underline; }
 /* A game or feature that's off, said once where it would be. */
+/* A short list to read, in a Panel. */
+.ui-bullets { margin: 0; padding-left: 1.1rem; font-size: var(--fs-sm); display: flex; flex-direction: column; gap: 0.3rem; }
 .ui-note { font-size: var(--fs-sm); color: var(--muted); margin: 0 0 1rem; }
 
 /* ── Panel: every bordered box (ui/Panel.jsx) ──────────────────────────── */

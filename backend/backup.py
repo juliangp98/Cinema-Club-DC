@@ -161,6 +161,23 @@ def forget_picture(url):
         os.remove(os.path.join(folder(), 'media', name))
 
 
+def note_gone(uid, made):
+    """Somebody deleted their account: only their number, and when it was made, so an old copy that's put back doesn't bring them back."""
+    if folder():
+        os.makedirs(folder(), exist_ok=True)
+        with open(os.open(os.path.join(folder(), 'gone.txt'), os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600), 'a', encoding='utf-8') as f:
+            f.write(f'{uid} {made}\n')
+
+
+def gone():
+    """[(number, when it was made)] of those."""
+    path = os.path.join(folder() or '.', 'gone.txt')
+    if not folder() or not os.path.exists(path):
+        return []
+    with open(path, encoding='utf-8') as f:
+        return [(int(uid), made) for uid, _, made in (line.strip().partition(' ') for line in f) if uid.isdigit()]
+
+
 def _pictures_back(path):
     """The pictures the restored database wants that aren't on the site any more. How many."""
     kept, live = os.path.join(folder() or '.', 'media'), uploads()

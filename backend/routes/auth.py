@@ -130,7 +130,7 @@ def _issue_signin_link(email, purpose, name=None, join=None):
     recent = LoginToken.query.filter(LoginToken.created_at > since, LoginToken.purpose != 'invite')
     if (recent.filter(LoginToken.email == email).count() >= SIGNIN_MAX_PER_EMAIL
             or (ip and recent.filter(LoginToken.request_ip == ip).count() >= SIGNIN_MAX_PER_IP)):
-        return jsonify({'error': 'Too many sign-in emails requested. Try again in 15 minutes.'}), 429
+        return jsonify({'error': f"Too many {'emails' if purpose == 'delete' else 'sign-in emails'} requested. Try again in 15 minutes."}), 429
 
     token = secrets.token_urlsafe(32)
     asker = current_user()
@@ -141,7 +141,7 @@ def _issue_signin_link(email, purpose, name=None, join=None):
     # Old rows only matter for rate limiting; keep the table small.
     LoginToken.query.filter(LoginToken.created_at < now - timedelta(days=1), LoginToken.expires_at < now).delete()
     db.session.commit()
-    if not core.email_signin_link(email, f"{FRONTEND_URL}/auth/verify?token={token}{'&join=1' if join else ''}", purpose):
+    if not core.email_signin_link(email, f"{FRONTEND_URL}/{'delete-account' if purpose == 'delete' else 'auth/verify'}?token={token}{'&join=1' if join else ''}", purpose):
         other = ' or sign in with Discord' if _discord_oauth_enabled() else ''
         return jsonify({'error': f"We couldn't send the email just now. Try again in a few minutes{other}."}), 503
     return None
@@ -358,11 +358,13 @@ def auth_providers():
 @app.route('/api/auth/discord/start')
 def discord_oauth_start():
     """Begin "Sign in with Discord" (mode=login), or "Connect Discord" for the
-    signed-in user (mode=connect). Only the `identify` scope is requested."""
+    signed-in user (mode=connect), or confirm it's them (mode=sure: account.py).
+    Only the `identify` scope is requested."""
     if not _discord_oauth_enabled():
         return redirect(f"{FRONTEND_URL}/?{urlencode({'discord_error': 'unavailable'})}")
     viewer = current_user()
-    mode = 'connect' if request.args.get('mode') == 'connect' and viewer and not viewer.is_guest else 'login'
+    asked = request.args.get('mode')
+    mode = asked if asked in ('connect', 'sure') and viewer and not viewer.is_guest else 'login'
     state = secrets.token_urlsafe(24)
     # Where to land afterwards: only a path on this site (never another host).
     nxt = request.args.get('next') or '/'
@@ -370,7 +372,7 @@ def discord_oauth_start():
     session['discord_oauth'] = {'state': state, 'mode': mode, 'next': nxt[:300]}
     return redirect('https://discord.com/oauth2/authorize?' + urlencode({
         'client_id': core.DISCORD_CLIENT_ID, 'response_type': 'code', 'scope': 'identify',
-        'redirect_uri': _discord_redirect_uri(), 'state': state, 'prompt': 'none',
+        'redirect_uri': _discord_redirect_uri(), 'state': state, 'prompt': 'consent' if mode == 'sure' else 'none',
     }))
 
 
@@ -415,6 +417,14 @@ def discord_oauth_callback():
     avatar = (f"https://cdn.discordapp.com/avatars/{discord_id}/{me['avatar']}.png?size=128"
               if me.get('avatar') else None)
     existing = User.query.filter_by(discord_user_id=discord_id).first()
+
+    if pending['mode'] == 'sure':
+        from routes import account
+        user = current_user()
+        if not user or user.discord_user_id != discord_id:
+            return back(discord_error='signed_out' if not user else 'not_you')
+        account.sure(user)
+        return back(discord='sure')
 
     if pending['mode'] == 'connect':
         user = current_user()

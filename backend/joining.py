@@ -312,3 +312,18 @@ def let_in(m, email=False):
     db.session.commit()
     if email and m.user.email:
         clubs.email_approved(m.user.email, m.group.name)
+
+
+# ─── Out ──────────────────────────────────────────────────────────────────────
+
+def leave(m, taken_out=False):
+    """Somebody who's in leaves, or an admin takes them out: their plans go with them, and what they were playing is forfeited. Commits."""
+    import challenges
+    import member_edits
+    from app import User, db, take_plans_along
+    uid, gid = m.user_id, m.group_id
+    take_plans_along(uid, gid)
+    member_edits.left_club(m)
+    m.leave(taken_out=taken_out)
+    db.session.commit()
+    challenges.left_club(db.session.get(User, uid), gid)

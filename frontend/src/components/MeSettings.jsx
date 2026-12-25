@@ -17,7 +17,7 @@ import { ASK_ALWAYS_NEVER, Segmented } from "../ui/TicketRow";
 import { useShell } from "../shell/AppShell";
 import CalendarLinks from "./CalendarLinks";
 import LetterboxdOwner from "./LetterboxdOwner";
-import NotifySettings from "./NotifySettings";
+import NotifySettings, { pushHere } from "./NotifySettings";
 import TasteEditor from "./TasteEditor";
 import { askFirst } from "../ui/ask";
 
@@ -433,11 +433,17 @@ function PrivacyPage({ apiBase, save }) {
 
 function AccountPage({ user, apiBase, save }) {
   const [, shell] = useMine();
+  async function everywhereElse() {
+    if (!(await askFirst("Sign out everywhere else?", { yes: "Sign out", detail: "Every other phone and browser that's signed in as you is signed out, and push alerts stop there. This one stays signed in, and calendar links keep working." }))) return;
+    const push = await pushHere();
+    save(() => send(`${apiBase}/api/me/sign-out-everywhere`, "POST", { endpoint: push?.endpoint }), "Signed out everywhere else");
+  }
   return (
     <>
       <SettingRow label="Signed in" hint={accountLabel(user)}>
         {user.is_guest && <Link className="btn btn-sm btn-primary" to="/signin?next=%2Fme">Keep your profile</Link>}
         <button type="button" className="btn btn-sm btn-ghost" onClick={() => shell.logout?.()}>Sign out</button>
+        {!user.is_guest && <button type="button" className="btn btn-sm btn-ghost" onClick={everywhereElse}>Sign out everywhere else</button>}
       </SettingRow>
       <DiscordRow user={user} apiBase={apiBase} />
       {!user.is_guest && (
@@ -449,6 +455,13 @@ function AccountPage({ user, apiBase, save }) {
         </div>
       )}
       {!user.is_guest && <AdminChanges apiBase={apiBase} save={save} />}
+      {!user.is_guest && (
+        <SettingsGroup title="Leaving">
+          <SettingRow id="me-delete" label="Delete my account" hint="Your name, films, comments and everything else that's yours. You'll see what goes first, and confirm it's you.">
+            <Link className="btn btn-sm btn-danger" to="/delete-account">Delete…</Link>
+          </SettingRow>
+        </SettingsGroup>
+      )}
     </>
   );
 }

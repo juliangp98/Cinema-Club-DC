@@ -650,7 +650,7 @@ from migrations import migrate, prepare_db, seed_theatres  # noqa: E402,F401 —
 
 # ─── Routes ───────────────────────────────────────────────────────────────────
 # Each area registers its routes on `app` when imported (routes/*.py).
-from routes import (alerts, auth, challenges, closest, clubs, discord, help, internal, people, plans, polls,  # noqa: E402,F401
+from routes import (account, alerts, auth, challenges, closest, clubs, discord, help, internal, people, plans, polls,  # noqa: E402,F401
                     puzzles, quizzes, schedule, social, tidbits, tournaments, visitors)
 
 

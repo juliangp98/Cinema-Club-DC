@@ -658,17 +658,25 @@ def end_now(ch, user, now=None):
 
 
 def rematch(ch, user, double=False, now=None):
-    """The same challenge again — same game, same players (invited again),
+    """The same challenge again — same game, same players (invited again, those still in the club),
     the same stake or double it (up to the club's limit)."""
     from app import db, Group
     if ch.status != 'done' or not player(ch, user.id) or ch.tournament_id:
         return None, 'Only players can ask for a rematch once it’s decided.'
     group = db.session.get(Group, ch.group_id)
     stake = min(ch.stake * 2 if double else ch.stake, group.challenge_max_stake or 10)
-    others = [p.user_id for p in in_game(ch) if p.user_id != user.id]
+    others = _still_here(ch, user.id)
+    if not others:
+        return None, 'Nobody else who played is in the club any more.'
     return create(group, user, {'rounds': rounds(ch), 'opponents': others, 'seats': 0, 'stake': stake,
                                 'deadline': 'tonight', 'visibility': ch.visibility, 'reveal': ch.reveal},
                   now, rematch_of=ch.id)
+
+
+def _still_here(ch, uid):
+    """Who else played it, and is still in the club."""
+    from app import member_ids
+    return [p.user_id for p in in_game(ch) if p.user_id != uid and p.user_id in member_ids(ch.group_id)]
 
 
 def rematches(ch):
@@ -902,7 +910,7 @@ def as_dict(ch, viewer_id, asked=True):
                    'can_cancel': yours and not started(ch), 'can_set_games': yours and not started(ch),
                    'can_end': yours and not any(p.status == 'accepted' for p in ch.players),
                    'can_rematch': bool(me and ch.status == 'done' and me.status in ('finished', 'forfeit')
-                                       and not ch.tournament_id)}}
+                                       and not ch.tournament_id and _still_here(ch, me.user_id))}}
     out['tournament'] = _tournament_of(ch)
     out['rematch'] = once(('rematches', ch.group_id), lambda: dict(
         Challenge.query.filter(Challenge.group_id == ch.group_id, Challenge.rematch_of.isnot(None))

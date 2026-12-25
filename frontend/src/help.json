@@ -338,6 +338,10 @@
   "play-challenges": {
    "label": "Challenges on Play",
    "to": "/play/challenges"
+  },
+  "me-delete": {
+   "label": "Settings → Account",
+   "to": "/me?tab=settings&page=account#me-delete"
   }
  },
  "sections": [
@@ -904,6 +908,16 @@
      "id": "public",
      "q": "Is anything public?",
      "a": "What's playing is public, and so are [the film games](help:open-games), which never use anything a member wrote or did. Your plans, comments and lists are only shown to members of your clubs (a guest profile's are private to you). [Calendar subscription links](me-calendar) work for anyone who has them; New link turns an old one off."
+    },
+    {
+     "id": "sign-out-everywhere",
+     "q": "I'm signed in on a phone I don't have any more. What do I do?",
+     "a": "In [Settings → Account](profile-discord), press Sign out everywhere else. Every other phone and browser is signed out the next time it opens a page, sign-in links you haven't used stop working, and push alerts stop there. Calendar links have a New link button of their own."
+    },
+    {
+     "id": "delete-account",
+     "q": "How do I delete my account?",
+     "a": "In [Settings → Account](me-delete), press Delete, or in Discord: `/profile`, Account. You'll see what goes and what stays, and confirm it's you with a link by email or with Discord. Then it's done at once, and it can't be undone. What's yours goes: your name, films, ratings, comments, plans, alerts and kernels, and what CinemaBot has up about you. Polls and tournaments you started and games you finished against somebody stay, and say “A former member”. If you're a club's only admin, make somebody else one first. The site's backups, which only its owner can open, still have you in them until newer ones take their place, and putting one back deletes you again."
     }
    ]
   }

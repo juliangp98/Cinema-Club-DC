@@ -30,6 +30,7 @@ const SpotlightsPage = lazyPage(() => import("./pages/DiscoverMore"), "Spotlight
 const DoublesPage = lazyPage(() => import("./pages/DiscoverMore"), "DoublesPage");
 const StyleguidePage = lazyPage(() => import("./pages/StyleguidePage"));
 const PersonPage = lazyPage(() => import("./pages/PersonPage"));
+const DeleteAccount = lazyPage(() => import("./pages/DeleteAccount"));
 const NotFound = lazyPage(() => import("./pages/NotFound"));
 import AppShell from "./shell/AppShell";
 import { rememberNext, safeNext } from "./afterSignIn";
@@ -50,6 +51,7 @@ const DISCORD_NOTICES = {
   inactive: "That account has been deactivated.",
   unavailable: "Discord sign-in isn't set up on this site yet.",
   signed_out: "Sign in first, then connect Discord in Settings.",
+  not_you: "That's not the Discord account connected to this one.",
 };
 
 function readDiscordNotice() {
@@ -159,6 +161,12 @@ export default function App() {
     fetchGroups().then(ok => { if (!ok) setFailed(true); });
   }
 
+  function handleGone() {             // they deleted their account
+    clearCache();
+    setUser(null);
+    setGroups([]);
+  }
+
   // Public pages run in club mode only for a signed-in member of a club —
   // never for a guest (whatever club this browser last remembered).
   const scopeGroupId = user && !user.is_guest && hasGroups ? activeGroupId : null;
@@ -204,6 +212,7 @@ export default function App() {
           <Route path="/theatres" element={<TheatresPage key={scopeGroupId} apiBase={API_BASE} groupId={scopeGroupId} />} />
           <Route path="/theatres/:slug" element={<TheatrePage apiBase={API_BASE} groupId={scopeGroupId} />} />
           <Route path="/me" element={<RequireSignIn user={user}><MePage user={user} apiBase={API_BASE} groupId={scopeGroupId} /></RequireSignIn>} />
+          <Route path="/delete-account" element={<DeleteAccount user={user} apiBase={API_BASE} onLogin={handleLogin} onGone={handleGone} />} />
           <Route path="/groups" element={
             <RequireSignIn user={user}>
               <GroupDiscovery user={user} setUser={setUser} apiBase={API_BASE} activeGroupId={activeGroupId} setGroupId={handleSetGroupId} />

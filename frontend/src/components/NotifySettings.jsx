@@ -10,6 +10,8 @@ import { RemovableChip } from "../ui/ToggleChip";
 // Push on this device (R8d): needs the browser's permission and, on iPhone,
 // the site added to the Home Screen.
 const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+// This device's subscription, or null (none, or it can't have one).
+export const pushHere = async () => (pushSupported() ? (await navigator.serviceWorker.getRegistration().catch(() => null))?.pushManager?.getSubscription().catch(() => null) : null);
 const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
 const thisDevice = () => (/iPhone|iPod|Android.*Mobile/.test(navigator.userAgent) ? "this phone" : /iPad|Android/.test(navigator.userAgent) ? "this tablet" : "this computer");
 const standalone = () => window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone;

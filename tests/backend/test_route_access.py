@@ -13,7 +13,7 @@ from helpers import H, client, setup_db
 PUBLIC = {
     ('POST', '/api/auth/guest'), ('POST', '/api/auth/logout'), ('GET', '/api/auth/me'),
     ('GET', '/api/auth/providers'), ('GET', '/api/auth/discord/start'), ('GET', '/api/auth/discord/callback'),
-    ('POST', '/api/auth/login'), ('POST', '/api/auth/signup'), ('POST', '/api/auth/verify'),
+    ('POST', '/api/auth/login'), ('POST', '/api/auth/signup'), ('POST', '/api/auth/verify'), ('POST', '/api/auth/leaving'),
     ('POST', '/api/auth/accept-invite'), ('GET', '/api/auth/invite/<token>'),      # the emailed token is the key
     ('GET', '/api/join/<token>'), ('GET', '/api/og/join/<token>'),                 # a member's invite link: looking (asking takes an account)
     ('POST', '/api/auth/from-discord'),                                            # the bot's signed link is the key

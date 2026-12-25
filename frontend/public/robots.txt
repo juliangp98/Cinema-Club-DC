@@ -15,6 +15,7 @@ Disallow: /feed
 Disallow: /play/
 Disallow: /people
 Disallow: /styleguide
+Disallow: /delete-account
 Allow: /
 
 Sitemap: https://cinemaclubdc.com/sitemap.xml

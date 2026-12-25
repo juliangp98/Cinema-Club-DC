@@ -7,14 +7,13 @@ import secrets
 from html import escape as esc
 
 import app as core
-import challenges
 import invites
 import joining
 import member_edits
 from app import (FRONTEND_URL, Group, GroupMembership, REFUSED, REMOVED, RSVP, SITE_NAME,
-    ShowtimeThread, Theatre, User, _active_membership, _as_int, _screening_item, _upload, app, current_user, datetime,
+    ShowtimeThread, Theatre, _active_membership, _as_int, _screening_item, _upload, app, current_user, datetime,
     db, email_button, email_page, email_small, guest_blocked, jsonify, request, require_auth, require_role, role_at_least,
-    rsvp_changed, take_plans_along, timezone, upcoming_rsvps)
+    rsvp_changed, timezone, upcoming_rsvps)
 from routes import auth
 
 
@@ -698,17 +697,11 @@ def remove_member(slug, uid):
     if _is_last_admin(target):
         return jsonify({'error': "The club's only admin can't leave. Make someone else an admin first.", 'code': 'last_admin'}), 400
 
-    was_in = target.status == 'active'
-    if was_in:
-        take_plans_along(uid, group.id)
-        member_edits.left_club(target)
-    if was_in:
-        target.leave(taken_out=uid != user.id)
+    if target.status == 'active':
+        joining.leave(target, taken_out=uid != user.id)
     else:
         target.end()
-    db.session.commit()
-    if was_in:
-        challenges.left_club(db.session.get(User, uid), group.id)
+        db.session.commit()
     return jsonify({'message': 'Member removed'})
 
 

@@ -56,7 +56,7 @@ export function YourKernels({ k, month, viewerId }) {
       <span className="ui-hint">Use the Kernels buttons in the Feed.</span>
       <details className="play-earn">
         <summary>How to earn kernels</summary>
-        <ul>{earnList(k.rules).map(e => <li key={e}>{e}</li>)}</ul>
+        <ul className="ui-bullets">{earnList(k.rules).map(e => <li key={e}>{e}</li>)}</ul>
       </details>
     </Panel>
   );
