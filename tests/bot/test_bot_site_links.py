@@ -9,6 +9,7 @@ from helpers import all_linked_present, client
 @pytest.fixture
 def ana(bot):
     from app import app, db, Group, GroupMembership, Poll, User
+    from features import posting
     with app.app_context():
         u, adm = User(name='Ana', email='ana@links.test', discord_user_id='77001', is_active=True), User(name='Adm', email='adm@links.test', is_active=True)
         db.session.add_all([u, adm])
@@ -19,6 +20,7 @@ def ana(bot):
         slug, aid, uid = db.session.get(Group, 1).slug, adm.id, u.id
     assert client(aid).put(f'/api/groups/{slug}', json={'quizzes': {'higher_lower': True}}).status_code == 200
     all_linked_present()
+    posting._up.clear()                                        # (nothing's up from another test)
     phone = Phone('ana', 77001)
     phone.account = uid
     return phone
@@ -36,11 +38,11 @@ def test_only_you_see_it_so_it_signs_you_in(ana):
     assert c.post('/api/auth/from-discord', json={'token': token, 'go': True}).json['name'] == 'Ana'
     assert c.get('/api/auth/me').json['user']['id'] == ana.account
     again = [u for u in links(ana.open('play').menu) if '/play' in u][0].split('#')[1]
-    assert again != token                                                                      # each screen has a new one
+    assert c.post('/api/auth/from-discord', json={'token': token}).status_code == 400 and again != token                                                                      # each screen has a new one
 
 
 def test_whats_posted_has_the_plain_page(ana):
-    mine = links(ana.open('polls').menu)
+    mine = links(ana.open('polls', show='me').menu)
     [post] = ana.press('Post it here').channel.up
     said = [*links(post), post.said['embed'].url, post.text]
     assert any('/auth/discord' in u for u in mine) and not any('/auth/discord' in (s or '') for s in said)

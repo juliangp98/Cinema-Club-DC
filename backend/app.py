@@ -213,8 +213,11 @@ def too_many(what, who, limit, seconds=3600):
     """True when `who` has already done `what` `limit` times in the last
     `seconds`; otherwise it counts this one. (Each server process counts for itself.)"""
     now = time.monotonic()
-    if len(_tries) > 5000:
-        _tries.clear()
+    if len(_tries) > 5000:                                    # those who've been quiet go first; nobody's limit starts over for it
+        for k in [k for k, times in _tries.items() if now - times[-1] > seconds]:
+            del _tries[k]
+        while len(_tries) > 20000:
+            _tries.pop(next(iter(_tries)))
     recent = [t for t in _tries.get((what, who), []) if now - t < seconds]
     if len(recent) >= limit:
         return True

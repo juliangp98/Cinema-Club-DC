@@ -16,6 +16,9 @@ PUBLIC = {
     ('POST', '/api/auth/login'), ('POST', '/api/auth/signup'), ('POST', '/api/auth/verify'),
     ('POST', '/api/auth/accept-invite'), ('GET', '/api/auth/invite/<token>'),      # the emailed token is the key
     ('GET', '/api/join/<token>'), ('GET', '/api/og/join/<token>'),                 # a member's invite link: looking (asking takes an account)
+    ('POST', '/api/auth/from-discord'),                                            # the bot's signed link is the key
+    ('GET', '/api/open'), ('POST', '/api/open/start'), ('POST', '/api/open/answer'),       # the film games for anybody (visitors.py)
+    ('GET', '/api/open/still/<int:shared_id>-<int:step>-<signed>.jpg'),
     ('GET', '/api/discover'), ('GET', '/api/discover/browse'), ('GET', '/api/discover/calendar'),
     ('GET', '/api/discover/doubles'), ('GET', '/api/discover/spotlights'), ('GET', '/api/discover/surprise'),
     ('GET', '/api/films/<int:movie_id>'), ('GET', '/api/search/suggest'),

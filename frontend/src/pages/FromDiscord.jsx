@@ -14,7 +14,7 @@ export default function FromDiscord({ user, apiBase, onLogin }) {
   const navigate = useNavigate();
   const [token] = useState(() => hash.slice(1));
   const next = safeNext(params.get("next")) || "/play";
-  const [name, setName] = useState("");
+  const [who, setWho] = useState(null);                 // {name, handle, plans}
   const [error, setError] = useState(token ? "" : "This link is missing its code. Open the game in Discord again for a new one.");
   const [busy, setBusy] = useState(false);
   const url = `${apiBase}/api/auth/from-discord`;
@@ -23,7 +23,7 @@ export default function FromDiscord({ user, apiBase, onLogin }) {
   useEffect(() => {
     window.history.replaceState(null, "", `/auth/discord?next=${encodeURIComponent(next)}`);      // and not in the address either
     if (!token) return;
-    send(url, "POST", { token }).then(d => (d.you ? navigate(next, { replace: true }) : setName(d.name))).catch(failed);
+    send(url, "POST", { token }).then(d => (d.you ? navigate(next, { replace: true }) : setWho(d))).catch(failed);
   }, []);
 
   async function go() {
@@ -40,7 +40,7 @@ export default function FromDiscord({ user, apiBase, onLogin }) {
     }
   }
 
-  if (!name && !error) return <Loading />;
+  if (!who && !error) return <Loading />;
   const other = user && !user.is_guest ? user.name : null;
   return (
     <div className="auth-page">
@@ -55,9 +55,10 @@ export default function FromDiscord({ user, apiBase, onLogin }) {
           </>
         ) : (
           <>
-            <p className="auth-note">{other ? `You're signed in here as ${other}.` : "You'll be signed in on this device."}</p>
+            <p className="auth-note">{other ? `You're signed in here as ${other}.` : `You'll be signed in on this device${who.handle ? ` as @${who.handle} from Discord` : ""}.`}
+              {who.plans && " The plans and watchlist you've made here will move to that account."}</p>
             <button className="btn btn-primary btn-block btn-lg" type="button" onClick={go} disabled={busy} autoFocus>
-              {busy ? "..." : `Go on as ${name}`}
+              {busy ? "..." : `Go on as ${who.name}`}
             </button>
             <Link className="btn btn-block" to={next}>{other ? `Stay ${other}` : "Not you? Play without signing in"}</Link>
           </>

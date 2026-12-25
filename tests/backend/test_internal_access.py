@@ -28,6 +28,7 @@ def table(i):
         # The club, its people and what they've done
         ('GET', '/api/internal/club'): (PEOPLE, {}),
         ('GET', '/api/internal/clubs/mine'): (PEOPLE, {}),
+        ('POST', '/api/internal/site-link'): (OWN, {}),
         ('GET', '/api/internal/leaderboard'): (PEOPLE, {}),
         ('GET', '/api/internal/recap'): (PEOPLE, {'period': i.month}),
         ('GET', '/api/internal/keys'): (PEOPLE, {}),

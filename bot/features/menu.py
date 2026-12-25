@@ -628,7 +628,7 @@ class _Drawn:
                 last.append(MenuPost(posting.label(interaction), posting.start(interaction, place.kind, own=card.own) == 'channel'))
         if card.site:                                        # (only they see this message: a link to a game signs them in)
             label, url = card.site
-            last.append(link(label, site_links.signed_in(url, SITE_URL, interaction.user.id)))
+            last.append(link(label, await site_links.signed_in(api, url, SITE_URL, discord_identity(interaction))))
         embed = card.embed
         if embed is not None and club() and not interaction.guild_id and not embed.author.name:
             name = await _which_club(interaction)

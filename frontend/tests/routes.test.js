@@ -8,7 +8,7 @@ import { join, resolve } from "path";
 // ("/films/" + id, `/people/${id}`).
 
 const SRC = resolve(__dirname, "../src");
-const EXEMPT = new Set(["*", "/auth/verify", "/invite/:token"]);
+const EXEMPT = new Set(["*", "/auth/verify", "/invite/:token", "/auth/discord"]);
 
 function files(dir) {
   return readdirSync(dir).flatMap(f => {

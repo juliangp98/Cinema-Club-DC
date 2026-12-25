@@ -214,9 +214,9 @@ export default function App() {
           <Route path="/people/:id" element={
             <RequireSignIn user={user}><PersonPage user={user} apiBase={API_BASE} groupId={scopeGroupId} /></RequireSignIn>} />
           <Route path="/styleguide" element={<RequireSignIn user={user}><StyleguidePage /></RequireSignIn>} />
-          {["/play", "/play/:section", "/play/:section/:game"].map(path => (
-            <Route key={path} path={path} element={<Play user={user} groupId={scopeGroupId} />} />
-          ))}
+          <Route path="/play" element={<Play user={user} groupId={scopeGroupId} />} />
+          <Route path="/play/:section" element={<Play user={user} groupId={scopeGroupId} />} />
+          <Route path="/play/:section/:game" element={<Play user={user} groupId={scopeGroupId} />} />
           <Route path="/club" element={
             <RequireSignIn user={user}><ClubPage user={user} apiBase={API_BASE} /></RequireSignIn>} />
           {/* The old Members and Leaderboard pages are on the Club page (R6b). */}

@@ -95,11 +95,12 @@ const landing = (props = {}) => (
 
 test("from Discord: whose account it is, then in, and on to the game", async () => {
   const onLogin = vi.fn();
-  const calls = mockApi({ "POST /api/auth/from-discord": body => (body.go ? { name: "Ana", you: true, user: { id: 2, name: "Ana" } } : { name: "Ana", you: false }) });
+  const calls = mockApi({ "POST /api/auth/from-discord": body => (body.go ? { name: "Ana", you: true, user: { id: 2, name: "Ana" } } : { name: "Ana", handle: "ana.b", plans: false, you: false }) });
   renderPage(landing({ onLogin }), { route: "/auth/discord?next=/play/trivia#88001.1.a.b" });
   const go = await screen.findByRole("button", { name: "Go on as Ana" });
   expect(calls.map(c => c.body)).toEqual([{ token: "88001.1.a.b" }]);                          // nobody's signed in by opening it
   expect(onLogin).not.toHaveBeenCalled();
+  expect(screen.getByText(/signed in on this device as @ana.b from Discord/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Not you? Play without signing in" })).toHaveAttribute("href", "/play/trivia");
   await userEvent.click(go);
   expect(calls.at(-1).body).toEqual({ token: "88001.1.a.b", go: true });
@@ -112,10 +113,16 @@ test("from Discord: signed in as them already goes straight on; as somebody else
   const { unmount } = renderPage(landing({ user: { id: 2, name: "Ana" } }), { route: "/auth/discord?next=/play#t" });
   expect(await screen.findByText("Somewhere else")).toBeInTheDocument();
   unmount();
-  mockApi({ "POST /api/auth/from-discord": { name: "Ana", you: false } });
+  mockApi({ "POST /api/auth/from-discord": { name: "Ana", handle: "ana.b", plans: false, you: false } });
   renderPage(landing({ user: { id: 5, name: "Bo" } }), { route: "/auth/discord?next=/play#t" });
   expect(await screen.findByText("You're signed in here as Bo.")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Stay Bo" })).toBeInTheDocument();
+});
+
+test("from Discord: the plans of somebody who hasn't an account move, and it says so first", async () => {
+  mockApi({ "POST /api/auth/from-discord": { name: "Ana", handle: "ana.b", plans: true, you: false } });
+  renderPage(landing({ user: { id: 9, name: "Guest", is_guest: true } }), { route: "/auth/discord?next=/play#t" });
+  expect(await screen.findByText(/plans and watchlist you've made here will move to that account/)).toBeInTheDocument();
 });
 
 test("from Discord: too late says so, and there's still a game to play; it never leaves the site", async () => {

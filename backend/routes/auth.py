@@ -2,15 +2,12 @@
 
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
-import base64
 import hashlib
-import hmac
 import random
 import re
 from urllib.parse import urlencode
 
 from flask import redirect
-from sqlalchemy.exc import IntegrityError
 
 import accounts
 import app as core
@@ -246,50 +243,47 @@ def verify_signin():
     return jsonify({'user': user.own_dict(), **({'join': join} if join else {})})      # the page asks from here (/join/…)
 
 
-FROM_DISCORD = re.compile(r'(?P<said>(?P<who>\d{1,20})\.(?P<until>\d{10})\.[\w-]{12})\.(?P<proof>[\w-]{43})', re.ASCII)
+DISCORD_LINK_TTL = timedelta(minutes=5)
 OLD_LINK = 'That link was only good for a few minutes, and once. Open the game in Discord again for a new one.'
 
 
-def _who_pressed(token):
-    """The Discord id a link from the bot's private menu is for (bot/site_links.py makes them), or None: it isn't one of
-    ours, or it's too late."""
-    m = FROM_DISCORD.fullmatch(token)
-    if not m or not core.INTERNAL_API_TOKEN:
-        return None
-    key = hmac.new(core.INTERNAL_API_TOKEN.encode(), b'site-link', hashlib.sha256).digest()
-    proof = base64.urlsafe_b64encode(hmac.new(key, m['said'].encode(), hashlib.sha256).digest()).decode().rstrip('=')
-    return m['who'] if hmac.compare_digest(proof, m['proof']) and int(m['until']) >= time.time() else None
+def discord_link(user):
+    """A one-time code that signs `user` in on the site (from_discord), for a link in a menu only they see. The bot asks
+    for one each time it draws such a link (routes/internal/people.py). Commits."""
+    token, now = secrets.token_urlsafe(24), _utcnow_naive()
+    db.session.add(LoginToken(token_hash=_hash_token(token), email=f'discord:{user.id}', purpose='discord', expires_at=now + DISCORD_LINK_TTL))
+    LoginToken.query.filter(LoginToken.purpose == 'discord', LoginToken.expires_at < now - timedelta(hours=1)).delete()      # one a screen: they add up
+    db.session.commit()
+    return token
 
 
 @app.route('/api/auth/from-discord', methods=['POST'])
 def from_discord():
     """{token, go?}: a link somebody pressed in the bot's menu. First, whose account it is, so nobody's signed in as somebody
-    else without seeing it: {name, you: signed in as them already}. With `go`, sign in; that works once."""
-    data = request.json or {}
-    token = str(data.get('token') or '')
-    who = _who_pressed(token)
-    user = who and User.query.filter_by(discord_user_id=who, is_active=True).first()
-    if not user:
+    else without seeing it: {name, handle (theirs at Discord), you: signed in as them already, plans: a guest profile here
+    would move to it}. With `go`, sign in; that works once."""
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    token, now = data.get('token'), _utcnow_naive()
+    rec = LoginToken.query.filter_by(token_hash=_hash_token(token), purpose='discord', used_at=None).first() if isinstance(token, str) and token else None
+    user = db.session.get(User, int(rec.email.split(':')[1])) if rec and rec.expires_at >= now else None
+    if not user or not user.is_active:
         return jsonify({'error': OLD_LINK}), 400
     viewer = current_user()
-    if viewer and viewer.id == user.id:
-        return jsonify({'name': user.name, 'you': True, 'user': user.own_dict()})
-    if LoginToken.query.filter_by(token_hash=_hash_token(token)).first():
-        return jsonify({'error': OLD_LINK}), 400
-    if data.get('go') is not True:
-        return jsonify({'name': user.name, 'you': False})
-    now = _utcnow_naive()
-    db.session.add(LoginToken(token_hash=_hash_token(token), email=f'discord:{who}', purpose='discord', expires_at=now, used_at=now))
-    try:
-        db.session.flush()
-    except IntegrityError:                                    # pressed twice, or somebody else has it too: the first one counts
+    here, guest = bool(viewer and viewer.id == user.id), viewer if viewer and viewer.is_guest else None
+    said = {'name': user.name, 'handle': user.discord_username, 'you': here, 'plans': bool(guest)}
+    if not here and data.get('go') is not True:
+        return jsonify(said)
+    # The first to use it has it, whichever of the server's processes they reach
+    if not LoginToken.query.filter_by(id=rec.id, used_at=None).update({'used_at': now}):
         db.session.rollback()
         return jsonify({'error': OLD_LINK}), 400
-    if viewer and viewer.is_guest:                            # their plans from before come along, as with any sign-in
-        accounts.absorb_guest(user, viewer)
+    if guest:                                                 # their plans from before come along, as with any sign-in
+        accounts.absorb_guest(user, guest)
     db.session.commit()
-    _start_session(user)
-    return jsonify({'name': user.name, 'you': True, 'user': user.own_dict()})
+    if not here:
+        _start_session(user)
+    return jsonify({**said, 'you': True, 'user': user.own_dict()})
 
 
 @app.route('/api/auth/logout', methods=['POST'])

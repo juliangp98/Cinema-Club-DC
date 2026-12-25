@@ -458,3 +458,14 @@ def internal_compare():
         return jsonify({'error': 'same_person'}), 400
     group_id = request.args.get('group_id', type=int)
     return jsonify({**compare_members(me, other, {group_id} if group_id else set()), 'user_id': other.id, 'may_post': _may_post(other, 'compare')})
+
+
+@app.route('/api/internal/site-link', methods=['POST'])
+@require_internal
+def internal_site_link():
+    """{code}: signs whoever's asking in on the site, once, for a few minutes (routes/auth.discord_link)."""
+    from routes.auth import discord_link
+    user, err = resolve_discord_user(request.json or {})
+    if err:
+        return err
+    return jsonify({'code': discord_link(user)}) if user.is_active else (jsonify({'error': 'no_account'}), 404)
