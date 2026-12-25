@@ -36,6 +36,8 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
   const listId = useId();
   // Only suggest after the person types (not for `initial`), and not once
   // they've searched: a lookup still on its way then is dropped.
+  const closing = useRef(null);
+  useEffect(() => () => clearTimeout(closing.current), []);
   const typed = useRef(false);
   const user = shell?.user;
   const canAi = ai && user && !user.is_guest && !!shell?.groupId;          // Ask is for club members (it spends the club's AI allowance)
@@ -142,7 +144,7 @@ export default function SearchBox({ initial = "", onSearch, onApply, apiBase = "
                    inputProps={{
                      autoFocus, spellCheck: "false", role: "combobox", "aria-expanded": showList, "aria-controls": listId,
                      "aria-autocomplete": "list", "aria-activedescendant": showList && active >= 0 ? `${listId}-${active}` : undefined,
-                     onKeyDown: onKey, onFocus: () => results && setOpen(true), onBlur: () => setTimeout(() => setOpen(false), 120),
+                     onKeyDown: onKey, onFocus: () => results && setOpen(true), onBlur: () => { closing.current = setTimeout(() => setOpen(false), 120); },
                    }}
                    action={canAi && (
                      <SearchAction busy={thinking} onClick={askAi} disabled={thinking || q.trim().length < 3}

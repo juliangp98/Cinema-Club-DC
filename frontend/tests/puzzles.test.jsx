@@ -1,3 +1,4 @@
+import TitleBox from "../src/components/puzzles/TitleBox";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PuzzlesPage, { Puzzle } from "../src/components/Puzzles";
@@ -299,4 +300,25 @@ test("typed on after picking one, it's only what they typed; and by the keyboard
   await userEvent.type(box, " or so{Enter}");
   expect(sent.at(-1)).toMatchObject({ say: "Heat (1995) or so" });
   expect(sent.at(-1).film).toBeUndefined();
+});
+
+test("a list that would open behind the phone's bar brings the page up to show it, and no further than the box allows", async () => {
+  const at = { input: 700, list: 760 };
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function rect() {
+    return this.classList.contains("searchbox-list") ? { top: at.input + 50, bottom: at.input + 260 } : { top: at.input, bottom: at.input + 44 };
+  });
+  window.scrollBy = vi.fn();
+  mockApi({ "GET /api/puzzle/titles": { titles: [{ id: 1, title: "Heat", year: 1995, poster_url: null }] } });
+  const { unmount } = renderPage(<TitleBox apiBase="" label="A film" onSay={() => {}} />);
+  await userEvent.type(screen.getByRole("combobox"), "he");
+  await screen.findByRole("option");
+  expect(window.scrollBy).toHaveBeenLastCalledWith({ top: 700 + 260 + 8 - window.innerHeight });
+  unmount();
+  window.scrollBy.mockClear();
+  at.input = 90;                                                       // high up already: there's room
+  renderPage(<TitleBox apiBase="" label="A film" onSay={() => {}} />);
+  await userEvent.type(screen.getByRole("combobox"), "he");
+  await screen.findByRole("option");
+  expect(window.scrollBy).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
 });

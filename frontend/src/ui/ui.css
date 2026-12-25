@@ -444,6 +444,7 @@ a.ui-page-meta-more:hover { text-decoration: underline; }
   .topbar-group-short { display: none; }
   .topbar-group-badge.initials { display: inline-flex; }
   .topbar-icon { width: 34px; height: 34px; }
+  html { scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); }         /* what's scrolled to isn't behind the bar */
   .tabbar {
     display: flex; flex-shrink: 0;
     height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
