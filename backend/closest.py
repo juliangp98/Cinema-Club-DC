@@ -124,6 +124,7 @@ def start(group, user, data, now=None):
 def guess(c, user, said):
     """What somebody thinks it made, in place of whatever they said before. An error, or None."""
     from sqlalchemy.dialects.sqlite import insert
+    import sent_once
     from app import ClosestGuess, db, only_looks_on
     err = only_looks_on(user, c.group_id)
     if err:
@@ -133,6 +134,11 @@ def guess(c, user, said):
     amount = read(said)
     if amount is None:
         return UNCLEAR
+    sent_once.one_at_a_time()                                    # (it could be decided between looking and saying)
+    db.session.refresh(c)
+    if c.status != 'open':
+        db.session.rollback()
+        return "That one's closed."
     db.session.execute(insert(ClosestGuess).values(closest_id=c.id, user_id=user.id, amount=amount, created_at=stakes.now()).on_conflict_do_update(
         index_elements=['closest_id', 'user_id'], set_={'amount': amount}))
     db.session.commit()

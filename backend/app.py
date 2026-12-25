@@ -393,16 +393,16 @@ TMDB_CACHE_SECONDS = 3600
 _tmdb_cache = {}
 
 
-def tmdb_matches(q, who, what='tmdb search', most=TMDB_SEARCHES_PER_HOUR):
+def tmdb_matches(q, who, what='tmdb search', most=None):
     """TMDB's films for `q` (cached an hour), each with our movie_id if we
-    have it. None if `who` searched too much this hour (`most` times, for `what`)."""
+    have it. None if `who` searched too much this hour (`most` times, or TMDB_SEARCHES_PER_HOUR, for `what`)."""
     import discover
     from enrich import tmdb_search_list
     key = discover.normalize(q)
     now = time.monotonic()
     hit = _tmdb_cache.get(key)
     if not hit or now - hit[0] > TMDB_CACHE_SECONDS:
-        if too_many(what, who, most):
+        if too_many(what, who, most or TMDB_SEARCHES_PER_HOUR):
             return None
         if len(_tmdb_cache) > 2000:
             _tmdb_cache.clear()

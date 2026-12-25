@@ -533,7 +533,7 @@ def test_what_is_sent_doesnt_give_it_away(films, kind):
 
 
 # A challenge's question has the game's place in the challenge around it, and nothing yet of how it went.
-AROUND = {'challenge', 'emoji', 'label', 'done', 'turn', 'round', 'rounds', 'q', 'of', 'score', 'round_score', 'last', 'each', 'by_step', 'left_today', 'picked',
+AROUND = {'seconds', 'challenge', 'emoji', 'label', 'done', 'turn', 'round', 'rounds', 'q', 'of', 'score', 'round_score', 'last', 'each', 'by_step', 'left_today', 'picked',
           'worth', 'ends_at', 'left_ms'}
 
 

@@ -750,6 +750,8 @@ async def _posted(interaction, here, trail):
 async def _form(interaction, place, at, new):
     if _nowhere(interaction, place):
         raise Sorry(no_club_words(interaction))
+    if place.members and not _is_menu(interaction) and not await takes_part(interaction):      # on a post everyone sees, so it couldn't be left out: told before they type
+        raise Sorry(LOOK_ON)
     args = read(at)[1]
     fields = place.fields
     if callable(fields):

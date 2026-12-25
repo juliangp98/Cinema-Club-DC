@@ -459,6 +459,25 @@ def test_a_round_carried_past_midnight_keeps_its_cap(club, monkeypatch):
     assert r['score'] > quizzes.DAILY_CAP and r['earned'] == quizzes.DAILY_CAP and r['left_today'] == 0
 
 
+def test_a_day_thats_paid_its_five_pays_no_more_the_day_after(club, monkeypatch):
+    """The run counts for the day it began, so what that day had paid already counts against it."""
+    import quizzes
+    from datetime import date
+    from app import app, db, QuizRound
+    turn_on(club, higher_lower=True)
+    monkeypatch.setattr(quizzes, 'today', lambda group=None: date(2026, 12, 21))
+    r = start(club, 'higher_lower').json
+    with app.app_context():
+        mine = db.session.get(QuizRound, r['id'])
+        db.session.add(QuizRound(group_id=mine.group_id, user_id=mine.user_id, kind='higher_lower', day=date(2026, 12, 21), state_json='{}', status='done', earned=4))
+        db.session.commit()
+    monkeypatch.setattr(quizzes, 'today', lambda group=None: date(2026, 12, 22))
+    assert r['left_today'] == 5
+    for _ in range(3):
+        r = answer(club, r['id'], truth(r['id'])).json
+    assert r['score'] == 3 and r['earned'] == 1
+
+
 def test_another_clubs_quotes_stay_out_of_the_games(club):
     from app import app, db, Group, Quote
     import quizzes

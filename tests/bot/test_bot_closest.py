@@ -55,6 +55,8 @@ def over(cid):
 
 def test_starting_one(club):
     ana = club.ana.open('play').press('Closest')
+    assert 'None is on.' in ana.text and ana.labels[0] == 'Start one'
+    ana.press('Start one')
     first = ana.embed.description.split('\n')[0]
     assert ana.embed.title == 'Closest without going over' and first.startswith('What did **Known ') and 'Closes <t:' in ana.text and ana.embed.thumbnail.url
     assert ana.labels == ['[Closes]', 'Start it', 'Another film', 'Tell the channel: yes', 'Back', 'Home']
@@ -70,7 +72,7 @@ def test_starting_one(club):
     assert ana.words == "There's one on already." and on()
     assert club.bea.open('closest-new').words == "There's one on already."
     ana.open('closest').press('Call it off')
-    assert ana.words == 'Called off.' and on() is None and 'Start it' in ana.labels
+    assert ana.words == 'Called off.' and on() is None and 'Start one' in ana.labels
 
 
 def test_guessing_and_how_it_came_out(club):
@@ -129,3 +131,22 @@ def test_switched_off_it_can_still_be_finished(club):
     over(on()[0])
     assert 'Start another' not in bea.open('closest').labels
     assert 'Challenges are off' in bea.open('closest-new').text
+
+
+def test_read_only_people_are_told_before_they_type(club):
+    """The post's Guess is there for everybody to press. Somebody who only looks on is told so, and gets no box to type in."""
+    from app import app, db, GroupMembership, User
+    from features import closest, menu, shared
+    club.ana.open('closest-new').press('Tell the channel: yes').press('Start it')
+    with app.app_context():
+        bea = User.query.filter_by(discord_user_id='502').one()
+        GroupMembership.query.filter_by(user_id=bea.id, group_id=1).update({'role': 'viewer'})
+        db.session.commit()
+    shared._takes_part.clear()
+    it = club.bea.open('closest')
+    assert 'Guess' not in it.labels
+    from helpers import FakeInteraction, in_club
+    pressed = FakeInteraction(502, 'bea')
+    in_club()
+    asyncio.run(menu.press(pressed, menu.to('closest-say', r=on()[0])))
+    assert [(kind, said) for kind, said, _ in pressed.sent] == [('message', menu.LOOK_ON)]

@@ -44,6 +44,7 @@ STOCK, UNSEEN, A_TURN = 12, 4, 6    # of each game ready for any time; that some
 ENOUGH_PLAYED = 5                   # others who've finished, before how you did beside them says anything
 GONE = "There's no puzzle today. There'll be one tomorrow."
 OUT = "That's every one of these there is right now. There are new ones every day."
+MADE_AN_HOUR = 20                   # for one member who's had all there are, while they wait
 TRY_AGAIN = 600                     # seconds before one that couldn't be made is tried again: it goes through the whole catalog
 _failed = {}                        # {a day, or a game: when it was last tried, while there's none}
 
@@ -125,12 +126,13 @@ def _not_had(kind, user, visitor):
     return _ready(kind).filter(~Puzzle.id.in_(PuzzlePlay.query.with_entities(PuzzlePlay.puzzle_id).filter(who, PuzzlePlay.puzzle_id.isnot(None))))
 
 
-def _another(kind, user, visitor):
-    """One they haven't had. If they've had them all, a member's is made while they wait; a visitor's isn't: that's TMDB's time and ours."""
-    from app import Puzzle
+def _another(kind, user, visitor, group):
+    """One they haven't had. If they've had them all, one's made while they wait for a member of a club, so many an hour; anybody
+    else's isn't: that's TMDB's time and ours."""
+    from app import Puzzle, too_many
     some = _not_had(kind, user, visitor)
     n = some.count()
-    return some.order_by(Puzzle.id).offset(random.randrange(n)).first() if n else _one_more(kind) if user else None
+    return some.order_by(Puzzle.id).offset(random.randrange(n)).first() if n else _one_more(kind) if user and group and not too_many('puzzles made', user.id, MADE_AN_HOUR) else None
 
 
 def stock():
@@ -310,6 +312,9 @@ def move(data, user=None, visitor=None, group=None, source='site'):
     if kind:
         play, p = _open(kind, user, visitor), None
         if play and data.get('new'):
+            p = _another(kind, user, visitor, group) if user or visitors.begun_today() < visitors.A_DAY else None
+            if not p:                                          # they keep the one they have
+                return None, OUT
             play.status = 'left'
             db.session.commit()
             play = None
@@ -325,7 +330,7 @@ def move(data, user=None, visitor=None, group=None, source='site'):
     if not play:
         if not user and visitors.begun_today() >= visitors.A_DAY:
             return None, visitors.FULL
-        p = p or _another(kind, user, visitor)
+        p = p or _another(kind, user, visitor, group)
         if not p:
             return None, OUT
         if kind:
@@ -356,6 +361,8 @@ def _keep(play, game, state, mine, done, group, user):
     if done:
         sent_once.one_at_a_time()                              # what's left to earn today is counted once at a time
         now.update(status='done', score=game.score(state, mine), finished_at=datetime.utcnow())
+        if not play.daily:
+            now.update(day=today(group))                       # it counts on the day it's finished, whichever it was begun
         if _pays(user, group):
             now.update(group_id=group.id, earned=min(_most(user, group, play.daily), game.kernels(state, mine)))
     kept = PuzzlePlay.query.filter_by(id=play.id, status='open', state_json=play.state_json).update(now, synchronize_session=False)
@@ -462,6 +469,18 @@ def claim(user, visitor):
 # ─── A title, as they type ────────────────────────────────────────────────────
 
 LETTERS, OFFERED, AN_HOUR = 2, 8, 900      # typed before anything's offered; offered; and looks at TMDB, from one member or one place
+ASKED = 3000                               # and lists asked for in that hour, whatever they come from
+_shelf = {'of': None, 'films': ()}         # the well-known films by their titles as they're compared, best known first: read again as they change
+
+
+def _known():
+    from answers import norm
+    from app import db, PoolFilm
+    of = tuple(db.session.query(db.func.count(PoolFilm.tmdb_id), db.func.sum(PoolFilm.tmdb_id), db.func.sum(PoolFilm.vote_count)).one())
+    if _shelf['of'] != of:
+        rows = db.session.query(PoolFilm.tmdb_id, PoolFilm.title, PoolFilm.year, PoolFilm.poster_url).order_by(PoolFilm.vote_count.desc())
+        _shelf.update(of=of, films=[(f' {norm(title)}', i, title, year, poster) for i, title, year, poster in rows])
+    return _shelf['films']
 
 
 def titles(typed, who):
@@ -472,11 +491,11 @@ def titles(typed, who):
     from answers import norm
     typed = ' '.join((typed or '').split())[:80]
     said = norm(typed)
-    if len(typed) < LETTERS or not said:
+    if len(typed) < LETTERS or not said or app.too_many('titles asked for', who, ASKED):
         return []
     ours = []
-    for i, title, year, poster in app.db.session.query(app.PoolFilm.tmdb_id, app.PoolFilm.title, app.PoolFilm.year, app.PoolFilm.poster_url).order_by(app.PoolFilm.vote_count.desc()):
-        at = f' {norm(title)}'.find(f' {said}')
+    for words, i, title, year, poster in _known():
+        at = words.find(f' {said}')
         if at >= 0:
             ours.append((at > 0, {'id': i, 'title': title, 'year': year, 'poster_url': poster}))
     found = [f for _, f in sorted(ours, key=lambda x: x[0])][:OFFERED - 2]         # (some room for the ones hardly anybody knows)

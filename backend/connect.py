@@ -85,6 +85,13 @@ def make(day, rng, avoid):
     return None
 
 
+def nothing_yet():
+    """Whether there aren't any films to connect: a new site, before their casts are looked up."""
+    from app import db, FilmFacts, PoolFilm
+    return db.session.query(PoolFilm.tmdb_id).join(FilmFacts, FilmFacts.tmdb_id == PoolFilm.tmdb_id).filter(
+        PoolFilm.vote_count >= FAMOUS, PoolFilm.poster_url.isnot(None), FilmFacts.cast_json.isnot(None)).limit(2).count() < 2
+
+
 def about(state):
     return [str(state['from']['id']), str(state['to']['id'])]
 

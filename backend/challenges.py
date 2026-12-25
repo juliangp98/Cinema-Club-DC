@@ -455,11 +455,11 @@ def _clamp(v, lo, hi, default):
     return max(lo, min(hi, stakes.whole(v, default)))
 
 
-def plan_rounds(group, data, rng=None):
+def plan_rounds(group, data, rng=None, but=()):
     """The games for a challenge, from {rounds: [{kind, questions}]} (each
     kind a game or 'random'), or {kind: game | 'random' | 'gauntlet', games,
     questions}. Random games come from the club's that have something to play with, none
-    twice until each has had a turn. Returns (rounds, error)."""
+    twice until each has had a turn; not `but` these. Returns (rounds, error)."""
     import quizzes
     rng = rng or random.Random()
     choices = [g['kind'] for g in games(group)]
@@ -477,7 +477,7 @@ def plan_rounds(group, data, rng=None):
         kind = item.get('kind') if isinstance(item, dict) else None
         if kind == 'random':
             if not pool:
-                ready = [k for k in choices if not quizzes.nothing_yet(group, k)] or choices
+                ready = [k for k in choices if not (connect.nothing_yet() if k == CONNECT else quizzes.nothing_yet(group, k)) and k not in but] or choices
                 pool = rng.sample(ready, len(ready))
             kind = pool.pop()
         elif kind not in choices:
@@ -497,6 +497,26 @@ def _fresh_state(group, plan):
                 return None, "There aren't enough films for Higher or lower yet."
             chains[str(r)] = chain
     return {'rounds': plan, 'chains': chains}, None
+
+
+def _something_to_ask(ch, group, data):
+    """Whether its first game has a question. One that was drawn and hasn't is drawn again, from the others."""
+    from app import db
+    but = set()
+    while question(ch, 0, 0) is None:
+        first = rounds(ch)[0]['kind']
+        asked = data.get('rounds')
+        asked = asked[0].get('kind') if isinstance(asked, list) and asked and isinstance(asked[0], dict) else data.get('kind')
+        if asked not in ('random', 'gauntlet') or first in but:
+            return False
+        but.add(first)
+        plan, err = plan_rounds(group, data, but=but)
+        state, err = (None, err) if err else _fresh_state(group, plan)
+        if err:
+            return False
+        ch.state_json, ch.kind, ch.questions = json.dumps(state), plan[0]['kind'] if len(plan) == 1 else 'gauntlet', plan[0]['questions'] or 0
+        db.session.commit()
+    return True
 
 
 def create(group, user, data, now=None, rematch_of=None):
@@ -534,7 +554,7 @@ def create(group, user, data, now=None, rematch_of=None):
     err = stakes.save(ch, user, opponents)
     if err:
         return None, err
-    if question(ch, 0, 0) is None:                              # nothing to ask about: don't leave it hanging
+    if not _something_to_ask(ch, group, data):                  # nothing to ask about: don't leave it hanging
         db.session.delete(ch)
         db.session.commit()
         return None, "There's nothing to play that with yet. Try another game."
@@ -737,7 +757,7 @@ def _rank(ch, state, uid):
     """What decides between players: kernels scored (one game; and time, connecting films) or games won, kernels scored, time (a gauntlet)."""
     s = state.get('standing', {}).get(str(uid), {'rounds_won': 0, 'score': 0, 'ms': 0})
     if ch.kind == CONNECT:
-        return s['score'], -s['ms']
+        return s['score'], -s['ms'] if s['score'] else 0      # (nobody got there: nobody was faster, and it's a tie)
     return (s['score'],) if len(rounds(ch)) == 1 else (s['rounds_won'], s['score'], -s['ms'])
 
 

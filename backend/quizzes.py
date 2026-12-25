@@ -118,18 +118,19 @@ def modes(group, kind):
     return [{'value': m, 'label': mode_label(kind, m)} for m in ('', *others)] if others else []
 
 
-def earned_today(user_id, group_id, kind):
+def earned_today(user_id, group_id, kind, day=None):
+    """What a game's paid them today, or on `day`."""
     from app import db, Group, QuizRound
-    day = today(db.session.get(Group, group_id))
+    day = day or today(db.session.get(Group, group_id))
     return once(('earned_today', user_id, group_id, day), lambda: dict(
         db.session.query(QuizRound.kind, db.func.sum(QuizRound.earned)).filter_by(user_id=user_id, group_id=group_id, day=day)
         .group_by(QuizRound.kind).all())).get(kind) or 0
 
 
 def left_today(r):
-    """What round `r`'s game can still pay today. A round carried past midnight
-    counts for the day it began, so its own kernels are held to the cap too."""
-    return max(0, DAILY_CAP - max(earned_today(r.user_id, r.group_id, r.kind), r.earned or 0))
+    """What round `r`'s game can still pay. A round carried past midnight counts for the day it
+    began, so it's that day's cap it's held to."""
+    return max(0, DAILY_CAP - max(earned_today(r.user_id, r.group_id, r.kind, r.day), r.earned or 0))
 
 
 def kernels_for(user_ids, group_id=None, since=None):

@@ -991,3 +991,28 @@ def test_the_picture_of_a_duel_in_discord(pairs, monkeypatch):
     assert path.startswith(f'u{cid}.0.0.c0.') and client().get(f'/api/poll-sheets/{path}').status_code == 200
     with app.app_context():
         assert poll_sheets.render('u999999.0.0.c0', '0' * 16, '0' * 20) is None
+
+
+def test_two_films_nobody_connected_is_a_tie(pairs):
+    """Giving up first isn't winning."""
+    c = pairs
+    cid = make(c, kind='connect', opponents=[c['Bo']], questions=1, stake=5).json['id']
+    act(c, 'Bo', cid, 'respond', accept=True)
+    for who, s in (('Ana', 90), ('Bo', 0)):
+        client(c[who]).get(f'/api/challenges/{cid}/play')
+        later(cid, c[who], s)
+        move(c, who, cid, 'end')
+    done = client(c['Di']).get(f'/api/challenges/{cid}').json
+    assert done['status'] == 'done' and [(p['score'], p['net']) for p in done['players']] == [(0, 0), (0, 0)]
+
+
+def test_a_random_game_isnt_one_with_nothing_to_play(club):
+    """With no films to connect, a gauntlet is made of the others."""
+    from app import app, db, Group, PoolFilm
+    with app.app_context():
+        db.session.get(Group, club['G']).puzzle_enabled = True
+        PoolFilm.query.delete()
+        db.session.commit()
+    for _ in range(12):
+        r = make(club, kind='gauntlet', games=3, stake=0)
+        assert r.status_code == 201 and 'connect' not in [g['kind'] for g in r.json['rounds']], r.json

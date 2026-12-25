@@ -182,6 +182,8 @@ def _say_it_on_the_site(stage):
     i.gauntlet = against('Wilhelmina', 'Thaddeus', kind='gauntlet')
     i.on = against('Thaddeus', 'Wilhelmina')                                           # one she's in the middle of
     made(site['Wilhelmina'].post(f'/api/challenges/{i.on}/respond', json={'accept': True}))
+    i.duel = against('Benedek', 'Wilhelmina', kind='connect', announce='none')         # two films to connect
+    made(site['Wilhelmina'].post(f'/api/challenges/{i.duel}/respond', json={'accept': True}))
     i.done = against('Thaddeus', 'Wilhelmina')                                         # and one that's over
     made(site['Wilhelmina'].post(f'/api/challenges/{i.done}/respond', json={'accept': True}))
     for who in ('Thaddeus', 'Wilhelmina'):

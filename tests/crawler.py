@@ -643,7 +643,8 @@ class Crawl:
         with 'little' or with so much set on it that there's no end to them."""
         game = re.search(r'[?&]g=(\w+)', at.here or '')                                              # (each game asks its own way)
         what = at.how, name_of(at.here), game and game[1], shape(item, False), which
-        if name_of(at.here) == 'pz':                                                              # the day's puzzle: there are thousands of ways through one, so a few of each press
+        duel = name_of(at.here) == 'chal-play' and any('a=undo' in (getattr(inner(i), 'custom_id', None) or '') for i in at.items)
+        if duel or name_of(at.here) == 'pz':                                                      # a puzzle, the day's or two films in a challenge: there are thousands of ways through one, so a few of each press
             picked = re.search(r'[?&]o=([a-p]+)', at.here)
             self.puzzled[what := (*what, picked and len(picked[1]))] += 1
             return self.puzzled[what] <= (1 if picked else 6)

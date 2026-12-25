@@ -155,7 +155,7 @@ def test_what_others_put_up_names_her_until_she_keeps_out(club):
     again = waiting(club)                                      # …and what's up is put right by itself
     assert {'invite', 'challenge', 'tournament'} <= {kind for kind, by, _ in again if by != 'Wilhelmina'}, again
     assert not [(kind, look) for kind, by, look in again if by != 'Wilhelmina' and hers(look)]
-    assert {kind for kind, by, look in again if by == 'Wilhelmina' and hers(look)} == {'challenge', 'tournament'}      # hers still say who started them
+    assert {kind for kind, by, look in again if by == 'Wilhelmina' and hers(look)} == {'challenge', 'tournament', 'closest'}      # hers still say who started them
 
 
 def test_what_goes_up_once_she_has_kept_out(club):

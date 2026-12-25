@@ -201,6 +201,10 @@ def build():
         for n in (0, 1):
             db.session.add(PoolFilm(tmdb_id=968000 + n, title=f'MONEY {n}', year=1995 + n, vote_count=9000, poster_url=f'https://image.tmdb.org/t/p/w500/money{n}.jpg'))
             db.session.add(FilmFacts(tmdb_id=968000 + n, revenue=187_400_000, budget=60_000_000, asked_at=datetime.utcnow()))
+        for n in range(8):                                                             # and eight to connect, each with somebody the next one has too
+            cast = [[968300 + (n + k) % 8, f'Link {(n + k) % 8}', None, 'Role'] for k in range(2)]
+            db.session.add(PoolFilm(tmdb_id=968100 + n, title=f'CHAINED {n}', year=1980 + n, vote_count=9000, poster_url=f'https://image.tmdb.org/t/p/w500/chain{n}.jpg'))
+            db.session.add(FilmFacts(tmdb_id=968100 + n, cast_json=json.dumps(cast), cast_names='\n'.join(c[1] for c in cast), asked_at=datetime.utcnow()))
         db.session.commit()
     ids.closest = made(site['Wilhelmina'].post('/api/closest', json={'group_id': 1, 'film': 968000, 'deadline': 'tonight', 'announce': 'now'}))['on']['id']
     ids.cup = made(site['Wilhelmina'].post('/api/tournaments', json={'group_id': 1, 'format': 'round_robin', 'kind': 'higher_lower', 'deadline': 'tonight',

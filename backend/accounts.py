@@ -188,6 +188,11 @@ def _clash(mine, theirs, keep):
         stubs.fold(mine, theirs)
     elif kind == 'KernelGift':
         mine.amount += theirs.amount
+    elif kind == 'ClosestGuess' and (theirs.earned or 0) > (mine.earned or 0):       # both guessed about one film: the one that won stays
+        mine.amount, mine.earned = theirs.amount, theirs.earned
+    elif kind == 'PuzzlePlay' and (theirs.earned or 0, theirs.status == 'done') > (mine.earned or 0, mine.status == 'done'):      # both played one puzzle: the better
+        for col in ('group_id', 'day', 'state_json', 'status', 'score', 'earned', 'finished_at'):
+            setattr(mine, col, getattr(theirs, col))
     elif kind in ('ChallengePlayer', 'ChallengeBet', 'TournamentPlayer', 'TournamentBet'):
         nets = [x.net for x in (mine, theirs) if x.net is not None]
         places = [x.place for x in (mine, theirs) if getattr(x, 'place', None)]

@@ -1137,7 +1137,8 @@ button.feed-title:hover { color: var(--amber); }
 .game-history-answer { color: var(--muted); font-size: var(--fs-sm); }
 .game-history-answer strong { color: var(--cream); }
 .game-board td:first-child, .game-board th:first-child { width: 2.5rem; color: var(--muted); }
-.game-back { margin: 0; font-size: var(--fs-sm); }
+.game-back { margin: -0.5rem 0; font-size: var(--fs-sm); }
+.game-back a { display: inline-flex; align-items: center; min-height: 44px; padding-right: 0.75rem; }        /* room for a thumb */
 .trivia-another { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .quiz-more { margin: 0.5rem 0 0; }
 @media (max-width: 599px) {                    /* phones: two tiles a row, the icon on top */

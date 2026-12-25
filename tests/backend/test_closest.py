@@ -239,3 +239,35 @@ def test_a_deleted_club_and_a_merged_account(films):
         references.delete_club(db.session.get(Group, c['G']))
         db.session.commit()
         assert Closest.query.count() == ClosestGuess.query.count() == 0
+
+
+def test_a_guess_that_lands_as_its_decided(films, monkeypatch):
+    """Between looking whether it's open and saying it, somebody else's request decides it."""
+    import closest
+    from app import db, Closest
+    c, real = films, closest.read
+    cid = start(c).json['on']['id']
+    say(c, 'Ana', cid, '100')
+    say(c, 'Bo', cid, '90')
+
+    def read(said):
+        it = db.session.get(Closest, cid)
+        it.closes_at = datetime.utcnow() - timedelta(seconds=1)
+        db.session.commit()
+        closest.settle(it)
+        return real(said)
+    monkeypatch.setattr(closest, 'read', read)
+    assert say(c, 'Cy', cid, '119').json['error'] == "That one's closed."
+    assert [(g['user']['name'], g['winner'], g['earned']) for g in table(c)['last']['said']] == [('Ana', True, 2), ('Bo', False, 0)]
+
+
+def test_merged_after_its_decided_the_win_stays(films):
+    import accounts
+    from app import app, db, ClosestGuess, User
+    c = films
+    played(c, Bo='50', Cy='100', Di='60')
+    with app.app_context():
+        accounts.merge(db.session.get(User, c['Bo']), db.session.get(User, c['Cy']))
+        db.session.commit()
+        assert (c['Bo'], 100_000_000, 3) in [(g.user_id, g.amount, g.earned) for g in ClosestGuess.query]
+    assert kernels(c, 'Bo') == 3

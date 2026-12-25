@@ -80,10 +80,10 @@
   .deep-cuts.asking .lift { order: 1; }                    /* what's asked and the clock first, over the keyboard */
   .cut-photo { width: 64px; }
   .lift-poster { width: 22px; }
-  .title-box { flex-wrap: wrap; }
-  .title-box .searchbox-list { max-height: 210px; }        /* over the keyboard */
-  .title-box .suggest-input { flex-basis: 100%; }
-  .title-box .btn { flex: 1; }
+  .title-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; }       /* the box and its button in a row, so the list never drops over the button */
+  .title-box .suggest-input { display: contents; }
+  .title-box .searchbox-list { grid-area: 1 / 1 / 2 / -1; max-height: 210px; }     /* as wide as both, and over the keyboard */
+  .title-box .btn:not(.btn-primary) { grid-column: 1 / -1; }
   .reel-tiles { gap: 0.35rem; }
   .reel-tile { padding: 0.15rem; border-radius: var(--radius-sm); }
   .reel ul { gap: 0.45rem; }

@@ -14,13 +14,13 @@ SITE = ('On the site', f'{SITE_URL}/play/challenges')
 
 @menu.screen('closest', parent='play')
 async def closest(m, r=''):
-    """The one that's on (or `r`): how it stands and what you said. None on: how the last one came out, and starting another."""
+    """The one that's on (or `r`): how it stands and what you said. None on: how the last one came out, or what it is, and starting one."""
     got = await api.get('/api/internal/closest', **m.who, **({'round': r} if r else {}))
     c = got.get('round') or got['on'] or got['last']
     if not c:
-        if got['enabled'] and got['takes_part']:
-            return menu.to('closest-new')
-        raise menu.Sorry(challenges.OFF if not got['enabled'] else 'Nobody has started one yet.')
+        if not got['enabled']:
+            raise menu.Sorry(challenges.OFF)
+        return menu.Card(play_embeds.closest_none_embed(), [[menu.button('Start one', menu.to('closest-new'), 'main')]], site=SITE)
     on, may = c['status'] == 'open', got['takes_part']
     return menu.Card(play_embeds.closest_embed(c), films.rows_of(
         [on and may and menu.button('Change your guess' if c['mine'] else 'Guess', menu.to('closest-say', r=c['id']), None if c['mine'] else 'main'),
@@ -28,7 +28,7 @@ async def closest(m, r=''):
          not got['on'] and may and got['enabled'] and menu.button('Start another', menu.to('closest-new'), 'main')]), site=SITE)
 
 
-@menu.form('closest-say', 'Your guess', [menu.Field('q', 'What did it make worldwide?', 'Like $250 million, or 1.2 billion. A number by itself is millions.', max=40)])
+@menu.form('closest-say', 'Your guess', [menu.Field('q', 'What did it make worldwide?', 'Like $250 million, or 1.2 billion. A number by itself is millions.', max=40)], members=True)
 async def closest_say(m, q, r=''):
     try:
         c = await api.post('/api/internal/closest', {**m.who, 'action': 'guess', 'round': int(r), 'guess': q})
@@ -40,7 +40,7 @@ async def closest_say(m, q, r=''):
     return menu.to('closest', r=r)
 
 
-@menu.action('closest-off')
+@menu.action('closest-off', members=True)
 async def closest_off(m, r=''):
     try:
         await api.post('/api/internal/closest', {**m.who, 'action': 'cancel', 'round': int(r)})
@@ -50,7 +50,7 @@ async def closest_off(m, r=''):
             raise
         m.say(server_words(e) or "It can't be called off now.")
         return menu.to('closest', r=r)
-    return menu.to('closest-new')
+    return menu.to('closest')
 
 
 # ─── Starting one ─────────────────────────────────────────────────────────────
@@ -76,7 +76,7 @@ async def closest_new(m, f='', b='', c='', t='', i=''):
          challenges.switch(m, challenges.telling(m, 'challenges', s, t))]))
 
 
-@menu.action('closest-go')
+@menu.action('closest-go', members=True)
 async def closest_go(m, i=''):
     """Start the one on the screen. Pressed twice, the second press gets the one the first made."""
     a = challenges.asked(m, 'closest-new')

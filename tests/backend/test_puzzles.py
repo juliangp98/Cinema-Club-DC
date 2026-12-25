@@ -350,8 +350,11 @@ def test_a_new_one_instead_and_never_the_same_twice(ready, monkeypatch):
     any_time(ana, new=True)                                                                         # she's had them all: one's made
     assert made == [{'about:Directed by Ada', 'about:With Bo', 'about:A heist', 'about:Ghosts'}] and which(ana, ready['Ana']) not in had
     monkeypatch.setattr(puzzles.four_reels, 'make', lambda *a: None)
+    at = which(ana, ready['Ana'])
     r = any_time(ana, new=True)
     assert r.status_code == 400 and r.json['error'] == puzzles.OUT
+    with app.app_context():
+        assert which(ana, ready['Ana']) == at and PuzzlePlay.query.filter_by(status='open').count() == 1      # and she keeps the one she's in
 
 
 def test_five_a_day_from_all_of_them(ready):
@@ -450,3 +453,70 @@ def test_the_films_people_know_come_first(club, monkeypatch):
         db.session.commit()
         assert [f['title'] for f in puzzles.titles('god', 'x')] == ['The Godfather', 'Godzilla', 'City of God', 'God Who']
         assert puzzles.titles('!!', 'x') == []
+
+
+def test_one_begun_before_midnight_counts_on_the_day_its_finished(ready, monkeypatch):
+    """However many are left open overnight, a day pays its five and no more."""
+    import puzzles
+    from app import app, PuzzlePlay
+    ana, now = client(ready['Ana']), puzzles.today()
+
+    def finish():
+        for _, four in GROUPS[:3]:
+            r = any_time(ana, pick=four)
+        return r.json['puzzle']['play']['earned']
+    any_time(ana, start=True)
+    assert finish() == 5
+    any_time(ana, start=True)                                                                       # begun, and left open
+    monkeypatch.setattr(puzzles, 'today', lambda group=None: now + timedelta(days=1))
+    assert finish() == 5                                                                            # tomorrow's five
+    any_time(ana, start=True)
+    assert finish() == 0
+    with app.app_context():
+        assert sorted((p.day - now).days for p in PuzzlePlay.query.filter_by(status='done')) == [0, 1, 1]
+    assert ana.get('/api/kernels?group_id=1').json['games'] == 10
+
+
+def test_puzzles_are_only_made_to_order_for_a_clubs_members(ready, monkeypatch):
+    """A stranger's guest profile gets what's in stock, and only so many goes from one place, like a visitor; a member so many an hour."""
+    import puzzles
+    import visitors
+    made = []
+    monkeypatch.setattr(puzzles, '_failed', {})
+    monkeypatch.setattr(puzzles.four_reels, 'make', lambda *a: made.append(1) or PUZZLE)
+    guest = client()
+    assert guest.post('/api/auth/guest').status_code == 201
+    said = [any_time(guest, None, new=True) for _ in range(6)]
+    assert [r.status_code for r in said[:3]] == [200] * 3 and said[-1].json['error'] == puzzles.OUT and not made
+    monkeypatch.setattr(puzzles, 'MADE_AN_HOUR', 2)
+    ana = client(ready['Ana'])
+    codes = [any_time(ana, new=True).status_code for _ in range(8)]
+    assert len(made) == 2 and codes[-1] == 400
+    monkeypatch.setattr(visitors, 'LIMIT', 0)
+    assert any_time(guest, None, new=True).status_code == 429 and any_time(ana, start=True).status_code == 200
+
+
+def test_titles_have_a_limit_too(ready, monkeypatch):
+    import enrich
+    import puzzles
+    monkeypatch.setattr(enrich, 'tmdb_search_list', lambda q, limit=8: [{'tmdb_id': 3, 'title': 'City of God', 'year': 2002, 'poster_url': None}])
+    monkeypatch.setattr(puzzles, 'ASKED', 2)
+    c = client()
+    assert [len(c.get(f'/api/puzzle/titles?q=limit{i}').json['titles']) for i in range(4)] == [1, 1, 0, 0]
+
+
+def test_two_accounts_that_both_played_one_keep_the_better(ready):
+    import accounts
+    from app import app, db, PuzzlePlay, User
+    for who, wrong in (('Ana', 4), ('Bo', 0)):
+        c = client(ready[who])
+        move(c, 1, start=True)
+        for n in range(wrong):
+            move(c, 1, pick=[1, 2, 5 + n, 9])
+        for _, four in GROUPS[:3] if not wrong else ():
+            move(c, 1, pick=four)
+    with app.app_context():
+        accounts.merge(db.session.get(User, ready['Ana']), db.session.get(User, ready['Bo']))
+        db.session.commit()
+        only = PuzzlePlay.query.filter_by(daily=True).one()
+        assert (only.user_id, only.earned, only.status) == (ready['Ana'], 5, 'done')

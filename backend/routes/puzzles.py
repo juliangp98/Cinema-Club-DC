@@ -18,7 +18,7 @@ def _who(group_id, make=False):
         group = db.session.get(Group, group_id)
         if not group.puzzle_enabled:
             return None, (jsonify(OFF), 404)
-    if not user and (err := _too_fast()):
+    if not group and (err := _too_fast()):                      # (somebody signed in but in no club is as good as a visitor)
         return None, err
     if not group and not visitors.open_():
         return None, answer_error(visitors.CLOSED)

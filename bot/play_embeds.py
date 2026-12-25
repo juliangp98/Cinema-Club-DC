@@ -414,6 +414,10 @@ def _came(c, name):
             *(said(g) + (', over' if g['over'] else '') for g in rest[:GUESSES]), f'and {number(len(rest) - GUESSES)} more' if len(rest) > GUESSES else None]
 
 
+def closest_none_embed():
+    return card(NEAREST, 'One film, and everybody guesses what it made worldwide. Whoever comes closest without going over wins. None is on.', f'{SITE_URL}/play/challenges')
+
+
 def closest_embed(c):
     """One as a member sees it: how it stands, and what they said."""
     if c['status'] == 'done':
