@@ -204,6 +204,7 @@ def migrate():
         # R8: alerts
         "ALTER TABLE user ADD COLUMN notify_prefs TEXT",
         "ALTER TABLE user ADD COLUMN gone_at DATETIME",
+        "ALTER TABLE stub ADD COLUMN twin INTEGER NOT NULL DEFAULT 0",
         # Phase 8: a show gone from the venue's site is off sale (likely sold out), not cancelled
         "ALTER TABLE showtime ADD COLUMN off_sale_at DATETIME",
         "ALTER TABLE scrape_run ADD COLUMN off_sale_showtimes INTEGER DEFAULT 0",
@@ -598,7 +599,8 @@ def _migrate_trivia_slots():
 
 def _two_films_of_one_title():
     """A person had one film of a title a day; an original and its remake can be two (Stub.twin). What a table is unique by can only be
-    changed by making it again: all in one go, so it's the old one or the new one whatever happens, and never without a copy first."""
+    changed by making it again: all in one go, so it's the old one or the new one whatever happens, and never without a copy first. If
+    it can't be done now the site goes on with one a day (stubs._one_a_day), and the next start tries again."""
     import sqlite3
     from sqlalchemy.schema import CreateIndex, CreateTable
     import backup
@@ -609,30 +611,32 @@ def _two_films_of_one_title():
         return
     con = sqlite3.connect(path, timeout=60, isolation_level=None)
     try:
-        have = [r[1] for r in con.execute('PRAGMA table_info(stub)')]
-        if not have or 'twin' in have:
+        made = (con.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'stub'").fetchone() or [None])[0]
+        if not made or re.search(r'UNIQUE\s*\([^)]*\btwin\b', made):
             return
         if backup.folder() and not backup.save('before-update'):
-            return                                         # the next start tries again
-        table = Stub.__table__
-        made = str(CreateTable(table).compile(db.engine)).strip()
-        cols = ', '.join(c for c in have if c in table.columns)
+            print('An original and its remake on one day: not yet, since the database could not be copied first', flush=True)
+            return
+        table, have = Stub.__table__, [r[1] for r in con.execute('PRAGMA table_info(stub)')]
+        if unknown := set(have) - set(table.columns.keys()):
+            raise RuntimeError(f"columns it doesn't know: {', '.join(sorted(unknown))}")
+        cols = ', '.join(have)
         con.execute('BEGIN IMMEDIATE')
-        try:
-            con.execute('DROP TABLE IF EXISTS stub_new')
-            con.execute(made.replace('CREATE TABLE stub ', 'CREATE TABLE stub_new ', 1))
-            con.execute(f'INSERT INTO stub_new ({cols}) SELECT {cols} FROM stub')
-            before, after = (con.execute(f'SELECT count(*), coalesce(sum(id), 0) FROM {t}').fetchone() for t in ('stub', 'stub_new'))
-            if before != after or set(have) - set(table.columns.keys()):
-                raise RuntimeError(f'the new table has {after}, and the old one {before}')
-            con.execute('DROP TABLE stub')
-            con.execute('ALTER TABLE stub_new RENAME TO stub')
-            for i in table.indexes:
-                con.execute(str(CreateIndex(i).compile(db.engine)))
-            con.execute('COMMIT')
-        except Exception:
+        con.execute('DROP TABLE IF EXISTS stub_new')
+        con.execute(str(CreateTable(table).compile(db.engine)).strip().replace('CREATE TABLE stub ', 'CREATE TABLE stub_new ', 1))
+        con.execute(f'INSERT INTO stub_new ({cols}) SELECT {cols} FROM stub')
+        before, after = (con.execute(f'SELECT count(*), coalesce(sum(id), 0) FROM {t}').fetchone() for t in ('stub', 'stub_new'))
+        if before != after:
+            raise RuntimeError(f'the new table has {after[0]} films, and the old one {before[0]}')
+        con.execute('DROP TABLE stub')
+        con.execute('ALTER TABLE stub_new RENAME TO stub')
+        for i in table.indexes:
+            con.execute(str(CreateIndex(i).compile(db.engine)))
+        con.execute('COMMIT')
+    except Exception as e:                                     # the old table's as it was, and works
+        if con.in_transaction:
             con.execute('ROLLBACK')
-            raise
+        print(f'An original and its remake on one day: not yet ({e})', flush=True)
     finally:
         con.close()
 

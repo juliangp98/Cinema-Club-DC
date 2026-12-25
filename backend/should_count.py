@@ -83,10 +83,13 @@ def answers_here(group):
 def _waiting(user):
     """(the ones to check, how many are held back: they'd give away the day's puzzle, which `user` hasn't finished, or one they're in)."""
     import puzzles
-    from app import AnswerAsk, Puzzle, PuzzlePlay, db
+    from app import AnswerAsk, GroupMembership, HOME_GROUP_ID, Puzzle, PuzzlePlay, db
+    others = GroupMembership.query.filter(GroupMembership.group_id == HOME_GROUP_ID, GroupMembership.status == 'active', GroupMembership.user_id != user.id,
+                                          GroupMembership.role.in_(('organizer', 'admin'))).first()
     theirs = {i: status for i, status in db.session.query(PuzzlePlay.puzzle_id, PuzzlePlay.status).filter_by(user_id=user.id)}
     rows = db.session.query(AnswerAsk, Puzzle.day).outerjoin(Puzzle, Puzzle.id == AnswerAsk.puzzle_id).filter(AnswerAsk.ok.is_(None)).order_by(AnswerAsk.id).all()
     held = lambda a, day: theirs.get(a.puzzle_id) == 'open' or (day and day >= puzzles.today() and theirs.get(a.puzzle_id) != 'done')
+    rows = [(a, day) for a, day in rows if not others or a.user_id != user.id]        # (their own is somebody else's to answer, if there's anybody else)
     show = [a for a, day in rows if not held(a, day)]
     return show, len(rows) - len(show)
 
@@ -137,8 +140,8 @@ def decide(group, user, ask_id, film_id=None):
         raise Refused('These are answered in the home club.', 404)
     a = db.session.get(AnswerAsk, ask_id) if type(ask_id) is int else None
     p = a and db.session.get(Puzzle, a.puzzle_id or 0)
-    if not a or not p:
-        return to_check(group, user)                                 # gone, with its puzzle or whoever sent it
+    if not a or not p or a not in _waiting(user)[0]:
+        return to_check(group, user)                                 # gone, answered, or not theirs to answer now
     more, title = 0, None
     if film_id is not None:
         game, state = puzzles.GAMES[a.kind], json.loads(p.state_json)
@@ -150,7 +153,8 @@ def decide(group, user, ask_id, film_id=None):
                 raise Refused("It can't be that film here.", 400)
             p.state_json = json.dumps(state, ensure_ascii=False)
         title, words = f['names'][0], re.sub(r'[\s(]+(?:19|20)\d\d\)?$', '', a.said).strip() or a.said
-        if not answers.find(a.said, [f]) and not FilmAlias.query.filter_by(tmdb_id=film_id, name=answers.loose(words)).first():
+        # (a well-known film's own title stays that film's, wherever else: "Alien" isn't Aliens from here on)
+        if not answers.find(a.said, [f]) and not _a_films_own(words, film_id) and not FilmAlias.query.filter_by(tmdb_id=film_id, name=answers.loose(words)).first():
             db.session.add(FilmAlias(tmdb_id=film_id, name=answers.loose(words)))
     if not AnswerAsk.query.filter_by(id=a.id, ok=None).update({'ok': film_id is not None, 'film_id': film_id, 'decided_by': user.id, 'decided_at': _utcnow_naive()},
                                                               synchronize_session=False):
@@ -163,6 +167,12 @@ def decide(group, user, ask_id, film_id=None):
                                                                        'earned': more, 'link': f"/play/puzzles/{a.kind.replace('_', '-')}"}, ready=True, channels=())
     db.session.commit()
     return to_check(group, user)
+
+
+def _a_films_own(words, film_id):
+    from app import PoolFilm, db
+    said = answers.loose(words)
+    return any(answers.loose(title) == said for title, in db.session.query(PoolFilm.title).filter(PoolFilm.vote_count >= answers.KNOWN, PoolFilm.tmdb_id != film_id))
 
 
 def _film(tid):

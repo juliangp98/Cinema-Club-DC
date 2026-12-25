@@ -141,7 +141,15 @@ def meant(move, films, fronts=True, said='say'):
     """The same for a move: `film`, TMDB's number for it, if they picked it from the list under the box (puzzles.titles), and what's
     in the box (`said`: what a move calls that)."""
     picked, typed = move.get('film'), str(move.get(said) or '')
-    return next((f for f in films if type(picked) is int and f.get('id') == picked), None) or _said_to_be(typed, films) or find(typed, films, fronts)
+    return next((f for f in films if type(picked) is int and f.get('id') == picked), None) or _by_its_title(typed, films) or _said_to_be(typed, films) or find(
+        typed, films, fronts)
+
+
+def _by_its_title(typed, films):
+    """One whose own title it is, before any that somebody else calls that."""
+    m = re.search(r'^(.+?)[\s(]+((?:19|20)\d\d)\)?$', typed.strip())
+    is_it = lambda f, said, year: said and any(loose(n) == said for n in f['names'] if n) and (year is None or abs((f.get('year') or 0) - year) < 2)
+    return next((f for said, year in ((loose(typed), None), *([(loose(m[1]), int(m[2]))] if m else [])) for f in films if is_it(f, said, year)), None)
 
 
 def _said_to_be(typed, films):

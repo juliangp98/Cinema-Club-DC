@@ -148,6 +148,8 @@ def internal_answers_to_check():
     data = (request.json or {}) if request.method == 'POST' else request.args
     user, err = resolve_discord_user(data)
     group = db.session.get(Group, _as_int(data.get('group_id')) or 0) if not err else None
+    if not err and not group:
+        err = jsonify({'error': 'Group not found'}), 404
     _, err = (None, err) if err else require_role(user, group.id, 'organizer')
     if err:
         return err

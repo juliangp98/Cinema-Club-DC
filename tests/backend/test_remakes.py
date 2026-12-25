@@ -190,6 +190,43 @@ def test_a_ticket_for_the_remake_they_say(channel):
     assert fix and mid and attendance
 
 
+# ─── One film, a few years apart ──────────────────────────────────────────────
+
+SLOW = 'Memoria Lenta'                                                    # TMDB has it as of 2023, and Letterboxd 2021
+
+
+@pytest.mark.parametrize('order', [('by hand', 'export'), ('export', 'by hand'), ('by hand', 'posted'), ('typed', 'feed', 'export'), ('typed', 'export'), ('typed', 'posted'),
+                                   ('feed', 'by hand', 'export'), ('typed', 'feed', 'posted'), ('posted', 'typed', 'feed', 'by hand', 'export')], ids='-'.join)
+def test_the_years_dont_agree_and_its_still_one(channel, monkeypatch, order):
+    """The file and Filmlinkd's posts have no TMDB number, and one film can be two years older at Letterboxd."""
+    import enrich
+    from app import app, Stub
+    monkeypatch.setattr(enrich, 'tmdb_details', lambda i: {'tmdb_title': SLOW, 'release_year': '2023', 'poster_url': None})
+    showing(SLOW, 2023, days=60, tmdb=100)
+    steps = {'by hand': lambda: client(channel['Ana']).post('/api/stubs', json={'tmdb_id': 100, 'seen_on': ago(1).isoformat(), 'where': 'home'}),
+             'export': lambda: bring(channel, export(diary=[line(SLOW, 2021, ago(1), '4')])), 'posted': lambda: post(f'slow {next(NTH)}', title=SLOW, year=2021, day=ago(1)),
+             'typed': lambda: bot().post('/api/internal/stubs/message', json={**who('Ana'), 'message_id': message_id(next(NTH)), 'text': f'watched {SLOW} at home last night'}),
+             'feed': lambda: diary(channel, {'guid': 'm1', 'title': SLOW, 'year': 2021, 'tmdb': 100, 'day': ago(1)})}
+    for _ in range(2):
+        for step in order:
+            steps[step]()
+    with app.app_context():
+        s = Stub.query.filter_by(user_id=channel['Ana'], title=SLOW).one()
+        assert s.tmdb_id == 100 or not {'by hand', 'typed', 'feed'} & set(order)
+    assert earned(channel)[1] == 2
+
+
+def test_nor_can_it_be_moved_onto_itself(channel, monkeypatch):
+    import enrich
+    from app import app, Stub
+    monkeypatch.setattr(enrich, 'tmdb_details', lambda i: {'tmdb_title': SLOW, 'release_year': '2023', 'poster_url': None})
+    client(channel['Ana']).post('/api/stubs', json={'tmdb_id': 100, 'seen_on': ago(1).isoformat(), 'where': 'home'})
+    bring(channel, export(diary=[line(SLOW, 2021, ago(3), '4')]))
+    with app.app_context():
+        i = Stub.query.filter_by(user_id=channel['Ana'], source='export').one().id
+    assert client(channel['Ana']).put(f'/api/stubs/{i}', json={'where': 'home', 'seen_on': ago(1).isoformat()}).status_code == 409
+
+
 # ─── The table ────────────────────────────────────────────────────────────────
 
 def old_shape(path):
@@ -209,7 +246,9 @@ def old_shape(path):
 
 def test_the_table_is_made_again_with_everything_in_it(channel, tmp_path, monkeypatch):
     import backup
+    import stubs
     from app import app, db, prepare_db, Stub
+    monkeypatch.setattr(stubs._one_a_day, 'over', False)
     monkeypatch.setenv('BACKUP_DIR', str(tmp_path / 'b'))
     diary(channel, entry(OLD), {'guid': 'v', 'title': 'Vertigo', 'year': 1958, 'tmdb': 426, 'day': ago(4), 'review': 'Tall'})
     with app.app_context():
@@ -221,9 +260,14 @@ def test_the_table_is_made_again_with_everything_in_it(channel, tmp_path, monkey
     before = rows()
     assert len(before) >= 2
     monkeypatch.setattr(backup, 'save', lambda *_, **__: None)
-    prepare_db()                                                          # no copy could be made: nothing's touched
-    assert 'twin' not in [r[1] for r in sqlite3.connect(path).execute('PRAGMA table_info(stub)')] and rows() == before
+    prepare_db()                                                          # no copy could be made: nothing's touched, and it's one a day as before
+    with app.app_context():
+        assert rows() == before and stubs._one_a_day()
+    diary(channel, entry(OLD), entry(NEW))
+    assert len(seen(channel)) == 1 and client(channel['Ana']).get(f"/api/users/{channel['Ana']}/history").status_code == 200
+    diary(channel, entry(OLD))
     monkeypatch.undo()
+    stubs._one_a_day.over, before = False, rows()
     prepare_db()
     prepare_db()
     assert rows() == before
@@ -250,8 +294,8 @@ def test_stopped_in_the_middle_its_the_old_one(channel, monkeypatch):
     def full(*_):
         raise OSError('No space left on device')
     monkeypatch.setattr(sqlalchemy.schema, 'CreateIndex', full)
-    with app.app_context(), pytest.raises(OSError):
-        migrations._two_films_of_one_title()
+    with app.app_context():
+        migrations._two_films_of_one_title()                              # said in the log; the site starts all the same
     assert sqlite3.connect(path).execute('SELECT * FROM stub').fetchall() == before
     monkeypatch.undo()
     with app.app_context():

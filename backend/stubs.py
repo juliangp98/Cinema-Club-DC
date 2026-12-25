@@ -469,7 +469,7 @@ def put(user, film, day, source, theirs=None, logged=None, **how):
         beside = [x for x in theirs if x.seen_on == day]
         theirs.append(s)
     else:
-        if diary and not letterboxd.same_film_as(s.film, film):       # we'd taken it for another film of that title: their diary knows
+        if diary and another(s.film, film):                    # we'd taken it for another film of that title: their diary knows
             s.title, s.year, s.tmdb_id, s.poster_url, s.poster_of = film['title'][:200], film.get('year'), film.get('tmdb_id'), None, None
         s.source = min(source, s.source, key=WHY.index)
         if diary and s.logged_on not in (None, day) and logged(s.logged_on) and logged(day):       # (their diary has both days, so it's this one, and the other is its own)
@@ -485,16 +485,41 @@ def put(user, film, day, source, theirs=None, logged=None, **how):
     return s
 
 
+DRIFT = 4                                 # years apart that TMDB and a diary can have one film; a remake is further off, but for a very few
+
+
+def another(a, b):
+    """Surely not the same film, of two of one title: TMDB's numbers say so, or without them the years do. (An export and Filmlinkd's posts
+    have no numbers, and a film shown at a festival in 2021 is from 2023 somewhere else. Two for one is worse than one for two.)"""
+    if a.get('tmdb_id') and b.get('tmdb_id'):
+        return a['tmdb_id'] != b['tmdb_id']
+    return bool(a.get('year') and b.get('year') and abs(a['year'] - b['year']) > DRIFT)
+
+
+def _one_a_day():
+    """Whether the table still takes only one of a title a day: there was no copy to be had before changing it (migrations.py)."""
+    from app import db
+    if not _one_a_day.over:
+        made = db.session.execute(db.text("SELECT sql FROM sqlite_master WHERE name = 'stub'")).scalar() or ''
+        _one_a_day.over = bool(re.search(r'UNIQUE\s*\([^)]*\btwin\b', made))
+    return not _one_a_day.over
+
+
+_one_a_day.over = False
+
+
 def two_films(stub, film, day, source):
     """Whether `film` is another one than `stub` is of, of the same title: an original and its remake, both seen that day. What somebody types
     can be read as the wrong one of two, so only where it's sure which film each is: this one's from their diary, and so was the one that's
     there. One they add by hand is the film they picked, whatever's there."""
-    if source not in (*DIARY, 'site') or letterboxd.same_film_as(stub.film, film):
+    if source not in (*DIARY, 'site') or not another(stub.film, film) or _one_a_day():
         return False
-    apart = bool(stub.year and film.get('year') and abs(stub.year - film['year']) > 1)
     if source == 'site':
-        return apart or bool(stub.tmdb_id and film.get('tmdb_id'))
+        return True
     logged = _logged_that_day(stub, day)
+    if any(f['tmdb_id'] and letterboxd.same_film_as(stub.film, f) and letterboxd.same_film_as(f, film) for f in logged):
+        return False                                        # (their own diary's line for the one that's there is about this one)
+    apart = bool(stub.year and film.get('year') and abs(stub.year - film['year']) > DRIFT)
     if apart:
         return stub.sure or stub.source in ('site', 'letterboxd', 'export') or any(letterboxd.same_film_as(stub.film, f) for f in logged)
     return {stub.tmdb_id, film.get('tmdb_id')} <= {f['tmdb_id'] for f in logged if f['tmdb_id']}      # (two of one year: only the feed's own numbers will do)
@@ -527,8 +552,8 @@ def _takes_its_own(stub, beside):
 
 
 def apart(a, b):
-    """Two of one title, from two diaries: different films, by their years."""
-    return bool(a.logged_on and b.logged_on and a.year and b.year and abs(a.year - b.year) > 1)
+    """Two of one title, from two diaries: different films."""
+    return bool(a.logged_on and b.logged_on and another(a.film, b.film)) and not _one_a_day()
 
 
 def _free(taken):
@@ -723,7 +748,7 @@ def _from_diary(user, heard, new, sure):
     of = lambda e: (title_key(e.title), e.watched_on)
     # (read from a post first: the diary knows which film it is; from the export: it's the feed's now)
     todo = [e for e in entries if e.guid in new or of(e) not in have or (e.tmdb_id and not any(f['tmdb_id'] for f in have[of(e)]))
-            or not any(letterboxd.same_film_as(f, e.film) for f in have[of(e)])]      # (the remake beside its original, or it isn't the one we took it for)
+            or all(another(f, e.film) for f in have[of(e)])]      # (the remake beside its original, or it isn't the one we took it for)
     todo.sort(key=lambda e: of(e) not in seen)               # one we have for that very day is that one, not the night before's
     films = [{**e.film, 'rewatch': e.rewatch} for e in todo]
     for e, film, shows in zip(todo, films, letterboxd.playing(user, films)):
@@ -1724,7 +1749,8 @@ def fix(user, stub, data):
     today = places.person_now(user).date()
     latest = max(stub.seen_on, today + AHEAD) if stub.source == 'photo' else today       # (a ticket can be for later)
     day = read_day(data['seen_on'], latest) if data.get('seen_on') else stub.seen_on
-    if day != stub.seen_on and any(letterboxd.same_film_as(x.film, stub.film) for x in Stub.query.filter_by(user_id=user.id, title_key=stub.title_key, seen_on=day)):
+    if day != stub.seen_on and any(
+            _one_a_day() or not another(x.film, stub.film) for x in Stub.query.filter_by(user_id=user.id, title_key=stub.title_key, seen_on=day)):
         raise Refused('That film is on your list for that day already.', 409)
     sid, show = _as_int(where), None
     if not sid and where not in WHERE:

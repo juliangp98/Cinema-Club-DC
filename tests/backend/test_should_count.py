@@ -188,6 +188,42 @@ def test_no_changes_nothing(today):
     assert r.status_code == 200 and look(ana).json['puzzle']['play'] == before
 
 
+def test_their_own_is_somebody_elses_to_answer(today):
+    from app import app, db, GroupMembership
+    today('marquee', SIGN)
+    ana = client(today.club['Ana'])
+    move(ana, start=True)
+    for n in range(6):
+        p = move(ana, solve=f'no {n}').json['puzzle']
+    assert p['play']['done']
+    with app.app_context():
+        GroupMembership.query.filter_by(user_id=today.club['Ana'], group_id=1).one().role = 'organizer'
+        db.session.commit()
+    ask(ana)
+    url = f"/api/groups/{today.club['slug']}/answers"
+    assert ana.get(url).json == {'waiting': [], 'more': 0, 'held': 0} and len(answers(today.club)['waiting']) == 1
+    i = answers(today.club)['waiting'][0]['id']
+    ana.post(url, json={'id': i, 'film': 5})
+    assert not look(ana).json['puzzle']['play']['solved'] and len(answers(today.club)['waiting']) == 1
+    with app.app_context():
+        GroupMembership.query.filter(GroupMembership.group_id == 1, GroupMembership.user_id != today.club['Ana'], GroupMembership.role.in_(('admin', 'organizer'))).update({'role': 'member'})
+        db.session.commit()
+    assert len(ana.get(url).json['waiting']) == 1                                            # there's nobody else
+
+
+def test_a_title_is_its_own_films_first(today):
+    import answers as a
+    from app import app, db, FilmAlias, PoolFilm
+    old, new = {'id': 653, 'names': ['Nosferatu'], 'year': 1922}, {'id': 6404, 'names': ['Nosferatu the Vampyre'], 'year': 1979}
+    with app.app_context():
+        db.session.add_all([FilmAlias(tmdb_id=6404, name='nosferatu'), PoolFilm(tmdb_id=348, title='Alien', year=1979, vote_count=9000)])
+        db.session.commit()
+        assert a.meant({'say': 'Nosferatu'}, [new, old]) is old and a.meant({'say': 'nosferatu'}, [new]) is new
+        assert a.meant({'say': 'Nosferatu 1979'}, [new, old]) is new
+        import should_count
+        assert should_count._a_films_own('alien', 679) and not should_count._a_films_own('alien', 348) and not should_count._a_films_own('the bug one', 679)
+
+
 def test_it_doesnt_spoil_the_days(today, monkeypatch):
     """Which film it was is the answer: whoever's still to play it doesn't see that until they have, or it's another day."""
     import puzzles
