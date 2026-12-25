@@ -48,7 +48,7 @@ DRAFT = {'title': 'Spookiest picks', 'poll_type': 'standard', 'scoring_mode': 'r
 BROKE = re.compile(r"[Cc]ouldn't reach the server|didn't come out right|part of the menu has moved|That didn't work \(|[Ss]omething went wrong|couldn't post that")
 PRINTED = re.compile(r'fail|not drawn|Error|Traceback|: after ')
 REFUSED = re.compile(r"read-only in this club|not in this club|access required|[Oo]nly (?:someone|the club's|club|organizers|an? )[^.\n]{0,70}(?:can|may)\b")
-SENDS_ON = {('draft', 'poll'), ('chal-play', 'challenge'), ('chal-back', 'challenge'), ('cup-back', 'cup'), ('daily', 'daily-over')}     # a draft that's a poll now, a game they've finished, a bet that's made
+SENDS_ON = {('draft', 'poll'), ('chal-play', 'challenge'), ('chal-back', 'challenge'), ('cup-back', 'cup'), ('pz', 'pz-over')}     # a draft that's a poll now, a game they've finished, a bet that's made
 SEARCHES = {'named'}                                                                     # goes right to the film if there's one: another search takes the last one's place
 NOT_MEMORY = {'_registry', '_places', '_kinds', '_startup'}
 
@@ -292,10 +292,10 @@ class Stage:
     def a_day_of(self, kind):
         """How things are on a day whose puzzle is another one (full_club has Four reels up)."""
         import full_club
-        from app import DailyPuzzle, app, db
+        from app import Puzzle, app, db
         self.world.load(self.first)
         with app.app_context():
-            DailyPuzzle.query.update({'kind': kind, 'state_json': json.dumps(full_club.PUZZLES[kind])})
+            Puzzle.query.filter(Puzzle.day.isnot(None)).update({'kind': kind, 'state_json': json.dumps(full_club.PUZZLES[kind])})
             db.session.commit()
         forget_answers()
         return self.world.save()
@@ -423,8 +423,8 @@ class Crawl:
     @staticmethod
     def _puzzle(who, where):
         """Whose day it is, of the seven: another for each round, and every one of them over all the rounds."""
-        import daily
-        return daily.ROTA[(list(PEOPLE).index(who) + 3 * list(PLACES).index(where) + 2) % 7]
+        import puzzles
+        return puzzles.ROTA[(list(PEOPLE).index(who) + 3 * list(PLACES).index(where) + 2) % 7]
 
     def phone(self):
         phone = Finger(self.who, uid=self.uid, guild_id=self.guild, channel=self.room, manages=self.manages)
@@ -643,7 +643,7 @@ class Crawl:
         with 'little' or with so much set on it that there's no end to them."""
         game = re.search(r'[?&]g=(\w+)', at.here or '')                                              # (each game asks its own way)
         what = at.how, name_of(at.here), game and game[1], shape(item, False), which
-        if name_of(at.here) == 'daily':                                                              # the day's puzzle: there are thousands of ways through one, so a few of each press
+        if name_of(at.here) == 'pz':                                                              # the day's puzzle: there are thousands of ways through one, so a few of each press
             picked = re.search(r'[?&]o=([a-p]+)', at.here)
             self.puzzled[what := (*what, picked and len(picked[1]))] += 1
             return self.puzzled[what] <= (1 if picked else 6)
@@ -784,7 +784,7 @@ def typed_commands(ids, uid):
     choice = lambda v: NS(value=v, name=v)
     people = [member(ids.d[n], n) for n in ('Wilhelmina', 'Thaddeus', 'Ingrith', 'Remigius')] + [member(uid, 'Me'), member(NEWCOMER, 'New'), member(424242, 'Nobody')]
     could = {'film': ['THE BIG EVENING', 'wishmark', 'Nothing by this name'], 'theatre': ['afi', 'suns', 'Nowhere in particular'],
-             'when': ['tonight', 'week', 'friday', '12/25 to 12/28', 'whenever'], 'game': ['trivia', 'bingo', 'higher_lower', 'who_said', 'emoji', 'Chess'],
+             'when': ['tonight', 'week', 'friday', '12/25 to 12/28', 'whenever'], 'game': ['trivia', 'bingo', 'higher_lower', 'who_said', 'emoji', 'puzzle', 'grid', 'Chess'], 'answer': ['The Big Evening', '#969001 THE BIG EVENING (1946)', 'zzzz'],
              'against': people, 'member': people, 'code': [ids.connects, 'NOTACODE']}
     for command in shared.client.tree.get_commands(type=discord.AppCommandType.chat_input):
         params = command._params

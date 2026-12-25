@@ -312,3 +312,40 @@ def test_a_clue_has_no_markdown_left(club):
     assert plain('5 * 3 stars, snake_case_word and a lone * star') == '5 * 3 stars, snake_case_word and a lone * star'
     text = '**Nothing prepares you** for how *gentle* the last half hour is.'
     assert review_clues.lines(text, lambda s: False) == ['Nothing prepares you for how gentle the last half hour is.']
+
+
+# ─── A new one instead ────────────────────────────────────────────────────────
+
+def test_a_new_round_instead(club, monkeypatch):
+    """Whatever they're in the middle of: it's over, for nothing, and the next is another film."""
+    from app import app, QuizRound
+    keep_stills(monkeypatch)
+    first = play(club, 'still').json
+    assert play(club, 'still').json['id'] == first['id']                                            # pressing Play again isn't asking for one
+    new = client(club['Bo']).post('/api/quizzes/start', json={'group_id': club['G'], 'kind': 'still', 'new': True}).json
+    assert new['id'] != first['id'] and new['step'] == 1
+    r = answer(club, first['id'], 0)
+    assert r.status_code == 400 and 'over' in r.json['error']
+    with app.app_context():
+        was, now = QuizRound.query.order_by(QuizRound.id).all()
+        assert (was.status, was.earned, now.status) == ('left', 0, 'open')
+        film = lambda r: json.loads(r.state_json)['film']['key']
+        assert film(was) != film(now)
+
+
+def test_a_run_left_where_it_was_still_counts(club):
+    """Higher or lower: what they'd got in a row stands. Nothing got, nothing played."""
+    from app import app, db, Group, QuizRound
+    with app.app_context():
+        db.session.get(Group, club['G']).quizzes_json = json.dumps({'higher_lower': True})
+        db.session.commit()
+    new = lambda: client(club['Bo']).post('/api/quizzes/start', json={'group_id': club['G'], 'kind': 'higher_lower', 'new': True}).json
+    r = new()
+    with app.app_context():
+        import quizzes
+        chain = json.loads(db.session.get(QuizRound, r['id']).state_json)['chain']
+        right = 'before' if quizzes._hl_right(chain[:2], 'before') else 'after'
+    assert answer(club, r['id'], right).json['score'] == 1
+    new(), new()
+    with app.app_context():
+        assert [(x.status, x.score) for x in QuizRound.query.order_by(QuizRound.id)] == [('done', 1), ('left', 0), ('open', 0)]

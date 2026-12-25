@@ -135,3 +135,10 @@ def find(typed, films, fronts=True):
         if (best := min(near, default=None)) and best[0] <= most:
             return every[best[1]][0]
     return None
+
+
+def meant(move, films, fronts=True, said='say'):
+    """The same for a move: `film`, TMDB's number for it, if they picked it from the list under the box (puzzles.titles), and what's
+    in the box (`said`: what a move calls that)."""
+    picked = move.get('film')
+    return next((f for f in films if type(picked) is int and f.get('id') == picked), None) or find(str(move.get(said) or ''), films, fronts)

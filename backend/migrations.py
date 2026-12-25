@@ -102,6 +102,7 @@ def migrate():
         "ALTER TABLE film_facts ADD COLUMN keywords_json TEXT",
         "ALTER TABLE film_facts ADD COLUMN posters_json TEXT",
         "ALTER TABLE film_facts ADD COLUMN also_json TEXT",
+        "ALTER TABLE trivia_question ADD COLUMN skipped BOOLEAN NOT NULL DEFAULT 0",
         "ALTER TABLE film_facts ADD COLUMN asked_for INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE film_facts ADD COLUMN critics INTEGER",
         "ALTER TABLE film_facts ADD COLUMN oscars INTEGER",
@@ -574,6 +575,7 @@ def _migrate_trivia_slots():
             tmdb_id INTEGER,
             shape VARCHAR(10),
             show_json TEXT,
+            skipped BOOLEAN NOT NULL DEFAULT 0,
             UNIQUE (group_id, day, slot)
         )
     """))

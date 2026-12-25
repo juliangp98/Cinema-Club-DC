@@ -1,22 +1,22 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import DailyPuzzle from "../src/components/DailyPuzzle";
+import PuzzlesPage, { Puzzle } from "../src/components/Puzzles";
 import { gamesNow } from "../src/components/ClubGames";
 import { waitingItems } from "../src/ui/GamesSummary";
 import { mockApi, renderPage, reply } from "./support";
 
-// The day's puzzle (components/DailyPuzzle.jsx): the same way in and the same end for each game of it, and each one's own piece.
+// The puzzles (components/Puzzles.jsx): the same way in and the same end for each game of it, and each one's own piece.
 
 const film = (id, title) => ({ id, n: id, title, year: 1990 + id, poster_url: `https://image.tmdb.org/t/p/w500/${id}.jpg` });
 const puzzle = (kind, label, play = null, results = null, most = 5) => ({ puzzle: { day: "2026-12-28", kind, label, blurb: "What it is.", most, play, results } });
 const DONE = { everyone: { others: 9, beat: 67 }, streak: 3, club: [{ user: { id: 1, name: "Ana" }, said: "got all ten in a row", you: false }, { user: { id: 2, name: "Bo" }, said: "got 4 in a row", you: true }] };
-const show = props => renderPage(<DailyPuzzle apiBase="" {...props} />);
+const show = props => renderPage(<Puzzle apiBase="" {...props} />);
 
 const TILES = Array.from({ length: 16 }, (_, i) => film(i + 1, `Film ${i + 1}`));
 const reels = (extra = {}) => ({ id: "p", turn: "t1", done: false, earned: 0, tiles: TILES, groups: [], left: 4, last: null, ...extra });
 
 test("not begun: what it is, and Play; begun, sixteen films to pick four from", async () => {
-  const calls = mockApi({ "GET /api/daily": puzzle("four_reels", "Four reels"), "POST /api/daily": puzzle("four_reels", "Four reels", reels()) });
+  const calls = mockApi({ "GET /api/puzzle": puzzle("four_reels", "Four reels"), "POST /api/puzzle": puzzle("four_reels", "Four reels", reels()) });
   show({ groupId: 1 });
   expect(await screen.findByText(/Monday, Dec 28, up to 5 🍿/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Play" }));
@@ -34,7 +34,7 @@ test("not begun: what it is, and Play; begun, sixteen films to pick four from", 
 
 test("a group that's found goes up with its name, and the rest stay picked or not as they were", async () => {
   const group = { n: 0, name: "Directed by Ada", found: true, films: TILES.slice(0, 4) };
-  mockApi({ "GET /api/daily": puzzle("four_reels", "Four reels", reels(), null, 0), "POST /api/daily": puzzle("four_reels", "Four reels", reels({ turn: "t2", tiles: TILES.slice(4), groups: [group], last: "found" }), null, 0) });
+  mockApi({ "GET /api/puzzle": puzzle("four_reels", "Four reels", reels(), null, 0), "POST /api/puzzle": puzzle("four_reels", "Four reels", reels({ turn: "t2", tiles: TILES.slice(4), groups: [group], last: "found" }), null, 0) });
   show();
   const films = within(await screen.findByRole("group", { name: "Films" }));
   for (const n of [1, 2, 3, 4]) await userEvent.click(films.getByRole("button", { name: `Film ${n}` }));
@@ -53,9 +53,9 @@ const VAULT = { ask: ASK.ask, how: "said", film: { title: "Deep One", year: 1981
 
 test("Deep cuts: a film typed, the wrong one said back, and the lift goes down to the right one's floor", async () => {
   const answers = [puzzle("deep_cuts", "Deep cuts", cuts({ turn: "c2", question: { ...ASK, not_one: "Titanic", left: 31 } })), puzzle("deep_cuts", "Deep cuts", cuts({ turn: "c3", n: 1, points: 100, log: [VAULT] }))];
-  const calls = mockApi({ "GET /api/daily": puzzle("deep_cuts", "Deep cuts", cuts({ question: ASK })), "POST /api/daily": () => answers.shift() });
+  const calls = mockApi({ "GET /api/puzzle": puzzle("deep_cuts", "Deep cuts", cuts({ question: ASK })), "POST /api/puzzle": () => answers.shift() });
   show();
-  const box = await screen.findByRole("textbox", { name: "A film" });
+  const box = await screen.findByRole("combobox", { name: "A film" });
   expect(box).toHaveFocus();
   await userEvent.type(box, "Titanic{Enter}");
   expect(await screen.findByText("“Titanic” doesn't fit. Try another.")).toBeInTheDocument();
@@ -72,9 +72,9 @@ test("out of time: what's in the box is their answer, and if it isn't one, it's 
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
     const answers = [puzzle("deep_cuts", "Deep cuts", cuts({ turn: "c2", question: { ...ASK, not_one: "Tita", left: 0 } })), puzzle("deep_cuts", "Deep cuts", cuts({ turn: "c3", n: 1, log: [{ ...VAULT, how: "time", film: null }] }))];
-    const calls = mockApi({ "GET /api/daily": puzzle("deep_cuts", "Deep cuts", cuts({ question: { ...ASK, left: 3 } })), "POST /api/daily": () => answers.shift() || puzzle("deep_cuts", "Deep cuts", cuts({ turn: "c3", n: 1, log: [{ ...VAULT, how: "time", film: null }] })) });
+    const calls = mockApi({ "GET /api/puzzle": puzzle("deep_cuts", "Deep cuts", cuts({ question: { ...ASK, left: 3 } })), "POST /api/puzzle": () => answers.shift() || puzzle("deep_cuts", "Deep cuts", cuts({ turn: "c3", n: 1, log: [{ ...VAULT, how: "time", film: null }] })) });
     show();
-    fireEvent.change(await screen.findByRole("textbox", { name: "A film" }), { target: { value: "Tita" } });
+    fireEvent.change(await screen.findByRole("combobox", { name: "A film" }), { target: { value: "Tita" } });
     await act(async () => { await vi.advanceTimersByTimeAsync(3600); });
     await waitFor(() => expect(screen.getByText("Out of time.")).toBeInTheDocument());
     const sent = calls.filter(c => c.method === "POST").map(c => c.body);
@@ -86,10 +86,10 @@ test("out of time and the site can't be reached: it's told again, until it hears
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
     let tries = 0;
-    const calls = mockApi({ "GET /api/daily": puzzle("deep_cuts", "Deep cuts", cuts({ question: { ...ASK, left: 1 } })),
-      "POST /api/daily": () => { tries += 1; if (tries < 3) return reply(502, null); return puzzle("deep_cuts", "Deep cuts", cuts({ turn: "c3", n: 1, log: [{ ...VAULT, how: "time", film: null }] })); } });
+    const calls = mockApi({ "GET /api/puzzle": puzzle("deep_cuts", "Deep cuts", cuts({ question: { ...ASK, left: 1 } })),
+      "POST /api/puzzle": () => { tries += 1; if (tries < 3) return reply(502, null); return puzzle("deep_cuts", "Deep cuts", cuts({ turn: "c3", n: 1, log: [{ ...VAULT, how: "time", film: null }] })); } });
     show();
-    await screen.findByRole("textbox", { name: "A film" });
+    await screen.findByRole("combobox", { name: "A film" });
     await act(async () => { await vi.advanceTimersByTimeAsync(11000); });
     await waitFor(() => expect(screen.getByText("Out of time.")).toBeInTheDocument());
     expect(calls.filter(c => c.method === "POST").map(c => c.body.skip)).toEqual([true, true, true]);
@@ -99,7 +99,7 @@ test("out of time and the site can't be reached: it's told again, until it hears
 const run = (extra = {}) => ({ id: "p", turn: "r1", done: false, earned: 0, of: 10, right: 2, last: null, by: "year", mode: "", history: [], current: { key: "a", title: "Vertigo", year: 1958 }, next: { key: "b", title: "Alien", year: null }, ...extra });
 
 test("the daily run: how far you are, and before or after", async () => {
-  const calls = mockApi({ "GET /api/daily": puzzle("run", "The run", run()), "POST /api/daily": puzzle("run", "The run", run({ turn: "r2", done: true, last: { right: false, paid: 0 }, next: { key: "b", title: "Alien", year: 1979 }, said: "got 2 in a row", earned: 1, worth: 1 }), { ...DONE, everyone: null, streak: 1, club: [] }) });
+  const calls = mockApi({ "GET /api/puzzle": puzzle("run", "The run", run()), "POST /api/puzzle": puzzle("run", "The run", run({ turn: "r2", done: true, last: { right: false, paid: 0 }, next: { key: "b", title: "Alien", year: 1979 }, said: "got 2 in a row", earned: 1, worth: 1 }), { ...DONE, everyone: null, streak: 1, club: [] }) });
   show({ groupId: 1 });
   expect(await screen.findByRole("list", { name: "2 of 10 right" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Before 1958" }));
@@ -111,7 +111,7 @@ test("the daily run: how far you are, and before or after", async () => {
 
 test("over: how it compares, the club's, and words to send that give nothing away", async () => {
   const user = userEvent.setup();
-  mockApi({ "GET /api/daily": puzzle("run", "The run", run({ done: true, said: "got 4 in a row", earned: 2, worth: 2, right: 4, last: { right: false, paid: 0 }, next: { key: "b", title: "Alien", year: 1979 } }), DONE) });
+  mockApi({ "GET /api/puzzle": puzzle("run", "The run", run({ done: true, said: "got 4 in a row", earned: 2, worth: 2, right: 4, last: { right: false, paid: 0 }, next: { key: "b", title: "Alien", year: 1979 } }), DONE) });
   show({ groupId: 1 });
   expect(await screen.findByText("You got 4 in a row. +2 🍿")).toBeInTheDocument();
   expect(screen.getByText("Better than 67% of the 9 other people who've played today's.")).toBeInTheDocument();
@@ -121,20 +121,20 @@ test("over: how it compares, the club's, and words to send that give nothing awa
   await user.click(screen.getByRole("button", { name: "Copy my result" }));
   expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
   const copied = await navigator.clipboard.readText();
-  expect(copied).toBe("Cinema Club DC, Monday, Dec 28\nThe run: got 4 in a row\nhttps://cinemaclubdc.com/play/daily");
+  expect(copied).toBe("Cinema Club DC, Monday, Dec 28\nThe run: got 4 in a row\nhttps://cinemaclubdc.com/play/puzzles");
 });
 
 test("off in the club, none today, and one from an earlier day", async () => {
-  mockApi({ "GET /api/daily": reply(404, { error: "Off.", code: "off" }) });
+  mockApi({ "GET /api/puzzle": reply(404, { error: "Off.", code: "off" }) });
   const { unmount } = show({ groupId: 1, canRun: true });
-  expect(await screen.findByRole("link", { name: "Turn it on in Club settings" })).toHaveAttribute("href", "/club?tab=settings&page=games");
+  expect(await screen.findByRole("link", { name: "Turn them on in Club settings" })).toHaveAttribute("href", "/club?tab=settings&page=games");
   unmount();
-  mockApi({ "GET /api/daily": { puzzle: null } });
+  mockApi({ "GET /api/puzzle": { puzzle: null } });
   const second = show();
   expect(await screen.findByText("There's no puzzle today. There'll be one tomorrow.")).toBeInTheDocument();
   second.unmount();
   const seen = [puzzle("four_reels", "Four reels", reels()), puzzle("run", "The run")];
-  mockApi({ "GET /api/daily": () => (seen.length > 1 ? seen.shift() : seen[0]), "POST /api/daily": reply(400, { error: "That was another day's puzzle. Today's is here now." }) });
+  mockApi({ "GET /api/puzzle": () => (seen.length > 1 ? seen.shift() : seen[0]), "POST /api/puzzle": reply(400, { error: "That was another day's puzzle. Today's is here now." }) });
   show();
   for (const n of [1, 2, 3, 4]) await userEvent.click(await screen.findByRole("button", { name: `Film ${n}` }));
   await userEvent.click(screen.getByRole("button", { name: "Submit" }));
@@ -144,13 +144,13 @@ test("off in the club, none today, and one from an earlier day", async () => {
 
 test("it's on the list of what's waiting until it's done, and in the club's games", () => {
   const s = { polls: [], takes_part: true, puzzle: { label: "Four reels", done: false, begun: true } };
-  expect(waitingItems(s)).toEqual([{ key: "d", icon: "puzzle", text: "Today's puzzle: Four reels", to: "/play/daily", action: "Go on" }]);
+  expect(waitingItems(s)).toEqual([{ key: "d", icon: "puzzle", text: "Today's puzzle: Four reels", to: "/play/puzzles", action: "Go on" }]);
   expect(waitingItems({ ...s, puzzle: { ...s.puzzle, done: true } })).toEqual([]);
   expect(waitingItems({ ...s, takes_part: false })).toEqual([]);
-  expect(gamesNow({ puzzle_enabled: true, bingo: { enabled: true } })).toBe("On: the day's puzzle and bingo");
+  expect(gamesNow({ puzzle_enabled: true, bingo: { enabled: true } })).toBe("On: the puzzles and bingo");
 });
 
-// ── The four in components/daily/ ──
+// ── The four in components/puzzles/ ──
 
 const GRID = (extra = {}) => ({ id: "p", turn: "g1", done: false, earned: 0, cols: ["1990s", "Comedy", "Drama"], rows: ["Ada", "Bo", "Cy"].map(name => ({ name, photo: null })),
                                 cells: Array.from({ length: 9 }, (_, n) => ({ n, film: null })), left: 4, filled: 0, last: null, ...extra });
@@ -158,7 +158,7 @@ const GRID = (extra = {}) => ({ id: "p", turn: "g1", done: false, earned: 0, col
 test("the grid: tap a square, type a film; why one doesn't fit; and what would have", async () => {
   const filled = GRID().cells.map(c => (c.n === 4 ? { n: 4, film: { title: "Heat", year: 1995, poster_url: null } } : c));
   const next = [GRID({ turn: "g2", left: 3, last: { cell: 4, right: false, why: "Ronin isn't it: it's from 1998." } }), GRID({ turn: "g3", left: 3, cells: filled, filled: 1, last: { cell: 4, right: true, title: "Heat" } })];
-  const calls = mockApi({ "GET /api/daily": puzzle("grid", "The grid", GRID()), "POST /api/daily": () => puzzle("grid", "The grid", next.shift()) });
+  const calls = mockApi({ "GET /api/puzzle": puzzle("grid", "The grid", GRID()), "POST /api/puzzle": () => puzzle("grid", "The grid", next.shift()) });
   const { unmount } = show();
   await screen.findByRole("button", { name: "Bo, Comedy: empty" });
   await userEvent.click(screen.getByRole("button", { name: "Bo, Comedy: empty" }));
@@ -175,7 +175,7 @@ test("the grid: tap a square, type a film; why one doesn't fit; and what would h
   expect(screen.getByLabelText("Cy, Drama")).toHaveFocus();                                 // one tap, and you're typing
   unmount();
   const over = GRID({ done: true, said: "filled 8 of the nine squares", filled: 8, cells: GRID().cells.map(c => (c.n ? { n: c.n, film: { title: `F${c.n}`, year: 1990, poster_url: null }, fit: 1, could: [] } : { n: 0, film: null, fit: 5, could: [{ title: "Clue", year: 1985 }] })) });
-  mockApi({ "GET /api/daily": puzzle("grid", "The grid", over, { ...DONE, club: [] }) });
+  mockApi({ "GET /api/puzzle": puzzle("grid", "The grid", over, { ...DONE, club: [] }) });
   show();
   expect(await screen.findByText(/Clue \(1985\) and 4 more/)).toBeInTheDocument();
 });
@@ -183,7 +183,7 @@ test("the grid: tap a square, type a film; why one doesn't fit; and what would h
 test("timeline: a gap between any two, said by its years, and the one just placed", async () => {
   const strip = [1970, 1980].map((year, i) => ({ id: i, title: `Film ${year}`, year, poster_url: null, missed: i === 1, new: i === 1 }));
   const state = { id: "p", turn: "t1", done: false, earned: 0, strip, next: { id: 9, title: "Ran", poster_url: null }, right: 0, of: 9, n: 1, last: { right: false, title: "Film 1980", year: 1980 } };
-  const calls = mockApi({ "GET /api/daily": puzzle("timeline", "Timeline", state), "POST /api/daily": puzzle("timeline", "Timeline", { ...state, turn: "t2" }) });
+  const calls = mockApi({ "GET /api/puzzle": puzzle("timeline", "Timeline", state), "POST /api/puzzle": puzzle("timeline", "Timeline", { ...state, turn: "t2" }) });
   show();
   expect(await screen.findByText(/Not there. Film 1980 came out in 1980./)).toBeInTheDocument();
   expect(screen.getAllByRole("button").map(b => b.getAttribute("aria-label"))).toEqual(["Before 1970", "Between 1970 and 1980", "After 1980"]);
@@ -198,7 +198,7 @@ test("connect two films: people, then films, back one, and a shorter way at the 
   const films = at({ turn: "k2", chain: [ann], of: "films", tried: 1, choices: [{ id: 7, title: "Ran", year: 1985, poster_url: null }] });
   const over = at({ turn: "k3", done: true, chain: [ann], tried: 4, connected: true, par: 1, way: [from, { id: 6, name: "Bea", photo: null }, to], choices: [], said: "connected them through 1 person after trying 4", worth: 2 });
   const answers = [films, over];
-  const calls = mockApi({ "GET /api/daily": puzzle("connect", "Connect two films", at()), "POST /api/daily": () => { const a = answers.shift(); return puzzle("connect", "Connect two films", a, a.done ? { ...DONE, club: [] } : null); } });
+  const calls = mockApi({ "GET /api/puzzle": puzzle("connect", "Connect two films", at()), "POST /api/puzzle": () => { const a = answers.shift(); return puzzle("connect", "Connect two films", a, a.done ? { ...DONE, club: [] } : null); } });
   show();
   expect(await screen.findByText("Who from Alien?")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Go back one" })).toBeDisabled();
@@ -213,7 +213,7 @@ test("connect two films: people, then films, back one, and a shorter way at the 
 test("marquee: letters by the keys or a keyboard, bulbs that go out, and solving it", async () => {
   const at = (extra = {}) => ({ id: "p", turn: "m1", done: false, earned: 0, board: [[null, null, "E"], ["-"]], used: [{ letter: "E", right: true }, { letter: "Z", right: false }], bulbs: 6, out: 1, hints: ["It came out in 1946."],
                                 last: { letter: "Z", right: false, times: 0 }, solved: false, film: null, ...extra });
-  const calls = mockApi({ "GET /api/daily": puzzle("marquee", "Marquee", at()), "POST /api/daily": puzzle("marquee", "Marquee", at({ turn: "m2" })) });
+  const calls = mockApi({ "GET /api/puzzle": puzzle("marquee", "Marquee", at()), "POST /api/puzzle": puzzle("marquee", "Marquee", at({ turn: "m2" })) });
   show();
   expect(await screen.findByRole("img", { name: "5 of 6 bulbs lit" })).toBeInTheDocument();
   expect(screen.getByRole("img", { name: "blank blank E, -" })).toBeInTheDocument();
@@ -225,8 +225,78 @@ test("marquee: letters by the keys or a keyboard, bulbs that go out, and solving
   await userEvent.keyboard("b");
   expect(calls.at(-1).body).toMatchObject({ letter: "B", turn: "m2" });
   const posts = calls.length;
-  await userEvent.type(screen.getByRole("textbox", { name: "The title" }), "the big");               // typing a title names no letters
+  await userEvent.type(screen.getByRole("combobox", { name: "The title" }), "the big");               // typing a title names no letters
   expect(calls).toHaveLength(posts);
   await userEvent.click(screen.getByRole("button", { name: "Solve" }));
   expect(calls.at(-1).body).toMatchObject({ solve: "the big" });
+});
+
+// ── Any time ──
+
+const any = (extra = {}, more = {}) => ({ puzzle: { day: null, kind: "run", label: "Ten in a row", blurb: "Ten calls.", most: 3, play: run(extra), results: null, ...more } });
+const TILES7 = ["deep_cuts", "four_reels", "run", "grid", "connect", "marquee", "timeline"].map(kind => ({ kind, label: `Game ${kind}`, blurb: `About ${kind}.`, open: kind === "grid" }));
+
+test("the page has the day's and every game any time; one by itself starts as you arrive from its tile", async () => {
+  mockApi({ "GET /api/puzzles": { games: TILES7, left: 4 }, "GET /api/puzzle": puzzle("run", "Ten in a row") });
+  const { unmount } = renderPage(<PuzzlesPage apiBase="" groupId={1} />);
+  expect(await screen.findByText(/Monday, Dec 28, up to 5 🍿/)).toBeInTheDocument();
+  const tiles = within(await screen.findByRole("region", { name: "Any time" }));
+  expect(tiles.getByText("As many as you like. 4 🍿 left to earn today")).toBeInTheDocument();
+  expect(tiles.getAllByRole("link").map(a => a.getAttribute("href"))).toEqual(["deep-cuts", "four-reels", "ten-in-a-row", "grid", "connect", "marquee", "timeline"].map(g => `/play/puzzles/${g}`));
+  expect(tiles.getByRole("link", { name: /Game grid/ })).toHaveTextContent("Go on with yours");
+  unmount();
+  const later = mockApi({ "GET /api/puzzle": { puzzle: { ...any().puzzle, play: null } }, "POST /api/puzzle": any() });
+  renderPage(<PuzzlesPage apiBase="" groupId={1} game="ten-in-a-row" />, { route: { pathname: "/play/puzzles/ten-in-a-row", state: { go: true } } });
+  expect(await screen.findByRole("list", { name: "2 of 10 right" })).toBeInTheDocument();
+  expect(later.filter(c => c.method === "POST").map(c => c.body)).toEqual([{ group_id: 1, game: "run", start: true }]);
+  expect(screen.getByText("up to 3 🍿 left today")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "‹ All the puzzles" })).toHaveAttribute("href", "/play/puzzles");
+});
+
+test("a new one in the middle of one, and another once it's over", async () => {
+  const over = any({ id: "p2", turn: "z", done: true, said: "got 2 in a row", earned: 1, last: { right: false, paid: 0 }, next: { key: "b", title: "Alien", year: 1979 } }, { results: { everyone: null, club: [], streak: null } });
+  const answers = [any({ id: "p2", turn: "r2", right: 0 }), over, any({ id: "p3" })];
+  const calls = mockApi({ "GET /api/puzzle": any(), "POST /api/puzzle": () => answers.shift() });
+  show({ groupId: 1, game: "run" });
+  await userEvent.click(await screen.findByRole("button", { name: "New one" }));
+  expect(calls.at(-1).body).toEqual({ group_id: 1, game: "run", new: true });
+  expect(await screen.findByRole("list", { name: "0 of 10 right" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Before 1958" }));
+  expect(await screen.findByText("You got 2 in a row. +1 🍿")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Copy my result" })).toBeNull();                 // everybody's is another, so there's nothing to compare
+  expect(screen.queryByRole("button", { name: "New one" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Another one" }));
+  expect(calls.filter(c => c.method === "POST").at(-1).body).toEqual({ group_id: 1, game: "run", new: true });
+});
+
+test("a title: TMDB's come up as you type; picking one fills the box and says which film it is", async () => {
+  const asked = [];
+  const calls = mockApi({ "GET /api/puzzle": puzzle("deep_cuts", "Deep cuts", cuts({ question: ASK })), "POST /api/puzzle": puzzle("deep_cuts", "Deep cuts", cuts({ turn: "c3", n: 1, log: [VAULT] })),
+                          "GET /api/puzzle/titles": () => { asked.push(1); return { titles: [{ id: 949, title: "Heat", year: 1995, poster_url: "https://image.tmdb.org/t/p/w185/h.jpg" }, { id: 5, title: "The Heat", year: 2013, poster_url: null }] }; } });
+  show();
+  const box = await screen.findByRole("combobox", { name: "A film" });
+  await userEvent.type(box, "hea");
+  const list = within(await screen.findByRole("listbox", { name: "A film: suggestions" }));
+  expect(list.getAllByRole("option").map(o => o.textContent)).toEqual([expect.stringMatching(/^Heat1995$/), expect.stringMatching(/The Heat2013$/)]);
+  await userEvent.click(list.getByRole("option", { name: /^Heat/ }));
+  expect(box).toHaveValue("Heat (1995)");
+  expect(box).toHaveFocus();
+  await userEvent.type(box, "{Enter}");
+  expect(calls.filter(c => c.method === "POST").at(-1).body).toEqual({ day: "2026-12-28", turn: "c1", say: "Heat (1995)", film: 949 });
+});
+
+test("typed on after picking one, it's only what they typed; and by the keyboard, the arrows and Enter pick", async () => {
+  const sent = [];
+  mockApi({ "GET /api/puzzle": puzzle("deep_cuts", "Deep cuts", cuts({ question: ASK })), "POST /api/puzzle": body => { sent.push(body); return puzzle("deep_cuts", "Deep cuts", cuts({ turn: "c2", question: { ...ASK, not_one: body.say, left: 40 - sent.length } })); },
+            "GET /api/puzzle/titles": { titles: [{ id: 949, title: "Heat", year: 1995, poster_url: null }] } });
+  show();
+  const box = await screen.findByRole("combobox", { name: "A film" });
+  await userEvent.type(box, "heat");
+  await screen.findByRole("listbox");
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  expect(box).toHaveValue("Heat (1995)");
+  expect(sent).toEqual([]);                                                                  // Enter picked it; the next one sends it
+  await userEvent.type(box, " or so{Enter}");
+  expect(sent.at(-1)).toMatchObject({ say: "Heat (1995) or so" });
+  expect(sent.at(-1).film).toBeUndefined();
 });

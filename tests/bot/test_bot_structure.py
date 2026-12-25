@@ -9,9 +9,9 @@ from discord.ext import tasks
 from discord.ui import DynamicItem
 
 import bot  # noqa: F401 — loads every feature
-from features import shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, diary_file, front_desk, commands, posting, menu, films, play, daily
+from features import shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, diary_file, front_desk, commands, posting, menu, films, play, puzzles
 
-FEATURES = (shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, diary_file, front_desk, commands, posting, menu, films, play, daily)
+FEATURES = (shared, chat, alerts, schedule, threads, profile, polls, admin, games, challenges, tournaments, club, servers, members, stubs, diary_file, front_desk, commands, posting, menu, films, play, puzzles)
 
 
 def test_every_button_and_loop_is_registered():
@@ -56,7 +56,7 @@ def test_commands_with_options_and_no_trees():
     for name, option in (('leaderboard', 'period'), ('leaderboard', 'by'), ('leaderboard', 'show'), ('club', 'page')):
         params = {p.name: p for p in by_name[name].parameters}
         assert params[option].choices and not params[option].required, (name, option)
-    assert tree(by_name['play']) == {'game', 'against', 'show'}
+    assert tree(by_name['play']) == {'game', 'answer', 'against', 'show'}
 
 
 def test_a_challenge_offers_every_quiz_game():

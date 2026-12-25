@@ -143,7 +143,7 @@ describe("a page's tour", () => {
       expect(t.steps.length + 1).toBeGreaterThanOrEqual(3);
       expect(t.steps.length + 1).toBeLessThanOrEqual(6);
     }
-    expect(Object.keys(PAGE_TOURS).sort()).toEqual(["browse", "calendar", "challenge", "club", "discover", "feed", "film", "me", "play", "play-bingo", "play-challenges", "play-daily", "play-higher-lower", "play-open", "play-trivia", "poll", "theatre", "theatres", "tournament"]);
+    expect(Object.keys(PAGE_TOURS).sort()).toEqual(["browse", "calendar", "challenge", "club", "discover", "feed", "film", "me", "play", "play-bingo", "play-challenges", "play-higher-lower", "play-open", "play-puzzles", "play-trivia", "poll", "theatre", "theatres", "tournament"]);
   });
 });
 

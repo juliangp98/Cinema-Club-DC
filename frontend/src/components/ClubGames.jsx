@@ -18,7 +18,7 @@ const STAKES = [0, 5, 10, 25, 50].map(n => ({ status: String(n), label: n ? `${n
 // For the front: "On: question of the day, bingo, challenges and 4 quiz games".
 export function gamesNow(group) {
   const quizzes = QUIZ_GAMES.filter(q => group.quizzes?.[q.key]).length;
-  const on = [group.puzzle_enabled && "the day's puzzle", group.trivia?.enabled && "question of the day", group.trivia?.anytime && !group.trivia?.enabled && "trivia", group.bingo?.enabled && "bingo",
+  const on = [group.puzzle_enabled && "the puzzles", group.trivia?.enabled && "question of the day", group.trivia?.anytime && !group.trivia?.enabled && "trivia", group.bingo?.enabled && "bingo",
               group.challenges?.enabled && "challenges", quizzes > 0 && count(quizzes, "quiz game")].filter(Boolean);
   if (!on.length) return "None on yet";
   return `On: ${on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on.at(-1)}` : on[0]}`;
@@ -34,9 +34,9 @@ export default function ClubGames({ group, apiBase, club }) {
         the bot posts</Link>, and members choose their own reminders in their Alerts.</p>
       {visitors && <p className="ui-hint ui-settings-intro">People who aren&apos;t in a club can play the film games too: {visitors.started
         ? `${count(visitors.started, "round")} this week, ${visitors.finished} of them finished` : "none this week"}.</p>}
-      <SettingsGroup title="The day's puzzle">
-        <SwitchRow label="Today's puzzle" checked={!!group.puzzle_enabled} onChange={set("puzzle_enabled")}
-                   hint="One a day, the same for everybody, and another game each day of the week: Deep cuts, Four reels, a run of Higher or lower, The grid, Connect two films, Marquee and Timeline. Up to 5 kernels. The question of the day's post in Discord has a button for it." />
+      <SettingsGroup title="Puzzles">
+        <SwitchRow label="Puzzles" checked={!!group.puzzle_enabled} onChange={set("puzzle_enabled")}
+                   hint="One a day, the same for everybody, and another game each day of the week: Deep cuts, Four reels, a run of Higher or lower, The grid, Connect two films, Marquee and Timeline. All of them any time too. The day's pays up to 5 kernels, and the others together up to 5 a day. The question of the day's post in Discord has a button for it." />
       </SettingsGroup>
       <SettingsGroup title="Trivia">
         <SwitchRow label="Question of the day" checked={!!trivia.enabled} onChange={set("trivia_enabled")}

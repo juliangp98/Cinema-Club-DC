@@ -498,3 +498,12 @@ def test_the_rest_draw_themselves_too(squares, ring, monkeypatch):
     st = t.make
     films = {'films': [{'id': y, 'title': str(y), 'year': y, 'poster_url': None} for y in range(1950, 1980, 3)]}
     assert size(t, films, {'at': 7, 'missed': [2]}) == (760, 2 * (302 + 10)) and t.picture(films, {'at': 3, 'missed': [2]}) == 's0.1.2x'
+
+
+def test_one_picked_from_the_list_is_that_film():
+    """By its number at TMDB, whatever's in the box; and one that isn't theirs is read as it's written."""
+    import answers
+    two = [film('Shaft', year=2000, id=1), film('Shaft', year=2019, id=2)]
+    assert answers.meant({'say': 'Shaft (2000)', 'film': 2}, two)['id'] == 2
+    assert answers.meant({'say': 'Shaft (2019)', 'film': 99}, two)['id'] == 2 and not answers.meant({'say': 'Heat (1995)', 'film': 949}, two)
+    assert answers.meant({'say': 'shaft', 'film': True}, two)['id'] == 1 and not answers.meant({}, two)

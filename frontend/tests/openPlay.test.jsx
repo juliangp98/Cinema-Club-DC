@@ -27,7 +27,7 @@ test("no account, no question: press Play, and a run's best stays on this device
   await userEvent.click(panel.getByRole("button", { name: "Play" }));
   expect(calls.at(-1)).toEqual({ method: "POST", path: "/api/open/start", body: { kind: "higher_lower", mode: "runtime" } });
   await userEvent.click(await panel.findByRole("button", { name: "Before 1958" }));
-  expect(calls.at(-1).body).toEqual({ round_id: "ab1", choice: "before", turn: "2-1" });
+  expect(calls.filter(c => c.method === "POST").at(-1).body).toEqual({ round_id: "ab1", choice: "before", turn: "2-1" });
   expect(await panel.findByRole("status")).toHaveTextContent("Not quite. Streak: 4.");
   expect(panel.getByText("Your best run here: 4")).toBeInTheDocument();
   expect(document.body.textContent).not.toContain("🍿");                                       // nothing's earned, so nothing says so
@@ -84,8 +84,8 @@ test("its tour is its own", () => {
   expect(tourFor("/play")).toBe("play");
   expect(tourFor("/calendar", false)).toBe("calendar");
   expect(PAGE_TOURS["play-open"].steps).toHaveLength(4);
-  expect(tourFor("/play/daily", false)).toBe("play-open");
-  expect(tourFor("/play/daily")).toBe("play-daily");
+  expect(tourFor("/play/puzzles", false)).toBe("play-open");
+  expect(tourFor("/play/puzzles")).toBe("play-puzzles");
 });
 
 const landing = (props = {}) => (

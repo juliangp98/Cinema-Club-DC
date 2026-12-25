@@ -422,7 +422,7 @@ def internal_trivia_another():
     user, err = resolve_discord_user(data)
     if err:
         return err
-    q, error = trivia.another(db.session.get(Group, _as_int(data.get('group_id')) or 0), user, level=data.get('difficulty'))
+    q, error = trivia.another(db.session.get(Group, _as_int(data.get('group_id')) or 0), user, level=data.get('difficulty'), new=data.get('new') is True)
     if error:
         return jsonify({'error': error}), 400
     return jsonify(trivia.as_dict(q, user))
@@ -456,7 +456,8 @@ def internal_games_on():
     group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
     if not group:
         return jsonify({'solo': [], 'versus': []})
-    solo = [{'value': 'daily', 'label': "Today's puzzle"}] if group.puzzle_enabled else []
+    import puzzles
+    solo = [{'value': 'puzzle', 'label': "Today's puzzle"}, *({'value': k, 'label': g.LABEL} for k, g in puzzles.GAMES.items())] if group.puzzle_enabled else []
     solo += ([{'value': 'trivia', 'label': 'Trivia'}] if group.trivia_enabled or group.trivia_anytime else [])
     solo += [{'value': 'bingo', 'label': 'Bingo card'}] if group.bingo_enabled else []
     solo += [{'value': kind, 'label': g[0]} for kind, g in quizzes.GAMES.items() if quizzes.on(group, kind)]

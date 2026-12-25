@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { count } from "../../names";
 import Poster from "../../ui/Poster";
 import { filmed } from "./film";
+import TitleBox, { saying } from "./TitleBox";
 
 // Marquee (backend/marquee.py): a film's title in dark letters. Name letters, by the keys here or a real keyboard, or say
 // what it is. What isn't in it puts out a bulb.
@@ -28,13 +29,11 @@ function said(last) {
   return last.right ? `${last.letter}: ${last.times === 1 ? "one" : last.times} of them.` : `No ${last.letter}.`;
 }
 
-export default function Marquee({ play, busy, onMove }) {
+export default function Marquee({ play, busy, onMove, apiBase }) {
   const { board, used, bulbs, out, hints, last, film } = play;
-  const [text, setText] = useState("");
   const had = Object.fromEntries(used.map(u => [u.letter, u.right ? "hit" : "miss"]));
   const press = letter => { if (!busy && !had[letter]) onMove({ letter }); };
   useTyping(!play.done, press);
-  useEffect(() => { if (last?.said) setText(""); }, [last]);
   return (
     <div className="marquee-game">
       <div className="marquee-board">
@@ -55,10 +54,7 @@ export default function Marquee({ play, busy, onMove }) {
               </div>
             ))}
           </div>
-          <form className="marquee-solve" onSubmit={e => { e.preventDefault(); if (text.trim()) onMove({ solve: text }); }}>
-            <input className="share-input" value={text} onChange={e => setText(e.target.value)} maxLength={150} aria-label="The title" placeholder="Know it? Type the title" autoComplete="off" spellCheck={false} enterKeyHint="send" />
-            <button type="submit" className="btn btn-primary" disabled={busy || !text.trim()}>Solve</button>
-          </form>
+          <TitleBox apiBase={apiBase} label="The title" placeholder="Know it? Type the title" button="Solve" clear={last?.said && play.out} busy={busy} onSay={said => onMove(saying(said, "solve"))} />
         </>
       )}
       {film && (

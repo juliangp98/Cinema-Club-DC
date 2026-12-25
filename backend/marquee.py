@@ -1,4 +1,4 @@
-"""Marquee, a daily puzzle (daily.py): a famous film's title in unlit letters. Name letters to light them up, and say what it
+"""Marquee, a puzzle (puzzles.py): a famous film's title in unlit letters. Name letters to light them up, and say what it
 is whenever you know. A letter that isn't there, or a wrong title, puts out a bulb."""
 import re
 import string
@@ -52,7 +52,7 @@ def act(state, mine, move, now):
         said = str(move.get('solve') or '').strip()
         if not said:
             return 'Type a title.', False
-        right = bool(answers.find(said, [{'names': [state['film']['title']], 'also': state.get('also'), 'year': state['film']['year']}], fronts=False))
+        right = bool(answers.meant(move, [{'id': state['film']['id'], 'names': [state['film']['title']], 'also': state.get('also'), 'year': state['film']['year']}], fronts=False, said='solve'))
         mine['solved'] = right
         mine['last'] = {'said': said[:80], 'right': right}
     else:

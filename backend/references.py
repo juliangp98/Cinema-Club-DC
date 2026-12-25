@@ -100,15 +100,15 @@ def fill_gaps(keep, dup):
 # Not the club's to delete: they lose the club and stay. A server goes back to
 # having no club, a member's saved search covers their city again, and used-up
 # invites still count toward the day's limit.
-# (user: someone's Letterboxd can belong to one club — see delete_club. Never the person. The day's puzzles they've played are theirs in any club.)
-OUTLIVE = {'discord_server', 'saved_search', 'login_token', 'user', 'daily_play'}
+# (user: someone's Letterboxd can belong to one club — see delete_club. Never the person. The puzzles they've played are theirs in any club.)
+OUTLIVE = {'discord_server', 'saved_search', 'login_token', 'user', 'puzzle_play'}
 
 
 def delete_club(group):
     """A club and everything in it. Members keep their accounts, check-ins,
     watchlists and other clubs. The caller commits."""
     from datetime import datetime
-    from app import app, db, BotSetting, DailyPlay, LoginToken, Stub, User
+    from app import app, db, BotSetting, PuzzlePlay, LoginToken, Stub, User
     import letterboxd
     import media
     gid = group.id
@@ -119,7 +119,7 @@ def delete_club(group):
     games = {key: _ids(table, gid) for key, table in (('challenge_id', 'challenge'), ('tournament_id', 'tournament'), ('poll_id', 'poll'),
                                                      ('post_id', 'game_post'))}
     LoginToken.query.filter_by(group_id=gid).update({'used_at': datetime.utcnow()})
-    DailyPlay.query.filter_by(group_id=gid).update({'earned': 0})            # the results stay theirs; the kernels were the club's
+    PuzzlePlay.query.filter_by(group_id=gid).update({'earned': 0})            # the results stay theirs; the kernels were the club's
     for table, col in pointing_at('group'):
         if table.name in OUTLIVE:
             db.session.execute(table.update().where(col == gid).values({col.name: None}))

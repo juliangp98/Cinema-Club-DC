@@ -25,10 +25,10 @@ DISCORD_API = 'https://discord.com/api/v10'
 
 def _start_session(user):
     """Sign `user` in. Clears any previous session first so a pre-existing
-    cookie can't carry over, but for a daily puzzle played before signing in: that's theirs (daily.claim)."""
-    import daily
+    cookie can't carry over, but for a daily puzzle played before signing in: that's theirs (puzzles.claim)."""
+    import puzzles
     try:
-        daily.claim(user, session.get('visitor'))
+        puzzles.claim(user, session.get('visitor'))
         db.session.commit()
     except Exception as e:                                     # a puzzle isn't worth a sign-in, whose link is used up by now
         db.session.rollback()

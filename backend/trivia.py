@@ -213,13 +213,13 @@ def waiting_anytime(group, user):
     from app import TriviaAnswer, TriviaQuestion
     answered = TriviaAnswer.query.filter(TriviaAnswer.user_id == user.id).with_entities(TriviaAnswer.question_id)
     return (TriviaQuestion.query.filter(TriviaQuestion.group_id == group.id, TriviaQuestion.asked_by == user.id,
-                                        TriviaQuestion.day == today(group), ~TriviaQuestion.id.in_(answered))
+                                        TriviaQuestion.day == today(group), ~TriviaQuestion.skipped, ~TriviaQuestion.id.in_(answered))
             .order_by(TriviaQuestion.id.desc()).first())
 
 
-def another(group, user, level=None):
+def another(group, user, level=None, new=False):
     """An anytime question for `user` (R10d): their unanswered one if there is
-    one (no skipping to an easier one), else a new one about something they
+    one (unless they'd rather have a `new` one), else a new one about something they
     haven't been asked lately; `level` (easy | medium | hard, Phase 3) asks
     for that difficulty, or the closest one found. Returns (question, error)."""
     from sqlalchemy.exc import IntegrityError
@@ -229,7 +229,7 @@ def another(group, user, level=None):
     if no := only_looks_on(user, group.id):
         return None, no
     waiting = waiting_anytime(group, user)
-    if waiting:
+    if waiting and not new:
         return waiting, None
     day = today(group)
     mine = TriviaQuestion.query.filter(TriviaQuestion.group_id == group.id, TriviaQuestion.day >= day - REPEAT_AFTER,
@@ -241,6 +241,8 @@ def another(group, user, level=None):
     if not made:
         return None, "We're out of questions for now. Try again tomorrow."
     q = _save(group, day, f'{user.id}:{n}', made, asked_by=user.id)
+    if waiting:
+        waiting.skipped = True
     try:
         db.session.commit()
     except IntegrityError:                     # a double tap
@@ -346,6 +348,8 @@ def answer(group, user, question_id, choice, source='site'):
         return None, questions.refused(made_of(q))
     if TriviaAnswer.query.filter_by(question_id=q.id, user_id=user.id).first():
         return None, 'You already answered that one.'
+    if q.skipped:
+        return None, 'You asked for another instead of that one.'
     right = choice == q.answer
     if not right:
         earned = 0
@@ -371,7 +375,7 @@ def asked(group, user, question_id):
         return None
     out = {**as_dict(q, user, reveal=q.slot == 'daily' and q.day < today(group)), 'anytime_on': bool(group.trivia_anytime), 'open': False}
     if not out.get('mine'):
-        return {**out, 'open': q.day == today(group)}
+        return {**out, 'open': q.day == today(group) and not q.skipped}
     earned = worth(q.slot, q.difficulty) if out['mine']['correct'] else 0
     if earned and q.slot != 'daily':                          # what was left under the day's cap when they answered
         me = TriviaAnswer.query.filter_by(question_id=q.id, user_id=user.id).first()

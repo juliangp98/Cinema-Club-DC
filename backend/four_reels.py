@@ -1,4 +1,4 @@
-"""Four reels, a daily puzzle (daily.py): sixteen films, four groups of four nobody's told. Made so there's exactly one
+"""Four reels, a puzzle (puzzles.py): sixteen films, four groups of four nobody's told. Made so there's exactly one
 answer: everybody credited in each film is known (film_facts.py), so a film that would fit two groups can be there to mislead,
 and never makes a second way right."""
 import json

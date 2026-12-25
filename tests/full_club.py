@@ -103,10 +103,16 @@ def build():
                 set_share_pref(who, kind, 'always')
 
         # The day's puzzle: sixteen made-up films in four groups
-        import daily
-        from app import DailyPuzzle
-        ids.day = daily.today().isoformat()
-        db.session.add(DailyPuzzle(day=daily.today(), kind='four_reels', state_json=json.dumps(PUZZLES['four_reels'])))
+        import puzzles
+        from app import Puzzle, PuzzlePlay
+        ids.day = puzzles.today().isoformat()
+        db.session.add(Puzzle(day=puzzles.today(), kind='four_reels', state_json=json.dumps(PUZZLES['four_reels'])))
+
+        db.session.add_all([Puzzle(kind=kind, state_json=json.dumps(state)) for kind, state in PUZZLES.items() for _ in range(2)])      # and two of each any time
+        db.session.flush()
+        for kind in ('grid', 'marquee'):                                                # Wilhelmina's in the middle of two that take a title
+            db.session.add(PuzzlePlay(id=f'hers-{kind}', puzzle_id=Puzzle.query.filter_by(kind=kind, day=None).first().id, kind=kind, day=puzzles.today(), user_id=w.id, group_id=1,
+                                      state_json=json.dumps(puzzles.GAMES[kind].begin(datetime.utcnow()))))
 
         # Films: ten with a year for the games, one on now that they're going to, one they want, one they saw
         afi, suns = (Theatre.query.filter_by(slug=s).one() for s in ('afi', 'suns'))

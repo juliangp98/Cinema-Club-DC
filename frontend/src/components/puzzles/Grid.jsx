@@ -2,16 +2,17 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { count } from "../../names";
 import Poster from "../../ui/Poster";
 import { filmed } from "./film";
+import TitleBox, { saying } from "./TitleBox";
 
 // The grid (backend/grid.py): three people down the side, three things along the top. Tap a square, type a film.
-export default function Grid({ play, busy, onMove }) {
+export default function Grid({ play, busy, onMove, apiBase }) {
   const { cols, rows, cells, last } = play;
   const empty = cells.filter(c => !c.film).map(c => c.n);
   const [at, setAt] = useState(empty[0] ?? null);
-  const [text, setText] = useState("");
   const box = useRef(null);
   const here = !play.done && empty.includes(at) ? at : null;
-  useEffect(() => { if (last?.right) { setText(""); setAt(null); } }, [last]);
+  const where = here != null && `${rows[Math.floor(here / 3)].name}, ${cols[here % 3]}`;
+  useEffect(() => { if (last?.right) setAt(null); }, [last]);
   function pick(n) { setAt(n); box.current?.focus(); }
   return (
     <div className="grid-game">
@@ -34,18 +35,15 @@ export default function Grid({ play, busy, onMove }) {
         ))}
       </div>
       {!play.done && (
-        <form className="grid-say" onSubmit={e => { e.preventDefault(); if (here != null && text.trim()) onMove({ cell: here, say: text }); }}>
+        <div className="grid-say">
           <p role="status">
             {last && !last.right && <strong>{last.why} </strong>}
             <span className="ui-hint">{count(play.left, "mistake")} left</span>
           </p>
-          <label className="ui-hint" htmlFor="grid-film">{here == null ? "Pick a square" : `${rows[Math.floor(here / 3)].name}, ${cols[here % 3]}`}</label>
-          <div className="cut-say">
-            <input id="grid-film" ref={box} className="share-input" value={text} onChange={e => setText(e.target.value)} maxLength={150} placeholder="A film's title"
-                   autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="send" />
-            <button type="submit" className="btn btn-primary" disabled={busy || here == null || !text.trim()}>Say it</button>
-          </div>
-        </form>
+          <p className="ui-hint">{here == null ? "Pick a square" : where}</p>
+          <TitleBox apiBase={apiBase} label={here == null ? "Pick a square" : where} box={box} clear={last?.right && play.filled} busy={busy} off={here == null}
+                    onSay={said => onMove({ cell: here, ...saying(said) })} />
+        </div>
       )}
       {play.done && empty.length > 0 && (
         <div className="grid-could">

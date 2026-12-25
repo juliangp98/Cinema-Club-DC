@@ -412,3 +412,19 @@ def test_a_level_doesnt_decide_the_kind(club):
         made = [trivia.make_question(g, trivia.today(), rng=random.Random(n), recent=set(), level='easy', where='anytime') for n in range(60)]
     assert all(q['difficulty'] == 'easy' for q in made)
     assert max(sum(q['kind'] == k for q in made) for k in {q['kind'] for q in made}) <= 25 and len({q['kind'] for q in made}) >= 4
+
+
+def test_a_new_anytime_question_instead(club):
+    """The one they had is over with, unanswered, and doesn't come back."""
+    turn_on(club)
+    anytime_on(club)
+    new = lambda: client(club['Bo']).post('/api/trivia/another', json={'group_id': club['G'], 'new': True}).json
+    first = another(club, 'Bo').json
+    second = new()
+    assert second['id'] != first['id'] and another(club, 'Bo').json['id'] == second['id'] == today(club)['waiting']['id']
+    r = answer(club, 'Bo', first, 0)
+    assert r.status_code == 400 and 'another instead' in r.json['error']
+    answer(club, 'Bo', second, right_answer(second['id']))
+    assert today(club)['waiting'] is None                                       # the skipped one isn't what's waiting now
+    assert new()['id'] not in (first['id'], second['id'])
+    assert client(club['Bo']).post('/api/trivia/answer', json={'group_id': club['G'], 'question_id': today(club)['question']['id'], 'choice': 0}).status_code == 200      # the day's is still the day's

@@ -5,7 +5,7 @@
 // off, phones) are skipped, as in the welcome tour.
 // Which tour the page at `pathname` has (the ? in the top bar), or null.
 const ROUTES = [[/^\/$/, "discover"], [/^\/calendar$/, "calendar"], [/^\/browse$/, "browse"], [/^\/theatres$/, "theatres"], [/^\/theatres\/[^/]+$/, "theatre"],
-                [/^\/films\/[^/]+$/, "film"], [/^\/feed$/, "feed"], [/^\/play$/, "play"], [/^\/play\/daily$/, "play-daily"], [/^\/play\/challenges$/, "play-challenges"],
+                [/^\/films\/[^/]+$/, "film"], [/^\/feed$/, "feed"], [/^\/play$/, "play"], [/^\/play\/puzzles(\/[^/]+)?$/, "play-puzzles"], [/^\/play\/challenges$/, "play-challenges"],
                 [/^\/play\/trivia$/, "play-trivia"], [/^\/play\/bingo$/, "play-bingo"], [/^\/play\/games\/higher-lower$/, "play-higher-lower"], [/^\/club$/, "club"],
                 [/^\/polls\/(?!new$)[^/]+$/, "poll"], [/^\/challenges\/[^/]+$/, "challenge"], [/^\/tournaments\/[^/]+$/, "tournament"],
                 [/^\/me$/, "me"]];
@@ -78,9 +78,9 @@ export const PAGE_TOURS = {
     { target: ".route-tabs", title: "Play's pages", body: "The day's puzzle, challenges, trivia, bingo, polls, the quiz games, records and your kernels, each on its own page." },
     { target: ".play-side, .play-strip", title: "Your kernels", body: "Your kernels as you earn them, what's left to earn today, this month's board and this week's movers." },
   ] },
-  "play-daily": { title: "Today's puzzle", help: "daily-puzzle", steps: [
+  "play-puzzles": { title: "the puzzles", help: "daily-puzzle", steps: [
     { target: ".daily-puzzle", title: "One a day", body: "The same for everybody, and another game each day of the week. You play it once, and nothing you do is posted." },
-    { target: ".deep-cuts .lift", title: "The lift", body: "The fewer people have rated your film, the deeper it takes you, and the more it's worth." },
+    { target: ".any-time", title: "Any time", body: "Every one of the games, as many as you like. New one leaves the one you're in for another." },
     { target: ".reel-tiles", title: "Sixteen films", body: "Tap four that go together, then Submit. Some would fit two groups, but only one answer works for all sixteen." },
     { target: ".chain", title: "The chain", body: "Pick somebody in the film, then another film of theirs, until you're at the other end. Everybody you try counts." },
     { target: ".daily-results", title: "How it went", body: "What you earned, how that compares, and the club's results. Copy yours to send it: it gives nothing away." },

@@ -843,7 +843,7 @@ HELP_SECTIONS = [
     ('Play', [
         ('/play', "what's waiting on you, and every game a button away"),
         ('Quicker', 'fill in `game:` and it opens right there, or `against:` to challenge someone'),
-        ("Today's puzzle", "in `/play`: one a day, the same for everybody, and another game each day of the week"),
+        ('Puzzles', "in `/play`: one a day, the same for everybody, and all seven games any time. `answer:` lists films as you type a title"),
         ('Trivia', "in `/play`: the question of the day, then more at any level. For films to put in order, press the letters first to last, then Submit"),
         ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there, and how decided ones went"),
         ('Tournaments', 'in `/play`: a bracket for 3 or more, with everyone you want in it picked at once'),

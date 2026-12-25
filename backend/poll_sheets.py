@@ -3,7 +3,7 @@ them: a poll question's posters and photos in a grid, numbered like its list of
 answers, or the winners of a finished poll side by side. A trivia question's
 too, lettered like its buttons, a quiz round's (the actors behind Who said
 it's answers, once it's over), somebody's bingo card, with the poster of the
-film that filled each square, the day's puzzle as somebody has it, and the posters of the films a post is about.
+film that filled each square, a puzzle as somebody has it, and the posters of the films a post is about.
 
 Discord fetches a sheet from the site's public address, so its link is signed
 (nobody can walk through other clubs' polls) and names what's in it: change a
@@ -165,19 +165,18 @@ def _bingo_now(kind, card, user_id):
     return _bingo(bingo.for_channel(db.session.get(Group, card.group_id), user, p)) if user else (None, None)
 
 
-def of_puzzle(day, game, state, code):
-    """The day's puzzle as somebody has it: `code` is the game's own word for what to draw (its picture(), which drawn() reads)."""
-    return _address(f'y{day:%Y%m%d}.{code}', *game.drawn(state, code)) if code else None
+def of_puzzle(puzzle_id, game, state, code):
+    """A puzzle as somebody has it: `code` is the game's own word for what to draw (its picture(), which drawn() reads)."""
+    return _address(f'y{puzzle_id}.{code}', *game.drawn(state, code)) if code else None
 
 
 def _puzzle(what):
     import json
-    from datetime import datetime
-    import daily
-    from app import DailyPuzzle, db
-    day, _, code = what[1:].partition('.')
-    row = db.session.get(DailyPuzzle, datetime.strptime(day, '%Y%m%d').date())
-    return daily.GAMES[row.kind].drawn(json.loads(row.state_json), code) if row else (None, None)
+    import puzzles
+    from app import Puzzle, db
+    which, _, code = what[1:].partition('.')
+    row = db.session.get(Puzzle, int(which))
+    return puzzles.GAMES[row.kind].drawn(json.loads(row.state_json), code) if row else (None, None)
 
 
 FILMS = 5                        # posters in a row under a post about several films

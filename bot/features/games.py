@@ -35,7 +35,7 @@ class TriviaMoreButton(discord.ui.DynamicItem[discord.ui.Button], template=r'tri
 def trivia_view(q, puzzle=None):
     """The question's answers, and under them the day's puzzle, if the club plays it: one post a day for both."""
     answers = [TriviaButton(q['id'], i, says, first=q.get('shape') == 'order') for i, says in enumerate(embeds.letters(q))]
-    return menu.view_of([answers, [menu.button("Play today's puzzle", menu.to('daily'))] if puzzle else []], public=True)
+    return menu.view_of([answers, [menu.button("Play today's puzzle", menu.to('pz'))] if puzzle else []], public=True)
 
 
 class TriviaButton(discord.ui.DynamicItem[discord.ui.Button], template=r'trivia:(?P<qid>[0-9]+):(?P<i>[0-3])(?P<first>o?)'):

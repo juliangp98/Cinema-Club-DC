@@ -36,7 +36,7 @@ test("trivia: your numbers by difficulty, your answers, the club; the next quest
   expect(screen.getByRole("heading", { name: "The club, this month" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Hard" }));
   await userEvent.click(screen.getByRole("button", { name: /Play a question/ }));
-  expect(calls.find(c => c.method === "POST").body).toEqual({ group_id: 1, difficulty: "hard" });
+  expect(calls.find(c => c.method === "POST").body).toEqual({ group_id: 1, new: true, difficulty: "hard" });
   await userEvent.click(screen.getByRole("button", { name: "This year" }));
   expect(calls.at(-1).path).toBe("/api/play/trivia?group_id=1&period=year");
 });

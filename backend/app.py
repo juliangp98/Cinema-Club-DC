@@ -88,7 +88,7 @@ DISCORD_CLIENT_SECRET = os.environ.get('DISCORD_CLIENT_SECRET', '')
 
 from models import (  # noqa: E402 — the tables (models.py), re-exported
     ActivityEvent, Announcement, Attendance, BingoCard, BingoKept, BotSetting, Challenge, ChallengeBet, ChallengePlayer, ClubDigest, CommandUse,
-    DailyPlay, DailyPuzzle,
+    Puzzle, PuzzlePlay,
     DiscordDeletion, DiscordPost,
     DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, EmojiPlotChoice, EmojiSuggestion, FilmFacts, FilmPlot, GamePost, Group,
     GroupMembership,
@@ -393,16 +393,16 @@ TMDB_CACHE_SECONDS = 3600
 _tmdb_cache = {}
 
 
-def tmdb_matches(q, who):
+def tmdb_matches(q, who, what='tmdb search', most=TMDB_SEARCHES_PER_HOUR):
     """TMDB's films for `q` (cached an hour), each with our movie_id if we
-    have it. None if `who` searched too much this hour."""
+    have it. None if `who` searched too much this hour (`most` times, for `what`)."""
     import discover
     from enrich import tmdb_search_list
     key = discover.normalize(q)
     now = time.monotonic()
     hit = _tmdb_cache.get(key)
     if not hit or now - hit[0] > TMDB_CACHE_SECONDS:
-        if too_many('tmdb search', who, TMDB_SEARCHES_PER_HOUR):
+        if too_many(what, who, most):
             return None
         if len(_tmdb_cache) > 2000:
             _tmdb_cache.clear()
@@ -647,8 +647,8 @@ from migrations import migrate, prepare_db, seed_theatres  # noqa: E402,F401 —
 
 # ─── Routes ───────────────────────────────────────────────────────────────────
 # Each area registers its routes on `app` when imported (routes/*.py).
-from routes import (alerts, auth, challenges, clubs, daily, discord, help, internal, people, plans, polls,  # noqa: E402,F401
-                    quizzes, schedule, social, tidbits, tournaments, visitors)
+from routes import (alerts, auth, challenges, clubs, discord, help, internal, people, plans, polls,  # noqa: E402,F401
+                    puzzles, quizzes, schedule, social, tidbits, tournaments, visitors)
 
 
 if os.environ.get('WARM_PUBLIC_CACHE') == '1':      # the real server (not tests or scripts)

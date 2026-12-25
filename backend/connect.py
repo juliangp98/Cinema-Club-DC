@@ -1,4 +1,4 @@
-"""Connect two films, a daily puzzle (daily.py): from one film, pick somebody in it, then another film they're in, and so on to
+"""Connect two films, a puzzle (puzzles.py): from one film, pick somebody in it, then another film they're in, and so on to
 the other film. The fewer people it takes, the better, and everybody you try counts.
 
 It all happens among the well-known films and the names at the top of their casts (film_facts.py): what's offered is what's

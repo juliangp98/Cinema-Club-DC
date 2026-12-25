@@ -24,9 +24,9 @@ RUN = {'mode': '', 'chain': [{'key': str(i), 'title': f'Film {i}', 'year': 1950 
 @pytest.fixture
 def bot(bot):
     """Ana and Bo in the home club, with the puzzle on. `bot.puzzle(kind, state)`: today's."""
-    from app import app, db, DailyPlay, DailyPuzzle, Group, GroupMembership, User
+    from app import app, db, PuzzlePlay, Puzzle, Group, GroupMembership, User
     from features import posting
-    import daily
+    import puzzles
     asyncio.run(posting.load_kinds())
     with app.app_context():
         people = [User(name=n, email=f'{n}@dp.test', discord_user_id=u, is_active=True) for n, u in (('Ana', str(ANA)), ('Bo', str(BO)), ('Adm', None))]
@@ -40,9 +40,9 @@ def bot(bot):
 
     def puzzle(kind, state):
         with app.app_context():
-            DailyPlay.query.delete()
-            DailyPuzzle.query.delete()
-            db.session.add(DailyPuzzle(day=daily.today(), kind=kind, state_json=json.dumps(state)))
+            PuzzlePlay.query.delete()
+            Puzzle.query.delete()
+            db.session.add(Puzzle(day=puzzles.today(), kind=kind, state_json=json.dumps(state)))
             db.session.commit()
     bot.puzzle, bot.switch = puzzle, lambda **on: client(adm).put(f'/api/groups/{slug}', json=on)
     return bot
@@ -70,7 +70,7 @@ def test_four_reels(bot):
     ana = play()
     assert "Today's puzzle: Four reels." in ana.text
     do(ana, "Today's puzzle", 'Play')
-    assert ana.labels[:4] == ['1. Film 1', '2. Film 2', '3. Film 3', '4. Film 4'] and re.search(r'/api/poll-sheets/y\d{8}\.mffff-', ana.embed.image.url)
+    assert ana.labels[:4] == ['1. Film 1', '2. Film 2', '3. Film 3', '4. Film 4'] and re.search(r'/api/poll-sheets/y\d+\.mffff-', ana.embed.image.url)
     films = lambda *ns: [f'{n}. Film {n}' for n in ns]
     do(ana, *films(1, 2, 3, 5), 'Submit')
     assert 'Three of those go together. 3 mistakes left.' in ana.text and 'Directed by' not in ana.text
@@ -95,12 +95,12 @@ def test_deep_cuts(bot):
     """Named in a pop-up: a wrong one costs time, and what's found goes on its floor."""
     bot.puzzle('deep_cuts', CUTS)
     ana = do(play(game="Today's puzzle"), 'Play')
-    assert 'You get 60 seconds for each here' in ana.text and re.search(r'/y\d{8}\.d-', ana.embed.image.url)
+    assert 'You get 60 seconds for each here' in ana.text and re.search(r'/y\d+\.d-', ana.embed.image.url)
     ana.press('Show the first question')
     assert '**Name a film with Actor 1**' in ana.text and re.search(r'<t:\d+:R>', ana.text) and ana.embed.thumbnail.url.endswith('/a1.jpg')
     assert '“Something Else” doesn' in named(ana, 'Something Else').text
     assert '**Title 1 Vault** (1984): The vault, 100 points' in named(ana, 'title 1 valt').text and '100 points, 4 questions to go.' in ana.text
-    assert 'Skipped.' in do(ana, 'Next question', 'Skip').text and re.search(r'/y\d{8}\.d4\.x-', ana.embed.image.url)
+    assert 'Skipped.' in do(ana, 'Next question', 'Skip').text and re.search(r'/y\d+\.d4\.x-', ana.embed.image.url)
     for n in (3, 4, 5):
         named(do(ana, 'Next question'), f'Title {n} Lobby')
     assert 'You got down to the vault, 130 points of 500. +2 🍿' in ana.text
@@ -126,7 +126,7 @@ def test_an_old_message_after_its_done(bot):
     ana.press('Before 1950')
     assert 'You missed the first one.' in ana.text and 'You missed the first one.' in also.press('After 1950').text
     again = play()
-    assert "Today's puzzle:" not in again.text and 'You missed the first one.' in again.press("Today's puzzle").text
+    assert "Today's puzzle:" not in again.text and 'You missed the first one.' in do(again, 'Puzzles', "Today's puzzle").text
 
 
 def test_how_the_club_did_only_once_youve_played(bot):
@@ -138,13 +138,13 @@ def test_how_the_club_did_only_once_youve_played(bot):
 
 
 def test_off_or_not_there(bot):
-    from app import app, db, DailyPuzzle
+    from app import app, db, Puzzle
     bot.puzzle('run', RUN)
     bot.switch(puzzle_enabled=False)
     assert "Today's puzzle" not in play().labels
     bot.switch(puzzle_enabled=True)
     with app.app_context():
-        DailyPuzzle.query.delete()
+        Puzzle.query.delete()
         db.session.commit()
     assert "Today's puzzle" not in play().labels
 
@@ -167,7 +167,7 @@ def test_one_post_a_day_for_both(bot):
 def test_back_from_the_end_isnt_the_end_again(bot):
     bot.puzzle('run', RUN)
     ana = do(play(), "Today's puzzle", 'Play', 'Before 1950')
-    assert ana.at.startswith('daily-over?') and ana.press('Back').at == 'play'
+    assert ana.at.startswith('pz-over?') and ana.press('Back').at == 'play'
 
 
 # ─── The other four ───────────────────────────────────────────────────────────
@@ -180,7 +180,7 @@ def test_the_grid(bot):
     """A button for each square, which opens the pop-up; and why one doesn't fit."""
     bot.puzzle('grid', GRID)
     ana = do(play(), "Today's puzzle", 'Play')
-    assert ana.labels[:4] == ['1. Somebody 1, 1990s', '2. Somebody 1, Comedy', '3. Somebody 1, One-word title', '4. Somebody 2, 1990s'] and re.search(r'/y\d{8}\.gx\.x', ana.embed.image.url)
+    assert ana.labels[:4] == ['1. Somebody 1, 1990s', '2. Somebody 1, Comedy', '3. Somebody 1, One-word title', '4. Somebody 2, 1990s'] and re.search(r'/y\d+\.gx\.x', ana.embed.image.url)
     ana.press('1. Somebody 1, 1990s').fill(q='lanterna')
     assert '**Lanterna** fits.' in ana.text and '1. Lanterna' in ana.labels
     with pytest.raises(AssertionError, match='greyed out'):
@@ -243,4 +243,106 @@ def test_every_one_of_them_before_its_begun(bot, kind):
     import full_club
     bot.puzzle(kind, full_club.PUZZLES[kind])
     ana = play().press("Today's puzzle")
-    assert ana.labels[0] == 'Play' and 'Everyone gets the same one, once.' in ana.text and ana.press('Play').at == 'daily'
+    assert ana.labels[0] == 'Play' and 'Everyone gets the same one, once.' in ana.text and ana.press('Play').at == 'pz'
+
+
+# ─── Any time, and a new one ──────────────────────────────────────────────────
+
+@pytest.fixture
+def ready(bot):
+    """`ready(kind, *states)`: these are in stock, and nothing else can be made."""
+    import puzzles
+    from app import app, db, Puzzle
+
+    def put(kind, *states):
+        with app.app_context():
+            db.session.add_all([Puzzle(kind=kind, state_json=json.dumps(s)) for s in states])
+            db.session.commit()
+    puzzles._failed.clear()
+    return put
+
+
+def test_every_game_any_time(bot, ready, monkeypatch):
+    import puzzles
+    monkeypatch.setattr(puzzles.daily_run, 'make', lambda *a: None)
+    bot.puzzle('four_reels', REELS)
+    ready('run', RUN, RUN)
+    ana = play().press('Puzzles')
+    assert ana.labels[:8] == ["Today's puzzle", 'Deep cuts', 'Four reels', 'Ten in a row', 'The grid', 'Connect two films', 'Marquee', 'Timeline'] and '5 🍿 left to earn today' in ana.text
+    do(ana, 'Ten in a row', 'Play', 'After 1950')
+    assert '1 in a row' in ana.text and 'New one' in ana.labels and 'Up to 5 🍿 left today.' in ana.text
+    ana.press('New one')
+    assert '0 in a row' in ana.text                                                               # another, from the start
+    do(ana, 'After 1950', 'Before 1955')
+    assert 'You got 1 in a row. +1 🍿' in ana.text and ana.labels[:2] == ['Another one', 'More puzzles']
+    ana.press('Post it here')
+    [post] = ana.channel.up
+    assert '**Ana** got 1 in a row.' in post.text
+    bo = Phone('bo', uid=BO, channel=ana.channel)
+    assert bo.press('Play one', on=post).at == 'pz?g=tr' and bo.press('Play').labels[:2] == ['Before 1950', 'After 1950']
+    assert "every one of these there is" in ana.press('Another one').words                         # she's had both
+
+
+def test_four_reels_has_room_for_a_new_one(bot, ready):
+    ready('four_reels', REELS, REELS)
+    ana = do(play(game='Four reels'), 'Play')
+    assert ana.labels[16:] == ['Submit', 'Clear', 'New one', 'Back', 'Home']
+    do(ana, '1. Film 1', '2. Film 2')
+    assert ana.at == 'pz?g=fr&o=ab'
+    assert ana.press('New one').at == 'pz?g=fr' and 'Pick four that go together.' in ana.text
+
+
+def test_a_title_with_tmdbs_list(bot, ready, monkeypatch):
+    """/play answer: lists films as they're typed; one picked, or typed close enough, goes to the puzzle they're in."""
+    import enrich
+    from features import play as playing
+    __import__('app')._tmdb_cache.clear()
+    monkeypatch.setattr(enrich, 'tmdb_search_list', lambda q, limit=8: [{'tmdb_id': 14, 'title': 'Title 1 Vault', 'year': 1984, 'poster_url': None}])
+    ana = Phone('ana', uid=ANA)
+    assert ana.suggest(playing.play, 'answer', 'title 1') == [('Title 1 Vault (1984)', '#14 Title 1 Vault (1984)')] and ana.suggest(playing.play, 'answer', 't') == []
+    assert "not in the middle of a puzzle" in ana.type(playing.play, answer='Heat').text
+    ready('deep_cuts', CUTS)
+    do(play(ana, game='Deep cuts'), 'Play')
+    assert "not in the middle of a puzzle" in ana.type(playing.play, answer='Heat').text              # (nothing's asked yet)
+    do(play(ana, game='Deep cuts'), 'Show the first question')
+    assert 'The vault, 100 points' in ana.type(playing.play, answer='#14 Title 1 Vault (1984)').text
+    ana.press('Next question')
+    assert 'The vault, 100 points' in ana.type(playing.play, answer='title 2 valt').text
+
+
+def test_a_title_for_a_square_or_for_one_of_two(bot, ready):
+    from features import play as playing
+    ready('grid', GRID)
+    ana = do(play(game='The grid'), 'Play')
+    ana.type(playing.play, answer='Lanterna')
+    assert 'Which square is it for?' in ana.text and ana.labels[0] == '1. Somebody 1, 1990s'
+    ana.press('2. Somebody 1, Comedy')
+    assert '**Lanterna** fits.' in ana.text and '2. Lanterna' in ana.labels
+    bot.puzzle('marquee', {'film': {'id': 5, 'title': 'The Big Evening', 'year': 1946, 'poster_url': None}, 'genre': 'Drama'})
+    ready('grid', GRID)
+    do(play(ana, game='The grid'), 'Play'), do(play(ana), "Today's puzzle", 'Play')
+    ana.type(playing.play, answer='The Big Evening')
+    assert ana.labels[0] == 'Marquee, today' and '1. Somebody 1, 1990s' in ana.labels
+    assert "It's **The Big Evening** (1946)." in ana.press('Marquee, today').text
+
+
+def test_a_new_round_or_question_instead(bot):
+    """In the quiz games and trivia too."""
+    from app import app, db, Movie, QuizRound
+    with app.app_context():
+        for i in range(12):
+            db.session.add(Movie(title=f'NEW ONE {i}', release_year=str(1950 + i * 5), tmdb_id=985000 + i, genres='drama', runtime_minutes=90 + i))
+        db.session.commit()
+    bot.switch(quizzes={'higher_lower': True}, trivia_anytime=True, trivia_enabled=True, trivia_source='local')
+    ana = do(play(game='higher_lower'), 'Play')
+    assert ana.labels[2:4] == ['New one', 'Another game']
+    before = ana.text
+    ana.press('New one')
+    with app.app_context():
+        assert [r.status for r in QuizRound.query.order_by(QuizRound.id)] == ['left', 'open']
+    ana = play(ana, game='trivia')
+    assert ana.embed.title.startswith('Question of the day') and 'More trivia' in ana.labels        # without having to answer the day's first
+    ana.press('More trivia')
+    first = ana.at
+    assert first.startswith('asked?') and 'New question' in ana.labels
+    assert ana.press('New question').at != first and 'New question' in ana.labels and before

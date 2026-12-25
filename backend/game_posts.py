@@ -342,13 +342,13 @@ def preview(post):
     if post.status == 'skipped' and not _late(post, _local_now(_club(post))):        # it can still go up, until…
         out['until'] = '2 AM' if post.kind == 'trivia' else f"the end of {bingo.month_bounds(post.ref)[0].strftime('%B')}"
     if post.kind == 'trivia':
-        import daily
+        import puzzles
         q = TriviaQuestion.query.filter_by(group_id=group.id, slot='daily', day=datetime.fromisoformat(post.ref).date()).first()
         if q:
             prev = TriviaQuestion.query.filter_by(group_id=group.id, slot='daily', day=q.day - timedelta(days=1)).first()
             out.update(question=trivia.as_dict(q), checked=trivia.as_dict(q, reveal=True),
                        yesterday=trivia.as_dict(prev, reveal=True) if prev else None,
-                       can_swap=not TriviaAnswer.query.filter_by(question_id=q.id).first(), puzzle=daily.of_day(group, q.day))
+                       can_swap=not TriviaAnswer.query.filter_by(question_id=q.id).first(), puzzle=puzzles.of_day(group, q.day))
     elif post.kind == 'bingo_card':
         card = bingo.card_for(group, post.ref)
         out.update(month_label=bingo.month_bounds(card.month)[0].strftime('%B %Y'), sheet=poll_sheets.of_new_card(card),

@@ -108,7 +108,7 @@ def poll_sheet(name):
     """A question's pictures as one, a poll's, trivia's, a quiz round's, a bingo card, the day's puzzle or a post's films, for Discord (poll_sheets.py). Public, by signed link."""
     import re
     import poll_sheets
-    m = re.fullmatch(r'([qpwtrm]\d{1,9}|[dr]\d{1,9}\.\d{1,3}|[bg]\d{1,9}\.\d{1,9}|c\d{1,9}\.\d\.\d{1,2}|f\d{1,9}(?:\.\d{1,9}){1,4}|y\d{8}\.[a-z][0-9a-fx.]{0,40})-([0-9a-f]{16})-([0-9a-f]{20})', name)
+    m = re.fullmatch(r'([qpwtrm]\d{1,9}|[dr]\d{1,9}\.\d{1,3}|[bg]\d{1,9}\.\d{1,9}|c\d{1,9}\.\d\.\d{1,2}|f\d{1,9}(?:\.\d{1,9}){1,4}|y\d{1,9}\.[a-z][0-9a-fx.]{0,40})-([0-9a-f]{16})-([0-9a-f]{20})', name)
     path = poll_sheets.render(*m.groups()) if m else None
     if not path:
         return jsonify({'error': 'Not found'}), 404
@@ -467,7 +467,7 @@ def trivia_another():
     if err:
         return err
     user = current_user()
-    q, error = trivia.another(db.session.get(Group, group_id), user, level=data.get('difficulty'))
+    q, error = trivia.another(db.session.get(Group, group_id), user, level=data.get('difficulty'), new=data.get('new') is True)
     if error:
         return jsonify({'error': error}), 400
     return jsonify(trivia.as_dict(q, user))

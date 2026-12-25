@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { changed, getJson, send, useJson } from "../api";
 import { longDayDate } from "../dates";
 import { count } from "../names";
@@ -14,19 +14,20 @@ import PersonLink from "../ui/PersonLink";
 import Poster from "../ui/Poster";
 import { RollUp } from "../ui/motion";
 import { ROUNDS } from "./QuizGames";
-import Connect from "./daily/Connect";
-import Grid from "./daily/Grid";
-import Marquee from "./daily/Marquee";
-import Timeline from "./daily/Timeline";
-import { filmed } from "./daily/film";
-import "./daily/daily.css";
+import Connect from "./puzzles/Connect";
+import Grid from "./puzzles/Grid";
+import Marquee from "./puzzles/Marquee";
+import Timeline from "./puzzles/Timeline";
+import TitleBox, { saying } from "./puzzles/TitleBox";
+import { filmed } from "./puzzles/film";
+import "./puzzles/puzzles.css";
 
-// The day's puzzle (backend/daily.py): one a day, the same for everybody, with an account or without. Which game it is goes
-// by the day of the week, so each has its piece here, and all of them the same way in, the same end and the same clock.
+// The puzzles (backend/puzzles.py): one a day, the same for everybody, and any of the games any time; with an account or
+// without. Each game has its piece, and all of them the same way in and the same end.
 //   DeepCuts    five times, name a film that fits: the fewer people know it, the deeper the lift goes
 //   FourReels   sixteen posters, four hidden groups of four
 //   DailyRun    Higher or lower, ten calls, a miss ends it
-// and in daily/: Grid, Connect, Marquee and Timeline.
+// and in puzzles/: Grid, Connect, Marquee and Timeline.
 // `groupId`: a member's club, where it pays kernels. Without one it's played for its own sake.
 
 // ─── Deep cuts ───────────────────────────────────────────────────────────────
@@ -70,35 +71,29 @@ function useCountdown(left, onEnd) {
   return now;
 }
 
-function CutQuestion({ q, seconds, busy, onMove }) {
-  const [text, setText] = useState("");
-  const box = useRef(null);
-  // Out of time: what's in the box is their answer, and if that isn't one either, it's over.
-  const again = useRef(null);
+function CutQuestion({ q, seconds, busy, onMove, apiBase }) {
+  const box = useRef(null), held = useRef(null), again = useRef(null);
   useEffect(() => () => clearTimeout(again.current), []);
+  // Out of time: what's in the box is their answer, and if that isn't one either, it's over.
   async function over(said) {
-    const now = said && (await onMove({ say: said }));
+    const now = said?.text && (await onMove(saying(said)));
     if (now && !now.play.question) return;
     if (!(await onMove({ skip: true }))) again.current = setTimeout(over, 4000);      // the site couldn't be reached: it has to hear about it, or this one never ends
   }
-  const left = useCountdown(q.left, () => over(text.trim()));
+  const left = useCountdown(q.left, () => over(held.current));
   useEffect(() => { box.current?.focus(); }, [q.ask]);
-  useEffect(() => { if (q.not_one) setText(""); }, [q]);
   return (
-    <form className="cut-question" onSubmit={e => { e.preventDefault(); if (text.trim()) onMove({ say: text }); }}>
+    <div className="cut-question">
       <div className="cut-ask">
         {q.photo && <Poster movie={{ title: q.name, poster_url: q.photo }} className="cut-photo" wide={92} loading="eager" />}
         <p className="trivia-q">{q.ask}</p>
       </div>
       <div className={`cut-clock${left <= 10 ? " low" : ""}`} aria-hidden="true"><i style={{ width: `${100 * left / seconds}%` }} /></div>
-      <div className="cut-say">
-        <input ref={box} className="share-input" value={text} onChange={e => setText(e.target.value)} maxLength={150} aria-label="A film" placeholder="A film's title"
-               autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="send" />
-        <button type="submit" className="btn btn-primary" disabled={busy || !text.trim()}>Say it</button>
+      <TitleBox apiBase={apiBase} label="A film" box={box} held={held} clear={q.not_one && q.left} busy={busy} onSay={said => onMove(saying(said))}>
         <button type="button" className="btn" disabled={busy} onClick={() => onMove({ skip: true })}>Skip</button>
-      </div>
+      </TitleBox>
       <p className="ui-hint" role="status">{q.not_one ? `“${q.not_one}” doesn't fit. Try another.` : `${Math.ceil(left)} seconds. Wrong ones only cost you time.`}</p>
-    </form>
+    </div>
   );
 }
 
@@ -124,7 +119,7 @@ function CutAnswer({ x, floors }) {
   );
 }
 
-function DeepCuts({ play, busy, onMove }) {
+function DeepCuts({ play, busy, onMove, apiBase }) {
   const { log, floors, n, of, question } = play;
   const last = log.at(-1), found = log.filter(x => x.film).map(x => x.film.floor);
   const at = !found.length ? null : play.done ? Math.max(...found) : found.at(-1);      // over: as deep as they got
@@ -133,7 +128,7 @@ function DeepCuts({ play, busy, onMove }) {
       <Lift floors={floors} log={log} at={at} />
       <div className="cut-side">
         <p className="cut-score"><RollUp>{play.points}</RollUp> <span className="ui-hint">{play.points === 1 ? "point" : "points"}{play.done ? "" : question ? `, question ${n + 1} of ${of}` : `, ${count(of - n, "question")} to go`}</span></p>
-        {question ? <CutQuestion key={n} q={question} seconds={play.seconds} busy={busy} onMove={onMove} />
+        {question ? <CutQuestion key={n} q={question} seconds={play.seconds} busy={busy} onMove={onMove} apiBase={apiBase} />
           : <>
             {!play.done && last && <CutAnswer x={last} floors={floors} />}
             {!play.done && <p><button type="button" className="btn btn-primary" disabled={busy} onClick={() => onMove({ go: true })}>{n ? "Next question" : "Show the first question"}</button></p>}
@@ -210,11 +205,10 @@ const GAMES = { deep_cuts: DeepCuts, four_reels: FourReels, run: DailyRun, grid:
 // ─── The end, and all of it ──────────────────────────────────────────────────
 
 // How it went, how that compares, and something to send somebody: it gives nothing away.
-function Results({ p, member }) {
+function Results({ p, member, today }) {
   const { play, results } = p;
   const { everyone, club, streak } = results;
-  const day = longDayDate(`${p.day}T12:00`);
-  const copy = `${SITE_NAME}, ${day}\n${p.label}: ${play.said}\n${SITE_URL}/play/daily`;
+  const copy = today && `${SITE_NAME}, ${longDayDate(`${p.day}T12:00`)}\n${p.label}: ${play.said}\n${SITE_URL}/play/puzzles`;
   return (
     <div className="daily-results">
       <p className="daily-said">You {play.said}.{play.earned > 0 && ` +${play.earned} 🍿`}</p>
@@ -230,13 +224,16 @@ function Results({ p, member }) {
           ))}
         </ol>
       )}
-      <p className="daily-next"><CopyButton text={copy} label="Copy my result" /> <span className="ui-hint">The next one&apos;s up after midnight.</span></p>
+      {today && <p className="daily-next"><CopyButton text={copy} label="Copy my result" /> <span className="ui-hint">The next one&apos;s up after midnight.</span></p>}
     </div>
   );
 }
 
-export default function DailyPuzzle({ apiBase, groupId = null, canRun = false }) {
-  const base = `${apiBase}/api/daily`, url = groupId ? `${base}?group_id=${groupId}` : base;
+// One puzzle: the day's or, with `game`, yours of that game, with another whenever you like. `go`: begin at once (they've
+// just pressed Play on the way here).
+export function Puzzle({ apiBase, groupId = null, canRun = false, game = "", go = false }) {
+  const base = `${apiBase}/api/puzzle`, asked = new URLSearchParams({ ...(groupId ? { group_id: groupId } : {}), ...(game ? { game } : {}) }).toString();
+  const url = asked ? `${base}?${asked}` : base;
   const { data, error, reload } = useJson(url);
   const [mine, setMine] = useState(undefined);              // where you are, once you've done something here (null: there's none anymore)
   const [busy, setBusy] = useState(false);
@@ -250,10 +247,11 @@ export default function DailyPuzzle({ apiBase, groupId = null, canRun = false })
   async function move(what) {
     if (sending.current) return null;
     sending.current = true;
-    setBusy(true);
+    setBusy(what.new || what.start ? "start" : "move");
     setTrouble(null);
+    const { day, play } = at.current;
     try {
-      const { puzzle } = await send(base, "POST", { ...(groupId ? { group_id: groupId } : {}), day: at.current.day, ...(at.current.play ? { turn: at.current.play.turn } : {}), ...what });
+      const { puzzle } = await send(base, "POST", { ...(groupId ? { group_id: groupId } : {}), ...(game ? { game } : { day }), ...(play && !what.new ? { turn: play.turn } : {}), ...what });
       show(puzzle);
       if (puzzle.play.done) { changed("kernels"); changed("games"); }
       return puzzle;
@@ -270,21 +268,80 @@ export default function DailyPuzzle({ apiBase, groupId = null, canRun = false })
       setBusy(false);
     }
   }
+  const went = useRef(false);
+  useEffect(() => { if (go && data?.puzzle && !data.puzzle.play && !went.current) { went.current = true; move({ start: true }); } }, [data]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (error?.data?.code === "off") {
-    return <p className="ui-note">The day&apos;s puzzle is off in this club.{canRun && <> <Link to="/club?tab=settings&page=games">Turn it on in Club settings</Link></>}</p>;
-  }
-  if (!data) return error ? <LoadError what="today's puzzle" onRetry={reload} /> : <Loading context="games" compact />;
+  if (error?.data?.code === "off") return <Off canRun={canRun} />;
+  if (!data) return error ? <LoadError what={game ? "the puzzle" : "today's puzzle"} onRetry={reload} /> : <Loading context="games" compact />;
   if (!p) return <p className="ui-note">There&apos;s no puzzle today. There&apos;ll be one tomorrow.</p>;
   const Game = GAMES[p.kind];
-  if (!Game) return <p className="ui-note">Reload the page to get today&apos;s puzzle.</p>;      // a game newer than this copy of the site
+  if (!Game) return <p className="ui-note">Reload the page to get this puzzle.</p>;      // a game newer than this copy of the site
+  const today = !game, over = !!p.play?.done;
+  const worth = p.most > 0 && !over && `up to ${p.most} 🍿${today ? "" : " left today"}`;
+  const another = <button type="button" className={`btn${over ? " btn-primary" : " btn-sm"}`} disabled={!!busy} onClick={() => move({ new: true })}>{over ? "Another one" : "New one"}</button>;
   return (
-    <Panel tone="gold" className="daily-puzzle" title={p.label} hint={`${longDayDate(`${p.day}T12:00`)}${p.most > 0 && !p.play?.done ? `, up to ${p.most} 🍿` : ""}`}
-           actions={!p.play && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => move({ start: true })}>Play</button>}>
-      {!p.play && <p className="ui-hint">{p.blurb} Everyone gets the same one, once.</p>}
-      {p.results && <Results p={p} member={!!groupId} />}
-      {p.play && <Game play={p.play} busy={busy} onMove={move} />}
+    <Panel tone="gold" className="daily-puzzle" title={p.label} hint={[today && longDayDate(`${p.day}T12:00`), worth].filter(Boolean).join(", ")}
+           aside={!today && p.play && !over && another}
+           actions={p.play ? !today && over && another : <button type="button" className="btn btn-primary" disabled={!!busy} onClick={() => move({ start: true })}>Play</button>}>
+      {busy === "start" ? <Loading context="games" label="Getting one ready" compact /> : <>
+        {!p.play && <p className="ui-hint">{p.blurb} {today ? "Everyone gets the same one, once." : "As many as you like."}</p>}
+        {p.results && <Results p={p} member={!!groupId} today={today} />}
+        {p.play && <Game key={p.play.id} play={p.play} busy={!!busy} onMove={move} apiBase={apiBase} />}
+      </>}
       <ActionError>{trouble}</ActionError>
     </Panel>
+  );
+}
+
+const Off = ({ canRun }) => (
+  <p className="ui-note">The puzzles are off in this club.{canRun && <> <Link to="/club?tab=settings&page=games">Turn them on in Club settings</Link></>}</p>
+);
+
+// The addresses of the games any time: /play/puzzles/deep-cuts.
+export const PUZZLE_PAGES = { "deep-cuts": "deep_cuts", "four-reels": "four_reels", "ten-in-a-row": "run", grid: "grid", connect: "connect", marquee: "marquee", timeline: "timeline" };
+const pageOf = kind => `/play/puzzles/${Object.keys(PUZZLE_PAGES).find(k => PUZZLE_PAGES[k] === kind)}`;
+const ICONS = { deep_cuts: "lift", four_reels: "reel", run: "higher", grid: "grid", connect: "chain", marquee: "marquee", timeline: "strip" };
+
+// Any of them, any time, as tiles.
+export function AnyTime({ apiBase, groupId = null }) {
+  const { data, error, reload } = useJson(`${apiBase}/api/puzzles${groupId ? `?group_id=${groupId}` : ""}`, { refreshOn: "games" });
+  if (error?.data?.code === "off") return null;                 // (the day's says so)
+  if (!data) return error ? <LoadError what="the puzzles" onRetry={reload} /> : <Loading context="games" compact />;
+  const games = data.games.filter(g => GAMES[g.kind]);
+  return (
+    <section className="any-time" aria-label="Any time">
+      <h2 className="ui-panel-title">Any time <span className="ui-hint">{data.left > 0 ? `As many as you like. ${data.left} 🍿 left to earn today` : "As many as you like"}</span></h2>
+      <ul className="play-tiles">
+        {games.map(g => (
+          <li key={g.kind}>
+            <Link to={pageOf(g.kind)} state={{ go: true }} className={`play-tile${g.open ? " hot" : ""}`}>
+              <span className="play-tile-icon"><Icon name={ICONS[g.kind] || "puzzle"} size={24} /></span>
+              <span className="play-tile-name">{g.label}</span>
+              <span className="play-tile-line">{g.open ? "Go on with yours" : g.blurb}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// Play's Puzzles page: the day's, and all of them any time; or (`game`, from the address) one of those by itself.
+export default function PuzzlesPage({ apiBase, groupId = null, canRun = false, game = null }) {
+  const { state } = useLocation();
+  const kind = PUZZLE_PAGES[game];
+  if (kind) {
+    return (
+      <div className="game-page">
+        <p className="game-back"><Link to="/play/puzzles">‹ All the puzzles</Link></p>
+        <Puzzle key={`${groupId}:${kind}`} apiBase={apiBase} groupId={groupId} canRun={canRun} game={kind} go={!!state?.go} />
+      </div>
+    );
+  }
+  return (
+    <div className="game-page">
+      <Puzzle key={groupId} apiBase={apiBase} groupId={groupId} canRun={canRun} />
+      <AnyTime apiBase={apiBase} groupId={groupId} />
+    </div>
   );
 }

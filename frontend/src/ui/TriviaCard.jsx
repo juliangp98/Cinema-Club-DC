@@ -12,8 +12,8 @@ import { Segmented } from "./TicketRow";
 
 // Club trivia (R10d), only once a club organizer or admin turns it on (they see
 // where to do that; everyone else sees nothing): the question of the day, and — if the
-// club allows it — anytime questions, one at a time. One try each; the
-// answer shows once you've answered. The question itself is ui/Question.jsx.
+// club allows it — anytime questions, one at a time, and a new one whenever you'd
+// rather. One try each; the answer shows once you've answered. The question itself is ui/Question.jsx.
 // How hard a question is (R15) — and so what it's worth.
 const LEVEL_TONE = { easy: "go", medium: "gold", hard: "strong" };
 // The next anytime question's level (Phase 3): any, or the one you pick when there's one.
@@ -92,10 +92,10 @@ export default function TriviaCard({ apiBase, groupId, role, offNote = false }) 
   }
   const another = data.anytime && canPlay && (
     <div className="trivia-another">
-      <button type="button" className="btn btn-sm" disabled={!!busy}
-              onClick={() => post("another", level === "any" ? {} : { difficulty: level })}>
-        {q ? "Another question" : "Play a question"}
+      <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => post("another", { new: true, ...(level === "any" ? {} : { difficulty: level }) })}>
+        {!q ? "Play a question" : q.mine ? "Another question" : q.anytime ? "New question" : "More trivia"}
       </button>
+      {q?.anytime && daily && !daily.mine && <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => setShown(daily)}>Today&apos;s question</button>}
       <Segmented label="Next question's level" options={LEVELS} value={level} onChange={v => v && setLevel(v)} />
     </div>
   );
@@ -122,7 +122,7 @@ export default function TriviaCard({ apiBase, groupId, role, offNote = false }) 
              : `One try, +${q.kernels} 🍿 if you're right`}>
       <Question q={q} picked={q.mine?.choice} off={!!busy || !canPlay} keys onAnswer={choice => post("answer", { question_id: q.id, choice })} />
       {answered && <Reveal q={q} />}
-      {answered && (busy === "another" ? <Loading context="games" label="Finding a question" compact /> : another)}
+      {busy === "another" ? <Loading context="games" label="Finding a question" compact /> : another}
       {!canPlay && !answered && <p className="ui-hint">Read-only members can't answer.</p>}
       <ActionError>{error}</ActionError>
       {data.yesterday && !q.anytime && <Yesterday q={data.yesterday} />}

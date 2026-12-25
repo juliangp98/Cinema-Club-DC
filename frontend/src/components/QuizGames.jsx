@@ -268,6 +268,9 @@ export function Game({ g, apiBase, groupId, modes = g.modes || [], more = null, 
     <Panel tone="gold" className="quiz-game" title={`${g.label}${r?.mode_label ? `, ${r.mode_label}` : ""}`}
            hint={open ? (g.by_step ? "3, 2 or 1 points" : g.kind === "higher_lower" && best > 0 ? `Your best run here: ${best}` : null)
              : `${g.by_step ? "3, 2 or 1 🍿" : `+${g.each} 🍿 a right call`}, ${r ? r.left_today : g.cap - g.earned_today} left today${g.best && !g.by_step ? `, best ${g.best}` : ""}`}
+           aside={!between && r && !r.done && (
+             <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => call("start", { kind: g.kind, new: true, ...(r.mode ? { mode: r.mode } : {}) })}>New one</button>
+           )}
            actions={between && (
              <button type="button" className="btn btn-sm btn-primary" disabled={!!busy}
                      onClick={() => call("start", { kind: g.kind, ...(mode ? { mode } : {}) })}>

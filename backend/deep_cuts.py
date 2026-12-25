@@ -1,4 +1,4 @@
-"""Deep cuts, a daily puzzle (daily.py): five times, name a film that fits, and the fewer people know it, the deeper into the
+"""Deep cuts, a puzzle (puzzles.py): five times, name a film that fits, and the fewer people know it, the deeper into the
 old cinema you go. How well known a film is is how many have rated it at TMDB, so it takes nobody else playing to score.
 
 A right answer must never be refused, so what's asked is always about one person, whose whole list TMDB gives us; it's fetched
@@ -156,7 +156,7 @@ def act(state, mine, move, now):
         typed = str(move.get('say') or '').strip()
         if not typed:
             return 'Type a film.', False
-        f = answers.find(typed, films)
+        f = answers.meant(move, films)
         if not f:
             mine['said'] = typed[:80]
             return None, False

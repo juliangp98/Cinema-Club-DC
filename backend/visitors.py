@@ -174,17 +174,17 @@ def summary(visitor):
     return out
 
 
-def start(visitor, kind, mode=''):
-    """Their next round of a game, or the one they're in the middle of. Returns (round, error)."""
+def start(visitor, kind, mode='', new=False):
+    """Their next round of a game, or the one they're in the middle of (unless they want a `new` one). Returns (round, error)."""
     from sqlalchemy.exc import IntegrityError
     from app import db, VisitorRound
     if not open_():
         return None, CLOSED
     if kind not in GAMES:
         return None, "There's no such game."
-    r = _open_round(visitor, kind)
-    if r:
-        return r, None
+    was = _open_round(visitor, kind)
+    if was and not new:
+        return was, None
     if begun_today() >= A_DAY:
         return None, FULL
     day, mode = today(), mode if mode in {m['value'] for m in modes(kind)} else ''
@@ -197,6 +197,8 @@ def start(visitor, kind, mode=''):
     r = VisitorRound(id=secrets.token_urlsafe(12), visitor=visitor, shared_id=shared.id, day=day, kind=kind, mode=mode, n=n,
                      state_json=json.dumps({'at': 2, 'step': 1}))
     db.session.add(r)
+    if was:
+        was.status = 'done' if kind == 'higher_lower' and was.score else 'left'
     try:
         db.session.flush()
     except IntegrityError:                                    # pressed twice, and the other one was first
@@ -214,7 +216,7 @@ def answer(visitor, round_id, choice, on_turn=None):
     r = db.session.get(VisitorRound, round_id) if isinstance(round_id, str) else None
     if not r or r.visitor != visitor:
         return None, "That round isn't yours."
-    if r.status == 'done':
+    if r.status != 'open':
         return None, 'That round is over. Start another.'
     mine = json.loads(r.state_json)
     if on_turn is not None and str(on_turn) != _turn(mine):

@@ -133,19 +133,19 @@ def left_today(r):
 
 
 def kernels_for(user_ids, group_id=None, since=None):
-    """{uid: kernels from the quiz games and the day's puzzles} (one club's, or all; since a date)."""
-    import daily
+    """{uid: kernels from the quiz games and the puzzles} (one club's, or all; since a date)."""
+    import puzzles
     from app import db, QuizRound
     if not user_ids:
         return {}
-    puzzles = daily.kernels_for(user_ids, group_id, since)
+    solved = puzzles.kernels_for(user_ids, group_id, since)
     q = db.session.query(QuizRound.user_id, db.func.sum(QuizRound.earned)).filter(QuizRound.user_id.in_(list(user_ids)))
     if group_id:
         q = q.filter(QuizRound.group_id == group_id)
     if since:
         q = q.filter(QuizRound.day >= since.date())
     games = dict(q.group_by(QuizRound.user_id).all())
-    return {uid: int(games.get(uid) or 0) + puzzles.get(uid, 0) for uid in {*games, *puzzles}}
+    return {uid: int(games.get(uid) or 0) + solved.get(uid, 0) for uid in {*games, *solved}}
 
 
 def _fresh(items, avoid, key=lambda f: f.key):
@@ -738,16 +738,21 @@ def nothing_yet(group, kind, user=None):
     return review_clues.nothing_yet(group) if kind == 'reviews' else None
 
 
-def start(group, user, kind, source='site', rng=None, mode=''):
-    """Your round of `kind`: the one you're in the middle of, or a new one
+def leave(r):
+    """They'd rather have another: a run that's got somewhere ends there, and anything else never was."""
+    r.status, r.finished_at = 'done' if r.kind == 'higher_lower' and r.score else 'left', datetime.utcnow()
+
+
+def start(group, user, kind, source='site', rng=None, mode='', new=False):
+    """Your round of `kind`: the one you're in the middle of (unless you want a `new` one), or a new one
     (`mode`: one of its modes(), the usual way if it isn't). Returns (round, error)."""
     from app import db, QuizRound
     err = _check(group, user, kind)
     if err:
         return None, err
-    r = QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind, status='open').first()
-    if r:
-        return r, None
+    was = QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind, status='open').first()
+    if was and not new:
+        return was, None
     rng = rng or random.Random()
     avoid = recent(user.id, group.id, kind)
     how = {'mode': mode} if mode and mode in {m['value'] for m in modes(group, kind)} else {'players': {user.id}} if kind in BY_MEMBERS else {}
@@ -757,9 +762,11 @@ def start(group, user, kind, source='site', rng=None, mode=''):
         return None, nothing_yet(group, kind, user) or "There's nothing to play with yet. Try again later."
     sent_once.one_at_a_time()
     r = QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind, status='open').first()
-    if r:                                                      # pressed twice, and the other one was first
+    if r and (not was or r.id != was.id):                      # pressed twice, and the other one was first
         db.session.commit()
         return r, None
+    if r:
+        leave(r)
     r = QuizRound(group_id=group.id, user_id=user.id, kind=kind, day=today(group), state_json=json.dumps(state), source=source)
     db.session.add(r)
     db.session.commit()
@@ -776,7 +783,7 @@ def answer(group, user, round_id, choice, rng=None, on_turn=None):
     err = _check(group, user, r.kind)
     if err:
         return None, err
-    if r.status == 'done':
+    if r.status != 'open':
         return None, "That round is over. Start another."
     state = json.loads(r.state_json)
     if on_turn is not None and str(on_turn) != turn(state):

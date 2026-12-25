@@ -1,4 +1,4 @@
-"""Timeline, a daily puzzle (daily.py): ten films, one already on the strip. Each of the others goes before, between or after
+"""Timeline, a puzzle (puzzles.py): ten films, one already on the strip. Each of the others goes before, between or after
 the ones that are there, and stays where it belongs whether they had it right or not."""
 from collections import defaultdict
 

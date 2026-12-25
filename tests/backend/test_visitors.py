@@ -220,3 +220,17 @@ def test_what_is_kept(site):
         visitors.tidy()
         assert VisitorRound.query.count() == SharedRound.query.count() == 0
     assert played(site['zed'])['started'] == 2
+
+
+def test_a_new_round_instead(site):
+    """The next of the day's, and the one they had is over."""
+    from app import app, VisitorRound
+    c = client()
+    start = lambda **k: c.post('/api/open/start', json={'kind': 'trivia', **k}).json
+    first = start()
+    assert start()['id'] == first['id']
+    new = start(new=True)
+    assert new['id'] != first['id'] and start()['id'] == new['id']
+    assert c.post('/api/open/answer', json={'round_id': first['id'], 'choice': 0}).status_code == 400
+    with app.app_context():
+        assert sorted((r.n, r.status) for r in VisitorRound.query.all()) == [(1, 'left'), (2, 'open')]

@@ -52,10 +52,10 @@ def open_games():
 
 @app.route('/api/open/start', methods=['POST'])
 def open_start():
-    """{kind, mode?}: your next round of a game (visitors.start)."""
+    """{kind, mode?, new?}: your next round of a game (visitors.start)."""
     import visitors
     data = _asked()
-    return _too_fast() or _round(*visitors.start(_visitor(make=True), data.get('kind'), str(data.get('mode') or '')))
+    return _too_fast() or _round(*visitors.start(_visitor(make=True), data.get('kind'), str(data.get('mode') or ''), data.get('new') is True))
 
 
 @app.route('/api/open/answer', methods=['POST'])

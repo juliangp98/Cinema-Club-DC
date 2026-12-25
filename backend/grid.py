@@ -1,4 +1,4 @@
-"""The grid, a daily puzzle (daily.py): three people down the side, three things about a film along the top. Fill each square
+"""The grid, a puzzle (puzzles.py): three people down the side, three things about a film along the top. Fill each square
 with a film of theirs that fits, each film once.
 
 A right answer must never be refused, so what's along the top is only what TMDB's list of somebody's films says of every one
@@ -95,7 +95,7 @@ def act(state, mine, move, now):
     row, films = state['rows'][cell // 3], state['rows'][cell // 3]['films']
     used, fit = _used(state, mine), _fit(state, cell)
     could = [films[i] for i in fit if films[i]['id'] not in used]
-    f = answers.find(said, [*could, *(x for x in films if x not in could)])                    # (all of theirs: "Aliens" is never a slip for "Alien")
+    f = answers.meant(move, [*could, *(x for x in films if x not in could)])                    # (all of theirs: "Aliens" is never a slip for "Alien")
     if f in could:
         mine['cells'][cell] = films.index(f)
         mine['last'] = {'cell': cell, 'right': True, 'title': f['names'][0]}

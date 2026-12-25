@@ -1,9 +1,9 @@
-"""Higher or lower as a daily puzzle (daily.py): one run, the same films for everybody, each question by something else. A
+"""Higher or lower as a puzzle (puzzles.py): one run, the same films for everybody, each question by something else. A
 miss ends it, and ten in a row is all of it."""
 import quizzes
 
-LABEL = 'Higher or lower, the daily run'
-BLURB = 'Each question goes by something else, and a miss ends it. How far do you get?'
+LABEL = 'Ten in a row'
+BLURB = 'Ten calls of Higher or lower, each by something else, and a miss ends it. How far do you get?'
 LENGTH = 11                         # films, so ten questions
 
 

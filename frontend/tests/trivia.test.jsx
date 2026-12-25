@@ -167,3 +167,19 @@ test("a clue on a line of its own is shown large, and yesterday's answer in word
   expect(screen.getByText("Which film is this?")).toHaveClass("trivia-q");
   expect(screen.getByText(/Yesterday: Oldest first/)).toHaveTextContent("Ford, Lang, Hitchcock, Wilder (0 of 3 got it)");
 });
+
+test("another question instead of the one you've got, and more without answering the day's first", async () => {
+  const any = { ...QUESTION, id: 9, prompt: "Which came first?", anytime: true, kernels: 1, kernels_left_today: 5 };
+  const answers = [any, { ...any, id: 10, prompt: "Who's in HEAT?" }];
+  const calls = mockApi({ [URL]: { enabled: true, daily: true, anytime: true, question: QUESTION }, "POST /api/trivia/another": () => answers.shift() });
+  renderPage(<TriviaCard apiBase="" groupId={1} role="member" />);
+  await userEvent.click(await screen.findByRole("button", { name: "More trivia" }));
+  expect(calls.at(-1).body).toEqual({ group_id: 1, new: true });
+  expect(await screen.findByText("Which came first?")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Hard" }));
+  await userEvent.click(screen.getByRole("button", { name: "New question" }));
+  expect(calls.at(-1).body).toEqual({ group_id: 1, new: true, difficulty: "hard" });
+  expect(await screen.findByText("Who's in HEAT?")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Today's question" }));
+  expect(screen.getByText("Who directed VERTIGO?")).toBeInTheDocument();
+});

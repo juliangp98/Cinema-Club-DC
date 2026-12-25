@@ -276,3 +276,10 @@ test("members don't see Not this one", async () => {
   expect(await screen.findByText("Vertigo (1958)", { selector: "strong" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Not this one" })).toBeNull();
 });
+
+test("a new round instead of the one you're in, played the same way", async () => {
+  const calls = mockApi({ "GET /api/quizzes": { games: [{ ...stillGame, round: still({ mode: "poster" }) }] }, "POST /api/quizzes/start": still({ id: 13, mode: "poster" }) });
+  renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
+  await userEvent.click(await screen.findByRole("button", { name: "New one" }));
+  expect(calls.at(-1)).toEqual({ method: "POST", path: "/api/quizzes/start", body: { group_id: 1, kind: "still", new: true, mode: "poster" } });
+});

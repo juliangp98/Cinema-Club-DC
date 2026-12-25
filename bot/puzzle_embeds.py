@@ -1,5 +1,5 @@
-"""The day's puzzle as the bot shows it (features/daily.py): each game in the middle of it, and how it went. The picture of
-where somebody is comes from the site (backend/poll_sheets.py). A `daily_card` is what everyone sees when somebody posts theirs."""
+"""The puzzles as the bot shows them (features/puzzles.py): each game in the middle of it, and how it went. The picture of
+where somebody is comes from the site (backend/poll_sheets.py). A `puzzle_card` is what everyone sees when somebody posts theirs."""
 import time
 
 import embeds
@@ -85,17 +85,32 @@ def _timeline(p, now, picked):
 WORDS = {'deep_cuts': _deep_cuts, 'four_reels': _four_reels, 'run': _run, 'grid': _grid, 'connect': _connect, 'marquee': _marquee, 'timeline': _timeline}
 
 
-def daily_embed(p, sheet, picked=0):
-    """Today's puzzle, before it's begun or in the middle of it. `sheet`: the picture of where they are; `picked`: how many films, in Four reels."""
+def puzzles_embed(got):
+    """Today's, and the games there are any time."""
+    today, left = got['today'], got['left']
+    lines = [f"**Today's puzzle**: {today['label']}{', done' if today['done'] else ''}. The same for everybody, once.", ''] if today else []
+    lines += ['**Any time**, as many as you like:', *(f"**{g['label']}**: {g['blurb']}" for g in got['games'])]
+    embed = card('Puzzles', '\n'.join(lines), f'{SITE_URL}/play/puzzles')
+    embed.set_footer(text=f"{f'{left} 🍿 left to earn today from the ones you play any time. ' if left else ''}Only you see this.")
+    return embed
+
+
+def which_embed(title, squares):
+    """A title typed by itself, and more than one place it could go."""
+    return card(title[:200], 'Which square is it for?' if squares else 'Which puzzle is it for?')
+
+
+def puzzle_embed(p, sheet, picked=0):
+    """A puzzle, the day's or any time's, before it's begun or in the middle of it. `sheet`: the picture of where they are; `picked`: how many films, in Four reels."""
     now = p['play']
-    words, face = WORDS[p['kind']](p, now, picked) if now else (f"{p['blurb']}\n\nEveryone gets the same one, once.", None)
+    words, face = WORDS[p['kind']](p, now, picked) if now else (f"{p['blurb']}\n\n{'Everyone gets the same one, once.' if p['day'] else 'As many as you like.'}", None)
     if p['kind'] == 'deep_cuts' and face:
         sheet = None                                             # (the lift waits: what's asked and the clock are all there is to see)
-    return _puzzled(p, words, sheet, face, f"Up to {p['most']} 🍿, once a day. " if p['most'] else '')
+    return _puzzled(p, words, sheet, face, f"Up to {p['most']} 🍿{', once a day' if p['day'] else ' left today'}. " if p['most'] else '')
 
 
 def _puzzled(p, words, sheet, face, foot):
-    embed = embeds._sheet(card(p['label'], words, f'{SITE_URL}/play/daily'), sheet)
+    embed = embeds._sheet(card(p['label'], words, f'{SITE_URL}/play/puzzles'), sheet)
     if url := embeds._image_url(face):
         embed.set_thumbnail(url=url)
     embed.set_footer(text=f'{foot}Only you see this.')
@@ -123,7 +138,7 @@ def _answers(p, now):
     return [_placed(now), *(f"{f['year']} {plain(f['title'])}{' (missed)' if f['missed'] else ''}" for f in now['strip'])]
 
 
-def daily_over_embed(p, sheet):
+def over_embed(p, sheet):
     """How it went, how that compares, and what the answers were."""
     now, r = p['play'], p['results']
     everyone, club = r['everyone'], [x for x in r['club'] if not x['you']]
@@ -132,12 +147,12 @@ def daily_over_embed(p, sheet):
         words.append(f"Better than {everyone['beat']}% of the {plural(everyone['others'], 'other person', 'other people')} who've played today's.")
     if r['streak'] and r['streak'] > 1:
         words.append(f"{start(number(r['streak']))} days in a row.")
-    embed = _puzzled(p, '\n'.join([*words, '', *_answers(p, now)]), sheet, (now.get('film') or {}).get('poster_url'), "There's a new one after midnight. ")
+    embed = _puzzled(p, '\n'.join([*words, '', *_answers(p, now)]), sheet, (now.get('film') or {}).get('poster_url'), "There's a new one after midnight. " if p['day'] else '')
     if club:
         embed.add_field(name='The club', inline=False, value='\n'.join(f"**{plain(x['user']['name'])}** {x['said']}" for x in club[:8])[:1024])
     return embed
 
 
-def daily_card(s):
-    """How somebody's went, for everyone (daily.card): never an answer."""
-    return card(s['label'], f"**{plain(s['name'])}** {s['said']}.", f'{SITE_URL}/play/daily')
+def puzzle_card(s):
+    """How somebody's went, for everyone (puzzles.card): never an answer."""
+    return card(s['label'], f"**{plain(s['name'])}** {s['said']}.", f'{SITE_URL}/play/puzzles')

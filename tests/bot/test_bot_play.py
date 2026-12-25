@@ -57,7 +57,7 @@ def test_the_start_says_whats_waiting_and_leads_everywhere(club):
     ana = typed(phone())
     assert ana.menu.private and ana.embed.title == 'Waiting on you'
     assert ana.embed.description.splitlines()[0] == 'Your ballot for **Best of fall**.' and 'You have 0 🍿' in ana.text
-    assert ana.labels == ['Vote: Best of fall', 'Quiz games', 'Challenge someone', 'Challenges', 'Tournaments', 'Who to challenge', 'Polls', 'My kernels',
+    assert ana.labels == ['Vote: Best of fall', 'Quiz games', 'Puzzles', 'Challenge someone', 'Challenges', 'Tournaments', 'Who to challenge', 'Polls', 'My kernels',
                           'Back', 'Home', 'Play on the site']
     club.switch(trivia_enabled=True, bingo_enabled=True)
     ana = typed(phone())
@@ -116,7 +116,7 @@ def test_nothing_waiting(club):
     with app.app_context():
         db.session.get(Poll, club.poll).status = 'closed'
         db.session.commit()
-    club.switch(challenges_enabled=False, quizzes={'who_said': False, 'higher_lower': False})
+    club.switch(challenges_enabled=False, puzzle_enabled=False, quizzes={'who_said': False, 'higher_lower': False})
     ana = typed(phone())
     assert ana.embed.title == 'Play' and "There's no game on in this club to play. An organizer can turn some on: `/club`" in ana.text
     assert ana.labels == ['Polls', 'My kernels', 'Back', 'Home', 'Play on the site']               # nothing the club has off
@@ -135,14 +135,15 @@ def test_typing_a_game_goes_right_to_it(club):
     club.switch(trivia_enabled=True, bingo_enabled=True)
     in_club()
     on = asyncio.run(play.game_autocomplete(FakeInteraction(uid=ANA), ''))
-    assert [c.value for c in on] == ['daily', 'trivia', 'bingo', 'higher_lower', 'who_said']
+    assert [c.value for c in on] == ['puzzle', 'deep_cuts', 'four_reels', 'run', 'grid', 'connect', 'marquee', 'timeline', 'trivia', 'bingo', 'higher_lower', 'who_said']
     assert [c.name for c in asyncio.run(play.game_autocomplete(FakeInteraction(uid=ANA), 'low'))] == ['Higher or lower']
     assert typed(phone(), game='trivia').embed.title.startswith('Question of the day')
     assert typed(phone(), game='bingo').at.startswith('bingo?')
     assert typed(phone(), game='higher_lower').at == 'quiz?g=higher_lower'
+    assert typed(phone(), game='grid').at == 'pz?g=gr' and typed(phone(), game="Today's puzzle").at.startswith('pz')
     assert 'said' in typed(phone(), game='who said').at                                    # typed, not picked
     ana = typed(phone(), game='still')
-    assert ana.also[0].text == "That game isn't on in this club. There's Today's puzzle, Trivia, Bingo card, Higher or lower and Who said it."
+    assert ana.also[0].text == "That game isn't on in this club. There's Today's puzzle, Deep cuts, Four reels, Ten in a row, The grid, Connect two films, Marquee, Timeline, Trivia, Bingo card, Higher or lower and Who said it."
 
 
 def test_buttons_from_before_the_menus_still_work(club):

@@ -22,8 +22,8 @@ def summary(group, user):
                          'to_answer': bool(joins and q and not q.get('mine')), 'waiting': bool(joins and t.get('waiting')),
                          'answered': bool(q and q.get('mine')), 'correct': bool(q and (q.get('mine') or {}).get('correct'))}
 
-    import daily
-    out['puzzle'], out['puzzle_on'] = daily.waiting(user, group), bool(group.puzzle_enabled)
+    import puzzles
+    out['puzzle'], out['puzzle_on'] = puzzles.waiting(user, group), bool(group.puzzle_enabled)
     if group.bingo_enabled:
         card = bingo.card_for(group)
         p = bingo.progress(card, user.id)
