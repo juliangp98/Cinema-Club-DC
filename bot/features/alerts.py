@@ -137,7 +137,7 @@ async def post_digest(channel, tag_watchers=False, unless_up=False):
         if unless_up and digest.get('posted'):
             return True
         content, embed, tagged, plans = embeds.digest_message(digest, tag_watchers=tag_watchers, line=line)
-        msg = await channel.send(content, embed=embed, view=threads.plans_view(plans), nonce=known_as('digest', club(), content) if tag_watchers else None,
+        msg = await channel.send(content, embed=embed, view=threads.digest_view(plans), nonce=known_as('digest', club(), content) if tag_watchers else None,
                            allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
     except Exception as e:
         print(f'digest failed: {e}')
@@ -375,7 +375,7 @@ async def dm_digest(user, uid, group_id):
     digest, _, line = await _digest({'discord_user_id': uid})
     if digest.get('enabled'):
         _, embed, _, plans = embeds.digest_message(digest, line=line)
-        await menu.dm(user, group_id, embed, lambda: [list(threads.plans_view(plans).children) if plans else []])
+        await menu.dm(user, group_id, embed, lambda: threads.digest_rows(plans))
 
 
 @notify_loop.before_loop
@@ -558,7 +558,7 @@ async def the_digest(m):
     _, embed, _, plans = embeds.digest_message(digest, line=line)
     up, on = posting.is_up(m.interaction, 'digest'), digest.get('enabled')
     return menu.Card(embed, [
-        threads.plans_row(plans),
+        threads.plans_row(plans), threads.on_the_site(),
         [menu.link('See it', up.url), menu.MenuTakeDown(up.channel_id, up.message_id)] if up and up.by == m.interaction.user.id
         else [menu.button(posting.label(m.interaction), menu.to('digest-post'))] if on else [menu.button('What the bot posts', menu.to('bot-posts'))]],
         text=None if on else DIGEST_OFF_MSG)
@@ -572,7 +572,7 @@ async def digest_post(m):
     if not digest.get('enabled'):
         raise menu.Sorry(DIGEST_OFF_MSG)
     _, embed, _, plans = embeds.digest_message(digest, line=line)
-    m.say(await menu.put_up(m.interaction, 'digest', {'embed': embed, 'view': threads.plans_view(plans) if plans else None},
+    m.say(await menu.put_up(m.interaction, 'digest', {'embed': embed, 'view': threads.digest_view(plans)},
                             lambda: _delivered(said)))
 
 

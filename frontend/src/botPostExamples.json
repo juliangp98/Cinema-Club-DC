@@ -108,12 +108,23 @@
    "**Metropolitan**, Fri 6/20 7:15 PM, AFI · 35mm: Ana, Ben",
    "**Make plans (nobody's going yet)**",
    "**The Red Shoes**, Sun 6/22 3 PM, AFI",
-   "Want to see it: Cam, Dee"
+   "Want to see it: Cam, Dee",
+   "**On film**",
+   "**Sunrise**, Sat 6/21 5 PM, Suns · 35mm · 1927",
+   "+3 more"
   ],
   "buttons": [
    [
     "Going · The Red Shoes Sun 3 PM",
     "success"
+   ],
+   [
+    "Discover",
+    "link"
+   ],
+   [
+    "Calendar",
+    "link"
    ]
   ],
   "posters": [

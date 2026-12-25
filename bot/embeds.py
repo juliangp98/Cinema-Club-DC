@@ -400,9 +400,9 @@ def film_embed(f):
     return embed
 
 
-def _add_field(embed, name, lines, limit=10):
-    """Add a field with as many lines as fit Discord's 1,024-character cap."""
-    out, used = [], 0
+def _add_field(embed, name, lines, limit=10, last=None):
+    """Add a field with as many lines as fit Discord's 1,024-character cap. `last`: a line to end on, which always fits."""
+    out, used = [], len(last or '')
     for i, line in enumerate(lines):
         if i == limit or used + len(line) > 980:
             out.append(f"…and {len(lines) - i} more")
@@ -410,6 +410,7 @@ def _add_field(embed, name, lines, limit=10):
         out.append(line)
         used += len(line) + 1
     if out:
+        out += [last] if last else []
         embed.add_field(name=name, value='\n'.join(out)[:1024], inline=False)
 
 
@@ -461,8 +462,8 @@ def digest_message(digest, tag_watchers=False, line=None):
                [row(p, f"\nWant to see it: {_names([plain(n) for n in p['wanters']], 2, p.get('wanters_more', 0))}") for p in plans])
     by_day = digest.get('layout') == 'days'
     for s in digest.get('sections', []):
-        more = s.get('more') and s.get('path') and [f"[+{s['more']} more]({SITE_URL}{s['path']})"]
-        _add_field(embed, s['title'], [_digest_row(x, by_day) for x in s['rows']] + (more or []))
+        there = f"+{s['more']} more" if s.get('more') else plain(s.get('see') or 'On the site')           # (a field's heading can't be a link)
+        _add_field(embed, s['title'], [_digest_row(x, by_day) for x in s['rows']], last=f"[{there}]({SITE_URL}{s['path']})" if s.get('path') else None)
 
     tagged, pings, rows = [], {}, []
     for item in digest.get('watchlist', []):
@@ -488,9 +489,8 @@ def digest_message(digest, tag_watchers=False, line=None):
     if not embed.fields and not line:
         embed.description = 'A quiet week. Nothing on the calendar yet.'
     drops = digest.get('new_on_calendar') or []
-    new_line = ('New on the calendar: ' + ', '.join(f"{d['theatre']} +{d['showtimes']}" for d in drops[:5]) + '\n') \
-        if drops else ''
-    embed.set_footer(text=f'{new_line}Full calendar: {SITE_URL}/calendar')
+    if drops:
+        embed.set_footer(text='New on the calendar: ' + ', '.join(f"{d['theatre']} +{d['showtimes']}" for d in drops[:5]))
     with_posters(embed, digest.get('posters'))
     while len(embed) > 6000:                                           # Discord's limit for all of it
         embed.remove_field(len(embed.fields) - 1)

@@ -94,7 +94,8 @@ def test_what_just_opened_when_hardly_anything_does(club):
     club.film('Out a month', YEAR, -700, 30, 31, 32, 33, 34, 200)
     said = club.week()
     assert notes(said, 'opening') == {'Opens Friday': 'and at one more theatre', 'Opened Saturday': 'opened Saturday'}
-    assert next(s['title'] for s in said['sections'] if s['key'] == 'opening') == 'New in theatres'
+    opening = section(said, 'opening')                                          # (its page has the one that opens, not the one that has: so no "1 more")
+    assert (opening['title'], opening['path'], opening['more'], opening['see'], opening['here']) == ('New in theatres', '/browse?when=week&shelf=opening', 0, 'What opens this week', False)
     for n in range(3):
         club.film(f'Another {n}', YEAR, 101 + n, 121, 122, 123)
     said = club.week()
@@ -169,6 +170,7 @@ def test_a_week_of_one_nighters_goes_by_day_and_not_twice_running(club):
     said = club.week()
     if said['layout'] != 'days':                                                 # (five fit in the first section: the rest have to be in others)
         pytest.fail(json.dumps(said)[:600])
+    assert (said['sections'][0]['path'], said['sections'][0]['see']) == (f'/calendar?view=agenda&date={MONDAY.date().isoformat()}&only=1', 'Everything on Monday')
     assert said['sections'][0]['title'] == MONDAY.strftime('%A %-m/%-d') and [s['key'] for s in said['sections']] == sorted(s['key'] for s in said['sections'])
     assert club.week(last=said)['layout'] == 'kinds'
 
@@ -337,3 +339,71 @@ def test_by_day_a_double_feature_keeps_its_own_heading(club):
         assert said['sections'][-1]['key'] == 'doubles' and bills(said) == [('Early', 'Late', 'two horror films')]
     else:
         pytest.fail(json.dumps(said)[:600])
+
+
+def test_by_day_a_spotlight_keeps_its_own_heading(club):
+    """Or nothing would say whose films they are, and they could have it again the week after."""
+    for n in range(10):
+        club.film(f'Night {n}', 1961, 9 + 24 * (n % 6), fmt='35mm')
+        club.film(f'Beyond {n}', 1961, 400)
+    for n, title in enumerate(('Cléo', 'Vagabond', 'Le Bonheur')):
+        club.film(title, 1962 + n, 32 + 24 * n, director='Agnès Varda')
+    said = club.week()
+    assert said['layout'] == 'days' and 'spotlight' in said['kinds'], json.dumps(said)[:600]
+    spot = section(said, 'spotlight')
+    assert spot['title'] == 'Spotlight: Agnès Varda' and [r['title'] for r in spot['rows']] == ['Cléo', 'Vagabond', 'Le Bonheur']
+    every = [r['title'] for s in said['sections'] for r in s['rows']]
+    assert len(every) == len(set(every)) and not section(club.week(last=said), 'spotlight')
+
+
+def test_both_films_of_a_pair_have_their_poster(club):
+    for title, year, hours in (('Early', 1968, 57.5), ('Late', 2012, 60)):
+        club.film(title, year, hours, ('suns', 57), ('suns', 90), genres='Horror', runtime_minutes=90, poster_url=f'https://image.tmdb.org/t/p/w500/{title}.jpg')
+    from app import app, Movie
+    said = client().get('/api/internal/digest', query_string={'public': 1, 'group_id': club.gid}, headers=H).json
+    assert bills(said) == [('Early', 'Late', 'two horror films')]
+    with app.app_context():
+        ids = {str(m.id) for m in Movie.query.filter(Movie.title.in_(('Early', 'Late')))}
+    assert ids == set(said['posters']['sheet'].split('/')[-1].split('-')[0].lstrip('f').split('.')), said['posters']
+
+
+# ─── Where each one leads ─────────────────────────────────────────────────────
+
+def test_every_section_leads_to_its_own_place(club):
+    """And what's there has every film the section lists."""
+    from app import app, db, Announcement, Movie
+    for n, title in enumerate(('Cléo', 'Vagabond', 'Le Bonheur')):
+        club.film(title, 1962 + n, 30 + 24 * n, director='Agnès Varda')
+    club.film('Early', 1968, 57.5, genres='Horror', runtime_minutes=90), club.film('Late', 2012, 60, genres='Horror', runtime_minutes=90)
+    for n in range(7):
+        club.film(f'Rare {n}', 1950 + n, 35 + 12 * n, fmt='35mm')
+    with app.app_context():
+        for n in (9, 12):
+            db.session.add(m := Movie(title=f'Coming {n}', release_year='1970'))
+            db.session.flush()
+            db.session.add(Announcement(theatre_id=club.at['suns'], movie_id=m.id, expected_on=(MONDAY + timedelta(days=n)).date()))
+        db.session.commit()
+    seen = {}
+    for kinds in ([], ['spotlight', 'doubles'], ['announced']):
+        said = club.week(last={'layout': 'days', 'kinds': kinds, 'ago': {k: 1 for k in kinds}})
+        for s in said['sections']:
+            seen.setdefault(s['key'], s)
+    assert seen['rare']['path'] == '/browse?when=week&shelf=rare' and seen['rare']['more'] > 0
+    assert (seen['spotlight']['path'], seen['spotlight']['see']) == ('/browse?when=month&person=Agn%C3%A8s+Varda', 'Agnès Varda this month')
+    assert (seen['doubles']['path'], seen['doubles']['see'], seen['doubles']['more']) == ('/discover/doubles', 'More double features', 0)
+    assert (seen['announced']['path'], seen['announced']['more']) == ('/browse?when=month&tickets=soon', 0)
+    me = client(club.people[0])
+    for key in ('rare', 'spotlight', 'doubles', 'announced'):
+        path = seen[key]['path'].replace('/browse', '/discover/browse')
+        page = json.dumps(me.get(f"/api{path}{'&' if '?' in path else '?'}group_id={club.gid}").json, ensure_ascii=False)
+        assert seen[key]['here'] and all(r['title'] in page for r in seen[key]['rows']), (key, page[:300])
+
+
+def test_one_with_no_page_of_its_own_leads_nowhere(club):
+    for n in range(4):
+        club.film(f'Loved {n}', 2015, 30 + n, 31, 32, 33, 34, 35, 36)
+        for who in (0, 1, 2):
+            club.saw(who, f'Loved {n}', 5)
+    loved = section(club.week(), 'loved')
+    assert loved['rows'] and loved['path'] is None and loved['more'] == 0
+

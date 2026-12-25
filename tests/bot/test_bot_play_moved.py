@@ -94,8 +94,8 @@ def test_everything_the_old_commands_took_is_still_there(orla):
     at('play solo', game=has(orla, 'Trivia', 'Bingo card', 'Quiz games'))
     at('play challenge scout', _=has(orla, 'Who to challenge'))
     orla.press('Trivia')
-    if 'A' in orla.labels:                                                                   # today's question comes first
-        orla.press('A')
+    if today := next((x for x in ('A', 'Before') if x in orla.labels), None):                # today's question comes first
+        orla.press(today)
     at('play solo', level=has(orla, 'Any level', 'Easy', 'Medium', 'Hard'))
     go(orla, 'Quiz games').press('Higher or lower')
     at('play solo', decade=any(re.fullmatch(r'The \d{4}s', x) for x in orla.labels))

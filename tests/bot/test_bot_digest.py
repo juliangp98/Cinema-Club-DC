@@ -1,5 +1,6 @@
 """The weekly digest's content (backend) and its Discord post (embeds):
 rarity, plans, last chance, opening, the recap and the post's shape."""
+import asyncio
 import json
 from datetime import datetime, timedelta
 
@@ -20,7 +21,8 @@ def digest(monkeypatch):
     from app import (app, ClubDigest, db, User, Group, GroupMembership, RSVP, Showtime, Movie, Theatre, Watchlist,
                      Attendance, Message, Poll, PollCategory, PollOption, PollVote, ScrapeEvent)
     import digest_sections
-    monkeypatch.setattr(digest_sections, '_doubles', lambda films: None)      # (it would have the best of these: tests/backend/test_digest_sections.py)
+    monkeypatch.setattr(digest_sections, '_doubles', lambda films: None)      # (it would have the best of these, and which films the ones that take turns
+    monkeypatch.setattr(digest_sections, 'TAKING_TURNS', [])                  # have goes by the hour it is: tests/backend/test_digest_sections.py has them)
     setup_db()
     with app.app_context():
         now = datetime.now().replace(minute=0, second=0, microsecond=0)
@@ -158,11 +160,38 @@ def test_the_discord_post(post):
     assert names[:2] == ["Who's going", "Make plans (nobody's going yet)"] and names[-2:] == ['On your watchlists', 'Last week']
     assert {'Rare this week', 'Opening this week', 'Last chance'} <= set(names[2:-2]) and len(names[2:-2]) <= 5
     field = {f.name: f.value for f in embed.fields}
-    assert embed.footer.text.startswith('New on the calendar: AFI +23\n')
+    assert embed.footer.text == 'New on the calendar: AFI +23'
+    assert all('](http' in f.value.split('\n')[-1] for f in embed.fields if f.name in ('Rare this week', 'Opening this week'))     # each leads to its place on the site
     assert 'one night only · 35mm · 1974' in field['Rare this week']
     assert 'SINNERS' not in field['On your watchlists'] and 'SINNERS' in content     # under plans only — but still pinged
     assert sum(f.value.count('\n') + 1 for f in embed.fields) <= 27          # short
     assert [p['title'] for p in plans] == ['SINNERS']                          # for the Going buttons
+
+
+def test_a_section_ends_with_the_way_there():
+    """How many more there are, or what's there. It's never what gets cut."""
+    import embeds
+    row = lambda n: {'showtime_id': n, 'movie_id': n, 'title': f'Film {n} ' + 'of a very long name ' * 9, 'start_time': '2027-01-05T18:30:00', 'theatre': 'AFI', 'format_label': None, 'note': None}
+    section = lambda **k: {'key': 'x', 'title': 'Classics', 'rows': [row(1)], 'more': 0, 'path': '/browse?when=week&shelf=classics', 'see': 'On the site', **k}
+    last = lambda **k: embeds.digest_message({'sections': [section(**k)]})[1].fields[0].value.split('\n')[-1]
+    at = embeds.SITE_URL
+    assert last() == f'[On the site]({at}/browse?when=week&shelf=classics)'
+    assert last(more=3) == last(more=3, rows=[row(n) for n in range(5)]) == f'[+3 more]({at}/browse?when=week&shelf=classics)'
+    assert last(path=None).startswith('**Film 1')
+    assert len(embeds.digest_message({'sections': [section(rows=[row(n) for n in range(5)])]})[1].fields[0].value) <= 1024
+
+
+def test_the_buttons_under_it():
+    """Going for each film to plan, then Discover and the calendar, which are there with nothing to plan too."""
+    from features import threads
+    labels = lambda view: [[getattr(b, 'item', b).label for b in view.children if b.row == n] for n in (0, 1)]
+    plan = {'title': 'SINNERS', 'start_time': '2027-01-05T18:30:00', 'showtime_id': 7}
+
+    async def look():
+        assert labels(threads.digest_view([plan])) == [['Going · SINNERS Tue 6:30 PM'], ['Discover', 'Calendar']]
+        assert labels(threads.digest_view([])) == [['Discover', 'Calendar'], []]
+        assert [len(r) for r in threads.digest_rows([plan] * 6)] == [5, 2] and [len(r) for r in threads.digest_rows([])] == [2, 0]
+    asyncio.run(look())
 
 
 def test_a_double_feature_and_a_film_thats_only_announced():

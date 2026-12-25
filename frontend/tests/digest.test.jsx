@@ -15,7 +15,8 @@ test("the card: your watchlist, then the week's picks; titles open the showtime"
   const card = { key: "d2026-10-19", at: "2026-10-19T14:00:00Z", type: "digest", digest: {
     week_of: "2026-10-19", yours: [show(1, "WANTED", { count: 2 })], yours_more: 1,
     plans: [show(2, "SINNERS", { wanted: 3 })], sections: [
-      { key: "rare", title: "Rare this week", rows: [show(3, "RARE PRINT", { format_label: "35mm", note: "one night only · 35mm" })], more: 4, path: "/browse?when=week&shelf=rare" },
+      { key: "rare", title: "Rare this week", rows: [show(3, "RARE PRINT", { format_label: "35mm", note: "one night only · 35mm" })], more: 4, path: "/browse?when=week&shelf=rare", see: "On the site", here: true },
+      { key: "opening", title: "New in theatres", rows: [show(5, "ELSINORE", { note: "opened Friday" })], more: 0, path: "/browse?when=week&shelf=opening", see: "What opens this week", here: false },
       { key: "loved", title: "Films you've loved", rows: [show(4, "STALKER", { note: "three of you gave it four stars or more" })], more: 0, path: null }], polls: [{ id: 9, title: "Fest picks" }], new_on_calendar: [{ theatre: "AFI", showtimes: 23 }] } };
   renderPage(<DigestCard card={card} onOpenShowtime={onOpen} />);
   expect(screen.getByText(/This week at the movies · Oct 19 – Oct 25/)).toBeInTheDocument();
@@ -26,7 +27,13 @@ test("the card: your watchlist, then the week's picks; titles open the showtime"
   const rare = screen.getByText("Rare this week").closest("section");
   expect(rare.textContent.match(/35mm/g)).toHaveLength(1);                     // said once
   expect(within(rare).getByRole("link", { name: "+4 more" })).toHaveAttribute("href", "/browse?when=week&shelf=rare");
+  expect(within(rare).getByRole("link", { name: "Rare this week" })).toHaveAttribute("href", "/browse?when=week&shelf=rare");
   expect(within(screen.getByText("Films you've loved").closest("section")).getByText(/three of you gave it four stars/)).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "New in theatres" })).toBeNull();                          // (not all of these are there: the link says what is)
+  expect(screen.getByRole("link", { name: "What opens this week" })).toHaveAttribute("href", "/browse?when=week&shelf=opening");
+  expect(screen.queryByRole("link", { name: "Films you've loved" })).toBeNull();                       // (the site has no page of those)
+  expect(screen.getByRole("link", { name: "Everything on Discover" })).toHaveAttribute("href", "/");
+  expect(screen.getByRole("link", { name: "The calendar" })).toHaveAttribute("href", "/calendar");
   expect(screen.getByRole("link", { name: "Fest picks" })).toHaveAttribute("href", "/polls/9");
   expect(screen.getByText(/AFI \+23/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "RARE PRINT" }));
@@ -45,6 +52,12 @@ test("a double feature opens either film, and one that's only announced has its 
   expect(onOpen).toHaveBeenCalledWith(4);
   expect(screen.getByRole("link", { name: "SOLARIS" })).toHaveAttribute("href", "/films/12");
   expect(screen.getByRole("link", { name: "SOLARIS" }).closest("li")).toHaveTextContent("SOLARIS — Thu, Oct 29 @ AFI");
+});
+
+test("one that was published before its sections said where they lead", () => {
+  const section = more => ({ key: `k${more}`, title: `Rare ${more}`, rows: [show(3 + more, `PRINT ${more}`)], more, path: "/browse?when=week&shelf=rare" });
+  renderPage(<DigestCard onOpenShowtime={() => {}} card={{ key: "d", at: "2026-10-19T14:00:00Z", type: "digest", digest: { week_of: "2026-10-19", yours: [], yours_more: 0, plans: [], polls: [], new_on_calendar: [], sections: [section(0), section(2)] } }} />);
+  expect(screen.getAllByRole("link").map(a => a.textContent)).toEqual(["Rare 0 →", "Rare 2 →", "+2 more", "Everything on Discover →", "The calendar →"]);
 });
 
 test("a quiet week says so", () => {

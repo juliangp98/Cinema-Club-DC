@@ -168,9 +168,10 @@ def test_what_they_like_shapes_whats_picked(club):
 
 # ─── One viewing is one watch ─────────────────────────────────────────────────
 
+YESTERDAY = lambda: 'tonight' if datetime.now().hour < 5 else 'yesterday'     # in the small hours, "yesterday" is the day before (typed.when)
 NTH = iter(range(10_000))                                    # (a message's id says when it was posted: a new one each time)
 STEPS = {'feed': lambda c, d: d(entry(1, 1, rating='3.0')), 'post': lambda c, d: post(1, 4.5, n=f'order {next(NTH)}'),
-         'typed': lambda c, d: types('saw Heat yesterday', n=f'order {next(NTH)}'),
+         'typed': lambda c, d: types(f'saw Heat {YESTERDAY()}', n=f'order {next(NTH)}'),
          'export': lambda c, d: bring(c, whole(line(day=ago(1), rating='2'))),
          'check in': lambda c, d: client(c['Ana']).post('/api/attendance', json={'showtime_id': showing('HEAT', 1995, days=1, tmdb=949), 'status': 'went'})}
 

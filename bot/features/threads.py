@@ -96,9 +96,20 @@ def plans_row(plans):
     return [im_in(p['showtime_id'], label(p)) for p in plans[:5]]
 
 
-def plans_view(plans):
-    """The same on a digest that's been sent: it stays, and the showing opens beside it."""
-    return menu.view_of([plans_row(plans)], public=True) if plans else discord.utils.MISSING
+def on_the_site():
+    """All of what the digest picks from: Discover, and the whole calendar."""
+    return [menu.link('Discover', SITE_URL), menu.link('Calendar', f'{SITE_URL}/calendar')]
+
+
+def digest_view(plans):
+    """The buttons on a digest that's been sent: it stays, and the showing opens beside it."""
+    return menu.view_of([plans_row(plans), on_the_site()], public=True)
+
+
+def digest_rows(plans):
+    """The same, as rows, for one that's sent by DM."""
+    held = digest_view(plans).children
+    return [[b for b in held if b.row == n] for n in (0, 1)]
 
 
 def im_in(showtime_id, label):

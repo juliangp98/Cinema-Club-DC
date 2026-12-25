@@ -14,7 +14,7 @@ joins it to a site account later.
 
 - **Slash commands** — below; `/help` lists them in Discord.
 - **The Monday digest** (Mondays at 10, the club's city's time) — who's going where, what's rare, new and about to go,
-  two more sections that take turns (from what the club has watched, or from what's on: Discover's shelves, a double feature, a spotlight, what's announced: `backend/digest_sections.py`), what each theatre added, open polls, and members whose watchlisted films are playing (only those who said yes to being tagged). Only
+  two more sections that take turns (from what the club has watched, or from what's on: Discover's shelves, a double feature, a spotlight, what's announced: `backend/digest_sections.py`), each ending with a link to its place on the site, Discover and Calendar buttons, what each theatre added, open polls, and members whose watchlisted films are playing (only those who said yes to being tagged). Only
   for clubs that have it on (Club settings → What the bot posts: on for the home club, off for new ones); the site
   publishes the same picks in the Feed and the bell at the same time. With it off, `/club` → Club settings → Monday digest
   shows it but can't post it.

@@ -348,8 +348,9 @@ def internal_digest():
     already-trimmed payload. Each film appears in plans or in at most one of the sections:
       whos_going      — screenings in the window with group RSVPs
       plans           — films PLAN_MIN_WATCHERS+ members want, nobody's going to yet (`once`: it only plays once)
-      sections        — [{key, title, rows, more, path}] (digest_sections.py: what's rare, opening or on its last showing, and
-                        ones that take turns), in `layout` 'kinds' or 'days'; `kinds`: which ones they are
+      sections        — [{key, title, rows, more, path, see, here}] (digest_sections.py: what's rare, opening or on its last showing, and
+                        ones that take turns; `path`: its place on the site, `see`: what a link there says,
+                        `here`: whether all of its films are there), in `layout` 'kinds' or 'days'; `kinds`: which ones they are
       last_chance     — every film's final showing, when its theatre's schedule clearly runs on
       watchlist       — watchlisted films playing, with their watchers (`fresh`: taggable)
       open_polls, recap (last week), new_on_calendar (schedule-drop counts per theatre)
@@ -440,7 +441,7 @@ def internal_digest():
         'new_on_calendar': digest.new_on_calendar(days, group),
         'repertory': repertory,
         'said': digest.last_line(group) if group else None,
-        'posters': poll_sheets.of_films([x['movie_id'] for x in (*plans, *(row for s in said['sections'] for row in s['rows']), *whos_going)]),
+        'posters': poll_sheets.of_films([x['movie_id'] for x in (*plans, *(film for s in said['sections'] for row in s['rows'] for film in (row, row.get('then')) if film), *whos_going)]),
     })
 
 

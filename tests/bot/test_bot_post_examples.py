@@ -41,6 +41,8 @@ async def examples():
     month = {'title': 'December', 'films': 31, 'together': 9, 'lines': [['Most films', 'Ana, 11'], ['Oldest', 'Sunrise, 1927'], ['New keys', 'Ben, Suns']]}
     digest = {'group_name': 'Matinee Club', 'whos_going': [{'title': 'Metropolitan', 'start_time': '2031-06-20T19:15', 'theatre': 'AFI', 'format_label': '35mm', 'going': ['Ana', 'Ben']}],
               'plans': [{'title': 'The Red Shoes', 'start_time': '2031-06-22T15:00', 'theatre': 'AFI', 'wanters': ['Cam', 'Dee'], 'showtime_id': 3}],
+              'sections': [{'key': 'on-film', 'title': 'On film', 'more': 3, 'path': '/browse?when=week&shelf=on-film', 'rows': [
+                  {'title': 'Sunrise', 'start_time': '2031-06-21T17:00', 'theatre': 'Suns', 'format_label': '35mm', 'note': '1927'}]}],
               'watchlist': [], 'open_polls': [], 'recap': {}}
     return {
         'tonight_post': of(embeds.tonight_embed(shows), front_desk.tonight_view(shows), ['Metropolitan', 'Candyman']),
@@ -50,7 +52,7 @@ async def examples():
                                                        {'what': 'key', 'theatre': 'Suns', 'people': [['Dee', 6], ['Ana', 5]]}])),
         'stats_post': of(people_embeds.stat_embed({'number': '8', 'unit': 'weeks', 'text': 'Dee has been to the movies eight weeks in a row.', 'film': None, 'picture': {}})),
         'bingo_wins_post': of(embeds.bingo_win_embed({'name': 'Cam', 'which': 'line', 'first': True, 'month_label': 'December', 'square': 'On film', 'kernels': bingo.LINE_KERNELS}), games.my_card(), picture='bingo'),
-        'digest_enabled': of(embeds.digest_message(digest)[1], threads.plans_view(digest['plans']), ['Metropolitan', 'The Red Shoes']),
+        'digest_enabled': of(embeds.digest_message(digest)[1], threads.digest_view(digest['plans']), ['Metropolitan', 'The Red Shoes']),
         'recap_post': {'lines': [wording.month(month)], 'picture': 'month'},
         'bingo_card_post': of(embeds.bingo_card_post_embed({'month_label': 'December', 'rules': {'line': bingo.LINE_KERNELS, 'full': bingo.FULL_KERNELS},
                                                              'squares': [{'label': label, 'hint': hint} for _, label, hint in SQUARES]}), games.my_card(), picture='bingo'),

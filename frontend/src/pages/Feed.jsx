@@ -473,10 +473,10 @@ export function DigestCard({ card, onOpenShowtime }) {
       )}
       {d.sections.map(s => (
         <section key={s.key}>
-          <h4 className="feed-digest-head">{s.title}</h4>
+          <h4 className="feed-digest-head">{s.path && s.here !== false ? <Link className="ui-section-link" to={s.path}>{s.title}<span aria-hidden="true"> →</span></Link> : s.title}</h4>
           <ul className="recap-lines">
             {s.rows.map(x => line(x, x.note))}
-            {s.more > 0 && s.path && <li><Link to={s.path}>+{s.more} more</Link></li>}
+            {s.path && (s.more > 0 || s.here === false) && <li><Link to={s.path}>{s.more > 0 ? `+${s.more} more` : s.see}</Link></li>}
           </ul>
         </section>
       ))}
@@ -489,6 +489,7 @@ export function DigestCard({ card, onOpenShowtime }) {
         </ul>
       )}
       {!d.plans.length && !d.sections.length && !d.yours.length && <p className="feed-activity">A quiet week. Nothing stood out.</p>}
+      <p className="feed-digest-all"><Link className="ui-section-link" to="/">Everything on Discover<span aria-hidden="true"> →</span></Link> <Link className="ui-section-link" to="/calendar">The calendar<span aria-hidden="true"> →</span></Link></p>
     </article>
   );
 }

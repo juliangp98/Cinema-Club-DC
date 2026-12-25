@@ -47,9 +47,12 @@ class Section(NamedTuple):
     key: str
     title: str
     picks: list
-    path: str | None = None       # all of them, on the site
+    path: str | None = None       # its place on the site: Discover's shelf, or the nearest thing to it there is
     rows: tuple = ()              # said as they are, instead of picks: films with no showing to say yet
     least: int = 1                # fewer than this left to list, and it isn't said
+    whole: bool = True            # what's there is this and nothing else, so "3 more" can be said of it
+    see: str = 'On the site'      # what a link there says, when there's no "3 more" to say
+    here: bool = True             # all that's listed is there. If only some is, the heading doesn't lead there: `see` says what does
 
 
 # ─── What the club has watched ────────────────────────────────────────────────
@@ -245,7 +248,7 @@ def _doubles(films):
         if not p.ids & used:
             used |= p.ids
             out.append(p)
-    return Section('doubles', 'Make it a double feature', out[:2])
+    return Section('doubles', 'Make it a double feature', out[:2], '/discover/doubles', whole=False, see='More double features')
 
 
 def _spotlight(films, last):
@@ -261,13 +264,14 @@ def _spotlight(films, last):
     if not best:
         return None
     name, fs = best[3], found['director' if best[2] else 'actor', best[3]]
-    return Section('spotlight', f'Spotlight: {name}', [Pick(f, f.rare_show, _old(f), 1 + len(fs) / 2) for f in fs[:5]], least=2)
+    return Section('spotlight', f'Spotlight: {name}', [Pick(f, f.rare_show, _old(f), 1 + len(fs) / 2) for f in fs[:5]],
+                   discover.browse_path({'when': 'month', 'person': name}), least=2, whole=False, see=f'{name} this month')
 
 
 def _announced(group, now, films):
     """What theatres have announced for the next few weeks, with no tickets yet."""
     soon = [x for x in discover.announced(group, now=now) if x['movie']['id'] not in films and x['date'] <= (now + timedelta(days=21)).date().isoformat()]
-    return Section('announced', 'Announced, no tickets yet', [], None, tuple(
+    return Section('announced', 'Announced, no tickets yet', [], '/browse?when=month&tickets=soon', whole=False, see='Everything coming soon', rows=tuple(
         {'showtime_id': None, 'movie_id': x['movie']['id'], 'title': x['movie']['title'], 'start_time': x['date'],
          'theatre': x['theatre']['short_name'] or x['theatre']['name'], 'format_label': None, 'note': None} for x in soon[:ROOM[2]])) if len(soon) > 1 else None
 
@@ -289,7 +293,8 @@ def _new(now, picks, films, run, ctx):
     just = [] if len(out) >= A_FEW else [
         Pick(f, f.next, f"opened {run[mid][0].strftime('%A' if now - run[mid][0] < timedelta(days=6) else '%-m/%-d')}", -.5) for mid, f in films.items()
         if f.year and f.year >= ctx['year'] - 1 and now - JUST_OPENED <= run[mid][0] < now and run[mid][2] >= A_FEW]
-    return Section('opening', 'New in theatres' if just else 'Opening this week', out + just, None if just else _browse('opening'))
+    return Section('opening', 'New in theatres' if just else 'Opening this week', out + just, _browse('opening') if out else None,
+                   **{'whole': False, 'here': False, 'see': 'What opens this week'} if just else {})
 
 
 def _going(now, picks, films, run):
@@ -300,7 +305,8 @@ def _going(now, picks, films, run):
     few = [] if len(out) >= A_FEW else [
         Pick(f, f.next, f"{'the only one' if len(f.shows) == 1 else 'two'} left on the calendar", -.5) for mid, f in films.items()
         if mid not in sure and len(f.shows) <= 2 and run[mid][1] == f.shows[-1].start_time and run[mid][0] < now and run[mid][2] >= A_FEW + len(f.shows)]
-    return Section('last_chance', 'Last chance', out + few, None if few else _browse('last-chance'))
+    return Section('last_chance', 'Last chance', out + few, _browse('last-chance') if out else None,
+                   **{'whole': False, 'here': False, 'see': 'Last showings this week'} if few else {})
 
 
 def _browse(shelf):
@@ -310,7 +316,7 @@ def _browse(shelf):
 # ─── All of it ────────────────────────────────────────────────────────────────
 
 def arrange(group, now, picks, films, ctx, last=None):
-    """{layout: 'kinds' | 'days', kinds: [which sections], sections: [{key, title, rows, more, path}]} for the week, each film in
+    """{layout: 'kinds' | 'days', kinds: [which sections], sections: [{key, title, rows, more, path, see, here}]} for the week, each film in
     one of them at most. `picks`: discover.weekly's; `films`: the week's; `last`: what the last digest was ({layout, kinds, sections, ago})."""
     seen, last = History(group, now), last or {}
     liked = lambda f: 1.5 * min(f.wanted, 4) + 2 * bool(f.going) + min(2, max(0, f.rare_score) / 3) + seen.liking(f) + any(
@@ -370,13 +376,13 @@ def arrange(group, now, picks, films, ctx, last=None):
     chosen, shown = lay_out()
     out = {'layout': 'kinds', 'kinds': [s.key for s, _ in chosen]}
     said = lambda s, kept: {'key': s.key, 'title': s.title, 'rows': list(s.rows and kept) or [_row(p) for p in sorted(kept, key=lambda p: p.show.start_time)],
-                            'more': sum(1 for p in s.picks if p.film.movie.id not in shown) if s.path else 0, 'path': s.path}
+                            'more': sum(1 for p in s.picks if p.film.movie.id not in shown) if s.path and s.whole else 0, 'path': s.path, 'see': s.see, 'here': s.here}
     if by_day := last.get('layout') != 'days' and _by_day([(s, kept) for s, kept in chosen if s.key not in NOT_BY_DAY]):
         return {**out, 'layout': 'days', 'sections': by_day + [said(s, kept) for s, kept in chosen if s.key in NOT_BY_DAY]}
     return {**out, 'sections': [said(*x) for x in chosen]}
 
 
-NOT_BY_DAY = ('doubles', 'announced')                     # under their own heading, in a week that's set out by day
+NOT_BY_DAY = ('doubles', 'spotlight', 'announced')        # under their own heading, in a week that's set out by day
 
 
 def _more_theatres(n):
@@ -403,4 +409,5 @@ def _by_day(chosen):
     out = {}
     for key, p in sorted(best, key=lambda x: x[1].show.start_time):
         out.setdefault(p.show.start_time.date(), []).append(_row(p, SAID_BY_DAY.get(key)))
-    return [{'key': day.isoformat(), 'title': day.strftime('%A %-m/%-d'), 'rows': rows, 'more': 0, 'path': None} for day, rows in out.items()]
+    return [{'key': day.isoformat(), 'title': day.strftime('%A %-m/%-d'), 'rows': rows, 'more': 0, 'path': f'/calendar?view=agenda&date={day.isoformat()}&only=1',
+             'see': day.strftime('Everything on %A'), 'here': True} for day, rows in out.items()]
