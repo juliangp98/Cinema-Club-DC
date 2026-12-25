@@ -211,6 +211,7 @@ def table(i):
             ('POST', 'stubs/post', 'a post of Filmlinkd\'s in the club\'s channel'),
             ('POST', 'stubs/history', 'and older ones'),
             ('POST', 'stubs/older', 'and older messages'),
+            ('POST', 'stubs/missed', 'and ones from while nobody was listening'),
             ('POST', 'stubs/gone', 'one was deleted'),
             ('POST', 'ai/chat', 'the chatbot\'s words: it knows only what it\'s sent (chat-context, above)'),
             ('GET', 'ai/status', 'which model'),

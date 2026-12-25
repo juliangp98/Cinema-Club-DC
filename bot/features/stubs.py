@@ -9,7 +9,8 @@ last night") or photograph (their ticket, the marquee), and answers with reactio
   🤷                    a ticket, but for what film? Tap it to say
   🎟️ by anyone else     "I was there too"; take it back to undo it
 
-Older posts are counted without a word or a reaction (look_back, read_older). Nobody ever gets a DM about any of it.
+Older posts are counted without a word or a reaction (look_back, read_older), and so are ones from while the bot or the site was off
+(catch_up). Nobody ever gets a DM about any of it.
 
 It says something only when a tap needs one more answer (which theatre), and takes that
 message down again; and, seldom, a line under a post when their stars for a film have moved since the last time. What anything means is decided on the backend (stubs.py); the emoji are
@@ -17,6 +18,7 @@ in stub_emoji.py.
 """
 import asyncio
 import re
+import time
 import types
 from datetime import timedelta
 
@@ -37,6 +39,10 @@ PAUSE = 5                                        # seconds between those
 # Worth sending on (the backend's typed.py decides): most of what's typed isn't about a film watched
 SAYS_SO = re.compile(r"\b(?:saw|watch(?:ed|ing)|rewatch(?:ed|ing)|seen|seeing|caught|went to|(?:got|came|walked) (?:out|back|home))\b", re.I)
 PICTURES = ('image/jpeg', 'image/png', 'image/webp')
+HEARD_EVERY = 5                                  # minutes between saying how far the channel's been heard
+IN_HAND = timedelta(minutes=3)                   # what's newer than this may still be with on_message
+NOT_NOW = 60 * 60                                # seconds until it's tried again, once the day's AI has run out
+MISSED = '/api/internal/stubs/missed'
 QUESTION_FOR = 10 * 60                           # seconds an unanswered "which theatre?" stays up
 
 
@@ -88,6 +94,7 @@ async def posted(message):
         return bool(said['facts'] or said.get('say'))
     except Exception as err:
         print(f'message {message.id}: {err!r}')
+        _unheard.add((message.channel.id, message.id))      # catch_up tries it again
         return False
 
 
@@ -124,10 +131,10 @@ async def look_back(group_id, guild_id):
 
 def worth_reading(message, what):
     """What to pass on of an older message, or None: someone who's still in the server said they
-    watched something ('typed'), or posted a picture ('photos')."""
+    watched something ('typed'), or posted a picture ('photos'), or either ('missed')."""
     author = message.guild.get_member(message.author.id) if message.type in (discord.MessageType.default, discord.MessageType.reply) else None
-    photo = picture(message) if what == 'photos' else None
-    if author is None or author.bot or not (photo if what == 'photos' else SAYS_SO.search(message.content or '')):
+    photo = picture(message) if what != 'typed' else None
+    if author is None or author.bot or not (photo or (what != 'photos' and SAYS_SO.search(message.content or ''))):
         return None
     who = discord_identity(types.SimpleNamespace(user=author, guild_id=message.guild.id))
     return {**who, 'message_id': str(message.id), 'text': (message.content or '')[:1000], 'picture': photo}
@@ -162,6 +169,79 @@ async def read_older(group_id, guild_id, what):
     return found
 
 
+# ─── While nobody was listening ───────────────────────────────────────────────
+# The site keeps how far each channel has been heard, said every few minutes while all's well. When the bot starts, or Discord has had
+# it on hold, what's after that is read; and so is any one message the site couldn't take. Counted, like the older ones, without a word.
+
+_unheard = set()                                 # (channel, message) the site couldn't take when it was posted
+_up_to_date = {}                                 # {club: when it may be looked at again}: not here, there's something to catch up on
+_deaf = {'since': None}                          # Discord stopped talking to us (a message id)
+
+
+@client.event
+async def on_disconnect():
+    _deaf['since'] = _deaf['since'] or discord.utils.time_snowflake(discord.utils.utcnow())
+
+
+@client.event
+async def on_resumed():
+    _deaf['since'] = None                        # what was missed has been sent again
+
+
+def listening_again():
+    """A new start with Discord (servers.on_ready): nothing from before it comes by itself."""
+    _up_to_date.clear()
+    _deaf['since'] = None
+
+
+async def catch_up(group_id, guild_id):
+    """Read what was missed in a club's channel, if anything was, and say how far it's been heard. How many were passed on."""
+    ch, found = channel_for(group_id), 0
+    if ch is None or _deaf['since'] or _up_to_date.get(group_id, 0) > time.monotonic():
+        return 0
+    club = {'group_id': group_id, 'guild_id': str(guild_id), 'channel_id': str(ch.id)}
+    until = discord.utils.time_snowflake(discord.utils.utcnow() - IN_HAND)
+    again = {m for c, m in _unheard if c == ch.id and m < until}
+    if again or group_id not in _up_to_date:
+        after, batch = int((await api.post(MISSED, club))['after']), []
+
+        async def send(upto):
+            nonlocal batch
+            said = await api.post(MISSED, {**club, 'messages': batch, 'upto': upto}, timeout=120)
+            batch = []
+            return said['stop']
+        async for message in ch.history(limit=None, after=discord.Object(after), before=discord.Object(until), oldest_first=True):
+            passed = worth_reading(message, 'missed')
+            if passed:
+                found += 1
+                batch.append(passed)
+            if len(batch) == OLDER and await send(None):
+                _up_to_date[group_id] = time.monotonic() + NOT_NOW
+                return found
+        if batch and await send(None):
+            _up_to_date[group_id] = time.monotonic() + NOT_NOW
+            return found
+        _unheard.difference_update({(ch.id, m) for m in again})
+    left = [m for c, m in _unheard if c == ch.id]
+    await api.post(MISSED, {**club, 'upto': str(min([until, *(m - 1 for m in left)]))})
+    _up_to_date[group_id] = 0
+    return found
+
+
+@tasks.loop(minutes=HEARD_EVERY)
+async def catch_up_loop():
+    await refresh_servers()
+    for group_id, guild_id in connected_clubs():
+        use_club(group_id)
+        try:
+            found = await catch_up(group_id, guild_id)
+            if found:
+                print(f'messages from while nobody was listening: {found} read in {guild_id}')
+        except Exception as e:
+            _up_to_date.pop(group_id, None)
+            print(f'catching up in {guild_id} failed: {e!r}')
+
+
 @tasks.loop(hours=24)
 async def look_back_loop():
     await refresh_servers()                      # on start, this may run before the clubs are known
@@ -190,6 +270,7 @@ async def older_photos_loop():
             print(f'older photos in {guild_id} failed: {e!r}')
 
 
+@catch_up_loop.before_loop
 @older_photos_loop.before_loop
 @look_back_loop.before_loop
 async def before_look_back():
@@ -445,4 +526,4 @@ async def deleted(channel_id, message_ids):
             print(f'deleted posts: {e!r}')
 
 
-register(loops=(look_back_loop, older_photos_loop))
+register(loops=(catch_up_loop, look_back_loop, older_photos_loop))

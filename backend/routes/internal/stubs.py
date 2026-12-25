@@ -125,7 +125,27 @@ def internal_stubs_older():
     group, what = _club(data), data.get('what')
     if not group.count_posts or what not in stubs.OLDER:
         return jsonify({'before': None, 'more': False, 'looked': 0})
+    messages = _messages(data)
+    with club_news.quietly() if messages else nullcontext():
+        return jsonify(stubs.read_older(group, str(data.get('channel_id') or '')[:30], what, messages, data.get('upto'), _whose_older(data, group)))
 
+
+@app.route('/api/internal/stubs/missed', methods=['POST'])
+@require_internal
+def internal_stubs_missed():
+    """What people posted while the bot, or this site, was off: {channel_id, messages: as for stubs/older but oldest first, upto}.
+    {after, stop}: stubs.read_missed. As with older ones, nothing is reacted to or said."""
+    data = request.json or {}
+    group, messages = _club(data), _messages(data)
+    with club_news.quietly() if messages else nullcontext():
+        return jsonify(stubs.read_missed(group, str(data.get('channel_id') or '')[:30], messages, data.get('upto'), _whose_older(data, group)))
+
+
+def _messages(data):
+    return [m for m in data.get('messages') or [] if isinstance(m, dict)][:25]
+
+
+def _whose_older(data, group):
     def whose(m):
         known = User.query.filter_by(discord_user_id=str(m.get('discord_user_id') or '')).first()
         if known and not GroupMembership.query.filter_by(user_id=known.id, group_id=group.id, status='active').first():
@@ -135,9 +155,7 @@ def internal_stubs_older():
             GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).update({'joined_at': None})
             db.session.commit()
         return user if not err and on_discord(user, group.id) else None
-    messages = [m for m in data.get('messages') or [] if isinstance(m, dict)][:25]
-    with club_news.quietly() if messages else nullcontext():
-        return jsonify(stubs.read_older(group, str(data.get('channel_id') or '')[:30], what, messages, data.get('upto'), whose))
+    return whose
 
 
 @app.route('/api/internal/stubs/tap', methods=['POST'])

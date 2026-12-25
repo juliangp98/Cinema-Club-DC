@@ -217,7 +217,8 @@ layout (`backend/filmlinkd.py`, `backend/stubs.py`).
 - **With a diary connected:** the member's own Letterboxd feed comes first (`stubs.tell`): its rating, like, rewatch,
   review and day are what their stub says, and follow what they change on Letterboxd. The post fills in what the feed
   doesn't say. Everybody else goes on seeing what was posted. Whichever comes first, it's one watch.
-- **Older posts:** read once, from the start of the channel, and again each day for any missed while the bot was off.
+- **Older posts:** read once, from the start of the channel. Anything posted while the bot or the site was off is read
+  minutes after it's back (Filmlinkd's posts once a day as well).
   They count the same, kernels included, with no emojis and nothing posted or sent.
 
 The bot needs **Add Reactions** in the channel for this (Club settings → Discord server says if it's missing).

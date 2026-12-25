@@ -46,7 +46,7 @@ class Post:
 
 class Room:
     def __init__(self, cid=HERE):
-        self.id, self.posts, self.sent, self.forwards = cid, {}, [], True
+        self.id, self.posts, self.sent = cid, {}, []
         self.guild = SimpleNamespace(id=900, me=None, get_member=lambda i: next((p for p in PEOPLE if p.id == i), None))
 
     def permissions_for(self, _):
@@ -59,7 +59,7 @@ class Room:
         self.sent.append((content, kw))
 
     async def history(self, limit, oldest_first, after=None, before=None):
-        assert limit is None and oldest_first is (before is None and self.forwards)
+        assert limit is None and oldest_first is (before is None or after is not None)
         for mid in sorted(self.posts, reverse=not oldest_first):
             if (after is None or mid > after.id) and (before is None or mid < before.id):
                 yield self.posts[mid]
@@ -441,7 +441,6 @@ def test_what_people_posted_before(camera, monkeypatch):
     from app import app, Stub
     monkeypatch.setattr(camera.s, 'OLDER', 2)
     monkeypatch.setattr(camera.s, 'PAUSE', 0)
-    camera.room.forwards = False
     showing('HEAT', 1995, days=60)
 
     def before(n, name, text='', files=()):
@@ -462,6 +461,122 @@ def test_what_people_posted_before(camera, monkeypatch):
     assert run(camera.s.read_older(1, 900, 'photos')) == 0 and len(camera.urls) == 2
     assert attendance(camera.c['Bo'], camera.c['VERTIGO'])[0] == 'went'
     assert camera.room.sent == [] and all(m.mine == [] for m in old)
+
+
+# ─── While nobody was listening ───────────────────────────────────────────────
+
+@pytest.fixture
+def gap(camera, monkeypatch):
+    """The bot was heard from an hour ago; `at(minutes, …)`: somebody posts that long ago, and nobody hears it."""
+    from app import app, db, BotSetting
+    monkeypatch.setattr(camera.s, '_unheard', set())
+    monkeypatch.setattr(camera.s, '_up_to_date', {})
+    monkeypatch.setitem(camera.s._deaf, 'since', None)
+    showing('HEAT', 1995, days=60)
+    ids = lambda minutes: discord.utils.time_snowflake(discord.utils.utcnow() - timedelta(minutes=minutes))
+    with app.app_context():
+        db.session.add(BotSetting(key=f'stubs_heard:1:{HERE}', value=str(ids(60))))
+        db.session.commit()
+
+    def at(minutes, name, text='', files=()):
+        mid = ids(minutes)
+        camera.posts[mid] = Said(camera.room, mid, name, text, files)
+        return camera.posts[mid]
+
+    def heard():
+        with app.app_context():
+            return int(db.session.get(BotSetting, f'stubs_heard:1:{HERE}').value)
+    camera.at, camera.ids, camera.heard = at, ids, heard
+    camera.films = lambda: _films(camera)
+    return camera
+
+
+def _films(w):
+    from app import app, Stub
+    names = {v: k for k, v in w.c.items() if k in ('Ana', 'Bo')}
+    with app.app_context():
+        return sorted((names[s.user_id], s.title, s.source) for s in Stub.query)
+
+
+def test_films_from_while_the_bot_was_off(gap):
+    before = gap.at(90, 'Ana', 'watched Heat at home')                              # heard, and nothing made of it: not read twice
+    said = [gap.at(40, 'Bo', 'watched Heat at home'), gap.at(30, 'Ana', 'pizza?'), gap.at(20, 'Ana', 'my night', files=[PHOTO])]
+    just_now = gap.at(1, 'Ana', 'watched Heat at home')                             # on_message has this one
+    gap.shows = ticket()
+    assert run(gap.s.catch_up(1, 900)) == 2
+    assert gap.films() == [('Ana', 'VERTIGO', 'photo'), ('Bo', 'HEAT', 'message')] and attendance(gap.c['Ana'], gap.c['VERTIGO']) == ('went', 'photo')
+    assert gap.room.sent == [] and all(m.mine == [] for m in (before, *said, just_now))
+    assert gap.ids(4) < gap.heard() < just_now.id
+    asked = len(gap.urls)
+    assert run(gap.s.catch_up(1, 900)) == 0 and len(gap.urls) == asked              # and only once
+
+
+def test_one_the_site_couldnt_take_is_read_again(gap, monkeypatch):
+    from features import chat
+    gap.s._up_to_date[1] = 0                                                        # all's been well since it started
+    m = gap.at(10, 'Bo', 'watched Heat at home')
+    real = gap.s.api.post
+
+    async def restarting(path, *a, **k):
+        if path.endswith('stubs/message'):
+            raise OSError('the site is restarting')
+        return await real(path, *a, **k)
+    monkeypatch.setattr(gap.s.api, 'post', restarting)
+    run(chat.on_message(m))
+    assert gap.films() == [] and gap.s._unheard == {(HERE, m.id)}
+    monkeypatch.setattr(gap.s.api, 'post', real)
+    assert run(gap.s.catch_up(1, 900)) == 1 and gap.films() == [('Bo', 'HEAT', 'message')] and not gap.s._unheard and m.mine == []
+
+
+def test_the_mark_waits_for_one_that_wasnt_taken(gap):
+    run(gap.s.catch_up(1, 900))
+    new = gap.ids(1)
+    gap.s._unheard.add((HERE, new))
+    run(gap.s.catch_up(1, 900))
+    assert gap.heard() < new
+    gap.s._unheard.clear()
+
+
+def test_on_hold_nothing_is_said_to_be_heard(gap):
+    run(gap.s.on_disconnect())
+    was = gap.heard()
+    assert run(gap.s.catch_up(1, 900)) == 0 and gap.heard() == was
+    gap.at(20, 'Bo', 'watched Heat at home')
+    gap.s.listening_again()                                                         # a new start with Discord: read it
+    assert run(gap.s.catch_up(1, 900)) == 1 and gap.films() == [('Bo', 'HEAT', 'message')]
+    run(gap.s.on_disconnect())
+    run(gap.s.on_resumed())                                                         # Discord sent it all again
+    assert gap.s._deaf['since'] is None
+
+
+def test_it_stops_where_the_days_photos_run_out(gap, monkeypatch):
+    import photos
+
+    def busy(*_, **__):
+        raise photos.Busy()
+    gap.at(40, 'Bo', 'watched Heat at home')
+    first = gap.at(30, 'Ana', files=[PHOTO])
+    gap.at(20, 'Ana', 'watched Heat at home')
+    look = photos.look
+    monkeypatch.setattr(photos, 'look', busy)
+    run(gap.s.catch_up(1, 900))
+    assert gap.films() == [('Bo', 'HEAT', 'message')] and gap.heard() < first.id
+    assert run(gap.s.catch_up(1, 900)) == 0                                         # not again for an hour
+    monkeypatch.setattr(photos, 'look', look)
+    gap.shows = ticket()
+    gap.s._up_to_date.clear()
+    run(gap.s.catch_up(1, 900))
+    assert [(who, title) for who, title, _ in gap.films()] == [('Ana', 'HEAT'), ('Ana', 'VERTIGO'), ('Bo', 'HEAT')] and attendance(gap.c['Ana'], gap.c['VERTIGO'])[0] == 'went'
+
+
+def test_a_club_that_doesnt_count_posts_misses_nothing(gap):
+    from app import app, db, Group
+    with app.app_context():
+        db.session.get(Group, 1).count_posts = False
+        db.session.commit()
+    gap.at(20, 'Bo', 'watched Heat at home')
+    run(gap.s.catch_up(1, 900))
+    assert gap.films() == [] and gap.heard() > gap.ids(4)
 
 
 # ─── The rest of the bot knows about them ─────────────────────────────────────

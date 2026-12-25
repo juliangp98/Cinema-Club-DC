@@ -17,7 +17,7 @@ from .shared import (DEFAULT_GROUP_ID, UNREACHABLE_MSG, Unreached, _dm_last, api
                      connected_clubs, dm_clubs, enter, fetch_theatres, fetch_titles, is_home_guild, movies_channel,
                      no_club_words, refresh_servers, register, tell, use_club)
 
-from . import commands, menu, posting, shared     # used at call time, so the order they load in doesn't matter
+from . import commands, menu, posting, shared, stubs     # used at call time, so the order they load in doesn't matter
 
 NO_CLUB_COMMANDS = {'help', 'setup'}            # never about a club: no menu in DMs
 # What the bot needs in its channel (Discord's names for them, as Server Settings shows them).
@@ -289,6 +289,7 @@ async def on_ready():
     except Exception as e:
         print(f'servers: hello failed: {e}')
     await refresh_servers()
+    stubs.listening_again()
     print(f'Logged in as {client.user} — home channel {getattr(channel, "id", None)}, '
           f'club {DEFAULT_GROUP_ID}; {len(client.guilds)} server(s)')
 

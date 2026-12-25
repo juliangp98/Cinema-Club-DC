@@ -1291,6 +1291,50 @@ def read_older(group, channel, what, messages=None, upto=None, whose=None):
     return {'before': row.value or None, 'more': row.value != '0', 'looked': looked}
 
 
+FIRST_HEARD = timedelta(days=7)          # how far back the first read_missed looks
+
+
+def _id_from(when):
+    """A Discord id for a moment (naive UTC): posted_at, the other way."""
+    return (int((when - datetime(1970, 1, 1)).total_seconds() * 1000) - 1420070400000) << 22
+
+
+def read_missed(group, channel, messages=None, upto=None, whose=None):
+    """What people typed or photographed while nobody was listening (the bot was off, or this site was), silently: messages as for
+    read_older, but oldest first. `upto`: everything until this one has been heard, now or as it was posted. Where today's AI runs
+    out it stops, and goes on from there later. {after: the message to read on from, stop: not now}. Commits."""
+    from app import BotSetting, StubPost, db
+    key = f'stubs_heard:{group.id}:{channel}'
+    row = db.session.get(BotSetting, key)
+    if not row:                                             # a channel that's new has read_older for all of it
+        back = FIRST_HEARD if db.session.get(BotSetting, f'stubs_older_typed:{group.id}:{channel}') else timedelta()
+        row = BotSetting(key=key, value=str(_id_from(datetime.utcnow() - back)))
+        db.session.add(row)
+        db.session.commit()
+
+    def on_to(mid):
+        if str(mid or '').isdigit() and int(mid) > int(row.value):
+            row.value = str(mid)
+            db.session.commit()
+    known = {i for (i,) in db.session.query(StubPost.message_id).filter(StubPost.message_id.in_([str(m.get('message_id')) for m in messages or []]))}
+    for m in messages or [] if group.count_posts else ():
+        mid = str(m.get('message_id') or '')
+        if mid not in known and mid.isdigit():
+            try:
+                go_on = _older_text(group, mid, m, whose)
+                if go_on and m.get('picture') and not StubPost.query.filter_by(message_id=mid).first():
+                    go_on = _older_photo(group, mid, m, whose)
+            except Exception as e:
+                db.session.rollback()
+                print(f'stubs: missed message {mid}: {e!r}')
+                go_on = _third_day(f'stubs_tries_missed:{group.id}:{channel}', mid)
+            if not go_on:
+                return {'after': row.value, 'stop': True}
+        on_to(mid)
+    on_to(upto)
+    return {'after': row.value, 'stop': False}
+
+
 def reading_older(group):
     """Is what people typed before the bot counted it still being read? (Photos take weeks, and are few.)"""
     from app import BotSetting
