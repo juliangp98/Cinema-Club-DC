@@ -60,9 +60,13 @@ def _chain(items):
     return ' → '.join(plain(x.get('name') or f"{x['title']} ({x['year']})") for x in items)
 
 
-def _connect(p, now, picked):
+def connecting(now):
     left = now['most'] - now['tried']
-    return f"{_chain([now['from'], *now['chain']])} → … → {_chain([now['to']])}\n\n{plural(left, 'more person', 'more people')} to try.", None
+    return f"{_chain([now['from'], *now['chain']])} → … → {_chain([now['to']])}\n\n{plural(left, 'more person', 'more people')} to try."
+
+
+def _connect(p, now, picked):
+    return connecting(now), None
 
 
 def _marquee(p, now, picked):

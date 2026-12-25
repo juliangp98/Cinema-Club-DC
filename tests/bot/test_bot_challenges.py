@@ -61,7 +61,7 @@ def cid(phone):
 
 def sent(who, *people, game='who_said', tell=False, more=None, **chosen):
     """Challenge `people` from /play, as somebody would. The challenge's id."""
-    who.open('play').press('Challenge someone').pick('Which game', {'who_said': 'Who said it', 'higher_lower': 'Higher or lower', 'gauntlet': 'Gauntlet'}[game])
+    who.open('play').press('Challenge someone').pick('Which game', {'who_said': 'Who said it', 'higher_lower': 'Higher or lower', 'gauntlet': 'Gauntlet', 'connect': 'Connect two films'}[game])
     if people:
         who.pick('Who, up to 3', *[p.uid for p in people])
     for says, value in chosen.items():
@@ -366,6 +366,35 @@ def test_a_double_press_answers_once_and_says_nothing(club):
     answer(ana, c, 1)
     ana._dispatch(ana.menu, last)                                                          # and on the last question
     assert not ana.words and ana.at == f'challenge?c={c}' and '**Ana**: 2' in ana.text
+
+
+def test_two_films_to_connect(club):
+    """A pick from a list for each step, the clock, and going back; and what they scored at the end."""
+    import json
+    from app import app, db, Challenge, Group
+    from helpers import a_ring_of_films
+    a_ring_of_films()
+    with app.app_context():
+        db.session.get(Group, 1).puzzle_enabled = True
+        db.session.commit()
+    c = sent(club.ana, club.bea, game='connect', more={'q': '1'})
+    ana = club.ana.open('challenge', c=c)
+    assert 'Connect two films, 1 pair, the fewest people wins, then the fastest.' in ana.text
+    ana.press('Play')
+    with app.app_context():
+        way = json.loads(db.session.get(Challenge, c).state_json)['sets']['0'][0]['way']
+    says = f"Who from {way[0]['title']}?"
+    assert ana.labels == [f'[{says}]', 'Go back one', 'Give up', 'Back', 'Home'] and ana.embed.footer.text.startswith('Pair 1 of 1.')
+    assert '10 more people to try.' in ana.text and "Time's up <t:" in ana.text
+    ana.pick(says, way[1]['name'])
+    assert f"Which of {way[1]['name']}'s films?" in ana.labels[0] and '9 more people to try.' in ana.text and way[1]['name'] in ana.text and '/api/poll-sheets/u' in ana.embed.image.url
+    ana.press('Go back one').pick(says, way[1]['name'])
+    for n, x in enumerate(way[2:-1], 2):
+        ana.pick(ana.labels[0][1:-1], x.get('name') or f"{x['title']} ({x['year']})")
+    assert ana.words == "Right. +4 You've played. The results come once everyone has." and '**Ana**: 4' in ana.text
+    bea = club.bea.open('challenge', c=c).press('Accept').press('Play').press('Give up')
+    assert bea.words == "Not quite. You've played. And everyone has, so here it is." and bea.embed.title == 'Ana beat Bea 4 to 0'
+    assert f"{way[1]['name']} → " in bea.press('Question by question').text
 
 
 def test_before_or_after_in_a_challenge(club):

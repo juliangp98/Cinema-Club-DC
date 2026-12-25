@@ -1,4 +1,4 @@
-"""Connect two films, a puzzle (puzzles.py): from one film, pick somebody in it, then another film they're in, and so on to
+"""Connect two films, a puzzle (puzzles.py) and a game to challenge somebody at (challenges.py): from one film, pick somebody in it, then another film they're in, and so on to
 the other film. The fewer people it takes, the better, and everybody you try counts.
 
 It all happens among the well-known films and the names at the top of their casts (film_facts.py): what's offered is what's
@@ -145,6 +145,13 @@ def act(state, mine, move, now):
     return None, catch_up(state, mine, now)
 
 
+def read(said):
+    """A move as a challenge's buttons say it: 'p500' for somebody or a film, 'undo' or 'end'."""
+    if said in ('undo', 'end'):
+        return {'back': True} if said == 'undo' else {'give_up': True}
+    return {'pick': int(said[1:])} if isinstance(said, str) and said[:1] == 'p' and said[1:].isdecimal() and len(said) < 14 else {}
+
+
 def _par(state):
     return len(state['way']) // 2
 
@@ -179,9 +186,13 @@ def score(state, mine):
     return 100 - mine['tried'] if _done(state, mine) else 0
 
 
+def how(mine):
+    links = (len(mine['chain']) + 1) // 2
+    return f"through {links} {'person' if links == 1 else 'people'}"
+
+
 def said(state, mine):
     if not _done(state, mine):
         return 'didn’t get there'
     links, n = (len(mine['chain']) + 1) // 2, mine['tried']
-    how = f"connected them through {links} {'person' if links == 1 else 'people'}"
-    return how + (', the shortest way we know' if n <= _par(state) else f' after trying {n}' if n > links else '')
+    return f'connected them {how(mine)}' + (', the shortest way we know' if n <= _par(state) else f' after trying {n}' if n > links else '')

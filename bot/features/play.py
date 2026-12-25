@@ -241,6 +241,8 @@ def answers(r, at, more=None, order=()):
     it's for, so a double press can't answer the next one. `more`, `order`: choices()."""
     if r['kind'] == 'trivia':
         return choices(r, at, more, order)
+    if r['kind'] == 'connect':
+        return puzzles.connect_rows(r['play'], at)
     say = lambda label, c, style=None: menu.button(label, at(c), style)
     if r.get('options'):
         rows = [say(embeds.LETTERS[i], str(i)) for i in range(len(r['options']))]

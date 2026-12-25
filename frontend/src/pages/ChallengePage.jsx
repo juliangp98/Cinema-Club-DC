@@ -13,7 +13,7 @@ import { dayDateAt } from "../dates";
 import ChallengeResults from "../components/ChallengeResults";
 import { ROUNDS } from "../components/QuizGames";
 import { untilText } from "../components/PollList";
-import { Backing, STATUS_WORDS, challengeStatus, lengthLine, netClass, signed, stakesLine } from "../components/Challenges";
+import { Backing, STATUS_WORDS, challengeStatus, clockLine, lengthLine, netClass, signed, stakesLine } from "../components/Challenges";
 import { askFirst } from "../ui/ask";
 import "./Challenges.css";
 
@@ -22,9 +22,9 @@ import "./Challenges.css";
 const endOf = q => (q.left_ms != null ? Date.now() + q.left_ms : new Date(q.ends_at).getTime());
 const secondsLeft = end => Math.max(0, Math.ceil((end - Date.now()) / 1000));
 
-// The 30 seconds a challenge question gets. When it runs out, the page asks
+// The time a challenge question gets: 30 seconds, or two minutes for a pair of films to connect. When it runs out, the page asks
 // again: the server counts it as a miss and moves on.
-function Clock({ endsAt, onUp }) {
+function Clock({ endsAt, of = 30, onUp }) {
   const [left, setLeft] = useState(() => secondsLeft(endsAt));
   useEffect(() => {
     setLeft(secondsLeft(endsAt));
@@ -37,19 +37,19 @@ function Clock({ endsAt, onUp }) {
   }, [endsAt]);
   return (
     <div className={`ch-clock${left <= 5 ? " low" : ""}`} role="timer" aria-label={`${left} seconds left`}>
-      <span className="ch-clock-bar"><span style={{ width: `${Math.min(100, (left / 30) * 100)}%` }} /></span>
-      <strong><Icon name="clock" size={14} /> {left}s</strong>
+      <span className="ch-clock-bar"><span style={{ width: `${Math.min(100, (left / of) * 100)}%` }} /></span>
+      <strong><Icon name="clock" size={14} /> {left > 59 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : `${left}s`}</strong>
     </div>
   );
 }
 
 // Your turn: one question at a time, shown the way the solo games show it.
 function Ballot({ apiBase, q, busy, onAnswer, onTimeUp }) {
-  const Round = ROUNDS[q.kind];
+  const Round = ROUNDS[q.kind], asked = q.kind === "connect" ? "pair" : "question";
   return (
     <Panel tone="gold" className="ch-ballot" title={q.label}
-           hint={`${q.rounds > 1 ? `Game ${q.round + 1} of ${q.rounds}, q` : "Q"}uestion ${q.q + 1}${q.kind === "higher_lower" ? "" : ` of ${q.of}`}. ${q.score} 🍿 scored`}>
-      {q.ends_at && <Clock endsAt={q.end} onUp={onTimeUp} />}
+           hint={`${q.rounds > 1 ? `Game ${q.round + 1} of ${q.rounds}, ${asked}` : asked[0].toUpperCase() + asked.slice(1)} ${q.q + 1}${q.kind === "higher_lower" ? "" : ` of ${q.of}`}. ${q.score} 🍿 scored`}>
+      {q.ends_at && <Clock endsAt={q.end} of={q.seconds} onUp={onTimeUp} />}
       <Round r={q} busy={busy} apiBase={apiBase} onAnswer={onAnswer} />
     </Panel>
   );
@@ -161,7 +161,7 @@ export default function ChallengePage({ apiBase }) {
             {y.can_cancel && <button className="btn btn-sm btn-ghost pv-danger" disabled={busy}
                                      onClick={async () => { if (await askFirst("Call it off?", { yes: "Call it off", no: "Keep it", danger: true, detail: "Nobody's stake changes hands." })) act("cancel"); }}>Call it off</button>}
           </div>
-          {y.can_play && <p className="ui-hint">30 seconds a question. Once you start, the clock runs.</p>}
+          {y.can_play && <p className="ui-hint">{clockLine(c.rounds.map(r => r.kind))} Once you start, the clock runs.</p>}
           {last && <p className="quiz-result" role="status">You've played{c.status === "open" ? ". The results come once everyone has." : "!"}</p>}
           {waiting && <p className="ui-hint">You've played. Waiting on the others.</p>}
         </section>

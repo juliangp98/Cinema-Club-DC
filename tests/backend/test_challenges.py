@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from helpers import client, keep_stills
+from helpers import a_ring_of_films, client, keep_stills
 
 
 def make(c, who='Ana', **body):
@@ -872,3 +872,122 @@ def test_switched_off_with_some_still_being_played(club):
         db.session.get(Challenge, cid).status = 'cancelled'
         db.session.commit()
     assert play() is None
+
+
+# ─── Connect two films ────────────────────────────────────────────────────────
+
+@pytest.fixture
+def pairs(club):
+    """The puzzles are on, and there are films to connect."""
+    from app import app, db, Group
+    a_ring_of_films()
+    with app.app_context():
+        db.session.get(Group, club['G']).puzzle_enabled = True
+        db.session.commit()
+    return club
+
+
+def way(cid, i=0, r=0):
+    from app import app, db, Challenge
+    with app.app_context():
+        return json.loads(db.session.get(Challenge, cid).state_json)['sets'][str(r)][i]['way']
+
+
+def move(c, who, cid, choice, turn=None):
+    turn = turn or client(c[who]).get(f'/api/challenges/{cid}/play').json['question']['turn']
+    return client(c[who]).post(f'/api/challenges/{cid}/play', json={'choice': choice, 'turn': turn})
+
+
+def connect(c, who, cid, i=0):
+    """The shortest way there is, one move at a time. What the last one said."""
+    client(c[who]).get(f'/api/challenges/{cid}/play')
+    for x in way(cid, i)[1:-1]:
+        r = move(c, who, cid, f"p{x['id']}")
+        assert r.status_code == 200, r.json
+    return r.json
+
+
+def later(cid, uid, s):
+    """As if they'd seen the pair `s` seconds ago."""
+    from app import app, db, ChallengePlayer
+    with app.app_context():
+        p = ChallengePlayer.query.filter_by(challenge_id=cid, user_id=uid).one()
+        prog = json.loads(p.progress_json)
+        prog['shown_at'] = (datetime.fromisoformat(prog['shown_at']) - timedelta(seconds=s)).isoformat()
+        p.progress_json = json.dumps(prog)
+        db.session.commit()
+
+
+def test_a_duel_on_two_films_goes_to_the_faster_of_two_who_did_as_well(pairs):
+    c = pairs
+    assert {'kind': 'connect', 'label': 'Connect two films'} in client(c['Ana']).get(f"/api/challenges?group_id={c['G']}").json['games']
+    r = make(c, kind='connect', opponents=[c['Bo']], questions=1)
+    assert r.status_code == 201 and r.json['questions'] == 1, r.json
+    cid = r.json['id']
+    act(c, 'Bo', cid, 'respond', accept=True)
+    q = client(c['Ana']).get(f'/api/challenges/{cid}/play').json['question']
+    assert q['seconds'] == 120 and q['play']['of'] == 'people' and 'way' not in q['play'] and 'par' not in q['play'] and 110000 < q['left_ms'] <= 120000
+    got = connect(c, 'Ana', cid)
+    assert got['question'] is None and got['answered']['play']['connected'] and got['answered']['last']['points'] == 5
+    assert client(c['Bo']).get(f'/api/challenges/{cid}/play').json['question']['play']['to'] == q['play']['to']          # the same two
+    later(cid, c['Bo'], 40)
+    connect(c, 'Bo', cid)
+    done = client(c['Di']).get(f'/api/challenges/{cid}').json
+    by = {p['user']['name']: p for p in done['players']}
+    assert done['status'] == 'done' and by['Ana']['score'] == by['Bo']['score'] == 5
+    assert by['Ana']['winner'] and not by['Bo']['winner'] and by['Ana']['net'] == 3 and by['Bo']['net'] == -3
+    asked = done['results'][0]['questions'][0]
+    links = (len(way(cid)) - 1) // 2
+    assert asked['prompt'] == f"From {q['play']['from']['title']} ({q['play']['from']['year']}) to {q['play']['to']['title']} ({q['play']['to']['year']})" and asked['answer'].count(' → ') == len(way(cid)) - 3
+    assert asked['answers'][str(c['Bo'])] | {'ms': 0} == {'right': True, 'points': 5, 'ms': 0, 'timeout': False, 'said': None, 'how': f'through {links} people'}
+
+
+def test_moves_in_a_duel(pairs):
+    """Going back costs what was tried, a second press does nothing, giving up scores nothing, and three pairs are the most."""
+    c = pairs
+    r = make(c, kind='connect', opponents=[c['Bo']], questions=9)
+    cid = r.json['id']
+    assert r.json['questions'] == 3
+    q = client(c['Ana']).get(f'/api/challenges/{cid}/play').json['question']
+    assert q['of'] == 3 and move(c, 'Ana', cid, 'undo').json['error'] == 'You’re at the start.'
+    for bad in ('p99999999', 'p', 7, None, {'pick': 1}, 'more', ['p1']):
+        assert move(c, 'Ana', cid, bad).status_code == 400, bad
+    first = f"p{q['play']['choices'][0]['id']}"
+    now = move(c, 'Ana', cid, first, q['turn']).json['question']
+    assert len(now['play']['chain']) == 1 and now['play']['of'] == 'films' and now['turn'] != q['turn']
+    assert move(c, 'Ana', cid, first, q['turn']).status_code == 409                                                     # the same press again
+    now = move(c, 'Ana', cid, 'undo').json['question']
+    assert now['play']['chain'] == [] and now['play']['tried'] == 1
+    assert connect(c, 'Ana', cid)['answered']['last']['points'] == 4
+    end = move(c, 'Ana', cid, 'end').json
+    assert end['answered']['last'] == {**end['answered']['last'], 'right': False, 'points': 0} and end['answered']['play']['way'] and end['question']['q'] == 2
+    firsts = {tuple(x['id'] for x in way(cid, i)[::len(way(cid, i)) - 1]) for i in range(3)}
+    assert len({i for two in firsts for i in two}) == 6                                                                 # never a film twice
+    later(cid, c['Ana'], 200)
+    assert client(c['Ana']).get(f'/api/challenges/{cid}/play').json['question'] is None                                 # two minutes are up: a miss, and the last pair
+    assert client(c['Ana']).get(f'/api/challenges/{cid}').json['players'][0]['score'] == 4
+
+
+def test_no_films_to_connect(club):
+    """With the puzzles off it isn't offered; with nothing to make a pair from, it says so."""
+    from app import app, db, Group, PoolFilm
+    assert 'connect' not in [g['kind'] for g in client(club['Ana']).get(f"/api/challenges?group_id={club['G']}").json['games']]
+    assert make(club, kind='connect').status_code == 400
+    with app.app_context():
+        db.session.get(Group, club['G']).puzzle_enabled = True
+        PoolFilm.query.delete()
+        db.session.commit()
+    assert 'nothing to play' in make(club, kind='connect').json['error']
+
+
+def test_the_picture_of_a_duel_in_discord(pairs, monkeypatch):
+    import poll_sheets
+    from app import app
+    monkeypatch.setattr(poll_sheets, '_fetched', lambda urls: {})
+    cid = make(pairs, kind='connect', opponents=[pairs['Bo']]).json['id']
+    q = client(pairs['Ana']).get(f'/api/challenges/{cid}/play').json['question']
+    q = move(pairs, 'Ana', cid, f"p{q['play']['choices'][0]['id']}").json['question']
+    path = q['sheet'].split('/api/poll-sheets/')[1]
+    assert path.startswith(f'u{cid}.0.0.c0.') and client().get(f'/api/poll-sheets/{path}').status_code == 200
+    with app.app_context():
+        assert poll_sheets.render('u999999.0.0.c0', '0' * 16, '0' * 20) is None

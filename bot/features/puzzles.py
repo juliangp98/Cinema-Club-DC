@@ -109,12 +109,15 @@ def _grid(now, at, picked):
     return [squares[n:n + 3] for n in range(0, 9, 3)], ()
 
 
-def _connect(now, at, picked):
+def _connect(now, at, picked=()):
     people = now['of'] == 'people'
     at_ = now['chain'][-1] if now['chain'] else now['from']
     says = f"Who from {at_['title']}?" if people else f"Which of {at_['name']}'s films?"
     options = [(x['name'] if people else f"{x['title']} ({x['year']})", f"p{x['id']}") for x in now['choices']]
     return [options and menu.pick(says, options, at(menu.PICK)), [menu.button('Go back one', at('undo'), disabled=not now['chain']), menu.button('Give up', at('end'))]], ()
+
+
+connect_rows = lambda now, at: _connect(now, at)[0]              # the same in a challenge (play.answers)
 
 
 def _marquee(now, at, picked):

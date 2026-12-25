@@ -4,7 +4,7 @@ import Poster from "../ui/Poster";
 
 // What one player did with a question: what it paid, or what they said instead.
 function Said({ user, a }) {
-  const words = !a ? "didn't get to it" : a.right ? `+${a.points} 🍿` : a.timeout ? "ran out of time" : a.said ? `said ${a.said}` : "missed it";
+  const words = !a ? "didn't get to it" : a.right ? `+${a.points} 🍿${a.how ? `, ${a.how}` : ""}` : a.timeout ? "ran out of time" : a.said ? `said ${a.said}` : "missed it";
   return (
     <li className={a?.right ? "right" : ""}>
       <Avatar user={user} size={22} />

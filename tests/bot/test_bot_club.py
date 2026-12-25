@@ -279,10 +279,10 @@ def test_turning_games_on_and_off(bot):
     group = lambda: db.session.get(Group, 1)
     oz = Phone('oz', uid=9204).open('club-settings').press('Games')
     before = oz.chosen('Games')
-    assert [label for label, _ in oz.options('Games')] == ["Today's puzzle", 'Question of the day', 'Trivia anytime', 'Bingo', 'Higher or lower', 'Who said it', 'Name the film',
+    assert [label for label, _ in oz.options('Games')] == ['Puzzles', 'Question of the day', 'Trivia anytime', 'Bingo', 'Higher or lower', 'Who said it', 'Name the film',
                                                            'Guess from the reviews', 'Emoji plot', 'Challenges']
     oz.pick('Games', 'Question of the day', 'Name the film', 'Challenges')
-    assert oz.words == 'Saved.' and '**On:** Question of the day, Name the film, Challenges\n**Off:** Today\'s puzzle, Trivia anytime, Bingo, Higher or lower,' in oz.text
+    assert oz.words == 'Saved.' and '**On:** Question of the day, Name the film, Challenges\n**Off:** Puzzles, Trivia anytime, Bingo, Higher or lower,' in oz.text
     with app.app_context():
         g = group()
         assert (g.trivia_enabled, bool(g.trivia_anytime), bool(g.bingo_enabled), g.challenges_enabled) == (True, False, False, True)

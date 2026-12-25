@@ -14,12 +14,13 @@ ANA, BO = 9801, 9802
 @pytest.fixture
 def club(bot):
     """Ana, Bo and Cy in the home club (Cy isn't in Discord), Adm its admin; an open poll. Every game's off but
-    challenges and the two quiz games."""
+    challenges, the puzzles and the two quiz games."""
     from app import app, db, Group, GroupMembership, Poll, PollCategory, PollOption, User
     from features import posting
     asyncio.run(posting.load_kinds())
     with app.app_context():
         Poll.query.filter_by(group_id=1).delete()
+        db.session.get(Group, 1).puzzle_enabled = True
         people = {n: User(name=n, email=f'{n}@play.test', discord_user_id=u, is_active=True)
                   for n, u in (('Ana', str(ANA)), ('Bo', str(BO)), ('Cy', None), ('Adm', None))}
         db.session.add_all(people.values())

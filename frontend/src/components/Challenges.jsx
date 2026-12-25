@@ -12,6 +12,7 @@ import { Segmented } from "../ui/TicketRow";
 import Select from "../ui/Select";
 import { MetaRow } from "../ui/Facts";
 import { useShell } from "../shell/AppShell";
+import { count } from "../names";
 import { untilText } from "./PollList";
 import { ChallengeStats, ScoutPicks } from "./ChallengeScout";
 import { NewTournament, TournamentCard } from "./Tournaments";
@@ -30,7 +31,9 @@ const CHALLENGE_STATUS = { open: "Open", done: "Decided", cancelled: "Called off
 export const challengeStatus = c => (c.declined ? "Declined" : CHALLENGE_STATUS[c.status]);
 export const signed = n => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
 export const stakesLine = c => (c.stake ? `${c.stake} 🍿 each, pot ${c.pot} 🍿` : "For bragging rights");
-export const lengthLine = c => (c.gauntlet ? `${c.rounds.length} game${c.rounds.length === 1 ? "" : "s"}` : c.questions ? `${c.questions} question${c.questions === 1 ? "" : "s"}` : "one run");
+export const lengthLine = c => (c.gauntlet ? count(c.rounds.length, "game") : c.questions ? count(c.questions, c.kind === "connect" ? "pair" : "question") : "one run");
+// How long there is to answer, for the games (their kinds) in it.
+export const clockLine = kinds => (kinds.every(k => k === "connect") ? "Two minutes a pair." : `30 seconds a question${kinds.includes("connect") ? ", two minutes for a pair of films to connect" : ""}.`);
 export const netClass = n => `ch-net ${n > 0 ? "up" : n < 0 ? "down" : ""}`;
 
 // The one thing to do with it now.
@@ -93,18 +96,18 @@ function GamePick({ games, value, onChange, label }) {
 }
 
 // The games: one, or a gauntlet of several (each picked or random), and the
-// questions in each. `set` is {kinds, questions}; `count` how many are in play.
+// questions in each. `set` is {kinds, questions}; `playing` how many are in play.
 export function useGameSet(first = "random") {
   const [mode, setMode] = useState("one");
   const [kinds, setKinds] = useState([first, "random", "random"]);
   const [questions, setQuestions] = useState(5);
-  const count = mode === "one" ? 1 : kinds.length;
-  return { mode, setMode, kinds, setKinds, questions, setQuestions, count,
-           rounds: kinds.slice(0, count).map(kind => ({ kind, questions })) };
+  const playing = mode === "one" ? 1 : kinds.length;
+  return { mode, setMode, kinds, setKinds, questions, setQuestions, playing,
+           rounds: kinds.slice(0, playing).map(kind => ({ kind, questions })) };
 }
 
 export function GameSet({ set, settings, note }) {
-  const { mode, setMode, kinds, setKinds, questions, setQuestions, count } = set;
+  const { mode, setMode, kinds, setKinds, questions, setQuestions, playing } = set;
   const setKind = (i, k) => setKinds(ks => ks.map((x, j) => (j === i ? k : x)));
   const games = n => setKinds(ks => Array.from({ length: n }, (_, i) => ks[i] || "random"));
   return (
@@ -122,9 +125,12 @@ export function GameSet({ set, settings, note }) {
           <p className="ui-hint">Each game's top scorer wins it; most games won takes the gauntlet (then kernels scored, then speed).</p>
         </div>
       )}
-      <label className="share-label" htmlFor="ch-questions">Questions in {count > 1 ? "each game" : "the game"}</label>
+      <label className="share-label" htmlFor="ch-questions">Questions in {playing > 1 ? "each game" : "the game"}</label>
       <NumberInput id="ch-questions" min={settings.questions[0]} max={settings.questions[1]} value={questions} onChange={setQuestions} />
-      <p className="ui-hint">Higher or lower is always one run: a miss ends it. 30 seconds a question.{note ? ` ${note}` : ""}</p>
+      <p className="ui-hint">
+        {kinds.slice(0, playing).includes("connect") && "Connect two films has three pairs at most: the fewest people wins, then the fastest. "}
+        Higher or lower is always one run: a miss ends it. {clockLine(kinds.slice(0, playing))}{note ? ` ${note}` : ""}
+      </p>
     </>
   );
 }

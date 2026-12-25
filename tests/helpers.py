@@ -2,6 +2,7 @@
 import json
 import os
 import time
+from datetime import datetime
 
 H = {'X-Internal-Token': os.environ['INTERNAL_API_TOKEN']}      # the bot's internal API header
 
@@ -263,3 +264,32 @@ def seed_compare_pair():
         ids.update(ana=ana.id, bo=bo.id, eve=eve.id)
     all_linked_present()
     return ids
+
+
+def known_films():
+    """Forty-eight well-known films with twelve actors and six directors between them, and what TMDB would say about each: enough for the puzzles."""
+    from app import app, db, FilmFacts, PoolFilm
+    with app.app_context():
+        PoolFilm.query.delete()
+        FilmFacts.query.filter(FilmFacts.tmdb_id.between(860000, 860047)).delete()
+        for i in range(48):
+            cast = [[100 + (i + k * 3) % 12, f'Actor {(i + k * 3) % 12}', f'/a{(i + k * 3) % 12}.jpg', 'Role'] for k in range(4)]
+            who = 200 + i % 6
+            db.session.add(PoolFilm(tmdb_id=860000 + i, title=f'Known {i}', year=1980 + i % 40, vote_count=9000 + i, poster_url=f'https://image.tmdb.org/t/p/w500/{i}.jpg'))
+            db.session.add(FilmFacts(tmdb_id=860000 + i, cast_json=json.dumps(cast), directors_json=json.dumps([[who, f'Director {who}', None]]), cast_names='\n'.join(c[1] for c in cast),
+                                     asked_at=datetime(2026, 12, 28, 12), keywords_json=json.dumps([['heist', 'time travel', 'pirate', 'ghost'][i % 4], 'bold']),
+                                     revenue=10**7 * (i + 2), budget=10**7, audience=5 + i % 5, runtime=80 + i * 3))
+        db.session.commit()
+
+
+def a_ring_of_films():
+    """known_films(), but only sixteen of them, each with three of sixteen actors, so that getting from one to another takes a few people."""
+    from app import app, db, FilmFacts, PoolFilm
+    known_films()
+    with app.app_context():
+        PoolFilm.query.filter(PoolFilm.tmdb_id >= 860016).delete()
+        for i in range(16):
+            row = db.session.get(FilmFacts, 860000 + i)
+            cast = [[300 + (i + k) % 16, f'Ring {(i + k) % 16}', None, 'Role'] for k in range(3)]
+            row.cast_json, row.cast_names = json.dumps(cast), '\n'.join(c[1] for c in cast)
+        db.session.commit()

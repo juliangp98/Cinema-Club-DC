@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from helpers import setup_db
+from helpers import a_ring_of_films, known_films, setup_db
 
 NOW = datetime(2026, 12, 28, 12)
 film = lambda *names, year=2000, **k: {'names': list(names), 'year': year, **k}
@@ -97,17 +97,8 @@ def credits(who, n=30):
 def pool(monkeypatch):
     """Forty well-known films with eight actors and four directors between them, and TMDB to ask about each."""
     import film_facts
-    from app import app, db, FilmFacts, PoolFilm
     setup_db()
-    with app.app_context():
-        PoolFilm.query.delete()
-        for i in range(48):
-            cast = [[100 + (i + k * 3) % 12, f'Actor {(i + k * 3) % 12}', f'/a{(i + k * 3) % 12}.jpg', 'Role'] for k in range(4)]
-            who = 200 + i % 6
-            db.session.add(PoolFilm(tmdb_id=860000 + i, title=f'Known {i}', year=1980 + i % 40, vote_count=9000 + i, poster_url=f'https://image.tmdb.org/t/p/w500/{i}.jpg'))
-            db.session.add(FilmFacts(tmdb_id=860000 + i, cast_json=json.dumps(cast), directors_json=json.dumps([[who, f'Director {who}', None]]), cast_names='\n'.join(c[1] for c in cast), asked_at=NOW,
-                                     keywords_json=json.dumps([['heist', 'time travel', 'pirate', 'ghost'][i % 4], 'bold']), revenue=10**7 * (i + 2), budget=10**7, audience=5 + i % 5, runtime=80 + i * 3))
-        db.session.commit()
+    known_films()
     asked = []
     monkeypatch.setattr(film_facts, '_ask', lambda path, **k: asked.append(path) or credits(int(path.split('/')[2])))
     return asked
@@ -335,14 +326,7 @@ def test_the_whole_grid():
 @pytest.fixture
 def ring(pool):
     """Sixteen films in a ring: each shares somebody with the next one and the one after, so the way from one to another is known."""
-    from app import app, db, FilmFacts, PoolFilm
-    with app.app_context():
-        PoolFilm.query.filter(PoolFilm.tmdb_id >= 860016).delete()
-        for i in range(16):
-            cast = [[300 + (i + k) % 16, f'Ring {(i + k) % 16}', None, 'Role'] for k in range(3)]
-            row = db.session.get(FilmFacts, 860000 + i)
-            row.cast_json, row.cast_names = json.dumps(cast), f'Only in {i}'
-        db.session.commit()
+    a_ring_of_films()
 
 
 def a_way_through(state, mine):

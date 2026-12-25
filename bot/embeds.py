@@ -1105,6 +1105,9 @@ def quiz_round_embed(r, placed=()):
         body = _run(r, said)
     elif r['kind'] == 'trivia':
         body = f"{said + chr(10) if said else ''}{question_words(r, placed)}"
+    elif r['kind'] == 'connect':
+        import puzzle_embeds                                     # (it draws on this one)
+        body = f"{said + chr(10) if said else ''}{puzzle_embeds.connecting(r['play'])}"
     else:
         right, yours = (r.get('answer'), r.get('picked')) if r['done'] else (None, None)
         played = [f", played by {p['name']}" for p in r.get('players') or []] or [''] * 4
@@ -1223,7 +1226,7 @@ def challenge_question_embed(q, placed=()):
         embed.description = f"{embed.description}\n\nTime's up <t:{ts}:R>"[:4000]
     game = f"Game {q['round'] + 1} of {q['rounds']}, {q['label']}. " if q.get('rounds', 1) > 1 else ''
     worth = f"Worth {q['worth']} now. " if q.get('worth') and not q['done'] else ''
-    embed.set_footer(text=f"{game}Question {q['q'] + 1}{' of ' + str(q['of']) if q['kind'] != 'higher_lower' else ''}. "
+    embed.set_footer(text=f"{game}{'Pair' if q['kind'] == 'connect' else 'Question'} {q['q'] + 1}{' of ' + str(q['of']) if q['kind'] != 'higher_lower' else ''}. "
                           f"{worth}Your score so far: {q['score']}. Only you see this.")
     return embed
 

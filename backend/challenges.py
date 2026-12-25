@@ -9,7 +9,8 @@ with kernels on the line — and members who aren't playing can back one.
   * Everyone gets the identical set: each question is made the first time a
     player reaches it (quizzes.RULES / trivia.make_question) and kept, so the
     others get the same one. When there's nothing more to ask in a game, that's
-    kept too: it ends there for everyone. 30 seconds a question (QUESTION_SECONDS); running
+    kept too: it ends there for everyone. 30 seconds a question (QUESTION_SECONDS), two minutes for
+    a pair of films to connect (connect.py: up to three pairs, the fewer people the better, then the faster); running
     out counts as a miss. Scored in kernels like the solo game: 1 a right
     call, 3/2/1 by how much of a still or the reviews you needed, trivia by
     difficulty. They decide the winner; the pot (and backing) is what changes
@@ -20,7 +21,7 @@ with kernels on the line — and members who aren't playing can back one.
     invite or take a seat), when the creator ends it after everyone in has
     played, or at the deadline: anyone who accepted and didn't play scores 0.
     One game: the top score takes the pot (a tie splits it; an odd kernel
-    goes to the first to finish). A gauntlet: each game's top scorer wins
+    goes to the first to finish; two who connected films equally well: the faster). A gauntlet: each game's top scorer wins
     that game; most games won takes it, then kernels scored, then the least
     time. Fewer than two players in, or nobody played: cancelled, nothing changes.
   * Backing (club-visible challenges, if the club allows it): back one player
@@ -43,6 +44,7 @@ import random
 import secrets
 from datetime import datetime, timedelta
 
+import connect
 import places
 import stakes
 from once import once
@@ -50,7 +52,9 @@ from stakes import clear_invite, player, posts_changed, seats_left
 from stakes import now as _now
 
 QUESTION_SECONDS = 30
-GRACE_SECONDS = 3            # the network's share of the 30 seconds
+GRACE_SECONDS = 3            # the network's share of them
+CONNECT = 'connect'          # Connect two films, one of the puzzles: moves until it's done, not one answer
+PAIR_SECONDS, PAIRS = 120, 3 # for a pair of films, and how many a game of it can have
 MAX_PLAYERS = 8
 MAX_SEATS = 6
 QUESTIONS = (1, 10)          # how many questions a game can have (higher or lower: one run)
@@ -64,12 +68,19 @@ TRIVIA, GAUNTLET = 'Trivia', 'Gauntlet'
 
 def games(group):
     """[{kind, label}] — the games this club can challenge in: its quiz
-    games that are on, and trivia if either kind is on."""
+    games that are on, trivia if either kind is on, and Connect two films if its puzzles are."""
     import quizzes
     out = [{'kind': k, 'label': g[0]} for k, g in quizzes.GAMES.items() if quizzes.on(group, k)]
     if group.trivia_enabled or group.trivia_anytime:
         out.append({'kind': 'trivia', 'label': TRIVIA})
+    if group.puzzle_enabled:
+        out.append({'kind': CONNECT, 'label': connect.LABEL})
     return out
+
+
+def seconds(kind):
+    """How long there is for a question of it."""
+    return PAIR_SECONDS if kind == CONNECT else QUESTION_SECONDS
 
 
 def versus(group):
@@ -81,7 +92,7 @@ def versus(group):
 def label(kind):
     """A game's name: 'Who said it', 'Trivia', 'Gauntlet', or 'Random' (a tournament draws it for each match)."""
     import quizzes
-    return {'gauntlet': GAUNTLET, 'trivia': TRIVIA, 'random': 'Random'}.get(kind) or quizzes.GAMES[kind][0]
+    return {'gauntlet': GAUNTLET, 'trivia': TRIVIA, CONNECT: connect.LABEL, 'random': 'Random'}.get(kind) or quizzes.GAMES[kind][0]
 
 
 def _state(ch):
@@ -128,7 +139,9 @@ def _hl_chain(group, rng):
 
 
 def _keys(q):
-    """What a question was about: its film, its quote (trivia and Who said it ask from the same ones)."""
+    """What a question was about: its film, its quote (trivia and Who said it ask from the same ones), or its two films."""
+    if 'way' in q:
+        return set(connect.about(q))
     return {q.get('ref'), q.get('quote'), (q.get('film') or {}).get('key')} - {None}
 
 
@@ -159,6 +172,8 @@ def _make(ch, group, r, i):
         lately = [(q['kind'], False) for rr, rd in enumerate(rounds(ch)) if rd['kind'] == kind for q in _made(state, rr)]
         return trivia.make_question(group, places.today_in(places.club_city(group)), rng=rng, recent=used,
                                     lately=lately[::-1][:trivia.APART], where=question_kinds.CHALLENGE)
+    if kind == CONNECT:
+        return connect.make(None, rng, used)
     # Whoever takes an open seat later may have written a puzzle: none of the members' own until everyone's known.
     known = kind == 'reviews' or not seats_left(ch)
     how = {'players': {p.user_id for p in ch.players}} if kind in quizzes.BY_MEMBERS and known else {}
@@ -192,9 +207,11 @@ def question(ch, r, i):
 
 # ─── What a player sees ───────────────────────────────────────────────────────
 
-def _points(kind, q, step):
+def _points(kind, q, step, play=None):
     import quizzes
     import trivia
+    if kind == CONNECT:
+        return connect.kernels(q, play)
     if kind == 'trivia':
         return trivia.worth('daily', q.get('difficulty'))
     return quizzes.STEP_PAY[step] if kind in quizzes.BY_STEP else 1
@@ -215,7 +232,7 @@ def round_points(p):
     return out
 
 
-def _view(ch, p, r, i, q, step, answered, last):
+def _view(ch, p, r, i, q, step, answered, last, play=None):
     """Question `i` of round `r`, shaped like a solo round (quizzes.as_dict), so
     the site's and the bot's round displays show it as they are."""
     import poll_sheets
@@ -225,13 +242,15 @@ def _view(ch, p, r, i, q, step, answered, last):
     out = {'id': ch.id, 'challenge': True, 'kind': kind, 'label': label(kind), 'done': answered,
            'turn': f'{r}-{i}-{step}', 'round': r, 'rounds': len(rounds(ch)), 'q': i, 'of': _round_len(ch, r), 'score': p.score,
            'round_score': round_points(p).get(r, 0), 'last': last, 'each': 1,
-           'by_step': kind in quizzes.BY_STEP, 'left_today': None,
+           'by_step': kind in quizzes.BY_STEP, 'left_today': None, 'seconds': seconds(kind),
            'picked': last.get('choice') if answered and last else None}
     if kind == 'higher_lower':
         chain = _state(ch)['chains'][str(r)]
         nxt = chain[i + 1]
         return {**out, 'current': chain[i], 'next': {**nxt, 'year': nxt['year'] if answered else None},
                 'history': chain[:i]}
+    if kind == CONNECT:
+        return {**out, 'play': connect.view(q, play, answered, _now()), 'sheet': poll_sheets.of_duel(ch.id, r, i, q, connect.picture(q, play))}
     if kind == 'trivia':
         asked = questions.view(q, answered, out['picked'])
         return {**out, **asked, 'kind': kind, 'worth': _points(kind, q, 1), 'sheet': poll_sheets.of_trivia(f'c{ch.id}.{r}.{i}', asked)}
@@ -246,7 +265,7 @@ def _view(ch, p, r, i, q, step, answered, last):
 
 def _next_round(p, prog):
     from app import db
-    prog.update(r=prog.get('r', 0) + 1, i=0, step=1, shown_at=None)
+    prog.update(r=prog.get('r', 0) + 1, i=0, step=1, shown_at=None, play=None)
     p.progress_json = json.dumps(prog)
     db.session.commit()
 
@@ -273,47 +292,52 @@ def current(ch, p, now=None):
         if not prog.get('shown_at'):
             prog['shown_at'] = now.isoformat()
             prog.setdefault('step', 1)
+            if rounds(ch)[r]['kind'] == CONNECT:
+                prog['play'] = connect.begin(now)
             if rounds(ch)[r]['kind'] == 'still':
                 prog.setdefault('tokens', {})[f'{r}:{i}'] = secrets.token_hex(8)
             p.progress_json = json.dumps(prog)
             db.session.commit()
-        if _expired(prog, now):
+        if _expired(prog, now, rounds(ch)[r]['kind']):
             _record(ch, p, prog, q, None, now, timeout=True)
             continue
         last = (prog.get('answers') or [None])[-1]
-        view = _view(ch, p, r, i, q, prog.get('step', 1), False, last)
-        ends = datetime.fromisoformat(prog['shown_at']) + timedelta(seconds=QUESTION_SECONDS)
+        view = _view(ch, p, r, i, q, prog.get('step', 1), False, last, prog.get('play'))
+        ends = datetime.fromisoformat(prog['shown_at']) + timedelta(seconds=view['seconds'])
         view['ends_at'] = ends.isoformat() + 'Z'
         view['left_ms'] = max(0, int((ends - now).total_seconds() * 1000))      # for a phone whose clock is off
         return view
     return None
 
 
-def _expired(prog, now):
+def _expired(prog, now, kind):
     shown = prog.get('shown_at')
-    return bool(shown) and (now - datetime.fromisoformat(shown)).total_seconds() > QUESTION_SECONDS + GRACE_SECONDS
+    return bool(shown) and (now - datetime.fromisoformat(shown)).total_seconds() > seconds(kind) + GRACE_SECONDS
 
 
 def _record(ch, p, prog, q, choice, now, timeout=False):
     """An answer (or the clock running out) to the player's current question.
-    A higher-or-lower miss, or a game's last question, moves on to the next game."""
+    A higher-or-lower miss, or a game's last question, moves on to the next game. Two films to connect: once they're
+    done with them, one way or the other."""
     from app import db
     r, i, step = prog.get('r', 0), prog.get('i', 0), prog.get('step', 1)
-    kind = rounds(ch)[r]['kind']
-    if kind == 'higher_lower':
+    kind, play = rounds(ch)[r]['kind'], prog.get('play')
+    if kind == CONNECT:
+        right = not timeout and connect.kernels(q, play) > 0
+    elif kind == 'higher_lower':
         chain = _state(ch)['chains'][str(r)]
         right = not timeout and (choice == 'before') == (chain[i + 1]['year'] < chain[i]['year'])
     else:
         right = not timeout and choice == q['answer']
-    points = _points(kind, q, step) if right else 0
+    points = _points(kind, q, step, play) if right else 0
     shown = datetime.fromisoformat(prog['shown_at']) if prog.get('shown_at') else now
-    ms = min(int((now - shown).total_seconds() * 1000), (QUESTION_SECONDS + GRACE_SECONDS) * 1000)
+    ms = min(int((now - shown).total_seconds() * 1000), (seconds(kind) + GRACE_SECONDS) * 1000)
     answer = {'r': r, 'q': i, 'choice': choice, 'right': right, 'points': points, 'ms': ms, 'step': step,
-              'timeout': timeout, 'paid': points}
+              'timeout': timeout, 'paid': points, **({'how': connect.how(play)} if kind == CONNECT and right else {})}
     prog.setdefault('answers', []).append(answer)
     p.score += points
     p.took_ms += ms
-    prog.update(i=i + 1, step=1, shown_at=None)
+    prog.update(i=i + 1, step=1, shown_at=None, play=None)
     if (kind == 'higher_lower' and not right) or prog['i'] >= _round_len(ch, r):
         prog.update(r=r + 1, i=0)
     p.progress_json = json.dumps(prog)
@@ -325,7 +349,7 @@ def _record(ch, p, prog, q, choice, now, timeout=False):
 
 def answer(ch, p, choice, now=None, on_turn=None):
     """Answer the current question ('more': see more of a still or the
-    reviews). `on_turn` is the turn the player was looking at: an answer to one
+    reviews; in Connect two films, a move: connect.read). `on_turn` is the turn the player was looking at: an answer to one
     they've moved on from is refused. Returns (view of the answered question, error)."""
     import questions
     import quizzes
@@ -341,6 +365,18 @@ def answer(ch, p, choice, now=None, on_turn=None):
         return None, quizzes.STALE
     kind = rounds(ch)[r]['kind']
     q = question(ch, r, i)
+    if kind == CONNECT:
+        play = prog['play']
+        err, over = connect.act(q, play, connect.read(choice), now)
+        if err:
+            return None, err
+        prog['step'] = prog.get('step', 1) + 1
+        if not over:
+            p.progress_json = json.dumps(prog)
+            db.session.commit()
+            return current(ch, p, now), None
+        got = _record(ch, p, prog, q, None, now)
+        return {**_view(ch, p, r, i, q, 1, True, got, play), 'over': p.status != 'accepted'}, None
     if choice == 'more':
         if kind not in quizzes.BY_STEP or prog.get('step', 1) >= 3:
             return None, "That's everything there is to see."
@@ -356,7 +392,7 @@ def answer(ch, p, choice, now=None, on_turn=None):
     if err:
         return None, err
     step = prog.get('step', 1)
-    late = _expired(prog, now)
+    late = _expired(prog, now, kind)
     got = _record(ch, p, prog, q, None if late else choice, now, timeout=late)
     shown = _view(ch, p, r, i, q, step, True, got)
     shown['over'] = p.status != 'accepted'
@@ -447,7 +483,7 @@ def plan_rounds(group, data, rng=None):
         elif kind not in choices:
             return None, "Pick from the club's games."
         q = _clamp(item.get('questions', data.get('questions')), QUESTIONS[0], QUESTIONS[1], 5)
-        out.append({'kind': kind, 'questions': None if kind == 'higher_lower' else q})
+        out.append({'kind': kind, 'questions': None if kind == 'higher_lower' else min(q, PAIRS) if kind == CONNECT else q})
     return out, None
 
 
@@ -658,7 +694,7 @@ def settle(ch, now=None):
         notify_results(ch)
         return
     # Each game's top scorer wins it (a tie shares it). One game: the top
-    # score wins (a tie splits the pot); a gauntlet: most games won, then
+    # score wins (a tie splits the pot, but the faster of two who connected films as well as each other wins); a gauntlet: most games won, then
     # kernels scored, then the least time.
     pts = {p.user_id: round_points(p) for p in played}
     round_winners = []
@@ -698,8 +734,10 @@ def settle(ch, now=None):
 
 
 def _rank(ch, state, uid):
-    """What decides between players: kernels scored (one game) or games won, kernels scored, time (a gauntlet)."""
+    """What decides between players: kernels scored (one game; and time, connecting films) or games won, kernels scored, time (a gauntlet)."""
     s = state.get('standing', {}).get(str(uid), {'rounds_won': 0, 'score': 0, 'ms': 0})
+    if ch.kind == CONNECT:
+        return s['score'], -s['ms']
     return (s['score'],) if len(rounds(ch)) == 1 else (s['rounds_won'], s['score'], -s['ms'])
 
 

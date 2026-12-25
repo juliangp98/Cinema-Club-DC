@@ -6,8 +6,8 @@ import questions
 
 def of(ch):
     """[{round, kind, label, winners: [user id], questions}] for a challenge that's been decided. A question:
-    {q, what, prompt, answer, picture: {title, poster_url}, answers: {user id: {right, points, ms, timeout, said}}}.
-    `what`: which kind of trivia question; `said`: what they answered, in words, when it was wrong."""
+    {q, what, prompt, answer, picture: {title, poster_url}, answers: {user id: {right, points, ms, timeout, said, how}}}.
+    `what`: which kind of trivia question; `said`: what they answered, in words, when it was wrong; `how`: how they connected two films ("through 2 people")."""
     state = challenges._state(ch)
     answers = {p.user_id: {(a.get('r', 0), a['q']): a for a in challenges._progress(p).get('answers', [])} for p in challenges.in_game(ch)}
     won, out = challenges.games_won(ch, state), []
@@ -24,10 +24,12 @@ def _question(kind, state, r, i, qs, answers):
         about, words = _higher_lower(*state['chains'][str(r)][i:i + 2])
     elif kind == 'trivia':
         about, words = _trivia(qs[i])
+    elif kind == challenges.CONNECT:
+        about, words = _connect(qs[i]), lambda choice: None
     else:
         about, words = _quiz(kind, qs[i])
     said = lambda a: None if a['right'] or a['timeout'] or a.get('choice') is None else words(a['choice'])
-    return {'q': i, **about, 'answers': {str(uid): {**{k: a[k] for k in ('right', 'points', 'ms', 'timeout')}, 'said': said(a)}
+    return {'q': i, **about, 'answers': {str(uid): {**{k: a[k] for k in ('right', 'points', 'ms', 'timeout')}, 'said': said(a), 'how': a.get('how')}
                                          for uid, a in answers.items()}}
 
 
@@ -35,6 +37,12 @@ def _higher_lower(before, film):
     about = {'what': None, 'prompt': f"{film['title']}: before or after {before['title']} ({before['year']})?",
              'answer': f"{'Before' if film['year'] < before['year'] else 'After'}, {film['year']}", 'picture': _picture(film)}
     return about, lambda choice: {'before': 'Before', 'after': 'After'}.get(choice)
+
+
+def _connect(q):
+    named = lambda f: f"{f['title']} ({f['year']})"
+    return {'what': None, 'prompt': f"From {named(q['from'])} to {named(q['to'])}", 'picture': _picture(q['from']),
+            'answer': ' → '.join(x.get('name') or x['title'] for x in q['way'][1:-1])}
 
 
 def _trivia(q):

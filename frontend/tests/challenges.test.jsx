@@ -236,3 +236,43 @@ test("switched off: the ones being played are still there to finish, and nothing
   renderPage(<ChallengesSection apiBase="" groupId={1} viewerId={1} canRun={false} />);
   expect(await screen.findByText("Challenges aren't on in this club yet.")).toBeInTheDocument();
 });
+
+test("two films to connect: a move at a time, two minutes on the clock, and how each got there", async () => {
+  const film = (id, title, year) => ({ id, title, year, poster_url: null });
+  const heat = film(1, "Heat", 1995), fargo = film(2, "Fargo", 1996);
+  const q = (turn, extra = {}) => ({ id: 5, challenge: true, kind: "connect", label: "Connect two films", done: false, round: 0, rounds: 1, q: 0, of: 1, score: 0,
+    turn, seconds: 120, left_ms: 110000, ends_at: new Date(Date.now() + 110000).toISOString(), last: null,
+    play: { from: heat, to: fargo, chain: [], of: "people", choices: [{ id: 7, name: "Val Kilmer", photo: null }], tried: 0, most: 10, connected: false }, ...extra });
+  const c = challenge({ id: 5, kind: "connect", label: "Connect two films", questions: 1, rounds: [{ kind: "connect", label: "Connect two films", questions: 1 }],
+                        players: [player(ana, "accepted"), player(bo, "accepted")], you: you({ status: "accepted", can_play: true }) });
+  const moved = q("0-0-2", { play: { ...q("").play, chain: [{ id: 7, name: "Val Kilmer", photo: null }], of: "films", choices: [film(3, "Willow", 1988)], tried: 1 } });
+  const calls = mockApi({
+    "GET /api/challenges/5": c,
+    "GET /api/challenges/5/play": { question: q("0-0-1"), challenge: c },
+    "POST /api/challenges/5/play": { answered: null, question: moved, challenge: c },
+  });
+  renderPage(<Routes><Route path="/challenges/:challengeId" element={<ChallengePage apiBase="" />} /></Routes>, { route: "/challenges/5", shell: SHELL });
+  expect(await screen.findByText(/Two minutes a pair\. Once you start/)).toBeInTheDocument();
+  expect(screen.getByText("1 pair")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Play now" }));
+  expect(await screen.findByText("Who from Heat?")).toBeInTheDocument();
+  expect(screen.getByText(/Pair 1 of 1/)).toBeInTheDocument();
+  expect(screen.getByRole("timer")).toHaveTextContent(/1:(49|50)/);
+  await userEvent.click(screen.getByRole("button", { name: /Val Kilmer/ }));
+  expect(calls.at(-1).body).toEqual({ choice: "p7", turn: "0-0-1" });
+  expect(await screen.findByText("Which of Val Kilmer's films?")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Go back one" }));
+  expect(calls.at(-1).body).toEqual({ choice: "undo", turn: "0-0-2" });
+  await userEvent.click(screen.getByRole("button", { name: "Give up" }));
+  expect(calls.at(-1).body.choice).toBe("end");
+});
+
+test("what was asked of two films to connect says how they got there", async () => {
+  mockApi({ "GET /api/challenges/5": challenge({
+    status: "done", kind: "connect", label: "Connect two films", players: [player(ana, "finished", { score: 5, winner: true, net: 3 }), player(bo, "finished", { score: 0, net: -3 })],
+    results: [{ round: 0, kind: "connect", label: "Connect two films", winners: [1], questions: [{ q: 0, what: null, prompt: "From Heat (1995) to Fargo (1996)", answer: "Val Kilmer → Willow → Bo Actor",
+      picture: { title: "Heat", poster_url: null }, answers: { 1: { right: true, points: 5, ms: 9000, timeout: false, said: null, how: "through 2 people" }, 2: { right: false, points: 0, ms: 1, timeout: false, said: null, how: null } } }] }] }) });
+  renderPage(<Routes><Route path="/challenges/:challengeId" element={<ChallengePage apiBase="" />} /></Routes>, { route: "/challenges/5", shell: SHELL });
+  expect(await screen.findByText(/\+5 🍿, through 2 people/)).toBeInTheDocument();
+  expect(screen.getByText("missed it", { exact: false })).toBeInTheDocument();
+});

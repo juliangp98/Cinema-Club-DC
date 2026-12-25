@@ -32,12 +32,12 @@ def site_down(monkeypatch):
 
 @pytest.fixture
 def bot():
-    """The home club, with challenges on, Who said it and Higher or lower."""
+    """The home club, with challenges on, Who said it and Higher or lower (and the puzzles off)."""
     from app import app, db, Group, Movie, Quote
     setup_db()
     with app.app_context():
         g = db.session.get(Group, 1)
-        g.challenges_enabled = True
+        g.challenges_enabled, g.puzzle_enabled = True, False
         g.trivia_source = 'local'
         g.quizzes_json = json.dumps({'who_said': True, 'higher_lower': True})
         cast = [{'name': n, 'character': c} for n, c in (('Humphrey Bogart', 'Rick Blaine'), ('Ingrid Bergman', 'Ilsa Lund'),

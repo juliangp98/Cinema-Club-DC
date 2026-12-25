@@ -12,7 +12,9 @@ import { changed, getJson, send, useJson } from "../api";
 import { count } from "../names";
 import { keep, recall } from "../storage";
 import { RollUp } from "../ui/motion";
+import Connect from "./puzzles/Connect";
 import SuggestPuzzle from "./SuggestPuzzle";
+import "./puzzles/puzzles.css";
 
 // The quiz games (R15, quizzes.py): each its own switch in Club settings.
 // QUIZ_GAMES mirrors quizzes.GAMES for the settings switches; Play shows the
@@ -211,9 +213,19 @@ function Trivia({ r, busy, onAnswer }) {
   );
 }
 
+// Two films to connect, only in a challenge: the puzzle's own board (puzzles/Connect.jsx), a move at a time.
+function Pair({ r, busy, onAnswer }) {
+  return (
+    <>
+      <Result r={r} />
+      <Connect play={{ ...r.play, done: r.done }} busy={busy} onMove={m => onAnswer(m.pick ? `p${m.pick}` : m.back ? "undo" : "end")} />
+    </>
+  );
+}
+
 // Each game's round display — the quiz games here and challenges (ChallengePage) show the same.
 export const ROUNDS = { higher_lower: HigherLower, who_said: WhoSaid, still: Still, reviews: Reviews, emoji: EmojiPlot,
-                        trivia: Trivia };
+                        trivia: Trivia, connect: Pair };
 
 // The ways to play a game, between rounds: a few side by side, more in a list.
 function Ways({ modes, value, onChange }) {

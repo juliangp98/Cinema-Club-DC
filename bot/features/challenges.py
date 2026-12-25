@@ -26,7 +26,7 @@ AMOUNTS = (1, 2, 3, 5, 10)       # to back somebody with
 
 # ─── Setting one up ───────────────────────────────────────────────────────────
 
-GAME_CODES = {'trivia': 't', 'higher_lower': 'h', 'who_said': 'w', 'still': 's', 'reviews': 'r', 'emoji': 'e', 'random': 'x', 'gauntlet': 'm'}
+GAME_CODES = {'trivia': 't', 'higher_lower': 'h', 'who_said': 'w', 'still': 's', 'reviews': 'r', 'emoji': 'e', 'connect': 'c', 'random': 'x', 'gauntlet': 'm'}
 CLOSES = {'h': 'hour', '': 'tonight', 'd': 'days'}
 STEPS = (0, 1, 2, 3, 5, 10, 20, 50)
 MOST = 3                         # people picked by name; open seats make room for more
@@ -209,7 +209,7 @@ SCORES = [('Sealed until everyone has played', ''), ('Live, as each player finis
 async def _more_fields(m):
     b = asked(m, 'new')
     return [menu.Field('e', 'Open seats', 'Anyone in the club can take one', b.get('e'), options=[('None', ''), *counts(1, 6, 0)]),
-            menu.Field('q', 'Questions', 'In each game. Higher or lower is one run.', b.get('q'), options=counts(1, 10, 5)),
+            menu.Field('q', 'Questions', 'In each game. Higher or lower is one run; Connect two films, three pairs at most.', b.get('q'), options=counts(1, 10, 5)),
             menu.Field('n', 'Games in a gauntlet', None, b.get('n'), options=counts(2, 6, 3)),
             menu.Field('r', 'Scores', None, b.get('r'), options=SCORES),
             menu.Field('v', 'Who can see it', "Only the players: it's never in the channel", b.get('v'), options=SEEN)]

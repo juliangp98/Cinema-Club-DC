@@ -211,11 +211,16 @@ def closes(at, what='Closes'):
     return embeds.closes_line(at).replace('Voting closes', what) + '.'
 
 
+PAIRS = 3                        # the most a game of Connect two films has (backend/challenges.py)
+
+
 def length(kind, label, questions, games):
     """What will be played: 'Trivia, 5 questions'."""
     ask = plural(questions, 'question', 'questions')
     if kind == 'gauntlet':
         return f'A gauntlet: {number(games)} random games, {ask} in each'
+    if kind == 'connect':
+        return f"{label}, {plural(min(questions, PAIRS), 'pair', 'pairs')}, the fewest people wins, then the fastest"
     return f"{label}, {'one run, longest streak wins' if kind == 'higher_lower' else ask}"
 
 

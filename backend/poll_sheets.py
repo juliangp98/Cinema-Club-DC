@@ -170,6 +170,22 @@ def of_puzzle(puzzle_id, game, state, code):
     return _address(f'y{puzzle_id}.{code}', *game.drawn(state, code)) if code else None
 
 
+def of_duel(challenge_id, r, i, state, code):
+    """The same for two films to connect in a challenge: question `i` of its game `r`."""
+    import connect
+    return _address(f'u{challenge_id}.{r}.{i}.{code}', *connect.drawn(state, code))
+
+
+def _duel(what):
+    import challenges
+    import connect
+    from app import Challenge, db
+    which, r, i, code = what[1:].split('.', 3)
+    ch = db.session.get(Challenge, int(which))
+    state = challenges.made(ch, int(r), int(i)) if ch else None
+    return connect.drawn(state, code) if state and 'way' in state else (None, None)
+
+
 def _puzzle(what):
     import json
     import puzzles
@@ -205,6 +221,8 @@ def _asked(what):
         return _trivia(what)
     if what[0] == 'y':
         return _puzzle(what)
+    if what[0] == 'u':
+        return _duel(what)
     if what[0] == 'f':
         found = [db.session.get(Movie, int(i)) for i in what[1:].split('.')]
         return _films(found) if all(found) else (None, None)
