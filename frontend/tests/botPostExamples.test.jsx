@@ -35,12 +35,12 @@ test("every post has an example, and none of them is anybody's", async () => {
 test("Last one opens the real one, if there's been one to look at", async () => {
   const at = new Date().toISOString();
   mockApi({ "GET /api/theatres": [], "GET /api/groups/club/game-posts": { waiting: [], skipped: [], puzzles: 0 },
-    "GET /api/groups/club/bot-posts": page(["tonight_post", "stats_post", "digest_enabled"], { tonight_post: { at, url: "https://discord.com/channels/9/7/5" }, digest_enabled: { at, url: "/club?tab=feed" } }) });
+    "GET /api/groups/club/bot-posts": page(["tonight_post", "stats_post", "digest_enabled"], { tonight_post: { at, url: "https://discord.com/channels/9/7/5" }, digest_enabled: { at, url: "/feed?type=digests" } }) });
   clubPage("posts", group);
   const [tonight, digest, ...more] = await screen.findAllByRole("link", { name: "Last one: today" });
   expect(tonight).toHaveAttribute("href", "https://discord.com/channels/9/7/5");
   expect(tonight).toHaveAttribute("target", "_blank");
-  expect(digest).toHaveAttribute("href", "/club?tab=feed");
+  expect(digest).toHaveAttribute("href", "/feed?type=digests");
   expect(more).toEqual([]);
 });
 

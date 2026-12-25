@@ -461,7 +461,7 @@ export function DigestCard({ card, onOpenShowtime }) {
           <h4 className="feed-digest-head">On your watchlist</h4>
           <ul className="recap-lines">
             {d.yours.map(x => line(x, x.count > 1 ? `${x.count} showings` : null))}
-            {d.yours_more > 0 && <li><Link to="/me#me-lists">+{d.yours_more} more on your watchlist</Link></li>}
+            {d.yours_more > 0 && <li><Link className="ui-section-link" to="/me#me-lists">+{d.yours_more} more on your watchlist</Link></li>}
           </ul>
         </section>
       )}
@@ -476,7 +476,7 @@ export function DigestCard({ card, onOpenShowtime }) {
           <h4 className="feed-digest-head">{s.path && s.here !== false ? <Link className="ui-section-link" to={s.path}>{s.title}<span aria-hidden="true"> →</span></Link> : s.title}</h4>
           <ul className="recap-lines">
             {s.rows.map(x => line(x, x.note))}
-            {s.path && (s.more > 0 || s.here === false) && <li><Link to={s.path}>{s.more > 0 ? `+${s.more} more` : s.see}</Link></li>}
+            {s.path && (s.more > 0 || s.here === false) && <li><Link className="ui-section-link" to={s.path}>{s.more > 0 ? `+${s.more} more` : s.see}</Link></li>}
           </ul>
         </section>
       ))}

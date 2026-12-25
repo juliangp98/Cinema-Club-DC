@@ -78,7 +78,7 @@ def test_the_digest_that_never_made_it_there_is_in_the_feed(server):
         GamePost.query.filter_by(kind='digest').update({'posted_at': _utcnow_naive() - timedelta(days=7)})
         db.session.add(ClubDigest(group_id=1, week_of=_utcnow_naive().date(), published_at=_utcnow_naive(), payload_json='{}'))
         db.session.commit()
-    assert rows(c)['digest_enabled']['url'] == '/club?tab=feed'
+    assert rows(c)['digest_enabled']['url'] == '/feed?type=digests'
 
 
 def test_only_for_whoever_can_go_and_look(server):
@@ -91,7 +91,7 @@ def test_only_for_whoever_can_go_and_look(server):
         GroupMembership.query.filter_by(user_id=c['Vi'], group_id=1).update({'role': 'organizer'})
         db.session.add(ClubDigest(group_id=1, week_of=_utcnow_naive().date(), published_at=_utcnow_naive(), payload_json='{}'))
         db.session.commit()
-    assert {k for k, v in rows(c, 'Vi').items() if v} == {'digest_enabled'} and rows(c, 'Vi')['digest_enabled']['url'] == '/club?tab=feed'
+    assert {k for k, v in rows(c, 'Vi').items() if v} == {'digest_enabled'} and rows(c, 'Vi')['digest_enabled']['url'] == '/feed?type=digests'
     assert client(c['Bo']).get(f"/api/groups/{c['slug']}/bot-posts").status_code == 403                 # (a member has no such page)
 
 

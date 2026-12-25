@@ -82,7 +82,7 @@ def last_ones(group, viewer):
     out, server = {}, discord_server(group.id)
     digest = ClubDigest.query.filter_by(group_id=group.id).order_by(ClubDigest.published_at.desc()).first()
     if digest:
-        out['digest_enabled'] = {'at': utc_iso(digest.published_at), 'url': '/club?tab=feed'}
+        out['digest_enabled'] = {'at': utc_iso(digest.published_at), 'url': '/feed?type=digests'}
     if not server or not on_discord(viewer, group.id):
         return out
     seen = set()
