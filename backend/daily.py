@@ -158,6 +158,7 @@ def move(data, user=None, visitor=None, group=None, source='site'):
     from sqlalchemy.exc import IntegrityError
     from app import db, DailyPlay
     import quizzes
+    import visitors
     day = today(group)
     p = puzzle(day)
     if not p:
@@ -166,6 +167,8 @@ def move(data, user=None, visitor=None, group=None, source='site'):
         return None, 'That was another day’s puzzle. Today’s is here now.'
     game, state, now = GAMES[p.kind], json.loads(p.state_json), datetime.utcnow()
     play = _theirs(day, user, visitor)
+    if not play and not user and visitors.begun_today() >= visitors.A_DAY:
+        return None, visitors.FULL
     if not play:
         play = DailyPlay(id=secrets.token_urlsafe(12), day=day, kind=p.kind, user_id=user.id if user else None, visitor=None if user else visitor,
                          group_id=group.id if group else None, state_json=json.dumps(game.begin(now)), source=source)

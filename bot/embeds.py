@@ -843,9 +843,9 @@ HELP_SECTIONS = [
     ('Play', [
         ('/play', "what's waiting on you, and every game a button away"),
         ('Quicker', 'fill in `game:` and it opens right there, or `against:` to challenge someone'),
-        ("Today's puzzle", "in `/play`: one a day, the same for everybody. Deep cuts, Four reels or a run of Higher or lower, up to 5 🍿. It's yours alone until you post how it went"),
-        ('Trivia', "in `/play`: the question of the day, from trivia or any other game that's on, then more trivia at any level. For films to put in order, press the letters first to last, then Submit"),
-        ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there too, and decided ones question by question"),
+        ("Today's puzzle", "in `/play`: one a day, the same for everybody: Deep cuts, Four reels or a run of Higher or lower"),
+        ('Trivia', "in `/play`: the question of the day, then more at any level. For films to put in order, press the letters first to last, then Submit"),
+        ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there, and how decided ones went"),
         ('Tournaments', 'in `/play`: a bracket for 3 or more, with everyone you want in it picked at once'),
         ('Suggest a puzzle', "in `/play`, Quiz games: a film's story in emojis, for Emoji plot once an organizer says yes"),
         ('Post it', 'how a round went, your bingo card or a roast: only you see it until you post it, and never the answers'),
@@ -1121,7 +1121,8 @@ def quiz_round_embed(r, placed=()):
             clues = '\n'.join(f"> {c['text']}\n-# {wording.start(frm.get(c['from'], ''))}" for c in r['clues'])
             body = f"{said + chr(10) if said else ''}{clues}\n\nWhich film?\n\n{opts}"
         else:
-            body = f"{said + chr(10) if said else ''}Which film is this still from?\n\n{opts}"
+            cast = ''.join(f"{plain(p['name'])}\n" for p in r.get('faces') or [])
+            body = f"{said + chr(10) if said else ''}{cast}{r.get('ask') or 'Which film is this still from?'}\n\n{opts}"
         if r['done'] and r.get('film') and r['kind'] != 'who_said':
             body += f"\n\nIt's {_year_film(r['film'])}."
     embed = discord.Embed(title=question_title(r, game_title(r)), colour=AMBER, url=f'{SITE_URL}/play/games', description=body)

@@ -418,7 +418,7 @@ def test_games_can_be_random_and_any_length(club, monkeypatch):
 
 
 def test_the_games_can_be_picked_again_until_someone_plays(club, monkeypatch):
-    keep_stills(monkeypatch)                                        # if Guess the still comes up
+    keep_stills(monkeypatch)                                        # if Name the film comes up
     cid = make(club, kind='gauntlet', games=2).json['id']
     r = act(club, 'Ana', cid, 'games', rounds=[{'kind': 'who_said', 'questions': 4}])
     assert r.status_code == 200 and [x['kind'] for x in r.json['rounds']] == ['who_said'] and not r.json['gauntlet']

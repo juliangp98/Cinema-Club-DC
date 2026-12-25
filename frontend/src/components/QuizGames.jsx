@@ -23,8 +23,8 @@ export const QUIZ_GAMES = [
     hint: "Did the next film come out before or after this one? Or did it make more, cost more, run longer, win more Oscars? +1 kernel for each right call, up to 5 a day. A miss ends the run." },
   { key: "who_said", label: "Who said it",
     hint: "A line from a film: which of its characters says it? Or finish the line: the end is missing. +1 kernel, up to 5 a day." },
-  { key: "still", label: "Guess the still",
-    hint: "Name the film from a close-up. Zoom out if you need to: it pays 3 kernels, then 2, then 1, up to 5 a day." },
+  { key: "still", label: "Name the film",
+    hint: "From a still, close up; or from its cast, a blurred poster, or a corner of five stills. The less you see, the more it pays: 3 kernels, then 2, then 1, up to 5 a day." },
   { key: "reviews", label: "Guess from the reviews",
     hint: "Name the film from a line of a review, one of your club's when there is one. Ask for another if you need it: it pays 3 kernels, then 2, then 1, up to 5 a day." },
   { key: "emoji", label: "Emoji plot",
@@ -120,10 +120,27 @@ function Choices({ r, busy, onAnswer }) {
 // What a right answer's worth: kernels, or points for somebody who isn't in a club.
 const Worth = ({ r }) => (r.visitor ? `worth ${count(r.worth, "point")} now` : `worth ${r.worth} 🍿 now`);
 
-// "Show more" for the games that pay by how much you needed (still, reviews).
-function More({ r, busy, onAnswer, label }) {
+// "Show more" for the games that pay by how much you needed (still, reviews): the round says what that's called.
+function More({ r, busy, onAnswer }) {
   if (r.done || r.step >= r.steps) return null;
-  return <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("more")}>{label} (then worth {r.worth - 1})</button>;
+  return <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("more")}>{r.more} ({r.worth_next === r.worth ? "still" : "then"} worth {r.worth_next})</button>;
+}
+
+// Five of a film's cast, fifth billed first and the star last; a dark frame for each still to come.
+function Billing({ r }) {
+  return (
+    <ol className="quiz-cast" aria-label="The cast, from fifth billed up">
+      {Array.from({ length: r.steps }, (_, i) => {
+        const who = r.faces[i];
+        return (
+          <li key={i} className={who ? "" : "hidden"} aria-hidden={!who}>
+            {who ? <Poster movie={{ title: who.name, poster_url: who.photo }} className="quiz-face" wide={110} loading="eager" /> : <span className="quiz-face">{i === r.steps - 1 ? "The star" : ""}</span>}
+            <span className="quiz-face-name">{who?.name || ""}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 // An organizer or admin, after a still with the title in it: it won't be asked about again.
@@ -138,14 +155,18 @@ function NotThis({ r, busy, onNotThis }) {
   );
 }
 
+// Name the film: from a still, close up; or its cast, a blurred poster, or a corner of five stills (quizzes.STILL_WAYS).
 function Still({ r, busy, onAnswer, onNotThis, apiBase }) {
+  const poster = r.mode === "poster", what = poster ? "poster" : "still";
   return (
     <>
-      <Poster className="quiz-still" wide={560} loading="eager" alt={r.done ? `A still from ${r.film.title}` : "A still, close up"}
-              movie={{ poster_url: `${apiBase}${r.image}`, title: r.done ? r.film.title : "This still won't load" }} />
-      {!r.done && <p className="ui-hint">Step {r.step} of 3, <Worth r={r} /></p>}
+      {r.faces ? <Billing r={r} />
+        : <Poster className={poster ? "quiz-blurred" : "quiz-still"} wide={poster ? 260 : 560} loading="eager" alt={r.done ? `A ${what} from ${r.film.title}` : poster ? "A poster, blurred" : "A still, close up"}
+                  movie={{ poster_url: `${apiBase}${r.image}`, title: r.done ? r.film.title : `This ${what} won't load` }} />}
+      {!r.done && <p className="ui-hint">Step {r.step} of {r.steps}, <Worth r={r} /></p>}
+      {!r.done && <p className="quiz-ask">{r.ask}</p>}
       <Choices r={r} busy={busy} onAnswer={onAnswer} />
-      <More r={r} busy={busy} onAnswer={onAnswer} label="Zoom out" />
+      <More r={r} busy={busy} onAnswer={onAnswer} />
       <Result r={r} />
       <Reveal r={r} />
       <NotThis r={r} busy={busy} onNotThis={onNotThis} />
@@ -161,7 +182,7 @@ function Reviews({ r, busy, onAnswer }) {
       </ol>
       {!r.done && <p className="ui-hint">Worth {r.worth} 🍿 now</p>}
       <Choices r={r} busy={busy} onAnswer={onAnswer} />
-      <More r={r} busy={busy} onAnswer={onAnswer} label="Another line" />
+      <More r={r} busy={busy} onAnswer={onAnswer} />
       <Result r={r} />
       <Reveal r={r} />
     </>

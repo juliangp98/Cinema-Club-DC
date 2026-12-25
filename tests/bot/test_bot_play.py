@@ -135,14 +135,14 @@ def test_typing_a_game_goes_right_to_it(club):
     club.switch(trivia_enabled=True, bingo_enabled=True)
     in_club()
     on = asyncio.run(play.game_autocomplete(FakeInteraction(uid=ANA), ''))
-    assert [c.value for c in on] == ['trivia', 'bingo', 'higher_lower', 'who_said']
+    assert [c.value for c in on] == ['daily', 'trivia', 'bingo', 'higher_lower', 'who_said']
     assert [c.name for c in asyncio.run(play.game_autocomplete(FakeInteraction(uid=ANA), 'low'))] == ['Higher or lower']
     assert typed(phone(), game='trivia').embed.title.startswith('Question of the day')
     assert typed(phone(), game='bingo').at.startswith('bingo?')
     assert typed(phone(), game='higher_lower').at == 'quiz?g=higher_lower'
     assert 'said' in typed(phone(), game='who said').at                                    # typed, not picked
     ana = typed(phone(), game='still')
-    assert ana.also[0].text == "That game isn't on in this club. There's Trivia, Bingo card, Higher or lower and Who said it."
+    assert ana.also[0].text == "That game isn't on in this club. There's Today's puzzle, Trivia, Bingo card, Higher or lower and Who said it."
 
 
 def test_buttons_from_before_the_menus_still_work(club):
@@ -255,7 +255,7 @@ def test_a_finished_round_for_everyone():
     assert said() == '**Ana** got nine in a row, a new best.'
     assert play_embeds.score_card({**base, 'mode_label': 'the 1980s'}).title == 'Higher or lower, the 1980s'
     assert said(score=0, new_best=False) == '**Ana** went out on the first one.'
-    assert said(run=False, score=3, clues=1, label='Guess the still') == '**Ana** got it with 1 clue.'
+    assert said(run=False, score=3, clues=1, label='Name the film') == '**Ana** got it with 1 clue.'
     assert said(run=False, score=1) == '**Ana** got one right.' and said(run=False, score=0) == '**Ana** missed one.'
 
 

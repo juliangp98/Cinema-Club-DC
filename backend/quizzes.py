@@ -44,13 +44,14 @@ GAMES = {
                      'Or did it make more, cost more, run longer, win more Oscars? Keep the streak going.', 1),
     'who_said': ('Who said it', 'A line from a film and four of its characters: who says it? '
                  'Or finish the line: the end is missing.', 1),
-    'still': ('Guess the still', 'A still from a film, close up. Zoom out if you need to. '
+    'still': ('Name the film', 'From a still, close up. Or from its cast, a blurred poster, or a corner of five stills. '
               'The less you see, the more it pays.', 3),
     'reviews': ('Guess from the reviews', 'A line from a review, and another if you need it. '
                 'The fewer it takes, the more it pays.', 3),
     'emoji': ('Emoji plot', "A film's story told in emojis: which film is it?", 1),
 }
 STEP_PAY = {1: 3, 2: 2, 3: 1}       # still / reviews: kernels for a right answer at each reveal
+FIVE_PAY = {1: 3, 2: 3, 3: 2, 4: 2, 5: 1}      # and where there are five of them: the cast, and five stills
 BY_STEP = ('still', 'reviews')      # the games that pay by how much you needed to see
 BY_MEMBERS = ('reviews', 'emoji')   # the games made of what members wrote too: `players` is who's asked, and never about their own
 STILL_SECONDS = 8                   # no more films tried after this long: TMDB's pictures are having a bad day
@@ -89,8 +90,8 @@ def on(group, kind):
 # ─── Ways to play a game ──────────────────────────────────────────────────────
 
 # A round's mode, by its name; any other is a decade ('1980').
-WAYS = {'line': 'Finish the line', 'mixed': 'A bit of everything', 'series': 'One series', **{k: way.label for k, way in compare.WAYS.items()}}
-USUAL = {'higher_lower': 'Years', 'who_said': 'Who said it'}
+WAYS = {'line': 'Finish the line', 'cast': 'The cast', 'poster': 'Blurred poster', 'stills': 'Five stills', 'mixed': 'A bit of everything', 'series': 'One series', **{k: way.label for k, way in compare.WAYS.items()}}
+USUAL = {'higher_lower': 'Years', 'who_said': 'Who said it', 'still': 'Close-up'}
 
 
 def mode_of(state):
@@ -112,7 +113,8 @@ def said_mode(kind, state):
 
 def modes(group, kind):
     """[{value, label}]: the ways a club can play a game, the usual one first ('' is its value); none when there's only that."""
-    others = _hl_modes(group) if kind == 'higher_lower' else ['line'] if kind == 'who_said' and _lines(group) else []
+    others = (_hl_modes(group) if kind == 'higher_lower' else ['line'] if kind == 'who_said' and _lines(group)
+              else stills.ways() if kind == 'still' else [])
     return [{'value': m, 'label': mode_label(kind, m)} for m in ('', *others)] if others else []
 
 
@@ -471,10 +473,11 @@ def _ws_view(state, done):
     return out
 
 
-# ─── Guess the still ──────────────────────────────────────────────────────────
+# ─── Name the film ────────────────────────────────────────────────────────────
+# From a still, close up; or its cast, a blurred poster, or five stills, a mode each (the game's called 'still' in what's kept).
 
-def _options(rng, f, everyone):
-    others = film_pool.lookalikes(f, everyone, rng)
+def _options(rng, f, everyone, fits=lambda o: True):
+    others = film_pool.lookalikes(f, everyone, rng, ok=fits)
     if not others:
         return None
     options = [f.label, *[o.label for o in others]]
@@ -482,21 +485,56 @@ def _options(rng, f, everyone):
     return options
 
 
-def _still_start(group, rng, avoid=frozenset(), tries=4):
+CAST = 5                            # of a film's cast, fifth billed first
+# Each way to be asked: what's asked, and what the button for more of it says. '' is the usual, a still close up.
+STILL_WAYS = {
+    '': ('Which film is this still from?', 'Zoom out'),
+    'cast': ("Which film are they all in?", 'One higher up the bill'),
+    'poster': ('Which film is this the poster of?', 'Sharpen it'),
+    'stills': ('Which film is this still from?', 'Another still'),
+}
+
+
+def steps(state):
+    """How many times there's more to see in a round, and so how it pays."""
+    return 5 if state.get('mode') in ('cast', 'stills') else 3
+
+
+def worth(state, step=None):
+    return (FIVE_PAY if steps(state) == 5 else STEP_PAY)[step or state['step']]
+
+
+def _still_films(group, way):
+    """The films this way can ask about."""
+    have = stills.films(way)
+    return [f for f in subjects(group) if f.tmdb_id in have]
+
+
+def _still_start(group, rng, avoid=frozenset(), tries=4, mode=''):
     import secrets
-    subjects, everyone = _films(group)
-    have = stills.films()
-    films = _fresh([f for f in subjects if f.tmdb_id in have], avoid)
+    everyone = _films(group)[1]
+    films = _fresh(_still_films(group, mode), avoid)
     until = time.monotonic() + STILL_SECONDS
     for f in rng.sample(films, min(tries, len(films))):
         if time.monotonic() > until:
             break
-        options = _options(rng, f, everyone)
-        still = options and stills.pick(f.tmdb_id, rng)
-        if still:
-            return {'tmdb_id': f.tmdb_id, 'still': still, 'focus': [rng.uniform(0.3, 0.7), rng.uniform(0.3, 0.7)],
-                    'token': secrets.token_hex(8), 'step': 1, 'film': _brief(f), 'options': options,
-                    'answer': options.index(f.label)}
+        about = {'tmdb_id': f.tmdb_id, 'token': secrets.token_hex(8), 'step': 1, 'film': _brief(f), **({'mode': mode} if mode else {})}
+        fits = lambda o: True
+        if mode == 'cast':
+            about['faces'] = stills.cast(f.tmdb_id, CAST)
+            fits = stills.without({x['name'] for x in about['faces']})            # nobody shown is in a wrong answer, however far down
+        options = _options(rng, f, everyone, fits)
+        if not options:
+            continue
+        if mode != 'cast':
+            about['still'] = stills.pick(f.tmdb_id, rng, mode)
+            if not about['still']:
+                continue
+        if mode == 'stills':
+            about['stills'] = stills.five(f.tmdb_id, about['still'], rng)
+        if mode in ('', 'stills'):
+            about['focus'] = [rng.uniform(0.3, 0.7), rng.uniform(0.3, 0.7)]
+        return {**about, 'options': options, 'answer': options.index(f.label)}
     return None
 
 
@@ -505,21 +543,26 @@ def _pick_answer(group, state, choice, rng):
 
 
 def _still_view(state, done, round_id=None):
-    step = 3 if done else state['step']
-    out = {'image': f"/api/quizzes/still/{round_id}/{state['token']}-{step}.jpg", 'step': step, 'steps': 3,
-           'worth': STEP_PAY[step], 'options': state['options']}
+    way, last = state.get('mode') or '', steps(state)
+    step = last if done else state['step']
+    ask, more = STILL_WAYS[way]
+    out = {'step': step, 'steps': last, 'worth': worth(state, step), 'worth_next': worth(state, step + 1) if step < last else None, 'ask': ask, 'more': more,
+           'options': state['options']}
+    if way == 'cast':
+        out['faces'] = state['faces'][:step]
+    else:
+        out['image'] = f"/api/quizzes/still/{round_id}/{state['token']}-{step}.jpg"
     if done:
         out.update(answer=state['answer'], film=state['film'])
     return out
 
 
 def still_image(r, token_step):
-    """The still for a round at a step, cropped around its focus — the whole
-    picture never reaches the browser before the round is over. JPEG bytes,
-    or None for a wrong token."""
+    """The picture for a round at a step: the still cropped around its focus, the poster blurred on this server, or that
+    one of the five. What's still to come never reaches the browser before it's asked for. JPEG bytes, or None for a wrong token."""
     state = json.loads(r.state_json)
     token, _, step = token_step.rpartition('-')
-    if token != state.get('token') or step not in ('1', '2', '3'):
+    if token != state.get('token') or not step.isdigit() or not 1 <= int(step) <= steps(state):
         return None
     step = int(step)
     if r.status != 'done' and step > state['step']:            # no peeking ahead
@@ -533,7 +576,7 @@ crop_still = stills.crop            # what challenges call
 def _not_this(r, state):
     """Whether its player can say "Not this one" of a finished round's still: {out: they or someone has}, or None."""
     from app import db, require_role, User
-    if 'still' not in state or require_role(db.session.get(User, r.user_id), r.group_id, 'organizer')[1]:
+    if 'still' not in state or state.get('mode') == 'stills' or require_role(db.session.get(User, r.user_id), r.group_id, 'organizer')[1]:
         return None
     return {'out': stills.is_out(state)}
 
@@ -548,8 +591,8 @@ def not_this(group, user, round_id, out=True):
     if require_role(user, group.id, 'organizer')[1]:
         return None, 'Only organizers and admins can do that.'
     state = json.loads(r.state_json)
-    if 'still' not in state:
-        return None, 'That one is from too long ago.'
+    if 'still' not in state or state.get('mode') == 'stills':
+        return None, 'That one can’t be left out.'
     stills.say(user, state, out)
     return r, None
 
@@ -574,7 +617,8 @@ def _reviews_start(group, rng, avoid=frozenset(), players=()):
 
 def _reviews_view(state, done, round_id=None):
     step = 3 if done else state['step']
-    out = {'clues': state['clues'][:step], 'step': step, 'steps': 3, 'worth': STEP_PAY[step], 'options': state['options']}
+    out = {'clues': state['clues'][:step], 'step': step, 'steps': 3, 'worth': STEP_PAY[step], 'worth_next': STEP_PAY.get(step + 1), 'ask': 'Which film?', 'more': 'Another line',
+           'options': state['options']}
     if done:
         out.update(answer=state['answer'], film=state['film'])
     return out
@@ -738,7 +782,7 @@ def answer(group, user, round_id, choice, rng=None, on_turn=None):
     if on_turn is not None and str(on_turn) != turn(state):
         return None, STALE
     if choice == 'more':                                       # still / reviews: show more instead of answering
-        if r.kind not in BY_STEP or state['step'] >= 3:
+        if r.kind not in BY_STEP or state['step'] >= steps(state):
             return None, "That's everything there is to see."
         state['step'] += 1
         r.state_json = json.dumps(state)
@@ -751,8 +795,7 @@ def answer(group, user, round_id, choice, rng=None, on_turn=None):
     pay = 0
     if right:
         r.score += 1
-        worth = STEP_PAY[state['step']] if r.kind in BY_STEP else GAMES[r.kind][2]
-        pay = min(worth, left_today(r))
+        pay = min(worth(state) if r.kind in BY_STEP else GAMES[r.kind][2], left_today(r))
         r.earned += pay
     state['last'], state['picked'] = {'right': right, 'paid': pay}, choice
     r.state_json = json.dumps(state)
@@ -773,7 +816,7 @@ def summary(group, user):
         r = QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind, status='open').first()
         best = max((x.score for x in QuizRound.query.filter_by(group_id=group.id, user_id=user.id, kind=kind)), default=0)
         out.append({'kind': kind, 'label': label, 'blurb': blurb, 'each': each, 'cap': DAILY_CAP,
-                    'by_step': kind in BY_STEP, 'modes': modes(group, kind) if kind == 'who_said' else [],
+                    'by_step': kind in BY_STEP, 'modes': modes(group, kind) if kind in ('who_said', 'still') else [],
                     'nothing': None if r else nothing_yet(group, kind, user),
                     **({'suggest': _check(group, user, kind) is None} if kind == 'emoji' else {}),      # may you write one for it
                     'earned_today': earned_today(user.id, group.id, kind), 'best': best,

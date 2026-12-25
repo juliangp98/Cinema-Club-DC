@@ -106,6 +106,8 @@ def of_round(r, view):
     """A quiz round's pictures, from what its player sees of it (quizzes.as_dict). Higher or lower's two films keep
     theirs once the run has gone on (r12.3: up to the third)."""
     films = [view['current'], view['next']] if view.get('next') else []
+    if view.get('faces'):
+        return _path(f"r{r.id}.{len(view['faces'])}", *_faces(view['faces']))
     if not films:
         return _path(f'r{r.id}', *_actors(view))
     return _path(f"r{r.id}.{len(view['history']) + 2}", *_pair(films)) if all(f['poster_url'] for f in films) else None
@@ -115,6 +117,10 @@ def _actors(view):
     """(pictures, how they're marked, names): who plays each of the characters, lettered like them, or nothing."""
     who = view.get('players') or []
     return [p['photo'] for p in who], LETTERS, [p['name'] for p in who]
+
+
+def _faces(cast):
+    return [p['photo'] for p in cast], False, [p['name'] for p in cast]
 
 
 def _pair(films):
@@ -214,7 +220,8 @@ def _asked(what):
     if what[0] == 'r':
         import quizzes
         if index:
-            return _pair((json.loads(row.state_json).get('chain') or [])[:int(index)][-2:])
+            state = json.loads(row.state_json)
+            return _faces(state['faces'][:int(index)]) if state.get('faces') else _pair((state.get('chain') or [])[:int(index)][-2:])
         return _actors(quizzes.as_dict(row))
     if what[0] == 'w':
         return _pictures('w', _winners(row)), False

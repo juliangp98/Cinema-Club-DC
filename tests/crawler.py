@@ -48,7 +48,7 @@ DRAFT = {'title': 'Spookiest picks', 'poll_type': 'standard', 'scoring_mode': 'r
 BROKE = re.compile(r"[Cc]ouldn't reach the server|didn't come out right|part of the menu has moved|That didn't work \(|[Ss]omething went wrong|couldn't post that")
 PRINTED = re.compile(r'fail|not drawn|Error|Traceback|: after ')
 REFUSED = re.compile(r"read-only in this club|not in this club|access required|[Oo]nly (?:someone|the club's|club|organizers|an? )[^.\n]{0,70}(?:can|may)\b")
-SENDS_ON = {('draft', 'poll'), ('chal-play', 'challenge'), ('chal-back', 'challenge'), ('cup-back', 'cup')}     # a draft that's a poll now, a game they've finished, a bet that's made
+SENDS_ON = {('draft', 'poll'), ('chal-play', 'challenge'), ('chal-back', 'challenge'), ('cup-back', 'cup'), ('daily', 'daily-over')}     # a draft that's a poll now, a game they've finished, a bet that's made
 SEARCHES = {'named'}                                                                     # goes right to the film if there's one: another search takes the last one's place
 NOT_MEMORY = {'_registry', '_places', '_kinds', '_startup'}
 
@@ -289,6 +289,17 @@ class Stage:
         forget_answers()
         return self.world.save()
 
+    def a_day_of(self, kind):
+        """How things are on a day whose puzzle is another one (full_club has Four reels up)."""
+        import full_club
+        from app import DailyPuzzle, app, db
+        self.world.load(self.first)
+        with app.app_context():
+            DailyPuzzle.query.update({'kind': kind, 'state_json': json.dumps(full_club.PUZZLES[kind])})
+            db.session.commit()
+        forget_answers()
+        return self.world.save()
+
     def dm(self, uid):
         if uid not in self.dms:
             self.dms[uid] = Hall(100000 + uid, guild_id=None)
@@ -400,7 +411,8 @@ class Crawl:
     between; 'little', that, and the same press on the same screen once, whatever else is on it."""
     def __init__(self, stage, who, where, typed, much='some'):
         self.stage, self.world, self.who, self.where, self.typed, self.much = stage, stage.world, who, where, typed, much
-        self.fine, self.pressed, self.first = much == 'all', set(), stage.games_off() if where == 'the server with its games off' else stage.first
+        self.fine, self.pressed, self.first = much == 'all', set(), {
+            'the server with its games off': stage.games_off, 'a DM': lambda: stage.a_day_of('deep_cuts'), 'another channel': lambda: stage.a_day_of('run')}.get(where, lambda: stage.first)()
         (self.uid, self.manages), (self.guild, room) = PEOPLE[who], PLACES[where]
         self.room = stage.rooms[room] if room else stage.dm(self.uid)
         self.todo, self.seen, self.wrong, self.refused, self.screens, self.presses = deque(), set(), [], [], OrderedDict(), 0
@@ -623,8 +635,9 @@ class Crawl:
         """Whether to press it (or pick the first, the second… of what `_choices` gives): not if they have on this screen before,
         with 'little' or with so much set on it that there's no end to them."""
         game = re.search(r'[?&]g=(\w+)', at.here or '')                                              # (each game asks its own way)
-        what = at.how, name_of(at.here), game and game[1], shape(item, False), which
-        new = what not in self.pressed or self.much != 'little' and not much_set(at.here or '')
+        reels = re.match(r'daily\?o=([a-p]+)', at.here or '')                                         # (so many films picked, whichever they are: there are thousands of ways)
+        what = at.how, name_of(at.here), game and game[1], shape(item, False), which, reels and len(reels[1])
+        new = what not in self.pressed or self.much != 'little' and not reels and not much_set(at.here or '')
         self.pressed.add(what)
         return new
 

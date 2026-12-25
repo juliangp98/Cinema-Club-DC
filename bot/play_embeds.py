@@ -121,7 +121,8 @@ def _puzzled(p, words, sheet, face=None, over=False):
     embed = embeds._sheet(card(p['label'], words, f'{SITE_URL}/play/daily'), sheet)
     if face:
         embed.set_thumbnail(url=face)
-    embed.set_footer(text=f"{'There’s a new one after midnight. ' if over else 'Up to ' + str(p['most']) + ' 🍿, once a day. ' if p['most'] else ''}Only you see this.")
+    worth = f"Up to {p['most']} 🍿, once a day. " if p['most'] else ''
+    embed.set_footer(text=f"{'There’s a new one after midnight. ' if over else worth}Only you see this.")
     return embed
 
 
@@ -129,7 +130,7 @@ def daily_over_embed(p, sheet):
     """How it went, how that compares, and what the answers were."""
     now, r = p['play'], p['results']
     everyone, club = r['everyone'], [x for x in r['club'] if not x['you']]
-    words = [f"You {now['said']}.{' +' + str(now['earned']) + ' 🍿' if now['earned'] else ''}"]
+    words = [f"You {now['said']}." + (f" +{now['earned']} 🍿" if now['earned'] else '')]
     if everyone:
         words.append(f"Better than {everyone['beat']}% of the {plural(everyone['others'], 'other person', 'other people')} who've played today's.")
     if r['streak'] and r['streak'] > 1:

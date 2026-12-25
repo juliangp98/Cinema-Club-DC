@@ -51,7 +51,7 @@ test("each game is its own switch in Club settings", async () => {
 
 test("guess from the reviews: another review costs a kernel, the source is said but no one's named", async () => {
   const rev = (extra = {}) => ({ id: 9, kind: "reviews", label: "Guess from the reviews", done: false, score: 0, earned: 0,
-                                 each: 3, by_step: true, left_today: 5, last: null, step: 1, steps: 3, worth: 3,
+                                 each: 3, by_step: true, left_today: 5, last: null, step: 1, steps: 3, worth: 3, worth_next: 2, ask: "Which film?", more: "Another line",
                                  clues: [{ text: "The score alone will follow you home.", from: "club" }],
                                  options: ["Vertigo (1958)", "Psycho (1960)", "The Birds (1963)", "Rear Window (1954)"], ...extra });
   const calls = mockApi({
@@ -119,10 +119,10 @@ test("a round finished somewhere else: says so, and you can start another", asyn
   expect(screen.getByRole("button", { name: "Play" })).toBeEnabled();
 });
 
-const still = (extra = {}) => ({ id: 12, turn: "1", kind: "still", label: "Guess the still", done: false, score: 0, earned: 0, each: 3,
-                                 by_step: true, left_today: 5, last: null, picked: null, step: 1, steps: 3, worth: 3, image: "/api/quizzes/still/12/tok-1.jpg",
+const still = (extra = {}) => ({ id: 12, turn: "1", kind: "still", label: "Name the film", done: false, score: 0, earned: 0, each: 3,
+                                 by_step: true, left_today: 5, last: null, picked: null, step: 1, steps: 3, worth: 3, worth_next: 2, ask: "Which film is this still from?", more: "Zoom out", mode: "", image: "/api/quizzes/still/12/tok-1.jpg",
                                  options: ["Vertigo (1958)", "Psycho (1960)", "The Birds (1963)", "Rear Window (1954)"], ...extra });
-const stillGame = { ...game, kind: "still", label: "Guess the still", each: 3, by_step: true };
+const stillGame = { ...game, kind: "still", label: "Name the film", each: 3, by_step: true };
 
 test("higher or lower by running time and by critics' scores", async () => {
   const WORDS = { runtime: it => ({ ask: `Is Alien (1979) shorter or longer than ${it}?`, less: `Shorter than ${it}`, more: `Longer than ${it}`, note: null }),
@@ -153,6 +153,28 @@ test("once a run's over, how the two measure up", async () => {
   expect([...document.querySelectorAll(".quiz-film-bar i")].map(b => b.style.width)).toEqual(["100%", "22.3%"]);
   expect(screen.queryByRole("group", { name: words.ask })).toBeNull();
   expect(screen.getByText(words.note)).toBeInTheDocument();
+});
+
+test("name the film from its cast: fifth billed first, and a frame for each still to come", async () => {
+  const faces = ["Eve", "Dan", "Cam", "Bo", "Ana"].map(name => ({ name, photo: `https://image.tmdb.org/t/p/w185/${name}.jpg` }));
+  const cast = (n, extra = {}) => still({ mode: "cast", mode_label: "the cast", image: undefined, steps: 5, step: n, faces: faces.slice(0, n), ask: "Which film are they all in?", more: "One higher up the bill", ...extra });
+  const calls = mockApi({ "GET /api/quizzes": { games: [{ ...stillGame, round: cast(1, { worth: 3, worth_next: 3 }) }] }, "POST /api/quizzes/answer": cast(2, { turn: "2", worth: 3, worth_next: 2 }) });
+  renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
+  const bill = within(await screen.findByRole("list", { name: "The cast, from fifth billed up" }));
+  expect(bill.getAllByRole("listitem").map(li => li.textContent)).toEqual(["Eve"]);
+  expect(document.querySelectorAll(".quiz-cast .hidden")).toHaveLength(4);
+  expect(screen.getByText("Which film are they all in?")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "One higher up the bill (still worth 3)" }));
+  expect(calls.at(-1).body.choice).toBe("more");
+  expect(await screen.findByRole("button", { name: "One higher up the bill (then worth 2)" })).toBeInTheDocument();
+  expect(bill.getAllByRole("listitem")).toHaveLength(2);
+});
+
+test("name the film from a blurred poster", async () => {
+  mockApi({ "GET /api/quizzes": { games: [{ ...stillGame, round: still({ mode: "poster", mode_label: "blurred poster", ask: "Which film is this the poster of?", more: "Sharpen it" }) }] } });
+  renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
+  expect(await screen.findByAltText("A poster, blurred")).toHaveClass("quiz-blurred");
+  expect(screen.getByRole("button", { name: "Sharpen it (then worth 2)" })).toBeInTheDocument();
 });
 
 const whoGame = { ...game, kind: "who_said", label: "Who said it" };

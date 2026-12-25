@@ -4,7 +4,7 @@ what's posted). Challenges, tournaments, polls, every solo game, records. It say
 
     tests/.venv/bin/python tests/demo/play.py [scene ...]    # A to L; none named: all of them
 
-Nothing reaches Discord, email or push (settings.py). Guess the still's pictures come from TMDB, so it needs
+Nothing reaches Discord, email or push (settings.py). Name the film's pictures come from TMDB, so it needs
 DEMO_TMDB=1."""
 import asyncio
 import json

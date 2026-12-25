@@ -78,7 +78,7 @@ def test_the_first_start_sends_them_all(start):
     async def go():
         async with FakeDiscord() as there:
             bot = await start(there)
-            assert sorted(icon_set._have) == ALL and len(there.sent) == len(set(there.sent)) == len(ALL) == 18
+            assert sorted(icon_set._have) == ALL and len(there.sent) == len(set(there.sent)) == len(ALL) == 19
             assert bot.began == [icon_set._have]                       # they're there before the first loop can post
             assert (await works(bot, there)).startswith(f'<:{next(n for n in there.names if n.startswith("cc_place_1_"))}:')
     asyncio.run(go())

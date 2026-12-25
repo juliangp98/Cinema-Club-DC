@@ -52,6 +52,17 @@ def changed(before, besides=None):
     return [row for row in before ^ kept() if row[0] != 'discord_server' and not own(row)]
 
 
+# The day's puzzle, one of each game of it, about nobody
+PUZZLES = {
+    'four_reels': {'films': {str(i): {'id': i, 'title': f'Reel {i}', 'year': 1950 + i, 'poster_url': None} for i in range(1, 17)}, 'tiles': list(range(1, 17)),
+                   'groups': [{'key': f'about:{n}', 'name': n, 'films': list(range(k * 4 + 1, k * 4 + 5))} for k, n in enumerate(('A heist', 'Ghosts', 'Trains', 'Boxing'))]},
+    'deep_cuts': {'prompts': [{'who': str(p), 'name': f'Somebody {p}', 'photo': None, 'ask': f'Name a film with Somebody {p}', 'films': [
+        {'id': p * 10 + k, 'names': ['The Big Evening' if not k else f'Deep Film {p}{k}'], 'year': 1950 + k, 'votes': v, 'poster': None}
+        for k, v in enumerate((9000, 2000, 500, 100, 5))]} for p in range(1, 6)]},
+    'run': {'mode': '', 'chain': [{'key': f'x{i}', 'title': f'Reel {i}', 'year': 1950 + i * 3, 'poster_url': None} for i in range(11)]},
+}
+
+
 def build():
     """Makes it, over the base data. Returns the ids: people by name (`u`), and one of everything (`film`, `show`, `poll`…)."""
     from app import (Attendance, DiscordServerMember, Group, GroupMembership, KernelGift, LetterboxdEntry, LetterboxdPast, Message, Movie, PollDraft, Quote, REMOVED, Roast,
@@ -89,9 +100,7 @@ def build():
         import daily
         from app import DailyPuzzle
         ids.day = daily.today().isoformat()
-        groups = [{'key': f'about:{n}', 'name': n, 'films': list(range(k * 4 + 1, k * 4 + 5))} for k, n in enumerate(('A heist', 'Ghosts', 'Trains', 'Boxing'))]
-        db.session.add(DailyPuzzle(day=daily.today(), kind='four_reels', state_json=json.dumps({
-            'films': {str(i): {'id': i, 'title': f'Reel {i}', 'year': 1950 + i, 'poster_url': None} for i in range(1, 17)}, 'tiles': list(range(1, 17)), 'groups': groups})))
+        db.session.add(DailyPuzzle(day=daily.today(), kind='four_reels', state_json=json.dumps(PUZZLES['four_reels'])))
 
         # Films: ten with a year for the games, one on now that they're going to, one they want, one they saw
         afi, suns = (Theatre.query.filter_by(slug=s).one() for s in ('afi', 'suns'))

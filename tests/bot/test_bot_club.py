@@ -279,19 +279,19 @@ def test_turning_games_on_and_off(bot):
     group = lambda: db.session.get(Group, 1)
     oz = Phone('oz', uid=9204).open('club-settings').press('Games')
     before = oz.chosen('Games')
-    assert [label for label, _ in oz.options('Games')] == ['Question of the day', 'Trivia anytime', 'Bingo', 'Higher or lower', 'Who said it', 'Guess the still',
+    assert [label for label, _ in oz.options('Games')] == ["Today's puzzle", 'Question of the day', 'Trivia anytime', 'Bingo', 'Higher or lower', 'Who said it', 'Name the film',
                                                            'Guess from the reviews', 'Emoji plot', 'Challenges']
-    oz.pick('Games', 'Question of the day', 'Guess the still', 'Challenges')
-    assert oz.words == 'Saved.' and '**On:** Question of the day, Guess the still, Challenges\n**Off:** Trivia anytime, Bingo, Higher or lower,' in oz.text
+    oz.pick('Games', 'Question of the day', 'Name the film', 'Challenges')
+    assert oz.words == 'Saved.' and '**On:** Question of the day, Name the film, Challenges\n**Off:** Today\'s puzzle, Trivia anytime, Bingo, Higher or lower,' in oz.text
     with app.app_context():
         g = group()
         assert (g.trivia_enabled, bool(g.trivia_anytime), bool(g.bingo_enabled), g.challenges_enabled) == (True, False, False, True)
         assert [k for k, on in quizzes.switches(g).items() if on] == ['still']
-    assert fields(oz.press('Back').embed)['Games'] == 'Question of the day, Guess the still, Challenges'
+    assert fields(oz.press('Back').embed)['Games'] == 'Question of the day, Name the film, Challenges'
     oz.open('club-games').pick('Games')
     assert '**On:** nothing' in oz.text and before is not None
     a = ana().open('club-games')
-    assert "The club's organizers and admins change this" in a.text and a.labels == ['Back', 'Home'] and 'Guess the still' in a.text
+    assert "The club's organizers and admins change this" in a.text and a.labels == ['Back', 'Home'] and 'Name the film' in a.text
 
 
 def test_the_games_are_the_same_ones_on_the_site(ids):

@@ -238,7 +238,7 @@ def test_any_kind_of_question_fits(bot):
     """A picture, four answers, and one more clue: the screen has no rules of its own about the game."""
     import embeds
     from features import menu, play
-    r = {'id': 7, 'turn': '1', 'kind': 'still', 'label': 'Guess the still', 'done': False, 'score': 0, 'earned': 0, 'each': 3,
+    r = {'id': 7, 'turn': '1', 'kind': 'still', 'label': 'Name the film', 'done': False, 'score': 0, 'earned': 0, 'each': 3,
          'by_step': True, 'left_today': 5, 'last': None, 'image': '/api/quizzes/still/7/abc-1.jpg', 'step': 1, 'steps': 3,
          'worth': 3, 'options': ['Vertigo (1958)', 'Psycho (1960)', 'The Birds (1963)', 'Rear Window (1954)']}
     e = embeds.quiz_round_embed(r)
@@ -422,20 +422,41 @@ def test_with_none_approved_the_game_says_so(puzzles):
     assert 'No puzzles are approved yet.' in games(game='emoji').text
 
 
-# ─── Guess the still ──────────────────────────────────────────────────────────
+# ─── Name the film ──────────────────────────────────────────────────────────
 
 def test_an_organizer_says_not_this_one(bot, monkeypatch):
     """After a still with the title in it. Members don't see it."""
     from helpers import keep_stills
     keep_stills(monkeypatch)
     bot.switch(quizzes={'still': True})
-    ana = games(game='still')
+    ana = games(game='still').press('Play')
     assert 'Which film is this still from?' in ana.text and ana.menu.embeds[0].image.url.endswith('-1.jpg') and not ana.menu.embeds[0].thumbnail.url
     assert 'Not this one' not in ana.press('A').labels
     make_organizer(ANA)
-    ana = games(game='still').press('A')
+    ana = games(game='still').press('Play').press('A')
     assert ana.menu.embeds[0].image.url.endswith('-3.jpg') and ana.menu.embeds[0].thumbnail.url and "It's **" in ana.text     # all of it, and the poster
     ana.press('Not this one')
     assert "won't come up again" in ana.text and ana.labels[:3] == ['Play again', 'Another game', 'Let it back in']
     ana.press('Let it back in')
     assert 'Not this one' in ana.labels
+
+
+def test_name_the_film_from_its_cast(bot):
+    """A button for each way there is; the faces as one picture, their names, and one more of them at a press."""
+    import json as j
+    from app import app, db, FilmFacts, _utcnow_naive
+    import film_pool
+    bot.switch(quizzes={'still': True})
+    with app.app_context():
+        for n, f in enumerate(f for f in film_pool.films('both')[1] if f.tmdb_id):
+            cast = [[n * 5 + k, f'Player {n * 5 + k}', f'/p{n * 5 + k}.jpg', 'Role'] for k in range(5)]
+            db.session.merge(FilmFacts(tmdb_id=f.tmdb_id, cast_json=j.dumps(cast), cast_names='\n'.join(c[1] for c in cast), stills_json='["/a.jpg"]', asked_at=_utcnow_naive()))
+        db.session.commit()
+    ana = games(game='still')
+    assert ana.labels[:2] == ['Close-up', 'The cast']
+    ana.press('The cast')
+    assert 'Name the film, the cast' in ana.text and 'Which film are they all in?' in ana.text and ana.text.count('Player') == 1 and '/api/poll-sheets/r' in ana.embed.image.url
+    ana.press('One higher up the bill')
+    assert ana.text.count('Player') == 2 and 'Worth 3 🍿 now' in ana.text
+    ana.press('A')
+    assert ana.text.count('Player') == 5 and "It's **" in ana.text and 'Play again' in ana.labels and 'Not this one' not in ana.labels

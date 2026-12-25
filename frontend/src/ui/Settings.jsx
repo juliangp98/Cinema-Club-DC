@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useId, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { SectionTitle } from "./PageHeader";
 
 // The settings standard (7g): every setting on the site — yours (Me →
@@ -106,6 +106,7 @@ export function SwitchRow({ label, hint, checked, onChange, disabled, id, links 
 export function useSaveStatus() {
   const [status, setStatus] = useState(null);
   const timer = useRef(null), row = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const touch = useCallback(id => { row.current = id; }, []);
   const save = useCallback(async (fn, done = "Saved") => {
     const at = row.current;

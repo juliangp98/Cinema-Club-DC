@@ -1,4 +1,4 @@
-"""Guess the still and Guess from the reviews (R15): the less you needed to
+"""Name the film and Guess from the reviews (R15): the less you needed to
 see, the more it pays (3 / 2 / 1); a still never reaches the browser whole
 before the round's over; review clues never name the film or its people,
 come from members' diaries unnamed (unless they opt out) and from TMDB."""
@@ -232,7 +232,7 @@ def test_an_emoji_round(club):
 
 def test_the_static_rule_never_swallows_the_api():
     """nginx: a regex location beats the /api/ prefix, so the static-files rule
-    must not match /api/ — or the backend's images (Guess the still) 404."""
+    must not match /api/ — or the backend's images (Name the film) 404."""
     import re
     from pathlib import Path
     conf = (Path(__file__).resolve().parents[2] / 'frontend' / 'nginx.conf').read_text()

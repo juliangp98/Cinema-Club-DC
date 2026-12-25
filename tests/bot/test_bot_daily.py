@@ -162,3 +162,9 @@ def test_one_post_a_day_for_both(bot):
     assert next(i.item.custom_id for i in view.children if i.row == 1).startswith('mo:')          # opens a menu of your own
     alone, view = asyncio.run(post())
     assert not alone.fields and len(view.children) == 4
+
+
+def test_back_from_the_end_isnt_the_end_again(bot):
+    bot.puzzle('run', RUN)
+    ana = do(play(), "Today's puzzle", 'Play', 'Before 1950')
+    assert ana.at.startswith('daily-over?') and ana.press('Back').at == 'play'

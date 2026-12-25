@@ -1,4 +1,4 @@
-"""The film games for anybody, with no account: Higher or lower, Who said it, Guess the still and anytime trivia, on the
+"""The film games for anybody, with no account: Higher or lower, Who said it, Name the film and anytime trivia, on the
 site's Play page. Kernels, records and everything a club does stay with its members (quizzes.py, trivia.py).
 
 Everybody gets the same rounds: a game's first of the day is one round, made the first time somebody asks and kept
@@ -117,11 +117,12 @@ def still_image(shared_id, step, signed):
     import hmac
     import poll_sheets
     from app import db, SharedRound
-    if step not in (1, 2, 3) or not hmac.compare_digest(poll_sheets._sign(f'open-still:{shared_id}-{step}'), signed):
+    if not hmac.compare_digest(poll_sheets._sign(f'open-still:{shared_id}-{step}'), signed):
         return None
     if (shared_id, step) not in _cut:
         row = db.session.get(SharedRound, shared_id)
-        cut = quizzes.crop_still(json.loads(row.state_json), step) if row and row.kind == 'still' else None
+        state = json.loads(row.state_json) if row and row.kind == 'still' else {}
+        cut = quizzes.crop_still(state, step) if state.get('still') and 1 <= step <= quizzes.steps(state) else None
         if cut is None:
             return None
         while len(_cut) >= CUTS:
@@ -146,7 +147,7 @@ def as_dict(r):
     state = {**shared, 'step': mine['step']}
     if kind == 'still':
         view = quizzes._still_view(state, done, r.id)
-        return {**out, **view, 'image': still_address(r.shared_id, view['step'])}
+        return {**out, **view, **({'image': still_address(r.shared_id, view['step'])} if 'image' in view else {})}
     return {**out, **quizzes.RULES[kind][2](state, done)}
 
 
@@ -219,7 +220,7 @@ def answer(visitor, round_id, choice, on_turn=None):
     if on_turn is not None and str(on_turn) != _turn(mine):
         return None, quizzes.STALE
     if choice == 'more':
-        if r.kind not in quizzes.BY_STEP or mine['step'] >= 3:
+        if r.kind not in quizzes.BY_STEP or mine['step'] >= quizzes.steps({'mode': r.mode}):
             return None, "That's everything there is to see."
         mine['step'] += 1
         r.state_json = json.dumps(mine)
@@ -239,7 +240,7 @@ def answer(visitor, round_id, choice, on_turn=None):
         mine['at'] += not over
     else:
         right = choice == (shared['made'] if r.kind == 'trivia' else shared)['answer']
-    r.score += right and (quizzes.STEP_PAY[mine['step']] if r.kind in quizzes.BY_STEP else 1)
+    r.score += right and (quizzes.worth(shared, mine['step']) if r.kind in quizzes.BY_STEP else 1)
     mine.update(last={'right': right, 'paid': 0}, picked=choice)
     r.state_json = json.dumps(mine)
     if over:

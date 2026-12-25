@@ -1382,7 +1382,7 @@ class EmojiSuggestion(db.Model):
 
 
 class StillOut(db.Model):
-    """A film's still that Guess the still never asks about again, in any club: the title's in it, say (stills.py, whose
+    """A film's still (or poster) that Name the film never asks about again, in any club: the title's in it, say (stills.py, whose
     name for it this is; TMDB's address for it isn't kept)."""
     id = db.Column(db.Integer, primary_key=True)
     tmdb_id = db.Column(db.Integer, nullable=False)

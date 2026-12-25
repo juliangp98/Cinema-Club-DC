@@ -73,7 +73,7 @@ async def _which(typed, on):
 
 def _first(kind):
     """A game's first screen: one with more than one way to play asks which, any other starts."""
-    return 'quiz' if kind in ('higher_lower', 'who_said') else 'quiz-go'
+    return 'quiz' if kind in ('higher_lower', 'who_said', 'still') else 'quiz-go'
 
 
 def way_in(kind):
@@ -277,7 +277,9 @@ async def daily_go(m, t='', c=''):
 
 async def _moved(m, t, said):
     try:
-        await api.post('/api/internal/daily', {**m.who, **({'turn': t} if t else {}), **said})
+        p = (await api.post('/api/internal/daily', {**m.who, **({'turn': t} if t else {}), **said}))['puzzle']
+        if p['play']['done']:
+            return menu.to('daily-over', u=m.uid, n=p['day'])
     except ApiError as e:
         if e.status not in (400, 409):
             raise
@@ -329,7 +331,7 @@ def answers(r, at, more=None, order=()):
     if r.get('options'):
         rows = [say(embeds.LETTERS[i], str(i)) for i in range(len(r['options']))]
         more = r.get('by_step') and r['step'] < r['steps']
-        return [rows, *([[say('Zoom out' if r.get('image') else 'Another line', 'more')]] if more else [])]
+        return [rows, *([[say(r.get('more') or ('Zoom out' if r.get('image') else 'Another line'), 'more')]] if more else [])]
     year = r['current']['year']
     less, more = (r['words']['less_short'], r['words']['more_short']) if r.get('words') else (f'Before {year}', f'After {year}')
     return [[say(less, 'before'), say(more, 'after')]]

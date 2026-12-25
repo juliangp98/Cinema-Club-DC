@@ -11,7 +11,7 @@ COLUMNS = {                                     # Group's column: (its name, wha
 QUIZZES = {                                     # quizzes.GAMES, in fewer words
     'higher_lower': 'Did the next film come out before or after? Keep the streak going.',
     'who_said': 'A line, and which character says it. Or finish the line.',
-    'still': 'Name the film from a close-up.',
+    'still': 'From a still, close up; or its cast, a blurred poster, or a corner of five stills.',
     'reviews': 'Name the film from a line of a review.',
     'emoji': "A film's story in emojis: which film is it?",
 }

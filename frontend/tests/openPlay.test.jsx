@@ -12,7 +12,7 @@ import { mockApi, renderPage, reply } from "./support";
 
 const film = (key, title, year) => ({ key, title, year, poster_url: null });
 const game = (kind, label, extra = {}) => ({ kind, label, blurb: `About ${label}.`, each: 1, by_step: false, modes: [], nothing: null, round: null, ...extra });
-const GAMES = [game("higher_lower", "Higher or lower", { modes: [{ value: "", label: "Years" }, { value: "runtime", label: "Running times" }] }), game("still", "Guess the still", { by_step: true }), game("trivia", "Trivia")];
+const GAMES = [game("higher_lower", "Higher or lower", { modes: [{ value: "", label: "Years" }, { value: "runtime", label: "Running times" }] }), game("still", "Name the film", { by_step: true }), game("trivia", "Trivia")];
 const run = (extra = {}) => ({ id: "ab1", visitor: true, turn: "2-1", kind: "higher_lower", label: "Higher or lower", done: false, score: 0, earned: 0, each: 1, by_step: false, left_today: null, last: null,
                                by: "year", mode: "", history: [], current: film("a", "Vertigo", 1958), next: film("b", "Alien", null), ...extra });
 
@@ -46,12 +46,12 @@ test("the way to a club is under them: sign in, or find one", async () => {
 });
 
 test("points, not kernels, for a still; and the game an address was for comes first", async () => {
-  const still = { id: "s1", visitor: true, turn: "2-1", kind: "still", label: "Guess the still", done: false, score: 0, by_step: true, left_today: null, last: null, step: 1, steps: 3, worth: 3,
+  const still = { id: "s1", visitor: true, turn: "2-1", kind: "still", label: "Name the film", done: false, score: 0, by_step: true, left_today: null, last: null, step: 1, steps: 3, worth: 3,
                   image: "/api/open/still/4-1-x.jpg", options: ["Heat", "Alien", "Ran", "Jaws"] };
   mockApi({ "GET /api/open": { games: GAMES.map(g => (g.kind === "still" ? { ...g, round: still } : g)) } });
   renderPage(<OpenPlay user={null} apiBase="" focus="trivia" />);
   expect(await screen.findByText(/worth 3 points now/)).toBeInTheDocument();
-  expect([...document.querySelectorAll(".open-games .ui-panel-title")].map(t => t.textContent)).toEqual(["Trivia", "Higher or lower", "Guess the still"]);
+  expect([...document.querySelectorAll(".open-games .ui-panel-title")].map(t => t.textContent)).toEqual(["Trivia", "Higher or lower", "Name the film"]);
 });
 
 test("closed", async () => {

@@ -232,3 +232,13 @@ def test_a_club_that_goes_leaves_people_their_results(club):
         references.delete_club(db.session.get(Group, club['other']))
         db.session.commit()
         assert [(p.user_id, p.group_id) for p in DailyPlay.query.all()] == [(club['Cy'], None)]
+
+
+def test_visitors_have_a_ceiling_and_members_dont(club, monkeypatch):
+    import visitors
+    monkeypatch.setattr(visitors, 'A_DAY', 1)
+    first, second = client(), client()
+    assert move(first, None, start=True).status_code == 200
+    r = move(second, None, start=True)
+    assert r.status_code == 400 and r.json['error'] == visitors.FULL
+    assert move(first, None, pick=[1, 2, 3, 4]).status_code == move(client(club['Ana']), start=True).status_code == 200      # whoever's begun goes on

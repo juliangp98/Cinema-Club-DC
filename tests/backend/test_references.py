@@ -17,7 +17,7 @@ def value_for(col, ids, tag=''):
     for fk in col.foreign_keys:
         return ids[fk.column.table.name]
     kind = col.type
-    return (True if isinstance(kind, Boolean) else NOW if isinstance(kind, DateTime) else NOW.date() if isinstance(kind, Date)
+    return (True if isinstance(kind, Boolean) else NOW if isinstance(kind, DateTime) else NOW.date() + timedelta(days=len(tag)) if isinstance(kind, Date)      # (a day of its own: some things are once a day)
             else 1 if isinstance(kind, (Integer, Float)) else f'{col.name[:6]}-{tag}'[:kind.length or 40])
 
 
