@@ -444,7 +444,7 @@ SETTINGS = '/api/internal/notifications/settings'
 
 @menu.screen('alerts', parent='profile')
 async def your_alerts(m):
-    """Where they reach you, which you get, the saved searches, and what of yours goes in the channel by itself."""
+    """Where they reach you, which you get, and the saved searches. (What of yours goes in the channel is under Privacy: profile.py.)"""
     s = await api.post(SETTINGS, m.who)
     ways = [(label, key) for key, label in people_embeds.CHANNELS if s['available'].get(key)]
     which, searches = s['types_info'], s.get('searches') or []
@@ -452,9 +452,7 @@ async def your_alerts(m):
         ways and menu.pick('Where: tick any', ways, menu.to('al-where'), chosen=[k for _, k in ways if s['channels'][k]], least=0, most=len(ways)),
         menu.pick('Which: tick any', [(t['label'], t['key'], t['hint']) for t in which], menu.to('al-which'),
                   chosen=[t['key'] for t in which if s['types'][t['key']]], least=0, most=len(which)),
-        searches and menu.pick('Stop a saved search', [(x['label'], x['id']) for x in searches[:25]], menu.to('al-stop', x=menu.PICK)),
-        menu.pick('Goes in the channel by itself: tick any', [(label, key, about) for key, label, about in people_embeds.BY_ITSELF], menu.to('al-posts'),
-                  chosen=[key for key, _, _ in people_embeds.BY_ITSELF if key in s['posts']], least=0, most=len(people_embeds.BY_ITSELF))],
+        searches and menu.pick('Stop a saved search', [(x['label'], x['id']) for x in searches[:25]], menu.to('al-stop', x=menu.PICK))],
         site=('On the site', f'{SITE_URL}/me?tab=settings&page=alerts'))
 
 
@@ -479,11 +477,6 @@ async def alerts_which(m):
 @menu.action('al-stop')
 async def alerts_stop(m, x=''):
     return await _change(m, remove_search=int(x))
-
-
-@menu.action('al-posts')
-async def alerts_posts(m):
-    return await _change(m, posts={key: key in m.picked for key, _, _ in people_embeds.BY_ITSELF})
 
 
 @client.event

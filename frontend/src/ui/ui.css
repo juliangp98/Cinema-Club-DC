@@ -1010,6 +1010,8 @@ button.paper-title:focus-visible::after { outline: 2px solid var(--ink); outline
 .set-wait { margin-bottom: 0.9rem; }
 .set-wait ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .ui-hint.set-note { margin: 0.9rem 0 0; }
+.set-master { padding: 0.9rem 1rem; margin-bottom: 0.4rem; background: var(--card-bg); border: 1px solid var(--gold-line); border-radius: var(--card-radius); }
+.set-master .ui-setting { padding: 0; border: 0; }
 .ui-setting .filter-chips .linkish { font-size: var(--fs-xs); }
 .set-page > .ui-settings-intro { margin-top: 0; }
 .set-page > .ui-setting:first-of-type { border-top: 0; }

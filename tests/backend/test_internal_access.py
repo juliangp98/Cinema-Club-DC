@@ -139,6 +139,8 @@ def table(i):
         ('GET', '/api/internal/news'): (OWN, {}),
         ('POST', '/api/internal/news'): (OWN, {'ids': [1]}),
         ('POST', '/api/internal/notifications/settings'): (OWN, {}),
+        ('GET', '/api/internal/privacy'): (OWN, {}),
+        ('POST', '/api/internal/privacy'): (OWN, {}),
         ('GET', '/api/internal/clubs'): (OWN, {}),
         ('POST', '/api/internal/link/verify'): (OWN, {'code': 'NOTACODE'}),
         # Films, theatres and settings: nobody in them
@@ -383,7 +385,7 @@ def test_a_viewer_only_looks_at_the_quotes(club):
         assert (r.status_code, r.json['code']) == (403, 'read_only')
     asks = {'quote_id': club.quote}
     assert {k: ask('GET', one, asks, me).json[k] for k in ('may_fix', 'may_remove')} == {'may_fix': False, 'may_remove': False}
-    assert ask('GET', '/api/internal/clubs/mine', {}, me).json == {'ok': True, 'writes': False}
+    assert ask('GET', '/api/internal/clubs/mine', {}, me).json == {'ok': True, 'writes': False, 'unsigned': False}
     for who in (person(club.d['Thaddeus']), person(NEWCOMER, here=True)):
         assert ask('GET', one, asks, who).json['may_fix']
         assert ask('GET', '/api/internal/clubs/mine', {}, who).json['writes']

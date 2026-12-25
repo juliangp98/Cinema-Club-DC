@@ -166,7 +166,7 @@ def last_week(recap):
         out.append(f"Most talked about: {f'[{plain(d['title'])}]({d['url']})' if d.get('url') else plain(d['title'])}, {d['comments']} comments.")
     if recap.get('poll'):
         p = recap['poll']
-        out.append(f"{plain(p['title'])}: {plain(p['winner']) or 'a member on the site'}, {p['kernels']} 🍿.")
+        out.append(f"{plain(p['title'])}: {plain(p['winner']) or 'a member'}, {p['kernels']} 🍿.")
     return ' '.join(out)
 
 
@@ -321,7 +321,7 @@ def missed_it(people):
 def _scores(people, limit=25):
     named = [f"**{plain(p['name'])}**" + (f" {p['kernels']:+d}" if p['kernels'] else '') for p in people if p.get('name')]
     more = len(people) - len(named[:limit])
-    return both(named[:limit] + ([f"{more} {'more' if named else 'on the site'}"] if more else []))
+    return both(named[:limit] + ([f"{more} {'more' if named else 'of you'}"] if more else []))
 
 
 def poll_winner(p):
@@ -332,7 +332,7 @@ def poll_winner(p):
     same = sum((t['kernels'], t['correct']) == (top[0]['kernels'], top[0]['correct']) for t in top)
     tied, of = p.get('tied') or same, len(p.get('winners') or [])       # (a backend from before `tied`: as many as it lists)
     how = f"{top[0]['kernels']} 🍿" + (f", {top[0]['correct']} of {of} right" if of > 1 else '')
-    names = [f"**{plain(t['name'])}**" if t.get('name') else 'a member on the site' for t in top[:tied]]
+    names = [f"**{plain(t['name'])}**" if t.get('name') else 'a member' for t in top[:tied]]
     return f'{start(names[0])} wins with {how}.' if tied == 1 else f"{start(both(names) if tied <= len(top) else f'{number(tied)} of you')} tie at {how}."
 
 

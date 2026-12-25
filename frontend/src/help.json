@@ -271,6 +271,10 @@
    "label": "Cinema Club DC on GitHub",
    "to": "https://github.com/juliangp98/Cinema-Club-DC#docs"
   },
+  "keep-out": {
+   "label": "Settings → Privacy",
+   "to": "/me?tab=settings&page=privacy#keep-out"
+  },
   "privacy-taste": {
    "label": "Settings → Privacy",
    "to": "/me?tab=settings&page=privacy#show-taste"
@@ -681,7 +685,7 @@
     {
      "id": "bingo-win-name",
      "q": "Will a bingo win post name me?",
-     "a": "Yes, with a picture of your card, unless you've turned off “Your bingo wins” in [Settings → Privacy](profile-sharing), or in Discord under /profile, Alerts. Then nothing's posted. A square on that picture names a film only if the channel has heard you saw it. You can post your card yourself either way: Share on [the bingo page](play-bingo), or the button in the bot's message about your bingo."
+     "a": "Yes, with a picture of your card, unless you've turned off “Your bingo wins” in [Settings → Privacy](profile-sharing), or in Discord under /profile, Privacy. Then nothing's posted. A square on that picture names a film only if the channel has heard you saw it. You can post your card yourself either way: Share on [the bingo page](play-bingo), or the button in the bot's message about your bingo."
     },
     {
      "id": "game-reminders",
@@ -743,7 +747,7 @@
     {
      "id": "link-discord",
      "q": "How do I link Discord?",
-     "a": "[Settings → Account](profile-discord) → Connect Discord (or sign in with Discord). Or press Get a code there, and enter it in Discord: `/profile`, Site account, Enter a code. Linking puts your site and Discord activity together."
+     "a": "[Settings → Account](profile-discord) → Connect Discord (or sign in with Discord). Or press Get a code there, and enter it in Discord: `/profile`, Account, Enter a code. Linking puts your site and Discord activity together."
     },
     {
      "id": "connect-server",
@@ -753,7 +757,7 @@
     {
      "id": "discord-shows",
      "q": "What shows up in the club's Discord?",
-     "a": "Only what you choose. In [Settings → Privacy](profile-sharing), pick Ask me, Always or Never for your plans, your watchlist (the Monday digest naming you), your comments, challenges and any polls you make, and switch [your bingo wins](help:bingo-win-name) and [milestones](help:milestones) on or off, which goes for [new stats](help:new-stats) too (both start on). With Ask me for your plans, what's on tonight names you only for the plans you've posted in the channel yourself, and counts you for the rest; the Monday digest and a showing's own card still say you're going. With Never you're only counted. In Discord, /profile, Alerts has your plans, wins and milestones too. Each club's Discord server shows only that club, and only members who've linked Discord and are in that server ever appear there."
+     "a": "Only what you choose. In [Settings → Privacy](profile-sharing), pick Ask me, Always or Never for your plans, your watchlist (the Monday digest naming you), your comments, challenges and any polls you make, and switch [your bingo wins](help:bingo-win-name) and [milestones](help:milestones) on or off, which goes for [new stats](help:new-stats) too (both start on). With Ask me for your plans, what's on tonight names you only for the plans you've posted in the channel yourself, and counts you for the rest; the Monday digest and a showing's own card still say you're going. With Never you're only counted. To be named in none of it, there's [one switch](help:keep-out). All of this is in Discord too, under /profile, then Privacy. Each club's Discord server shows only that club, and only members who've linked Discord and are in that server ever appear there."
     },
     {
      "id": "channel-posts",
@@ -771,6 +775,11 @@
      "a": "You said something to it: “good bot”, “bad bot”, “clanker”, “thanks”, “shut up”. It answers those with an emoji, and now and then with a line from a film. It counts when you reply to one of its messages, tag it, name it or write to it in a DM, and “good bot” or “bad bot” also count on their own in the ten minutes after it posts something. If you ask it something in the same message, it answers that too. No AI reads these."
     },
     {
+     "id": "keep-out",
+     "q": "Can I keep my name out of the channel?",
+     "a": "Yes, all at once: “Keep my name out” is at the top of [Settings → Privacy](keep-out), and under /profile, then Privacy, in Discord. While it's on, the bot counts you in your clubs' channels and never names you, whoever's asking and whatever they post: no plans, milestones, stats, leaderboard, bingo wins or month's card, a poll's results say “a member”, and when anyone writes to CinemaBot there, it isn't told who you are. The stats about you that are up come down, and a post that's still changing, like tonight's or a poll, loses your name the next time it does. Older ones stay as they were.\n\nWhat you post yourself still goes up: a plan, a poll, a comment, a challenge you start, or your own card. Somebody can still type your name, of course, and members of your clubs still see you here on the site.\n\nYour other choices are kept underneath, so turning it off puts everything back the way you had it. What you did in the meantime isn't announced then."
+    },
+    {
      "id": "ask-the-bot",
      "q": "Can I ask CinemaBot what I've seen?",
      "a": "Yes. Tag it in your club's server (“@CinemaBot how many films have I seen this year?”), or just write to it in a DM, where it answers everything. Try “what did I think of Heat?”, “who's seen the most?”, “has Ben seen Alien?”. It knows your numbers and your ratings of a film each time you saw it, who's ahead, and the club's month and year. In a channel, where everybody reads the answer, it's only told what's been said there already, even about you: a film or a rating you never posted stays out of it. In a DM it has all of yours. About anybody else it only has what your club can already see, and nothing about somebody who's turned off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones). An AI service (Groq) writes the answer: a few of those numbers go with your message, with people's names and nothing else about them, and only when that's what you asked. If it isn't told something it should say it doesn't know."
@@ -783,7 +792,7 @@
     {
      "id": "milestones",
      "q": "What are milestones?",
-     "a": "Someone's 10th, 25th, 50th or 100th film of the year, posted in the club's Discord if the club has milestones on. So is whoever has just taken [a theatre's keys](help:theatre-map), by having been there the most this year. The film is named too, but only if the channel has heard about it already: you shared your RSVP there, or posted about the film. Only a film seen in the last couple of days sets one off. Older ones still count, but adding or reading them in is never announced. To keep your name out, turn off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones), or in Discord /profile, then Alerts."
+     "a": "Someone's 10th, 25th, 50th or 100th film of the year, posted in the club's Discord if the club has milestones on. So is whoever has just taken [a theatre's keys](help:theatre-map), by having been there the most this year. The film is named too, but only if the channel has heard about it already: you shared your RSVP there, or posted about the film. Only a film seen in the last couple of days sets one off. Older ones still count, but adding or reading them in is never announced. To keep your name out, turn off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones), or in Discord /profile, then Privacy."
     },
     {
      "id": "new-stats",

@@ -236,13 +236,14 @@ def look(group, now=None, catch_up=False):
     if not rose:
         return
     lately, _ = _counts(group, at, since(at))
-    for uid in sorted(rose):
+    may = set(nameable(group))                              # (whoever may not be named is no news later either, when they may)
+    for uid in sorted(rose & may):
         marks = [m for m in _marks(films[uid]) if m > max(before[uid], films[uid] - lately[uid])]       # their m-th, by when they saw them, was just now
         if marks:
             _say(group, f'films:{at.year}:{uid}:{marks[-1]}', {'what': 'films', 'year': at.year, 'user_id': uid, 'n': marks[-1]})
     first = len(keys) == 1 and not was['keys'] and not _any_key_yet(group, at.year)
     for tid, uid in keys.items():
-        if uid in rose and was['keys'].get(str(tid)) != uid and visits[tid][uid][1][0] >= since(at):
+        if uid in rose & may and was['keys'].get(str(tid)) != uid and visits[tid][uid][1][0] >= since(at):
             by = sorted(visits[tid], key=lambda u: (u != uid, -visits[tid][u][0], u))
             _say(group, f'key:{at.year}:{tid}:{uid}:{visits[tid][uid][0]}',
                  {'what': 'key', 'theatre_id': tid, 'user_id': uid, 'visits': [[u, visits[tid][u][0]] for u in by], 'first': first})

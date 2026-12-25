@@ -69,43 +69,69 @@ test("your settings: which alerts, and your name, saved as you go", async () => 
   expect(screen.queryByRole("group", { name: "Initials color" })).toBeNull();  // it's only behind initials
 });
 
-const PREFS = { rsvp: "ask", poll: "ask", comment: "ask", watchlist: "never", games: "always", challenge: "ask", milestones: "always" };
 const THREE = [["ask", "Ask me"], ["always", "Always"], ["never", "Never"]], TWO_WAYS = [["never", "Off"], ["always", "On"]];
-const kinds = prefs => [["rsvp", "Your plans", THREE], ["milestones", "Milestones, stats and the month's card", TWO_WAYS], ["comment", "Your comments", THREE]]       // the backend's (sharing.share_choices)
-  .map(([kind, label, modes]) => ({ kind, label, hint: "h", modes, value: prefs[kind] }));
-const sharing = { available: true, reason: null, prefs: PREFS, channel: "movies", choices: kinds(PREFS) };
+// Privacy, as the backend has it (privacy.of): it keeps the choices under "Keep my name out" and gives them back.
+function privacy(more) {
+  const kept = { rsvp: "ask", milestones: "always", comment: "ask", ...more?.choices };
+  const on = { taste: false, stars: false, stats: true, habits: true, lines: true };
+  let out = !!more?.out;
+  const page = () => ({
+    available: true, reason: null, channel: "movies", out, user: { ...user, share_prefs: kept },
+    choices: [["rsvp", "Your plans", THREE], ["milestones", "Milestones, stats and the month's card", TWO_WAYS], ["comment", "Your comments", THREE]]
+      .map(([kind, label, modes]) => ({ kind, label, hint: "h", modes, value: out ? "never" : kept[kind] })),
+    page: [["taste", "Your taste"], ["stars", "Your stars"], ["stats", "Your stats"], ["habits", "Your movie habits"], ["lines", "Lines from your reviews"]]
+      .map(([key, label]) => ({ key, label, hint: "h", on: on[key], needs: key === "stars" ? more?.needs ?? null : null })), ...more?.page });
+  return { "GET /api/me/privacy": () => page(), "PUT /api/me/privacy": body => {
+    if ("out" in body) out = body.out;
+    if (body.choice) kept[body.choice[0]] = body.choice[1];
+    Object.assign(on, body.page);
+    return page();
+  } };
+}
 
 test("privacy: what the bot can say in the channel, then what's on your page", async () => {
-  const calls = mockApi({ "GET /api/me/taste": taste, "PUT /api/me/taste": body => ({ ...taste, ...body }), "PUT /api/auth/profile": body => ({ user: { ...user, ...body } }),
-    "GET /api/me/letterboxd": { connected: true, username: "ana", ratings: false, clues: true }, "PUT /api/me/letterboxd": body => ({ connected: true, username: "ana", ...body }),
-    "GET /api/discord/prefs": sharing, "PUT /api/discord/prefs": body => ({ ...sharing, prefs: { ...PREFS, ...body }, choices: kinds({ ...PREFS, ...body }) }) });
-  const setUser = vi.fn();
-  myPage("privacy", user, { shell: { setUser } });
+  const calls = mockApi(privacy());
+  const setUser = vi.fn(), tasteChanged = vi.fn();
+  myPage("privacy", user, { shell: { setUser, tasteChanged } });
   const channel = within(await screen.findByRole("group", { name: "In #movies" }));
   expect([...document.querySelectorAll("#profile-sharing .ui-setting-label > span")].map(e => e.textContent))
     .toEqual(["Your plans", "Milestones, stats and the month's card", "Your comments"]);
   await userEvent.click(within(channel.getByRole("group", { name: "Your plans" })).getByRole("button", { name: "Never" }));
   await userEvent.click(channel.getByRole("switch", { name: "Milestones, stats and the month's card" }));
-  await userEvent.click(within(channel.getByRole("group", { name: "Your comments" })).getByRole("button", { name: "Ask me" }));       // already that
   const mine = within(screen.getByRole("group", { name: "On your page here" }));
-  await userEvent.click(mine.getByRole("switch", { name: "Your taste" }));
-  await userEvent.click(mine.getByRole("switch", { name: "Your stars" }));
-  await userEvent.click(mine.getByRole("switch", { name: "Your stats" }));
-  await userEvent.click(mine.getByRole("switch", { name: "Your movie habits" }));
-  await userEvent.click(mine.getByRole("switch", { name: "Lines from your reviews" }));
-  expect(calls.filter(c => c.method === "PUT").map(c => [c.path, c.body])).toEqual([
-    ["/api/discord/prefs", { rsvp: "never" }], ["/api/discord/prefs", { milestones: "never" }], ["/api/me/taste", { public: true }], ["/api/me/letterboxd", { ratings: true }],
-    ["/api/auth/profile", { stats_shown: false }], ["/api/auth/profile", { roastable: false }], ["/api/me/letterboxd", { clues: false }]]);
-  expect(setUser).toHaveBeenCalledWith(expect.objectContaining({ share_prefs: { ...PREFS, rsvp: "never" } }));
+  for (const name of ["Your taste", "Your stars", "Your stats", "Your movie habits", "Lines from your reviews"]) await userEvent.click(mine.getByRole("switch", { name }));
+  expect(calls.filter(c => c.method === "PUT").map(c => c.body)).toEqual([{ choice: ["rsvp", "never"] }, { choice: ["milestones", "never"] },
+    { page: { taste: true } }, { page: { stars: true } }, { page: { stats: false } }, { page: { habits: false } }, { page: { lines: false } }]);
+  expect(setUser).toHaveBeenCalledWith(expect.objectContaining({ share_prefs: expect.objectContaining({ rsvp: "never" }) }));
+  expect(tasteChanged).toHaveBeenCalled();
   cleanup();
-  mockApi({ "GET /api/me/taste": taste, "GET /api/me/letterboxd": noLists, "GET /api/discord/prefs": { ...sharing, channel: null } });
+  mockApi(privacy({ needs: "letterboxd", page: { channel: null } }));
   myPage("privacy", user);
   expect(await screen.findByRole("group", { name: "In Discord" })).toBeInTheDocument();                             // two clubs, two channels
   expect(screen.getByRole("switch", { name: "Your stars" })).toBeDisabled();
+  expect(screen.getByText("Connect Letterboxd first.")).toBeInTheDocument();
   cleanup();
-  mockApi({ "GET /api/me/taste": taste, "GET /api/me/letterboxd": noLists, "GET /api/discord/prefs": { available: false, reason: "not_linked", prefs: PREFS } });
+  mockApi(privacy({ page: { available: false, reason: "not_linked" } }));
   myPage("privacy", user);
-  expect(await screen.findByText(/Link your Discord \(under Account\)/)).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "link yours" })).toHaveAttribute("href", "/me?tab=settings&page=account#profile-discord");
+  expect(screen.queryByRole("switch", { name: /Keep my name out/ })).toBeNull();                                     // there's no channel to keep it out of
+});
+
+test("one switch keeps your name out of the channel, and gives your choices back", async () => {
+  const calls = mockApi(privacy({ choices: { comment: "always" } }));
+  myPage("privacy", user);
+  const master = await screen.findByRole("switch", { name: "Keep my name out of #movies" });
+  expect(master).not.toBeChecked();
+  await userEvent.click(master);
+  expect(calls.at(-1).body).toEqual({ out: true });
+  expect(master).toBeChecked();
+  expect(screen.getByText(/The bot counts you there without naming you/)).toBeInTheDocument();
+  expect(screen.getByText(/Everything the bot could post about you is on Never/)).toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Your plans" })).toBeNull();
+  expect(screen.getByRole("switch", { name: "Your stats" })).toBeInTheDocument();                                    // your page here is its own thing
+  await userEvent.click(master);
+  const comments = within(screen.getByRole("group", { name: "Your comments" }));
+  expect(comments.getByRole("button", { name: "Always" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("alerts: your Letterboxd watchlist, saved searches, and the DM about a file in a channel", async () => {

@@ -1,4 +1,4 @@
-"""/profile: you (stubs, watchlist, taste, Letterboxd, alerts, site account), and anyone else in
+"""/profile: you (stubs, watchlist, stats, your month), your settings (taste, Letterboxd, alerts, privacy, account), and anyone else in
 the club. Screens on the menus' frame (menu.py). Letterboxd's are in members.py, the alerts' in alerts.py.
 
 In an address: `u` who it's about, by their Discord id, `a` who's asking (compare), `i` one of your stubs
@@ -49,14 +49,15 @@ async def _card_of(what, u, by=None):
 
 @menu.screen('profile', kind=OWN)
 async def mine(m, u=''):
-    """You, and a button for each thing that's yours."""
+    """You, then what's yours to look at, then your settings, by the names they have on the site."""
     if u != m.uid:
         return menu.to('person', u=u) if u else menu.to('profile', u=m.uid)
     p = await api.get('/api/internal/profile', **m.who)
     return menu.Card(people_embeds.profile_embed(p, own=True), [
-        [menu.button('Stubs', menu.to('stubs', u=u)), menu.button('Watchlist', menu.to('watchlist', u=u)), menu.button('Taste', menu.to('taste')),
-         menu.button('Letterboxd', menu.to('letterboxd')), menu.button('Alerts', menu.to('alerts'))],
-        [menu.button('Stats', menu.to('stats', u=u)), menu.button('My month', menu.to('my-month', u=u)), menu.button('Site account', menu.to('account'))] + ([] if m.dm else [menu.button('Someone else', menu.to('someone'))])],
+        [menu.button('Stubs', menu.to('stubs', u=u)), menu.button('Watchlist', menu.to('watchlist', u=u)), menu.button('Stats', menu.to('stats', u=u)),
+         menu.button('My month', menu.to('my-month', u=u))] + ([] if m.dm else [menu.button('Someone else', menu.to('someone'))]),
+        [menu.button('Taste', menu.to('taste')), menu.button('Letterboxd', menu.to('letterboxd')), menu.button('Alerts', menu.to('alerts')),
+         menu.button('Privacy', menu.to('privacy')), menu.button('Account', menu.to('account'))]],
         site=('Your page', f'{SITE_URL}/me'))
 
 
@@ -368,6 +369,47 @@ async def bio(m, bio):
     await api.post('/api/internal/profile', {**m.who, 'bio': bio})
     m.say('Saved.')
     return menu.to('taste')
+
+
+# ─── Privacy ──────────────────────────────────────────────────────────────────
+# What people see of you: the same page as on the site, in the backend's words (privacy.py there). `k`: what's being changed, 'rsvp-never'.
+
+PRIVACY = '/api/internal/privacy'
+
+
+@menu.screen('privacy', parent='profile')
+async def privacy(m):
+    """What the bot may do with your name in the channel, what's on your page on the site, and one button that keeps your name out."""
+    p = await api.get(PRIVACY, **m.who)
+    where, page = people_embeds.in_channel(p), [x for x in p['page'] if not x['needs']]
+    return menu.Card(people_embeds.privacy_embed(p), films.rows_of(
+        p['available'] and not p['out'] and menu.pick(f'Change one in {where}', [(f"{c['label']}: {name}", f"{c['kind']}-{v}") for c in p['choices'] for v, name in c['modes'] if v != c['value']],
+                                                      menu.to('priv-one', k=menu.PICK)),
+        menu.pick('On your page: tick any', [(x['label'], x['key'], x['about']) for x in page], menu.to('priv-page'),
+                  chosen=[x['key'] for x in page if x['on']], least=0, most=len(page)),
+        p['available'] and [menu.button('Use my name again', menu.to('priv-out')) if p['out'] else menu.button(f'Keep my name out of {where}'[:80], menu.to('priv-out', on='1'), 'main')]),
+        site=('On the site', f'{SITE_URL}/me?tab=settings&page=privacy'))
+
+
+async def _private(m, **what):
+    await api.post(PRIVACY, {**m.who, **what})
+    m.say('Saved.')
+    return menu.to('privacy')
+
+
+@menu.action('priv-one')
+async def privacy_one(m, k=''):
+    return await _private(m, choice=k.split('-'))
+
+
+@menu.action('priv-page')
+async def privacy_page(m):
+    return await _private(m, page={x['key']: x['key'] in m.picked for x in (await api.get(PRIVACY, **m.who))['page'] if not x['needs']})
+
+
+@menu.action('priv-out')
+async def privacy_out(m, on=''):
+    return await _private(m, out=on == '1')
 
 
 # ─── Your account on the site ─────────────────────────────────────────────────

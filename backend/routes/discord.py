@@ -3,11 +3,12 @@
 Routes (and their own helpers) moved out of app.py in R9b; shared helpers
 and the models are imported from app."""
 import places
-from app import (DiscordPost, Group, GroupMembership, Poll, RSVP, Showtime, ShowtimeThread, _active_membership,
-    _as_int, _live_post, _parse_post_at, app, current_user, db, discord_clubs, discord_group, jsonify,
+from app import (DiscordPost, Group, Poll, RSVP, Showtime, ShowtimeThread, _active_membership,
+    _as_int, _live_post, _parse_post_at, app, current_user, db, discord_group, jsonify,
     on_discord, post_dict, queue_poll_post, queue_rsvp_share, request, require_auth, require_role,
     role_at_least, set_share_pref, share_prefs, unshare_rsvp)
-from sharing import ask_whos_in, post_bingo, post_recap, post_stat, share_choices
+import privacy
+from sharing import ask_whos_in, post_bingo, post_recap, post_stat
 
 
 def _can_manage_post(user, p):
@@ -21,7 +22,7 @@ def _can_manage_post(user, p):
 @app.route('/api/discord/prefs', methods=['GET', 'PUT'])
 @require_auth
 def discord_prefs():
-    """Your "Ask / Always / Never" choice per kind (`choices`: as Settings, Privacy lists them), and whether sharing is
+    """Your "Ask / Always / Never" choice per kind, and whether sharing is
     available to you: in the club tied to the Discord server, with Discord
     linked, and in that server. `reason` says what's missing."""
     user = current_user()
@@ -29,17 +30,19 @@ def discord_prefs():
         for kind, value in (request.json or {}).items():
             set_share_pref(user, kind, value)
         db.session.commit()
-    # Any club of yours with a Discord server counts: the choices are yours, for each of them.
-    with_server = [m.group_id for m in GroupMembership.query.filter_by(user_id=user.id, status='active')
-                   if discord_group(m.group_id)]
-    reason = ('no_club' if not with_server
-              else 'not_linked' if not user.discord_user_id
-              else 'not_in_server' if not discord_clubs(user) else None)
-    from app import discord_server
-    channels = {(s and s.channel_name) for s in map(discord_server, discord_clubs(user) if reason is None else ())}
-    return jsonify({'prefs': share_prefs(user), 'available': reason is None, 'reason': reason,
-                    'channel': channels.pop() if len(channels) == 1 else None,              # its name, if they're all called the same
-                    'choices': share_choices(user)})
+    reason = privacy.not_there(user)
+    return jsonify({'prefs': share_prefs(user), 'available': reason is None, 'reason': reason})
+
+
+@app.route('/api/me/privacy', methods=['GET', 'PUT'])
+@require_auth
+def my_privacy():
+    """Settings, Privacy (privacy.of): PUT {out: bool}, {choice: [kind, value]} or {page: {what: bool}}. The same page is in /profile in Discord."""
+    user = current_user()
+    if request.method == 'PUT':
+        privacy.change(user, request.json or {})
+        db.session.commit()
+    return jsonify({**privacy.of(user), 'user': user.own_dict()})
 
 
 @app.route('/api/discord/shares', methods=['POST'])

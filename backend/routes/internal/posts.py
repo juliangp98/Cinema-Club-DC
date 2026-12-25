@@ -7,10 +7,9 @@ import chat_stats
 import taste
 import places
 from app import (ActivityEvent, BotSetting, DiscordPost, DiscordServer, DiscordServerMember, Group,
-    Notification, RSVP, SavedSearch, ScrapeEvent, Showtime, ShowtimeThread, Theatre, User, Watchlist,
+    Notification, SavedSearch, ScrapeEvent, Showtime, Theatre, User, Watchlist,
     _group_showtime_query, _notify_settings, _utcnow_naive, app, attended_showtime_ids, build_leaderboard, db,
-    jsonify, on_discord, post_dict, render_post, request, set_share_pref, share_prefs, timedelta)
-from sharing import SHARE_KINDS, SHARE_ONLY
+    jsonify, on_discord, out_since, plans_changed, post_dict, render_post, request, set_share_pref, timedelta)
 from routes.internal.common import _present_changed, club_only, require_internal, resolve_discord_user
 
 
@@ -99,17 +98,7 @@ def internal_discord_members():
         db.session.add(DiscordServerMember(guild_id=guild, discord_user_id=i))
     changed = joined | left
     if changed:
-        users = [u.id for u in User.query.filter(User.discord_user_id.in_(changed))]
-        upcoming = {r.showtime_id for r in RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id).filter(
-            RSVP.user_id.in_(users), RSVP.group_id == group_id, Showtime.start_time >= places.club_now(db.session.get(Group, group_id)))} \
-            if users else set()
-        if upcoming:
-            ShowtimeThread.query.filter(ShowtimeThread.group_id == group_id,
-                                        ShowtimeThread.showtime_id.in_(upcoming)) \
-                .update({'card_dirty': True}, synchronize_session=False)
-            DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.kind == 'invite',
-                                     DiscordPost.ref_id.in_(upcoming), DiscordPost.status == 'posted') \
-                .update({'dirty': True}, synchronize_session=False)
+        plans_changed([u.id for u in User.query.filter(User.discord_user_id.in_(changed))], group_id)
     if data.get('full'):
         if server:
             server.reported_at, server.member_count = _utcnow_naive(), len(clean('ids'))
@@ -211,14 +200,18 @@ def internal_chat_context():
     """Compact per-user + what's-playing bundle powering the bot's @-mention
     chatbot. Everything is bounded to keep the prompt small, and the bot is
     told to treat `upcoming` as the ONLY source of real screenings. `seen`: when the message asks what
-    somebody or the club has seen, a few lines about that (chat_stats.py): with ?dm=1, for nobody else to read."""
+    somebody or the club has seen, a few lines about that (chat_stats.py): with ?dm=1, for nobody else to read. In a channel, `unsaid` is
+    whoever keeps their name out of it (chat_stats.unsaid), and somebody asking who does is just somebody."""
     discord_id = str(request.args.get('discord_user_id') or '').strip()
     group_id = request.args.get('group_id', type=int)
     group = db.session.get(Group, group_id) if group_id else None
     now = places.club_now(group)
 
     user = User.query.filter_by(discord_user_id=discord_id).first() if discord_id else None
-    out = {'user': {'linked': bool(user)}, 'seen': []}
+    dm = request.args.get('dm') == '1'
+    out = {'user': {'linked': bool(user)}, 'seen': [], 'unsaid': [] if dm or not group else chat_stats.unsaid(group)}
+    if not dm and out_since(user):                       # (not their name, their list or their place: it could say any of it back)
+        user = None
 
     if user:
         out['user'].update({
@@ -269,7 +262,7 @@ def internal_chat_context():
     if prompt and group:
         import discover
         out['picks'] = discover.chat_picks(group, user, prompt[:500], now)
-        out['seen'] = chat_stats.about(group, user, prompt[:500], dm=request.args.get('dm') == '1')
+        out['seen'] = chat_stats.about(group, user, prompt[:500], dm=dm)
 
     # Always include what's playing (group-scoped) so unlinked askers still get help.
     upcoming = (_group_showtime_query(group)
@@ -330,6 +323,21 @@ def internal_notification_dm_sent():
     return jsonify({'marked': len(ids)})
 
 
+@app.route('/api/internal/privacy', methods=['GET', 'POST'])
+@require_internal
+def internal_privacy():
+    """Privacy in /profile: what people see of whoever's asking (privacy.of), and changing it (privacy.change)."""
+    import privacy
+    data = (request.json or {}) if request.method == 'POST' else request.args
+    user, err = resolve_discord_user(data)
+    if err:
+        return err
+    if request.method == 'POST':
+        privacy.change(user, data)
+    db.session.commit()
+    return jsonify(privacy.of(user))
+
+
 @app.route('/api/internal/notifications/settings', methods=['POST'])
 @require_internal
 def internal_notification_settings():
@@ -343,9 +351,6 @@ def internal_notification_settings():
         notify.set_prefs(user, data)
     if isinstance(data.get('digest_mentions'), bool):       # "mention me in the Monday digest"
         set_share_pref(user, 'watchlist', 'always' if data['digest_mentions'] else 'never')
-    for kind, on in (data.get('posts') if isinstance(data.get('posts'), dict) else {}).items():      # what goes in the channel by itself: {kind: bool}
-        if kind in SHARE_KINDS and isinstance(on, bool) and on != (share_prefs(user)[kind] == 'always'):
-            set_share_pref(user, kind, 'always' if on else 'never' if kind in SHARE_ONLY else 'ask')
     if isinstance(data.get('remove_search'), int):           # "stop alerts for" a saved search
         SavedSearch.query.filter_by(id=data['remove_search'], user_id=user.id).delete()
     db.session.commit()

@@ -108,7 +108,7 @@ def test_the_film_leaderboard():
              'hidden': 2}
     e = embeds.leaderboard_embed(board, 'films', 'month', now)
     assert (e.title, e.description) == ('December', '1\\. **Ben** 12 (7 at the theatre)\n2\\. **Ana** 3 (3 at the theatre)')
-    assert e.footer.text == '+2 on the site'
+    assert e.footer.text == 'And 2 more'
     out = embeds.leaderboard_embed({'rows': board['rows'][1:]}, 'films', 'year', now)
     assert (out.title, out.description) == ('2026', '2\\. **Ana** 3')                       # all at a theatre: just the number
     assert 'Post a ticket' in embeds.leaderboard_embed({}, 'films', 'all', now).description

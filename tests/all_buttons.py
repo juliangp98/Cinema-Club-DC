@@ -53,7 +53,7 @@ def said(i):
         'chal-asked': dict(c=i.challenge), 'chal-do': dict(c=i.challenge, a='accept'), 'chal-games': dict(c=i.challenge, n=3),
         'chal-play': dict(c=i.challenge), 'chal-say': dict(c=i.challenge, t=1, a='a'), 'chal-back': dict(c=i.challenge, u=i.u['Wilhelmina']),
         'chal-bet': dict(c=i.challenge, u=i.u['Wilhelmina'], n=1), 'roast-me': dict(u=i.u['Wilhelmina']), 'roast': dict(k=i.roast),
-        'zip-quiet': dict(off='1'), 'lb-connect': None, 'lb-mine': dict(a='1'), 'lb-save': None, 'lb-club': None, 'lb-fill': None, 'lb-whose': dict(n='nobodys_yet'), 'lb-is': dict(n='nobodys_yet'),
+        'priv-one': dict(k='rsvp-never'), 'priv-out': dict(on='1'), 'zip-quiet': dict(off='1'), 'lb-connect': None, 'lb-mine': dict(a='1'), 'lb-save': None, 'lb-club': None, 'lb-fill': None, 'lb-whose': dict(n='nobodys_yet'), 'lb-is': dict(n='nobodys_yet'),
         'profile': dict(u=w), 'stubs': dict(u=w), 'went': dict(s=i.past), 'stats': dict(u=w), 'my-month': dict(u=w), 'month-to-post': dict(p='2026', u=w), 'their-month': dict(p='2026', u=w), 'stat': dict(n='nights:me:2026', u=w), 'stub': dict(i=f'f{i.stub}'),
         'fix-where': dict(i=f'f{i.stub}', w='home'), 'fix-format': dict(i=f'f{i.stub}'), 'fix-day': dict(i=f'f{i.stub}'), 'fix-film': dict(i=f'f{i.stub}'),
         'watchlist': dict(u=w), 'bio': None, 'code': None, 'whose-code': dict(c='NOTACODE'), 'use-code': dict(c='NOTACODE'), 'person': dict(u=w), 'their-stubs': dict(u=w), 'their-stats': dict(u=w),

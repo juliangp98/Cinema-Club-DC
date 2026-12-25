@@ -222,6 +222,11 @@ async def on_raw_reaction_remove(payload):
     await tapped(payload, False)
 
 
+def _ask(name, question):
+    """"Ana, what film was it?", or without a name for somebody who keeps theirs out of the channel."""
+    return f'{name}, {question}' if name else question[0].upper() + question[1:]
+
+
 async def tapped(payload, on):
     what = stub_emoji.meaning(payload.emoji)
     if not what or not payload.guild_id or (client.user and payload.user_id == client.user.id):
@@ -239,7 +244,7 @@ async def tapped(payload, on):
         said = await api.post('/api/internal/stubs/tap', {**who, 'message_id': str(payload.message_id), 'what': what, 'on': on})
         if said.get('film'):                                 # 🤷 on their own ticket
             message = await ch.fetch_message(payload.message_id)
-            await ch.send(f"{said['name']}, what film was it?", view=WhatView(member.id, message), reference=message, mention_author=False,
+            await ch.send(_ask(said['name'], 'what film was it?'), view=WhatView(member.id, message), reference=message, mention_author=False,
                           delete_after=QUESTION_FOR, allowed_mentions=discord.AllowedMentions.none())
             return
         if not said.get('facts'):
@@ -247,7 +252,7 @@ async def tapped(payload, on):
         message = await ch.fetch_message(payload.message_id)
         await react(message, said['facts'])
         if said['which'] is not None:
-            await ch.send(f"{said['name']}, which theatre was it?", view=WhichView(member.id, message, said['which']),
+            await ch.send(_ask(said['name'], 'which theatre was it?'), view=WhichView(member.id, message, said['which']),
                           reference=message, mention_author=False, delete_after=QUESTION_FOR,
                           allowed_mentions=discord.AllowedMentions.none())
     except Exception as err:

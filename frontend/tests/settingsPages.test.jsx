@@ -41,8 +41,9 @@ const SERVER = {
     types_info: [["showings", "films"], ["favorites", "films"], ["searches", "films"], ["digest", "club"], ["join_requests", "running"]].map(([key, group]) => ({ key, label: key, hint: "h", group, group_label: group })), searches: [{ id: 1, label: "Noir", path: "/browse?mood=noir" }] },
   "GET /api/me/calendar": { personal: "https://x.test/1.ics", clubs: [] }, "GET /api/auth/providers": { discord: true },
   "GET /api/me/changes": { items: [{ id: 1, headline: "Ana gave you 2 kernels", club: "Club", detail: "for the popcorn", at: "2026-10-01T10:00:00Z" }] },
-  "GET /api/discord/prefs": { available: true, channel: "movies", prefs: { rsvp: "ask", poll: "ask", comment: "ask", watchlist: "ask", games: "always", challenge: "ask", milestones: "always" },
-    choices: [{ kind: "rsvp", label: "Your plans", hint: "h", value: "ask", modes: THREE }, { kind: "milestones", label: "Milestones", hint: "h", value: "always", modes: [["never", "Off"], ["always", "On"]] }] },
+  "GET /api/me/privacy": { available: true, reason: null, channel: "movies", out: false,
+    choices: [{ kind: "rsvp", label: "Your plans", hint: "h", value: "ask", modes: THREE.map(m => [m[0], m[1]]) }, { kind: "milestones", label: "Milestones", hint: "h", value: "always", modes: [["never", "Off"], ["always", "On"]] }],
+    page: ["taste", "stars", "stats", "habits", "lines"].map(key => ({ key, label: key, hint: "h", on: true, needs: null })) },
 };
 
 let at;

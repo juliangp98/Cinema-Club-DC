@@ -7,8 +7,8 @@ shows is gone) and never @-pings anyone. Only clubs with a Discord server
 
 And only members who've linked Discord AND are in that club's server
 (on_discord) ever appear there: their own shares, comments, names in lists,
-pings. Anyone else is at most a count ("+2 on the site"), whatever their
-settings say. Every question here is about one club: in server A doesn't
+pings. Anyone else is at most a count ("and 2 more"), whatever their
+settings say; and so is whoever keeps their name out (keep_out). Every question here is about one club: in server A doesn't
 mean seen in club B's."""
 from datetime import datetime, timedelta
 
@@ -16,8 +16,9 @@ import app as core
 import club_names
 import places
 import sent_once
-from app import (Challenge, db, DiscordPost, DiscordServer, DiscordServerMember, Group, GroupMembership, Poll, RSVP,
-                 SharedRsvp, Showtime, ShowtimeThread, Tournament, User)
+from once import once
+from app import (Challenge, ChallengePlayer, db, DiscordPost, DiscordServer, DiscordServerMember, GamePost, Group, GroupMembership, Poll, PollCategory, PollVote, RSVP,
+                 SharedRsvp, Showtime, ShowtimeThread, Tournament, TournamentPlayer, User)
 
 SHARE_KINDS = ('rsvp', 'poll', 'comment', 'watchlist', 'games', 'challenge', 'milestones')
 SHARE_CHOICES = ('ask', 'always', 'never')
@@ -55,8 +56,17 @@ def _chosen(user):
         return {}
 
 
+def out_since(user):
+    """When they turned "Keep my name out" on (naive UTC), or None: it's off. It sits on top of the seven choices, which stay as they were underneath."""
+    at = _chosen(user).get('out') if user else None
+    return datetime.fromisoformat(at) if at else None
+
+
 def share_prefs(user):
+    """{kind: 'ask', 'always' or 'never'}: all Never while their name's kept out."""
     raw = _chosen(user)
+    if raw.get('out'):
+        return dict.fromkeys(SHARE_KINDS, 'never')
     return {k: raw[k] if raw.get(k) in SHARE_ONLY.get(k, SHARE_CHOICES) else SHARE_DEFAULT.get(k, 'ask')
             for k in SHARE_KINDS}
 
@@ -80,6 +90,43 @@ def set_share_pref(user, kind, value):
         user.share_prefs = json.dumps({**_chosen(user), kind: value})       # only what they've picked: the rest is whatever it starts as
         if (kind, value) == ('milestones', 'never'):
             take_down_stats(user)
+
+
+def keep_out(user, on):
+    """"Keep my name out" on, or off again. On: the stats about them come down, as with Never, whatever was about to go up by itself doesn't, and what's
+    still being kept up to date is drawn again without them. The rest stays up, and has no name of theirs once it's changed. Off: it's all as they had it,
+    and nothing they did meanwhile is news. The caller commits."""
+    import json
+    if on == bool(out_since(user)):
+        return
+    chosen = {k: v for k, v in _chosen(user).items() if k != 'out'}
+    user.share_prefs = json.dumps({**chosen, 'out': core._utcnow_naive().isoformat()} if on else chosen)
+    if not on:
+        return
+    take_down_stats(user)
+    for p in GamePost.query.filter(GamePost.kind.in_(('news', 'bingo_win')), GamePost.status == 'approved'):
+        if json.loads(p.payload_json or '{}').get('user_id') == user.id:
+            p.status = 'expired'
+    DiscordPost.query.filter_by(user_id=user.id, kind='rsvp', status='pending').update({'status': 'cancelled'}, synchronize_session=False)
+    for gid in discord_clubs(user):
+        plans_changed([user.id], gid)
+    polls = {pid for pid, in db.session.query(PollCategory.poll_id).join(PollVote).filter(PollVote.user_id == user.id)}
+    in_it = {'poll': Poll.query.filter(db.or_(Poll.id.in_(polls), Poll.created_by == user.id), Poll.status != 'scored'),
+             'challenge': Challenge.query.join(ChallengePlayer).filter(ChallengePlayer.user_id == user.id, Challenge.status == 'open'),
+             'tournament': Tournament.query.join(TournamentPlayer).filter(TournamentPlayer.user_id == user.id, Tournament.status.in_(('open', 'running')))}
+    for kind, theirs in in_it.items():
+        DiscordPost.query.filter(DiscordPost.kind == kind, DiscordPost.ref_id.in_([x.id for x in theirs]), DiscordPost.status == 'posted').update(
+            {'dirty': True}, synchronize_session=False)
+
+
+def plans_changed(user_ids, group_id):
+    """The cards that list who's going (a thread's, "who's in?") to what these people have plans for: brought up to date."""
+    upcoming = {r.showtime_id for r in RSVP.query.join(Showtime, RSVP.showtime_id == Showtime.id).filter(
+        RSVP.user_id.in_(user_ids), RSVP.group_id == group_id, Showtime.start_time >= places.club_now(db.session.get(Group, group_id)))} if user_ids else set()
+    if upcoming:
+        ShowtimeThread.query.filter(ShowtimeThread.group_id == group_id, ShowtimeThread.showtime_id.in_(upcoming)).update({'card_dirty': True}, synchronize_session=False)
+        DiscordPost.query.filter(DiscordPost.group_id == group_id, DiscordPost.kind == 'invite', DiscordPost.ref_id.in_(upcoming),
+                                 DiscordPost.status == 'posted').update({'dirty': True}, synchronize_session=False)
 
 
 def take_down_stats(user):
@@ -144,8 +191,19 @@ def on_discord(user, group_id):
     return user.discord_user_id in ids and user.id not in out
 
 
+def sayable(user, group_id):
+    """May the bot say their name in this club's Discord, where there's no choice of its own for it (a poll's scores, a card they put up)?"""
+    return on_discord(user, group_id) and not out_since(user)
+
+
 def present_user_ids(group_id):
     return _present(group_id)[1]
+
+
+def kept_out(group_id):
+    """{user id: since when} of the people this club's Discord sees who keep their name out. (Read once a request.)"""
+    return once(('kept out', group_id), lambda: {u.id: at for u in User.query.filter(
+        User.id.in_(present_user_ids(group_id)), User.share_prefs.like('%"out"%')) if (at := out_since(u))})
 
 
 def discord_clubs(user):
@@ -439,7 +497,9 @@ def _render_post(p, now=None):
         import person_cards
         from refused import Refused
         try:
-            return {**person_cards.stat(db.session.get(Group, p.group_id), p.note, p.user), 'by': p.user.name} if on_discord(p.user, p.group_id) else None
+            told = person_cards.stat(db.session.get(Group, p.group_id), p.note, p.user) if on_discord(p.user, p.group_id) else None
+            about_them = (p.note.split(':') + [''])[1] == str(p.user_id)              # (one about the club, or somebody else, needn't say who shared it)
+            return told and {**told, 'by': p.user.name if about_them or sayable(p.user, p.group_id) else None}
         except Refused:
             return None
     if p.kind == 'recap':
@@ -468,10 +528,11 @@ def _render_post(p, now=None):
         return None
     if p.kind == 'poll_call':
         return poll_call_payload(poll, p)
+    theirs = p.user_id == poll.created_by                    # (they put it up themselves)
     if p.kind == 'poll':
-        return poll_payload(poll)
+        return poll_payload(poll, theirs=theirs)
     if p.kind == 'poll_results':
-        return poll_payload(poll, results=True) if poll.status == 'scored' else None
+        return poll_payload(poll, results=True, theirs=theirs) if poll.status == 'scored' else None
     return None
 
 

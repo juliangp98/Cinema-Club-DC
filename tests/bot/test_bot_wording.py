@@ -259,7 +259,7 @@ def test_who_had_a_polls_answer():
     import wording
     p = lambda name, n: {'name': name, 'kernels': n}
     assert wording.called_it([p('Ana', 4), p('Bo', 2)]) == '**Ana** +4 and **Bo** +2 called it.'
-    assert wording.called_it([p(None, 4), p(None, 2)]) == '2 on the site called it.'
+    assert wording.called_it([p(None, 4), p(None, 2)]) == '2 of you called it.'
     assert wording.called_it([]) == 'Nobody had that one.' and wording.missed_it([]) is None
     assert wording.missed_it([p('Cy', 0), p('Dee', -2)]) == 'Missed: **Cy** and **Dee** -2'
 
@@ -274,7 +274,7 @@ def test_who_won_a_poll():
     assert says(at('Ana'), at('Bo'), at('Cy'), tied=6) == 'Six of you tie at 12 🍿, 3 of 5 right.'           # more than are listed
     assert says(at('Ana'), at('Bo'), at('Cy', 1), tied=None) == '**Ana** and **Bo** tie at 12 🍿, 3 of 5 right.'   # an older backend doesn't say
     assert says(at('Ana'), at('Bo', 11), tied=None) == '**Ana** wins with 12 🍿, 3 of 5 right.'
-    assert says(at(None), at('Bo', 11)) == 'A member on the site wins with 12 🍿, 3 of 5 right.'
+    assert says(at(None), at('Bo', 11)) == 'A member wins with 12 🍿, 3 of 5 right.'
     assert says(at('Ana', 0, 0)) is None is says()                                     # nobody got anything: no winner
 
 

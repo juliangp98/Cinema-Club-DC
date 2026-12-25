@@ -14,7 +14,6 @@ import { SavedBeside, SavedHere, SettingRow, SettingsGroup, SwitchRow, useSaveSt
 import SettingsPage, { SettingsFront } from "../ui/SettingsPages";
 import { MY_SETTINGS, settingsPath } from "../settingsPages";
 import { ASK_ALWAYS_NEVER, Segmented } from "../ui/TicketRow";
-import { setSharePrefs } from "../ui/DiscordShare";
 import { useShell } from "../shell/AppShell";
 import CalendarLinks from "./CalendarLinks";
 import LetterboxdOwner from "./LetterboxdOwner";
@@ -27,10 +26,11 @@ import { askFirst } from "../ui/ask";
 // change it (the name and bio when you leave the box), and says so beside it.
 const AVATAR_COLORS = ["#e8a838", "#c45c3a", "#4a7c6f", "#7b5ea7", "#3a6bb5", "#b5503a"];
 
-// Why sharing isn't on offer: only members who've linked Discord and are in
-// the club's server ever appear there.
+// Why there's nothing to choose about the channel: only members who've linked Discord and are in
+// a club's server ever appear there.
 const UNAVAILABLE = {
-  not_linked: "Link your Discord (under Account) to share to the club's server. Until then, nothing you do here appears there.",
+  no_club: "None of your clubs has a Discord server, so there's nothing to choose here.",
+  not_linked: <>Nothing you do here appears in Discord until you <Link to={settingsPath(MY_SETTINGS, "account", "profile-discord")}>link yours</Link>.</>,
   not_in_server: "Your Discord is linked, but you're not in the club's server, so nothing you do here appears there. Join it to share.",
 };
 
@@ -93,7 +93,7 @@ function DiscordRow({ user, apiBase }) {
   return (
     <SettingRow label="Discord" id="profile-discord"
                 hint={user.discord_linked ? `Linked${user.discord_username ? ` as @${user.discord_username}` : ""}. Your site and Discord activity are one.`
-                  : code ? <>In Discord, open <code>/profile</code>, press Site account, then Enter a code: <code>{code}</code>. It runs out in 10 minutes.</>
+                  : code ? <>In Discord, open <code>/profile</code>, press Account, then Enter a code: <code>{code}</code>. It runs out in 10 minutes.</>
                   : "Link it to RSVP, vote and get DMs in the club's server."}>
       {!user.discord_linked && !code && oauth && <a className="btn btn-sm" href={`${apiBase}/api/auth/discord/start?mode=connect`}>Connect Discord</a>}
       {!user.discord_linked && !code && (
@@ -271,27 +271,16 @@ function AdminChanges({ apiBase, save }) {
   );
 }
 
-function SharingRows({ state, choose }) {
-  if (!state.available) return UNAVAILABLE[state.reason] ? <p className="ui-hint">{UNAVAILABLE[state.reason]}</p> : <p className="ui-hint">Your clubs have no Discord server, so there's nothing to choose here.</p>;
-  return state.choices.map(({ kind, label, hint, value, modes }) => (modes.length === 2 ? (            // (the backend's words: sharing.SHARE_WORDS)
-    <SwitchRow key={kind} id={`share-${kind}`} label={label} hint={hint} checked={value === modes[1][0]} onChange={v => choose(kind, modes[v ? 1 : 0][0])} />
-  ) : (
-    <SettingRow key={kind} stack id={`share-${kind}`} label={label} hint={hint}>
-      <Segmented label={label} options={modes.map(([status, name]) => ({ status, label: name }))} value={value} onChange={v => v && choose(kind, v)} />
-    </SettingRow>
-  )));
-}
-
 // What each page is set to now, for the front. (Until something's loaded, what the page is for.)
 function useNow(user, apiBase) {
   const mine = !user.is_guest;
   const { data: taste } = useJson(`${apiBase}/api/me/taste`);
   const { data: lb } = useJson(mine ? `${apiBase}/api/me/letterboxd` : null);
   const { data: alerts } = useJson(`${apiBase}/api/me/notifications`);
-  const { data: sharing } = useJson(`${apiBase}/api/discord/prefs`);
+  const { data: privacy } = useJson(`${apiBase}/api/me/privacy`);
   return {
     profile: `${user.name}. Your picture${user.avatar_kind === "initials" ? ", color" : ""} and bio`,
-    taste: tasteNow(taste), letterboxd: letterboxdNow(lb), alerts: alertsNow(alerts), privacy: privacyNow(sharing),
+    taste: tasteNow(taste), letterboxd: letterboxdNow(lb), alerts: alertsNow(alerts), privacy: privacyNow(privacy),
     account: `${user.is_guest ? "Guest profile" : user.email ? `Signed in as ${user.email}` : "Signed in with Discord"}${mine ? ". Calendar links, changes by admins" : ""}`,
   };
 }
@@ -321,9 +310,11 @@ function alertsNow(s) {
   return `${on.length ? `In the bell and by ${and(on.map(k => name[k]))}` : "Only in the bell"}${off.length && on.length ? `. No ${off.map(k => name[k]).join(", no ")}` : ""}`;
 }
 
-function privacyNow(s) {
-  if (!s?.available) return "What people see of you";
-  return Object.values(s.prefs).every(v => v === "never") ? `The bot doesn't use your name in ${inChannel(s)}` : `The bot can use your name in ${inChannel(s)}`;
+const inChannel = p => (p.channel ? `#${p.channel}` : "Discord");
+
+function privacyNow(p) {
+  if (!p?.available) return "What people see of you";
+  return p.out || p.choices.every(c => c.value === "never") ? `The bot counts you in ${inChannel(p)}, and never names you` : `The bot can use your name in ${inChannel(p)}`;
 }
 
 export function MeSettingsFront({ user, apiBase }) {
@@ -394,42 +385,47 @@ function AlertsPage({ user, apiBase, save }) {
   return <NotifySettings apiBase={apiBase} email={user.email} save={save} key={`${user.discord_linked}-${!!user.email}`} />;
 }
 
-const inChannel = state => (state?.channel ? `#${state.channel}` : "Discord");
-
-function PrivacyPage({ user, apiBase, save }) {
-  const [onUpdate] = useMine();
-  const [taste, setTaste, tasteLost, reloadTaste] = useEditable(`${apiBase}/api/me/taste`);
-  const [sharing, setSharing, sharingLost, reloadSharing] = useEditable(user.is_guest ? null : `${apiBase}/api/discord/prefs`);
-  const { lb, call } = useLetterboxd(user, apiBase, save);
-  const setPublic = v => save(async () => setTaste(await send(`${apiBase}/api/me/taste`, "PUT", { public: v })));
-  const setMine = fields => save(async () => onUpdate((await send(`${apiBase}/api/auth/profile`, "PUT", fields)).user));
-  const choose = (kind, value) => save(async () => {
-    const next = await setSharePrefs(apiBase, { [kind]: value });
-    setSharing(next);
-    onUpdate({ ...user, share_prefs: next.prefs });
+// Everything here is the backend's (privacy.py), names and sentences too: Privacy in /profile in Discord is the same page.
+function PrivacyPage({ apiBase, save }) {
+  const url = `${apiBase}/api/me/privacy`;
+  const [onUpdate, shell] = useMine();
+  const [p, setP, lost, reload] = useEditable(url);
+  if (!p) return <CardState what="your privacy settings" error={lost} onRetry={reload} />;
+  const put = change => save(async () => {
+    const next = await send(url, "PUT", change);
+    setP(next);
+    onUpdate(next.user);
+    if (change.page) shell.tasteChanged?.();
   });
-  const noLb = !lb?.connected, first = "Connect Letterboxd first.";
+  const where = inChannel(p);
   return (
     <>
-      {!user.is_guest && (
-        <div id="profile-sharing">
-          <SettingsGroup title={`In ${inChannel(sharing)}`}>
-            {sharing ? <SharingRows state={sharing} choose={choose} /> : <CardState what="your sharing choices" error={sharingLost} onRetry={reloadSharing} />}
-          </SettingsGroup>
+      {p.available && (
+        <div className="set-master" id="keep-out">
+          <SwitchRow label={`Keep my name out of ${where}`} checked={p.out} onChange={out => put({ out })}
+                     hint={p.out ? "The bot counts you there without naming you: no plans, milestones, stats, leaderboard or wins. What you post yourself still goes up."
+                       : `One switch for everything under In ${where}. The bot would still count you, and never name you. The stats about you that are up would come down.`} />
         </div>
       )}
+      <div id="profile-sharing">
+        {p.available && p.out ? (
+          <p className="ui-hint set-note">Everything the bot could post about you is on Never. Turn this off to choose for each; it goes back to how you had it.</p>
+        ) : (
+          <SettingsGroup title={`In ${where}`}>
+            {!p.available ? <p className="ui-hint">{UNAVAILABLE[p.reason]}</p> : p.choices.map(({ kind, label, hint, value, modes }) => (modes.length === 2 ? (
+              <SwitchRow key={kind} id={`share-${kind}`} label={label} hint={hint} checked={value === modes[1][0]} onChange={v => put({ choice: [kind, modes[v ? 1 : 0][0]] })} />
+            ) : (
+              <SettingRow key={kind} stack id={`share-${kind}`} label={label} hint={hint}>
+                <Segmented label={label} options={modes.map(([status, name]) => ({ status, label: name }))} value={value} onChange={v => v && put({ choice: [kind, v] })} />
+              </SettingRow>
+            )))}
+          </SettingsGroup>
+        )}
+      </div>
       <SettingsGroup title="On your page here">
-        {!taste && tasteLost && <CardState what="your taste settings" error={tasteLost} onRetry={reloadTaste} />}
-        {taste && <SwitchRow id="show-taste" label="Your taste" checked={taste.public} onChange={setPublic}
-                             hint={`Your clubs ${taste.public ? "" : "would "}see the genres, films and people you picked${taste.public ? ", in Discord too" : ""}.`} />}
-        {lb && <SwitchRow id="show-stars" label="Your stars" checked={!!lb.ratings} disabled={noLb} onChange={v => call("PUT", { ratings: v })}
-                          hint={noLb ? first : "Your clubs see your Letterboxd stars beside your check-ins, with a link to the review."} />}
-        <SwitchRow id="show-stats" label="Your stats" checked={user.stats_shown !== false} onChange={v => setMine({ stats_shown: v })}
-                   hint={`A line or two about your films, like your weeks in a row, and your month or year on a card. Off: only you see them, and they leave ${inChannel(sharing)} too.`} />
-        <SwitchRow id="show-habits" label="Your movie habits" checked={user.roastable !== false} onChange={v => setMine({ roastable: v })}
-                   hint="Anyone looking for somebody to challenge sees yours beside theirs, and can ask for a roast." />
-        {lb && <SwitchRow id="show-lines" label="Lines from your reviews" checked={lb.clues !== false} disabled={noLb} onChange={v => call("PUT", { clues: v })}
-                          hint={noLb ? first : "One can be a clue in Guess from the reviews. Never with your name."} />}
+        {p.page.map(({ key, label, hint, on, needs }) => (
+          <SwitchRow key={key} id={`show-${key}`} label={label} hint={needs ? "Connect Letterboxd first." : hint} checked={on} disabled={!!needs} onChange={v => put({ page: { [key]: v } })} />
+        ))}
       </SettingsGroup>
     </>
   );

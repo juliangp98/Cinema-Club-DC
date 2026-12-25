@@ -13,6 +13,7 @@ import emoji_plots
 import game_switches
 import places
 import showing
+from sharing import out_since
 
 
 @app.route('/api/internal/servers')
@@ -120,9 +121,9 @@ def internal_clubs():
 @club_only
 def internal_club_is_mine():
     """Whether whoever's asking is one of this club's people (common.club_people): asked before a card they were
-    looking at goes in its channel. `writes`: and not a read-only one."""
+    looking at goes in its channel. `writes`: and not a read-only one. `unsigned`: they keep their name out of it, so what they put up doesn't say who did."""
     user = User.query.filter_by(discord_user_id=str(request.args.get('discord_user_id') or '')).first()
-    return jsonify({'ok': True, 'writes': not is_read_only(user, request.args.get('group_id', type=int))})
+    return jsonify({'ok': True, 'writes': not is_read_only(user, request.args.get('group_id', type=int)), 'unsigned': bool(out_since(user))})
 
 
 @app.route('/api/internal/showing', methods=['GET', 'POST'])

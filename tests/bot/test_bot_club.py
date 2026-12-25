@@ -135,10 +135,10 @@ def test_a_club_with_a_hundred_members_fits():
 
 def test_the_leaderboard_and_who_it_names(bot):
     a = ana().open('leaderboard', show='me')
-    assert '**Cy** 4' in a.embed.description and '**Ana** 3' in a.embed.description and a.embed.footer.text == '+1 on the site'
+    assert '**Cy** 4' in a.embed.description and '**Ana** 3' in a.embed.description and a.embed.footer.text == 'And 1 more'
     a.press('Post it here')
     [post] = a.channel.up
-    assert '**Ana** 3' in post.text and 'Cy' not in post.text and '+2 on the site' in post.text      # with her real place
+    assert '**Ana** 3' in post.text and 'Cy' not in post.text and 'And 2 more' in post.text      # with her real place
     assert '2' in post.said['embed'].description.split('**Ana**')[0]
     a.pick('What to count', 'kernels').pick('Since when', 'all')
     assert a.embed.title == 'Kernels · All time' and a.chosen('What to count') == ['Kernels'] and a.chosen('Since when') == ['All time']

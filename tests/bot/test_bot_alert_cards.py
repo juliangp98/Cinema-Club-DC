@@ -246,23 +246,3 @@ def test_one_that_fails_doesnt_hold_up_the_rest(club, monkeypatch):
     broken.clear()
     club.run()
     assert len(ana.channel.up) == 2 and dm(club).embed.title.startswith('You got bingo')
-
-
-# ─── What goes in the channel by itself ───────────────────────────────────────
-
-def test_choosing_what_of_yours_goes_up(club):
-    ana = Phone('ana', uid=ANA)
-    ana.open('alerts')
-    assert ana.chosen('Goes in the channel by itself') == ['Your bingo wins', "Milestones, stats and the month's card"]
-    ana.pick('Goes in the channel by itself', 'rsvp', 'games')
-    prefs = client(club.ids['Ana']).get('/api/discord/prefs').json['prefs']
-    assert (prefs['rsvp'], prefs['games'], prefs['milestones'], prefs['poll']) == ('always', 'always', 'never', 'ask')
-    ana.pick('Goes in the channel by itself')
-    prefs = client(club.ids['Ana']).get('/api/discord/prefs').json['prefs']
-    assert (prefs['rsvp'], prefs['games']) == ('ask', 'never') and 'Nothing of yours.' in ana.text       # an RSVP has its button still
-
-
-def test_a_never_for_rsvps_isnt_undone_by_the_list(club):
-    pref(club, 'Ana', rsvp='never')
-    Phone('ana', uid=ANA).open('alerts').pick('Goes in the channel by itself', 'games')
-    assert client(club.ids['Ana']).get('/api/discord/prefs').json['prefs']['rsvp'] == 'never'

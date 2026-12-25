@@ -273,7 +273,7 @@ def update_profile():
 @app.route('/api/me/discord-link-code', methods=['POST'])
 @require_auth
 def discord_link_code():
-    """Generate a short-lived code the user enters in Discord: /profile, Site account."""
+    """Generate a short-lived code the user enters in Discord: /profile, Account."""
     user = current_user()
     blocked = guest_blocked(user)
     if blocked:

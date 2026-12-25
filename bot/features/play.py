@@ -344,7 +344,7 @@ async def bingo(m, u='', n=''):
     b = await _my_bingo(m.who, n)
     if not b.get('enabled'):
         raise menu.Sorry(BINGO_OFF)
-    return menu.Card(play_embeds.bingo_embed(b), [_to_channel(b)] if m.dm else [], site=BINGO_SITE)
+    return menu.Card(play_embeds.bingo_embed(b), [_to_channel(b)] if m.dm else [], site=BINGO_SITE, own=b.get('share'))
 
 
 BINGO_SITE = ('Bingo on the site', f'{SITE_URL}/play/bingo')
@@ -368,7 +368,7 @@ def _to_channel(b):
     if not (b['can_post'] and b['filled'] and channel):
         return []
     post = menu.button(f"Post it in #{getattr(channel, 'name', 'the channel')}"[:80], menu.to('bingo-post', n=b['month']), 'main')
-    said_never = b['win'] and b['club_posts'] and not b['by_itself']
+    said_never = b['win'] and b['club_posts'] and not b['by_itself'] and b.get('share') != 'never'      # (not with their name kept out: it'd change nothing)
     return [post, menu.button('Always post my wins', menu.to('bingo-post', n=b['month'], a='1'))] if said_never else [post]
 
 

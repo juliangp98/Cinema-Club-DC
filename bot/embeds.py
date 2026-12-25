@@ -72,7 +72,7 @@ def plural(n, one, many):
 
 def leaderboard_embed(board, by, period, now, line=None):
     """/leaderboard: names and numbers, and at most a line under them (wording.board). Real places (ties
-    share one), the first three in gold; members who aren't in the server keep theirs, and are only counted."""
+    share one), the first three in gold; whoever isn't in the server, or keeps their name out of it, has theirs too, and is only counted."""
     title = {'month': now.strftime('%B'), 'year': str(now.year), 'all': 'All time'}[period]
     embed = discord.Embed(title=f'Kernels · {title}' if by == 'kernels' else title, colour=AMBER, url=f'{SITE_URL}/club?tab=leaderboard')
     rows = board.get('rows') or []
@@ -83,7 +83,7 @@ def leaderboard_embed(board, by, period, now, line=None):
     if line:
         embed.description += f'\n\n{line}'
     if board.get('hidden'):
-        embed.set_footer(text=f"+{board['hidden']} on the site")
+        embed.set_footer(text=f"And {board['hidden']} more")
     return embed
 
 
@@ -150,14 +150,10 @@ def error_embed(event):
                        f"Trouble with {name}'s schedule", at_theatre(event.get('theatre_color')))
 
 
-def more_on_site(names, on_site=0, extra=0):
-    """'Ana, Bo +1 · +2 on the site': `extra` more names that didn't fit, and
-    members who aren't in this server, who are only ever counted (the backend
-    never sends their names)."""
-    text = ', '.join(names) + (f" +{extra}" if extra else '')
-    if on_site:
-        text += f" · +{on_site} on the site" if text else f"{on_site} on the site"
-    return text
+def and_more(names, more=0):
+    """'Ana, Bo and 3 more', or '3 people' with nobody to name. `more`: the ones there's no room for, and the ones who are only ever counted: they're not
+    in this server, or keep their name out of it (the backend never sends those names, and it isn't said which it is)."""
+    return f"{', '.join(names)} and {more} more" if names and more else ', '.join(names) or (plural(more, 'person', 'people') if more else '')
 
 
 def group_showtimes_by_day(showtimes):
@@ -179,7 +175,7 @@ def _showtime_line(s, include_counts=True):
         line += ' *(sold out)*'
     if include_counts and (s.get('attendees') or s.get('attendees_more')):
         shown = s.get('attendees') or []
-        line += f" · going: {more_on_site([a['name'] for a in shown[:6]], s.get('attendees_more'), max(0, len(shown) - 6))}"
+        line += f" · going: {and_more([a['name'] for a in shown[:6]], (s.get('attendees_more') or 0) + max(0, len(shown) - 6))}"
     return line
 
 
@@ -240,7 +236,7 @@ def _film_line(row, one_theatre=False):
         where = ', '.join(names) if len(names) <= 3 else f'{len(names)} theatres'
         line = f"`{_fmt_time(first)}` **{row['title']}** @ {where} ({row['showings']} showings)"
     if row['going'] or row['going_more']:
-        line += f" · going: {more_on_site(row['going'][:6], row['going_more'], max(0, len(row['going']) - 6))}"
+        line += f" · going: {and_more(row['going'][:6], row['going_more'] + max(0, len(row['going']) - 6))}"
     return line
 
 
@@ -422,8 +418,8 @@ def _short_when(iso):
 
 
 def _names(names, limit=3, more=0):
-    """A few names, then '+N', then members on the site (counted only)."""
-    return more_on_site(names[:limit], more, max(0, len(names) - limit))
+    """A few names, and how many more."""
+    return and_more(names[:limit], more + max(0, len(names) - limit))
 
 
 def _digest_row(x, by_day=False):
@@ -478,7 +474,7 @@ def digest_message(digest, tag_watchers=False, line=None):
                     pings.setdefault(w['discord_user_id'], []).append(item['title'])
             names.append(f"<@{w['discord_user_id']}>" if w.get('discord_user_id') else plain(w['name']))
         if not item.get('planned') and (names or item.get('more')):   # planned: already under "Make plans"
-            rows.append(f"**{plain(item['title'])}**: {more_on_site(names, item.get('more', 0))}")
+            rows.append(f"**{plain(item['title'])}**: {and_more(names, item.get('more', 0))}")
     _add_field(embed, 'On your watchlists', rows, limit=5)
 
     _add_field(embed, 'Polls to vote in', [f"[{plain(p['title'])}]({SITE_URL}/polls/{p['id']})" for p in digest.get('open_polls', [])[:3]])
@@ -551,8 +547,8 @@ def _live_standings(embed, p):
 
 
 def _standings(top):
-    """'**Ana** 12 🍿, **Ben** 12 🍿, a member on the site 9 🍿'."""
-    return ', '.join(f"{_who(t.get('name'), 'a member on the site')} {t['kernels']} 🍿" for t in top or [])
+    """'**Ana** 12 🍿, **Ben** 12 🍿, a member 9 🍿'."""
+    return ', '.join(f"{_who(t.get('name'))} {t['kernels']} 🍿" for t in top or [])
 
 
 def _who(name, otherwise='a member'):
@@ -585,7 +581,7 @@ def poll_results_embed(p):
         return embed
     first = wording.poll_winner(p)
     rest = top[p.get('tied') or 1:] if first else top
-    rows = ([first] if first else []) + [f"{_who(t['name'], 'A member on the site')}: {t['kernels']} 🍿, {t['correct']} right" for t in rest]
+    rows = ([first] if first else []) + [f"{_who(t['name'], 'A member')}: {t['kernels']} 🍿, {t['correct']} right" for t in rest]
     embed.description = lead('poll', '\n'.join(rows)) + f'\n\n{wording.start(wording.number(voters))} of you voted.'
     won = [f"**{plain(w['question'])}:** {plain(w['answer'])}" for w in p.get('winners') or []]
     if len(won) > 1:
@@ -604,7 +600,7 @@ def thread_name(card):
 
 def _people(people, limit=10, on_site=0):
     names = [f"<@{p['discord_user_id']}>" if p.get('discord_user_id') else p['name'] for p in people[:limit]]
-    return more_on_site(names, on_site, max(0, len(people) - limit))
+    return and_more(names, on_site + max(0, len(people) - limit))
 
 
 def thread_card_embed(card):
@@ -796,7 +792,7 @@ def invite_embed(d):
         people = c.get(key) or []
         if people or c.get(f'{key}_more'):
             who.append(f"**{label}:** "
-                       f"{more_on_site([plain(p['name']) for p in people[:12]], c.get(f'{key}_more'), max(0, len(people) - 12))}")
+                       f"{and_more([plain(p['name']) for p in people[:12]], (c.get(f'{key}_more') or 0) + max(0, len(people) - 12))}")
     rows.append(' · '.join(who) if who else 'Nobody has said yet.')
     rows.append('-# This screening has started.' if d.get('started') else '-# Tap Going or Maybe. It updates here and on the site.')
     embed = discord.Embed(title=_short(plain(c['title'])), url=f"{SITE_URL}{c['site_path']}",
@@ -853,11 +849,11 @@ HELP_SECTIONS = [
         ('Polls', "in `/play`: what's open, and your ballot. Organizers make them there, and whoever runs one marks its answers"),
     ]),
     ('You and the club', [
-        ('/profile', "yours: stubs (check in, fix one), stats, your month on a card, watchlist, taste, Letterboxd, your site account, and alerts: what I send you, and what of yours I post by myself"),
+        ('/profile', "yours: stubs (check in, fix one), stats, your month on a card, watchlist, taste, Letterboxd, your site account, alerts (what I send you) and privacy (what I say about you)"),
         ('Someone else', "`/profile member:` their stubs, stats, month and watchlist, compare, give kernels"),
         ('/club', "the club at a glance: the leaderboard, the month's card and the year's, stats, theatres and keys, members"),
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
-        ('By myself', "what's on tonight, milestones, someone's new stats and the month's card, if your club has them on. To keep your name out: `/profile`, Alerts"),
+        ('By myself', "what's on tonight, milestones, someone's new stats and the month's card, if your club has them on. To keep your name out: `/profile`, Privacy"),
         ('In a DM', "most of this works there too, for a club you're in. In none? `/films` works for anybody"),
         ('Club settings', "in `/club`, for organizers: what I post, where answers start, new showtimes, the Monday digest, and which games are on"),
     ]),

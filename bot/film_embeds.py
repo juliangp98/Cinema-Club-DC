@@ -55,7 +55,7 @@ def showing_embed(s, me):
     for key, label in (('going', 'Going'), ('maybe', 'Maybe')):
         names, more = [plain(p['name']) for p in s[key]], s[f'{key}_more']
         if names or more:
-            embed.add_field(name=f'{label} ({len(names) + more})', value=embeds.more_on_site(names[:15], more, max(0, len(names) - 15))[:1024], inline=False)
+            embed.add_field(name=f'{label} ({len(names) + more})', value=embeds.and_more(names[:15], more + max(0, len(names) - 15))[:1024], inline=False)
     if not embed.fields and not s['started'] and not s['cancelled']:
         embed.add_field(name='Going', value='Nobody yet.', inline=False)
     poster = embeds._image_url(s['poster_url'])

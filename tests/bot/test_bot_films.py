@@ -615,7 +615,7 @@ def test_nobody_who_never_shares_is_named_in_the_channel(town):
     assert 'Bo' in ana.text                                                                             # on your own screen, as on the site
     share(BO, 'never')
     ana.press('Post it here')
-    assert 'PSYCHO' in ana.channel.up[0].text and 'Bo' not in ana.channel.up[0].text and '1 on the site' in ana.channel.up[0].text
+    assert 'PSYCHO' in ana.channel.up[0].text and 'Bo' not in ana.channel.up[0].text and 'going: 1 person' in ana.channel.up[0].text
     ana = films(phone()).press("What's on").press('Post it here')
     assert 'Bo' not in ana.channel.up[0].text and 'PSYCHO' in ana.channel.up[0].text
 

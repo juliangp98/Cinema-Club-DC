@@ -15,7 +15,7 @@ from app import (FRONTEND_URL, Group, Message, Movie, Poll, Showtime, ShowtimeTh
     tmdb_matches, too_many, watch_shared)
 from routes.schedule import open_film
 from routes.internal.common import _discord_member, club_or_channel, club_people, request_group, request_scope, require_internal, resolve_discord_user
-from sharing import quiet_ids
+from sharing import kept_out, quiet_ids, sayable
 
 
 @app.route('/api/internal/films/find')
@@ -123,7 +123,7 @@ def for_discord(d, group_id, public=False):
     `public`: for a card in a channel, where nobody who never shares their plans is named."""
     if not group_id:
         return {**d, 'attendees': [], 'maybes': [], 'attendees_more': 0, 'maybes_more': 0, 'reactions': {}, 'message_count': 0}
-    shown = present_user_ids(group_id)
+    shown, out = present_user_ids(group_id), kept_out(group_id) if public else {}
     if public:
         shown = shown - quiet_ids([p['id'] for key in ('attendees', 'maybes') for p in d.get(key) or []])
     for key in ('attendees', 'maybes'):
@@ -131,7 +131,7 @@ def for_discord(d, group_id, public=False):
         d[key] = [p for p in people if p['id'] in shown]
         d[f'{key}_more'] = len(people) - len(d[key])
     for r in (d.get('reactions') or {}).values():
-        r['users'] = [u for u in r.get('users', []) if u['id'] in shown]
+        r['users'] = [u for u in r.get('users', []) if u['id'] in shown and u['id'] not in out]
     return d
 
 
@@ -334,7 +334,7 @@ def digest_recap(group, members, now):
             'top_film': {'title': top[0], 'count': len(top[1])} if top and len(top[1]) > 1 else None,      # (count: people)
             'discussed': discussed,
             'poll': {'title': poll.title, 'kernels': board[0]['kernels'],
-                     'winner': board[0]['user'].name if on_discord(board[0]['user'], group.id) else None}
+                     'winner': board[0]['user'].name if sayable(board[0]['user'], group.id) else None}
             if board else None}
 
 

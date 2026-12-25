@@ -4,6 +4,7 @@ from app import (DiscordDeletion, Message, Showtime, ShowtimeThread,
     _active_membership, _as_int, _utcnow_naive, app, db, jsonify, present_user_ids, request, require_role,
     screening_card, timedelta, utc_iso)
 from routes.internal.common import require_internal, resolve_discord_user
+from sharing import kept_out
 
 
 # ─── Discussion threads (mirrored with Discord) ───────────────────────────────
@@ -17,10 +18,15 @@ OUTBOX_WINDOW = timedelta(hours=24)           # older unsent comments are backfi
 CARD_REFRESH_EVERY = timedelta(minutes=3)
 
 
+def _theirs_to_say(group_id):
+    """Not what somebody wrote before they turned "Keep my name out" on. (What they've ticked to go there since is their own doing.)"""
+    return db.and_(True, *(db.or_(Message.user_id != uid, Message.created_at >= since) for uid, since in kept_out(group_id).items()))
+
+
 def _pending_post(q, group_id):
     """Site comments the bot still has to copy into this club's Discord (never
     ones their writer kept off Discord, or by anyone not in its server)."""
-    return q.filter(Message.source == 'site', Message.discord_message_id.is_(None),
+    return q.filter(_theirs_to_say(group_id), Message.source == 'site', Message.discord_message_id.is_(None),
                     Message.to_discord.isnot(False), Message.user_id.in_(list(present_user_ids(group_id))),
                     Message.created_at >= _utcnow_naive() - OUTBOX_WINDOW)
 
@@ -44,7 +50,7 @@ def thread_info(showtime, group_id):
     t = ShowtimeThread.query.filter_by(showtime_id=showtime.id, group_id=group_id).first()
     out = {'thread': _thread_dict(t) if t else None, 'card': screening_card(showtime, group_id)}
     if not t:
-        q = Message.query.filter_by(showtime_id=showtime.id, group_id=group_id)
+        q = Message.query.filter_by(showtime_id=showtime.id, group_id=group_id).filter(_theirs_to_say(group_id))
         pending = {m.id for m in _pending_post(q, group_id)}
         earlier = [m for m in q.order_by(Message.created_at.desc(), Message.id.desc())
                    if m.id not in pending and m.to_discord is not False and m.user_id in present_user_ids(group_id)]

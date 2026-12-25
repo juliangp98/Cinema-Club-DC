@@ -15,7 +15,7 @@ import wording
 from embeds import SITE_URL, kernel_parts, plural
 from film_embeds import _card, day_and_time
 from icon_set import lead
-from wording import number, plain, start
+from wording import both, number, plain, start
 
 
 def _picture(embed, url):
@@ -265,10 +265,40 @@ def at_theatre_embed(items):
 CHANNELS = (('discord', 'Discord DMs'), ('email', 'Email'), ('push', 'Push'))
 
 
-# What of yours can go in the club's channel without you pressing anything (the site has the same, and more, in Privacy).
-BY_ITSELF = [('rsvp', 'Your plans', "As you say Going or Maybe. Not ticked: What's on tonight only counts you, unless you post it."),
-             ('games', 'Your bingo wins', "Getting bingo, or filling the card, with a picture of it."),
-             ('milestones', "Milestones, stats and the month's card", "Your 25th film, a theatre's key, eight weeks in a row, or a film you rate differently the next time.")]
+NOWHERE = {'no_club': "Your club has no Discord server, so there's nothing to choose.",
+           'not_linked': "Nothing of yours goes there until your Discord is linked.",
+           'not_in_server': "You're not in your club's server, so nothing of yours goes there."}
+
+
+def in_channel(p):
+    """What to call the club's channel: '#movies', or 'Discord' with two of them by different names."""
+    return f"#{p['channel']}" if p.get('channel') else 'Discord'
+
+
+def privacy_embed(p):
+    """What people see of you (the backend's privacy.of): the same page as on the site, short."""
+    embed = _card('Privacy', 'What people see of you, here and on the site.', f'{SITE_URL}/me?tab=settings&page=privacy')
+    embed.add_field(name=f'In {in_channel(p)}', inline=False, value=NOWHERE[p['reason']] if not p['available']
+                    else 'I count you there, and never name you. What you post yourself still goes up.' if p['out'] else '\n'.join(map(_chosen, p['choices'])))
+    on, off = ([x['label'] for x in p['page'] if x['on'] is lit and not x['needs']] for lit in (True, False))
+    embed.add_field(name='On your page on the site', inline=False, value=' '.join(
+        [f'{_listed(on)}.', *([f'Not {_low(_listed(off))}.'] if off else [])]) if on else 'Nothing.')
+    return embed
+
+
+def _chosen(c):
+    now = dict(map(tuple, c['modes']))[c['value']]
+    more = " What's on tonight only counts you, unless you've posted it." if (c['kind'], c['value']) == ('rsvp', 'ask') else ''
+    return f"{c['label']}: **{now}{'.' if more else ''}**{more}"
+
+
+def _listed(labels):
+    """'Your stars, stats and movie habits': one "your" for all of them."""
+    return both([labels[0], *(x.removeprefix('Your ') if x.startswith('Your ') else _low(x) for x in labels[1:])])
+
+
+def _low(text):
+    return text[:1].lower() + text[1:]
 
 
 def alert_settings_embed(s):
@@ -277,8 +307,6 @@ def alert_settings_embed(s):
     where = [label for key, label in CHANNELS if s['available'].get(key) and s['channels'][key]]
     embed.add_field(name='Where', inline=False, value=', '.join(where) or 'Only the bell on the site.')
     embed.add_field(name='Which', inline=False, value='\n'.join(t['label'] for t in s['types_info'] if s['types'][t['key']])[:1024] or 'None.')
-    embed.add_field(name="In the club's channel, by itself", inline=False,
-                    value='\n'.join(label for key, label, _ in BY_ITSELF if key in s['posts']) or 'Nothing of yours.')
     searches = s.get('searches') or []
     embed.add_field(name=f'Saved searches ({len(searches)})', inline=False, value=embeds.fit_lines(
         [f"[{plain(x['label'])}]({SITE_URL}{x['path']})" for x in searches], 1000) or 'None yet. In `/films`, press Find, pick a kind of film, then Alert me.')
@@ -296,6 +324,6 @@ def whose_code_embed(r, site):
 def account_embed(p, site):
     """Their account on the site, or that they don't need one."""
     if p.get('site_account'):
-        return _card('Site account', f"You're **{plain(p['user']['name'])}** on {site}. Signing in there with Discord opens the same account.", f'{SITE_URL}/me')
-    return _card('Site account', f"You don't need one: everything here works without it. To see it all on the site, sign in there with Discord.\n\n"
+        return _card('Account', f"You're **{plain(p['user']['name'])}** on {site}. Signing in there with Discord opens the same account.", f'{SITE_URL}/me')
+    return _card('Account', f"You don't need one: everything here works without it. To see it all on the site, sign in there with Discord.\n\n"
                                  f"Had an account on {site} before you used the bot? Get a code there (Settings, beside Discord), and enter it here to join the two.", SITE_URL)

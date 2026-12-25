@@ -8,8 +8,8 @@ post a card. Everything a menu can show in public goes through here.
 
 The kinds and where they start are the club's choice (backend/showing.py; the
 server map carries it). A card goes in the channel or thread where it was asked
-for, sent as an ordinary message, signed small with who it's from, and pings
-nobody. The same card again within half an hour links to the first instead.
+for, sent as an ordinary message, signed small with who it's from (unless they
+keep their name out of the channel), and pings nobody. The same card again within half an hour links to the first instead.
 """
 import time
 from types import SimpleNamespace
@@ -78,8 +78,10 @@ def is_up(interaction, key):
 
 
 def signed(card, name):
-    """The card with who it's from, small: under the embed, or as a last line."""
+    """The card with who it's from, small: under the embed, or as a last line. No name (they keep it out of the channel): as it is."""
     card = dict(card)
+    if not name:
+        return card
     embed = card.get('embed')
     if embed is not None:
         embed = embed.copy()
@@ -101,10 +103,10 @@ async def _still_there(interaction, message_id):
     return True
 
 
-async def post(interaction, key, card):
+async def post(interaction, key, card, unsigned=False):
     """Post a card where it was asked for. Returns {url, message_id, channel_id, by,
     name, new}: `new` False when it's up already (here's the first); None while
-    another press of the same button is posting it."""
+    another press of the same button is posting it. `unsigned`: whoever's posting it keeps their name out of the channel."""
     at, now = _key(interaction, key), time.monotonic()
     first = _up.get(at)
     if first and now - first.at < SAME_CARD:
@@ -112,7 +114,7 @@ async def post(interaction, key, card):
             return None
         if await _still_there(interaction, first.message_id):
             return SimpleNamespace(**{**vars(first), 'new': False})
-    name = getattr(interaction.user, 'display_name', None) or interaction.user.name
+    name = None if unsigned else getattr(interaction.user, 'display_name', None) or interaction.user.name
     mine = _up[at] = SimpleNamespace(channel_id=at[0], message_id=None, url=None, by=interaction.user.id, name=name, at=now)
     kw = {k: v for k, v in signed(card, name).items() if v is not None}
     try:

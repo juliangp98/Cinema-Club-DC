@@ -135,9 +135,9 @@ def test_an_incomplete_member_list_is_never_sent(synced):
 
 def test_whos_going_counts_the_rest(synced):
     text = Phone(uid=8801).open('on', g='1').text
-    assert 'Ana' in text and '+2 on the site' in text and 'Bo' not in text and 'Cy' not in text
+    assert 'Ana and 2 more' in text and 'Bo' not in text and 'Cy' not in text
     text = Phone(uid=8801).open('show', s=synced.test_showtime).text
-    assert 'Going (3)' in text and 'Ana · +2 on the site' in text
+    assert 'Going (3)' in text and 'Ana and 2 more' in text
 
 
 def test_the_leaderboard_keeps_real_places(synced):
@@ -145,7 +145,7 @@ def test_the_leaderboard_keeps_real_places(synced):
     ana = Phone(uid=8801).type(synced.leaderboard, by=NS(value='kernels'), period=NS(value='all'))
     e = ana.embed
     assert e.description.startswith('2\\. **Ana**') and 'Bo' not in e.description      # Bo (first, site only) left out
-    assert 'Ana' in e.description and 'on the site' in e.footer.text
+    assert 'Ana' in e.description and 'more' in e.footer.text
 
 
 CARD = {'title': 'X', 'start_time': '2026-10-10T20:00:00', 'theatre': 'AFI', 'site_path': '/x',
@@ -155,13 +155,13 @@ CARD = {'title': 'X', 'start_time': '2026-10-10T20:00:00', 'theatre': 'AFI', 'si
 def test_thread_cards_invites_and_poll_results():
     import embeds
     d = embeds.thread_card_embed(CARD).description
-    assert '**Going:** <@8801> · +2 on the site' in d and '**Maybe:** 1 on the site' in d
+    assert '**Going:** <@8801> and 2 more' in d and '**Maybe:** 1 person' in d
     invite = {'by': None, 'note': None, 'card': {**CARD, 'going': [{'name': 'Ana'}]}, 'started': False}
     assert embeds.invite_message(invite) == "Who's in for **X** on Saturday 10/10?"                            # from someone who left: unsigned
-    assert '**Going:** Ana · +2 on the site' in embeds.invite_embed(invite).description
+    assert '**Going:** Ana and 2 more' in embeds.invite_embed(invite).description
     res = embeds.poll_results_embed({'poll_id': 1, 'title': 'P', 'voters': 2,
                                      'top': [{'name': None, 'kernels': 3, 'correct': 3}, {'name': 'Ana', 'kernels': 1, 'correct': 1}]})
-    assert res.description == 'A member on the site wins with 3 🍿.\n**Ana**: 1 🍿, 1 right\n\nTwo of you voted.'
+    assert res.description == 'A member wins with 3 🍿.\n**Ana**: 1 🍿, 1 right\n\nTwo of you voted.'
 
 
 DIGEST = {'group_name': 'C', 'plans': [], 'sections': [], 'last_chance': [], 'open_polls': [],
@@ -175,7 +175,7 @@ def test_the_digest_counts_the_rest_and_pings_only_who_said_yes():
     import embeds
     content, embed, tagged, _ = embeds.digest_message(DIGEST, tag_watchers=True)
     fields = {f.name: f.value for f in embed.fields}
-    assert 'Ana · +2 on the site' in fields["Who's going"] and '<@8801> · +2 on the site' in fields['On your watchlists']
+    assert 'Ana and 2 more' in fields["Who's going"] and '<@8801> and 2 more' in fields['On your watchlists']
     assert content.count('<@') == 1 and sorted(tagged) == [1, 5, 6]          # quiet ones still marked (for the email)
-    assert fields['Last week'] == 'P: a member on the site, 4 🍿.'
+    assert fields['Last week'] == 'P: a member, 4 🍿.'
     assert embeds.digest_message(DIGEST)[2] == []                              # a manual digest marks nobody

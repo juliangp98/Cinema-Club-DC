@@ -78,7 +78,7 @@ test("your stubs: marking one keeps the list where it is; one that didn't save s
 
 test("your settings: each part that didn't load says so", async () => {
   mockApi({});
-  for (const [page, ...parts] of [["taste", "your taste"], ["alerts", "your alerts"], ["letterboxd", "Letterboxd"], ["account", "your calendar links"], ["privacy", "your sharing choices", "your taste settings"]]) {
+  for (const [page, ...parts] of [["taste", "your taste"], ["alerts", "your alerts"], ["letterboxd", "Letterboxd"], ["account", "your calendar links"], ["privacy", "your privacy settings"]]) {
     const { unmount } = myPage(page, { id: 1, name: "Ana", is_guest: false }, { shell: {} });
     for (const what of parts) expect(await screen.findByText(`Couldn't load ${what}.`)).toBeInTheDocument();
     unmount();

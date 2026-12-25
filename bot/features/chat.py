@@ -588,10 +588,18 @@ def meant_for_it(message):
                                        and getattr(message, 'type', None) in (None, discord.MessageType.default, discord.MessageType.reply))
 
 
-def by_name(message, text):
-    """The people a message tags, by name: what's sent to the AI has nobody's Discord id in it."""
-    names = {str(u.id): u.display_name for u in message.mentions}
-    return re.sub(r'<@!?(\d+)>', lambda m: names.get(m[1], 'someone'), text)
+def by_name(message, text, unsaid=()):
+    """The people a message tags, by name: what's sent to the AI has nobody's Discord id in it. Whoever keeps their name out of the channel (`unsaid`,
+    from the backend's chat_stats.py) is 'someone', tagged or typed: what it's never told, it can't say back."""
+    kept = {u['id'] for u in unsaid}
+    names = {str(u.id): u.display_name for u in message.mentions if str(u.id) not in kept}
+    return leave_out(re.sub(r'<@!?(\d+)>', lambda m: names.get(m[1], 'someone'), text), unsaid)
+
+
+def leave_out(text, unsaid):
+    for name, just_so in (n for u in unsaid for n in u['names']):
+        text = re.sub(rf'(?<!\w){re.escape(name)}(?!\w)', 'someone', text, flags=0 if just_so else re.I)
+    return text
 
 
 def strip_bot_name(text):
@@ -703,7 +711,8 @@ async def on_message(message: discord.Message):
                 print(f'chat-context fetch failed: {e}')
                 ctx = {'user': {'linked': False}, 'upcoming': []}
 
-            prompt = by_name(message, prompt)
+            unsaid = ctx.get('unsaid') or ()
+            prompt = by_name(message, prompt, unsaid)
             hist = _chat_history.setdefault(message.channel.id,
                                             deque(maxlen=CHAT_HISTORY_TURNS))
             # Context goes in the SYSTEM prompt as terse text (not appended to the
@@ -715,7 +724,7 @@ async def on_message(message: discord.Message):
                            'mention this block. Use it silently, and only if they ask '
                            "what's playing, want a rec, or ask what somebody has seen. ---\n" + ctx_text)
             messages = ([{'role': 'system', 'content': system}]
-                        + list(hist)
+                        + [{**turn, 'content': leave_out(turn['content'], unsaid)} for turn in hist]      # (they may have turned it on since)
                         + [{'role': 'user', 'content': prompt}])
             # Replies are 1–2 short sentences — a tight max_tokens keeps each
             # call's reserved budget small (Groq counts it against the daily cap)

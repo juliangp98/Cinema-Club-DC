@@ -14,6 +14,7 @@ import typed
 from app import Group, GroupMembership, StubPost, User, _as_int, app, db, discord_server, jsonify, on_discord, request, too_many
 from refused import Refused
 from routes.internal.common import club_only, club_people, request_group, require_internal, resolve_discord_user
+from sharing import out_since
 
 
 def _club(data):
@@ -150,7 +151,9 @@ def internal_stub_tap():
     if data.get('what') == 'film':
         post = StubPost.query.filter_by(message_id=str(data.get('message_id') or ''), group_id=group.id, stub_id=None).first()
         theirs = post and json.loads(post.read_json or '{}').get('by') == str(data.get('discord_user_id'))
-        return jsonify({'film': True, 'name': str(data.get('discord_name') or '')[:100]} if theirs and data.get('on') and group.count_posts else {})
+        who = User.query.filter_by(discord_user_id=str(data.get('discord_user_id'))).first() if theirs else None
+        name = None if out_since(who) else str(data.get('discord_name') or '')[:100]                    # (None: they keep it out of the channel)
+        return jsonify({'film': True, 'name': name} if theirs and data.get('on') and group.count_posts else {})
     if not StubPost.query.filter(StubPost.message_id == str(data.get('message_id') or ''), StubPost.stub_id.isnot(None)).first():
         return jsonify({})
     user, err = resolve_discord_user(data)
@@ -159,7 +162,7 @@ def internal_stub_tap():
     if not on_discord(user, group.id) or club_people(group.id):
         return jsonify({})
     done = stubs.tap(group, user, data.get('message_id'), data.get('what'), bool(data.get('on')))
-    return jsonify({**done, 'name': user.name} if done else {})
+    return jsonify({**done, 'name': None if out_since(user) else user.name} if done else {})
 
 
 @app.route('/api/internal/stubs/fix', methods=['GET', 'POST'])

@@ -77,7 +77,7 @@ def film(uid, title='Paddington', post=None, **kw):
 def test_yours_has_a_way_to_everything(pair):
     bo = profile(phone())
     assert bo.menu.private and bo.channel.up == [] and bo.embed.title == 'Bo'
-    assert bo.labels == ['Stubs', 'Watchlist', 'Taste', 'Letterboxd', 'Alerts', 'Stats', 'My month', 'Site account', 'Someone else', 'Back', 'Home', 'Post it here', 'Your page']
+    assert bo.labels == ['Stubs', 'Watchlist', 'Stats', 'My month', 'Someone else', 'Taste', 'Letterboxd', 'Alerts', 'Privacy', 'Account', 'Back', 'Home', 'Post it here', 'Your page']
     assert {f.name: f.value for f in bo.embed.fields}['Watchlist'] == '2 films'
     assert profile(phone(), member=person(BO)).labels == bo.labels                      # yourself, typed out
     dm = profile(phone(guild_id=None, channel=Room(guild_id=None)))
@@ -320,14 +320,40 @@ def test_alerts_are_off_until_you_say(pair):
     assert bo.chosen('Where') == []
 
 
-def test_whether_milestones_name_you(pair):
+def test_privacy_is_the_sites_page(pair):
+    """The same names, choices and state as Settings, Privacy; and a change here is a change there."""
     from app import app, User, share_prefs
-    bo = phone().open('alerts')
-    bo.pick('Goes in the channel by itself', 'games')
-    assert bo.words == 'Saved.' and 'Milestones, stats' not in bo.text
+    there = lambda: client(pair.bo).get('/api/me/privacy').json
+    bo = profile(phone()).press('Privacy')
+    assert bo.embed.title == 'Privacy' and 'Post it here' not in bo.labels
+    [channel, page] = bo.embed.fields
+    assert channel.value.splitlines() == ["Your plans: **Ask me.** What's on tonight only counts you, unless you've posted it.", "Milestones, stats and the month's card: **On**",
+                                          'Your bingo wins: **On**', 'Your watchlist: **Ask me**', 'Your comments: **Ask me**', 'Challenges and tournaments: **Ask me**']
+    assert page.value == 'Your stats and movie habits. Not your taste.'                         # (no Letterboxd: nothing to say of the other two)
+    ways = [label for label, _ in bo.options('Change one in')]
+    assert ways[:4] == ['Your plans: Always', 'Your plans: Never', "Milestones, stats and the month's card: Off", 'Your bingo wins: Off'] and 'Your plans: Ask me' not in ways
+    bo.pick('Change one in', "Milestones, stats and the month's card: Off")
+    assert bo.words == 'Saved.' and "card: **Off**" in bo.text
+    bo.pick('Change one in', 'Your plans: Always')
+    assert {c['kind']: c['value'] for c in there()['choices']}['rsvp'] == 'always' and 'only counts you' not in bo.text
+    bo.pick('On your page', 'taste', 'stats')
+    assert {x['key'] for x in there()['page'] if x['on'] and not x['needs']} == {'taste', 'stats'} and 'Your taste and stats. Not your movie habits.' in bo.text
+    bo.pick('On your page')
+    assert bo.embed.fields[1].value == 'Nothing.'
     with app.app_context():
         assert share_prefs(User.query.filter_by(discord_user_id=str(BO)).one())['milestones'] == 'never'
-    assert 'Milestones, stats' in bo.pick('Goes in the channel by itself', 'games', 'milestones').text
+
+
+def test_one_press_keeps_your_name_out(pair):
+    there = lambda: client(pair.bo).get('/api/me/privacy').json
+    bo = phone().open('privacy').pick('Change one in', 'Your comments: Always')
+    was = there()['choices']
+    keep = next(label for label in bo.labels if label.startswith('Keep my name out of '))
+    bo.press(keep)
+    assert bo.words == 'Saved.' and bo.embed.fields[0].value == 'I count you there, and never name you. What you post yourself still goes up.'
+    assert there()['out'] is True and not [x for x in bo.labels if x.startswith('[Change one')] and '[On your page: tick any]' in bo.labels
+    bo.press('Use my name again')
+    assert there()['out'] is False and there()['choices'] == was and 'Your comments: **Always**' in bo.text
 
 
 def test_stopping_a_saved_search(pair):
@@ -347,7 +373,7 @@ def test_joining_a_site_account_with_its_code(pair):
         db.session.add(site)
         db.session.commit()
         site_id = site.id
-    zed = profile(phone(7777)).press('Site account')
+    zed = profile(phone(7777)).press('Account')
     assert "You don't need one" in zed.text and 'Post it here' not in zed.labels
     assert "isn't right" in zed.press('Enter a code').fill(code='NOPE12').text
     code = client(site_id).post('/api/me/discord-link-code').json['code']
@@ -496,7 +522,7 @@ def test_everything_the_old_commands_did_is_still_here(pair):
         assert old not in names and commands.MOVED[old][0] == '/profile', old
     assert [x.name for x in p.profile.parameters] == ['member', 'show']
     bo = profile(phone())
-    ways = {'Letterboxd': ['Connect Letterboxd'], 'Alerts': ['[Where: tick any]', '[Which: tick any]', '[Goes in the channel by itself: tick any]'], 'Site account': ['Enter a code'],
+    ways = {'Letterboxd': ['Connect Letterboxd'], 'Alerts': ['[Where: tick any]', '[Which: tick any]'], 'Account': ['Enter a code'],
             'Taste': ['[Genres you like: tick any]', 'Edit your bio'], 'Watchlist': ['[Pick a film]', '[Take one off]'], 'Stubs': ['Went: SIRÂT', '[Fix one]']}
     for button, there in ways.items():
         bo = profile(phone()).press(button)

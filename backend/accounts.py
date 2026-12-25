@@ -284,6 +284,9 @@ def _profile(keep, gone):
     for col in PROFILE:
         if not getattr(keep, col) and getattr(gone, col):
             setattr(keep, col, getattr(gone, col))
+    import sharing
+    if sharing.out_since(gone) and not sharing.out_since(keep):
+        sharing.keep_out(keep, True)
     for col in ('roastable', 'stats_shown'):                   # asked not to be: still so
         if getattr(gone, col) is False:
             setattr(keep, col, False)

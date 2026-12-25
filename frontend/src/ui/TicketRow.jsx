@@ -39,7 +39,6 @@ export const POST_MODES = [
   { status: "ask", label: "Ask first" },
   { status: "always", label: "Always" },
 ];
-export const NEVER_ALWAYS = POST_MODES.filter(o => o.status !== "ask");
 
 // A choice of one: pick again to clear (e.g. un-RSVP).
 export function Segmented({ options, value, onChange, label }) {

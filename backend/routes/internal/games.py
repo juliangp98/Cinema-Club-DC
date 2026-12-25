@@ -14,6 +14,7 @@ import poll_sheets
 import quote_facts
 import sent_once
 from routes.internal.common import club_only, club_or_channel, club_people, is_read_only, require_internal, resolve_discord_user
+from sharing import out_since
 from routes.internal.plans import _to_do
 
 
@@ -497,6 +498,7 @@ def internal_bingo():
         b['posted'] = {'url': up and up.jump_url} if up or (b['win'] or {}).get('up') else None
         b['can_post'] = bool(can_share(user, group.id)) and not only_looks_on(user, group.id)
         b['by_itself'] = share_prefs(user)['games'] == 'always'            # their wins go up on their own, where the club posts them
+        b['share'] = 'never' if out_since(user) else None                  # …and a card with their name on it doesn't start in the channel
         b['club_posts'] = game_posts.mode(group, 'bingo_win') == 'always'
     return jsonify(b)
 

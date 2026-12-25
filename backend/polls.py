@@ -12,17 +12,18 @@ import sent_once
 from app import (_active_membership, _as_int, _utcnow_naive, db, DiscordPost, Group, Notification, Poll, PollCategory,
                  PollDraft, PollOption, PollVote, role_at_least, User, utc_iso)
 from ai_shared import _ai
-from sharing import _live_post, _parse_post_at, can_share, due, on_discord, share_prefs
+from sharing import _live_post, _parse_post_at, can_share, due, on_discord, sayable, share_prefs
 
 
-def poll_payload(poll, results=False):
+def poll_payload(poll, results=False, theirs=False):
     """What a poll announcement / results post shows (plain names: no pings;
-    members who aren't on Discord stay unnamed)."""
+    members who aren't on Discord, or keep their name out, stay unnamed). `theirs`: whoever made it
+    is posting it, so their name's there; somebody else posting it goes by their choice for polls."""
     payload = {'poll_id': poll.id, 'group_id': poll.group_id, 'title': poll.title, 'status': poll.status,
                'poll_type': poll.poll_type, 'scoring_mode': poll.scoring_mode, 'reveal': poll.reveal or 'final',
                'how': poll_rules.describe(poll.scoring_mode, poll_rules.of(poll)),
                'categories': len(poll.categories), 'closes_at': utc_iso(poll.closes_at),
-               'creator': poll.creator.name if on_discord(poll.creator, poll.group_id) else None}
+               'creator': poll.creator.name if on_discord(poll.creator, poll.group_id) and (theirs or share_prefs(poll.creator)['poll'] != 'never') else None}
     top = lambda board: _poll_top(poll, board)
     import poll_sheets
     if results:
@@ -43,8 +44,8 @@ def poll_payload(poll, results=False):
 
 
 def _poll_top(poll, board):
-    """The top three for a Discord post: plain names (members not on Discord stay unnamed)."""
-    return [{'name': s['user'].name if on_discord(s['user'], poll.group_id) else None,
+    """The top three for a Discord post: plain names (members not on Discord, or who keep their name out, stay unnamed)."""
+    return [{'name': s['user'].name if sayable(s['user'], poll.group_id) else None,
              'kernels': s['kernels'], 'correct': s['correct']} for s in board[:3]]
 
 
@@ -68,7 +69,7 @@ def poll_call_payload(poll, post):
     for uid, votes in picks.items():
         if uid in people:
             got = any(v.option_id == opt.id for v in votes)
-            (right if got else missed).append({'name': people[uid].name if on_discord(people[uid], poll.group_id) else None,
+            (right if got else missed).append({'name': people[uid].name if sayable(people[uid], poll.group_id) else None,
                                                'kernels': poll_rules.earned(poll.scoring_mode, rules, votes, opt.id)})
     right.sort(key=lambda p: (-p['kernels'], p['name'] is None, p['name'] or ''))
     missed.sort(key=lambda p: (p['name'] is None, p['name'] or ''))

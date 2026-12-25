@@ -676,11 +676,10 @@ async def _post(interaction, at, quiet=False):
     name, args = read(at)
     place = _places[name]
     try:
-        if club():                                   # the card's built with nobody asking: so first, may they? (An old menu's no proof)
-            await api.get('/api/internal/clubs/mine', **discord_identity(interaction))
+        unsigned = await _unsigned(interaction)      # the card's built with nobody asking: so first, may they? (An old menu's no proof)
         card = await place.card(Public(at, getattr(interaction, 'channel_id', None)), **{k: v for k, v in args.items() if k in place.takes})
         up = await posting.post(interaction, at, {'content': card.text, 'embed': card.embed, 'file': card.file,
-                                                  'view': view_of(card.rows + ([[link(*card.site)]] if card.site else []), public=True)})
+                                                  'view': view_of(card.rows + ([[link(*card.site)]] if card.site else []), public=True)}, unsigned)
     except Exception as e:
         return [_why(e, f'posting {at}') if isinstance(e, Sorry) or hasattr(e, 'body') else _unposted(at, e)]
     if up and up.new and card.posted:
@@ -691,12 +690,17 @@ async def _post(interaction, at, quiet=False):
     return [] if quiet and up and up.new else [_went_up(interaction, up)]
 
 
+async def _unsigned(interaction):
+    """Whether what they put up doesn't say who did: they keep their name out of the club's channel. Raises for somebody who isn't one of its people."""
+    return bool(club() and (await api.get('/api/internal/clubs/mine', **discord_identity(interaction))).get('unsigned'))
+
+
 def _went_up(interaction, up):
     """How posting.post went, in words."""
     if up is None:
         return 'It\'s on its way.'
     if not up.new:
-        return f"{'You' if up.by == interaction.user.id else plain(up.name)} posted this a little while ago: {up.url}"
+        return f"{'You' if up.by == interaction.user.id else plain(up.name) if up.name else 'Somebody'} posted this a little while ago: {up.url}"
     return 'Posted.'
 
 
@@ -704,7 +708,7 @@ async def put_up(interaction, key, card, posted):
     """For an action that posts something itself (a screen's own card is the frame's to post): how it went, in
     words. `posted`: an async function for when it's gone up, and wasn't there already."""
     try:
-        up = await posting.post(interaction, key, card)
+        up = await posting.post(interaction, key, card, await _unsigned(interaction))
     except Exception as e:
         return _unposted(key, e)
     if up and up.new:

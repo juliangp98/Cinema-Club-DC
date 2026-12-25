@@ -294,7 +294,7 @@ def test_poll_announcements_show_the_deadline_and_live_standings(polls):
     e = polls.bot.embeds.poll_post_embed({**p, 'decided': 8, 'live_top': [{'name': 'Ben', 'kernels': 21, 'correct': 6},
                                                                          {'name': None, 'kernels': 14, 'correct': 5}]})
     assert e.fields[0].name == 'Live standings, 8 of 24 decided'
-    assert e.fields[0].value == '**Ben** 21 🍿, a member on the site 14 🍿' and '<@' not in e.fields[0].value
+    assert e.fields[0].value == '**Ben** 21 🍿, a member 14 🍿' and '<@' not in e.fields[0].value
     closed = polls.bot.embeds.poll_post_embed({**p, 'status': 'closed', 'decided': 8, 'live_top': []})
     assert closed.description == 'Voting is closed. Answers are coming in.'
 
@@ -313,7 +313,7 @@ def test_an_answer_as_its_called(polls):
     e = call({**p, 'changed': True, 'detail': None, 'picture': None, 'right': [], 'missed': [{'name': 'Cy', 'kernels': -4}, {'name': None, 'kernels': 0}],
               'decided': 15, 'top': [{'name': 'Ben', 'kernels': 31, 'correct': 9}, {'name': None, 'kernels': 12, 'correct': 5}]})
     assert e.title.endswith('(corrected)') and e.description == 'Nobody had that one.\nMissed: **Cy** -4 and 1 more' and not e.image.url
-    assert e.fields[0].name == 'Final standings' and e.fields[0].value == '**Ben** 31 🍿, a member on the site 12 🍿'
+    assert e.fields[0].name == 'Final standings' and e.fields[0].value == '**Ben** 31 🍿, a member 12 🍿'
 
 
 def test_results_list_the_winners_with_their_pictures(polls):

@@ -7,7 +7,7 @@ import stubs
 import your_stubs
 from app import (attended_showtime_ids, Group, Movie, RSVP, Watchlist, _active_membership, _as_int, _profile_target, _screening_item,
     club_showings, app, apply_rsvp, can_share, current_user, db, discord_clubs, history_items, jsonify,
-    next_showings, pending_attendance, public_showtimes, queue_rsvp_share, request, require_auth, require_role,
+    next_showings, out_since, pending_attendance, public_showtimes, queue_rsvp_share, request, require_auth, require_role,
     set_attendance, set_share_pref, share_prefs, viewable_groups, watch_shared)
 
 
@@ -167,7 +167,7 @@ def toggle_watchlist():
         # "never" decide now; "ask" asks (members in one of their clubs' servers only).
         pref = share_prefs(user)['watchlist']
         db.session.add(Watchlist(user_id=user.id, movie_id=movie.id,
-                                 share_discord={'always': True, 'never': False}.get(pref)))
+                                 share_discord=None if out_since(user) else {'always': True, 'never': False}.get(pref)))      # (nothing of "Keep my name out" is left once it's off)
         prompt = pref == 'ask' and bool(discord_clubs(user))
         watching = True
     # The first watchlist add is when to ask how (if at all) to hear about it.
