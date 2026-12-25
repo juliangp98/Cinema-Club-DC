@@ -147,7 +147,7 @@ async def games_loop():
                 embed, view = game_post_message(post)
                 msg = await send_once(('game', post['id']), lambda: channel.send(
                     embed=embed, view=view, allowed_mentions=threads.NO_PINGS, nonce=known_as('game', post['id'])))
-                await api.post('/api/internal/games/posted', {'post_id': post['id'], 'message_id': str(msg.id)})
+                await api.post('/api/internal/games/posted', {'post_id': post['id'], 'message_id': str(msg.id), 'channel_id': str(channel.id)})
                 marked(('game', post['id']))
             except Exception as e:
                 print(f"games_loop: post {post.get('id')} failed: {e}")

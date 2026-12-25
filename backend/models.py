@@ -970,7 +970,8 @@ class GamePost(db.Model):
     to a post when their stars for a film move (reply:day:user:message; both stat_news.py). 'waiting' for an admin's OK
     (Ask first), 'approved' (the bot posts it), 'posted', 'skipped' (by an
     admin) or 'expired' (nobody said yes in time, or it was never the channel's news). A stat can be 'unsaid' (the bot is to take it down),
-    then 'removed'."""
+    then 'removed'. New showtimes ('showtimes', ref: the scrape event) and the Monday digest ('digest', ref: its Monday) are only written down once they're
+    up, for the last one (bot_posts.last_ones)."""
     id = db.Column(db.Integer, primary_key=True)
     group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
     kind = db.Column(db.String(12), nullable=False)          # 'trivia' | 'bingo_card' | 'bingo_win' | 'tonight' | 'news'
@@ -982,6 +983,7 @@ class GamePost(db.Model):
     decided_at = db.Column(db.DateTime)
     posted_at = db.Column(db.DateTime)
     message_id = db.Column(db.String(30))
+    channel_id = db.Column(db.String(30))                    # where it went up (None: before that was kept)
     __table_args__ = (db.UniqueConstraint('group_id', 'kind', 'ref'),)
 
 

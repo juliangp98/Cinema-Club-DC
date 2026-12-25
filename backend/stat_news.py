@@ -245,7 +245,7 @@ def by_hand(group, t, message_id=None, own=False):
     GamePost.query.filter(GamePost.group_id == group.id, GamePost.kind == 'news', GamePost.ref.like(_ref(year, key, whose, '%')),
                           GamePost.status == 'approved').update({'status': 'expired'}, synchronize_session=False)
     post, new = game_posts.put(group, 'news', _ref(year, key, whose, tidbits.step(key, _number(t))),
-                               {'what': 'stat', 'user_id': int(whose), **({'own': True} if own else {})}, 'posted')
+                               {'what': 'stat', 'user_id': int(whose), 'by_hand': True, **({'own': True} if own else {})}, 'posted')
     if new and message_id:
         post.message_id = str(message_id)[:30]
 

@@ -342,7 +342,7 @@ def test_the_sites_page_of_them(ids):
     with app.app_context():
         db.session.add(Group(name='No server', slug='no-server', bingo_enabled=True))
         db.session.commit()
-        only = bot_posts.page(Group.query.filter_by(slug='no-server').one())
+        only = bot_posts.page(Group.query.filter_by(slug='no-server').one(), None)
     assert not only['connected'] and [r['key'] for g in only['groups'] for r in g['rows']] == ['digest_enabled']
 
 

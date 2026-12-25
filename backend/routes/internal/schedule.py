@@ -449,11 +449,15 @@ def internal_digest_delivered():
     """Called once the weekly digest has been posted with these watchlist
     entries tagged: marks them notified (no re-tag for two weeks) and emails
     watchers the digest didn't name (not on Discord, or not shared) the same news.
-    `line`: which one it opened with (digest.last_line)."""
+    `line`: which one it opened with (digest.last_line). `message_id`, `channel_id`: where Monday's own is (bot_posts.last_ones)."""
+    import bot_posts
     import digest
     import notify
     if 'line' in (request.json or {}):
         digest.keep_line(request_group(), request.json['line'])
+    if (request.json or {}).get('message_id'):
+        club_ = db.session.get(Group, request_group() or 0)
+        bot_posts.went_up(request_group(), 'digest', digest.week_of(places.club_now(club_)).isoformat(), request.json['message_id'], request.json.get('channel_id'))
     ids = [i for i in (request.json or {}).get('watchlist_ids') or [] if isinstance(i, int)]
     now, group = _utcnow_naive(), db.session.get(Group, request_group() or 0)
     by_user = {}

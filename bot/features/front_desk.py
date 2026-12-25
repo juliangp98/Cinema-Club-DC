@@ -125,7 +125,7 @@ async def show_news(channel, news):
         msg = await _send_card(channel, cards + [people_embeds.stat_embed(p) for p in stats], file, known_as('news', *(p['id'] for p in fresh)))
         _said.update({p['id']: msg.id for p in fresh})
     for p in news:
-        await api.post('/api/internal/games/posted', {'post_id': p['id'], 'message_id': str(_said[p['id']])})
+        await api.post('/api/internal/games/posted', {'post_id': p['id'], 'message_id': str(_said[p['id']]), 'channel_id': str(channel.id)})
         _said.pop(p['id'])
 
 
@@ -172,7 +172,7 @@ async def show_recap(channel, post):
         return await send_pictures(channel, files, words[:2000], over[:2000], known_as(*key))
     key = ('game', post['id'])
     msg = await send_once(key, send)
-    await api.post('/api/internal/games/posted', {'post_id': post['id'], 'message_id': str(msg.id)})
+    await api.post('/api/internal/games/posted', {'post_id': post['id'], 'message_id': str(msg.id), 'channel_id': str(channel.id)})
     marked(key)
 
 

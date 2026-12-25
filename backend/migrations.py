@@ -175,6 +175,7 @@ def migrate():
         "ALTER TABLE group_membership ADD COLUMN left_at DATETIME",
         # A club admin's changes to a member (member_edits.py)
         "ALTER TABLE group_membership ADD COLUMN club_name VARCHAR(40)",
+        "ALTER TABLE game_post ADD COLUMN channel_id VARCHAR(30)",
         "ALTER TABLE user ADD COLUMN letterboxd_club_id INTEGER REFERENCES 'group'(id)",
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_membership_calendar_token ON group_membership (calendar_token)",
         # Members' invite links, and what became of a request to join (joining.py)

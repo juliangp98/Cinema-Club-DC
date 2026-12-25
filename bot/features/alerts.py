@@ -43,7 +43,7 @@ async def announce_loop():
             enabled[gid] = set()
 
     for event in events:
-        key, again = ('event', event.get('id')), False
+        key, again, up = ('event', event.get('id')), False, []
         try:
             if event['event_type'] in ('new_drop', 'new_showtimes'):
                 slug = (event.get('payload') or {}).get('theatre_slug')
@@ -52,7 +52,8 @@ async def announce_loop():
                     if channel is None or slug not in enabled[gid]:
                         continue
                     try:
-                        await send_once((*key, gid), lambda: channel.send(embed=embeds.drop_embed(event), nonce=known_as(*key, gid)))
+                        msg = await send_once((*key, gid), lambda: channel.send(embed=embeds.drop_embed(event), nonce=known_as(*key, gid)))
+                        up.append({'group_id': gid, 'channel_id': str(channel.id), 'message_id': str(getattr(msg, 'id', '') or '')})
                     except Exception as e:    # one club's channel can't stop the others', or have theirs posted again
                         print(f"announce_loop: event {event.get('id')} for club {gid} failed: {e}")
                         again = again or not (isinstance(e, discord.HTTPException) and 400 <= e.status < 500)      # (a no from Discord is still one in a minute)
@@ -60,7 +61,7 @@ async def announce_loop():
                 await send_once(key, lambda: dm_owner(embeds.error_embed(event)))   # not channel news
             if again:                         # Discord's own trouble: that club's next time (the rest have theirs)
                 continue
-            await api.post(f"/api/internal/scrape-events/{event['id']}/announced")
+            await api.post(f"/api/internal/scrape-events/{event['id']}/announced", {'up': up})
             marked(key, *((*key, gid) for gid in clubs))
         except Exception as e:
             print(f"announce_loop: failed for event {event.get('id')}: {e}")
@@ -136,18 +137,19 @@ async def post_digest(channel, tag_watchers=False, unless_up=False):
         if unless_up and digest.get('posted'):
             return True
         content, embed, tagged, plans = embeds.digest_message(digest, tag_watchers=tag_watchers, line=line)
-        await channel.send(content, embed=embed, view=threads.plans_view(plans), nonce=known_as('digest', club(), content) if tag_watchers else None,
+        msg = await channel.send(content, embed=embed, view=threads.plans_view(plans), nonce=known_as('digest', club(), content) if tag_watchers else None,
                            allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
     except Exception as e:
         print(f'digest failed: {e}')
         return False
-    await _delivered(said, tagged)
+    await _delivered(said, tagged, {'message_id': str(msg.id), 'channel_id': str(channel.id)} if getattr(msg, 'id', None) else {})
     return True
 
 
-async def _delivered(said, tagged=()):
+async def _delivered(said, tagged=(), where=None):
+    """`where`: Monday's own, for "Last one" in Club settings."""
     try:
-        await api.post('/api/internal/digest/delivered', {'watchlist_ids': list(tagged), 'group_id': club(), 'line': said})
+        await api.post('/api/internal/digest/delivered', {'watchlist_ids': list(tagged), 'group_id': club(), 'line': said, **(where or {})})
     except Exception as e:
         print(f'digest: recording what it said (and who it tagged) failed: {e}')
 

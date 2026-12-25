@@ -158,9 +158,13 @@ def internal_scrape_events():
 @app.route('/api/internal/scrape-events/<int:event_id>/announced', methods=['POST'])
 @require_internal
 def internal_mark_announced(event_id):
+    """It's up. `up`: [{group_id, channel_id, message_id}], in the channels of the clubs that have that theatre's on."""
     event = db.session.get(ScrapeEvent, event_id)
     if not event:
         return jsonify({'error': 'Not found'}), 404
+    for up in (request.json or {}).get('up') or []:
+        bot_posts.went_up(up.get('group_id'), 'showtimes', f'event:{event.id}', up.get('message_id'), up.get('channel_id'))
+    db.session.commit()
     if not event.announced_at:
         event.announced_at = _utcnow_naive()
         db.session.commit()

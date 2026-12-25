@@ -2,6 +2,7 @@
 club (migrations.py), and off to start with in any other, but for the quotes it's always dropped into the talk. The site
 (Club settings) and the bot's own menu show and save the same ones, from here.
 """
+from datetime import datetime, timedelta
 
 WHENS = (('day', 'Every day'), ('happens', 'When something happens'), ('month', 'Every week and month'))      # how both list them
 SWITCHES = {                                    # Group's column: (its name, what it is in a line, and in a sentence or two, when it's up)
@@ -45,8 +46,9 @@ def rows(group):
     return sorted(out, key=lambda r: ORDER.index(r['key']))
 
 
-def page(group):
-    """What the bot posts, as the site's page lists it: {channel: its name, connected, groups: [{key, title, rows}]}. New showtimes
+def page(group, viewer):
+    """What the bot posts, as the site's page lists it: {channel: its name, connected, groups: [{key, title, rows}]}, a row with the `last`
+    one if there's been one for `viewer` to look at (last_ones). New showtimes
     is a row of its own kind: {…, theatres: the ones whose showtimes go up}. With no server there's only the digest, which the site has too."""
     from app import discord_group, discord_server
     on, server = discord_group(group.id), discord_server(group.id)
@@ -54,8 +56,58 @@ def page(group):
     here = [r for r in rows(group) if on or r['key'] == 'digest_enabled']
     if on:
         here.insert(next(i for i, r in enumerate(here) if r['when'] == when), {'key': 'announce_theatres', 'label': label, 'hint': hint, 'when': when, 'theatres': announced(group)})
+    last = last_ones(group, viewer)
+    here = [{**r, 'last': last.get(r['key'])} for r in here]
     return {'connected': on, 'channel': server.channel_name if server else None,
             'groups': [{'key': key, 'title': title, 'rows': mine} for key, title in WHENS if (mine := [r for r in here if r['when'] == key])]}
+
+
+# ─── The last one ─────────────────────────────────────────────────────────────
+
+def _switch(post):
+    """Which of these a post the bot put up by itself is under, or None: one somebody put there."""
+    import json
+    if post.kind != 'news':
+        return {'tonight': 'tonight_post', 'trivia': 'trivia_post', 'bingo_win': 'bingo_wins_post', 'bingo_card': 'bingo_card_post', 'recap': 'recap_post',
+                'showtimes': 'announce_theatres', 'digest': 'digest_enabled'}.get(post.kind)
+    if json.loads(post.payload_json or '{}').get('by_hand'):
+        return None
+    return 'stats_post' if post.ref.startswith(('stat:', 'reply:')) else 'milestones_post'
+
+
+def last_ones(group, viewer):
+    """{key: {at, url}}: the last of each that went up by itself and is still there, for somebody to open. Only for people in the club's
+    Discord server, who can go and look at any of them: nobody else hears that there was one. The digest is in the Feed too, for all of the club."""
+    from app import ClubDigest, discord_server, GamePost, on_discord, utc_iso
+    out, server = {}, discord_server(group.id)
+    digest = ClubDigest.query.filter_by(group_id=group.id).order_by(ClubDigest.published_at.desc()).first()
+    if digest:
+        out['digest_enabled'] = {'at': utc_iso(digest.published_at), 'url': '/club?tab=feed'}
+    if not server or not on_discord(viewer, group.id):
+        return out
+    seen = set()
+    since = [GamePost.posted_at >= server.linked_at] if server.linked_at else []       # (not from another server they had before)
+    for post in GamePost.query.filter(*since, GamePost.group_id == group.id, GamePost.status == 'posted', GamePost.message_id.isnot(None),
+                                      GamePost.posted_at.isnot(None)).order_by(GamePost.posted_at.desc(), GamePost.id.desc()):
+        key = _switch(post)
+        if key and key not in seen:
+            seen.add(key)
+            if key == 'digest_enabled' and digest and post.posted_at < digest.published_at - timedelta(days=1):       # that one never made it there
+                continue
+            out[key] = {'at': utc_iso(post.posted_at), 'url': f'https://discord.com/channels/{server.guild_id}/{post.channel_id or server.channel_id}/{post.message_id}'}
+        if len(seen) == len(ORDER):
+            break
+    return out
+
+
+def went_up(group_id, kind, ref, message_id, channel_id):
+    """The bot put up one that isn't in the queue for its posts (new showtimes, the digest): kept, for the last one of its kind."""
+    from app import db, Group
+    import game_posts
+    if not str(message_id or '').isdigit() or not db.session.get(Group, group_id or 0):
+        return
+    post, _ = game_posts.put(db.session.get(Group, group_id), kind, ref, None, 'posted')
+    post.message_id, post.channel_id, post.posted_at = str(message_id)[:30], str(channel_id or '')[:30] or None, datetime.utcnow()
 
 
 def choose(group, values):

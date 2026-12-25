@@ -418,7 +418,7 @@ def club_bot_posts(slug):
     """What the bot posts by itself, for that page of Club settings (bot_posts.page). They're changed with the rest: PUT the club."""
     import bot_posts
     group, err = _club_for(slug, 'organizer')
-    return err or jsonify(bot_posts.page(group))
+    return err or jsonify(bot_posts.page(group, current_user()))
 
 
 @app.route('/api/groups/<slug>/discord/code', methods=['POST'])

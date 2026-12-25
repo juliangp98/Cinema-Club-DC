@@ -38,6 +38,8 @@ def bot(monkeypatch):
     b.sent = []
 
     class Channel:
+        id = 77
+
         async def send(self, content=None, embed=None, view=None, **k):
             b.sent.append((embed, view, k))
             return types.SimpleNamespace(id=4242 + len(b.sent))
@@ -176,4 +178,5 @@ def test_a_post_the_site_couldnt_mark_isnt_posted_again(bot, site_down):
     assert len(bot.sent) == 1
     from app import app, GamePost
     with app.app_context():
-        assert GamePost.query.filter_by(kind='trivia').one().message_id == '4243'     # that message, marked
+        post = GamePost.query.filter_by(kind='trivia').one()
+        assert (post.message_id, post.channel_id) == ('4243', '77')                    # that message, marked, and where it is

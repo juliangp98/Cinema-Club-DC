@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useJson } from "../api";
+import { lately } from "../dates";
 import { CardState } from "../ui/Loading";
 import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
 import { Segmented } from "../ui/TicketRow";
 import ToggleChip from "../ui/ToggleChip";
 import { CLUB_SETTINGS, settingsPath } from "../settingsPages";
+import BotPostExample from "./BotPostExample";
 import GamePostsWaiting from "./GamePostsWaiting";
 import { useTheatreSet } from "./useClubSaves";
 
@@ -32,6 +34,22 @@ export function postsNow(group, bot) {
   return `${on} ${on === 1 ? "thing goes" : "things go"} up in ${where} by ${on === 1 ? "itself" : "themselves"}${first && `, ${first}`}`;
 }
 
+// See one: a drawing of it. Last one: the real one, if there's been one the viewer can open (the backend says: bot_posts.last_ones).
+function Looks({ row }) {
+  const [open, setOpen] = useState(false);
+  const last = row.last;
+  return (
+    <>
+      <span className="set-links">
+        <button type="button" className="linkish see-one" aria-expanded={open} aria-label={`${open ? "Hide the example" : "See one"}: ${row.label}`} onClick={() => setOpen(!open)}>{open ? "Hide it" : "See one"}</button>
+        {last && (last.url.startsWith("/") ? <Link className="linkish" to={last.url}>Last one: {lately(last.at)}</Link>
+          : <a className="linkish" href={last.url} target="_blank" rel="noreferrer">Last one: {lately(last.at)}</a>)}
+      </span>
+      {open && <BotPostExample of={row.key} label={row.label} />}
+    </>
+  );
+}
+
 const SHOWN = 7;                                  // theatres to pick from before "2 more"
 
 function NewShowtimes({ row, group, apiBase, club }) {
@@ -41,7 +59,7 @@ function NewShowtimes({ row, group, apiBase, club }) {
   const followed = (all || []).filter(t => (group.theatres || []).includes(t.slug) || on.has(t.slug));
   const first = more || followed.length <= SHOWN + 1 ? followed : followed.filter((t, i) => i < SHOWN || on.has(t.slug));
   return (
-    <SettingRow stack label={row.label} hint={row.hint} id="post-announce_theatres">
+    <SettingRow stack label={row.label} hint={row.hint} id="post-announce_theatres" links={<Looks row={row} />}>
       {!all && error ? <CardState what="the theatres" error={error} onRetry={reload} /> : (
         <div className="filter-chips" role="group" aria-label={row.label}>
           {first.map(t => <ToggleChip key={t.slug} on={on.has(t.slug)} color={t.color} onClick={() => flip(t.slug)}>{t.short_name || t.name}</ToggleChip>)}
@@ -68,10 +86,10 @@ export default function BotPosts({ group, apiBase, base, club }) {
             if (row.theatres) return <NewShowtimes key={row.key} row={row} group={group} apiBase={apiBase} club={club} />;
             const value = valueOf(group, row.key), id = row.key === "digest_enabled" ? "club-settings-digest" : `post-${row.key}`;
             return isSwitch(row) ? (
-              <SwitchRow key={row.key} id={id} label={row.label} hint={row.hint} checked={value === row.modes[1][0]}
+              <SwitchRow key={row.key} id={id} label={row.label} hint={row.hint} links={<Looks row={row} />} checked={value === row.modes[1][0]}
                          onChange={v => club.set(row.key)(row.modes[v ? 1 : 0][0])} />
             ) : (
-              <SettingRow key={row.key} stack id={id} label={row.label} hint={row.hint}>
+              <SettingRow key={row.key} stack id={id} label={row.label} hint={row.hint} links={<Looks row={row} />}>
                 <Segmented label={row.label} options={row.modes.map(([status, label]) => ({ status, label }))} value={value}
                            onChange={v => v && club.set(row.key)(v)} />
               </SettingRow>

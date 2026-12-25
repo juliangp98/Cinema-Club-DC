@@ -187,6 +187,8 @@ For a club on this site (a club admin and a server admin — often the same pers
    in, run `/setup code:…`. The page updates when it's connected.
 3. **Choose what it posts** in Club settings → What the bot posts: what's on tonight, new showtimes (which theatres'), milestones, new stats, the Monday digest, the
    month's card, and each game's posts while that game is on. Members choose what they share themselves.
+   Beside each, See one is a drawn example (`frontend/src/botPostExamples.json`, made from the bot's own code by `tests/bot/test_bot_post_examples.py`;
+   `UPDATE_EXAMPLES=1` writes it again), and Last one links to the last real one, for organizers who are in the server (`bot_posts.last_ones`).
    Everything starts off, except in the site's own club, where what's on tonight, milestones, new stats, the month's card, the question of
    the day, and the bingo card and wins start on.
 

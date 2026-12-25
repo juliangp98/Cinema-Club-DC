@@ -1,0 +1,26 @@
+/* A post as Discord shows it (its own dark colors, whatever the site's are). */
+.peek { margin: 0.5rem 0 0.2rem; width: 480px; max-width: 100%; }
+.peek figcaption { margin-top: 0.3rem; font-size: var(--fs-xs); }
+.peek-post { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.6rem 0.7rem; border-radius: 4px; background: #2b2d31; border-left: 4px solid var(--amber); color: #dbdee1; font-size: var(--fs-xs); line-height: 1.45; }
+.peek-post.peek-reply { border-left-color: transparent; }
+.peek-post b { color: #f2f3f5; }
+.peek-said { padding: 0.35rem 0.7rem; margin-bottom: 2px; border-radius: 4px; background: #232428; color: #b5bac1; font-size: var(--fs-xs); }
+.peek-said b { color: #f2f3f5; margin-right: 0.3rem; }
+.peek-words { min-width: 0; overflow-wrap: anywhere; }
+.peek-title { color: #00a8fc; font-weight: 600; font-size: var(--fs-sm); }
+.peek-gap { height: 0.45rem; }
+.peek-foot { margin-top: 0.35rem; color: #b5bac1; }
+.peek-buttons { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem; }
+.peek-buttons span { padding: 0.15rem 0.55rem; border-radius: 3px; background: #4e5058; color: #fff; }
+.peek-buttons .success { background: #248046; }
+.peek-buttons .primary { background: #5865f2; }
+.peek-art { flex: none; display: flex; gap: 3px; }
+.peek-poster { display: flex; align-items: flex-end; width: 44px; height: 66px; padding: 3px; box-sizing: border-box; border-radius: 3px; background: linear-gradient(160deg, #6d2130, #2d0d14); color: var(--amber); font-family: var(--font-display); font-size: 7px; line-height: 1.15; letter-spacing: -0.03em; overflow: hidden; }
+.peek-poster + .peek-poster { background: linear-gradient(160deg, #2c4a5e, #101c26); }
+.peek-bingo { display: grid; grid-template-columns: repeat(3, 20px); gap: 2px; padding: 5px; border-radius: 3px; background: #1c0509; }
+.peek-bingo i { height: 20px; border-radius: 2px; border: 1px solid var(--gold-line); }
+.peek-bingo i.on { background: var(--amber); }
+.peek-month { display: flex; flex-direction: column; gap: 3px; width: 84px; padding: 6px; border-radius: 3px; background: #1c0509; color: var(--amber); }
+.peek-month b { color: var(--amber); font-family: var(--font-display); font-size: var(--fs-lg); line-height: 1; }
+.peek-month i { height: 4px; border-radius: 2px; background: var(--gold-line); }
+@media (max-width: 420px) { .peek-art { flex-direction: column; } }

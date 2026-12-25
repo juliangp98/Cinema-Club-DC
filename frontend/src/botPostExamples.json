@@ -1,0 +1,149 @@
+{
+ "quote_replies": {
+  "said": {
+   "name": "Cam",
+   "text": "Finally seeing Casablanca on a big screen tonight"
+  },
+  "lines": [
+   "Round up the usual suspects."
+  ]
+ },
+ "tonight_post": {
+  "title": "Tonight",
+  "lines": [
+   "**7:15** Metropolitan, AFI, 35mm",
+   "Going: Ana, Ben. Maybe: Dee",
+   "",
+   "**10:00** Candyman, Suns",
+   "Watchlist: Cam"
+  ],
+  "buttons": [
+   [
+    "I'm in, 7:15",
+    "success"
+   ],
+   [
+    "I'm in, 10:00",
+    "success"
+   ]
+  ],
+  "posters": [
+   "Metropolitan",
+   "Candyman"
+  ]
+ },
+ "trivia_post": {
+  "title": "Question of the day",
+  "lines": [
+   "Which of these came out first?",
+   "",
+   "**A.** Jaws",
+   "**B.** Alien",
+   "**C.** Rocky",
+   "**D.** Halloween"
+  ],
+  "buttons": [
+   [
+    "A",
+    "secondary"
+   ],
+   [
+    "B",
+    "secondary"
+   ],
+   [
+    "C",
+    "secondary"
+   ],
+   [
+    "D",
+    "secondary"
+   ]
+  ],
+  "foot": "Easy, 1 🍿. One try, and only you see how you did."
+ },
+ "announce_theatres": {
+  "title": "AFI Silver put up 14 new showtimes, July 4 to 17",
+  "lines": [
+   "Six are on film.",
+   "",
+   "**Phantom Thread**, 4 showings from Fri 7/4",
+   "**The Red Shoes**, Sun 7/6"
+  ],
+  "posters": [
+   "Phantom Thread",
+   "The Red Shoes"
+  ],
+  "foot": "Tap the title to open the calendar"
+ },
+ "milestones_post": {
+  "lines": [
+   "Ben just saw film number 25 this year. It was Phantom Thread, at AFI.",
+   "Dee has the Suns key now, 6 visits to Ana's 5."
+  ]
+ },
+ "stats_post": {
+  "title": "8 weeks",
+  "lines": [
+   "Dee has been to the movies eight weeks in a row."
+  ]
+ },
+ "bingo_wins_post": {
+  "title": "Cam got bingo, the first on December's card",
+  "lines": [
+   "The “On film” square did it. +5 🍿"
+  ],
+  "buttons": [
+   [
+    "My card",
+    "secondary"
+   ]
+  ],
+  "picture": "bingo"
+ },
+ "digest_enabled": {
+  "title": "This week at the movies: Matinee Club",
+  "lines": [
+   "**Who's going**",
+   "**Metropolitan**, Fri 6/20 7:15 PM, AFI · 35mm: Ana, Ben",
+   "**Make plans (nobody's going yet)**",
+   "**The Red Shoes**, Sun 6/22 3 PM, AFI",
+   "Want to see it: Cam, Dee"
+  ],
+  "buttons": [
+   [
+    "Going · The Red Shoes Sun 3 PM",
+    "success"
+   ]
+  ],
+  "posters": [
+   "Metropolitan",
+   "The Red Shoes"
+  ]
+ },
+ "recap_post": {
+  "lines": [
+   "December: 31 films, 9 of them together. Ana saw the most, 11."
+  ],
+  "picture": "month"
+ },
+ "bingo_card_post": {
+  "title": "December's bingo card",
+  "lines": [
+   "Fills in by itself as you see films this month. The middle is free.",
+   "",
+   "**On film**: Seen on 35mm, 16mm or 70mm",
+   "**Long one**: Two and a half hours or more",
+   "**Before 1960**: A film from before 1960",
+   "**With somebody**: Somebody else from the club was there"
+  ],
+  "buttons": [
+   [
+    "My card",
+    "secondary"
+   ]
+  ],
+  "picture": "bingo",
+  "foot": "A line of three is bingo, +5 🍿. The full card is +15 🍿."
+ }
+}

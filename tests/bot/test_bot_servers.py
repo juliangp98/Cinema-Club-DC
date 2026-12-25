@@ -272,6 +272,20 @@ def drop(two, clubs):
         db.session.commit()
 
 
+def test_each_club_keeps_where_its_own_went(two):
+    """For "Last one" in Club settings (bot_posts.last_ones): the message in each club's channel, and only theirs."""
+    from app import app, GamePost
+    from features import alerts, shared
+    drop(two, (1, two.G2))
+    run(two.bot.announce_loop.coro())
+    shared.use_club(1)
+    assert run(alerts.post_digest(two.home_ch)) is True
+    with app.app_context():
+        kept = {(p.group_id, p.kind): (p.message_id, p.channel_id, p.status) for p in GamePost.query.filter(GamePost.kind.in_(('showtimes', 'digest')))}
+    assert set(kept) == {(1, 'showtimes'), (two.G2, 'showtimes'), (1, 'digest')}
+    assert kept[1, 'showtimes'][1:] == (str(two.home_ch.id), 'posted') and kept[two.G2, 'showtimes'][1:] == (str(two.other_ch.id), 'posted')
+
+
 def test_a_channel_the_bot_cant_post_in_doesnt_repeat_the_others(two):
     drop(two, (1, two.G2))
 
