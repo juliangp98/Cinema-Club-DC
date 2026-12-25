@@ -845,11 +845,12 @@ HELP_SECTIONS = [
         ('Quicker', 'fill in `game:` and it opens right there, or `against:` to challenge someone'),
         ('Puzzles', "in `/play`: one a day, the same for everybody, and all seven games any time. `answer:` lists films as you type a title"),
         ('Trivia', "in `/play`: the question of the day, then more at any level. For films to put in order, press the letters first to last, then Submit"),
-        ('Challenges', "in `/play`: one game or a gauntlet, against up to three people. Yours and the club's are there, and how decided ones went"),
+        ('Challenges', "in `/play`: one game or a gauntlet, against up to three people"),
+        ('Closest', "in `/play`: everybody guesses what a film made, without going over"),
         ('Tournaments', 'in `/play`: a bracket for 3 or more, with everyone you want in it picked at once'),
         ('Suggest a puzzle', "in `/play`, Quiz games: a film's story in emojis, for Emoji plot once an organizer says yes"),
         ('Post it', 'how a round went, your bingo card or a roast: only you see it until you post it, and never the answers'),
-        ('Polls', "in `/play`: what's open, and your ballot. Organizers make them there, and whoever runs one marks its answers"),
+        ('Polls', "in `/play`: what's open, and your ballot. Organizers make them there, and mark the answers"),
     ]),
     ('You and the club', [
         ('/profile', "yours: stubs (check in, fix one), watchlist, stats, your month on a card. Then your settings: taste, Letterboxd, alerts, privacy (what I say about you) and account"),
@@ -1160,7 +1161,7 @@ def challenge_post_embed(p):
     if p.get('games', 1) > 1:
         length = f"{p['games']} games ({game.partition(': ')[2]})"
     else:                                                    # (while it's open, the title says which game)
-        length = (f'{game}, ' if done else '') + (plural(p['questions'], 'question', 'questions') if p.get('questions') else 'one run')
+        length = (f'{game}, ' if done else '') + (plural(p['questions'], *(('pair', 'pairs') if p.get('kind') == 'connect' else ('question', 'questions'))) if p.get('questions') else 'one run')
     stake, cup = (f"{p['stake']} 🍿 each" + ('' if done else f", pot {p['pot']} 🍿")) if p['stake'] else 'for bragging rights', p.get('tournament')
     title, said_it_all = wording.challenge_result(p) if done else (wording.challenge_opens(p), False)
     if p['status'] == 'cancelled':

@@ -28,6 +28,7 @@ AMOUNTS = (1, 2, 3, 5, 10)       # to back somebody with
 
 GAME_CODES = {'trivia': 't', 'higher_lower': 'h', 'who_said': 'w', 'still': 's', 'reviews': 'r', 'emoji': 'e', 'connect': 'c', 'random': 'x', 'gauntlet': 'm'}
 CLOSES = {'h': 'hour', '': 'tonight', 'd': 'days'}
+CLOSING = [('Closes in an hour', 'h'), ('Closes tonight', ''), ('Closes in 3 days', 'd')]
 STEPS = (0, 1, 2, 3, 5, 10, 20, 50)
 MOST = 3                         # people picked by name; open seats make room for more
 OFF = f"Challenges are off in this club. {HOW_ON.format('them')}"
@@ -173,7 +174,7 @@ async def new(m, g='', w='', k='', c='', q='', n='', e='', r='', v='', t='', i='
         [who_list(m, s, who, menu.to('new-who'), MOST)],
         [menu.pick('Kernels each', [*amounts(s['max_stake'], b['stake']), ('Other amount', '@' + menu.to('new-amount'))], m.same(k=menu.PICK),
                    chosen=k)],
-        [menu.pick('Closes', [('Closes in an hour', 'h'), ('Closes tonight', ''), ('Closes in 3 days', 'd')], m.same(c=menu.PICK), chosen=c)]),
+        [menu.pick('Closes', CLOSING, m.same(c=menu.PICK), chosen=c)]),
         last=[menu.button('Send it', menu.to('new-send', i=i), 'main', disabled=bool(wrong) or not (who or b['seats'])),
               menu.button('More options', menu.to('new-more')), switch(m, tell_)])
 
@@ -610,7 +611,7 @@ async def _dm(user, discord_user_id, cid, note, when):
 
 async def send_match(user, discord_user_id, cid):
     """A tournament match that's ready (members who chose Discord for challenge invites), with Play."""
-    await _dm(user, discord_user_id, cid, lambda c: f"Your {(c.get('tournament') or {}).get('match', 'match')} is ready. 30 seconds a question.", 'can_play')
+    await _dm(user, discord_user_id, cid, lambda c: f"Your {(c.get('tournament') or {}).get('match', 'match')} is ready. {'Two minutes a pair' if c['kind'] == 'connect' else '30 seconds a question'}.", 'can_play')
 
 
 async def send_invite(user, discord_user_id, cid):

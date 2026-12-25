@@ -58,7 +58,7 @@ def test_the_start_says_whats_waiting_and_leads_everywhere(club):
     ana = typed(phone())
     assert ana.menu.private and ana.embed.title == 'Waiting on you'
     assert ana.embed.description.splitlines()[0] == 'Your ballot for **Best of fall**.' and 'You have 0 🍿' in ana.text
-    assert ana.labels == ['Vote: Best of fall', 'Quiz games', 'Puzzles', 'Challenge someone', 'Challenges', 'Tournaments', 'Who to challenge', 'Polls', 'My kernels',
+    assert ana.labels == ['Vote: Best of fall', 'Quiz games', 'Puzzles', 'Challenge someone', 'Challenges', 'Tournaments', 'Who to challenge', 'Closest', 'Polls', 'My kernels',
                           'Back', 'Home', 'Play on the site']
     club.switch(trivia_enabled=True, bingo_enabled=True)
     ana = typed(phone())
@@ -136,7 +136,7 @@ def test_typing_a_game_goes_right_to_it(club):
     club.switch(trivia_enabled=True, bingo_enabled=True)
     in_club()
     on = asyncio.run(play.game_autocomplete(FakeInteraction(uid=ANA), ''))
-    assert [c.value for c in on] == ['puzzle', 'deep_cuts', 'four_reels', 'run', 'grid', 'connect', 'marquee', 'timeline', 'trivia', 'bingo', 'higher_lower', 'who_said']
+    assert [c.value for c in on] == ['puzzle', 'deep_cuts', 'four_reels', 'run', 'grid', 'connect', 'marquee', 'timeline', 'trivia', 'bingo', 'higher_lower', 'who_said', 'closest']
     assert [c.name for c in asyncio.run(play.game_autocomplete(FakeInteraction(uid=ANA), 'low'))] == ['Higher or lower']
     assert typed(phone(), game='trivia').embed.title.startswith('Question of the day')
     assert typed(phone(), game='bingo').at.startswith('bingo?')

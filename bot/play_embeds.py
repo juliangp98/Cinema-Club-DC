@@ -33,6 +33,8 @@ def hub_embed(p, note=None):
     lines += [f"**{plain(c['by'])}** challenged you to {c['game']}." for c in ch.get('invites', [])[:3]]
     lines += [f"**{plain(c['by'])}** invited you to a tournament: {c['title']}." for c in ch.get('tournaments', [])[:2]]
     lines += [f"Your turn{' against ' + plain(c['against']) if c.get('against') else ''}: {c['game']}." for c in ch.get('your_turn', [])[:3]]
+    if (near := p.get('closest')) and not near['guessed'] and p.get('takes_part', True):
+        lines.append(f"What did **{plain(near['title'])}** make? Closest without going over.")
     lines += [f"Your ballot for **{plain(x['title'])}**." for x in p.get('polls', []) if not x['you_voted'] and p.get('takes_part', True)][:3]
     k = p['kernels']
     mine = f"You have {k['kernels']} 🍿, with {k['allowance']['give_left']} to give and {k['allowance']['take_left']} to take this week."
@@ -382,6 +384,58 @@ def back_embed(c, on=None, what='challenges'):
 
 OPEN_FOR = {'hour': 'an hour', 'tonight': 'till tonight', 'day': 'a day'}
 PLACES = {1: 'Won', 2: 'Second', 3: 'Third'}
+
+
+# ─── Closest without going over (features/closest.py) ─────────────────────────
+
+NEAREST = 'Closest without going over'
+GUESSES = 15                     # listed under how one came out
+
+
+def _made(film):
+    return f"What did **{plain(film['title'])}** ({film['year']}) make worldwide?"
+
+
+def _near(c, lines):
+    embed = card(NEAREST, '\n'.join(filter(lambda x: x is not None, lines)), f'{SITE_URL}/play/challenges')
+    if poster := embeds._image_url(c['film']['poster_url']):
+        embed.set_thumbnail(url=poster)
+    return embeds._sheet(embed, c.get('sheet'))
+
+
+def _came(c, name):
+    """[lines]: what it made, who came closest, and everybody else. `name(guess)`: who, or None."""
+    said = lambda g: f"{plain(name(g)) if name(g) else 'A member'}, {g['says']}"
+    won, rest = [g for g in c['said'] if g['winner']], [g for g in c['said'] if not g['winner']]
+    paid = won and won[0]['earned']
+    how = (f"{both([f'**{plain(name(g))}**' if name(g) else 'a member' for g in won])} came closest, with {won[0]['says']}." + (f" +{paid} 🍿" if paid else '')) if won else (
+        'Everybody went over.' if c['said'] else 'Nobody guessed.')
+    return [f"**{plain(c['film']['title'])}** ({c['film']['year']}) made **{c['made_says']}** worldwide.", start(how), *([''] if rest else []),
+            *(said(g) + (', over' if g['over'] else '') for g in rest[:GUESSES]), f'and {number(len(rest) - GUESSES)} more' if len(rest) > GUESSES else None]
+
+
+def closest_embed(c):
+    """One as a member sees it: how it stands, and what they said."""
+    if c['status'] == 'done':
+        return _near(c, _came(c, lambda g: g['user']['name']))
+    n, mine = c['guesses'], c['mine']
+    return _near(c, [_made(c['film']), '', f"You said **{mine['says']}**. You can change it until it closes." if mine else 'Whoever comes closest without going over wins. Nobody sees your guess until it closes.',
+                     f"{start(number(n))} {'guess' if n == 1 else 'guesses'} so far." if n else 'No guesses yet.', closes(c['closes_at'])])
+
+
+def closest_new_embed(film, closes_at):
+    """The film somebody's been dealt to start one about."""
+    return _near({'film': film}, [_made(film), '', 'Everybody guesses, and whoever comes closest without going over wins a kernel for each person who took part, up to 5. You can guess too.',
+                                  closes(closes_at)])
+
+
+def closest_post(p):
+    """Its one post in the channel, brought up to date as it goes (closest.post_payload)."""
+    if p['status'] == 'done':
+        return _near(p, _came(p, lambda g: g['name']))
+    n, by = p['guesses'], p.get('by')
+    return _near(p, [f"{plain(by)} asks: {_made(p['film'])}" if by else _made(p['film']), '', 'Whoever comes closest without going over wins. Nobody sees a guess until it closes.',
+                     f"{start(number(n))} {'guess' if n == 1 else 'guesses'} so far." if n else None, closes(p['closes_at'])])
 
 
 def _prize(label):

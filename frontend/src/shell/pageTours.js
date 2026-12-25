@@ -93,6 +93,7 @@ export const PAGE_TOURS = {
   ] },
   "play-challenges": { title: "Challenges", help: "challenges", steps: [
     { target: ".ch-head", title: "Start one", body: "Challenge members to a game or a gauntlet for a pot of kernels, or start a tournament for three or more." },
+    { target: ".near", title: "Closest without going over", body: "One film, and the whole club guesses what it made. The closest without going over wins. Start one any time there isn't one on." },
     { target: ".ch-arena", title: "Your record", body: "Your wins and losses, your nemesis and your best game, and the club's best." },
     { target: ".ch-scout", title: "Who to challenge", body: "Picked by your record, theirs and the kernels, with a game to try. Compare habits, or ask for a roast." },
   ] },

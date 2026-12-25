@@ -784,7 +784,7 @@ def typed_commands(ids, uid):
     choice = lambda v: NS(value=v, name=v)
     people = [member(ids.d[n], n) for n in ('Wilhelmina', 'Thaddeus', 'Ingrith', 'Remigius')] + [member(uid, 'Me'), member(NEWCOMER, 'New'), member(424242, 'Nobody')]
     could = {'film': ['THE BIG EVENING', 'wishmark', 'Nothing by this name'], 'theatre': ['afi', 'suns', 'Nowhere in particular'],
-             'when': ['tonight', 'week', 'friday', '12/25 to 12/28', 'whenever'], 'game': ['trivia', 'bingo', 'higher_lower', 'who_said', 'emoji', 'puzzle', 'grid', 'Chess'], 'answer': ['The Big Evening', '#969001 THE BIG EVENING (1946)', 'zzzz'],
+             'when': ['tonight', 'week', 'friday', '12/25 to 12/28', 'whenever'], 'game': ['trivia', 'bingo', 'higher_lower', 'who_said', 'emoji', 'puzzle', 'grid', 'closest', 'Chess'], 'answer': ['The Big Evening', '#969001 THE BIG EVENING (1946)', 'zzzz'],
              'against': people, 'member': people, 'code': [ids.connects, 'NOTACODE']}
     for command in shared.client.tree.get_commands(type=discord.AppCommandType.chat_input):
         params = command._params

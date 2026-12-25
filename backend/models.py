@@ -1214,6 +1214,36 @@ class ChallengeBet(db.Model):
     __table_args__ = (db.UniqueConstraint('challenge_id', 'user_id'),)
 
 
+class Closest(db.Model):
+    """Closest without going over (closest.py): one film, and what a club's members think it made."""
+    id = db.Column(db.Integer, primary_key=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    tmdb_id = db.Column(db.Integer, nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    year = db.Column(db.Integer)
+    poster_url = db.Column(db.String(300))
+    made = db.Column(db.BigInteger, nullable=False)                      # worldwide, in dollars, as TMDB had it when it was started
+    closes_at = db.Column(db.DateTime, nullable=False)                   # naive UTC
+    status = db.Column(db.String(10), nullable=False, default='open')    # open | done | cancelled
+    created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    decided_at = db.Column(db.DateTime)
+    creator = db.relationship('User', lazy=True)
+    guesses = db.relationship('ClosestGuess', backref='closest', lazy='selectin', cascade='all, delete-orphan', order_by='ClosestGuess.id')
+    visibility = 'club'                                                  # (stakes.announce asks: the whole club sees every one)
+
+
+class ClosestGuess(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    closest_id = db.Column(db.Integer, db.ForeignKey('closest.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    amount = db.Column(db.BigInteger, nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    earned = db.Column(db.Integer)                                       # kernels, once it's decided
+    user = db.relationship('User', lazy='joined')
+    __table_args__ = (db.UniqueConstraint('closest_id', 'user_id'),)
+
+
 class Tournament(db.Model):
     """A bracket of 1-v-1 challenges (tournaments.py): double elimination, or
     a round robin and a final. Each match is a Challenge with tournament_id."""

@@ -17,7 +17,7 @@ import club_names
 import places
 import sent_once
 from once import once
-from app import (Challenge, ChallengePlayer, db, DiscordPost, DiscordServer, DiscordServerMember, GamePost, Group, GroupMembership, Poll, PollCategory, PollVote, RSVP,
+from app import (Challenge, ChallengePlayer, Closest, db, DiscordPost, DiscordServer, DiscordServerMember, GamePost, Group, GroupMembership, Poll, PollCategory, PollVote, RSVP,
                  SharedRsvp, Showtime, ShowtimeThread, Tournament, TournamentPlayer, User)
 
 SHARE_KINDS = ('rsvp', 'poll', 'comment', 'watchlist', 'games', 'challenge', 'milestones')
@@ -114,6 +114,7 @@ def keep_out(user, on):
     polls = {pid for pid, in db.session.query(PollCategory.poll_id).join(PollVote).filter(PollVote.user_id == user.id)}
     in_it = {'poll': Poll.query.filter(db.or_(Poll.id.in_(polls), Poll.created_by == user.id), Poll.status != 'scored'),
              'challenge': Challenge.query.join(ChallengePlayer).filter(ChallengePlayer.user_id == user.id, Challenge.status == 'open'),
+             'closest': Closest.query.filter(Closest.created_by == user.id, Closest.status == 'open'),
              'tournament': Tournament.query.join(TournamentPlayer).filter(TournamentPlayer.user_id == user.id, Tournament.status.in_(('open', 'running')))}
     for kind, theirs in in_it.items():
         DiscordPost.query.filter(DiscordPost.kind == kind, DiscordPost.ref_id.in_([x.id for x in theirs]), DiscordPost.status == 'posted').update(
@@ -540,6 +541,10 @@ def _render_post(p, now=None):
         import tournaments
         t = db.session.get(Tournament, p.ref_id or 0)
         return tournaments.post_payload(t) if t and t.status != 'cancelled' else None
+    if p.kind == 'closest':
+        import closest
+        c = db.session.get(Closest, p.ref_id or 0)
+        return closest.post_payload(c) if c and c.status != 'cancelled' else None
     poll = db.session.get(Poll, p.ref_id or 0)
     if not poll:
         return None

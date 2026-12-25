@@ -342,6 +342,7 @@ bot/
 │   ├── posting.py   # where each kind of answer starts, and the one way to post a card in the channel
 │   ├── front_desk.py # /cinemabot (the menus' Home), what's on tonight, milestones, new stats
 │   ├── challenges.py # in /play: Challenge someone, the lists, one challenge, backing, Who to challenge and roasts; its channel post, invite and match DMs
+│   ├── closest.py   # in /play: Closest without going over: starting one, guessing, how it came out, and its post
 │   ├── tournaments.py # in /play: Start a tournament, the lists, one tournament, backing; its channel post, invite DMs
 │   ├── club.py      # /club, /leaderboard, Club settings, /help, who's in the server
 │   └── admin.py     # the AI models, in /setup

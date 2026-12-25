@@ -12,6 +12,8 @@ import { Segmented } from "../ui/TicketRow";
 import Select from "../ui/Select";
 import { MetaRow } from "../ui/Facts";
 import { useShell } from "../shell/AppShell";
+import { AnnounceChoice, useAnnounce } from "./Announce";
+import Closest from "./Closest";
 import { count } from "../names";
 import { untilText } from "./PollList";
 import { ChallengeStats, ScoutPicks } from "./ChallengeScout";
@@ -152,25 +154,6 @@ export function PeoplePick({ apiBase, viewerId, picked, onToggle }) {
   ) : <Loading compact />;
 }
 
-// "Post it in the channel" — the creator's call on the spot (club-visible, in a club on Discord).
-export function useAnnounce() {
-  const shell = useShell();
-  const canAnnounce = !!(shell?.group?.discord && shell?.user?.discord_clubs?.includes(shell.group.id));
-  const [post, setPost] = useState(() => (shell?.user?.share_prefs?.challenge === "never" ? "none" : "now"));
-  return { canAnnounce, post, setPost };
-}
-
-export function AnnounceChoice({ announce }) {
-  return announce.canAnnounce && (
-    <>
-      <span className="share-label">Discord</span>
-      <Segmented label="Discord" options={[{ status: "now", label: "Post it in the channel" }, { status: "none", label: "Don't post" }]}
-                 value={announce.post} onChange={v => v && announce.setPost(v)} />
-      {announce.post === "none" && <p className="ui-hint">Then tell the people you invite yourself: it waits on their Play page.</p>}
-    </>
-  );
-}
-
 // Backing a player (a challenge) or an entrant to win it all (a tournament):
 // who, how much, and what you've put on so far.
 export function Backing({ backing, players, available, busy, onBack, openUntil }) {
@@ -309,6 +292,7 @@ export default function ChallengesSection({ apiBase, groupId, viewerId, canRun }
           {shown.length ? "Challenges are off now. The ones that had started can still be finished." : canRun ? "Challenges are off." : "Challenges aren't on in this club yet."}
           {canRun && <> <Link to="/club?tab=settings&page=games">Turn them on in Club settings</Link></>}
         </p>
+        <Closest apiBase={apiBase} groupId={groupId} />
         {cards}
       </>
     );
@@ -320,6 +304,7 @@ export default function ChallengesSection({ apiBase, groupId, viewerId, canRun }
         <button type="button" className="btn" onClick={() => setCup(true)} disabled={!data.games.length || !cups}>Start a tournament</button>
         <span className="ui-hint">You have {data.available} 🍿 to put in{data.on_the_line ? `, and ${data.on_the_line} 🍿 on the line` : ""}.</span>
       </div>
+      <Closest apiBase={apiBase} groupId={groupId} />
       <ChallengeStats apiBase={apiBase} groupId={groupId}>
         {scout => <ScoutPicks apiBase={apiBase} groupId={groupId} picks={scout.picks}
                               onChallenge={p => setMaking({ opponent: p.user.id, kind: p.suggest.kind, stake: p.suggest.stake })} />}

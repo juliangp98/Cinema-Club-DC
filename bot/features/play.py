@@ -42,13 +42,15 @@ async def hub(m):
         waiting += [menu.button(f"{x['by']}'s tournament"[:80], menu.to('cup', c=x['id']), 'main') for x in ch['tournaments'][:2]]
         waiting += [menu.button(f"Your turn: {c['game']}"[:80], menu.to('challenge', c=c['id']), 'main') for c in ch['your_turn'][:3]]
     waiting += [menu.button(f"Vote: {x['title']}"[:80], menu.to('ballot', p=x['id']), 'main') for x in p['polls'] if not x['you_voted'] and p['takes_part']]
+    near = p.get('closest')
+    waiting += [menu.button(f"Closest: {near['title']}"[:80], menu.to('closest', r=near['id']), 'main')] if near and not near['guessed'] and p['takes_part'] else []
     none_on = not (p.get('puzzle_on') or t or p.get('bingo') or p['games'] or ch is not None)
     return menu.Card(play_embeds.hub_embed(p, challenges.NO_GAMES if none_on else None), films.rows_of(
         waiting[:5],
         [t and menu.button('Trivia', menu.to('trivia')), p.get('bingo') and menu.button('Bingo card', menu.to('bingo')),
          p['games'] and menu.button('Quiz games', menu.to('games')), p.get('puzzle_on') and menu.button('Puzzles', menu.to('pz-all'))],
         ch is not None and [ch['on'] and menu.button('Challenge someone', menu.to('new')), menu.button('Challenges', menu.to('challenges')),
-                            menu.button('Tournaments', menu.to('cups')), ch['on'] and menu.button('Who to challenge', menu.to('scout'))],
+                            menu.button('Tournaments', menu.to('cups')), ch['on'] and menu.button('Who to challenge', menu.to('scout')), (ch['on'] or near) and menu.button('Closest', menu.to('closest'))],
         [menu.button('Polls', menu.to('polls')), menu.button('My kernels', menu.to('my-kernels'))]), site=SITE)
 
 
@@ -103,7 +105,7 @@ async def play(interaction: discord.Interaction, game: str = None, answer: str =
     if kind is None:
         await tell(interaction, "That game isn't on in this club. " + (f"There's {both([label for _, label in on])}." if on
                                                                         else HOW_ON.format('some')))
-    elif kind in ('trivia', 'bingo'):
+    elif kind in ('trivia', 'bingo', 'closest'):
         await menu.open(interaction, kind, show)
     elif kind in puzzles.CODES or kind == 'puzzle':
         await menu.open(interaction, 'pz', show, g=puzzles.CODES.get(kind, ''))

@@ -9,7 +9,8 @@ import Sheet, { SheetTitle } from "../ui/Sheet";
 import { Segmented } from "../ui/TicketRow";
 import { untilText } from "./PollList";
 import { MetaRow } from "../ui/Facts";
-import { AnnounceChoice, GameSet, PeoplePick, REVEALS, SEEN, STAKES, useAnnounce, useGameSet } from "./Challenges";
+import { AnnounceChoice, useAnnounce } from "./Announce";
+import { GameSet, PeoplePick, REVEALS, SEEN, STAKES, useGameSet } from "./Challenges";
 
 // Tournaments (tournaments.py): a bracket of 1-v-1 challenges for three or
 // more — double elimination (a losers' bracket, one grand final) or a round

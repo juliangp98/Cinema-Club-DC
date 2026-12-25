@@ -88,7 +88,7 @@ DISCORD_CLIENT_SECRET = os.environ.get('DISCORD_CLIENT_SECRET', '')
 
 from models import (  # noqa: E402 — the tables (models.py), re-exported
     ActivityEvent, Announcement, Attendance, BingoCard, BingoKept, BotSetting, Challenge, ChallengeBet, ChallengePlayer, ClubDigest, CommandUse,
-    Puzzle, PuzzlePlay,
+    Closest, ClosestGuess, Puzzle, PuzzlePlay,
     DiscordDeletion, DiscordPost,
     DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, EmojiPlotChoice, EmojiSuggestion, FilmFacts, FilmPlot, GamePost, Group,
     GroupMembership,
@@ -574,6 +574,7 @@ def close_due_polls(force=False):
     follow). Every API request may run it, so it checks at most every
     POLL_SWEEP_EVERY s."""
     import challenges
+    import closest
     import tournaments
     if not force and time.time() - _poll_sweep['at'] < POLL_SWEEP_EVERY:
         return
@@ -585,6 +586,7 @@ def close_due_polls(force=False):
     if due:
         db.session.commit()
     challenges.settle_due()
+    closest.settle_due()
     tournaments.start_due()
 
 
@@ -647,7 +649,7 @@ from migrations import migrate, prepare_db, seed_theatres  # noqa: E402,F401 —
 
 # ─── Routes ───────────────────────────────────────────────────────────────────
 # Each area registers its routes on `app` when imported (routes/*.py).
-from routes import (alerts, auth, challenges, clubs, discord, help, internal, people, plans, polls,  # noqa: E402,F401
+from routes import (alerts, auth, challenges, closest, clubs, discord, help, internal, people, plans, polls,  # noqa: E402,F401
                     puzzles, quizzes, schedule, social, tidbits, tournaments, visitors)
 
 

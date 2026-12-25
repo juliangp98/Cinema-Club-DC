@@ -111,7 +111,8 @@ def hold(user_id, group_id, amount):
 
 
 def kernels_for(user_ids, group_id=None, since=None):
-    """{uid: net kernels from decided ones, playing and backing} (decided since `since`)."""
+    """{uid: net kernels from decided ones, playing and backing, and Closest without going over} (decided since `since`)."""
+    import closest
     from app import db
     out = {}
     for _, model, players, bets, col in _tables():
@@ -124,6 +125,8 @@ def kernels_for(user_ids, group_id=None, since=None):
                 q = q.filter(model.decided_at >= places.since_utc(since, group_id))
             for uid, n in q.group_by(who.user_id):
                 out[uid] = out.get(uid, 0) + int(n or 0)
+    for uid, n in closest.kernels_for(user_ids, group_id, since).items():
+        out[uid] = out.get(uid, 0) + n
     return out
 
 

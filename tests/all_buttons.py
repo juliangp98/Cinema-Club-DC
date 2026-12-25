@@ -50,6 +50,7 @@ def said(i):
         'asked': dict(q=i.question), 'trivia-say': dict(q=i.question, c=0), 'trivia-more': None, 'quiz': dict(g='higher_lower'),
         'quiz-go': dict(g='higher_lower'), 'suggest': None, 'suggest-one': None, 'quiz-say': dict(r=i.round, t=1, c='a'), 'over': dict(r=i.round),
         'quiz-not': dict(r=i.round), 'bingo': dict(u=i.u['Wilhelmina']), 'bingo-post': dict(a='1'),
+        'closest': dict(r=i.closest), 'closest-say': dict(r=i.closest), 'closest-off': dict(r=i.closest), 'closest-new': None, 'closest-go': dict(i='abc'),
         'new': dict(w=w), 'new-amount': None, 'new-more': None, 'new-send': dict(i='abc'), 'challenges': None, 'challenge': dict(c=i.challenge),
         'chal-asked': dict(c=i.challenge), 'chal-do': dict(c=i.challenge, a='accept'), 'chal-games': dict(c=i.challenge, n=3),
         'chal-play': dict(c=i.challenge), 'chal-say': dict(c=i.challenge, t=1, a='a'), 'chal-back': dict(c=i.challenge, u=i.u['Wilhelmina']),

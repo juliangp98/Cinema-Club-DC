@@ -12,7 +12,7 @@ import { RollUp } from "./motion";
 export const toVoteIn = summary => (summary.takes_part === false ? [] : summary.polls.filter(p => !p.you_voted));
 
 // Everything waiting on you, most pressing first: invites and your turn in
-// challenges and tournaments, today's trivia, the day's puzzle, polls to vote in. Each with
+// challenges and tournaments, today's trivia, the day's puzzle, a film to guess about, polls to vote in. Each with
 // its icon (which game it is), where to go and the one thing to do there.
 // Play's Today and the feed's rail.
 export function waitingItems(summary) {
@@ -29,6 +29,8 @@ export function waitingItems(summary) {
     trivia?.to_answer && { key: "t", icon: "trivia", text: "The question of the day", to: "/play/trivia", action: "Answer" },
     summary.puzzle && !summary.puzzle.done && summary.takes_part !== false
       && { key: "d", icon: "puzzle", text: `Today's puzzle: ${summary.puzzle.label}`, to: "/play/puzzles", action: summary.puzzle.begun ? "Go on" : "Play" },
+    summary.closest && !summary.closest.guessed && summary.takes_part !== false
+      && { key: "n", icon: "pin", text: `What did ${summary.closest.title} make?`, to: "/play/challenges", action: "Guess" },
     trivia?.waiting && { key: "w", icon: "trivia", text: "Your anytime question", to: "/play/trivia", action: "Answer" },
     ...toVoteIn(summary).map(p => ({ key: `p${p.id}`, icon: "poll", text: p.title, to: `/polls/${p.id}`, action: "Vote" })),
   ].filter(Boolean);
@@ -83,6 +85,7 @@ export function GamesStrip({ summary, className = "" }) {
       {polls.length > 0 && (
         <Link to="/play/polls" className={`chip${toVote ? " gold" : ""}`}>{toVote ? <><Icon name="poll" size={16} label="Polls:" />{toVote} to vote</> : "Polls"}</Link>
       )}
+      {summary.closest && !summary.closest.guessed && summary.takes_part !== false && <Link to="/play/challenges" className="chip gold"><Icon name="pin" size={16} />Closest: 1 to guess</Link>}
       {waiting > 0 && <Link to="/play/challenges" className="chip gold"><Icon name="challenge" size={16} label="Challenges:" />{waiting} waiting</Link>}
       <Link to="/play/kernels" className="chip"><RollUp>{kernels.kernels}</RollUp> 🍿</Link>
       {kernels.today?.total > 0 && <Link to="/play/games" className="chip gold">{kernels.today.total} 🍿 left today</Link>}

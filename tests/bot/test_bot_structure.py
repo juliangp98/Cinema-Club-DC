@@ -63,7 +63,7 @@ def test_a_challenge_offers_every_quiz_game():
     """Challenge someone lists the backend's quiz games (quizzes.GAMES), each with a letter of its own in the menu's addresses."""
     import quizzes
     codes = challenges.GAME_CODES
-    assert set(codes) == {'random', 'gauntlet', *quizzes.GAMES, 'trivia'} and len(set(codes.values())) == len(codes)
+    assert set(codes) == {'random', 'gauntlet', *quizzes.GAMES, 'trivia', 'connect'} and len(set(codes.values())) == len(codes)
 
 
 def test_every_command_fits_discords_limits():

@@ -186,6 +186,16 @@ def _duel(what):
     return connect.drawn(state, code) if state and 'way' in state else (None, None)
 
 
+def of_closest(c):
+    """How one of Closest without going over came out: everybody's guess on a line."""
+    return _address(f'l{c.id}', *_closest(c))
+
+
+def _closest(c):
+    import closest
+    return ([], ('line', *closest.pins(c))) if c and c.status == 'done' else (None, None)
+
+
 def _puzzle(what):
     import json
     import puzzles
@@ -216,13 +226,15 @@ def _films(movies):
 def _asked(what):
     """(pictures, how they're marked, and the names to write where one doesn't load) for a sheet's name, as things stand now."""
     import json
-    from app import BingoCard, Movie, Poll, PollCategory, PollDraft, QuizRound, db
+    from app import BingoCard, Closest, Movie, Poll, PollCategory, PollDraft, QuizRound, db
     if what[0] in 'tc':
         return _trivia(what)
     if what[0] == 'y':
         return _puzzle(what)
     if what[0] == 'u':
         return _duel(what)
+    if what[0] == 'l':
+        return _closest(db.session.get(Closest, int(what[1:])))
     if what[0] == 'f':
         found = [db.session.get(Movie, int(i)) for i in what[1:].split('.')]
         return _films(found) if all(found) else (None, None)
@@ -544,4 +556,37 @@ def _draw(urls, numbered, names=(), across=None):
     return all(found.get(u) for u in urls if u), sheet
 
 
-DRAWN = {'lift': _lift, 'strip': _strip, 'board': _board, 'grid': _grid, 'row': lambda urls, names: _draw(urls, False, names, across=len(urls))}
+def _line(urls, made, made_says, said):
+    """(True, a line with a pin for every guess, and where the film really came in): `said` is closest.pins(). A name or an
+    amount with no room for it is left off, never the pin."""
+    import math
+    import map_pictures as m
+    t, sheet, axis = m.TWICE, m._Sheet(820, 300, m.PANEL), 208
+    lows, highs = min(made, *(s[0] for s in said)), max(made, *(s[0] for s in said))
+    lo, hi = math.log(lows / 1.25), math.log(highs * 1.25)                             # (money has no other scale)
+    at = lambda n: 60 + 700 * (math.log(n) - lo) / (hi - lo)
+    box = lambda *v: [round(x * t) for x in v]
+    sheet.pen.rectangle(box(at(made), 0, 820, axis), fill=INK)
+    sheet.pen.line(box(40, axis, 780, axis), fill=_tint(.5), width=3 * t)
+    sheet.pen.line(box(at(made), 0, at(made), axis + 26), fill=m.GOLD, width=3 * t)
+    placed, rows, end = [], {y: [] for y in (162, 122, 82, 42)}, at(made)                          # (each row of names: what's taken along it)
+    for amount, words, who, won in sorted(said, key=lambda s: (not s[3], abs(math.log(s[0] / made)))):       # whoever won first, then the ones nearest
+        x, text, color = at(amount), f'{who} {words}' if who else words, m.GOLD if won else m.MUTED if amount > made else m.CREAM
+        half = sheet.wide(text, 25, 'bold' if won else 'body') / 2
+        mid = min(max(x, end + 12 + half), 810 - half) if amount > made else max(min(x, end - 12 - half), 10 + half)        # on its own side of the line
+        row = next((y for y, taken in rows.items() if (won or abs(mid - x) <= half + 16) and all(mid + half + 12 < lo_ or mid - half - 12 > hi_ for lo_, hi_ in taken)), None)
+        if row:
+            rows[row].append((mid - half, mid + half))
+            placed.append((mid, half, row, text, color, won))
+            sheet.pen.line(box(x, row, x, axis), fill=m.GOLD if won else _tint(.3), width=t)
+    for mid, half, row, text, color, won in placed:                                    # (over the pins' stems, which may pass behind)
+        sheet.pen.rectangle(box(mid - half - 5, row - 17, mid + half + 5, row + 17), fill=INK if mid > end else m.PANEL)
+        sheet.text(mid, row, text, 25, color, 'bold' if won else 'body', 'mm')
+    for amount, words, who, won in said:
+        sheet.dot(at(amount), axis, 9 if won else 7, m.GOLD if won else m.MUTED if amount > made else m.CREAM)
+    wide = sheet.wide(f'It made {made_says}', 30, 'bold') / 2
+    sheet.text(min(max(at(made), wide + 12), 808 - wide), axis + 54, f'It made {made_says}', 30, m.GOLD, 'bold', 'mm')
+    return True, sheet.done()
+
+
+DRAWN = {'line': _line, 'lift': _lift, 'strip': _strip, 'board': _board, 'grid': _grid, 'row': lambda urls, names: _draw(urls, False, names, across=len(urls))}

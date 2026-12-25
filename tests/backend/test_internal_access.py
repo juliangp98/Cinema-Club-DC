@@ -108,6 +108,8 @@ def table(i):
         ('POST', '/api/internal/quizzes/puzzles'): (PEOPLE, {**admin, 'ids': [], 'ok': True}),
         ('GET', '/api/internal/games/post/<int:post_id>'): (PEOPLE, {'post_id': i.post, **admin}),
         ('POST', '/api/internal/games/post/<int:post_id>'): (PEOPLE, {'post_id': i.post, 'action': 'skip', **admin}),
+        ('GET', '/api/internal/closest'): (PEOPLE, {'deal': '1'}),
+        ('POST', '/api/internal/closest'): (PEOPLE, {'action': 'guess', 'round': i.closest, 'guess': '50'}),
         ('GET', '/api/internal/challenges'): (PEOPLE, {}),
         ('POST', '/api/internal/challenges'): (PEOPLE, {'action': 'respond', 'accept': True, 'challenge_id': i.challenge, 'as': 'Thaddeus'}),
         ('GET', '/api/internal/challenges/setup'): (PEOPLE, {'members': '1'}),

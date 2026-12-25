@@ -6,7 +6,7 @@ from datetime import timedelta
 
 
 def summary(group, user):
-    """{puzzle, trivia, bingo, polls, kernels, todo, takes_part} for `user` in `group`. trivia /
+    """{puzzle, trivia, bingo, polls, closest, kernels, todo, takes_part} for `user` in `group`. trivia /
     bingo are None when the club has them off. Somebody read-only takes no part, so nothing's waiting on them."""
     import bingo
     import kernels
@@ -54,10 +54,14 @@ def summary(group, user):
                              'tournaments': [{'id': t.id, 'title': tournaments.title(t), 'by': t.creator.name if t.creator else None}
                                              for t in cups if t.status == 'open' and tournaments.player(t, user.id).status == 'invited']}
 
+    import closest
+    out['closest'] = closest.waiting(group, user)
+
     k = kernels.breakdown(user.id, group.id)
     out['kernels'] = {'kernels': k['kernels'], **{part: k[part] for part in kernels.PARTS},
                       'allowance': kernels.allowance(user.id), 'today': kernels.left_today(user, group) if joins else None}
     out['todo'] = (int(bool(out['trivia'] and out['trivia']['to_answer'])) + int(bool(joins and out['puzzle'] and not out['puzzle']['done']))
+                   + int(bool(joins and out['closest'] and not out['closest']['guessed']))
                    + sum(1 for p in polls if joins and not p['you_voted'])
                    + (sum(len(out['challenges'][k]) for k in ('invites', 'your_turn', 'tournaments')) if out['challenges'] else 0))
     return out

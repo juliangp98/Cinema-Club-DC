@@ -196,6 +196,13 @@ def build():
     challenge = lambda **k: made(site['Wilhelmina'].post('/api/challenges', json={
         'group_id': 1, 'visibility': 'club', 'kind': 'higher_lower', 'opponents': [ids.u['Thaddeus']], 'stake': 2, 'deadline': 'tonight', 'announce': 'now', **k}))['id']
     ids.challenge, ids.private = challenge(), challenge(visibility='players')
+    from app import FilmFacts, PoolFilm
+    with app.app_context():                                                             # two films whose takings are known, for Closest without going over
+        for n in (0, 1):
+            db.session.add(PoolFilm(tmdb_id=968000 + n, title=f'MONEY {n}', year=1995 + n, vote_count=9000, poster_url=f'https://image.tmdb.org/t/p/w500/money{n}.jpg'))
+            db.session.add(FilmFacts(tmdb_id=968000 + n, revenue=187_400_000, budget=60_000_000, asked_at=datetime.utcnow()))
+        db.session.commit()
+    ids.closest = made(site['Wilhelmina'].post('/api/closest', json={'group_id': 1, 'film': 968000, 'deadline': 'tonight', 'announce': 'now'}))['on']['id']
     ids.cup = made(site['Wilhelmina'].post('/api/tournaments', json={'group_id': 1, 'format': 'round_robin', 'kind': 'higher_lower', 'deadline': 'tonight',
                                                                      'players': [ids.u['Thaddeus'], ids.u['Benedek']], 'stake': 1, 'announce': 'now'}))['id']
     # Somebody asking to join, with Wilhelmina's link

@@ -90,6 +90,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 │   ├── quote_replies.py       # Who and what a message in the club's channel names, and the quote that answers it
 │   ├── trivia.py, bingo.py, quizzes.py, stills.py, emoji_plots.py, emoji_list.py, review_clues.py, film_plots.py, made_ahead.py, play.py, kernels.py, club_stats.py, tidbits.py, second_looks.py, years.py, recaps.py, person_recaps.py, chat_stats.py   # Games and standings, a month or a year on a card
 │   ├── challenges.py, tournaments.py, stakes.py   # Playing each other, and what both share: stakes, seats, backing
+│   ├── closest.py                 # Closest without going over: what a film made, guessed by the whole club
 │   ├── award_questions.py  # The question of the day after an awards night, from the club's ballot
 │   ├── poll_ai.py, awards.py, poll_rules.py, poll_pictures.py, poll_sheets.py   # Polls: drafts, awards ballots, scoring, posters and photos
 │   ├── bracket_pictures.py # A tournament's bracket as a picture for Discord

@@ -50,6 +50,15 @@ who aren't playing can back a player. Off until an organizer turns it on (Club s
   play" setting decides (Always posts). The post updates as people play and ends with the results; it
   names only members in the server who don't say Never — never a ping.
 
+## Closest without going over
+
+One well-known film for the whole club (`backend/closest.py`): everybody says what they think it made worldwide, and whoever came
+closest without going over wins a kernel for each person who took part, up to 5 and at most 5 a day. Whoever starts one is dealt
+the film (another if they like), says when it closes and whether it goes in the channel. One's on at a time in a club. Guesses can
+be changed until it closes, and until then only how many there are shows; its one post is edited as it goes, never followed by
+another. Two who said the same both win; nobody's paid if everybody went over or only one person guessed. It's on wherever
+challenges are.
+
 ## Tournaments
 
 Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
@@ -108,6 +117,7 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
 | `backend/stakes.py` | What both have in common: who's in, stakes and what's on the line, invites and seats, backing and its payout, telling people, the Discord post's basics |
 | `backend/challenges.py` | A challenge's own rules: games and rounds, questions, the clock, deciding, records, what each viewer sees; `open_match` for a tournament's match |
 | `backend/bracket_pictures.py` | The bracket as a picture for Discord, by signed link: byes left out, a round robin as a table, names as each view may have them |
+| `backend/closest.py` | Closest without going over: the film dealt, reading what people type, one at a time, deciding, kernels, its post and picture |
 | `backend/tournaments.py` | Brackets (`double_bracket`, `league`), seeds, advancing (byes, opening matches, one winner each), prizes, titles won, what each viewer sees |
 | `backend/scout.py` | The stats, the picks, the habits and the roast |
 | `backend/routes/challenges.py` | The site's API: `/api/challenges` (list, create), `/api/challenges/<id>` and its actions (respond, join, back, cancel, end, games, rematch), `/play`, the still images, `/rivals`, `/scout` and `/scout/<user>/roast` |
@@ -120,12 +130,13 @@ Three or more members, a bracket of 1-v-1 challenges (`backend/tournaments.py`).
 | `frontend/src/pages/ChallengePage.jsx` | A challenge's page: actions, the ballot and clock (the quiz games' round components), backing, results (`components/ChallengeResults.jsx`) |
 | `frontend/src/pages/TournamentPage.jsx` | A tournament's page: entries, your match, backing, the bracket |
 | `bot/features/challenges.py` | In `/play`: Challenge someone, the lists, one challenge and its rounds, backing, Who to challenge and roasts; the channel post, invite and match DMs, and the old buttons |
+| `bot/features/closest.py` | In `/play`: starting one, guessing in a pop-up, how it came out; its channel post |
 | `bot/features/tournaments.py` | In `/play`: Start a tournament, the lists, one tournament, backing; the channel post, invite DMs, and the old buttons |
 
 Tables: `challenge` (its games and questions in `state_json`; `tournament_id` for a match),
 `challenge_player` (each player's status, progress, score, time, `net` once decided), `challenge_bet`;
 `tournament`, `tournament_player` (seed, place, `net`), `tournament_match` (where each side comes from,
-who's in it, its challenge, the winner), `tournament_bet`; `roast`; `user.roastable`. Deadlines and entries are
+who's in it, its challenge, the winner), `tournament_bet`; `closest`, `closest_guess`; `roast`; `user.roastable`. Deadlines and entries are
 swept with the polls' (`app.close_due_polls`). Tests: `tests/backend/test_challenges.py`,
-`test_tournaments.py`, `test_scout.py`, `tests/bot/test_bot_challenges.py`, `test_bot_tournaments.py`,
+`test_closest.py`, `test_tournaments.py`, `test_scout.py`, `tests/bot/test_bot_challenges.py`, `test_bot_closest.py`, `test_bot_tournaments.py`,
 `frontend/tests/challenges.test.jsx`, `tournaments.test.jsx`.

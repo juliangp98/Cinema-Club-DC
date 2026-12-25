@@ -1,0 +1,34 @@
+/* ── Closest without going over (components/Closest.jsx) ──  --at: how far along the line something is, 0 to 1 */
+.near { margin-bottom: 1rem; }
+.near p { margin: 0; }
+.near-film { display: flex; gap: 0.9rem; align-items: center; }
+.near-poster { width: 76px; flex: none; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--radius-sm); }
+.near-words { display: flex; flex-direction: column; align-items: flex-start; gap: 0.45rem; min-width: 0; }
+.near-ask { font-family: var(--font-serif); font-size: var(--fs-lg); }
+.near-gold { color: var(--amber); }
+.near-say { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0 0.25rem; }
+.near-say .share-input { flex: 1; min-width: 9rem; max-width: 16rem; }
+
+/* Your guess: a flag that goes along with your thumb. The thumb is 24px wide, and never leaves the line */
+.near-line { --thumb: 24px; position: relative; max-width: 44rem; padding: 2.4rem 0 1.4rem; }
+.near-line input { display: block; width: 100%; height: var(--thumb); margin: 0; accent-color: var(--amber); cursor: pointer; }
+.near-flag { position: absolute; top: 0; left: calc(var(--thumb) / 2 + var(--at) * (100% - var(--thumb))); transform: translateX(calc(var(--at) * -100%));
+  padding: 0.2rem 0.6rem; border-radius: var(--radius-sm); background: var(--amber); color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.near-flag.blank { background: var(--bg3); color: var(--muted); }
+.near-ticks { position: absolute; inset: auto calc(var(--thumb) / 2) 0; height: 1.2rem; color: var(--muted); font-size: var(--fs-xs); }
+.near-ticks span { position: absolute; left: calc(var(--at) * 100%); transform: translateX(-50%); }
+.near-ticks span:first-child { transform: none; }
+
+/* How it came out: everybody's pin, up to four high where they crowd, and what it made in gold. Past that is over */
+.near-pins { --row: 30px; position: relative; max-width: 44rem; height: calc((var(--ups) + 1) * var(--row) + 3.6rem); margin: 1rem 0 0.5rem; border-radius: var(--radius-sm); background: var(--bg2); overflow: hidden; }
+.near-pins::after { content: ""; position: absolute; inset: auto 0 2.2rem; height: 2px; background: var(--border-strong); }
+.near-over { position: absolute; inset: 0 0 2.2rem calc(var(--it) * 100%); background: color-mix(in srgb, var(--bg) 70%, transparent); border-left: 2px solid var(--amber); }
+.near-pin { position: absolute; bottom: calc(2.2rem + 6px + var(--up) * var(--row)); left: clamp(2px, calc(var(--at) * 100% - 13px), calc(100% - 28px));
+  animation: arrives var(--move) var(--ease) backwards; animation-delay: calc(min(var(--n), 12) * 60ms); }
+.near-pin.over { opacity: 0.55; }
+.near-pin.won { z-index: 1; border-radius: 50%; outline: 3px solid var(--amber); }
+.near-made { position: absolute; bottom: 0.45rem; left: calc(var(--it) * 100%); transform: translateX(-50%); color: var(--amber); font-weight: 700; }
+.near-made.left { transform: translateX(-100%); }
+.near-made.right { transform: none; }
+.near-rest { list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin: 0.6rem 0 0; padding: 0; font-size: var(--fs-sm); }
+.near-rest li { display: inline-flex; align-items: center; gap: 0.35rem; }

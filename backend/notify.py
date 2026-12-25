@@ -505,12 +505,16 @@ def describe(n):
 
 GAME_KINDS = ('trivia_daily', 'trivia_result', 'bingo_card', 'bingo_win', 'game_review', 'poll_result',
               'challenge_invite', 'challenge_result', 'challenge_backed', 'challenge_open',
-              'tournament_invite', 'tournament_open', 'tournament_match', 'tournament_backed', 'tournament_result')
+              'tournament_invite', 'tournament_open', 'tournament_match', 'tournament_backed', 'tournament_result', 'closest_result')
 
 
 def _describe_game(kind, p):
     if kind == 'trivia_daily':
         return {'headline': 'The question of the day is up', 'detail': p.get('prompt', ''), 'link': '/play/trivia'}
+    if kind == 'closest_result':
+        won = ' and '.join(p.get('winners') or [])
+        return {'headline': f"You came closest on {p['title']}" if p['you'] else f"{won} came closest on {p['title']}" if won else f"Everybody went over on {p['title']}",
+                'detail': f"It made {p['made']}. You said {p['said']}." + (f" +{p['earned']} 🍿" if p['earned'] else ''), 'link': '/play/challenges'}
     if kind == 'trivia_result':
         you = {'right': 'You got it', 'wrong': 'You missed this one', None: 'You didn’t answer'}[p.get('you')]
         return {'headline': f"Yesterday’s answer: {p.get('answer', '')}",
@@ -548,7 +552,7 @@ def bundle_title(ns):
 
 
 # The bell's icon for alerts that aren't about one film: which game it is, mostly (ui/Icon.jsx has them).
-ICONS = {'digest': 'calendar', 'member_edit': 'user', 'invited_in': 'users', **{kind: kind.partition('_')[0] for kind in GAME_KINDS}, 'game_review': 'games'}
+ICONS = {'digest': 'calendar', 'member_edit': 'user', 'invited_in': 'users', **{kind: kind.partition('_')[0] for kind in GAME_KINDS}, 'game_review': 'games', 'closest_result': 'pin'}
 
 
 def _describe_challenge(kind, p):

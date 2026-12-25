@@ -16,7 +16,7 @@ import people_embeds
 import play_embeds
 from .shared import (DEFAULT_GROUP_ID, GONE_MSG, PUBLIC, READ_ONLY_MSG, SITE_URL, InItsClub, api, api_failure, channel_for, client, club, club_of, club_zone,
                      connected_clubs, discord_identity, dm_owner, known_as, marked, no_club_words, register, reply_failure, send_once, use_club)
-from . import alerts, challenges, games, menu, polls, posting, profile, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
+from . import alerts, challenges, closest, games, menu, polls, posting, profile, servers, stubs, tournaments      # used at call time, so the order they load in doesn't matter
 
 
 # ─── Screening discussion threads ─────────────────────────────────────────────
@@ -506,6 +506,9 @@ def share_content(kind, data):
         return None, embeds.poll_call_embed(data), None
     if kind == 'challenge':
         embed, view = challenges.post_content(data)
+        return None, embed, view
+    if kind == 'closest':
+        embed, view = closest.post_content(data)
         return None, embed, view
     if kind == 'tournament':
         embed, view = tournaments.tournament_post_content(data)

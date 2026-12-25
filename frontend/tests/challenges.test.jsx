@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import ChallengesSection from "../src/components/Challenges";
+import Closest from "../src/components/Closest";
 import ChallengePage from "../src/pages/ChallengePage";
+import { dollars, readDollars } from "../src/money";
 import NumberInput from "../src/ui/NumberInput";
 import { mockApi, renderPage, reply } from "./support";
 
@@ -275,4 +277,59 @@ test("what was asked of two films to connect says how they got there", async () 
   renderPage(<Routes><Route path="/challenges/:challengeId" element={<ChallengePage apiBase="" />} /></Routes>, { route: "/challenges/5", shell: SHELL });
   expect(await screen.findByText(/\+5 🍿, through 2 people/)).toBeInTheDocument();
   expect(screen.getByText("missed it", { exact: false })).toBeInTheDocument();
+});
+
+// ─── Closest without going over ───────────────────────────────────────────────
+
+const FILM = { id: 9, title: "Heat", year: 1995, poster_url: null };
+const near = (extra = {}) => ({ id: 3, status: "open", film: FILM, closes_at: new Date(Date.now() + 3600e3).toISOString(), guesses: 0, by: "Ana", mine: null, can_cancel: false, ...extra });
+const table = (extra = {}) => ({ enabled: true, takes_part: true, on: null, last: null, ...extra });
+const show = (first, answers = {}) => {
+  const calls = mockApi({ "GET /api/closest": first, ...answers });
+  renderPage(<Closest apiBase="" groupId={1} />, { shell: SHELL });
+  return calls;
+};
+
+test("closest: start one about the film you're dealt, or another", async () => {
+  const calls = show((b, url) => (url.includes("deal=1") ? { film: url.includes("but=9") ? { ...FILM, id: 10, title: "Fargo" } : FILM } : table()),
+                     { "POST /api/closest": table({ on: near({ can_cancel: true }) }) });
+  await userEvent.click(await screen.findByRole("button", { name: "Start one" }));
+  expect(await screen.findByText("Heat", { selector: "strong" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Another film" }));
+  expect(await screen.findByText("Fargo", { selector: "strong" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "In an hour" }));
+  await userEvent.click(screen.getByRole("button", { name: "Start it" }));
+  expect(calls.find(c => c.body?.film).body).toEqual({ group_id: 1, film: 10, deadline: "hour" });
+  expect(await screen.findByRole("button", { name: "Call it off" })).toBeInTheDocument();
+});
+
+test("closest: slide to a guess or type one, and change it; nobody's is shown", async () => {
+  const calls = show(table({ on: near({ guesses: 2 }) }), { "POST /api/closest/3/guess": b => table({ on: near({ guesses: 3, mine: { amount: b.guess, says: "$187.4M" } }) }) });
+  expect(await screen.findByText(/2 guesses/)).toBeInTheDocument();
+  const go = screen.getByRole("button", { name: "Guess" }), box = screen.getByRole("textbox"), line = screen.getByRole("slider");
+  expect(go).toBeDisabled();
+  fireEvent.change(line, { target: { value: "300" } });
+  expect(box).toHaveValue("$55M");
+  await userEvent.clear(box);
+  await userEvent.type(box, "187.4 million");
+  expect(line).toHaveAttribute("aria-valuetext", "$187.4M");
+  await userEvent.click(go);
+  expect(calls.find(c => c.body?.guess).body).toEqual({ guess: 187400000 });
+  expect(await screen.findByText(/You can change it until it closes/)).toHaveTextContent("You said $187.4M.");
+  expect(screen.getByRole("button", { name: "Change it" })).toBeDisabled();
+});
+
+test("closest: how it came out, whoever won first, and those who only look on can't guess", async () => {
+  const said = (user, amount, says, extra) => ({ user, amount, says, over: false, winner: false, earned: 0, ...extra });
+  show(table({ takes_part: false, last: near({ status: "done", made: 187400000, made_says: "$187.4M", guesses: 3,
+    said: [said(cy, 25e7, "$250M", { over: true }), said(ana, 18e7, "$180M", { winner: true, earned: 3 }), said(bo, 9e7, "$90M")] }) }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Ana came closest, with $180M. +3 🍿");
+  expect(within(screen.getByRole("list", { name: "Everybody else" })).getAllByRole("listitem").map(x => x.textContent.trim())).toEqual([expect.stringContaining("Cy $250Mover"), expect.stringContaining("Bo $90M")]);
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("money as people type it, the same as the backend reads it", () => {
+  const read = { "$250 million": 25e7, "250m": 25e7, "250": 25e7, "1.2 billion": 12e8, "250,000,000": 25e7, " 90  Million dollars ": 9e7, "750k": 75e4, "1500": 15e8, "1 dollar": 1, "": null, "lots": null, "0": null, "1.2.3": null, "99 billion": null };
+  expect(Object.keys(read).map(readDollars)).toEqual(Object.values(read));
+  expect([187400000, 25e7, 1245000000, 2e9, 999000, 1].map(dollars)).toEqual(["$187.4M", "$250M", "$1.245B", "$2B", "$999K", "$1"]);
 });
