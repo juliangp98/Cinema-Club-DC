@@ -163,6 +163,37 @@ def test_so_many_a_day_and_so_many_from_one_place(site, monkeypatch):
     assert start(client(), 'trivia').status_code == 200 and start(client(), 'trivia').status_code == 429
 
 
+def test_so_many_a_day_from_everybody(site, monkeypatch):
+    import visitors
+    monkeypatch.setattr(visitors, 'A_DAY', 2)
+    assert start(client(), 'trivia').status_code == start(client(), 'who_said').status_code == 200
+    assert "all the rounds this site can take" in start(client(), 'trivia').json['error']
+
+
+def test_one_line_is_one_place_however_many_addresses_it_has(site, monkeypatch):
+    import visitors
+    monkeypatch.setattr(visitors, 'LIMIT', 2)
+    ask = lambda ip: client().post('/api/open/start', json={'kind': 'trivia'}, headers={'CF-Connecting-IP': ip}).status_code
+    assert [ask(f'2001:db8:1:2::{n}') for n in range(1, 4)] == [200, 200, 429]
+    assert ask('2001:db8:1:3::1') == ask('203.0.113.7') == ask('not an address') == 200
+
+
+def test_nonsense_is_only_refused(site):
+    c = client()
+    for body in ('[]', '"x"', '{', 'null'):
+        assert {c.post(f'/api/open/{x}', data=body, content_type='application/json').status_code for x in ('start', 'answer')} == {400}
+    assert start(c, 'trivia', mode='x' * 100_000).json['mode'] == ''
+
+
+def test_a_still_is_cut_once_for_everybody(site, monkeypatch):
+    import quizzes
+    keep_stills(monkeypatch)
+    cut = []
+    monkeypatch.setattr(quizzes, 'crop_still', lambda state, step: cut.append(step) or b'jpeg')
+    r = start(client(), 'still').json
+    assert all(client().get(r['image'] + f'?x={n}').data == b'jpeg' for n in range(3)) and cut == [1]
+
+
 def test_they_can_be_closed(site, monkeypatch):
     monkeypatch.setenv('OPEN_GAMES', 'off')
     c = client()

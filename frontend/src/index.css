@@ -1167,6 +1167,10 @@ a.profile-tab { text-decoration: none; }
 .quiz-film-poster { width: 84px; aspect-ratio: 2 / 3; border-radius: var(--radius); object-fit: cover; }
 .quiz-film-title { font-weight: 600; font-size: var(--fs-sm); }
 .quiz-film-year { font-family: var(--font-display, inherit); font-size: var(--fs-lg); color: var(--amber); }
+.quiz-film-bar { width: min(100%, 9rem); height: 6px; border-radius: var(--radius-pill); background: var(--gold-wash); overflow: hidden; }
+.quiz-film-bar i { display: block; height: 100%; border-radius: inherit; background: var(--amber); animation: bar-in var(--slow) var(--ease); }
+@keyframes bar-in { from { width: 0; } }
+.quiz-ask { margin: 0.25rem 0 0; font-weight: 600; text-align: center; }
 .quiz-vs { line-height: 126px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.08em; }
 .quiz-answers { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
 .quiz-quote { margin: 0; font-family: var(--font-serif); font-size: var(--fs-md); font-style: italic; }

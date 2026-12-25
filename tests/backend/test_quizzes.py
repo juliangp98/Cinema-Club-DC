@@ -345,12 +345,13 @@ def timed_and_scored(club, runtimes, scores):
 
 def test_higher_or_lower_by_running_time_and_critics_scores(club, monkeypatch):
     """Only films whose own we know, never two too close to call; the next one's stays hidden until the run is over."""
+    import compare
     import quizzes
     monkeypatch.setattr(quizzes, 'MODE_FILMS', 3)
     turn_on(club, higher_lower=True)
     ways = lambda: [m['value'] for m in client(club['bo']).get('/api/play/higher-lower', query_string={'group_id': club['G']}).json['modes']]
     names = timed_and_scored(club, [90, 100, 118, None], ['40%', '45%', '90%', None])
-    assert ways()[:3] == ['', 'runtime', 'critics']
+    assert ways()[0] == '' and {'critics', 'runtime', 'mixed'} <= set(ways()) and not {'gross', 'seen'} & set(ways())      # (nobody knows what these made)
     for mode, label, own in (('runtime', 'running times', [90, 100, 118]), ('critics', 'critics’ scores', [40, 45, 90])):
         own = dict(zip(names, own))
         for _ in range(8):
@@ -358,7 +359,7 @@ def test_higher_or_lower_by_running_time_and_critics_scores(club, monkeypatch):
             cur, nxt = r['current'], r['next']
             assert (r['mode'], r['mode_label'], r['by']) == (mode, label, mode)
             assert cur['value'] == own[cur['title']] and nxt['value'] is None and nxt['year']         # its year says which film it is
-            assert abs(own[nxt['title']] - cur['value']) >= quizzes.APART[mode][0]                    # never the two that are close
+            assert abs(own[nxt['title']] - cur['value']) >= compare.WAYS[mode].apart[0]                    # never the two that are close
             wrong = 'before' if own[nxt['title']] > cur['value'] else 'after'
             r = answer(club, r['id'], wrong).json
             assert r['done'] and not r['last']['right'] and r['next']['value'] == own[nxt['title']]
@@ -395,7 +396,7 @@ def test_what_we_looked_up_for_the_games_says_how_long_a_film_is(club):
         g = db.session.get(Group, club['G'])
         g.trivia_source = 'both'
         db.session.commit()
-        films = {f.title: quizzes._values('runtime')(f) for f in quizzes._hl_films(g, 'runtime')}
+        films = {f.title: quizzes._values('runtime', g)(f) for f in quizzes._hl_films(g, 'runtime')}
         assert films['The Long One'] == 200 and 'The Unknown One' not in films
 
 

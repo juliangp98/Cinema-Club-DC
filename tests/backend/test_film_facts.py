@@ -82,7 +82,7 @@ def more_films(n, start=100):
 def test_each_film_is_looked_up_once_ours_first(tmdb):
     from app import app, db, FilmFacts, PoolFilm
     assert fill() == 4 and tmdb.asked == [11, 950, 12, 13]                       # one in both: one call; a deep cut: none
-    assert tmdb.params[0] == {'append_to_response': 'credits,images,videos', 'include_image_language': 'null'}
+    assert tmdb.params[0] == {'append_to_response': 'credits,images,videos,keywords', 'include_image_language': 'null'}
     with app.app_context():
         f = db.session.get(FilmFacts, 12)
         assert json.loads(f.directors_json) == [[12090, 'Actor 12-90', '/p12-90.jpg'], [12092, 'Actor 12-92', None]]

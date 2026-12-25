@@ -1,9 +1,10 @@
 """What the games ask about, looked up ahead of time, so nobody waits on TMDB while they play: a film's directors and
 cast with their photos, everyone credited in it (a wrong answer mustn't be right), stills, how long it runs, its
-language and its series.
+language and its series, what it made and cost, its users' score, what it's about, and posters with no words on them.
 
 One TMDB call a film, and another every five months, which renews everything we keep of TMDB's about it (tmdb_terms.py):
-ours first, then the pool's known ones (film_pool), best known first. The server does it in the background (start), a
+ours first, then the pool's known ones (film_pool), best known first. When there's something new to keep (WANTS), every film's
+asked again once for it. The server does it in the background (start), a
 few films at a time with a pause after each few. What's kept says what's left, so a restart picks up where it stopped,
 and films that arrive later are found the same way. If TMDB is down it waits, longer each time, and after a day the
 owner hears of it.
@@ -31,6 +32,8 @@ DOWN_AFTER = 3                      # this many failures in a row: it's TMDB, no
 WAIT, LONGEST_WAIT = 300, 6 * 3600  # seconds to leave TMDB alone then, doubled each time
 TOP = 12                            # of the cast, with their photos and who they play
 STILLS = 5
+POSTERS, KEYWORDS = 3, 40
+WANTS = 1                           # one more whenever _look_up keeps something it didn't: then each film's asked again, once
 AGAIN, TRIES = timedelta(days=30), 3
 NO_SUCH_FILM = 34                   # TMDB's own code for it: a 404 without that is something else's
 TOO_MANY = 3                        # films it says it hasn't got, in one batch: that's not the films
@@ -65,11 +68,12 @@ def _ask(path, **params):
 
 def _look_up(tmdb_id):
     """A film's facts from TMDB, or None if it has no such film."""
-    d = _ask(f'/movie/{tmdb_id}', append_to_response='credits,images,videos', include_image_language='null')
+    d = _ask(f'/movie/{tmdb_id}', append_to_response='credits,images,videos,keywords', include_image_language='null')
     if d is None:
         return None
     try:
         credits, stills = d.get('credits') or {}, (d.get('images') or {}).get('backdrops') or []
+        best = lambda pictures, n: [b['file_path'] for b in sorted(pictures or [], key=lambda b: -(b.get('vote_count') or 0)) if b.get('file_path')][:n]
         cast = [c for c in credits.get('cast') or [] if c.get('name')]
         directors = [c for c in credits.get('crew') or [] if c.get('job') == 'Director' and c.get('name')]
         person = lambda c: [c.get('id'), c['name'], c.get('profile_path')]
@@ -77,7 +81,9 @@ def _look_up(tmdb_id):
             'directors': [person(c) for c in directors],
             'cast': [[*person(c), c.get('character') or ''] for c in cast[:TOP]],
             'names': list(dict.fromkeys(' '.join(c['name'].split()) for c in cast)),
-            'stills': [b['file_path'] for b in sorted(stills, key=lambda b: -(b.get('vote_count') or 0)) if b.get('file_path')][:STILLS],
+            'stills': best(stills, STILLS), 'posters': best((d.get('images') or {}).get('posters'), POSTERS),
+            'keywords': [k['name'] for k in (d.get('keywords') or {}).get('keywords') or [] if k.get('name')][:KEYWORDS],
+            'revenue': d.get('revenue') or None, 'budget': d.get('budget') or None, 'audience': d.get('vote_average') or None,
             'runtime': d.get('runtime') or None, 'language': d.get('original_language') or None,
             'series': (d.get('belongs_to_collection') or {}).get('id'),
             'votes': d.get('vote_count'), 'popularity': d.get('popularity'),
@@ -109,6 +115,8 @@ def _save(tmdb_id, facts):
     row.directors_json, row.cast_json, row.stills_json = keep(f.get('directors')), keep(f.get('cast')), keep(f.get('stills'))
     row.cast_names = '\n'.join(f.get('names') or [])
     row.runtime, row.language, row.series_id = f.get('runtime'), f.get('language'), f.get('series')
+    row.revenue, row.budget, row.audience = f.get('revenue'), f.get('budget'), f.get('audience')
+    row.keywords_json, row.posters_json, row.asked_for = keep(f.get('keywords')), keep(f.get('posters')), WANTS
     row.genres, row.imdb_id = (f['film']['genres'], f['film']['imdb_id'] or None) if facts else (None, None)
     row.asked_at, row.missing_at, row.tries = now, None, row.tries + 1
     p = PoolFilm.query.filter_by(tmdb_id=tmdb_id).first()
@@ -137,10 +145,12 @@ def everyone_in(f):
 
 def due():
     """The films to look up, in order: a couple it said it hasn't got, with one it does have to compare (if we know of
-    any), then all TMDB hasn't answered about yet, as tmdb_terms.kept has them, then the few whose five months are up."""
+    any), then all TMDB hasn't answered about yet, as tmdb_terms.kept has them, then the few whose five months are up, then
+    those it was asked about before there was more to keep."""
     from app import db, FilmFacts, _utcnow_naive
     known = {tid: rest for tid, *rest in db.session.query(FilmFacts.tmdb_id, FilmFacts.tries, FilmFacts.asked_at, FilmFacts.cast_names != '',
                                                          FilmFacts.missing_at)}
+    before = {tid for tid, in db.session.query(FilmFacts.tmdb_id).filter(FilmFacts.asked_for < WANTS, FilmFacts.cast_names != '')}      # from before we kept all we keep now
     now, new, again, doubted, have = _utcnow_naive(), [], {}, [], {}
     for tid in tmdb_terms.kept():
         tries, asked, found, missing = known.get(tid, (0, None, False, None))
@@ -157,6 +167,7 @@ def due():
     if first and have:
         first.append(min(have, key=have.get))
     rest = sorted((tid for tid in new if not tmdb_terms.waiting(tid)), key=lambda tid: tid in _last) + tmdb_terms.turn(again)
+    rest += [tid for tid in again if tid in before and tid not in rest and not tmdb_terms.waiting(tid)]
     return first + [tid for tid in rest if tid not in first]
 
 

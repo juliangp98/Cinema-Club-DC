@@ -12,6 +12,7 @@ import json
 import os
 import random
 import secrets
+import time
 from datetime import datetime, timedelta
 
 import places
@@ -25,8 +26,11 @@ TRIVIA = {'label': 'Trivia', 'blurb': 'Questions about films, as many as you lik
 MOST = 30                           # rounds of a game a day, each way of playing it
 RUN = 40                            # films in a run of Higher or lower: getting them all right is the end of it
 KEEP = timedelta(days=3)
-LIMIT = 600                         # starts and answers an hour from one address
+WAYS_FOR = 600                      # seconds the ways to play a game are remembered
+LIMIT = 600                         # starts and answers an hour from one place
+A_DAY = 5000                        # rounds begun, by everybody: past it something's wrong, or we've become famous
 CLOSED = 'The games are only open to club members right now.'
+FULL = "That's all the rounds this site can take today. They're back tomorrow."
 
 
 class Everyone:
@@ -42,8 +46,17 @@ def today():
     return places.today_in()
 
 
+_modes = {}                         # {game: (when, its ways)}: counting them goes through the whole catalog
+
+
 def modes(kind):
     """[{value, label}]: the ways to play it, the usual one first."""
+    if _modes.get(kind, (0,))[0] < time.monotonic() - WAYS_FOR or kind not in _modes:
+        _modes[kind] = time.monotonic(), _ways(kind)
+    return _modes[kind][1]
+
+
+def _ways(kind):
     if kind == 'trivia':
         return [{'value': '', 'label': 'Any level'}, *({'value': lv, 'label': lv.capitalize()} for lv in trivia.LEVELS)]
     return quizzes.modes(Everyone, kind)
@@ -57,21 +70,11 @@ def _about(state):
     return {x for x in ((state.get('film') or {}).get('key'), state.get('quote'), made.get('ref')) if x}
 
 
-def _run(rng, mode, avoid):
-    """A whole run of Higher or lower, film by film."""
-    films, by = quizzes._hl_films(Everyone, mode), quizzes._goes_by(mode)
-    if len(films) < 2:
-        return None
-    chain = [quizzes._hl_film(rng.choice(quizzes._fresh(films, avoid)), by)]
-    while len(chain) < RUN and (nxt := quizzes._next_film(rng, films, chain[-1], {c['key'] for c in chain}, by)):
-        chain.append(quizzes._hl_film(nxt, by))
-    return {'chain': chain, 'film': chain[0]} if len(chain) > 1 else None
-
-
 def _make(kind, mode, day, n, avoid):
     rng = random.Random(f'{day.isoformat()}:{kind}:{mode}:{n}')
     if kind == 'higher_lower':
-        return _run(rng, mode, avoid)
+        chain = quizzes.hl_run(Everyone, rng, mode, avoid, n=RUN)
+        return chain and {'chain': chain, 'film': chain[0]}
     if kind == 'trivia':
         made = trivia.make_question(Everyone, day, rng=rng, recent=avoid, lately=[], level=mode or None, where=question_kinds.ANYTIME)
         return made and {'made': made}
@@ -99,6 +102,10 @@ def _shared(kind, mode, day, n):
     return find()
 
 
+CUTS = 40
+_cut = {}                           # {(round, step): its picture}, the latest: everybody's asks for the same few
+
+
 def still_address(shared_id, step):
     import poll_sheets
     name = f'{shared_id}-{step}'
@@ -112,8 +119,15 @@ def still_image(shared_id, step, signed):
     from app import db, SharedRound
     if step not in (1, 2, 3) or not hmac.compare_digest(poll_sheets._sign(f'open-still:{shared_id}-{step}'), signed):
         return None
-    row = db.session.get(SharedRound, shared_id)
-    return quizzes.crop_still(json.loads(row.state_json), step) if row and row.kind == 'still' else None
+    if (shared_id, step) not in _cut:
+        row = db.session.get(SharedRound, shared_id)
+        cut = quizzes.crop_still(json.loads(row.state_json), step) if row and row.kind == 'still' else None
+        if cut is None:
+            return None
+        while len(_cut) >= CUTS:
+            _cut.pop(next(iter(_cut)))
+        _cut[shared_id, step] = cut
+    return _cut[shared_id, step]
 
 
 # ─── A visitor's own ──────────────────────────────────────────────────────────
@@ -170,6 +184,8 @@ def start(visitor, kind, mode=''):
     r = _open_round(visitor, kind)
     if r:
         return r, None
+    if begun_today() >= A_DAY:
+        return None, FULL
     day, mode = today(), mode if mode in {m['value'] for m in modes(kind)} else ''
     n = VisitorRound.query.filter_by(visitor=visitor, day=day, kind=kind, mode=mode).count() + 1
     if n > MOST:
@@ -218,8 +234,7 @@ def answer(visitor, round_id, choice, on_turn=None):
     if err:
         return None, err
     if r.kind == 'higher_lower':
-        before, after = shared['chain'][mine['at'] - 2:mine['at']]
-        right = (choice == 'before') == (quizzes._of(after) < quizzes._of(before))
+        right = quizzes._hl_right(shared['chain'][:mine['at']], choice)
         over = not right or mine['at'] >= len(shared['chain'])
         mine['at'] += not over
     else:
@@ -242,6 +257,11 @@ def _count(day, kind, what):
     t = VisitorCount.__table__
     db.session.execute(insert(t).values(day=day, kind=kind, started=0, finished=0).on_conflict_do_nothing())
     db.session.execute(t.update().where(t.c.day == day, t.c.kind == kind).values({what: t.c[what] + 1}))
+
+
+def begun_today():
+    from app import db, VisitorCount
+    return db.session.query(db.func.sum(VisitorCount.started)).filter(VisitorCount.day == today()).scalar() or 0
 
 
 def played(days=7):

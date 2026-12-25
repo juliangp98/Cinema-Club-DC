@@ -1291,6 +1291,15 @@ class FilmFacts(db.Model):
     language = db.Column(db.String(8))
     series_id = db.Column(db.Integer)                         # TMDB's collection
     genres = db.Column(db.Text)                               # TMDB's alone (a film of ours has OMDb's too)
+    revenue = db.Column(db.BigInteger)                        # worldwide, in the dollars of the day (compare.py says which mean something)
+    budget = db.Column(db.BigInteger)
+    audience = db.Column(db.Float)                            # its users' score, of 10
+    keywords_json = db.Column(db.Text)                        # JSON: [what it's about, …]
+    posters_json = db.Column(db.Text)                         # JSON: [a poster with no words on it, …], best first
+    asked_for = db.Column(db.Integer, nullable=False, default=0)      # which of the above it was asked for: film_facts.WANTS
+    critics = db.Column(db.Integer)                           # OMDb's (film_scores.py): Rotten Tomatoes, of 100
+    oscars = db.Column(db.Integer)                            # and the Oscars it won. None: it wasn't up for any
+    scores_at = db.Column(db.DateTime)                        # when OMDb said
     imdb_id = db.Column(db.String(20))                        # what OMDb has its plot under (emoji_plots.py)
     asked_at = db.Column(db.DateTime, nullable=False)
     missing_at = db.Column(db.DateTime)

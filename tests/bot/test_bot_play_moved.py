@@ -98,7 +98,7 @@ def test_everything_the_old_commands_took_is_still_there(orla):
         orla.press(today)
     at('play solo', level=has(orla, 'Any level', 'Easy', 'Medium', 'Hard'))
     go(orla, 'Quiz games').press('Higher or lower')
-    at('play solo', decade=any(re.fullmatch(r'The \d{4}s', x) for x in orla.labels))
+    at('play solo', decade=any(re.fullmatch(r'The \d{4}s', x) for x in [*orla.labels, *(label for label, _ in orla.options('How to play'))]))
 
     # Challenges
     go(orla, 'Challenge someone')

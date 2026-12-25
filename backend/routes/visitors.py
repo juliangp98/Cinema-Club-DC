@@ -1,4 +1,5 @@
 """The film games for anybody, with no account (visitors.py)."""
+import ipaddress
 import secrets
 
 from app import HOME_GROUP_ID, answer_error, app, current_user, jsonify, request, require_auth, require_role, session, too_many
@@ -20,9 +21,23 @@ def _round(r, err):
     return answer_error(err) if err else jsonify(visitors.as_dict(r))
 
 
+def _place():
+    """Where they're asking from. An IPv6 line has more addresses than anybody could count, so it's the line that counts."""
+    ip = _client_ip()
+    try:
+        return str(ipaddress.ip_network(f'{ip}/64', strict=False)) if ':' in ip else ip
+    except ValueError:
+        return ip
+
+
+def _asked():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 def _too_fast():
     import visitors
-    if too_many('open games', _client_ip(), visitors.LIMIT):
+    if too_many('open games', _place(), visitors.LIMIT):
         return jsonify({'error': "That's a lot of rounds from one place. Give it an hour."}), 429
     return None
 
@@ -31,6 +46,7 @@ def _too_fast():
 def open_games():
     """{games}: the games anybody may play, with the round of each you're in the middle of. None: they're closed."""
     import visitors
+    visitors.tidy()
     return jsonify({'games': visitors.summary(_visitor())})
 
 
@@ -38,7 +54,7 @@ def open_games():
 def open_start():
     """{kind, mode?}: your next round of a game (visitors.start)."""
     import visitors
-    data = request.json or {}
+    data = _asked()
     return _too_fast() or _round(*visitors.start(_visitor(make=True), data.get('kind'), str(data.get('mode') or '')))
 
 
@@ -46,7 +62,7 @@ def open_start():
 def open_answer():
     """{round_id, choice, turn}: answer your round (`turn` as the round gave it), or 'more' to see more of a still."""
     import visitors
-    data = request.json or {}
+    data = _asked()
     return _too_fast() or _round(*visitors.answer(_visitor(), data.get('round_id'), data.get('choice'), on_turn=data.get('turn')))
 
 

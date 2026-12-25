@@ -9,7 +9,9 @@ import { Segmented } from "../ui/TicketRow";
 import Loading, { LoadError } from "../ui/Loading";
 import Question, { Choices as Answers } from "../ui/Question";
 import { changed, getJson, send, useJson } from "../api";
+import { count } from "../names";
 import { keep, recall } from "../storage";
+import { RollUp } from "../ui/motion";
 import SuggestPuzzle from "./SuggestPuzzle";
 
 // The quiz games (R15, quizzes.py): each its own switch in Club settings.
@@ -18,7 +20,7 @@ import SuggestPuzzle from "./SuggestPuzzle";
 // /play in Discord).
 export const QUIZ_GAMES = [
   { key: "higher_lower", label: "Higher or lower",
-    hint: "Did the next film come out before or after this one? Or is it longer, or did critics score it higher? +1 kernel for each right call, up to 5 a day. A miss ends the run." },
+    hint: "Did the next film come out before or after this one? Or did it make more, cost more, run longer, win more Oscars? +1 kernel for each right call, up to 5 a day. A miss ends the run." },
   { key: "who_said", label: "Who said it",
     hint: "A line from a film: which of its characters says it? Or finish the line: the end is missing. +1 kernel, up to 5 a day." },
   { key: "still", label: "Guess the still",
@@ -30,21 +32,16 @@ export const QUIZ_GAMES = [
 ];
 const FROM = { club: "from a club member's Letterboxd diary", tmdb: "from a review on TMDB" };
 
-// What a run of Higher or lower goes by (quizzes.APART): what's asked, the two answers, and how a film's own is written.
-const GOES_BY = {
-  year: { ask: (title, it) => `Did ${title} come out before or after ${it}?`, less: "Before", more: "After", says: v => v },
-  runtime: { ask: (title, it) => `Is ${title} shorter or longer than ${it}?`, less: "Shorter than", more: "Longer than", says: v => `${v} min` },
-  critics: { ask: (title, it) => `Did critics score ${title} lower or higher than ${it}?`, less: "Lower than", more: "Higher than", says: v => `${v}%`,
-             note: "Rotten Tomatoes scores, when we last checked." },
-};
-
-function Film({ f, says }) {
-  const it = f.value === undefined ? f.year : f.value;
+// A film in a run of Higher or lower: its poster, and its year or whatever the run goes by ("$471M"). Once it's over, how
+// the two measure up.
+function Film({ f, by }) {
+  const it = by === "year" ? f.year : f.says;
   return (
     <div className="quiz-film">
       <Poster movie={{ title: f.title, poster_url: f.poster_url }} className="quiz-film-poster" wide={84} />
-      <span className="quiz-film-title">{f.title}{f.value !== undefined && f.year ? ` (${f.year})` : ""}</span>
-      <span className="quiz-film-year">{it === null ? "?" : says(it)}</span>
+      <span className="quiz-film-title">{f.title}{by !== "year" && f.year ? ` (${f.year})` : ""}</span>
+      <span className="quiz-film-year">{it == null ? "?" : <RollUp>{it}</RollUp>}</span>
+      {f.size !== undefined && <span className="quiz-film-bar" aria-hidden="true"><i style={{ width: `${Math.max(4, f.size * 100)}%` }} /></span>}
     </div>
   );
 }
@@ -63,25 +60,28 @@ function Result({ r }) {
   );
 }
 
+// By anything but the year, what's asked and the two answers come with the round (backend/compare.py): the bot says the same.
 function HigherLower({ r, busy, onAnswer }) {
-  const by = GOES_BY[r.by || "year"];                // (a challenge's run is always by year)
-  const it = by.says(r.by && r.by !== "year" ? r.current.value : r.current.year);
+  const it = r.current.year;                         // (a challenge's run is always by year)
+  const w = r.words || { ask: `Did ${r.next.title} come out before or after ${it}?`, less: `Before ${it}`, more: `After ${it}` };
+  const by = r.words ? r.by : "year";
   return (
     <>
       <div className="quiz-pair">
-        <Film f={r.current} says={by.says} />
+        <Film f={r.current} by={by} />
         <span className="quiz-vs" aria-hidden="true">vs</span>
-        <Film f={r.next} says={by.says} />
+        <Film f={r.next} by={by} />
       </div>
       <Result r={r} />
+      {!r.done && r.words && <p className="quiz-ask">{w.ask}</p>}
       {!r.done && (
-        <div className="quiz-answers" role="group" aria-label={by.ask(r.next.title, it)}>
-          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("before")}>{by.less} {it}</button>
-          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("after")}>{by.more} {it}</button>
+        <div className="quiz-answers" role="group" aria-label={w.ask}>
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("before")}>{w.less}</button>
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer("after")}>{w.more}</button>
         </div>
       )}
       {!r.done && <p className="ui-hint">Streak: {r.challenge ? r.round_score : r.score}</p>}
-      {by.note && <p className="ui-hint">{by.note}</p>}
+      {w.note && <p className="ui-hint">{w.note}</p>}
     </>
   );
 }
@@ -118,7 +118,7 @@ function Choices({ r, busy, onAnswer }) {
 }
 
 // What a right answer's worth: kernels, or points for somebody who isn't in a club.
-const Worth = ({ r }) => `worth ${r.worth} ${r.visitor ? (r.worth === 1 ? "point" : "points") : "🍿"} now`;
+const Worth = ({ r }) => (r.visitor ? `worth ${count(r.worth, "point")} now` : `worth ${r.worth} 🍿 now`);
 
 // "Show more" for the games that pay by how much you needed (still, reviews).
 function More({ r, busy, onAnswer, label }) {

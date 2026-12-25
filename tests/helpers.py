@@ -30,7 +30,8 @@ def forget_answers():
     import app as A
     import discover
     import quote_replies
-    for cache in (A._public_cache, A._uploads, A._ai_searches, A._tries, A._tmdb_cache, discover._suggest_index, quote_replies._films, quote_replies._clubs):
+    import visitors
+    for cache in (visitors._modes, visitors._cut, A._public_cache, A._uploads, A._ai_searches, A._tries, A._tmdb_cache, discover._suggest_index, quote_replies._films, quote_replies._clubs):
         cache.clear()
 
 

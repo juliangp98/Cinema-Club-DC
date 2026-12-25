@@ -58,8 +58,8 @@ def test_a_button_for_each_one_thats_on(bot):
 def test_a_run_of_higher_or_lower_then_posting_it(bot):
     """Its first screen says how it works; the run ends on a miss, with how it went and nothing else to press but that."""
     ana = games().press('Quiz games').press('Higher or lower')
-    assert ana.at == 'quiz?g=higher_lower' and 'a right call' in ana.text and 'Years' in ana.labels
-    ana.press('Years')
+    assert ana.at == 'quiz?g=higher_lower' and 'a right call' in ana.text and '[How to play]' in ana.labels
+    ana.press('Play')
     assert ana.at == 'quiz?g=higher_lower' and 'come out before or after' in ana.text and not any('Post' in x for x in ana.labels)
     ana.press(answer())
     assert ana.text.splitlines()[1].startswith('Right. +1 🍿') and '1 in a row' in ana.text
@@ -72,7 +72,7 @@ def test_a_run_of_higher_or_lower_then_posting_it(bot):
     assert post.said['embed'].description == '**Ana** got one in a row.' and film not in post.text
     bo = Phone('bo', uid=BO, channel=ana.channel)
     bo.press('Play it', on=post)
-    assert bo.menu.private and bo.at == 'quiz?g=higher_lower' and 'Years' in bo.labels        # Bo's own, from the start
+    assert bo.menu.private and bo.at == 'quiz?g=higher_lower' and '[How to play]' in bo.labels        # Bo's own, from the start
     ana.press('Play again')
     assert ana.at == 'quiz?g=higher_lower' and 'come out before or after' in ana.text
     ana.press(answer()).press(answer()).press(answer(good=False))
@@ -104,7 +104,7 @@ def test_one_guess_then_its_over(bot):
 def test_a_double_press_answers_once(bot):
     """The second press of the same button, or one from an old message, shows where the round is now."""
     from app import app, QuizRound
-    ana = games(game='higher_lower').press('Years')
+    ana = games(game='higher_lower').press('Play')
     before = ana.menu.said['view']
     right = answer()
     ana.press(right)
@@ -147,7 +147,7 @@ def test_a_decade_of_higher_or_lower(bot, monkeypatch):
     ana = games(game='higher_lower')
     options = ana.options('How to play')
     decades = [value for label, value in options if re.fullmatch(r'The \d{4}s', label)]
-    assert options[0][0] == 'Years' and decades and {v for _, v in options[1:]} <= {'runtime', 'critics', *decades}
+    assert options[0][0] == 'Years' and decades and {v for _, v in options[1:]} <= {*quizzes.WAYS, *decades}
     decade = int(decades[0])
     ana.pick('How to play', decade).press('Play')
     assert ana.embed.title == f'Higher or lower, the {decade}s'
@@ -162,24 +162,32 @@ def test_a_decade_of_higher_or_lower(bot, monkeypatch):
 
 def test_other_ways_to_play_higher_or_lower():
     """What's asked, and the buttons, for running times and critics' scores; both posters on one picture."""
+    import compare
     import embeds
     from features import play
     r = {'kind': 'higher_lower', 'label': 'Higher or lower', 'each': 1, 'left_today': 5, 'done': False, 'last': None, 'score': 0, 'by': 'runtime',
          'mode_label': 'running times', 'sheet': '/api/poll-sheets/r5.2-a-b.jpg',
-         'current': {'title': 'Vertigo', 'year': 1958, 'value': 128}, 'next': {'title': 'Alien', 'year': 1979, 'value': None}}
+         'current': {'title': 'Vertigo', 'year': 1958}, 'next': {'title': 'Alien', 'year': 1979}}
+
+    def by(way, own, then=None):
+        """The round, as the backend words it (compare.py): `then`, once it's over."""
+        cur, nxt = ({**f, 'value': v, 'says': compare.says(way, v)} for f, v in ((r['current'], own), (r['next'], then)))
+        return {**r, 'by': way, 'current': cur, 'next': nxt, 'words': compare.words(way, cur, nxt, then is not None),
+                **({'done': True, 'last': {'right': False, 'paid': 0}} if then is not None else {})}
     labels = lambda r: [b.item.label for row in play.answers(r, lambda c: f'x?c={c}') for b in row]
-    asked = embeds.quiz_round_embed(r)
+    asked = embeds.quiz_round_embed(by('runtime', 128))
     assert asked.title == 'Higher or lower, running times' and asked.image.url.endswith('/api/poll-sheets/r5.2-a-b.jpg')
-    assert '**Vertigo** (1958) runs **128 min**.\n\nIs **Alien** (1979) shorter or longer?' in asked.description
-    assert labels(r) == ['Shorter', 'Longer']
-    over = {**r, 'done': True, 'last': {'right': False, 'paid': 0}, 'next': {'title': 'Alien', 'year': 1979, 'value': 117}}
-    assert '**Alien** (1979) runs **117 min**, shorter than **Vertigo** (1958).' in embeds.quiz_round_embed(over).description
-    r.update(by='critics', mode_label='critics’ scores', sheet=None, current={'title': 'Vertigo', 'year': 1958, 'value': 92})
-    asked = embeds.quiz_round_embed(r)
-    assert '**Vertigo** (1958) has **92%** from critics.\n\nDid they score **Alien** (1979) lower or higher?' in asked.description
-    assert 'when we last checked' in asked.description and not asked.image.url and labels(r) == ['Lower', 'Higher']
-    over = {**r, 'done': True, 'last': {'right': False, 'paid': 0}, 'next': {'title': 'Alien', 'year': 1979, 'value': 93}}
-    assert '**Alien** (1979) has **93%** from critics, higher than **Vertigo** (1958).' in embeds.quiz_round_embed(over).description
+    assert '**Vertigo** (1958) runs **128 min**.\n\nIs **Alien** (1979) shorter or longer than 128 min?' in asked.description
+    assert labels(by('runtime', 128)) == ['Shorter', 'Longer']
+    assert '**Alien** (1979) runs **117 min**. **Vertigo** (1958) runs **128 min**.' in embeds.quiz_round_embed(by('runtime', 128, 117)).description
+    r['sheet'] = None
+    asked = embeds.quiz_round_embed(by('critics', 92))
+    assert '**Vertigo** (1958) has **92%** from critics.\n\nDid critics score **Alien** (1979) lower or higher than 92%?' in asked.description
+    assert 'when we last checked' in asked.description and not asked.image.url and labels(by('critics', 92)) == ['Lower', 'Higher']
+    for way in compare.WAYS:
+        for words in (by(way, 3_000_000 if 'by' and compare.WAYS[way].says is compare.dollars else 5), by(way, 5_000_000, 90_000_000)):
+            said = embeds.quiz_round_embed(words).description
+            assert '**Vertigo**' in said and '**Alien**' in said and '{' not in said and 'None' not in said, said
 
 
 def test_finish_the_line(bot, monkeypatch):

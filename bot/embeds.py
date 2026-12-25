@@ -1074,24 +1074,19 @@ def game_title(r):
     return f"{r['label']}, {r['mode_label']}" if r.get('mode_label') else r['label']
 
 
-# Higher or lower by something besides the year: what a film's own is, what's asked about the next one, and the two answers.
-GOES_BY = {
-    'runtime': ('{} runs **{} min**', 'Is {} shorter or longer?', ('Shorter', 'Longer')),
-    'critics': ('{} has **{}%** from critics', 'Did they score {} lower or higher?', ('Lower', 'Higher')),
-}
-
-
 def _run(r, said):
-    """Where a run of Higher or lower is, or how it ended."""
-    cur, nxt = r['current'], r['next']
-    if r.get('by') in GOES_BY:
-        own, ask, than = GOES_BY[r['by']]
-        note = '\n-# Rotten Tomatoes scores, when we last checked' if r['by'] == 'critics' else ''
+    """Where a run of Higher or lower is, or how it ended. By anything but the year, the backend has the words for it (compare.py)."""
+    cur, nxt, w = r['current'], r['next'], r.get('words')
+    if w:
+        def bold(text, f):
+            for part in (f['title'], f.get('says')):
+                text = text.replace(plain(part), f'**{plain(part)}**', 1) if part else text
+            return text
+        w = {k: plain(v) if v else v for k, v in w.items()}
+        note = f"\n-# {w['note']}" if w['note'] else ''
         if r['done']:
-            return (f"{said}\n{own.format(_year_film(nxt), nxt['value'])}, {than[nxt['value'] > cur['value']].lower()} than {_year_film(cur)}."
-                    f"{note}\n\nYour run ends at **{r['score']}**")
-        return (f"{said + chr(10) if said else ''}{own.format(_year_film(cur), cur['value'])}.\n\n{ask.format(_year_film(nxt))}"
-                f"\n-# {r['score']} in a row{note}")
+            return f"{said}\n{bold(w['answer'], nxt)}. {bold(w['own'], cur)}.{note}\n\nYour run ends at **{r['score']}**"
+        return f"{said + chr(10) if said else ''}{bold(w['own'], cur)}.\n\n{bold(w['ask'], {'title': nxt['title']})}\n-# {r['score']} in a row{note}"
     if r['done']:
         return (f"{said}\n{_year_film(nxt)} came out in **{nxt['year']}**, "
                 f"{'before' if nxt['year'] < cur['year'] else 'after'} {_year_film(cur)}.\n\n"

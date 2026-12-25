@@ -125,21 +125,34 @@ const still = (extra = {}) => ({ id: 12, turn: "1", kind: "still", label: "Guess
 const stillGame = { ...game, kind: "still", label: "Guess the still", each: 3, by_step: true };
 
 test("higher or lower by running time and by critics' scores", async () => {
-  const by = (kind, now, next, extra = {}) => round({ by: kind, mode: kind, mode_label: kind === "runtime" ? "running times" : "critics’ scores",
-                                                      current: { ...film("a", "Vertigo", 1958), value: now },
-                                                      next: { ...film("b", "Alien", 1979), value: next }, ...extra });
+  const WORDS = { runtime: it => ({ ask: `Is Alien (1979) shorter or longer than ${it}?`, less: `Shorter than ${it}`, more: `Longer than ${it}`, note: null }),
+                  critics: it => ({ ask: `Did critics score Alien (1979) lower or higher than ${it}?`, less: `Lower than ${it}`, more: `Higher than ${it}`, note: "Rotten Tomatoes scores, when we last checked." }) };
+  const by = (kind, now, next, extra = {}) => round({ by: kind, mode: kind, mode_label: kind === "runtime" ? "running times" : "critics’ scores", words: WORDS[kind](now),
+                                                      current: { ...film("a", "Vertigo", 1958), value: 1, says: now },
+                                                      next: { ...film("b", "Alien", 1979), value: next, says: next }, ...extra });
   const calls = mockApi({
-    "GET /api/quizzes": { games: [{ ...game, round: by("runtime", 128, null) }] },
-    "POST /api/quizzes/answer": by("critics", 92, null, { last: { right: true, paid: 1 } }),
+    "GET /api/quizzes": { games: [{ ...game, round: by("runtime", "128 min", null) }] },
+    "POST /api/quizzes/answer": by("critics", "92%", null, { last: { right: true, paid: 1 } }),
   });
   renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
-  expect(await screen.findByRole("group", { name: "Is Alien shorter or longer than 128 min?" })).toBeInTheDocument();
+  expect(await screen.findByRole("group", { name: "Is Alien (1979) shorter or longer than 128 min?" })).toBeInTheDocument();
   expect(screen.getByText("Alien (1979)").nextSibling).toHaveTextContent("?");
   await userEvent.click(screen.getByRole("button", { name: "Shorter than 128 min" }));
   expect(calls.at(-1).body.choice).toBe("before");
-  expect(await screen.findByRole("group", { name: "Did critics score Alien lower or higher than 92%?" })).toBeInTheDocument();
+  expect(await screen.findByRole("group", { name: "Did critics score Alien (1979) lower or higher than 92%?" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Higher than 92%" })).toBeEnabled();
   expect(screen.getByText("Rotten Tomatoes scores, when we last checked.")).toBeInTheDocument();
+});
+
+test("once a run's over, how the two measure up", async () => {
+  const words = { ask: "Did Alien (1979) make less or more than $471M?", less: "Less than $471M", more: "More than $471M", note: "Worldwide, from TMDB. In the dollars of the day." };
+  mockApi({ "GET /api/quizzes": { games: [{ ...game, round: round({ by: "gross", mode: "gross", mode_label: "box office", words, done: true, last: { right: false, paid: 0 },
+    current: { ...film("a", "Jaws", 1975), value: 470653000, says: "$471M", size: 1 }, next: { ...film("b", "Alien", 1979), value: 104931801, says: "$105M", size: 0.223 } }) }] } });
+  renderPage(<QuizGames apiBase="" groupId={1} canRun={false} />);
+  expect(await screen.findByText("$105M")).toBeInTheDocument();
+  expect([...document.querySelectorAll(".quiz-film-bar i")].map(b => b.style.width)).toEqual(["100%", "22.3%"]);
+  expect(screen.queryByRole("group", { name: words.ask })).toBeNull();
+  expect(screen.getByText(words.note)).toBeInTheDocument();
 });
 
 const whoGame = { ...game, kind: "who_said", label: "Who said it" };

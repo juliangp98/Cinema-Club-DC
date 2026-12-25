@@ -421,7 +421,7 @@ def scene_scout(bot, chan):
 
 def scene_solo(bot, chan):
     say('\n▶ J. Solo games in Discord show on the site\'s game pages')
-    phone('ana').open('quiz', g='higher_lower').press('Years')
+    phone('ana').open('quiz', g='higher_lower').press('Play')
     rid = None
     from app import QuizRound
     with app.app_context():
