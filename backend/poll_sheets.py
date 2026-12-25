@@ -249,7 +249,7 @@ def render(what, digest, sig):
         return whole_only(part) if os.path.exists(part) else None                      # as it was, if a poster didn't load then
     os.makedirs(folder, exist_ok=True)
     _tidy(folder)
-    whole, img = (_card(urls, *names) if what[0] in 'bgm' else _lift(urls, numbered[1], *names) if isinstance(numbered, tuple)
+    whole, img = (_card(urls, *names) if what[0] in 'bgm' else DRAWN[numbered[0]](urls, *numbered[1:], *names) if isinstance(numbered, tuple)
                   else _draw(urls, numbered, *names, across=len(urls) if what[0] == 'f' else 4 if isinstance(numbered, list) else None))
     tmp = f'{path}.{os.getpid()}.tmp'
     img.save(tmp, 'JPEG', quality=86, optimize=True)
@@ -370,6 +370,7 @@ def _wrap(sheet, text, wide, size, kind):
     return lines
 
 
+# (DRAWN, under _draw, says which of the day's puzzles draws what)
 SHAFT, FLOOR = 74, 104                    # the lift's shaft, and how high a floor is
 
 
@@ -397,6 +398,96 @@ def _lift(urls, at, spots):
     sheet.pen.rounded_rectangle(box(6, 6, SHAFT - 10, sheet.h - 6), 10 * t, fill=INK, outline=_tint(.4), width=t)
     sheet.pen.rounded_rectangle(box(12, at * FLOOR + 12, SHAFT - 16, (at + 1) * FLOOR - 12), 8 * t, fill=m.GOLD)
     sheet.pen.line(box((SHAFT - 4) / 2, at * FLOOR + 20, (SHAFT - 4) / 2, (at + 1) * FLOOR - 20), fill=INK, width=2 * t)
+    return all(found.get(u) for u in urls if u), sheet.done()
+
+
+def _strip(urls, spots):
+    """(every poster loaded, a strip of film with these on it, first to last), five to a row. `spots`: each one's (year,
+    whether it was put in the wrong place)."""
+    import map_pictures as m
+    from PIL import Image
+    found, t, (w, h), rows = _fetched(urls), m.TWICE, (140, 210), -(-len(urls) // 5)
+    high, box = h + 92, lambda *v: [x * t for x in v]
+    sheet = m._Sheet(5 * (w + 10) + 10, rows * (high + 10), m.PANEL)
+    for r in range(rows):
+        y = r * (high + 10)
+        sheet.pen.rectangle(box(0, y, sheet.w, y + high), fill=INK)
+        for x in range(8, sheet.w, 26):                                                # its holes
+            for edge in (y + 7, y + high - 17):
+                sheet.pen.rounded_rectangle(box(x, edge, x + 13, edge + 10), 2 * t, fill=m.PANEL)
+    for i, (url, (year, missed)) in enumerate(zip(urls, spots)):
+        x, y = 10 + (i % 5) * (w + 10), (i // 5) * (high + 10) + 24
+        if found.get(url):
+            sheet.im.paste(found[url].resize((w * t, h * t), Image.LANCZOS), (x * t, y * t))
+        else:
+            sheet.pen.rectangle(box(x, y, x + w, y + h), fill=SHADE)
+        sheet.text(x + w / 2, y + h + 22, str(year), 30, m.MUTED if missed else m.GOLD, 'bold', 'mm')
+    return all(found.get(u) for u in urls if u), sheet.done()
+
+
+def _board(urls, out, bulbs, words):
+    """(True, a marquee): a title in letters, '_' for one that's dark, and a row of bulbs with `out` of them out."""
+    import map_pictures as m
+    t, cell, gap = m.TWICE, 58, 7
+    lines = [[]]                                                                       # words to a line, twelve letters at most
+    for word in words:
+        if lines[-1] and sum(len(x) + 1 for x in lines[-1]) + len(word) > 12:
+            lines.append([])
+        lines[-1].append(word)
+    sheet, box = m._Sheet(820, 96 + len(lines) * 98, INK), lambda *v: [x * t for x in v]
+    sheet.pen.rounded_rectangle(box(8, 8, 812, sheet.h - 8), 14 * t, fill=m.PANEL, outline=m.GOLD, width=3 * t)
+    for i in range(bulbs):
+        lit = i < bulbs - out
+        x = 820 / 2 + (i - (bulbs - 1) / 2) * 52
+        sheet.pen.ellipse(box(x - 13, 32, x + 13, 58), fill=m.GOLD if lit else INK, outline=m.GOLD if lit else _tint(.3), width=2 * t)
+    for n, line in enumerate(lines):
+        letters = list(' '.join(line))
+        wide = [cell * .5 if c == ' ' else cell * .45 if not (c == '_' or c.isalnum()) else cell for c in letters]
+        shrink = min(1, 780 / (sum(wide) + gap * len(wide)))
+        x, y = 410 - (sum(wide) + gap * (len(wide) - 1)) * shrink / 2, 82 + n * 98
+        for c, w in zip(letters, wide):
+            w *= shrink
+            if c == '_' or c.isalnum():
+                sheet.pen.rounded_rectangle(box(x, y, x + w, y + 78), 6 * t, fill=m.CREAM if c != '_' else INK, outline=_tint(.4), width=t)
+            if c not in '_ ':
+                sheet.text(x + w / 2, y + 39, c, 46 * shrink, INK if c.isalnum() else m.CREAM, 'bold', 'mm')
+            x += w + gap * shrink
+    return True, sheet.done()
+
+
+def _grid(urls, said):
+    """(every picture loaded, the grid): three people's photos down the side, what's asked along the top, and a poster in each
+    square that's filled, or its number. `urls`: nine posters and three photos; `said`: three things, three names, nine titles."""
+    import map_pictures as m
+    from PIL import Image
+    found, t, (w, h), side, top = _fetched(urls), m.TWICE, (180, 200), 170, 70
+    sheet, box = m._Sheet(side + 3 * (w + GAP), top + 3 * (h + GAP), m.PANEL), lambda *v: [x * t for x in v]
+    cols, names, titles = said[:3], said[3:6], said[6:]
+
+    def words(text, x, y, wide, size, color, most=3):
+        lines = _wrap(sheet, m._plain(text), wide, size, 'bold')[:most]
+        for n, line in enumerate(lines):
+            sheet.text(x, y + (n - (len(lines) - 1) / 2) * size * 1.2, line, size, color, 'bold', 'mm')
+
+    def put(url, x, y, wide, high):
+        from PIL import ImageOps
+        sheet.im.paste(ImageOps.fit(found[url], (wide * t, high * t), Image.LANCZOS, centering=(.5, .2)), (x * t, y * t))
+    for n, thing in enumerate(cols):
+        words(thing, side + n * (w + GAP) + w / 2, top / 2, w - 6, 23, m.GOLD, 2)
+    for n, name in enumerate(names):
+        y, face = top + n * (h + GAP), urls[9 + n]
+        if found.get(face):
+            put(face, 26, y + 4, 112, 140)
+        words(name, side / 2 - 3, y + (172 if found.get(face) else h / 2), side - 14, 20, m.CREAM, 2)
+    for n in range(9):
+        x, y = side + (n % 3) * (w + GAP), top + (n // 3) * (h + GAP)
+        sheet.pen.rounded_rectangle(box(x, y, x + w, y + h), 10 * t, fill=INK, outline=_tint(.3), width=t)
+        if found.get(urls[n]):
+            put(urls[n], x, y, w, h)
+        elif titles[n]:
+            words(titles[n], x + w / 2, y + h / 2, w - 16, 22, m.CREAM)
+        else:
+            sheet.text(x + w / 2, y + h / 2, str(n + 1), 60, _tint(.45), 'bold', 'mm')
     return all(found.get(u) for u in urls if u), sheet.done()
 
 
@@ -434,3 +525,6 @@ def _draw(urls, numbered, names=(), across=None):
             pen.ellipse((cx - r, cy - r, cx + r, cy + r), fill=GOLD, outline=INK, width=3)
             pen.text((cx, cy), str(i + 1) if numbered is True else str(numbered[i]), fill=INK, font=ImageFont.load_default(size=r * 5 // 4), anchor='mm')
     return all(found.get(u) for u in urls if u), sheet
+
+
+DRAWN = {'lift': _lift, 'strip': _strip, 'board': _board, 'grid': _grid, 'row': lambda urls, names: _draw(urls, False, names, across=len(urls))}

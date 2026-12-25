@@ -1,0 +1,173 @@
+/* ── The day's puzzle (components/DailyPuzzle.jsx) ── */
+.daily-puzzle { margin-bottom: 1rem; }
+.daily-said { margin: 0; font-family: var(--font-serif); font-size: var(--fs-lg); color: var(--cream); }
+.daily-results { display: flex; flex-direction: column; gap: 0.6rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.daily-results p { margin: 0; }
+.daily-board .daily-board-name { flex: 1; min-width: 0; }
+.daily-next { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; }
+
+/* Deep cuts: five floors under the street, and the lift going down them. --at: how many floors down it is */
+.deep-cuts { display: grid; grid-template-columns: minmax(15rem, 20rem) 1fr; gap: 1.25rem; align-items: start; }
+.lift { --floor: 60px; position: relative; padding-left: 40px; }
+.lift::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 32px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); }
+.lift-car { position: absolute; z-index: 1; left: 3px; top: 5px; width: 26px; height: calc(var(--floor) - 10px); display: grid; place-items: center; border-radius: 4px;
+  background: var(--amber); color: var(--ink); transform: translateY(calc(var(--at) * var(--floor))); transition: transform calc(var(--slow) * 2) var(--ease); }
+.lift-floors { list-style: none; margin: 0; padding: 0; }
+.lift-floors li { height: var(--floor); display: flex; align-items: center; gap: 0.5rem; padding: 0 0.6rem; border-bottom: 1px solid var(--border); color: var(--parchment);
+  background: color-mix(in srgb, var(--bg) calc(var(--deep, 0) * 20%), transparent); }
+.lift-floors li:nth-child(3) { --deep: 1; } .lift-floors li:nth-child(4) { --deep: 2; } .lift-floors li:nth-child(5) { --deep: 3; } .lift-floors li:nth-child(6) { --deep: 4; }
+.lift-floors li.here { color: var(--amber); font-weight: 600; }
+.lift-street { color: var(--muted); }
+.lift-name { font-size: var(--fs-sm); }
+.lift-found { flex: 1; display: flex; justify-content: flex-end; gap: 0.25rem; }
+.lift-poster { width: 32px; aspect-ratio: 2 / 3; border-radius: 3px; object-fit: cover; animation: answer-pop var(--move) var(--spring); }
+.lift-points { min-width: 2.2ch; text-align: right; font-size: var(--fs-sm); color: var(--muted); }
+.cut-side { display: flex; flex-direction: column; gap: 0.9rem; min-width: 0; }
+.cut-side p { margin: 0; }
+.cut-score { font-size: var(--fs-xl); color: var(--amber); }
+.cut-question, .cut-answer { display: flex; flex-direction: column; gap: 0.6rem; }
+.cut-answer + .cut-answer { padding-top: 0.9rem; border-top: 1px solid var(--border); }
+.cut-ask { display: flex; align-items: center; gap: 0.9rem; }
+.cut-ask .trivia-q { font-size: var(--fs-lg); line-height: 1.35; }
+.cut-photo { flex: none; width: 92px; aspect-ratio: 2 / 3; border-radius: var(--radius); object-fit: cover; }
+.cut-clock { height: 6px; border-radius: var(--radius-pill); background: var(--gold-wash); overflow: hidden; }
+.cut-clock i { display: block; height: 100%; border-radius: inherit; background: var(--amber); transition: width var(--move) linear; }
+.cut-clock.low i { background: var(--red); }
+.cut-say { display: flex; gap: 0.5rem; }
+.cut-say .share-input { flex: 1; min-width: 0; }
+.cut-deepest ul { list-style: none; margin: 0.35rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.cut-deepest li { width: 7rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--fs-xs); color: var(--parchment); }
+.cut-poster { width: 60px; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); object-fit: cover; }
+
+/* Four reels: sixteen posters, and the groups found, each on its own strip of film */
+.four-reels { display: grid; gap: 0.75rem; }
+.reel { --reel: var(--series-trivia); padding: 0.7rem 0.9rem; border-radius: var(--radius); border-left: 6px solid var(--reel); background: color-mix(in srgb, var(--reel) 16%, var(--bg2));
+  animation: answer-pop var(--slow) var(--spring); }
+.reel-1 { --reel: var(--series-bingo); } .reel-2 { --reel: var(--green); } .reel-3 { --reel: var(--amber); }
+.reel.missed { border-left-style: dashed; }
+.reel-name { color: var(--cream); }
+.reel ul { list-style: none; margin: 0.45rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem 0.9rem; }
+.reel li { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: var(--fs-xs); color: var(--parchment); }
+.reel-poster { flex: none; width: 40px; aspect-ratio: 2 / 3; border-radius: 4px; object-fit: cover; }
+.reel-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
+.reel-tile { position: relative; display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; padding: 0.3rem; border: 2px solid transparent; border-radius: var(--radius); background: var(--bg2);
+  color: var(--cream); text-align: center; cursor: pointer; transition: transform var(--quick) var(--ease), border-color var(--quick); }
+.reel-tile .reel-tile-poster { position: static; width: 100%; height: auto; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); object-fit: cover; }
+.reel-tile:hover:not(:disabled) { border-color: var(--border-strong); }
+.reel-tile.on { border-color: var(--amber); background: var(--gold-wash); transform: translateY(-3px); }
+.reel-tile-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-xs); line-height: 1.25; }
+.reel-foot { display: flex; flex-direction: column; gap: 0.6rem; }
+.reel-left { margin: 0; }
+.reel-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+@media (min-width: 900px) {                    /* all sixteen in sight, with the buttons */
+  .four-reels { grid-template-columns: 1fr 1fr; }
+  .four-reels > :not(.reel) { grid-column: 1 / -1; }
+  .reel-tiles { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+
+/* The daily run: ten calls, and how far you are */
+.daily-run { display: flex; flex-direction: column; gap: 0.75rem; }
+.run-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; max-width: 24rem; width: 100%; align-self: center; }
+.run-steps li { height: 8px; border-radius: 2px; background: var(--gold-wash); }
+.run-steps li.got { background: var(--amber); }
+.run-steps li.missed { background: var(--red); }
+
+@media (max-width: 720px) {
+  .deep-cuts { grid-template-columns: 1fr; gap: 0.9rem; }
+  .lift { --floor: 38px; }
+  .deep-cuts.asking .lift { order: 1; }                    /* what's asked and the clock first, over the keyboard */
+  .cut-photo { width: 64px; }
+  .lift-poster { width: 22px; }
+  .cut-say { flex-wrap: wrap; }
+  .cut-say .share-input { flex-basis: 100%; }
+  .cut-say .btn { flex: 1; }
+  .reel-tiles { gap: 0.35rem; }
+  .reel-tile { padding: 0.15rem; border-radius: var(--radius-sm); }
+  .reel ul { gap: 0.45rem; }
+  .reel-poster { width: 30px; }
+  .reel-foot { position: sticky; z-index: 2; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); margin: 0 -0.3rem; padding: 0.6rem 0.3rem; background: var(--bg3); }      /* Submit's in reach of the last film you tapped */
+  .reel-actions .btn { flex: 1; }
+}
+
+/* The grid: three people, three things, and a poster in each square that's filled */
+.grid-board { display: grid; grid-template-columns: minmax(5rem, 8rem) repeat(3, minmax(0, 9rem)); gap: 0.5rem; }
+.grid-top { display: grid; place-items: center; min-height: 2.5rem; color: var(--amber); font-weight: 600; font-size: var(--fs-sm); text-align: center; line-height: 1.2; }
+.grid-who { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3rem; font-size: var(--fs-sm); text-align: center; line-height: 1.2; }
+.grid-face { width: 72px; aspect-ratio: 1; border-radius: var(--radius); object-fit: cover; object-position: 50% 20%; }
+.grid-cell { position: relative; width: 100%; aspect-ratio: 4 / 5; padding: 0; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--muted);
+  font-size: var(--fs-xl); cursor: pointer; }
+.grid-cell:hover:not(:disabled) { border-color: var(--amber); }
+.grid-cell.on { border: 2px solid var(--amber); background: var(--gold-wash); color: var(--amber); }
+.grid-cell .poster-img, .grid-cell .poster-ph { animation: answer-pop var(--move) var(--spring); }
+.grid-could { display: flex; flex-direction: column; gap: 0.35rem; font-size: var(--fs-sm); }
+.grid-could p, .grid-game p { margin: 0; }
+.grid-game { display: flex; flex-direction: column; gap: 0.9rem; }
+.grid-say { display: flex; flex-direction: column; gap: 0.5rem; }
+@media (min-width: 900px) { .grid-game { flex-direction: row; gap: 1.5rem; } .grid-board { flex: 0 1 36rem; } .grid-say, .grid-could { flex: 1; } }
+
+/* Timeline: a strip of film, with a gap to press between any two */
+.timeline { display: flex; flex-direction: column; gap: 0.9rem; }
+.timeline-next { display: flex; align-items: center; gap: 0.9rem; }
+.timeline-next p { margin: 0; }
+.timeline-poster { flex: none; width: 92px; aspect-ratio: 2 / 3; border-radius: var(--radius); object-fit: cover; }
+.strip { list-style: none; margin: 0; padding: 26px 0.6rem; display: flex; align-items: center; gap: 0.35rem; overflow-x: auto; border-radius: var(--radius); background-color: var(--bg);
+  background-image: radial-gradient(circle at center, var(--bg3) 4px, transparent 4.5px), radial-gradient(circle at center, var(--bg3) 4px, transparent 4.5px); background-size: 18px 18px; background-repeat: repeat-x;
+  background-position: 0 4px, 0 calc(100% - 4px); }
+.strip-film { flex: none; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 0.25rem; font-size: var(--fs-xs); text-align: center; }
+.strip-poster { width: 84px; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); object-fit: cover; }
+.strip-film.new .strip-poster { animation: answer-pop var(--slow) var(--spring); outline: 2px solid var(--green); }
+.strip-film.new.missed .strip-poster { outline-color: var(--red); }
+.strip-year { color: var(--amber); font-weight: 600; font-size: var(--fs-sm); }
+.strip-film.missed .strip-year { color: var(--muted); }
+.strip-gap { flex: none; }
+.strip-gap button { width: 34px; height: 126px; border: 2px dashed var(--border-strong); border-radius: var(--radius-sm); background: none; color: var(--amber); font-size: var(--fs-lg); cursor: pointer; }
+.strip-gap button:hover:not(:disabled) { border-color: var(--amber); background: var(--gold-wash); }
+
+/* Connect two films: the chain, and who or what comes next */
+.connect { display: flex; flex-direction: column; gap: 0.9rem; }
+.connect p { margin: 0; }
+.chain { list-style: none; margin: 0; padding: 0.25rem 0; display: flex; align-items: flex-start; gap: 0.4rem; overflow-x: auto; }
+.chain li { flex: none; width: 92px; display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--fs-xs); text-align: center; }
+.chain-pic { width: 92px; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); object-fit: cover; }
+.chain li.person .chain-pic { border-radius: 46px; }
+.chain li.end .chain-pic { outline: 2px solid var(--amber); outline-offset: -2px; }
+.chain li.link { width: 22px; height: 138px; justify-content: center; color: var(--amber); }
+.chain li.new { animation: answer-pop var(--move) var(--spring); }
+.connect-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 0.6rem; }
+.connect-choice { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem; border: 2px solid transparent; border-radius: var(--radius); background: var(--bg2); color: var(--cream); font-size: var(--fs-xs);
+  text-align: center; cursor: pointer; }
+.connect-choice:hover:not(:disabled) { border-color: var(--amber); }
+.connect-pic { width: 100%; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); object-fit: cover; }
+
+/* Marquee: letters that light up, bulbs that go out */
+.marquee-game { display: flex; flex-direction: column; align-items: center; gap: 0.9rem; }
+.marquee-game p { margin: 0; }
+.marquee-board { container-type: inline-size; width: 100%; padding: 1rem 0.6rem; border: 3px solid var(--amber); border-radius: var(--radius-lg); background: var(--bg); }
+.marquee-bulbs { display: flex; justify-content: center; gap: 0.8rem; margin-bottom: 0.9rem; }
+.marquee-bulbs i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--amber); background: var(--amber); transition: background var(--slow) var(--ease), border-color var(--slow) var(--ease); }
+.marquee-bulbs i.out { background: transparent; border-color: var(--border-strong); }
+/* a letter's as wide as lets the longest word fit */
+.marquee-title { --cell: min(46px, calc(100cqw / var(--longest, 8) - 4.5px)); display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem calc(var(--cell) * 0.6); }
+.marquee-word { display: flex; gap: 4px; }
+.marquee-letter { width: var(--cell); height: calc(var(--cell) * 1.35); display: grid; place-items: center; border-radius: 4px; border: 1px solid var(--border-strong); font-weight: 700; font-size: calc(var(--cell) * 0.72); }
+.marquee-letter.lit { background: var(--cream); color: var(--ink); animation: answer-pop var(--move) var(--spring); }
+.marquee-letter.sign { width: auto; border: none; }
+.marquee-keys { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; width: 100%; }
+.marquee-row { display: flex; justify-content: center; gap: 0.3rem; width: 100%; }
+.marquee-key { flex: 0 1 40px; min-width: 0; height: 44px; padding: 0; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg2); color: var(--cream); font-weight: 600; cursor: pointer; }
+.marquee-key:hover:not(:disabled) { border-color: var(--amber); }
+.marquee-key.hit { background: var(--cream); color: var(--ink); }
+.marquee-key.miss { opacity: 0.35; }
+.marquee-solve { display: flex; gap: 0.5rem; width: min(100%, 30rem); }
+.marquee-solve .share-input { flex: 1; min-width: 0; }
+
+@media (max-width: 720px) {
+  .grid-board { grid-template-columns: 4.2rem repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
+  .grid-face { width: 52px; }
+  .grid-who, .grid-top { font-size: var(--fs-xs); }
+  .strip-film, .strip-poster { width: 72px; }
+  .strip-gap button { height: 108px; }
+  .chain li, .chain-pic { width: 72px; }
+  .chain li.link { width: 14px; height: 108px; }
+  .connect-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; }
+}

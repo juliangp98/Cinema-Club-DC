@@ -56,6 +56,8 @@ def find(typed, films, names=lambda f: f['names'], year=lambda f: f.get('year'))
     if fronts:
         return fronts[0]
     most = _allowed(said)
-    near = [(slips(said, n, most), i) for i, (f, ns) in enumerate(known) for n in ns if when is None or year(f) in (when - 1, when, when + 1)] if most else []
+    number = re.findall(r'\d+', said)                              # a slip of the finger isn't another sequel
+    near = [(slips(said, n, most), i) for i, (f, ns) in enumerate(known) for n in ns
+            if re.findall(r'\d+', n) == number and (when is None or year(f) in (when - 1, when, when + 1))] if most else []
     best = min(near, default=None)
     return films[best[1]] if best and best[0] <= most else None

@@ -61,7 +61,7 @@ def _films(who, directing):
         if not c.get('release_date') or c['release_date'] > today or (99 in (c.get('genre_ids') or []) and not directing):
             continue
         out[c['id']] = {'id': c['id'], 'names': list(dict.fromkeys([c['title'], c.get('original_title') or c['title']])), 'year': int(c['release_date'][:4]),
-                        'votes': c.get('vote_count') or 0, 'poster': f"{enrich.TMDB_IMG_POSTER}{c['poster_path']}" if c.get('poster_path') else None}
+                        'votes': c.get('vote_count') or 0, 'genres': c.get('genre_ids') or [], 'poster': f"{enrich.TMDB_IMG_POSTER}{c['poster_path']}" if c.get('poster_path') else None}
     return sorted(out.values(), key=lambda f: (-f['votes'], f['id']))
 
 

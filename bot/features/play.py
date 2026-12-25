@@ -4,7 +4,7 @@ tournaments.py and polls.py have their screens.
 
 In an address: `g` which game, `d` how it's played (line, 1980), `r` a round, `t` the turn it's on,
 `c` the answer (or a level; all of them, 2013, to put in order), `o` the ones put in order so far, `q` a trivia
-question, `u` whose card, `n` which day's puzzle.
+question, `u` whose card.
 
 A question of any kind is drawn by embeds.quiz_round_embed (its words, its picture) over the
 answers it can take (answers()), so a new kind of question needs nothing here.
@@ -213,100 +213,6 @@ async def trivia_more(m, c=''):
     """Another, at a level or any (the one they already asked for, if it's still to answer)."""
     q = await api.post('/api/internal/trivia/another', {**m.who, **({'difficulty': c} if c else {})})
     return menu.to('asked', q=q['id'])
-
-
-# ─── The day's puzzle ─────────────────────────────────────────────────────────
-# One a day (backend/daily.py), a different game from one day to the next. Everything it needs is on the backend: here each
-# game is its buttons, and play_embeds.daily_embed its words.
-
-TILES = 'abcdefghijklmnop'                                       # Four reels' films, in an address: 'adg' is 1, 4 and 7
-PUZZLE_SITE = ("Today's puzzle on the site", f'{SITE_URL}/play/daily')
-
-
-async def _puzzle(who):
-    got = await api.get('/api/internal/daily', **who)
-    if not got['puzzle']:
-        raise menu.Sorry("There's no puzzle today. There'll be one tomorrow.")
-    return got
-
-
-@menu.screen('daily', parent='play')
-async def daily(m, o=''):
-    """Today's: where you are in it, or how it went. `o`: the films you've picked so far."""
-    got = await _puzzle(m.who)
-    p, now = got['puzzle'], got['puzzle']['play']
-    if now and now['done']:
-        return menu.to('daily-over', u=m.uid, n=p['day'])
-    picked = [c for c in o if now and p['kind'] == 'four_reels' and TILES.index(c) + 1 in {t['n'] for t in now['tiles']}] if set(o) <= set(TILES) else []
-    rows, last = _moves(p, now, picked)
-    return menu.Card(play_embeds.daily_embed(p, got['sheet'], len(picked)), rows, site=PUZZLE_SITE, last=last)
-
-
-def _moves(p, now, picked):
-    """(the rows of buttons, the ones beside Back and Home) for where they are in it."""
-    if not now:
-        return [[menu.button('Play', menu.to('daily-go', c='start'), 'main')]], ()
-    at = lambda **said: menu.to('daily-go', t=now['turn'], **said)
-    if p['kind'] == 'deep_cuts':
-        if now['question']:
-            return [[menu.button('Name a film', menu.to('daily-say', t=now['turn']), 'main'), menu.button('Skip', at(c='skip'))]], ()
-        return [[menu.button('Next question' if now['n'] else 'Show the first question', at(c='go'), 'main')]], ()
-    if p['kind'] == 'four_reels':
-        def tile(t):
-            c = TILES[t['n'] - 1]
-            on = c in picked
-            return menu.button(f"{t['n']}. {t['title']}"[:80], menu.to('daily', o=''.join(x for x in picked if x != c) if on else ''.join([*picked, c])),
-                               'yes' if on else None, disabled=len(picked) == 4 and not on)
-        tiles = [tile(t) for t in now['tiles']]
-        return [tiles[n:n + 4] for n in range(0, len(tiles), 4)], (
-            menu.button('Submit', at(c=''.join(picked)), 'main', disabled=len(picked) < 4), menu.button('Clear', menu.to('daily'), disabled=not picked))
-    return answers({**now, 'kind': 'higher_lower'}, lambda c: at(c=c)), ()
-
-
-@menu.action('daily-go')
-async def daily_go(m, t='', c=''):
-    """One move: start, the next question, skip it, four films, or before and after."""
-    said = {'start': {'start': True}, 'go': {'go': True}, 'skip': {'skip': True}}.get(c)
-    if said is None and c in ('before', 'after'):
-        said = {'choice': c}
-    if said is None:                                             # four films, by their letters: the backend goes by which films they are
-        tiles = {x['n']: x['id'] for x in ((await _puzzle(m.who))['puzzle']['play'] or {}).get('tiles', ())}
-        said = {'pick': [tiles.get(TILES.find(x) + 1) for x in c]}
-    return await _moved(m, t, said)
-
-
-async def _moved(m, t, said):
-    try:
-        p = (await api.post('/api/internal/daily', {**m.who, **({'turn': t} if t else {}), **said}))['puzzle']
-        if p['play']['done']:
-            return menu.to('daily-over', u=m.uid, n=p['day'])
-    except ApiError as e:
-        if e.status not in (400, 409):
-            raise
-        if e.status == 400:                                      # (a double press or an old message: just where it is now)
-            m.say(server_words(e) or "That can't be played now.")
-    return menu.to('daily')
-
-
-@menu.form('daily-say', 'Name a film', [menu.Field('q', 'Its title', "Spelling doesn't have to be perfect", max=150)])
-async def daily_say(m, q, t=''):
-    return await _moved(m, t, {'say': q})
-
-
-@menu.screen('daily-over', parent='play', kind='games')
-async def daily_over(m, u='', n=''):
-    """How today's went. (`u`, `n`: whose and which day's, for the card that goes in the channel.)"""
-    got = await _puzzle(m.who)
-    p = got['puzzle']
-    if not (p['play'] and p['play']['done']) or u != m.uid or n != p['day']:
-        return menu.to('daily') if not (p['play'] and p['play']['done']) else menu.to('daily-over', u=m.uid, n=p['day'])
-    return menu.Card(play_embeds.daily_over_embed(p, got['sheet']), site=PUZZLE_SITE)
-
-
-@daily_over.public
-async def daily_card(p, u='', n=''):
-    s = await api.get('/api/internal/daily/card', **PUBLIC, group_id=club(), member=u, day=n)
-    return menu.Card(play_embeds.daily_card(s), [[menu.button("Play today's puzzle", menu.to('daily'))]])
 
 
 # ─── Quiz games ───────────────────────────────────────────────────────────────

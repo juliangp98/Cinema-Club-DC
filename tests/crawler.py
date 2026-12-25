@@ -411,13 +411,20 @@ class Crawl:
     between; 'little', that, and the same press on the same screen once, whatever else is on it."""
     def __init__(self, stage, who, where, typed, much='some'):
         self.stage, self.world, self.who, self.where, self.typed, self.much = stage, stage.world, who, where, typed, much
-        self.fine, self.pressed, self.first = much == 'all', set(), {
-            'the server with its games off': stage.games_off, 'a DM': lambda: stage.a_day_of('deep_cuts'), 'another channel': lambda: stage.a_day_of('run')}.get(where, lambda: stage.first)()
+        self.fine, self.pressed, self.first = much == 'all', set(), (
+            stage.games_off() if where == 'the server with its games off' else stage.a_day_of(self._puzzle(who, where)))
         (self.uid, self.manages), (self.guild, room) = PEOPLE[who], PLACES[where]
         self.room = stage.rooms[room] if room else stage.dm(self.uid)
         self.todo, self.seen, self.wrong, self.refused, self.screens, self.presses = deque(), set(), [], [], OrderedDict(), 0
+        self.puzzled = Counter()
         self.put_up = {}                                       # what puts something in a channel without being a Post button or `show:channel` → how to get there
         self.outside = who in ('removed', 'left') or self.guild == OTHER_GUILD or self.guild is None and who in ('runs the server', 'new there')      # nothing of the club's is theirs to see
+
+    @staticmethod
+    def _puzzle(who, where):
+        """Whose day it is, of the seven: another for each round, and every one of them over all the rounds."""
+        import daily
+        return daily.ROTA[(list(PEOPLE).index(who) + 3 * list(PLACES).index(where) + 2) % 7]
 
     def phone(self):
         phone = Finger(self.who, uid=self.uid, guild_id=self.guild, channel=self.room, manages=self.manages)
@@ -635,9 +642,12 @@ class Crawl:
         """Whether to press it (or pick the first, the second… of what `_choices` gives): not if they have on this screen before,
         with 'little' or with so much set on it that there's no end to them."""
         game = re.search(r'[?&]g=(\w+)', at.here or '')                                              # (each game asks its own way)
-        reels = re.match(r'daily\?o=([a-p]+)', at.here or '')                                         # (so many films picked, whichever they are: there are thousands of ways)
-        what = at.how, name_of(at.here), game and game[1], shape(item, False), which, reels and len(reels[1])
-        new = what not in self.pressed or self.much != 'little' and not reels and not much_set(at.here or '')
+        what = at.how, name_of(at.here), game and game[1], shape(item, False), which
+        if name_of(at.here) == 'daily':                                                              # the day's puzzle: there are thousands of ways through one, so a few of each press
+            picked = re.search(r'[?&]o=([a-p]+)', at.here)
+            self.puzzled[what := (*what, picked and len(picked[1]))] += 1
+            return self.puzzled[what] <= (1 if picked else 6)
+        new = what not in self.pressed or self.much != 'little' and not much_set(at.here or '')
         self.pressed.add(what)
         return new
 

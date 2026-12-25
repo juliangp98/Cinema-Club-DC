@@ -168,3 +168,79 @@ def test_back_from_the_end_isnt_the_end_again(bot):
     bot.puzzle('run', RUN)
     ana = do(play(), "Today's puzzle", 'Play', 'Before 1950')
     assert ana.at.startswith('daily-over?') and ana.press('Back').at == 'play'
+
+
+# ─── The other four ───────────────────────────────────────────────────────────
+
+GRID = {'cols': ['1990s', 'Comedy', 'One-word title'], 'rows': [{'who': str(p), 'name': f'Somebody {p}', 'photo': '/p.jpg', 'films': [
+    {'id': p * 10 + k, 'names': [f'{word}{"abc"[p - 1]}'], 'year': 1990 + k, 'votes': 900, 'genres': [35], 'poster': '/f.jpg'} for k, word in enumerate(('Lantern', 'Harbor', 'Meadow', 'Quarry'))]} for p in (1, 2, 3)]}
+
+
+def test_the_grid(bot):
+    """A button for each square, which opens the pop-up; and why one doesn't fit."""
+    bot.puzzle('grid', GRID)
+    ana = do(play(), "Today's puzzle", 'Play')
+    assert ana.labels[:4] == ['1. Somebody 1, 1990s', '2. Somebody 1, Comedy', '3. Somebody 1, One-word title', '4. Somebody 2, 1990s'] and re.search(r'/y\d{8}\.gx\.x', ana.embed.image.url)
+    ana.press('1. Somebody 1, 1990s').fill(q='lanterna')
+    assert '**Lanterna** fits.' in ana.text and '1. Lanterna' in ana.labels
+    with pytest.raises(AssertionError, match='greyed out'):
+        ana.press('1. Lanterna')
+    ana.press('2. Somebody 1, Comedy').fill(q='Lanternb')
+    assert "used that film already" in ana.words and '4 mistakes left.' in ana.text                # (a letter out is still theirs, and that one's in)
+    for n, name in ((2, 'Somebody 1, Comedy'), (3, 'Somebody 1, One-word title'), (4, 'Somebody 2, 1990s'), (5, 'Somebody 2, Comedy')):
+        ana.press(f'{n}. {name}').fill(q='Nothing Like It')
+    assert 'You filled 1 of the nine squares. +1 🍿' in ana.text and '**Somebody 1, Comedy**: Lanterna, Harbora and Meadowa' in ana.text
+
+
+def test_connect_two_films(bot):
+    from app import app, db, FilmFacts, PoolFilm, _utcnow_naive
+    who = {n: [500 + n, f'Actor {n}', f'/w{n}.jpg', 'Role'] for n in range(4)}
+    with app.app_context():
+        for i, cast in enumerate(((0, 1), (1, 2), (2, 3))):
+            db.session.merge(PoolFilm(tmdb_id=870000 + i, title=f'Station {i}', year=1970 + i, vote_count=9000 - i, poster_url='/s.jpg'))
+            db.session.merge(FilmFacts(tmdb_id=870000 + i, cast_json=json.dumps([who[n] for n in cast]), cast_names='x', asked_at=_utcnow_naive()))
+        db.session.commit()
+    film = lambda i: {'id': 870000 + i, 'title': f'Station {i}', 'year': 1970 + i, 'poster_url': '/s.jpg'}
+    face = lambda n: {'id': 500 + n, 'name': f'Actor {n}', 'photo': None}
+    bot.puzzle('connect', {'from': film(0), 'to': film(2), 'cast': [502, 503], 'way': [film(0), face(1), film(1), face(2), film(2)]})
+    ana = do(play(), "Today's puzzle", 'Play')
+    assert 'Station 0 (1970) → … → Station 2 (1972)' in ana.text and [label for label, _ in ana.options('Who from Station 0?')] == ['Actor 1']      # (Actor 0 leads nowhere)
+    ana.pick('Who from Station 0?', 'Actor 1')
+    assert 'Station 0 (1970) → Actor 1 → … → Station 2 (1972)' in ana.text and '9 more people to try.' in ana.text and re.search(r'\.c0\.1f5-', ana.embed.image.url)
+    ana.press('Go back one').pick('Who from Station 0?', 'Actor 1').pick("Which of Actor 1's films?", 'Station 1 (1971)').pick('Who from Station 1?', 'Actor 2')
+    assert 'You connected them through 2 people after trying 3. +4 🍿' in ana.text and 'A shortest way:' in ana.text
+    bot.puzzle('connect', {'from': film(0), 'to': film(2), 'cast': [502, 503], 'way': [film(0), face(1), film(1), face(2), film(2)]})
+    assert 'You didn’t get there.' in do(play(), "Today's puzzle", 'Play', 'Give up').text
+
+
+def test_marquee(bot):
+    bot.puzzle('marquee', {'film': {'id': 5, 'title': 'The Big Evening', 'year': 1946, 'poster_url': 'https://image.tmdb.org/t/p/w500/e.jpg'}, 'genre': 'Drama'})
+    ana = do(play(), "Today's puzzle", 'Play')
+    assert '6 bulbs still lit.' in ana.text and 'Evening' not in ana.text and len(ana.options('A letter, A to M')) == 13
+    ana.pick('A letter, A to M', 'E')
+    assert 'E: three of them.' in ana.text and len(ana.options('A letter, A to M')) == 12
+    ana.pick('A letter, N to Z', 'Z').pick('A letter, N to Z', 'X')
+    assert 'No X.' in ana.text and 'Not in it: Z X' in ana.text and 'It came out in 1946.' in ana.text
+    assert 'It isn\'t “The Small Hours”.' in ana.press('Solve it').fill(q='The Small Hours').text and not ana.embed.thumbnail.url
+    ana.press('Solve it').fill(q='big evening')
+    assert "It's **The Big Evening** (1946)." in ana.text and ana.embed.thumbnail.url and '+2 🍿' in ana.text
+
+
+def test_timeline(bot):
+    films = [{'id': n, 'title': f'Reel {n}', 'year': y, 'poster_url': f'https://image.tmdb.org/t/p/w500/{n}.jpg'} for n, y in enumerate((1980, 1990, 1970))]
+    bot.puzzle('timeline', {'films': films})
+    ana = do(play(), "Today's puzzle", 'Play')
+    says = 'Where does Reel 1 go?'
+    assert '**Reel 1**. Where does it go?' in ana.text and [label for label, _ in ana.options(says)] == ['Before 1980', 'After 1980'] and ana.embed.thumbnail.url.endswith('/1.jpg')
+    ana.pick(says, 'Before 1980')
+    assert 'Not there. Reel 1 came out in 1990.' in ana.text and [label for label, _ in ana.options('Where does Reel 2 go?')] == ['Before 1980', 'Between 1980 and 1990', 'After 1990']
+    ana.pick('Where does Reel 2 go?', 'Before 1980')
+    assert 'You put 1 of 2 in the right place. +1 🍿' in ana.text and '1990 Reel 1 (missed)' in ana.text
+
+
+@pytest.mark.parametrize('kind', ['deep_cuts', 'four_reels', 'run', 'grid', 'connect', 'marquee', 'timeline'])
+def test_every_one_of_them_before_its_begun(bot, kind):
+    import full_club
+    bot.puzzle(kind, full_club.PUZZLES[kind])
+    ana = play().press("Today's puzzle")
+    assert ana.labels[0] == 'Play' and 'Everyone gets the same one, once.' in ana.text and ana.press('Play').at == 'daily'

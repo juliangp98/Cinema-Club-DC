@@ -22,7 +22,7 @@ SHELF = [film('The Hunger Games: Mockingjay - Part 1', year=2014), film("Muriel'
     ('muriels wedding', "Muriel's Wedding", 1994), ('MURIEL’S WEDDNIG', "Muriel's Wedding", 1994), ('amelie', 'Amélie', 2001), ('le fabuleux destin d amelie poulain', 'Amélie', 2001),
     ('Le fabuleux destin d’Amélie Poulain', 'Amélie', 2001), ('hunger games', 'The Hunger Games: Mockingjay - Part 1', 2014), ('shaft', 'Shaft', 2000), ('Shaft (2019)', 'Shaft', 2019), ('shaft 2019', 'Shaft', 2019),
     ('rocky 2', 'Rocky II', 1979), ('rocky iii', 'Rocky III', 1982), ('Heat', 'Heat', 1995), ('heta', None, None), ('fast and furious', 'Fast & Furious', 2009), ('little mis sunshne', 'Little Miss Sunshine', 2006),
-    ('knives', None, None), ('', None, None), ('   ', None, None), ('the', None, None), ('x' * 5000, None, None)])
+    ('rocky 4', None, None), ('rocky iiii', None, None), ('knives', None, None), ('', None, None), ('   ', None, None), ('the', None, None), ('x' * 5000, None, None)])
 def test_which_film_they_mean(typed, title, year):
     import answers
     f = answers.find(typed, SHELF)
@@ -39,7 +39,7 @@ def test_slips():
 def credits(who, n=30):
     """A made-up person's whole list: from everybody's seen it to nobody has."""
     votes = [20000, 6000, 3000, 1000, 500, 200, 90, 60, 30, 12, 4, 0]
-    films = [{'id': who * 1000 + i, 'title': f'Film {who} {i}', 'original_title': f'Original {who} {i}', 'release_date': f'{1980 + i}-05-01', 'vote_count': votes[i % 12], 'genre_ids': [18],
+    films = [{'id': who * 1000 + i, 'title': f'Film {who} {i}', 'original_title': f'Original {who} {i}', 'release_date': f'{1980 + i}-05-01', 'vote_count': votes[i % 12], 'genre_ids': [18, 35 if i % 2 else 28],
               'character': 'Somebody', 'job': 'Director', 'poster_path': f'/{who}{i}.jpg'} for i in range(n)]
     odd = [{**films[0], 'id': who * 1000 + 900 + i, 'title': t, **more} for i, (t, more) in enumerate((('As Themselves', {'character': 'Self'}), ('Not Out', {'release_date': '2090-01-01'}),
            ('Undated', {'release_date': ''}), ('A Documentary', {'genre_ids': [99]}), ('Grown-ups Only', {'adult': True}), ('Old Clips', {'character': 'Rick (archive footage)'})))]
@@ -230,3 +230,213 @@ def test_each_draws_where_you_are(cuts, reels, monkeypatch):
     assert [reels['tiles'][n - 1] for n in numbers] == left and len(posters) == len(titles) == 12
     assert poll_sheets._draw(posters, numbers, titles, across=4)[1].size == (4 * 188 - 8, 3 * 278 - 8)
     assert f.picture(reels, {**mine, 'found': [0, 1, 2, 3]}) is None
+
+
+# ─── The grid ─────────────────────────────────────────────────────────────────
+
+@pytest.fixture
+def squares(pool):
+    import grid
+    from app import app
+    with app.app_context():
+        return grid.make(NOW.date(), random.Random(4), set())
+
+
+def test_every_square_has_films_that_fit(squares):
+    import grid as g
+    assert len(squares['cols']) == 3 == len(set(squares['cols'])) and len(set(g.about(squares))) == 3
+    assert sum(g._when(c) for c in squares['cols']) == 1                                            # one of them's a time, or they'd clash
+    assert all(sum(squares['rows'][n // 3]['films'][i]['votes'] >= g.SEEN for i in g._fit(squares, n)) >= g.EACH for n in range(9))
+
+
+PEOPLE = [{'who': str(p), 'name': f'Somebody {p}', 'photo': None, 'films': [
+    {'id': 1, 'names': ['Shared'], 'year': 1994, 'votes': 900, 'genres': [35], 'poster': None},
+    *({'id': p * 10 + k, 'names': [f'{"The " if k == 2 else ""}Film{p}{k}'], 'year': 1990 + k * 4, 'votes': 500, 'genres': [35 if k < 2 else 18], 'poster': None} for k in range(4))]} for p in (1, 2, 3)]
+GRID = {'cols': ['1990s', 'Comedy', 'Title starts with “The”'], 'rows': PEOPLE}
+
+
+def test_a_film_for_each_square_once():
+    import grid as g
+    mine = g.begin(NOW)
+    assert g.act(GRID, mine, {'cell': 0, 'say': 'shared'}, NOW) == (None, False) and mine['last']['right']
+    assert g.act(GRID, mine, {'cell': 3, 'say': 'Shared'}, NOW) == ('You’ve used that film already.', False) and mine['missed'] == 0
+    assert g.act(GRID, mine, {'cell': 0, 'say': 'film10'}, NOW) == ('That square’s filled.', False)
+    for bad in ({'say': 'x'}, {'cell': 9, 'say': 'x'}, {'cell': True, 'say': 'x'}, {'cell': '1', 'say': 'x'}):
+        assert g.act(GRID, mine, bad, NOW)[0] == 'Pick a square.'
+    assert g.act(GRID, mine, {'cell': 1, 'say': ' '}, NOW)[0] == 'Type a film.'
+    why = lambda cell, say: g.act(GRID, mine, {'cell': cell, 'say': say}, NOW) and mine['last']['why']
+    assert why(3, 'Film23') == 'Film23 isn’t it: it’s from 2002.' and why(1, 'Film13') == 'Film13 isn’t it: TMDB doesn’t have it under comedy.'
+    assert why(2, 'Film11') == 'Film11 isn’t it: its title doesn’t start with “The”.' and mine['missed'] == 3 and not g.catch_up(GRID, mine, NOW)
+    assert g.act(GRID, mine, {'cell': 2, 'say': 'Jaws'}, NOW) == (None, True) and 'Somebody 1 isn’t in a film called “Jaws”' in mine['last']['why']
+    v = g.view(GRID, mine, True, NOW)
+    assert v['filled'] == 1 and v['cells'][2]['could'] == [{'title': 'The Film12', 'year': 1998, 'poster_url': None}] and v['cells'][0]['could'] == []
+    assert g.said(GRID, mine) == 'filled 1 of the nine squares' and g.kernels(GRID, mine) == 1
+
+
+def test_the_whole_grid():
+    import grid as g
+    mine, over = g.begin(NOW), False
+    for cell, k in enumerate((0, 1, 2) * 3):
+        err, over = g.act(GRID, mine, {'cell': cell, 'say': f'film{cell // 3 + 1}{k}'}, NOW)
+        assert err is None and mine['last']['right'], mine['last']
+        assert 'could' not in json.dumps(g.view(GRID, mine, False, NOW))
+    assert over and g.kernels(GRID, mine) == 5 and g.said(GRID, mine) == 'filled the whole grid without a mistake'
+
+
+# ─── Connect two films ────────────────────────────────────────────────────────
+
+@pytest.fixture
+def ring(pool):
+    """Sixteen films in a ring: each shares somebody with the next one and the one after, so the way from one to another is known."""
+    from app import app, db, FilmFacts, PoolFilm
+    with app.app_context():
+        PoolFilm.query.filter(PoolFilm.tmdb_id >= 860016).delete()
+        for i in range(16):
+            cast = [[300 + (i + k) % 16, f'Ring {(i + k) % 16}', None, 'Role'] for k in range(3)]
+            db.session.get(FilmFacts, 860000 + i).cast_json = json.dumps(cast)
+        db.session.commit()
+
+
+def a_way_through(state, mine):
+    """Plays the shortest way it knows."""
+    import connect as c
+    for step in state['way'][1 + len(mine['chain']):-1]:
+        assert step['id'] in {x['id'] for x in c.view(state, mine, False, NOW)['choices']}
+        err, over = c.act(state, mine, {'pick': step['id']}, NOW)
+        assert err is None
+    return over
+
+
+def test_theres_a_way_and_whats_offered_is_on_it(ring):
+    import connect as c
+    from app import app
+    with app.app_context():
+        for seed in range(6):
+            st = c.make(NOW.date(), random.Random(seed), set())
+            assert st['from']['id'] != st['to']['id'] and len(st['way']) >= 5                       # never one person away
+            mine = c.begin(NOW)
+            first = c.view(st, mine, False, NOW)
+            assert first['of'] == 'people' and 'way' not in first and 'par' not in first
+            assert a_way_through(st, mine) and c.kernels(st, mine) == 5 and c.said(st, mine).endswith(', the fewest there are')
+            assert c.view(st, mine, True, NOW)['connected']
+
+
+def test_going_back_and_giving_up(ring):
+    import connect as c
+    from app import app
+    with app.app_context():
+        st = c.make(NOW.date(), random.Random(1), set())
+        mine = c.begin(NOW)
+        assert c.act(st, mine, {'back': True}, NOW)[0] == 'You’re at the start.' and c.act(st, mine, {'pick': 5}, NOW)[0] == c.act(st, mine, {'pick': True}, NOW)[0] == 'Pick one of those.'
+        other = next(x['id'] for x in c.view(st, mine, False, NOW)['choices'] if x['id'] != st['way'][1]['id'] and x['id'] not in st['cast'])
+        c.act(st, mine, {'pick': other}, NOW)
+        films = c.view(st, mine, False, NOW)
+        assert films['of'] == 'films' and st['from']['id'] not in {x['id'] for x in films['choices']}   # not back to where they were
+        c.act(st, mine, {'back': True}, NOW)
+        assert mine['chain'] == [] and mine['tried'] == 1                                           # whoever you tried counts
+        a_way_through(st, mine)
+        assert c.kernels(st, mine) == 4 and 'after trying' in c.said(st, mine)
+        mine = c.begin(NOW)
+        assert c.act(st, mine, {'give_up': True}, NOW) == (None, True) and c.kernels(st, mine) == 0 and c.said(st, mine) == 'didn’t get there'
+        assert c.view(st, mine, True, NOW)['way'] == st['way']
+
+
+# ─── Marquee ──────────────────────────────────────────────────────────────────
+
+SIGN = {'film': {'id': 5, 'title': 'Spider-Man: No Way Home', 'year': 2021, 'poster_url': None}, 'genre': 'Action'}
+
+
+def test_only_titles_a_board_can_hold(pool):
+    import marquee as m
+    from app import app, db, PoolFilm
+    with app.app_context():
+        assert m.make(NOW.date(), random.Random(1), set()) is None                                  # "Known 12" has a number in it
+        for n, title in enumerate(('Amélie Two', 'Se7en Days', 'Heat', 'The Very Long Title of a Film About Nothing', "Schindler's List")):
+            db.session.add(PoolFilm(tmdb_id=861000 + n, title=title, year=1993, vote_count=9000, poster_url='/x.jpg', genres='Drama,War'))
+        db.session.commit()
+        assert {m.make(NOW.date(), random.Random(s), set())['film']['title'] for s in range(12)} == {"Schindler's List"}
+
+
+def test_letters_bulbs_and_solving():
+    import marquee as m
+    mine = m.begin(NOW)
+    board = m.view(SIGN, mine, False, NOW)
+    assert ['' if c else None for c in board['board'][0]] == [None] * 6 + [''] + [None] * 3 + [''] and [len(w) for w in board['board']] == [11, 2, 3, 4]      # the signs are lit from the start
+    assert 'Spider' not in json.dumps(board) and board['film'] is None
+    assert m.act(SIGN, mine, {'letter': 'a'}, NOW) == (None, False) and mine['last'] == {'letter': 'A', 'right': True, 'times': 2}
+    assert m.act(SIGN, mine, {'letter': 'A'}, NOW)[0] == 'You’ve had that letter.' and m.act(SIGN, mine, {'letter': '7'}, NOW)[0] == m.act(SIGN, mine, {}, NOW)[0] == 'Pick a letter.'
+    m.act(SIGN, mine, {'letter': 'Z'}, NOW)
+    assert m.view(SIGN, mine, False, NOW)['hints'] == []
+    m.act(SIGN, mine, {'solve': 'Batman'}, NOW)
+    assert mine['out'] == 2 and m.view(SIGN, mine, False, NOW)['hints'] == ['It came out in 2021.']
+    assert m.act(SIGN, mine, {'solve': 'spiderman no way home'}, NOW) == (None, True) and m.kernels(SIGN, mine) == 3
+    assert m.said(SIGN, mine) == 'solved it with 2 letters and 4 of 6 bulbs lit' and m.view(SIGN, mine, True, NOW)['film']['title'] == 'Spider-Man: No Way Home'
+
+
+def test_every_letter_named_is_solved_too_and_no_bulbs_left_isnt():
+    import marquee as m
+    mine = m.begin(NOW)
+    for c in 'SPIDERMANOWYH':
+        err, over = m.act(SIGN, mine, {'letter': c}, NOW)
+    assert over and mine['solved'] and m.kernels(SIGN, mine) == 5 and m.said(SIGN, mine).endswith('every bulb still lit')
+    mine = m.begin(NOW)
+    for c in 'ZXQJKV':
+        err, over = m.act(SIGN, mine, {'letter': c}, NOW)
+    assert over and not mine['solved'] and m.kernels(SIGN, mine) == m.score(SIGN, mine) == 0 and m.said(SIGN, mine) == 'ran out of bulbs'
+
+
+# ─── Timeline ─────────────────────────────────────────────────────────────────
+
+def test_ten_films_years_apart(pool):
+    import timeline as t
+    from app import app
+    with app.app_context():
+        films = t.make(NOW.date(), random.Random(3), set())['films']
+    years = sorted(f['year'] for f in films)
+    assert len(films) == 10 and all(b - a >= t.APART for a, b in zip(years, years[1:]))
+
+
+def test_each_in_its_place():
+    import timeline as t
+    st = {'films': [{'id': y, 'title': f'Film {y}', 'year': y, 'poster_url': None} for y in (1980, 1990, 1970, 1985, 2000, 1960, 1975, 2010, 1995, 1965)]}
+    mine = t.begin(NOW)
+    v = t.view(st, mine, False, NOW)
+    assert v['next'] == {'id': 1990, 'title': 'Film 1990', 'poster_url': None} and 'year' not in v['next']                 # (its year's the question)
+    for bad in (None, -1, 2, True, '0'):
+        assert t.act(st, mine, {'gap': bad}, NOW)[0] == 'Pick a place on the strip.'
+    assert t.act(st, mine, {'gap': 0}, NOW) == (None, False) and mine['last'] is False
+    v = t.view(st, mine, False, NOW)
+    assert [(f['year'], f['missed'], f['new']) for f in v['strip']] == [(1980, False, False), (1990, True, True)] and v['last'] == {'right': False, 'title': 'Film 1990', 'year': 1990}
+    over = False
+    while not over:
+        nxt = st['films'][mine['at']]['year']
+        err, over = t.act(st, mine, {'gap': sum(f['year'] < nxt for f in st['films'][:mine['at']])}, NOW)
+        assert err is None and mine['last'] is True
+    assert mine['right'] == 8 and t.kernels(st, mine) == 4 and t.said(st, mine) == 'put 8 of 9 in the right place'
+    assert t.said(st, {**mine, 'right': 9}) == 'put all nine in the right place' and t.said(st, {**mine, 'right': 0}) == 'put none of 9 in the right place'
+
+
+def test_the_rest_draw_themselves_too(squares, ring, monkeypatch):
+    import connect as c
+    import grid as g
+    import marquee as m
+    import poll_sheets as p
+    import timeline as t
+    from app import app
+    monkeypatch.setattr(p, '_fetched', lambda urls: {})
+    size = lambda game, state, mine: (lambda urls, how, said: p.DRAWN[how[0]](urls, *how[1:], said)[1].size)(*game.drawn(state, game.picture(state, mine)))
+    code = r'[a-z][0-9a-fx.]{0,40}'
+    with app.app_context():
+        way = c.make(NOW.date(), random.Random(1), set())
+        mine = c.begin(NOW)
+        wide = [size(c, way, mine)[0]]
+        a_way_through(way, mine)
+        wide.append(size(c, way, mine)[0])
+        assert wide == [2 * 188 - 8, len(way['way']) * 188 - 8]
+        assert __import__('re').fullmatch(code, c.picture(way, mine))
+    full = {'cells': [g._fit(squares, 0)[0], *[None] * 8]}
+    assert size(g, squares, full)[0] == 170 + 3 * 188 and g.drawn(squares, g.picture(squares, full))[2][6] == squares['rows'][0]['films'][full['cells'][0]]['names'][0]
+    assert size(m, SIGN, {'letters': 'AZ', 'out': 1})[0] == 820 and m.drawn(SIGN, m.picture(SIGN, {'letters': 'AZ', 'out': 1}))[2] == ['______-_A_:', '__', '_A_', '____']
+    st = t.make
+    films = {'films': [{'id': y, 'title': str(y), 'year': y, 'poster_url': None} for y in range(1950, 1980, 3)]}
+    assert size(t, films, {'at': 7, 'missed': [2]}) == (760, 2 * (302 + 10)) and t.picture(films, {'at': 3, 'missed': [2]}) == 's0.1.2x'

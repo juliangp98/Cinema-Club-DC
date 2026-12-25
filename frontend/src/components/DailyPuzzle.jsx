@@ -14,15 +14,20 @@ import PersonLink from "../ui/PersonLink";
 import Poster from "../ui/Poster";
 import { RollUp } from "../ui/motion";
 import { ROUNDS } from "./QuizGames";
+import Connect from "./daily/Connect";
+import Grid from "./daily/Grid";
+import Marquee from "./daily/Marquee";
+import Timeline from "./daily/Timeline";
+import { filmed } from "./daily/film";
+import "./daily/daily.css";
 
 // The day's puzzle (backend/daily.py): one a day, the same for everybody, with an account or without. Which game it is goes
 // by the day of the week, so each has its piece here, and all of them the same way in, the same end and the same clock.
 //   DeepCuts    five times, name a film that fits: the fewer people know it, the deeper the lift goes
 //   FourReels   sixteen posters, four hidden groups of four
 //   DailyRun    Higher or lower, ten calls, a miss ends it
+// and in daily/: Grid, Connect, Marquee and Timeline.
 // `groupId`: a member's club, where it pays kernels. Without one it's played for its own sake.
-
-const filmed = f => `${f.title}${f.year ? ` (${f.year})` : ""}`;
 
 // ─── Deep cuts ───────────────────────────────────────────────────────────────
 
@@ -196,7 +201,7 @@ function DailyRun({ play, busy, onMove }) {
   );
 }
 
-const GAMES = { deep_cuts: DeepCuts, four_reels: FourReels, run: DailyRun };
+const GAMES = { deep_cuts: DeepCuts, four_reels: FourReels, run: DailyRun, grid: Grid, connect: Connect, marquee: Marquee, timeline: Timeline };
 
 // ─── The end, and all of it ──────────────────────────────────────────────────
 

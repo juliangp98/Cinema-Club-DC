@@ -36,7 +36,7 @@ export default function ClubGames({ group, apiBase, club }) {
         ? `${count(visitors.started, "round")} this week, ${visitors.finished} of them finished` : "none this week"}.</p>}
       <SettingsGroup title="The day's puzzle">
         <SwitchRow label="Today's puzzle" checked={!!group.puzzle_enabled} onChange={set("puzzle_enabled")}
-                   hint="One a day, the same for everybody, a different game from one day to the next: Deep cuts, Four reels, or a run of Higher or lower. Up to 5 kernels. The question of the day's post in Discord has a button for it." />
+                   hint="One a day, the same for everybody, and another game each day of the week: Deep cuts, Four reels, a run of Higher or lower, The grid, Connect two films, Marquee and Timeline. Up to 5 kernels. The question of the day's post in Discord has a button for it." />
       </SettingsGroup>
       <SettingsGroup title="Trivia">
         <SwitchRow label="Question of the day" checked={!!trivia.enabled} onChange={set("trivia_enabled")}

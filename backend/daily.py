@@ -21,13 +21,17 @@ import secrets
 import time
 from datetime import datetime, timedelta
 
+import connect
 import daily_run
 import deep_cuts
 import four_reels
+import grid
+import marquee
 import places
+import timeline
 
-GAMES = {'deep_cuts': deep_cuts, 'four_reels': four_reels, 'run': daily_run}
-ROTA = ('deep_cuts', 'four_reels', 'run', 'deep_cuts', 'four_reels', 'run', 'deep_cuts')      # Monday first; more games are on their way (plan 11)
+GAMES = {'deep_cuts': deep_cuts, 'four_reels': four_reels, 'run': daily_run, 'grid': grid, 'connect': connect, 'marquee': marquee, 'timeline': timeline}
+ROTA = ('deep_cuts', 'four_reels', 'run', 'grid', 'connect', 'marquee', 'timeline')      # Monday first
 MOST_KERNELS = 5
 AGAIN_AFTER = timedelta(days=60)    # before it may be about the same people or things
 KEEP, VISITORS_FOR = timedelta(days=90), timedelta(days=3)

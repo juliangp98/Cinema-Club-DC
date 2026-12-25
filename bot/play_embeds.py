@@ -4,7 +4,6 @@ challenge. (What the bot posts by itself, and a question in play, are in embeds.
 A `*_card` is what everyone sees when somebody posts theirs. It's built from its own payload,
 which never has the question, the answer or what's still secret in it.
 """
-import time
 from datetime import datetime
 
 import discord
@@ -71,85 +70,6 @@ def trivia_more_embed(t):
     elif not daily:
         lines.append('No question today. Check back tomorrow.')
     return card('Trivia', '\n'.join(lines), f'{SITE_URL}/play/trivia')
-
-
-# ─── The day's puzzle ─────────────────────────────────────────────────────────
-
-def _film(f):
-    return f"**{plain(f['title'])}**{' (' + str(f['year']) + ')' if f.get('year') else ''}"
-
-
-def _cut(x, floors):
-    """How a question of Deep cuts went, and how deep it could have gone."""
-    said = f"{_film(x['film'])}: {floors[x['film']['floor']]['name']}, {x['film']['points']} points" if x['film'] else 'Out of time.' if x['how'] == 'time' else 'Skipped.'
-    deepest = f"\n-# The deepest: {both([plain(f['title']) for f in x['deepest']])}" if x['deepest'] else ''
-    return f"{x['ask']}\n{said}{deepest}"
-
-
-def _reel(g):
-    return f"**{g['name']}**: {both([plain(f['title']) for f in g['films']])}"
-
-
-REELS_SAID = {'found': "That's a group.", 'three': 'Three of those go together.', 'no': 'Not a group.'}
-
-
-def daily_embed(p, sheet, picked=0):
-    """Today's puzzle, before it's begun or in the middle of it. `sheet`: the picture of where they are; `picked`: how many films, in Four reels."""
-    now, face = p['play'], None
-    if not now:
-        words = f"{p['blurb']}\n\nEveryone gets the same one, once."
-    elif p['kind'] == 'deep_cuts':
-        q = now['question']
-        if q:
-            face, sheet = q['photo'], None                        # (the lift waits: what's asked and the clock are all there is to see)
-            wrong = f"“{plain(q['not_one'])}” doesn't fit. Try another.\n\n" if q['not_one'] else ''
-            words = f"{wrong}**{q['ask']}**\n\nTime's up <t:{int(time.time() + q['left'])}:R>. Wrong ones only cost you time."
-        elif now['log']:
-            words = f"{_cut(now['log'][-1], now['floors'])}\n\n{plural(now['points'], 'point', 'points')}, {plural(now['of'] - now['n'], 'question', 'questions')} to go."
-        else:
-            words = f"{p['blurb']}\n\nYou get 60 seconds for each here, from when you see it."
-    elif p['kind'] == 'four_reels':
-        said = f"{REELS_SAID[now['last']]} " if now['last'] else ''
-        words = '\n'.join([*map(_reel, now['groups']), *([''] if now['groups'] else []), f"{said}{plural(now['left'], 'mistake', 'mistakes')} left.",
-                           'Press Submit, or a film to put it back.' if picked == 4 else f"Pick {'four that go together' if not picked else f'{number(4 - picked)} more'}."])
-    else:
-        words = embeds._run({**now, 'score': now['right']}, embeds.said_last(now['last']))
-    return _puzzled(p, words, sheet, face)
-
-
-def _puzzled(p, words, sheet, face=None, over=False):
-    embed = embeds._sheet(card(p['label'], words, f'{SITE_URL}/play/daily'), sheet)
-    if face:
-        embed.set_thumbnail(url=face)
-    worth = f"Up to {p['most']} 🍿, once a day. " if p['most'] else ''
-    embed.set_footer(text=f"{'There’s a new one after midnight. ' if over else worth}Only you see this.")
-    return embed
-
-
-def daily_over_embed(p, sheet):
-    """How it went, how that compares, and what the answers were."""
-    now, r = p['play'], p['results']
-    everyone, club = r['everyone'], [x for x in r['club'] if not x['you']]
-    words = [f"You {now['said']}." + (f" +{now['earned']} 🍿" if now['earned'] else '')]
-    if everyone:
-        words.append(f"Better than {everyone['beat']}% of the {plural(everyone['others'], 'other person', 'other people')} who've played today's.")
-    if r['streak'] and r['streak'] > 1:
-        words.append(f"{start(number(r['streak']))} days in a row.")
-    if p['kind'] == 'deep_cuts':
-        words += ['', *(f'{_cut(x, now["floors"])}\n' for x in now['log'])]
-    elif p['kind'] == 'four_reels':
-        words += ['', *map(_reel, now['groups'])]
-    else:
-        words += ['', embeds._run({**now, 'score': now['right']}, embeds.said_last(now['last']))]
-    embed = _puzzled(p, '\n'.join(words), sheet, over=True)
-    if club:
-        embed.add_field(name='The club', inline=False, value='\n'.join(f"**{plain(x['user']['name'])}** {x['said']}" for x in club[:8])[:1024])
-    return embed
-
-
-def daily_card(s):
-    """How somebody's went, for everyone (daily.card): never an answer."""
-    return card(s['label'], f"**{plain(s['name'])}** {s['said']}.", f'{SITE_URL}/play/daily')
 
 
 # ─── Quiz games ───────────────────────────────────────────────────────────────

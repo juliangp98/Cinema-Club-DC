@@ -59,6 +59,12 @@ PUZZLES = {
     'deep_cuts': {'prompts': [{'who': str(p), 'name': f'Somebody {p}', 'photo': None, 'ask': f'Name a film with Somebody {p}', 'films': [
         {'id': p * 10 + k, 'names': ['The Big Evening' if not k else f'Deep Film {p}{k}'], 'year': 1950 + k, 'votes': v, 'poster': None}
         for k, v in enumerate((9000, 2000, 500, 100, 5))]} for p in range(1, 6)]},
+    'grid': {'cols': ['Before 1990', 'Drama', 'One-word title'], 'rows': [{'who': str(p), 'name': f'Somebody {p}', 'photo': None, 'films': [
+        {'id': p * 10 + k, 'names': ['The Big Evening' if not k else f'Square{p}{k}'], 'year': 1950 + k * 6, 'votes': 900, 'genres': [18], 'poster': None} for k in range(6)]} for p in (1, 2, 3)]},
+    'connect': {'from': {'id': 960000, 'title': 'ALPHA', 'year': 1950, 'poster_url': None}, 'to': {'id': 960001, 'title': 'BRAVO', 'year': 1962, 'poster_url': None}, 'cast': [502],
+                'way': [{'id': 960000, 'title': 'ALPHA', 'year': 1950, 'poster_url': None}, {'id': 502, 'name': 'Somebody Two', 'photo': None}, {'id': 960001, 'title': 'BRAVO', 'year': 1962, 'poster_url': None}]},
+    'marquee': {'film': {'id': 969001, 'title': 'The Big Evening', 'year': 1946, 'poster_url': None}, 'genre': 'Drama'},
+    'timeline': {'films': [{'id': 970 + i, 'title': f'Reel {i}', 'year': 1950 + i * 7 % 40, 'poster_url': None} for i in range(10)]},
     'run': {'mode': '', 'chain': [{'key': f'x{i}', 'title': f'Reel {i}', 'year': 1950 + i * 3, 'poster_url': None} for i in range(11)]},
 }
 

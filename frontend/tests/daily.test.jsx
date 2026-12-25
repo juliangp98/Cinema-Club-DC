@@ -135,3 +135,81 @@ test("it's on the list of what's waiting until it's done, and in the club's game
   expect(waitingItems({ ...s, takes_part: false })).toEqual([]);
   expect(gamesNow({ puzzle_enabled: true, bingo: { enabled: true } })).toBe("On: the day's puzzle and bingo");
 });
+
+// ── The four in components/daily/ ──
+
+const GRID = (extra = {}) => ({ id: "p", turn: "g1", done: false, earned: 0, cols: ["1990s", "Comedy", "Drama"], rows: ["Ada", "Bo", "Cy"].map(name => ({ name, photo: null })),
+                                cells: Array.from({ length: 9 }, (_, n) => ({ n, film: null })), left: 4, filled: 0, last: null, ...extra });
+
+test("the grid: tap a square, type a film; why one doesn't fit; and what would have", async () => {
+  const filled = GRID().cells.map(c => (c.n === 4 ? { n: 4, film: { title: "Heat", year: 1995, poster_url: null } } : c));
+  const next = [GRID({ turn: "g2", left: 3, last: { cell: 4, right: false, why: "Ronin isn't it: it's from 1998." } }), GRID({ turn: "g3", left: 3, cells: filled, filled: 1, last: { cell: 4, right: true, title: "Heat" } })];
+  const calls = mockApi({ "GET /api/daily": puzzle("grid", "The grid", GRID()), "POST /api/daily": () => puzzle("grid", "The grid", next.shift()) });
+  const { unmount } = show();
+  await userEvent.click(await screen.findByRole("button", { name: "Bo, Comedy: empty" }));
+  const box = screen.getByLabelText("Bo, Comedy");
+  expect(box).toHaveFocus();
+  await userEvent.type(box, "Ronin{Enter}");
+  expect(calls.at(-1).body).toEqual({ day: "2026-12-28", turn: "g1", cell: 4, say: "Ronin" });
+  expect(await screen.findByRole("status")).toHaveTextContent("Ronin isn't it: it's from 1998. 3 mistakes left");
+  await userEvent.clear(box);
+  await userEvent.type(box, "Heat{Enter}");
+  expect(await screen.findByRole("button", { name: "Bo, Comedy: Heat (1995)" })).toBeDisabled();
+  expect(screen.getByLabelText("Pick a square")).toHaveValue("");
+  unmount();
+  const over = GRID({ done: true, said: "filled 8 of the nine squares", filled: 8, cells: GRID().cells.map(c => (c.n ? { n: c.n, film: { title: `F${c.n}`, year: 1990, poster_url: null }, fit: 1, could: [] } : { n: 0, film: null, fit: 5, could: [{ title: "Clue", year: 1985 }] })) });
+  mockApi({ "GET /api/daily": puzzle("grid", "The grid", over, { ...DONE, club: [] }) });
+  show();
+  expect(await screen.findByText(/Clue \(1985\) and 4 more/)).toBeInTheDocument();
+});
+
+test("timeline: a gap between any two, said by its years, and the one just placed", async () => {
+  const strip = [1970, 1980].map((year, i) => ({ id: i, title: `Film ${year}`, year, poster_url: null, missed: i === 1, new: i === 1 }));
+  const state = { id: "p", turn: "t1", done: false, earned: 0, strip, next: { id: 9, title: "Ran", poster_url: null }, right: 0, of: 9, n: 1, last: { right: false, title: "Film 1980", year: 1980 } };
+  const calls = mockApi({ "GET /api/daily": puzzle("timeline", "Timeline", state), "POST /api/daily": puzzle("timeline", "Timeline", { ...state, turn: "t2" }) });
+  show();
+  expect(await screen.findByText(/Not there. Film 1980 came out in 1980./)).toBeInTheDocument();
+  expect(screen.getAllByRole("button").map(b => b.getAttribute("aria-label"))).toEqual(["Before 1970", "Between 1970 and 1980", "After 1980"]);
+  expect(document.querySelector(".strip-film.new.missed")).toHaveTextContent("1980");
+  await userEvent.click(screen.getByRole("button", { name: "Between 1970 and 1980" }));
+  expect(calls.at(-1).body).toMatchObject({ gap: 1, turn: "t1" });
+});
+
+test("connect two films: people, then films, back one, and a shorter way at the end", async () => {
+  const from = { id: 1, title: "Alien", year: 1979, poster_url: null }, to = { id: 2, title: "Heat", year: 1995, poster_url: null }, ann = { id: 5, name: "Ann", photo: null };
+  const at = (extra = {}) => ({ id: "p", turn: "k1", done: false, earned: 0, from, to, chain: [], of: "people", choices: [ann, { id: 6, name: "Bea", photo: null }], tried: 0, most: 10, connected: false, ...extra });
+  const films = at({ turn: "k2", chain: [ann], of: "films", tried: 1, choices: [{ id: 7, title: "Ran", year: 1985, poster_url: null }] });
+  const over = at({ turn: "k3", done: true, chain: [ann], tried: 4, connected: true, par: 1, way: [from, { id: 6, name: "Bea", photo: null }, to], choices: [], said: "connected them through 1 person after trying 4", worth: 2 });
+  const answers = [films, over];
+  const calls = mockApi({ "GET /api/daily": puzzle("connect", "Connect two films", at()), "POST /api/daily": () => { const a = answers.shift(); return puzzle("connect", "Connect two films", a, a.done ? { ...DONE, club: [] } : null); } });
+  show();
+  expect(await screen.findByText("Who from Alien?")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Go back one" })).toBeDisabled();
+  await userEvent.click(within(screen.getByRole("group", { name: "People" })).getByRole("button", { name: /Ann/ }));
+  expect(calls.at(-1).body).toMatchObject({ pick: 5, turn: "k1" });
+  expect(await screen.findByText("Which of Ann's films?")).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("9 more people to try");
+  await userEvent.click(within(screen.getByRole("group", { name: "Films" })).getByRole("button", { name: /Ran/ }));
+  expect(within(await screen.findByRole("list", { name: "A shortest way" })).getAllByText("Bea").at(-1)).toHaveTextContent("Bea");
+});
+
+test("marquee: letters by the keys or a keyboard, bulbs that go out, and solving it", async () => {
+  const at = (extra = {}) => ({ id: "p", turn: "m1", done: false, earned: 0, board: [[null, null, "E"], ["-"]], used: [{ letter: "E", right: true }, { letter: "Z", right: false }], bulbs: 6, out: 1, hints: ["It came out in 1946."],
+                                last: { letter: "Z", right: false, times: 0 }, solved: false, film: null, ...extra });
+  const calls = mockApi({ "GET /api/daily": puzzle("marquee", "Marquee", at()), "POST /api/daily": puzzle("marquee", "Marquee", at({ turn: "m2" })) });
+  show();
+  expect(await screen.findByRole("img", { name: "5 of 6 bulbs lit" })).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "blank blank E, -" })).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("No Z. It came out in 1946.");
+  expect(screen.getByRole("button", { name: "E" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "A" }));
+  expect(calls.at(-1).body).toMatchObject({ letter: "A" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "B" })).toBeEnabled());
+  await userEvent.keyboard("b");
+  expect(calls.at(-1).body).toMatchObject({ letter: "B", turn: "m2" });
+  const posts = calls.length;
+  await userEvent.type(screen.getByRole("textbox", { name: "The title" }), "the big");               // typing a title names no letters
+  expect(calls).toHaveLength(posts);
+  await userEvent.click(screen.getByRole("button", { name: "Solve" }));
+  expect(calls.at(-1).body).toMatchObject({ solve: "the big" });
+});
