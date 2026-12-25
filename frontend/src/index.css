@@ -1161,6 +1161,7 @@ a.profile-tab { text-decoration: none; }
 .play-board-gap { justify-content: center; color: var(--muted); }
 /* Quiz games on Play (R15) */
 .quiz-games { display: flex; flex-direction: column; gap: 0.75rem; }
+.open-games { margin-top: 2rem; }                         /* a section of its own, after the puzzles (pages/OpenPlay.jsx) */
 .open-lead { margin: 0 0 1.25rem; max-width: 62ch; }
 .open-games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; margin-bottom: 1.5rem; }
 .quiz-pair { display: flex; align-items: flex-start; gap: 0.75rem; }
