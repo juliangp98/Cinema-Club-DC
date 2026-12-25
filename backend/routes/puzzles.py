@@ -1,6 +1,6 @@
 """The puzzles (puzzles.py): the day's, and any of them any time; for anybody, with an account or without, on the site and in
 Discord. `game`: which, or nothing for the day's."""
-from app import Group, _as_int, answer_error, app, current_user, db, jsonify, request, require_group_member
+from app import Group, _as_int, answer_error, app, current_user, db, jsonify, request, require_auth, require_group_member, require_role
 from routes.internal.common import club_only, club_or_channel, require_internal, resolve_discord_user
 from routes.visitors import _asked, _place, _too_fast, _visitor
 
@@ -53,6 +53,31 @@ def puzzle_move():
     return answer_error(why) if why else jsonify({'puzzle': now})
 
 
+@app.route('/api/puzzle/ask', methods=['POST'])
+@require_auth
+def puzzle_ask():
+    """{group_id, play, n}: an answer of yours it wouldn't take should count, you say (should_count.py): what you see now."""
+    import puzzles
+    data = _asked()
+    who, err = _who(_as_int(data.get('group_id')))
+    if err or not who['group']:
+        return err or (jsonify({'error': 'Only a club’s members can send one.'}), 403)
+    return jsonify({'puzzle': puzzles.ask(who['user'], who['group'], data.get('play'), data.get('n'))})
+
+
+@app.route('/api/groups/<slug>/answers', methods=['GET', 'POST'])
+@require_auth
+def answers_to_check(slug):
+    """Those, for whoever runs the home club: {waiting, more} (should_count.to_check). POST {id, film?}: yes, it was that film; without one, no."""
+    import should_count
+    from routes.clubs import _club_for
+    group, err = _club_for(slug, 'organizer')
+    if err:
+        return err
+    data = _asked() if request.method == 'POST' else {}
+    return jsonify(should_count.decide(group, current_user(), data.get('id'), data.get('film')) if data else should_count.to_check(group, current_user()))
+
+
 @app.route('/api/puzzle/titles')
 def puzzle_titles():
     """?q=: {titles: TMDB's films for what's being typed} (puzzles.titles)."""
@@ -101,6 +126,32 @@ def _in_discord(data):
         return None, None, err
     group = db.session.get(Group, _as_int(data.get('group_id')) or 0)
     return (user, group, None) if group and group.puzzle_enabled else (None, None, (jsonify(OFF), 404))
+
+
+@app.route('/api/internal/puzzle/ask', methods=['POST'])
+@require_internal
+@club_only
+def internal_puzzle_ask():
+    """The same as /api/puzzle/ask."""
+    import puzzles
+    data = request.json or {}
+    user, group, err = _in_discord(data)
+    return err or jsonify({'puzzle': puzzles.ask(user, group, data.get('play'), _as_int(data.get('n')))})
+
+
+@app.route('/api/internal/puzzle/answers', methods=['GET', 'POST'])
+@require_internal
+@club_only
+def internal_answers_to_check():
+    """The same as a club's /answers."""
+    import should_count
+    data = (request.json or {}) if request.method == 'POST' else request.args
+    user, err = resolve_discord_user(data)
+    group = db.session.get(Group, _as_int(data.get('group_id')) or 0) if not err else None
+    _, err = (None, err) if err else require_role(user, group.id, 'organizer')
+    if err:
+        return err
+    return jsonify(should_count.decide(group, user, _as_int(data.get('id')), _as_int(data.get('film'))) if request.method == 'POST' else should_count.to_check(group, user))
 
 
 @app.route('/api/internal/puzzle/titles')

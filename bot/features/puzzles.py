@@ -73,7 +73,29 @@ async def puzzle(m, g='', o=''):
         rows[-1].append(another)
     elif another:
         rows.append([another])
+    if (first := next(iter(_unsent(p)), None)) and len(rows) < 5:         # (the latest: how it went has them all)
+        counts = _should_count(now, first, g)
+        if isinstance(rows[-1], list) and len(rows[-1]) < 5 and p['kind'] != 'grid' or len(rows) > 3:
+            rows[-1].append(counts)
+        else:
+            rows.append([counts])
     return menu.Card(puzzle_embeds.puzzle_embed(p, got['sheet'], len(picked)), rows, site=site, last=last)
+
+
+def _unsent(p):
+    return [r for r in p.get('refused') or () if not r['sent']]
+
+
+def _should_count(now, r, g=''):
+    """An answer it wouldn't take, and they say it's right (backend/should_count.py)."""
+    return menu.button(f"“{r['said']}” should count"[:80], menu.to('pz-ask', p=now['id'], n=str(r['n']), g=g))
+
+
+@menu.action('pz-ask')
+async def puzzle_ask(m, p='', n='', g=''):
+    got = (await api.post('/api/internal/puzzle/ask', {**m.who, 'play': p, 'n': n}))['puzzle']
+    m.say("Sent. If it's right, your score is put right too, and the bell on the site says so.")
+    return menu.to('pz-over', r=p) if got['play']['done'] else menu.to('pz', g=g)
 
 
 # ─── Each game's buttons: (the rows, the ones beside Back and Home) ───────────
@@ -230,7 +252,10 @@ async def puzzle_over(m, r=''):
     if not p:
         raise menu.Sorry("I can't find that puzzle. There are more under /play, Puzzles.")
     g = '' if p['day'] else CODES[p['kind']]
-    return menu.Card(puzzle_embeds.over_embed(p, got['sheet']), [[*([menu.button('Another one', menu.to('pz-go', g=g, c='new'), 'main')] if g else []), menu.button('More puzzles', menu.to('pz-all'))]], site=SITE)
+    left = _unsent(p)
+    sends = [[_should_count(p['play'], left[0])]] if len(left) == 1 else [menu.pick('One of these should have counted', [
+        (f"“{x['said']}”", str(x['n']), x['asked']) for x in left], menu.to('pz-ask', p=r, n=menu.PICK))] if left else []
+    return menu.Card(puzzle_embeds.over_embed(p, got['sheet']), [*sends, [*([menu.button('Another one', menu.to('pz-go', g=g, c='new'), 'main')] if g else []), menu.button('More puzzles', menu.to('pz-all'))]], site=SITE)
 
 
 @puzzle_over.public

@@ -691,7 +691,7 @@ class Crawl:
             phone = self._do(at.then, path, act, seed=again)
             if phone is None:
                 return
-            beside = (getattr(item, 'custom_id', None) or '').startswith('mo:')                     # it stays, and what it opens is another message
+            beside = bool(re.match(r'mo[su]?:', getattr(item, 'custom_id', None) or ''))                     # it stays, and what it opens is another message
             if self._came(phone, path, was=at, step='beside' if beside else kind, nothing_new=self._on_already(at, item, values)) is not None:
                 break
         else:

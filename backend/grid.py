@@ -5,6 +5,7 @@ A right answer must never be refused, so what's along the top is only what TMDB'
 of them (when, what kind, its title), and the lists are whole (deep_cuts._films)."""
 import answers
 import deep_cuts
+import should_count
 
 LABEL = 'The grid'
 BLURB = 'Name a film for each square: with the person beside it, and what’s above it. The fourth mistake ends it.'
@@ -75,8 +76,8 @@ def catch_up(state, mine, now):
 
 def _fit(state, cell):
     """The films that fit a square, by which they are in that person's list."""
-    films = state['rows'][cell // 3]['films']
-    return [i for i, f in enumerate(films) if THINGS[state['cols'][cell % 3]](f)]
+    films, also = state['rows'][cell // 3]['films'], state.get('also_fits', {}).get(str(cell), ())
+    return [i for i, f in enumerate(films) if i in also or THINGS[state['cols'][cell % 3]](f)]
 
 
 def _used(state, mine):
@@ -104,8 +105,36 @@ def act(state, mine, move, now):
         return 'You’ve used that film already.', False
     why = f"{f['names'][0]} isn’t it: {_not(state['cols'][cell % 3], f)}." if f else f"{row['name']} isn’t in a film called “{said[:80]}” that I know of."
     mine['missed'] += 1
+    should_count.noted(mine, cell, move)
     mine['last'] = {'cell': cell, 'right': False, 'why': why}
     return None, catch_up(state, mine, now)
+
+
+# For should_count.py, as in deep_cuts.py: `at` is a square.
+
+def asked(state, at):
+    return f"{state['rows'][at // 3]['name']}, {state['cols'][at % 3]}"
+
+
+def fits(state, at):
+    return [(i, state['rows'][at // 3]['films'][i]) for i in _fit(state, at)]
+
+
+def also_fits(state, at, f):
+    films = state['rows'][at // 3]['films']
+    i = next((i for i, x in enumerate(films) if x['id'] == f['id']), None)
+    if i is None:
+        films.append(f)
+        i = len(films) - 1
+    state.setdefault('also_fits', {}).setdefault(str(at), []).append(i)
+    return i
+
+
+def allow(state, mine, at, film):
+    mine['missed'] = max(0, mine['missed'] - 1)
+    mine['last'] = None
+    if mine['cells'][at] is None and state['rows'][at // 3]['films'][film]['id'] not in _used(state, mine):
+        mine['cells'][at] = film
 
 
 def _not(thing, f):

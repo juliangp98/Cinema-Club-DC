@@ -230,6 +230,24 @@ function Results({ p, member, today }) {
   );
 }
 
+// Answers it wouldn't take, that somebody's sure about: they go to whoever runs the home club (backend/should_count.py).
+const HEARD = { true: "It counts now.", false: "Checked: it doesn't count.", null: "Sent. If it's right, your score is put right too." };
+
+function Refused({ rows, over, busy, onSend }) {
+  const some = over ? rows : rows.slice(0, 1);               // in the middle of it, only the last thing they said
+  return (
+    <ul className="puzzle-refused" aria-label="Answers it wouldn't take">
+      {some.map(r => (
+        <li key={r.n}>
+          <span>“{r.said}” <span className="ui-hint">{r.asked}</span></span>
+          {r.sent ? <span className="ui-hint" role="status">{HEARD[r.ok]}</span>
+            : <button type="button" className="btn btn-sm btn-ghost" disabled={busy} aria-label={`“${r.said}” should count`} onClick={() => onSend(r.n)}>That should count</button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // One puzzle: the day's or, with `game`, yours of that game, with another whenever you like. `go`: begin at once (they've
 // just pressed Play on the way here).
 export function Puzzle({ apiBase, groupId = null, canRun = false, game = "", go = false }) {
@@ -269,6 +287,13 @@ export function Puzzle({ apiBase, groupId = null, canRun = false, game = "", go 
       setBusy(false);
     }
   }
+  async function shouldCount(n) {
+    setBusy("ask");
+    setTrouble(null);
+    try { show((await send(`${base}/ask`, "POST", { group_id: groupId, play: at.current.play.id, n })).puzzle); }
+    catch (e) { setTrouble(e.data?.error || "Couldn't send that. Try again."); }
+    setBusy(false);
+  }
   const went = useRef(false);
   useEffect(() => { if (go && data?.puzzle && !data.puzzle.play && !went.current) { went.current = true; move({ start: true }); } }, [data]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -288,6 +313,7 @@ export function Puzzle({ apiBase, groupId = null, canRun = false, game = "", go 
         {!p.play && <p className="ui-hint">{p.blurb} {today ? "Everyone gets the same one, once." : "As many as you like."}</p>}
         {p.results && <Results p={p} member={!!groupId} today={today} />}
         {p.play && <Game key={p.play.id} play={p.play} busy={!!busy} onMove={move} apiBase={apiBase} />}
+        {p.refused?.length > 0 && <Refused rows={p.refused} over={over} busy={!!busy} onSend={shouldCount} />}
       </>}
       <ActionError>{trouble}</ActionError>
     </Panel>

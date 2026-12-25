@@ -140,5 +140,13 @@ def find(typed, films, fronts=True):
 def meant(move, films, fronts=True, said='say'):
     """The same for a move: `film`, TMDB's number for it, if they picked it from the list under the box (puzzles.titles), and what's
     in the box (`said`: what a move calls that)."""
-    picked = move.get('film')
-    return next((f for f in films if type(picked) is int and f.get('id') == picked), None) or find(str(move.get(said) or ''), films, fronts)
+    picked, typed = move.get('film'), str(move.get(said) or '')
+    return next((f for f in films if type(picked) is int and f.get('id') == picked), None) or _said_to_be(typed, films) or find(typed, films, fronts)
+
+
+def _said_to_be(typed, films):
+    """One of them that's known by this name since somebody said so (should_count.py)."""
+    from app import db, FilmAlias
+    names = {loose(typed), loose(re.sub(r'[\s(]+(?:19|20)\d\d\)?$', '', typed.strip()))} - {''}
+    ids = {i for i, in db.session.query(FilmAlias.tmdb_id).filter(FilmAlias.name.in_(names))} if names else ()
+    return next((f for f in films if f.get('id') in ids), None) if ids else None

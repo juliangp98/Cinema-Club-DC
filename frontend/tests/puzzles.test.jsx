@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import PuzzlesPage, { Puzzle } from "../src/components/Puzzles";
 import { gamesNow } from "../src/components/ClubGames";
 import { waitingItems } from "../src/ui/GamesSummary";
+import AnswersToCheck from "../src/components/AnswersToCheck";
 import { mockApi, renderPage, reply } from "./support";
 
 // The puzzles (components/Puzzles.jsx): the same way in and the same end for each game of it, and each one's own piece.
@@ -230,6 +231,45 @@ test("marquee: letters by the keys or a keyboard, bulbs that go out, and solving
   expect(calls).toHaveLength(posts);
   await userEvent.click(screen.getByRole("button", { name: "Solve" }));
   expect(calls.at(-1).body).toMatchObject({ solve: "the big" });
+});
+
+test("an answer it wouldn't take: that should count, once it's sent, and what came of it", async () => {
+  const board = (extra = {}) => ({ id: "p9", turn: "m1", done: false, earned: 0, board: [[null, "E"]], used: [], bulbs: 6, out: 1, hints: [], last: { said: "that one", right: false }, solved: false, film: null, ...extra });
+  const row = (n, more = {}) => ({ n, said: `answer ${n}`, asked: "The title on the marquee", sent: false, ok: null, ...more });
+  const at = (refused, extra) => { const p = puzzle("marquee", "Marquee", board(extra)); return { puzzle: { ...p.puzzle, refused } }; };
+  const calls = mockApi({ "GET /api/puzzle": at([row(1), row(0)]), "POST /api/puzzle/ask": at([row(1, { sent: true }), row(0)]) });
+  show({ groupId: 1 });
+  await userEvent.click(await screen.findByRole("button", { name: "“answer 1” should count" }));
+  expect(screen.queryByRole("button", { name: "“answer 0” should count" })).toBeNull();                 // the older ones wait for the end
+  expect(calls.at(-1).body).toEqual({ group_id: 1, play: "p9", n: 1 });
+  expect(await screen.findByText(/^Sent\./)).toBeInTheDocument();
+});
+
+test("at the end they're all there, with what came of each", async () => {
+  const rows = [{ n: 2, said: "a", asked: "x", sent: false, ok: null }, { n: 1, said: "b", asked: "x", sent: true, ok: true }, { n: 0, said: "c", asked: "x", sent: true, ok: false }];
+  const over = puzzle("deep_cuts", "Deep cuts", cuts({ done: true, said: "scored 0", worth: 0, log: [] }), DONE);
+  mockApi({ "GET /api/puzzle": { puzzle: { ...over.puzzle, refused: rows } } });
+  show({ groupId: 1 });
+  const list = within(await screen.findByRole("list", { name: "Answers it wouldn't take" }));
+  expect(list.getAllByRole("listitem")).toHaveLength(3);
+  expect(list.getByText("It counts now.")).toBeInTheDocument();
+  expect(list.getByText("Checked: it doesn't count.")).toBeInTheDocument();
+});
+
+test("Club settings, Games: one that would give away a puzzle you're still to play waits", async () => {
+  mockApi({ "GET /api/groups/home/answers": { waiting: [], more: 0, held: 1 } });
+  renderPage(<AnswersToCheck apiBase="" slug="home" />);
+  expect(await screen.findByText(/One is about a puzzle you haven't finished/)).toBeInTheDocument();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("Club settings, Games: picking the film says yes; nothing waiting, nothing shown", async () => {
+  const a = { id: 4, said: "deadly sins", asked: "Name a film with Ada", by: "Ana", label: "Deep cuts", films: [{ id: 807, title: "Se7en", year: 1995, fits: true }, { id: 9, title: "Seven", year: 1979, fits: false }] };
+  const calls = mockApi({ "GET /api/groups/home/answers": { waiting: [a], more: 0 }, "POST /api/groups/home/answers": { waiting: [], more: 0 } });
+  renderPage(<AnswersToCheck apiBase="" slug="home" />);
+  await userEvent.click(await screen.findByRole("button", { name: "Yes, Se7en (1995)" }));
+  expect(calls.at(-1).body).toEqual({ id: 4, film: 807 });
+  await waitFor(() => expect(screen.queryByText(/deadly sins/)).toBeNull());
 });
 
 // ── Any time ──

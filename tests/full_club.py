@@ -114,6 +114,14 @@ def build():
         for kind in ('grid', 'marquee'):                                                # Wilhelmina's in the middle of two that take a title
             db.session.add(PuzzlePlay(id=f'hers-{kind}', puzzle_id=Puzzle.query.filter_by(kind=kind, day=None).first().id, kind=kind, day=puzzles.today(), user_id=w.id, group_id=1,
                                       state_json=json.dumps(puzzles.GAMES[kind].begin(datetime.utcnow()))))
+        # One wouldn't take a title of hers. She's sent one on, and could send the other
+        from app import AnswerAsk
+        hers = PuzzlePlay.query.filter_by(id='hers-marquee').one()
+        hers.state_json = json.dumps({**json.loads(hers.state_json), 'out': 2, 'refused': [[0, 'that one', None], [0, 'the other one', None]]})
+        ask = AnswerAsk(play_id=hers.id, puzzle_id=hers.puzzle_id, user_id=hers.user_id, kind='marquee', at=0, said='that one', asked='The title on the marquee')
+        db.session.add(ask)
+        db.session.flush()
+        ids.answer = ask.id
 
         # Films: ten with a year for the games, one on now that they're going to, one they want, one they saw
         afi, suns = (Theatre.query.filter_by(slug=s).one() for s in ('afi', 'suns'))

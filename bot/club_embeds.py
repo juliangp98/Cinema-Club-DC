@@ -230,6 +230,20 @@ def puzzle_embed(p):
     return embed.set_thumbnail(url=poster) if poster else embed
 
 
+def answer_embed(got):
+    """The next answer somebody says a puzzle should have taken."""
+    url = f'{SETTINGS_URL}&page=games#answers'
+    if not got['waiting']:
+        held = got['held']
+        return _card('Answers to check', f"{'One is' if held == 1 else f'{held} are'} about a puzzle you haven't finished, and would give it away. Come back once you have, or tomorrow." if held else
+                     "Nothing to check. When a puzzle won't take what a member typed, they can say it's right, and it waits here.", url)
+    a, left = got['waiting'][0], len(got['waiting']) - 1 + got['more']
+    return _card(f"“{plain(a['said'])}”", '\n'.join([
+        f"{a['label']}: {plain(a['asked'])}", f"{plain(a['by'])} says it should count.", '',
+        "If it's right, pick the film it is. It then counts for everybody who gave it, and another name for a film is right from now on." if a['films'] else
+        "I couldn't find a film like that.", *([f'{left} more after it.'] if left else [])]), url)
+
+
 def puzzle_option(p):
     """A member's puzzle that's in the game, for a list."""
     film = p['film']

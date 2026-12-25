@@ -347,3 +347,72 @@ def test_a_new_round_or_question_instead(bot):
     first = ana.at
     assert first.startswith('asked?') and 'New question' in ana.labels
     assert ana.press('New question').at != first and 'New question' in ana.labels and before
+
+
+# ─── "That should count" ──────────────────────────────────────────────────────
+
+SIGN = {'film': {'id': 5, 'title': 'Paper Moon', 'year': 1973, 'poster_url': None}, 'genre': 'Comedy'}
+
+
+def test_one_it_wouldnt_take_is_sent_and_answered_in_discord(bot):
+    """Ana sends it from the puzzle; whoever runs the home club gets a DM with a way to it, and picks the film."""
+    from app import app, db, User
+    import notify
+    bot.puzzle('marquee', SIGN)
+    with app.app_context():
+        adm = User.query.filter_by(email='Adm@dp.test').one()
+        adm.discord_user_id, adm.notify_prefs = '9713', json.dumps({'channels': {'discord': True}})
+        db.session.commit()
+    all_linked_present()
+    ana, boss = do(play(), "Today's puzzle", 'Play'), Phone('adm', uid=9713)
+    ana.press('Solve it')
+    ana.fill(q='that moon film')
+    assert '“that moon film” should count' in ana.labels and 'New one' not in ana.labels
+    ana.press('“that moon film” should count')
+    assert 'Sent.' in ana.words and not [x for x in ana.labels if 'should count' in x]
+    with app.app_context():
+        [d] = [x for x in notify.pending_dms() if x['discord_user_id'] == '9713']
+        assert d['items'][0]['kind'] == 'answer_ask' and d['items'][0]['about'] == 'reviews'
+    from features import alerts
+    row = alerts.film_rows(d['items'])[0]
+    assert row[0].item.label == 'Have a look' and row[0].custom_id == 'm:1:to-check'
+    boss.open('club-games')
+    assert not [x for x in boss.labels if 'Answers' in x]                         # they've still to play it themselves
+    boss.open('to-check')
+    assert "One is about a puzzle you haven't finished" in boss.text
+    do(boss.type(__import__('features.play', fromlist=['play']).play), "Today's puzzle", 'Play')
+    for n in range(6):
+        boss.press('Solve it')
+        boss.fill(q=f'no {n}')
+    boss.open('club-games')
+    boss.press('Answers to check (1)')
+    assert '“that moon film”' in boss.embed.title and 'Marquee: The title on the marquee' in boss.text and 'Ana says it should count.' in boss.text
+    boss.pick('Yes, it was…', 'Paper Moon (1973)')
+    assert 'It counts now' in boss.words and 'Nothing to check.' in boss.text
+    boss.open('club-games')
+    assert not [x for x in boss.labels if 'Answers' in x]
+    assert 'solved it' in do(play(), "Today's puzzle").text
+
+
+def test_several_at_the_end_are_a_list(bot):
+    bot.puzzle('marquee', SIGN)
+    ana = do(play(), "Today's puzzle", 'Play')
+    for n in range(6):
+        ana.press('Solve it')
+        ana.fill(q=f'wrong {n}')
+    assert ana.at.startswith('pz-over')
+    ana.pick('One of these should have counted', '“wrong 2”')
+    assert 'Sent.' in ana.words and len(ana.options('One of these')) == 5
+
+
+def test_only_whoever_runs_the_club_sees_what_was_sent(bot):
+    bot.puzzle('marquee', SIGN)
+    ana = do(play(), "Today's puzzle", 'Play')
+    ana.press('Solve it')
+    ana.fill(q='that moon film')
+    ana.press('“that moon film” should count')
+    bo = Phone('bo', uid=BO)
+    bo.open('club-games')
+    assert not [x for x in bo.labels if 'Answers' in x]
+    bo.open('to-check')
+    assert 'moon' not in bo.text

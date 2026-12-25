@@ -6,13 +6,14 @@ on (game_switches.py), and how often each command is used."""
 from datetime import timedelta
 
 from app import BotSetting, CommandUse, DiscordServer, GroupMembership, User, app, db, discord_group, jsonify, request, Group
-from routes.internal.common import club_admin, club_only, is_read_only, organizes, require_internal, runs_club
+from routes.internal.common import club_admin, club_only, is_read_only, organizes, require_internal, runs_club, resolve_discord_user
 import bot_posts
 import discord_servers
 import emoji_plots
 import game_switches
 import places
 import rotation
+import should_count
 import showing
 from sharing import out_since
 
@@ -178,8 +179,8 @@ def internal_club_settings():
     on, theirs = bot_posts.announced(group), places.club_slugs(group)
     check = emoji_plots.to_check(group)
     puzzles = bool(group.emoji_approval or check['waiting'] or check['in_game']) and organizes(data, group) is None      # (whoever runs the server, by itself, isn't)
-    admin = club_admin(data)[2] is None
-    return jsonify({'may': err is None, 'admin': admin, 'posts': bot_posts.rows(group), 'games': game_switches.rows(group), 'rotation': rotation.choices(group), 'puzzles': puzzles, 'whens': [list(w) for w in bot_posts.WHENS], 'theatres': [
+    admin, asked = club_admin(data)[2] is None, should_count.how_many(group, resolve_discord_user(data)[0]) if organizes(data, group) is None else 0
+    return jsonify({'may': err is None, 'admin': admin, 'posts': bot_posts.rows(group), 'games': game_switches.rows(group), 'rotation': rotation.choices(group), 'puzzles': puzzles, 'answers': asked, 'whens': [list(w) for w in bot_posts.WHENS], 'theatres': [
         {'slug': t.slug, 'name': t.name, 'short_name': t.short_name or t.name, 'on': t.slug in on} for t in places.theatres_in() if t.slug in theirs or t.slug in on]})
 
 

@@ -4,6 +4,7 @@ import re
 import string
 
 import answers
+import should_count
 
 LABEL = 'Marquee'
 BLURB = 'A film’s title, with every letter dark. Name letters to light them, and solve it as soon as you can.'
@@ -55,6 +56,8 @@ def act(state, mine, move, now):
         right = bool(answers.meant(move, [{'id': state['film']['id'], 'names': [state['film']['title']], 'also': state.get('also'), 'year': state['film']['year']}], fronts=False, said='solve'))
         mine['solved'] = right
         mine['last'] = {'said': said[:80], 'right': right}
+        if not right:
+            should_count.noted(mine, 0, move, 'solve')
     else:
         c = str(move.get('letter') or '').upper()
         if len(c) != 1 or c not in string.ascii_uppercase:
@@ -67,6 +70,25 @@ def act(state, mine, move, now):
         mine['last'] = {'letter': c, 'right': right, 'times': _title(state).count(c)}
     mine['out'] += not right
     return None, catch_up(state, mine, now)
+
+
+# For should_count.py, as in deep_cuts.py. There's only the one film it can be.
+
+def asked(state, at):
+    return 'The title on the marquee'
+
+
+def fits(state, at):
+    f = state['film']
+    return [(0, {'id': f['id'], 'names': [f['title']], 'also': state.get('also'), 'year': f['year'], 'poster': f['poster_url']})]
+
+
+def also_fits(state, at, f):
+    return None
+
+
+def allow(state, mine, at, film):
+    mine['out'], mine['solved'], mine['last'] = max(0, mine['out'] - 1), True, None
 
 
 def _board(state, letters, over):

@@ -4,6 +4,7 @@ import { Segmented } from "../ui/TicketRow";
 import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
 import { CLUB_SETTINGS, settingsPath } from "../settingsPages";
 import { count } from "../names";
+import AnswersToCheck from "./AnswersToCheck";
 import EmojiPuzzles from "./EmojiPuzzles";
 import { QUIZ_GAMES } from "./QuizGames";
 import { PuzzleRotation, QuestionKinds, useRotation } from "./Rotation";
@@ -36,6 +37,7 @@ export default function ClubGames({ group, apiBase, club }) {
         the bot posts</Link>, and members choose their own reminders in their Alerts.</p>
       {visitors && <p className="ui-hint ui-settings-intro">People who aren&apos;t in a club can play the film games too: {visitors.started
         ? `${count(visitors.started, "round")} this week, ${visitors.finished} of them finished` : "none this week"}.</p>}
+      <AnswersToCheck apiBase={apiBase} slug={group.slug} />
       <SettingsGroup title="Puzzles">
         <SwitchRow label="Puzzles" checked={!!group.puzzle_enabled} onChange={set("puzzle_enabled")}
                    hint="One a day, the same for everybody, and all seven games any time. The day's pays up to 5 kernels, and the others together up to 5 a day. The question of the day's post in Discord has a button for it." />

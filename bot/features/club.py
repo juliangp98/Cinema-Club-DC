@@ -257,7 +257,8 @@ async def club_games(m):
     s = await club_choices(m)
     rows = [menu.pick('Games: tick any', [(g['label'], g['key'], g['about']) for g in s['games']], menu.to('games-on'),
                       chosen=[g['key'] for g in s['games'] if g['on']], least=0, most=len(s['games'])),
-            [menu.button('What comes up each day', menu.to('rotation')), *([menu.button('Emoji puzzles', menu.to('puzzles'))] if s['puzzles'] else [])]] if s['may'] else []
+            [menu.button('What comes up each day', menu.to('rotation')), *([menu.button('Emoji puzzles', menu.to('puzzles'))] if s['puzzles'] else []),
+             *([menu.button(f"Answers to check ({s['answers']})", menu.to('to-check'), 'main')] if s['answers'] else [])]] if s['may'] else []
     return menu.Card(club_embeds.games_embed(s), rows, site=('More on the site', f'{club_embeds.SETTINGS_URL}&page=games') if s['may'] else None)
 
 
@@ -313,6 +314,27 @@ async def puzzle_out(m, p=''):
     then = await _decide(m, p, False)
     m.say("Left out. It won't come up in new rounds.")
     return then
+
+
+@menu.screen('to-check', parent='club-games')
+async def to_check(m):
+    """Answers a puzzle wouldn't take, and whoever gave them says it should have: one at a time, for the home club's organizers and admins."""
+    return _answer_card((await api.get('/api/internal/puzzle/answers', **m.who)))
+
+
+def _answer_card(got):
+    a = next(iter(got['waiting']), None)
+    films = a and [(f"{f['title']}{' (' + str(f['year']) + ')' if f['year'] else ''}", str(f['id']), 'Fits there, by TMDB' if f['fits'] else "TMDB doesn't have it there") for f in a['films']]
+    return menu.Card(club_embeds.answer_embed(got), [
+        films and menu.pick('Yes, it was…', films, menu.to('answer-say', i=a['id'], f=menu.PICK)), a and [menu.button("No, it doesn't count", menu.to('answer-say', i=a['id']))]],
+                     site=('On the site', f'{club_embeds.SETTINGS_URL}&page=games#answers'))
+
+
+@menu.action('answer-say')
+async def answer_say(m, i='', f=''):
+    await api.post('/api/internal/puzzle/answers', {**m.who, 'id': i, **({'film': f} if f else {})})
+    m.say('It counts now, for everybody who gave it.' if f else "Left as it was. They'll see that in their bell.")
+    return menu.to('to-check')
 
 
 # ─── Who's in the server ──────────────────────────────────────────────────────

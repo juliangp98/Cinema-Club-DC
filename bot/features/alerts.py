@@ -12,7 +12,7 @@ import embeds
 import people_embeds
 import wording
 from api import ApiError
-from .shared import (DIGEST_OFF_MSG, GONE_MSG, PUBLIC, SITE_URL, _unmarked, api, channel_for, client, club, club_now,
+from .shared import (DEFAULT_GROUP_ID, DIGEST_OFF_MSG, GONE_MSG, PUBLIC, SITE_URL, _unmarked, api, channel_for, client, club, club_now,
                      connected_clubs, discord_identity, dm_owner, known_as, marked, register, reply_failure, send_once, use_club, zone_now)
 from . import challenges, club as club_screens, games, menu, play, posting, threads, tournaments      # used at call time, so the order they load in doesn't matter
 
@@ -364,16 +364,18 @@ async def _tell(user, p):
 
 def film_rows(items):
     """Under alerts about films: when it's playing, off the watchlist, and an end to the search it fits. Several: lists to pick one from."""
+    look = [[menu.MenuButton(menu.to('to-check'), club_id=DEFAULT_GROUP_ID, label='Have a look', style=discord.ButtonStyle.primary)]] if any(
+        i['kind'] == 'answer_ask' for i in items) else []
     films = {i['movie_id']: i['title'] for i in items if i['movie_id'] and i['title']}
     kept = {i['movie_id']: i['title'] for i in items if i['movie_id'] in films and i['watching']}
     searches = {i['search']['id']: i['search']['label'] for i in items if i['search']}
     if len(films) > 1:
-        return [menu.pick('See when one is playing', [(title, mid) for mid, title in list(films.items())[:25]], menu.to('film', f=menu.PICK)),
+        return [*look, menu.pick('See when one is playing', [(title, mid) for mid, title in list(films.items())[:25]], menu.to('film', f=menu.PICK)),
                 *([menu.apart(menu.pick('Take one off my watchlist', [(title, mid) for mid, title in list(kept.items())[:25]], menu.to('want', f=menu.PICK, off='1')))]
                   if kept else []),
                 *([menu.apart(menu.pick('Stop a saved search', [(label, sid) for sid, label in list(searches.items())[:25]], menu.to('al-stop', x=menu.PICK)))]
                   if searches else [])]
-    return [[*(menu.button("When it's playing", menu.to('film', f=mid), 'main') for mid in films),
+    return [*look, [*(menu.button("When it's playing", menu.to('film', f=mid), 'main') for mid in films),
              *(menu.apart(menu.button('Off my watchlist', menu.to('want', f=mid, off='1'))) for mid in kept),
              *(menu.apart(menu.button('Stop this search', menu.to('al-stop', x=sid))) for sid in list(searches)[:1])]]
 

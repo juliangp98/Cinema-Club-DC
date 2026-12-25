@@ -31,7 +31,7 @@ TYPES = {
     'poll_result': ('How a poll came out', 'Your kernels and your place.'),
     'challenge_result': ('How a challenge came out', 'One you played or backed, and when somebody backs you.'),
     'challenge_open': ('New challenges to watch', 'When members start one the club can see.'),
-    'reviews': ('A post is waiting for your OK', 'The question of the day or the bingo card, where the club says Ask first.'),
+    'reviews': ('Something is waiting for your OK', 'The question of the day or the bingo card, where the club says Ask first, or an answer somebody says a puzzle should have taken.'),
     # Running a club (R15): an email per join request (admins always get one)
     'join_requests': ('Someone asks to join', 'An email with a button to answer it, whatever you chose above. The club’s admins always get one.'),
 }
@@ -48,7 +48,7 @@ DIGEST = {'off': {'digest': False, 'digest_out': False}, 'bell': {'digest': True
 CHANNELS = ('discord', 'email', 'push')
 # A DM can be stopped from the DM itself ("Stop these DMs"), one kind at a time, and sent again from there or under Alerts. The bell and
 # the other channels go on having it. A notification's `kind` is one of TYPES, or here:
-TYPE_OF = {'announced': 'showings', 'favorite': 'favorites', 'search': 'searches', 'game_review': 'reviews', 'tournament_invite': 'challenge_invite',
+TYPE_OF = {'announced': 'showings', 'favorite': 'favorites', 'search': 'searches', 'game_review': 'reviews', 'answer_ask': 'reviews', 'tournament_invite': 'challenge_invite',
            'tournament_match': 'challenge_invite'}
 # DMs that aren't alerts, with nothing to switch on: they're only in Alerts once they've been stopped.
 OTHER_DMS = {'server': 'Something I can’t do in your server', 'owner': 'Notes for the site’s owner'}
@@ -536,6 +536,12 @@ def describe(n):
                 else 'A favorite of yours', p.get('theatre'), _when(p['first']) if p.get('first') else None,
                 f'+{more} more' if more > 0 else None]
         return {'headline': f'{title} is playing', 'detail': ' · '.join(b for b in bits if b), 'link': link}
+    if n.kind == 'answer_ask':
+        return {'headline': 'Should this answer count?', 'detail': "A puzzle wouldn't take what somebody typed, and they say it's right.", 'link': '/club?tab=settings&page=games#answers'}
+    if n.kind == 'answer_said':
+        won = f" +{p['earned']} 🍿" if p.get('earned') else ''
+        return {'headline': f"“{p['said']}” counts" if p['ok'] else f"“{p['said']}” doesn’t count", 'link': p['link'],
+                'detail': f"It’s {p['title']}, and your {p['label']} is put right.{won}" if p['ok'] else f"Somebody had another look at your {p['label']}."}
     if n.kind in GAME_KINDS:
         return _describe_game(n.kind, p)
     if n.kind in ('member_edit', 'invited_in'):              # a club admin changed something for you; somebody you invited is in
@@ -597,7 +603,7 @@ def bundle_title(ns):
 
 
 # The bell's icon for alerts that aren't about one film: which game it is, mostly (ui/Icon.jsx has them).
-ICONS = {'digest': 'calendar', 'member_edit': 'user', 'invited_in': 'users', **{kind: kind.partition('_')[0] for kind in GAME_KINDS}, 'game_review': 'games', 'closest_result': 'pin'}
+ICONS = {'digest': 'calendar', 'member_edit': 'user', 'invited_in': 'users', **{kind: kind.partition('_')[0] for kind in GAME_KINDS}, 'game_review': 'games', 'closest_result': 'pin', 'answer_ask': 'games', 'answer_said': 'games'}
 
 
 def _describe_challenge(kind, p):
@@ -873,7 +879,7 @@ _CARD_OF = {'game_review': 'post_id', 'challenge_invite': 'challenge_id', 'tourn
 
 
 def pending_dms(now=None):
-    """[{discord_user_id, tz, title, sheet, items: [{id, headline, detail, url, movie_id, title, poster_url, theatre_color,
+    """[{discord_user_id, tz, title, sheet, items: [{id, kind, headline, detail, url, movie_id, title, poster_url, theatre_color,
     card, about, watching, search}]}] for the bot. `card`: what to send in place of the words (_card). `about`: the kind of DM it is
     (type_of), to stop it by, and `about_name`; `watching`: the film's on their watchlist; `search`: {id, label} of the saved search it fits. `title`: what several in words are called,
     and `sheet` their films' posters; `tz`: theirs — no DMs at night there."""
@@ -895,7 +901,7 @@ def pending_dms(now=None):
         searches = {s.id: s.label for s in SavedSearch.query.filter_by(user_id=theirs)}
         for n in ns:
             said, bell, about = describe(n), item(n), json.loads(n.payload_json or '{}')
-            items.append({'id': n.id, 'headline': said['headline'], 'detail': said['detail'], 'url': FRONTEND_URL + said['link'],
+            items.append({'id': n.id, 'kind': n.kind, 'headline': said['headline'], 'detail': said['detail'], 'url': FRONTEND_URL + said['link'],
                           'movie_id': n.movie_id, 'title': bell['title'] or (n.movie.title if n.movie else None), 'poster_url': bell['poster_url'],
                           'theatre_color': colors.get(bell['theatre_slug']), 'card': _card(n, about),
                           'about': type_of(n.kind), 'about_name': dm_name(type_of(n.kind)), 'watching': n.movie_id in watching,

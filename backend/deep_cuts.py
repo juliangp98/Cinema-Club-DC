@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 
 import answers
 import places
+import should_count
 
 LABEL = 'Deep cuts'
 BLURB = 'Five times, name a film that fits. The fewer people know it, the deeper you go.'
@@ -159,9 +160,34 @@ def act(state, mine, move, now):
         f = answers.meant(move, films)
         if not f:
             mine['said'] = typed[:80]
+            should_count.noted(mine, len(mine['log']), move)
             return None, False
         _close(mine, films.index(f), 'said')
     return None, len(mine['log']) >= PROMPTS
+
+
+# What should_count.py asks of a game where a title's typed: what an answer was for (a question here), the films that fit it by where they
+# are in the list, one more that does, and somebody's game with a film in it that was refused.
+
+def asked(state, at):
+    return state['prompts'][at]['ask']
+
+
+def fits(state, at):
+    return list(enumerate(state['prompts'][at]['films']))
+
+
+def also_fits(state, at, f):
+    state['prompts'][at]['films'].append(f)
+    return len(state['prompts'][at]['films']) - 1
+
+
+def allow(state, mine, at, film):
+    worth = lambda i: -1 if i is None else _shown(state['prompts'][at]['films'][i])['points']
+    if at == len(mine['log']) and mine['asked_at']:
+        _close(mine, film, 'said')
+    elif at < len(mine['log']) and worth(film) > worth(mine['log'][at]['film']):
+        mine['log'][at] = {'film': film, 'how': 'said'}
 
 
 def _shown(f):

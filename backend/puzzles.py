@@ -32,6 +32,7 @@ import deep_cuts
 import four_reels
 import grid
 import marquee
+import should_count
 import places
 import rotation
 import timeline
@@ -199,12 +200,14 @@ def stock():
 
 
 def tidy():
-    from app import BotSetting, db, Puzzle, PuzzlePlay
+    from app import AnswerAsk, BotSetting, db, Puzzle, PuzzlePlay
     PuzzlePlay.query.filter(PuzzlePlay.user_id.is_(None), PuzzlePlay.day < today() - VISITORS_FOR).delete(synchronize_session=False)
     old = [i for i, in db.session.query(Puzzle.id).filter(db.func.coalesce(Puzzle.day, db.func.date(Puzzle.created_at)) < today() - KEEP)]
     if old:                                                    # a result outlives its puzzle
         PuzzlePlay.query.filter(PuzzlePlay.puzzle_id.in_(old), PuzzlePlay.status == 'open').update({'status': 'left'}, synchronize_session=False)
         PuzzlePlay.query.filter(PuzzlePlay.puzzle_id.in_(old)).update({'puzzle_id': None}, synchronize_session=False)
+        AnswerAsk.query.filter(AnswerAsk.puzzle_id.in_(old), AnswerAsk.ok.is_(None)).delete(synchronize_session=False)
+        AnswerAsk.query.filter(AnswerAsk.puzzle_id.in_(old)).update({'puzzle_id': None}, synchronize_session=False)
         Puzzle.query.filter(Puzzle.id.in_(old)).delete(synchronize_session=False)
     BotSetting.query.filter(BotSetting.key.like(f'{NO_PUZZLE}%'), BotSetting.key < f'{NO_PUZZLE}{(today() - timedelta(days=2)).isoformat()}').delete(synchronize_session=False)
     db.session.commit()
@@ -267,6 +270,7 @@ def _seen(p, play, user, group, kind=None):
     mine, done = json.loads(play.state_json), play.status == 'done'
     return {**out, 'play': {'id': play.id, 'turn': _turn(play, mine), 'done': done, 'earned': play.earned, **game.view(state, mine, done, datetime.utcnow()),
                             **({'said': game.said(state, mine), 'worth': game.kernels(state, mine)} if done else {})},
+            **({'refused': should_count.shown(game, state, mine, play, done)} if user and group else {}),
             'results': (_results(play, game, state, user, group) if play.daily else {'everyone': None, 'club': [], 'streak': None}) if done else None}
 
 
@@ -298,6 +302,14 @@ def typing(user, group):
         out.append({'game': '' if play.daily else play.kind, 'kind': play.kind, 'label': GAMES[play.kind].LABEL, 'turn': now['turn'], 'clock': play.kind == 'deep_cuts',
                     'x': 's' if play.kind == 'marquee' else '', 'squares': squares})
     return out
+
+
+def ask(user, group, play_id, n):
+    """One it wouldn't take should count, they say (should_count.send). What they see now."""
+    from app import db, PuzzlePlay
+    should_count.send(user, play_id, n)
+    play = db.session.get(PuzzlePlay, play_id)
+    return _seen(_puzzle(play), play, user, group)
 
 
 def sheet(play_id):

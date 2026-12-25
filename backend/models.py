@@ -1160,6 +1160,35 @@ class PuzzlePlay(db.Model):
     __table_args__ = (db.UniqueConstraint('user_id', 'puzzle_id'), db.UniqueConstraint('visitor', 'puzzle_id'))
 
 
+class AnswerAsk(db.Model):
+    """An answer a puzzle wouldn't take, sent on by the member who gave it (should_count.py). `at`: which question or square. `picked`:
+    the film they picked from the list, if they did. `ok` None: nobody's answered yet; `film_id`: the film it turned out to be."""
+    id = db.Column(db.Integer, primary_key=True)
+    play_id = db.Column(db.String(20), db.ForeignKey('puzzle_play.id'), nullable=False)
+    puzzle_id = db.Column(db.Integer, db.ForeignKey('puzzle.id'), index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    at = db.Column(db.Integer, nullable=False)
+    said = db.Column(db.String(80), nullable=False)
+    picked = db.Column(db.Integer)                         # TMDB's number, as film_id
+    asked = db.Column(db.String(200), nullable=False)
+    ok = db.Column(db.Boolean, index=True)
+    film_id = db.Column(db.Integer)
+    decided_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    decided_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, default=lambda: core._utcnow_naive())
+    user = db.relationship('User', foreign_keys=[user_id], lazy=True)
+    __table_args__ = (db.UniqueConstraint('play_id', 'at', 'said'),)
+
+
+class FilmAlias(db.Model):
+    """What else a film is called, since somebody said so (should_count.py): `name` as answers.loose has it."""
+    id = db.Column(db.Integer, primary_key=True)
+    tmdb_id = db.Column(db.Integer, nullable=False)
+    name = db.Column(db.String(200), nullable=False, index=True)
+    __table_args__ = (db.UniqueConstraint('tmdb_id', 'name'),)
+
+
 class Challenge(db.Model):
     """Members playing the same set of a game against each other, with
     kernels on the line (challenges.py). `state_json`: the questions, made as
