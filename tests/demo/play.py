@@ -460,10 +460,10 @@ def scene_modes(bot, chan):
     check('Trivia, Hard: a hard anytime question (or the closest)', q and q.difficulty in ('hard', 'medium'),
           f"{q and q.difficulty}: {q and q.prompt[:60]}")
     ben = phone('ben').open('quiz', g='higher_lower')
-    decades = [label for label in ben.labels if re.fullmatch(r'The \d{4}s', label)]
+    decades = [label for label, _ in ben.options('How to play') if re.fullmatch(r'The \d{4}s', label)]
     check("Higher or lower offers the club's decades", decades, ', '.join(decades))
     label = 'The 1970s' if 'The 1970s' in decades else decades[0]
-    ben.press(label)
+    ben.pick('How to play', label).press('Play')
     with app.app_context():
         r = QuizRound.query.filter_by(user_id=U['ben'], kind='higher_lower', status='open').first()
         chain = json.loads(r.state_json)['chain'] if r else []

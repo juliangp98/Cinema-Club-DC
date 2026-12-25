@@ -463,9 +463,12 @@ def internal_compare():
 @app.route('/api/internal/site-link', methods=['POST'])
 @require_internal
 def internal_site_link():
-    """{code}: signs whoever's asking in on the site, once, for a few minutes (routes/auth.discord_link)."""
+    """{code}: signs whoever's asking in on the site, once, for a few minutes (routes/auth.discord_link). For somebody in a
+    club; without one, the games are there for them as they are."""
+    from app import GroupMembership
     from routes.auth import discord_link
     user, err = resolve_discord_user(request.json or {})
     if err:
         return err
-    return jsonify({'code': discord_link(user)}) if user.is_active else (jsonify({'error': 'no_account'}), 404)
+    member = user.is_active and GroupMembership.query.filter_by(user_id=user.id, status='active').first()
+    return jsonify({'code': discord_link(user)}) if member else (jsonify({'error': 'no_club'}), 404)

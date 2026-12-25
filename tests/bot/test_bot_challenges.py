@@ -128,7 +128,7 @@ def test_read_only_people_are_told_before_they_set_one_up(club):
     for at in (('quiz', {'g': 'higher_lower'}), ('cups', {}), ('challenges', {})):
         screen = club.cal.open(at[0], **at[1])
         assert screen.words == menu.LOOK_ON and not {'Years', 'Play', 'Start a tournament', 'Challenge someone'} & set(screen.labels)
-    assert menu.LOOK_ON not in club.ana.open('quiz', g='higher_lower').text and 'Years' in club.ana.labels
+    assert menu.LOOK_ON not in club.ana.open('quiz', g='higher_lower').text and {'[How to play]', 'Play'} <= set(club.ana.labels)
 
 
 def test_a_tie_opens(club, kernels):

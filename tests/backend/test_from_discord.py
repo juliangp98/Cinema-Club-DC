@@ -16,11 +16,14 @@ SITE = 'https://cinemaclubdc.com'
 
 @pytest.fixture
 def ana():
-    from app import app, db, User
+    from app import app, db, GroupMembership, User
     setup_db()
     with app.app_context():
         a, b, gone = (User(name=n, discord_user_id=d, discord_username=n.lower(), is_active=on) for n, d, on in (('Ana', '88001', True), ('Bo', '88002', True), ('Gone', '88003', False)))
-        db.session.add_all([a, b, gone])
+        left = User(name='Left', discord_user_id='88004', is_active=True)
+        db.session.add_all([a, b, gone, left])
+        db.session.flush()
+        db.session.add_all(GroupMembership(user_id=u.id, group_id=1, status='removed' if u is left else 'active', role='member') for u in (a, b, gone, left))
         db.session.commit()
         return {'ana': a.id, 'bo': b.id}
 
@@ -76,7 +79,7 @@ def test_only_a_code_the_site_made(ana):
         assert post(c, bad, go=True).status_code == 400 and me(c) is None, bad
     assert client().post('/api/auth/from-discord', json=['a']).status_code == client().post('/api/auth/from-discord', data='{').status_code == 400
     assert client().post('/api/auth/verify', json={'token': code()}).status_code == 400                      # and it opens nothing else
-    assert ask('88003').status_code == ask('99999').status_code == 404
+    assert ask('88003').status_code == ask('99999').status_code == ask('88004').status_code == 404              # (nor for somebody no club has)
     assert client().post('/api/internal/site-link', json={'discord_user_id': '88001'}).status_code in (401, 403)
 
 
