@@ -68,6 +68,21 @@ describe("the spotlight", () => {
     await waitFor(() => expect(page()).toBe("/help"));
   });
 
+  test("nobody's club yet: what Play has for anybody, and where clubs are", async () => {
+    document.body.insertAdjacentHTML("beforeend", `<nav class="topbar-nav"><a href="/play">Play</a><a href="/groups">Clubs</a></nav>`);
+    const { unmount } = renderPage(<><Tour inClub={false} onFinish={() => {}} /><Where /></>, { route: "/help" });
+    for (let i = 0; i < 2; i += 1) await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show me around" }));
+    expect(screen.getByRole("dialog", { name: "Play" })).toHaveTextContent(/With friends makes a poll or a challenge.*just a name/);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("dialog", { name: "Clubs" })).toHaveTextContent(/start your own/);
+    unmount();
+    renderPage(<><Tour inClub onFinish={() => {}} /><Where /></>, { route: "/help" });
+    for (let i = 0; i < 3; i += 1) await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show me around" }));
+    expect(screen.getByRole("dialog", { name: "Play" })).toHaveTextContent("10 kernels to start with");
+  });
+
   test("members: a page that's a tab on another's shows once the step before has opened it", async () => {
     document.body.insertAdjacentHTML("beforeend", `<nav class="topbar-nav"><a href="/">Discover</a><a href="/club">Club</a></nav>`);
     const Row = () => <nav className="route-tabs">{["/", "/calendar", "/club", "/theatres"].map(to => <a key={to} href={to}>{to}</a>)}</nav>;
@@ -143,7 +158,22 @@ describe("a page's tour", () => {
       expect(t.steps.length + 1).toBeGreaterThanOrEqual(3);
       expect(t.steps.length + 1).toBeLessThanOrEqual(6);
     }
-    expect(Object.keys(PAGE_TOURS).sort()).toEqual(["browse", "calendar", "challenge", "club", "discover", "feed", "film", "me", "play", "play-bingo", "play-challenges", "play-higher-lower", "play-open", "play-puzzles", "play-trivia", "poll", "theatre", "theatres", "tournament"]);
+    expect(Object.keys(PAGE_TOURS).sort()).toEqual(["browse", "calendar", "challenge", "club", "discover", "feed", "film", "groups", "me",
+      "play", "play-bingo", "play-challenges", "play-friends", "play-games", "play-higher-lower", "play-kernels", "play-open", "play-polls", "play-puzzles",
+      "play-records", "play-trivia", "poll", "poll-editor", "theatre", "theatres", "tournament"]);
+  });
+
+  test("every step of every tour points at something the site has", async () => {
+    const { readFileSync, readdirSync } = await import("node:fs");
+    const walk = d => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(`${d}/${e.name}`) : /\.jsx$/.test(e.name) && e.name !== "Tour.jsx" ? [`${d}/${e.name}`] : []));
+    const src = walk("src").map(f => readFileSync(f, "utf8")).join("\n");
+    const welcome = [...readFileSync("src/shell/Tour.jsx", "utf8").matchAll(/target: "([^"]+)"/g)].map(m => m[1]);
+    const lost = [["welcome", welcome], ...Object.entries(PAGE_TOURS).map(([k, x]) => [k, x.steps.map(st => st.target)])].flatMap(([k, targets]) =>
+      targets.flatMap(at => at.match(/[.#][\w-]+|data-tab="[^"]+"/g) || []).filter(at => {
+        const name = at.replace(/^[.#]|^data-tab="|"$/g, "");
+        return !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(src);
+      }).map(at => `${k}: ${at}`));
+    expect(lost).toEqual([]);
   });
 });
 
@@ -185,4 +215,19 @@ test("a step's card is always on screen: below, above, or pinned over a tall tar
   expect(tall).toBeGreaterThanOrEqual(12);
   expect(tall + 220).toBeLessThanOrEqual(vh - 12);
   expect(cardPlace({ top: 400, height: 200 }, 200, vh, 740) + 200).toBeLessThanOrEqual(740 - 12);   // above the phone tab bar
+});
+
+test("the welcome tour waits while you're on what you came for", async () => {
+  const { default: AppShell } = await import("../src/shell/AppShell");
+  const { Link, Route, Routes } = await import("react-router-dom");
+  const { mockApi } = await import("./support");
+  mockApi({ "GET /api/cities": { default: "dc", cities: [] }, "GET /api/notifications": { items: [] } });
+  const user = { id: 3, name: "Newcomer", is_guest: false, tour_seen: false };
+  const at = <Routes><Route element={<AppShell user={user} setUser={() => {}} apiBase="" groupId={null} group={null} groups={[]} setGroupId={() => {}} refreshGroups={() => {}} />}>
+    <Route path="/polls/4" element={<Link to="/play">On to Play</Link>} /><Route path="/play" element={<p>play</p>} /></Route></Routes>;
+  renderPage(at, { route: "/polls/4" });
+  await new Promise(r => setTimeout(r, 1100));
+  expect(screen.queryByRole("dialog", { name: /Welcome/ })).toBeNull();
+  await userEvent.click(screen.getByRole("link", { name: "On to Play" }));
+  expect(await screen.findByRole("dialog", { name: /Welcome to/ }, { timeout: 3000 })).toBeInTheDocument();
 });

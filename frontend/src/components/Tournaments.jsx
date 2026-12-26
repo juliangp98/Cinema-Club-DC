@@ -10,7 +10,7 @@ import { Segmented } from "../ui/TicketRow";
 import { untilText } from "./PollList";
 import { MetaRow } from "../ui/Facts";
 import { AnnounceChoice, useAnnounce } from "./Announce";
-import { GameSet, PeoplePick, REVEALS, SEEN, STAKES, useGameSet } from "./Challenges";
+import { GameSet, PeoplePick, REVEALS, SEEN, STAKES, seatsFor, useGameSet } from "./Challenges";
 
 // Tournaments (tournaments.py): a bracket of 1-v-1 challenges for three or
 // more — double elimination (a losers' bracket, one grand final) or a round
@@ -74,13 +74,13 @@ export function TournamentCard({ t, onOpen, marked }) {
 
 // "Start a tournament": the format, the games every match plays, who's
 // invited and open seats, the entry and the prizes, seeds, when entries close
-// and how long each match stays open, scores, who sees it, Discord.
-export function NewTournament({ apiBase, groupId, settings, options, viewerId, onClose, onMade }) {
+// and how long each match stays open, scores, who sees it, Discord. `friends`: in a lobby, as for NewChallenge.
+export function NewTournament({ apiBase, groupId, settings, options, viewerId, friends, onClose, onMade }) {
   const set = useGameSet();
   const announce = useAnnounce();
   const [format, setFormat] = useState("double");
   const [players, setPlayers] = useState([]);
-  const [seats, setSeats] = useState(0);
+  const [seats, setSeats] = useState(friends ? 3 : 0);
   const [stake, setStake] = useState(Math.min(3, settings.max_stake, settings.available));
   const [payout, setPayout] = useState("all");
   const [seeding, setSeeding] = useState("random");
@@ -101,7 +101,7 @@ export function NewTournament({ apiBase, groupId, settings, options, viewerId, o
     try {
       const made = await send(`${apiBase}/api/tournaments`, "POST", {
         group_id: groupId, format, rounds: set.rounds, players, seats, stake, payout, seeding, deadline,
-        match_time: matchTime, reveal, visibility: seen, ...(announce.canAnnounce && seen === "club" ? { announce: announce.post } : {}),
+        match_time: matchTime, reveal, visibility: seen, ...(announce.canAnnounce && seen === "club" && !friends ? { announce: announce.post } : {}),
       });
       changed("kernels");
       onMade(made);
@@ -121,8 +121,8 @@ export function NewTournament({ apiBase, groupId, settings, options, viewerId, o
         <GameSet set={set} settings={settings} note="Every match plays these; random ones are drawn fresh for each match." />
 
         <span className="share-label">Who's invited</span>
-        <PeoplePick apiBase={apiBase} viewerId={viewerId} picked={players} onToggle={toggle} />
-        <label className="share-label" htmlFor="tour-seats">Open seats (anyone in the club can take one)</label>
+        <PeoplePick apiBase={apiBase} viewerId={viewerId} picked={players} onToggle={toggle} friends={friends} />
+        <label className="share-label" htmlFor="tour-seats">Open seats ({seatsFor(friends)})</label>
         <NumberInput id="tour-seats" min={0} max={Math.min(options.max_seats, hi - 1 - players.length)} value={seats} onChange={setSeats} />
         <p className="ui-hint">{total} of {lo}–{hi} players with you{total < lo ? `. It needs ${lo - total} more` : ""}.</p>
 
@@ -150,15 +150,17 @@ export function NewTournament({ apiBase, groupId, settings, options, viewerId, o
                    value={matchTime} onChange={v => v && setMatchTime(v)} />
         <span className="share-label">Scores</span>
         <Segmented label="Scores" options={REVEALS} value={reveal} onChange={v => v && setReveal(v)} />
-        <span className="share-label">Who sees it</span>
-        <Segmented label="Who sees it" options={SEEN} value={seen} onChange={v => v && setSeen(v)} />
-        <p className="ui-hint">{seen === "club" ? `On Play and the Feed${settings.backing ? "; members can back someone to win it all" : ""}.` : "Only the players."}</p>
-        {seen === "club" && <AnnounceChoice announce={announce} />}
+        {!friends && <>
+          <span className="share-label">Who sees it</span>
+          <Segmented label="Who sees it" options={SEEN} value={seen} onChange={v => v && setSeen(v)} />
+          <p className="ui-hint">{seen === "club" ? `On Play and the Feed${settings.backing ? "; members can back someone to win it all" : ""}.` : "Only the players."}</p>
+          {seen === "club" && <AnnounceChoice announce={announce} />}
+        </>}
         <ActionError>{error}</ActionError>
         <div className="share-sheet-foot">
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={busy || total < lo || stake > settings.available} onClick={create}>
-            {busy ? "Setting up…" : "Send the invites"}
+            {busy ? "Setting up…" : friends ? "Start it" : "Send the invites"}
           </button>
         </div>
       </div>

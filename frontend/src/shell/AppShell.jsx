@@ -42,7 +42,7 @@ const PUBLIC_NAV = [
   { ...DISCOVER, also: ["/browse", "/films", "/discover"] },
   { to: "/calendar", label: "Calendar", icon: "calendar" },
   { to: "/theatres", label: "Theatres", icon: "theatre" },
-  { to: "/play", label: "Play", icon: "games" },
+  { to: "/play", label: "Play", icon: "games", also: ["/polls", "/challenges", "/tournaments"] },
 ];
 const CLUB_NAV = [
   { ...DISCOVER, also: ["/browse", "/films", "/discover", "/calendar"] },
@@ -51,6 +51,7 @@ const CLUB_NAV = [
 ];
 const NO_CLUB_NAV = [...PUBLIC_NAV, { to: "/groups", label: "Clubs", icon: "users" }];
 
+const CAME_FOR = /^\/(auth|join|invite|signin|polls|challenges|tournaments|play\/.+|delete-account)(\/|$)/;
 const linkClass = (base, also, pathname) => ({ isActive }) =>
   `${base}${isActive || also?.some(a => pathname === a || pathname.startsWith(`${a}/`)) ? " active" : ""}`;
 
@@ -90,11 +91,13 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
 
   // The welcome tour (R11): on its own once per account (new ones, and
   // everyone the first time it shipped); replayable from the menu and Help.
+  // Somebody who came for something (a poll, a game, a link they were sent)
+  // gets that first: it waits for the first page that isn't one.
   useEffect(() => {
-    if (!user || user.is_guest || user.tour_seen !== false || pathname.startsWith("/auth")) return undefined;
+    if (!user || user.is_guest || user.tour_seen !== false || CAME_FOR.test(pathname)) return undefined;
     const t = setTimeout(() => setTouring(true), 900);
     return () => clearTimeout(t);
-  }, [user?.id, user?.tour_seen]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.tour_seen, pathname]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Page tours (7f): the ? in the top bar, any time.
   const [pageTour, setPageTour] = useState(null);
   const startPageTour = page => { if (PAGE_TOURS[page]) setPageTour(page); };
@@ -190,7 +193,7 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
             <MenuItem onSelect={() => navigate("/me")}><Icon name="user" /> {user.is_guest ? "Your plans & watchlist" : <>Your profile &amp; lists</>}</MenuItem>
             {user.is_guest && <MenuItem onSelect={() => navigate("/signin?next=%2Fme")}><Icon name="edit" /> Keep your profile</MenuItem>}
             <MenuItem onSelect={() => navigate("/me?tab=settings")}><Icon name="edit" /> Settings</MenuItem>
-            {!user.is_guest && <MenuItem onSelect={() => setTouring(true)}><Icon name="compass" /> Take the tour</MenuItem>}
+            <MenuItem onSelect={() => setTouring(true)}><Icon name="compass" /> Take the tour</MenuItem>
             <MenuItem onSelect={() => navigate("/help")}><Icon name="help" /> Help</MenuItem>
             <MenuDivider />
             <MenuItem danger onSelect={logout}><Icon name="logout" /> Sign out</MenuItem>
@@ -219,7 +222,7 @@ export default function AppShell({ user, setUser, apiBase, groupId, group, group
           <PageTour tour={PAGE_TOURS[pageTour]} onFinish={() => setPageTour(null)} /></Suspense>}
 
         {touring && <Suspense fallback={null}>
-          <Tour inClub={!!groupId} onFinish={finishTour} onTaste={() => navigate("/me?tab=settings&page=taste")} /></Suspense>}
+          <Tour inClub={!!groupId} onFinish={finishTour} onTaste={user ? () => navigate("/me?tab=settings&page=taste") : null} /></Suspense>}
 
         {activity.isOpen && (
           <ActivityPanel user={user} apiBase={apiBase} groupId={groupId} activity={activity} />

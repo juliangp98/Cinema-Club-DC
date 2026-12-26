@@ -22,6 +22,7 @@ const BrowsePage = lazyPage(() => import("./pages/BrowsePage"));
 const FeedPage = lazyPage(() => import("./pages/FeedPage"));
 const PlayPage = lazyPage(() => import("./pages/PlayPage"));
 const OpenPlay = lazyPage(() => import("./pages/OpenPlay"));
+const FriendsPlay = lazyPage(() => import("./pages/FriendsPlay"));
 const FromDiscord = lazyPage(() => import("./pages/FromDiscord"));
 const HelpPage = lazyPage(() => import("./pages/HelpPage"));
 const TheatresPage = lazyPage(() => import("./pages/Theatres"), "TheatresPage");
@@ -87,10 +88,14 @@ function RequireSignIn({ user, children }) {
   return children;
 }
 
-// Play: a club's games for its members, the film games for everyone else. The rest of a club's pages there need an account.
+// Play: a club's games for its members, the film games for everyone else. Polls and challenges with no club are With friends,
+// which is there for members too. What only a club has (bingo, its boards) sends anybody else to Play itself.
 const OPEN_SECTIONS = { today: null, puzzles: null, games: null, trivia: "trivia" };
 function Play({ user, groupId }) {
   const { section = "today", game } = useParams();
+  if (section === "friends") return <FriendsPlay user={user} apiBase={API_BASE} />;
+  if (!groupId && ["polls", "challenges"].includes(section)) return <Navigate to="/play/friends" replace />;
+  if (!groupId && !(section in OPEN_SECTIONS)) return <Navigate to="/play" replace />;
   if (!groupId && section in OPEN_SECTIONS) return <OpenPlay user={user} apiBase={API_BASE} focus={game === "higher-lower" ? "higher_lower" : OPEN_SECTIONS[section]} puzzle={section === "puzzles" ? game : null} />;
   return <RequireSignIn user={user}><PlayPage user={user} apiBase={API_BASE} groupId={groupId} /></RequireSignIn>;
 }
@@ -233,16 +238,13 @@ export default function App() {
           <Route path="/leaderboard" element={<Navigate to="/club?tab=leaderboard" replace />} />
           {/* Polls live on Play (R15). */}
           <Route path="/polls" element={<Navigate to="/play/polls" replace />} />
-          <Route path="/polls/new" element={
-            <RequireSignIn user={user}><PollEditorPage apiBase={API_BASE} activeGroupId={scopeGroupId} /></RequireSignIn>} />
-          <Route path="/challenges/:challengeId" element={
-            <RequireSignIn user={user}><ChallengePage apiBase={API_BASE} /></RequireSignIn>} />
-          <Route path="/tournaments/:tournamentId" element={
-            <RequireSignIn user={user}><TournamentPage apiBase={API_BASE} user={user} /></RequireSignIn>} />
+          <Route path="/polls/new" element={<PollEditorPage apiBase={API_BASE} activeGroupId={scopeGroupId} />} />
+          {/* Anybody can open one of these with its link; without, the page says how to get in (components/WayIn.jsx). */}
+          <Route path="/challenges/:challengeId" element={<ChallengePage apiBase={API_BASE} />} />
+          <Route path="/tournaments/:tournamentId" element={<TournamentPage apiBase={API_BASE} user={user} />} />
           <Route path="/polls/:pollId/edit" element={
             <RequireSignIn user={user}><PollEditorPage apiBase={API_BASE} activeGroupId={scopeGroupId} /></RequireSignIn>} />
-          <Route path="/polls/:pollId" element={
-            <RequireSignIn user={user}><PollDetailPage user={user} setUser={setUser} apiBase={API_BASE} /></RequireSignIn>} />
+          <Route path="/polls/:pollId" element={<PollDetailPage user={user} setUser={setUser} apiBase={API_BASE} />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

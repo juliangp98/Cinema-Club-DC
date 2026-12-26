@@ -144,6 +144,9 @@ function About({ group, base, club, onChanged, onDeleted }) {
         <SwitchRow label="Members can invite people" checked={group.member_links !== false} onChange={set("member_links")}
                    hint={group.member_links !== false ? "Each member has a link of their own to send a friend, who can ask to join with it. Nobody's in until an organizer or admin says yes."
                      : "Members' links don't work. Turned on again, the same ones do."} />
+        <SwitchRow label="Links work for guests" id="club-guest-links" checked={group.guest_links !== false} onChange={set("guest_links")}
+                   hint={group.guest_links !== false ? "Somebody sent a link to a poll or a challenge can take part with just a name. They see that one thing and nothing else of the club's."
+                     : "Links to polls and challenges only open for members, and guests who came by one can't go on."} />
       </SettingsGroup>
       {shell?.multiCity && (
         <SettingsGroup title="Where it is">

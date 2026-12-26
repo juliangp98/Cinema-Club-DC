@@ -95,7 +95,7 @@ export default function HelpPage({ apiBase = "" }) {
                        <SearchAction onClick={ask} disabled={words(q).length < 2 || asked?.loading} busy={asked?.loading}
                                      aria-label="Ask in your own words" title="Ask in your own words: the AI answers from these topics">Ask</SearchAction>
                      )} />
-        {shell.user && !shell.user.is_guest && (
+        {shell.startTour && (
           <button type="button" className="btn btn-sm" onClick={() => shell.startTour?.()}>Take the tour</button>
         )}
       </div>

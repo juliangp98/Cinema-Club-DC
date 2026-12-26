@@ -5,9 +5,13 @@ import { send } from "../api";
 import Loading from "../ui/Loading";
 import { SITE_NAME } from "../site";
 
+// What needs somebody signed in (or its own link): for anybody else, Play is.
+const CLUBS = /^\/(polls|challenges|tournaments)\//;
+
 // Where a link in the bot's private menu lands (/auth/discord?next=/play/trivia#<token>, bot/site_links.py). It says whose
 // account it is and signs them in when they press: a link somebody else sent can't quietly make you them. Signed in as
-// that person already, it goes straight on. The token's after the #, so it isn't in any log.
+// that person already, it goes straight on. Signed in as somebody with an email who never connected Discord, they may be one person
+// with two accounts: Discord's own sign-in makes those one (never this link by itself: whoever sent it could be anybody). The token's after the #, so it isn't in any log.
 export default function FromDiscord({ user, apiBase, onLogin }) {
   const [params] = useSearchParams();
   const { hash } = useLocation();
@@ -60,7 +64,10 @@ export default function FromDiscord({ user, apiBase, onLogin }) {
             <button className="btn btn-primary btn-block btn-lg" type="button" onClick={go} disabled={busy} autoFocus>
               {busy ? "..." : `Go on as ${who.name}`}
             </button>
-            <Link className="btn btn-block" to={next}>{other ? `Stay ${other}` : "Not you? Play without signing in"}</Link>
+            {other && user.email && !user.discord_linked && (
+              <a className="btn btn-discord btn-block" href={`${apiBase}/api/auth/discord/start?mode=connect&next=${encodeURIComponent(next)}`}>Both yours? Make them one</a>
+            )}
+            <Link className="btn btn-block" to={other || !CLUBS.test(next) ? next : "/play"}>{other ? `Stay ${other}` : "Not you? Play without signing in"}</Link>
           </>
         )}
       </div>

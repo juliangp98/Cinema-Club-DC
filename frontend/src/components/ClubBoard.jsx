@@ -51,7 +51,7 @@ export default function ClubBoard({ group, apiBase, viewerId }) {
   const { data, error, reload } = useJson(`${apiBase}/api/groups/${group.id}/leaderboard?period=${period}`, { keep: true, refreshOn: "kernels" });
   const rows = data?.rows || [];
   const most = Math.max(1, ...rows.map(r => r.kernels));
-  const quiet = rows.every(r => !r.kernels && !r.attendance);
+  const quiet = rows.every(r => !(r.earned ?? r.kernels) && !r.attendance);
   return (
     <div className="club-board">
       <div className="club-board-head">
@@ -80,7 +80,7 @@ export default function ClubBoard({ group, apiBase, viewerId }) {
           {rows.map((r, i) => (
             <li key={r.user.id} className={`club-board-row${r.user.id === viewerId ? " me" : ""}`}>
               <div className="club-board-main">
-                <Place n={r.place} top={r.place <= 3 && r.kernels > 0} className="club-rank" />
+                <Place n={r.place} top={r.place <= 3 && (r.earned ?? r.kernels) > 0} className="club-rank" />
                 <Avatar user={r.user} size={34} link />
                 <span className="club-board-who">
                   <PersonLink user={r.user} className="club-row-name" />

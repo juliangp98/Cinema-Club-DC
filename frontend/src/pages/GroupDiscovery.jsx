@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { getJson, send } from "../api";
+import { getJson, send, useEditable } from "../api";
 import ActionError, { useAction } from "../ui/ActionError";
 import { CardState } from "../ui/Loading";
 import { ClubBadge } from "../ui/Avatar";
@@ -13,6 +13,7 @@ import PageHeader, { SectionTitle } from "../ui/PageHeader";
 import Panel from "../ui/Panel";
 import SearchField from "../ui/SearchField";
 import { SwitchRow } from "../ui/Settings";
+import { ComeIn } from "../components/WayIn";
 
 export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, setGroupId }) {
   const navigate = useNavigate();
@@ -27,6 +28,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
   const [createError, runCreate] = useAction();
   const [mineLost, setMineLost] = useState(null);     // why your clubs / the ones to find couldn't load
   const [findLost, setFindLost] = useState(null);
+  const [way, , , reloadServers] = useEditable(user && !user.is_guest ? `${apiBase}/api/way-in` : null);      // clubs whose Discord server you're in
 
   // Public groups with pagination
   const [publicGroups, setPublicGroups] = useState([]);
@@ -196,7 +198,7 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
           )}
           {mineLost && !myGroups.length && <CardState what="your clubs" error={mineLost} onRetry={fetchMyGroups} />}
           {myGroups.length > 0 && (
-            <section className="clubs-section">
+            <section className="clubs-section clubs-yours">
               <SectionTitle>Your clubs</SectionTitle>
               <div className="clubs-grid">
                 {myGroups.map(g => (
@@ -216,7 +218,8 @@ export default function GroupDiscovery({ user, setUser, apiBase, activeGroupId, 
             </section>
           )}
 
-          <section className="clubs-section">
+          <ComeIn servers={way?.servers || []} apiBase={apiBase} onIn={clubs => { if (clubs[0]) setGroupId(clubs[0].id); reloadServers(); fetchMyGroups(); }} />
+          <section className="clubs-section clubs-find">
             <SectionTitle>Find a club</SectionTitle>
             <SearchField className="group-search" label="Search clubs" placeholder="Search clubs by name (Enter to search)"
                          value={query} onChange={setQuery} onSubmit={handleSearch} onClear={handleClearSearch} />

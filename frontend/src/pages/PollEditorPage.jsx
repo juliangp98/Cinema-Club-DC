@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AI_WAIT, getJson, send, useJson } from "../api";
 import ActionError from "../ui/ActionError";
 import Icon from "../ui/Icon";
@@ -59,13 +59,16 @@ function soon() {
 // draft made in Discord (/play, New poll). /polls/<id>/edit is the same form for
 // a poll that exists: fix names, add or remove categories and nominees,
 // change the deadline — and, until someone votes, how it's scored.
-export default function PollEditorPage({ apiBase, activeGroupId }) {
+// ?with=friends (and for anybody with no club): a poll outside any club (pages/FriendsPlay.jsx), which anyone may make, by hand.
+export default function PollEditorPage({ apiBase, activeGroupId: clubId }) {
   const navigate = useNavigate();
   const { pollId } = useParams();
   const editing = !!pollId;
   const [params] = useSearchParams();
   const shell = useShell();
-  const canRun = runsClub(shell?.role);
+  const forFriends = !editing && (params.get("with") === "friends" || !clubId);
+  const { data: theirs } = useJson(forFriends ? `${apiBase}/api/friends` : null);
+  const mine = theirs?.lobbies.find(l => l.mine);
   const [ask, setAsk] = useState("");
   const [scope, setScopeState] = useState(() => { try { return localStorage.getItem(SCOPE_KEY) === "all" ? "all" : "playing"; } catch { return "playing"; } });
   const setScope = v => { if (!v) return; setScopeState(v); try { localStorage.setItem(SCOPE_KEY, v); } catch { /* private mode */ } };
@@ -73,13 +76,16 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
   const [draftError, setDraftError] = useState("");
   const [form, setForm] = useState(BLANK);
   const [poll, setPoll] = useState(null);              // editing: the poll as it is
+  const friends = forFriends || !!poll?.lobby;
+  const activeGroupId = poll?.group_id || (forFriends ? mine?.id : clubId);
+  const canRun = friends || !!poll?.you_run || runsClub(shell?.role);
   const [draftId, setDraftId] = useState(null);
   const [notes, setNotes] = useState("");
   const [announce, setAnnounce] = useState(() => ({ when: shell?.user?.share_prefs?.poll === "never" ? "none" : "now" }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // Only members in the club's Discord server (with Discord linked) can announce there.
-  const canAnnounce = !editing && !!(shell?.group?.discord && shell?.user?.discord_clubs?.includes(shell.group.id));
+  const canAnnounce = !editing && !friends && !!(shell?.group?.discord && shell?.user?.discord_clubs?.includes(shell.group.id));
   const scoringSet = editing && poll?.has_votes;      // members have picked: how it's scored stays
   const showDeadline = !editing || poll?.status === "open";
 
@@ -116,7 +122,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
   }, [apiBase, pollId, editing]);
 
   // This season's awards ballots: each is just a ready-written ask for the same draft.
-  const { data: readyMade, reload: reloadReady } = useJson(!editing && canRun && activeGroupId ? `${apiBase}/api/groups/${activeGroupId}/polls/ready-made` : null);
+  const { data: readyMade, reload: reloadReady } = useJson(!editing && !friends && canRun && activeGroupId ? `${apiBase}/api/groups/${activeGroupId}/polls/ready-made` : null);
   const [withTv, setWithTv] = useState(false);
 
   async function draft(prompt) {
@@ -157,13 +163,15 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
 
   const scored = form.scoring_mode !== "none";
   const deadline = form.closes ? "at" : "manual";
-  const ready = form.title.trim() && form.categories.some(c => c.title.trim() && c.options.filter(o => o.text.trim()).length >= 2);
+  // One question doesn't need a name of its own: it's the poll's.
+  const titleOf = c => c.title.trim() || (form.categories.length === 1 ? form.title.trim() : "");
+  const ready = form.title.trim() && form.categories.some(c => titleOf(c) && c.options.filter(o => o.text.trim()).length >= 2);
 
   async function save() {
     setSaving(true);
     setError("");
     const categories = form.categories
-      .map(c => ({ ...(c.id ? { id: c.id } : {}), title: c.title.trim(),
+      .map(c => ({ ...(c.id ? { id: c.id } : {}), title: titleOf(c),
                    options: c.options.filter(o => o.text.trim()).map(o => ({ ...(o.id ? { id: o.id } : {}), text: o.text.trim(), extra: o.extra })) }))
       .filter(c => c.title && c.options.length >= 2);
     const body = {
@@ -192,12 +200,13 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
     if (!(await askFirst("Delete this poll?", { yes: "Delete poll", danger: true, detail: `Its votes go too, and this can't be undone.${warn}` }))) return;
     try {
       await send(`${apiBase}/api/polls/${pollId}`, "DELETE");
-      navigate("/play/polls");
+      navigate(friends ? "/play/friends" : "/play/polls");
     } catch (e) { setError(e.data?.error || "Couldn't delete it. Try again."); }
   }
 
-  const back = editing ? { to: `/polls/${pollId}`, label: "The poll" } : { to: "/play/polls", label: "Play" };
-  if (!canRun) {
+  const back = editing ? { to: `/polls/${pollId}`, label: "The poll" } : friends ? { to: "/play/friends", label: "With friends" } : { to: "/play/polls", label: "Play" };
+  if (forFriends && theirs && !mine) return <Navigate to="/play/friends" replace />;        // a name, first
+  if (!canRun && !(editing && !poll && !error)) {
     return (
       <div className="page">
         <PageHeader title={editing ? "Edit poll" : "New poll"} back={back} />
@@ -205,10 +214,10 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
       </div>
     );
   }
-  if (editing && !poll) {
+  if (editing ? !poll : friends && !mine) {
     return (
       <div className="page">
-        <PageHeader title="Edit poll" back={back} />
+        <PageHeader title={editing ? "Edit poll" : "New poll"} back={back} />
         {error ? <ActionError>{error}</ActionError> : <Loading label="Loading the poll" />}
       </div>
     );
@@ -218,7 +227,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
     <div className="page polls">
       <PageHeader title={editing ? "Edit poll" : "New poll"} back={back} />
 
-      {!editing && (
+      {!editing && !friends && (
         <form className="pv-ask" onSubmit={e => { e.preventDefault(); draft(ask); }}>
           <label className="pv-label" htmlFor="pv-ask">Describe the poll you want</label>
           <div className="pv-ask-row">
@@ -263,7 +272,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
           <div className="pv-set">
             <span className="pv-label">How it's scored</span>
             <p>{TYPE_LABELS[form.poll_type]} · {scoringLabel(form)}{scored ? ` · Answers: ${REVEAL_LABELS[form.reveal].toLowerCase()}` : ""}</p>
-            <p className="ui-hint">Members have voted, so this stays as it is: their picks were made for it.</p>
+            <p className="ui-hint">{friends ? "People" : "Members"} have voted, so this stays as it is: their picks were made for it.</p>
           </div>
         ) : (
           <>
@@ -298,7 +307,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
           </>
         )}
 
-        {scored && form.reveal === "live" && (
+        {scored && form.reveal === "live" && !friends && (
           <div className="pv-live-discord">
             <span className="pv-label">In Discord, as answers come in</span>
             <Segmented label="In Discord, as answers come in" options={LIVE_DISCORD} value={form.live_discord}
@@ -332,7 +341,7 @@ export default function PollEditorPage({ apiBase, activeGroupId }) {
         ) : (
           <fieldset key={c.id || `new-${i}`} className="pv-edit-cat">
             <div className="pv-edit-cat-head">
-              <input className="share-input" placeholder={`Category ${i + 1} (e.g. Best Picture)`} value={c.title} maxLength={200}
+              <input className="share-input" placeholder={form.categories.length === 1 ? "The question, if it isn't the title" : `Category ${i + 1} (e.g. Best Picture)`} value={c.title} maxLength={200}
                      onChange={e => setCat(i, { title: e.target.value })} aria-label={`Category ${i + 1} title`} />
               <button type="button" className="share-link" disabled={i === 0} onClick={() => set({ categories: move(form.categories, i, i - 1) })} aria-label="Move up">↑</button>
               <button type="button" className="share-link" disabled={i === form.categories.length - 1} onClick={() => set({ categories: move(form.categories, i, i + 1) })} aria-label="Move down">↓</button>

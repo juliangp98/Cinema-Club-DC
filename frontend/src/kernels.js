@@ -9,9 +9,10 @@ export const KERNEL_PARTS = [
   { key: "challenges", label: "challenges" },
   { key: "members", label: "from members" },
   { key: "admin", label: "from a club admin" },
+  { key: "starter", label: "to start with" },
 ];
 // Shown only when there are some.
-export const OPTIONAL_PARTS = ["trivia", "bingo", "games", "challenges", "admin"];
+export const OPTIONAL_PARTS = ["trivia", "bingo", "games", "challenges", "admin", "starter"];
 
 // "polls 2 · going out 10 · from members 1" — the OPTIONAL_PARTS only when there are some.
 export const kernelParts = breakdown => KERNEL_PARTS

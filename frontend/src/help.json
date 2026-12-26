@@ -342,6 +342,10 @@
   "me-delete": {
    "label": "Settings → Account",
    "to": "/me?tab=settings&page=account#me-delete"
+  },
+  "play-friends": {
+   "label": "With friends",
+   "to": "/play/friends"
   }
  },
  "sections": [
@@ -377,7 +381,7 @@
     {
      "id": "need-account",
      "q": "Do I need an account?",
-     "a": "No, anyone can browse, and [play the film games](help:open-games). The first time you RSVP, add to a watchlist or react, you get a private guest profile in this browser. Keep it by adding an email or signing in with Discord ([account menu → Keep your profile](me)); otherwise it stays on this device only."
+     "a": "No, anyone can browse, [play the film games](help:open-games), and [make a poll with friends](help:with-friends) with just a name. In your club's Discord server? The first button you press there sets you up, and signing in here with Discord does too. The first time you RSVP, add to a watchlist or react, you get a private guest profile in this browser. Keep it by adding an email or signing in with Discord ([account menu → Keep your profile](me)); otherwise it stays on this device only, for 90 days after your last visit."
     },
     {
      "id": "sign-in",
@@ -387,7 +391,7 @@
     {
      "id": "clubs",
      "q": "How do clubs work?",
-     "a": "A club picks the theatres it follows, and its members see each other's plans, comments and games. Find or start one on [the Clubs page](clubs); asking to join sends a request, and an organizer or admin says yes. Changed your mind? Take it back there. Some clubs are invite-only: they aren't listed, and people come in with [a member's link](help:invite-someone) or an admin's email. An emailed invite never adds you by itself. It waits at the top of the Clubs page until you say yes or no. In more than one club? Switch from the top bar."
+     "a": "A club picks the theatres it follows, and its members see each other's plans, comments and games. Find or start one on [the Clubs page](clubs); asking to join sends a request, and an organizer or admin says yes. In the club's Discord server already? Then you're in: sign in with Discord, or [connect it](profile-discord), and it's among your clubs. Changed your mind? Take it back there. Some clubs are invite-only: they aren't listed, and people come in with [a member's link](help:invite-someone) or an admin's email. An emailed invite never adds you by itself. It waits at the top of the Clubs page until you say yes or no. In more than one club? Switch from the top bar."
     },
     {
      "id": "run-your-own",
@@ -608,7 +612,17 @@
     {
      "id": "open-games",
      "q": "Can I play without an account?",
-     "a": "Yes. Open [Play](play) and press Play on [the puzzles](help:daily-puzzle), the day's or any of them any time, or the film games: Higher or lower, Who said it, Name the film and trivia, at any level. Everyone who isn't in a club gets the same rounds, with new ones every day, up to 30 of each. Nothing's asked first, and who's playing isn't recorded: this browser holds a random number so your round is still there if you reload, the rounds are deleted after a few days, and what's kept is how many were played. Your best run of Higher or lower is remembered on this device. If you sign in later, the puzzles you finished here first come along with you, without kernels. Kernels, records, bingo, polls, challenges and tournaments are for members of a [club](help:clubs)."
+     "a": "Yes. Open [Play](play) and press Play on [the puzzles](help:daily-puzzle), the day's or any of them any time, or the film games: Higher or lower, Who said it, Name the film and trivia, at any level. Everyone who isn't in a club gets the same rounds, with new ones every day, up to 30 of each. Nothing's asked first, and who's playing isn't recorded: this browser holds a random number so your round is still there if you reload, the rounds are deleted after a few days, and what's kept is how many were played. Your best run of Higher or lower is remembered on this device. If you sign in later, the puzzles you finished here first come along with you, without kernels. Polls, challenges and tournaments work without an account too, [with friends](help:with-friends). Records, bingo and the boards are for members of a [club](help:clubs)."
+    },
+    {
+     "id": "with-friends",
+     "q": "Can I make a poll or a challenge without a club?",
+     "a": "Yes, on [With friends](play-friends): a poll, a challenge or a tournament, with no account. Say what people should call you, make it, and send its link. Whoever opens it takes part with a name of their own, and nobody else can find it. You see everything you've started and what friends have sent you in one place, with the standings. Everybody starts with 10 kernels to put on challenges, and those only count in there: nothing you do with friends shows in a club, and nothing of a club's shows there. You can take somebody out, and your links don't let them back in. It's kept in this browser for 90 days after your last visit. Add an email or Discord and it's yours for good, with your plans and watchlist. Polls are made by hand here: the AI drafts are for clubs."
+    },
+    {
+     "id": "guest-links",
+     "q": "Can somebody outside the club take part?",
+     "a": "Yes, by a link. On a poll, a challenge or a tournament, open “Send it to somebody outside the club” and copy it. The posts in Discord link the same way. They type a name and they're in: they can vote, or take an open seat that has no stake, and they see that one thing and nothing else of the club's. The names they see are the ones CinemaBot may say in Discord; everyone else is “A member”. To you their name says (guest), and nobody can use a member's name. Seats that cost kernels and backing a player are for members. Whoever runs a poll can take a guest and their picks out, under Manage. An admin can switch the links off in [Club settings](club-settings), and then the guests who came can't go on either. A guest who's in the club's Discord server can sign in with Discord and be a member, with the vote they cast."
     },
     {
      "id": "daily-puzzle",
@@ -628,7 +642,7 @@
     {
      "id": "polls",
      "q": "How do polls work?",
-     "a": "Pick your answers before the poll closes; if it closes by itself, the time is at the top. Every question is optional, and one you skip scores nothing. Some polls are [scored](help:poll-scoring), and some just ask what people think. Answers come out all together when the poll's finalized or, in a live poll, one at a time as they're known, and a category stops taking picks once its answer is in. Your kernels are added when the poll's finalized, and your result lands in [the bell](bell). For a month after, the winners are on [Play, under Polls](play-polls)."
+     "a": "Pick your answers before the poll closes; if it closes by itself, the time is at the top. Every question is optional, and one you skip scores nothing. Some polls are [scored](help:poll-scoring), and some just ask what people think. Answers come out all together when the poll's finalized or, in a live poll, one at a time as they're known, and a category stops taking picks once its answer is in. Somebody outside the club can vote [with its link](help:guest-links). Your kernels are added when the poll's finalized, and your result lands in [the bell](bell). For a month after, the winners are on [Play, under Polls](play-polls)."
     },
     {
      "id": "poll-scoring",
@@ -638,12 +652,12 @@
     {
      "id": "make-a-poll",
      "q": "How do I make a poll and run it?",
-     "a": "Organizers and admins can: [＋ New poll](new-poll) on Play, or in Discord /play, Polls, New poll. Describe one and the AI drafts it, or tap a ready-made ballot, like this season's Golden Globes or Oscars, with the real categories and nominees once they're announced. You can edit everything first. Films and people get their poster or photo as you type them. Once it's out, you (or any organizer or admin) set the answers, close or reopen voting and finalize it, on its page, or in Discord under Answers on the poll. You can change names, nominees and the deadline any time, but not how it's scored once someone has voted. If a live poll is posted in Discord, choose what happens as answers come in: its post keeps the standings up to date, each answer goes up as a reply, or both."
+     "a": "In a club, organizers and admins can: [＋ New poll](new-poll) on Play, or in Discord /play, Polls, New poll. Describe one and the AI drafts it, or tap a ready-made ballot, like this season's Golden Globes or Oscars, with the real categories and nominees once they're announced. You can edit everything first. Films and people get their poster or photo as you type them. Once it's out, you (or any organizer or admin) set the answers, close or reopen voting and finalize it, on its page, or in Discord under Answers on the poll. No club, or not an organizer? Anybody can make one [with friends](help:with-friends). You can change names, nominees and the deadline any time, but not how it's scored once someone has voted. If a live poll is posted in Discord, choose what happens as answers come in: its post keeps the standings up to date, each answer goes up as a reply, or both."
     },
     {
      "id": "challenges",
      "q": "How do challenges work?",
-     "a": "Challenge members of your club in its games, with kernels on the line. At the top of [Play](play-challenges), Challenge someone (in Discord it's in /play, or fill in against:): pick one game or a gauntlet of several (each picked or random, 1 to 10 questions each), who (and any open seats anyone can take), a stake each player puts in the pot, when it closes, and whether scores show as each player finishes or only at the end. It's posted in Discord so the people you picked see it; if you choose not to post it, tell them yourself. Everyone gets the same questions, 30 seconds each. [Connect two films](help:daily-puzzle) can be the game too, if the club has the puzzles on: up to three pairs of films, two minutes a pair, and the fewest people wins, then the fastest. The kernels you score decide it: one game, the top score takes the pot (a tie splits it); a gauntlet, most games won (then kernels scored, then speed). Members who aren't playing can back a player until the first one finishes — whoever backed the winner splits the backing pot. If nobody plays, every stake comes back. Once it's decided, its page goes through it question by question: the film, the right answer and what everyone said (in Discord, Question by question). Then rematch, or double or nothing; your record and rivalries are on member pages. A club organizer turns challenges on in [Club settings → Games](club-settings-games); you choose your challenge alerts in [Settings → Alerts](notify-which) and whether yours are posted in Discord in [Privacy](profile-sharing)."
+     "a": "Challenge members of your club in its games, with kernels on the line. At the top of [Play](play-challenges), Challenge someone (in Discord it's in /play, or fill in against:): pick one game or a gauntlet of several (each picked or random, 1 to 10 questions each), who (and any open seats anyone can take), a stake each player puts in the pot, when it closes, and whether scores show as each player finishes or only at the end. It's posted in Discord so the people you picked see it; if you choose not to post it, tell them yourself. Everyone gets the same questions, 30 seconds each. [Connect two films](help:daily-puzzle) can be the game too, if the club has the puzzles on: up to three pairs of films, two minutes a pair, and the fewest people wins, then the fastest. Leave seats open and somebody outside the club can take one [with its link](help:guest-links), if there's no stake. The kernels you score decide it: one game, the top score takes the pot (a tie splits it); a gauntlet, most games won (then kernels scored, then speed). Members who aren't playing can back a player until the first one finishes — whoever backed the winner splits the backing pot. If nobody plays, every stake comes back. Once it's decided, its page goes through it question by question: the film, the right answer and what everyone said (in Discord, Question by question). Then rematch, or double or nothing; your record and rivalries are on member pages. A club organizer turns challenges on in [Club settings → Games](club-settings-games); you choose your challenge alerts in [Settings → Alerts](notify-which) and whether yours are posted in Discord in [Privacy](profile-sharing)."
     },
     {
      "id": "closest",
@@ -733,7 +747,7 @@
     {
      "id": "earn-kernels",
      "q": "How do I earn kernels?",
-     "a": "[Check in](help:check-in) after a screening (+5, and +2 more if you'd said you were going); a film watched anywhere else, logged on Letterboxd or [posted in your club's Discord channel](help:post-a-film) (+5 at another theatre, +2 at home, up to 3 films a day); be the first to say you're going to a screening others join (+1 each, up to 5); crew nights where 3+ members went (+3 each); right picks in [scored polls](help:polls); [the puzzles](help:daily-puzzle), [trivia](help:trivia), [bingo](help:bingo) and [Closest without going over](help:closest); and [kernels other members give you](help:give-kernels). Films you [bring in with Letterboxd's file](help:letterboxd-history) earn them from your club's first year on. The daily games reset each day: Play's side panel counts what's still on the table today, and your total and the standings update as you earn."
+     "a": "Everybody starts with 10 in each club, enough for a stake or two. They're in your total and not in a month's. After that: [check in](help:check-in) after a screening (+5, and +2 more if you'd said you were going); a film watched anywhere else, logged on Letterboxd or [posted in your club's Discord channel](help:post-a-film) (+5 at another theatre, +2 at home, up to 3 films a day); be the first to say you're going to a screening others join (+1 each, up to 5); crew nights where 3+ members went (+3 each); right picks in [scored polls](help:polls); [the puzzles](help:daily-puzzle), [trivia](help:trivia), [bingo](help:bingo) and [Closest without going over](help:closest); and [kernels other members give you](help:give-kernels). Films you [bring in with Letterboxd's file](help:letterboxd-history) earn them from your club's first year on. The daily games reset each day: Play's side panel counts what's still on the table today, and your total and the standings update as you earn."
     },
     {
      "id": "give-kernels",
@@ -912,7 +926,7 @@
     {
      "id": "public",
      "q": "Is anything public?",
-     "a": "What's playing is public, and so are [the film games](help:open-games), which never use anything a member wrote or did. Your plans, comments and lists are only shown to members of your clubs (a guest profile's are private to you). [Calendar subscription links](me-calendar) work for anyone who has them; New link turns an old one off."
+     "a": "What's playing is public, and so are [the film games](help:open-games), which never use anything a member wrote or did. Your plans, comments and lists are only shown to members of your clubs (a guest profile's are private to you). A link to [a poll or a challenge](help:guest-links) opens that one thing for whoever has it. [Calendar subscription links](me-calendar) work for anyone who has them; New link turns an old one off."
     },
     {
      "id": "sign-out-everywhere",

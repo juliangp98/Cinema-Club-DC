@@ -74,7 +74,7 @@ function Results({ results: r, title }) {
   );
 }
 
-function PollCard({ poll: p, onOpen }) {
+export function PollCard({ poll: p, onOpen }) {
   const total = p.category_count || 0;
   const picked = Math.min(p.you_picked || 0, total);
   const open = p.status === "open";

@@ -667,6 +667,19 @@ a.share-state { color: var(--green); }
 .ticket-cta a { color: var(--amber); white-space: nowrap; }
 .drawer-interest { font-size: var(--fs-sm); color: var(--muted); margin: 0.25rem 0 0.75rem; }
 .topbar-signin { flex-shrink: 0; }
+/* A link to one poll, challenge or tournament (ui/SendLink.jsx), and what's there instead of one you can't open (components/WayIn.jsx) */
+.send-link .share-input { flex: 1 1 14rem; width: auto; min-width: 0; }
+.send-link { flex-wrap: wrap; margin-top: 0.6rem; }
+.send-link-panel, .send-link-more { margin: 0 0 1.25rem; }
+.send-link-more > summary, .pv-guests > summary { cursor: pointer; color: var(--amber); font-size: var(--fs-sm); width: fit-content; }
+.send-link-more .ui-hint { margin-top: 0.5rem; }
+.way-in { max-width: 40rem; }
+.way-in .ui-panel { margin-bottom: 1.25rem; }
+.way-in-name form { display: flex; gap: 0.6rem; margin-bottom: 0.6rem; }
+.way-in-name .linkish { justify-self: start; align-self: flex-start; }
+.way-in-name .share-input { flex: 1; width: auto; min-width: 0; }
+.way-in-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.6rem; margin-top: 0.75rem; }
+.way-in-ways .btn-block + .btn-block { margin-top: 0; }
 .auth-browse { display: block; margin-top: 1.25rem; font-size: var(--fs-sm); color: var(--muted); text-align: center; }
 .auth-browse:hover { color: var(--amber); }
 

@@ -64,11 +64,11 @@ test("a poll that couldn't be loaded says so where you are, with another go", as
   expect(await screen.findByRole("heading", { name: "Oscars" })).toBeInTheDocument();
 });
 
-test("a deleted poll says it's gone", async () => {
-  mockApi({ ...GROUPS, "GET /api/polls/3": reply(404, { error: "Poll not found" }) });
+test("one you can't open says how to get in, instead of the ballot", async () => {
+  mockApi({ ...GROUPS, "GET /api/polls/3": reply(404, { error: "Poll not found" }), "GET /api/way-in": { signed_in: true, guest: false, name: "Ana", it: null, servers: [], asked: [] } });
   openPoll();
-  expect(await screen.findByText("That poll isn't here. It may have been deleted.")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /Play/ })).toHaveAttribute("href", "/play/polls");
+  expect(await screen.findByText(/This poll is for a club's members/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "‹ Play" })).toHaveAttribute("href", "/play");
 });
 
 test("half picked: the ballot is open; closing the voting keeps the page up while it changes", async () => {

@@ -102,6 +102,11 @@ function Today({ summary, error, onRetry, canRun }) {
   );
 }
 
+// Under the club's own: the kind that isn't any club's.
+function OutsideTheClub({ what }) {
+  return <p className="ui-hint play-outside">For people who aren't in the club: <Link to="/play/friends">start a {what} with friends</Link>. Anybody with the link can join in.</p>;
+}
+
 export default function PlayPage({ user, apiBase, groupId }) {
   const { role, group } = useShell() || {};
   const canRun = runsClub(role);
@@ -153,12 +158,16 @@ export default function PlayPage({ user, apiBase, groupId }) {
         <div className="play-main">
           {section === "today" && <Today summary={today.data} error={today.error} onRetry={today.reload} canRun={canRun} />}
           {section === "puzzles" && <PuzzlesPage apiBase={apiBase} groupId={groupId} canRun={canRun} game={game} />}
-          {section === "challenges" && <ChallengesSection apiBase={apiBase} groupId={groupId} viewerId={user.id} canRun={canRun} />}
+          {section === "challenges" && <>
+            <ChallengesSection apiBase={apiBase} groupId={groupId} viewerId={user.id} canRun={canRun} />
+            <OutsideTheClub what="challenge" />
+          </>}
           {section === "trivia" && <TriviaPage apiBase={apiBase} groupId={groupId} role={role} viewerId={user.id} />}
           {section === "bingo" && <BingoPage apiBase={apiBase} groupId={groupId} role={role} viewerId={user.id} />}
           {section === "polls" && <>
             {canRun && <p className="play-actions"><Link to="/polls/new" className="btn btn-sm btn-primary">＋ New poll</Link></p>}
             <PollList apiBase={apiBase} groupId={groupId} canRun={canRun} />
+            <OutsideTheClub what="poll" />
           </>}
           {section === "games" && !game && <QuizGames apiBase={apiBase} groupId={groupId} canRun={canRun} />}
           {game === "higher-lower" && <HigherLowerPage apiBase={apiBase} groupId={groupId} viewerId={user.id} canRun={canRun} />}

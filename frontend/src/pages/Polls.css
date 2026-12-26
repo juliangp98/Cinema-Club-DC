@@ -1,6 +1,10 @@
 /* ── Polls (R6a): list, editor, ballot ─────────────────────────────────── */
 .pv-empty { color: var(--muted); padding: 0.5rem 0 1.25rem; }
 .pv-empty a { color: var(--amber); }
+.pv-guests { margin-top: 0.75rem; }
+.pv-guests ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
+.pv-guests li { display: flex; align-items: center; gap: 0.5rem; }
+.pv-guests-name { flex: 1; min-width: 0; }
 .pv-note { font-size: var(--fs-sm); color: var(--amber); margin-top: 0.4rem; }
 .pv-label { display: block; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0.6rem 0 0.35rem; }
 .pv-desc { color: var(--cream); margin: -0.5rem 0 1rem; }

@@ -19,6 +19,9 @@ import { LOCK, TIERS, rulesOf, rulesText, scoringLabel, worth } from "../compone
 import AnswerCard, { AnswerGrid, AnswerPic, AnswerWinner, answerLine, pictured } from "../ui/AnswerCard";
 import { askFirst } from "../ui/ask";
 import { RollUp, popUp } from "../ui/motion";
+import SendLink from "../ui/SendLink";
+import WayIn from "../components/WayIn";
+import { count as howMany } from "../names";
 import "./Polls.css";
 
 const LAYOUTS = [{ status: "one", label: "One at a time" }, { status: "all", label: "All" }];
@@ -106,6 +109,21 @@ function Choices({ cat, mode, rules, vote, locksLeft, onPick, onRank, onConfiden
 // Answers reach members all at once when the poll's finalized, or — a live
 // poll — each as it's set. Organizers and admins get one Manage panel:
 // voting, answers, finalizing, editing, Discord.
+// Who came by the poll's link, for whoever runs it: somebody who shouldn't be in it goes, and their picks with them.
+function Guests({ guests, onOut }) {
+  const out = async g => {
+    if (await askFirst(`Take ${g.name} out?`, { yes: "Take them out", danger: true, detail: "Their picks go too, and the link doesn't let them back in." })) onOut(g);
+  };
+  return (
+    <details className="pv-guests">
+      <summary>{howMany(guests.length, "guest")} came by the link</summary>
+      <ul>{guests.map(g => (
+        <li key={g.id}><Avatar user={g} size={22} /> <span className="pv-guests-name">{g.name}</span> <button type="button" className="linkish" onClick={() => out(g)}>Take out</button></li>
+      ))}</ul>
+    </details>
+  );
+}
+
 export default function PollDetailPage(props) {
   const { pollId } = useParams();
   return <Poll key={pollId} pollId={pollId} {...props} />;
@@ -311,13 +329,13 @@ function Poll({ pollId, user, apiBase }) {
   const [current, setCurrent] = useState(0);
   const chooseLayout = v => { if (!v) return; setLayout(v); try { localStorage.setItem(LAYOUT_KEY, v); } catch { /* private mode */ } };
 
+  const shut = [401, 403, 404].includes(loadError?.status);
+  if (!poll && shut) return <WayIn kind="poll" apiBase={apiBase} id={pollId} onIn={fetchPoll} />;
   if (!poll) {
-    const gone = [403, 404].includes(loadError?.status);
     return (
       <div className="page polls">
         <PageHeader title="Poll" back={{ to: "/play/polls", label: "Play" }} />
-        {!loadError ? <Loading context="games" /> : !gone ? <LoadError what="this poll" onRetry={fetchPoll} />
-          : <p className="pv-empty">{loadError.status === 403 ? "This poll belongs to a club you're not in." : "That poll isn't here. It may have been deleted."}</p>}
+        {!loadError ? <Loading context="games" /> : <LoadError what="this poll" onRetry={fetchPoll} />}
       </div>
     );
   }
@@ -354,7 +372,7 @@ function Poll({ pollId, user, apiBase }) {
 
   return (
     <div className="page polls">
-      <PageHeader title={poll.title} back={{ to: "/play/polls", label: "Play" }}
+      <PageHeader title={poll.title} back={poll.lobby ? { to: "/play/friends", label: "With friends" } : poll.member === false ? { to: "/play/friends", label: "Play" } : { to: "/play/polls", label: "Play" }}
                   meta={[{ label: STATUS[poll.status] || poll.status, gold: poll.status === "open" },
                          { label: TYPE_LABELS[poll.poll_type] || "Poll" }, { label: scoringLabel(poll) },
                          ...(mode !== "none" ? [{ label: `Answers: ${REVEAL_LABELS[live ? "live" : "final"].toLowerCase()}` }] : []),
@@ -364,6 +382,7 @@ function Poll({ pollId, user, apiBase }) {
       {poll.status === "open" && poll.closes_at && (
         <p className="pv-closes">Voting closes {dayDateAt(poll.closes_at)} ({untilText(poll.closes_at)})</p>
       )}
+      {poll.status === "open" && <SendLink it={poll} kind="poll" title={poll.title} />}
       {readOnly && poll.status === "open" && <p className="ui-hint">You're read-only in this club: you can follow the poll and its results, but not vote.</p>}
 
       {isAdmin && (
@@ -389,6 +408,7 @@ function Poll({ pollId, user, apiBase }) {
           )}
           <ActionError>{manageError}</ActionError>
           {poll.discord && <PollDiscord poll={poll} apiBase={apiBase} onChange={fetchPollQuiet} />}
+          {poll.guests?.length > 0 && <Guests guests={poll.guests} onOut={g => manage(() => send(`${apiBase}/api/polls/${pollId}/guests/${g.id}`, "DELETE"))} />}
         </section>
       )}
 
@@ -527,7 +547,7 @@ function Poll({ pollId, user, apiBase }) {
             </p>
           )}
           {leaderboard?.map((entry, i) => (
-            <div key={entry.user.id} className={`pv-board-row${entry.user.id === user.id ? " me" : ""}`}>
+            <div key={entry.user.id} className={`pv-board-row${entry.user.id === user?.id ? " me" : ""}`}>
               <Place n={i + 1} className="pv-board-rank" />
               <Avatar user={entry.user} size={28} link />
               <PersonLink user={entry.user} className="pv-board-name" />

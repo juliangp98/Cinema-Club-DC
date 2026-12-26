@@ -13,7 +13,10 @@ import { dayDateAt } from "../dates";
 import ChallengeResults from "../components/ChallengeResults";
 import { ROUNDS } from "../components/QuizGames";
 import { untilText } from "../components/PollList";
-import { Backing, STATUS_WORDS, challengeStatus, clockLine, lengthLine, netClass, signed, stakesLine } from "../components/Challenges";
+import { Backing, STATUS_WORDS, challengeStatus, clockLine, lengthLine, netClass, signed, stakesLine, whoSits } from "../components/Challenges";
+import WayIn from "../components/WayIn";
+import SendLink from "../ui/SendLink";
+import { count } from "../names";
 import { askFirst } from "../ui/ask";
 import "./Challenges.css";
 
@@ -116,6 +119,7 @@ export default function ChallengePage({ apiBase }) {
     }
   }
 
+  if (!c && [401, 403, 404].includes(loadError?.status)) return <WayIn kind="challenge" apiBase={apiBase} id={challengeId} onIn={() => { setLoadError(null); load(); }} />;
   if (loadError && !c) return <div className="page"><LoadError what="this challenge" onRetry={() => { setLoadError(null); load(); }} /></div>;
   if (!c) return <div className="page"><Loading context="games" /></div>;
   const y = c.you;
@@ -128,10 +132,10 @@ export default function ChallengePage({ apiBase }) {
   return (
     <div className="page challenge-page">
       <PageHeader title={tour ? `${tour.match}: ${title}` : title}
-                  back={tour ? { to: `/tournaments/${tour.id}`, label: "The bracket" } : { to: "/play/challenges", label: "Challenges" }}
+                  back={tour ? { to: `/tournaments/${tour.id}`, label: "The bracket" } : c.lobby || y.guest ? { to: "/play/friends", label: "With friends" } : { to: "/play/challenges", label: "Challenges" }}
                   meta={[{ label: challengeStatus(c), gold: c.status === "open" }, { label: lengthLine(c) },
                          { label: tour ? tour.title : stakesLine(c) }, { label: c.reveal === "live" ? "Scores live" : "Scores sealed" },
-                         { label: c.visibility === "club" ? "The club sees it" : "Just the players" }]} />
+                         !c.lobby && { label: c.visibility === "club" ? "The club sees it" : "Just the players" }]} />
       {tour && <p className="pv-desc">A match in the <Link to={`/tournaments/${tour.id}`}>{tour.title}</Link> tournament. A tie goes to the faster player, then the higher seed.</p>}
       {c.gauntlet && <p className="pv-desc">{c.rounds.map(r => r.label).join(" → ")}. Most games won takes it.</p>}
       {c.status === "open" && (
@@ -139,6 +143,7 @@ export default function ChallengePage({ apiBase }) {
       )}
       <p className="ui-hint ch-kernels-note">The kernels you score decide the winner{tour ? "." : `; the pot${c.backing.allowed ? " and backing" : ""} is what changes hands.`}</p>
 
+      {!q && c.status === "open" && c.seats_left > 0 && <SendLink it={c} kind="challenge" title={title} />}
       {q ? (
         <Ballot apiBase={apiBase} q={q} busy={busy} onAnswer={answer} onTimeUp={play} />
       ) : anything && (
@@ -183,12 +188,12 @@ export default function ChallengePage({ apiBase }) {
             </li>
           ))}
         </ul>
-        {c.seats_left > 0 && c.status === "open" && <p className="ui-hint">{c.seats_left} open seat{c.seats_left === 1 ? "" : "s"}. Anyone in the club can take one.</p>}
+        {c.seats_left > 0 && c.status === "open" && <p className="ui-hint">{c.seats_left} open seat{c.seats_left === 1 ? "" : "s"}. {whoSits(c)}</p>}
       </Panel>
 
       {c.backing.allowed && !tour && (c.backing.open || c.backing.count > 0) && (
         <Panel as="div" tone={y.can_back ? undefined : "plain"} className="ch-backing" title="Backing" kicker
-               hint={`${c.backing.total} 🍿 from ${c.backing.count} member${c.backing.count === 1 ? "" : "s"}${c.backing.open ? ", open until the first player finishes" : ", closed"}`}>
+               hint={`${c.backing.total} 🍿 from ${count(c.backing.count, c.lobby ? "friend" : "member")}${c.backing.open ? ", open until the first player finishes" : ", closed"}`}>
           <Backing backing={c.backing} players={backable} available={c.available} busy={busy}
                    onBack={y.can_back ? (who, amount) => act("back", { user_id: who, amount }) : null} />
         </Panel>

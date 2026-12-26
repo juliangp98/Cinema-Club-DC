@@ -2,11 +2,12 @@ import { Fragment } from "react";
 import { Link } from "react-router-dom";
 
 // A member's page (R15): /people/<id> — every picture and name of a member
-// leads there (Avatar's `link`, or this for a name). Yours is the Me page. Somebody who deleted their account (`gone`) has none.
+// leads there (Avatar's `link`, or this for a name). Yours is the Me page. Somebody who deleted their account (`gone`) has none,
+// and nor does a guest, or anybody seen from outside their club (`no_page`).
 export const personPath = id => `/people/${id}`;
 
 export default function PersonLink({ user, className = "", children, onClick }) {
-  if (!user?.id || user.gone) return <span className={className}>{children ?? user?.name}</span>;
+  if (!user?.id || user.gone || user.no_page) return <span className={className}>{children ?? user?.name}</span>;
   return <Link className={`person-link ${className}`.trim()} to={personPath(user.id)} onClick={onClick}>{children ?? user.name}</Link>;
 }
 

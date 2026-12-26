@@ -36,7 +36,7 @@ export default function Avatar({ user, size = 32, onClick, title, link = false }
     ? <img src={user.avatar_url} alt="" onError={() => setBroken(true)} />
     : emoji || (user?.name || "?").slice(0, 2).toUpperCase();
   const cls = `ui-avatar${photo ? " photo" : emoji ? " emoji" : ""}`;
-  if (link && user?.id && !user.gone) {
+  if (link && user?.id && !user.gone && !user.no_page) {
     return <Link to={personPath(user.id)} className={cls} style={style} title={label} aria-label={`${label}'s profile`}>{inner}</Link>;
   }
   return onClick ? (

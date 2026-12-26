@@ -143,6 +143,7 @@ button.club-tonight-title:hover { color: var(--amber); }
 .kbar-challenges { background: var(--series-challenges); }
 .kbar-members { background: var(--cream); }
 .kbar-admin { background: var(--muted); }
+.kbar-starter { background: var(--border-strong); }
 .kbar { display: block; height: 7px; margin-top: 0.3rem; border-radius: 4px; background: var(--border); overflow: hidden; }
 .kbar-fill { display: flex; height: 100%; }
 .kbar-fill > span { min-width: 2px; }

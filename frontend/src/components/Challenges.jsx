@@ -137,22 +137,29 @@ export function GameSet({ set, settings, note }) {
   );
 }
 
-// Members of the club to pick from (not you), as toggle chips.
-export function PeoplePick({ apiBase, viewerId, picked, onToggle }) {
+// Members of the club to pick from (not you), as toggle chips. `friends`: the people in a lobby instead (pages/FriendsPlay.jsx).
+export function PeoplePick({ apiBase, viewerId, picked, onToggle, friends }) {
   const shell = useShell();
-  const slug = shell?.group?.slug;
+  const slug = !friends && shell?.group?.slug;
   const { data: members } = useJson(slug ? `${apiBase}/api/groups/${slug}/members` : null);
-  const others = (members || []).filter(m => m.status === "active" && m.user && m.user.id !== viewerId);
-  return members ? (
+  const people = friends || members?.filter(m => m.status === "active" && m.user).map(m => m.user);
+  const others = (people || []).filter(u => u.id !== viewerId);
+  if (friends && !others.length) return <p className="ui-hint">Nobody's come by one of your links yet. Leave seats open and send the link.</p>;
+  return people ? (
     <div className="ch-who">
-      {others.map(m => (
-        <ToggleChip key={m.user.id} on={picked.includes(m.user.id)} onClick={() => onToggle(m.user.id)}>
-          <Avatar user={m.user} size={18} /> {m.user.name}
+      {others.map(u => (
+        <ToggleChip key={u.id} on={picked.includes(u.id)} onClick={() => onToggle(u.id)}>
+          <Avatar user={u} size={18} /> {u.name}
         </ToggleChip>
       ))}
     </div>
   ) : <Loading compact />;
 }
+
+// Who can take an open seat: on the form, and on the thing itself (`x`: a challenge or a tournament).
+export const seatsFor = friends => (friends ? "anyone with the link can take one" : "anyone in the club can take one");
+export const whoSits = x => (x.lobby ? "Anyone with the link can take one." : x.stake || !x.link ? "Anyone in the club can take one."
+  : "Anyone in the club, or with its link, can take one.");
 
 // Backing a player (a challenge) or an entrant to win it all (a tournament):
 // who, how much, and what you've put on so far.
@@ -186,11 +193,12 @@ export function Backing({ backing, players, available, busy, onBack, openUntil }
 // sealed or live scores, who sees it, and — the creator's call on the spot —
 // whether it's posted in the club's Discord. `preset` ({opponent, kind,
 // stake}) comes from a scouting pick.
-export function NewChallenge({ apiBase, groupId, settings, viewerId, rematchOf, preset, onClose, onMade }) {
+// `friends`: it's in a lobby, with these people: whoever has the link sees it, and there's no channel to post it in.
+export function NewChallenge({ apiBase, groupId, settings, viewerId, rematchOf, preset, friends, onClose, onMade }) {
   const set = useGameSet(preset?.kind || "random");
   const announce = useAnnounce();
   const [opponents, setOpponents] = useState(preset?.opponent ? [preset.opponent] : []);
-  const [seats, setSeats] = useState(0);
+  const [seats, setSeats] = useState(friends ? 1 : 0);
   const [stake, setStake] = useState(Math.min(preset?.stake ?? 3, settings.max_stake, settings.available));
   const [deadline, setDeadline] = useState("tonight");
   const [reveal, setReveal] = useState("sealed");
@@ -207,7 +215,7 @@ export function NewChallenge({ apiBase, groupId, settings, viewerId, rematchOf, 
     try {
       const made = await send(`${apiBase}/api/challenges`, "POST", {
         group_id: groupId, rounds: set.rounds, opponents, seats, stake, deadline, reveal, visibility: seen,
-        ...(announce.canAnnounce && seen === "club" ? { announce: announce.post } : {}),
+        ...(announce.canAnnounce && seen === "club" && !friends ? { announce: announce.post } : {}),
       });
       changed("kernels");                      // a stake is on the line now
       onMade(made);
@@ -222,8 +230,8 @@ export function NewChallenge({ apiBase, groupId, settings, viewerId, rematchOf, 
         <GameSet set={set} settings={settings} />
 
         <span className="share-label">Who</span>
-        <PeoplePick apiBase={apiBase} viewerId={viewerId} picked={opponents} onToggle={toggle} />
-        <label className="share-label" htmlFor="ch-seats">Open seats (anyone in the club can take one)</label>
+        <PeoplePick apiBase={apiBase} viewerId={viewerId} picked={opponents} onToggle={toggle} friends={friends} />
+        <label className="share-label" htmlFor="ch-seats">Open seats ({seatsFor(friends)})</label>
         <NumberInput id="ch-seats" min={0} max={Math.min(settings.max_seats, settings.max_players - 1 - opponents.length)} value={seats} onChange={setSeats} />
 
         <span className="share-label">Stake (each player, into the pot)</span>
@@ -238,15 +246,17 @@ export function NewChallenge({ apiBase, groupId, settings, viewerId, rematchOf, 
         <span className="share-label">Scores</span>
         <Segmented label="Scores" options={REVEALS} value={reveal} onChange={v => v && setReveal(v)} />
         <p className="ui-hint">{reveal === "live" ? "Each score shows as that player finishes." : "Nobody sees a score until everyone has played."}</p>
-        <span className="share-label">Who sees it</span>
-        <Segmented label="Who sees it" options={SEEN} value={seen} onChange={v => v && setSeen(v)} />
-        <p className="ui-hint">{seen === "club" ? `On Play and the Feed${settings.backing ? "; members can back a player" : ""}.` : "Only the players."}</p>
-        {seen === "club" && <AnnounceChoice announce={announce} />}
+        {!friends && <>
+          <span className="share-label">Who sees it</span>
+          <Segmented label="Who sees it" options={SEEN} value={seen} onChange={v => v && setSeen(v)} />
+          <p className="ui-hint">{seen === "club" ? `On Play and the Feed${settings.backing ? "; members can back a player" : ""}.` : "Only the players."}</p>
+          {seen === "club" && <AnnounceChoice announce={announce} />}
+        </>}
         <ActionError>{error}</ActionError>
         <div className="share-sheet-foot">
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={busy || (!opponents.length && !seats) || stake > settings.available} onClick={create}>
-            {busy ? "Starting…" : "Send the challenge"}
+            {busy ? "Starting…" : friends ? "Start it" : "Send the challenge"}
           </button>
         </div>
       </div>

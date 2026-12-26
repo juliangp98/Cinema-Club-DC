@@ -13,7 +13,7 @@ import { lockScroll } from "../ui/scrollLock";
 // pageTours.js): offered the first time you open it, replayable from the ?.
 // New accounts see the welcome tour on their own; anyone can replay it from
 // the account menu, the Me page or Help. Steps for things you can't use yet
-// (no club) or that aren't on screen are skipped; for members some pages are
+// (`club`: no club; `noClub`: what there is instead) or that aren't on screen are skipped; for members some pages are
 // a tab on another's (`under`), which shows once the step has opened it.
 
 const SLIDES = [
@@ -41,7 +41,11 @@ const STEPS = [
   { target: "nav:/theatres", under: "nav:/club", page: "/theatres", title: "Theatres",
     body: "The map: what plays at each theatre, what's left tonight and, in a club, who goes where. Tap one for its card, and its name for its page." },
   { target: "nav:/play", page: "/play", title: "Play", club: true,
-    body: "What's waiting on you, then a page for each part: challenges, trivia, bingo, polls and the quiz games, with your kernels and the club's standings." },
+    body: "What's waiting on you, then a page for each part: the day's puzzle, challenges, trivia, bingo, polls and the quiz games. You have 10 kernels to start with." },
+  { target: "nav:/play", page: "/play", title: "Play", noClub: true,
+    body: "A puzzle a day and film games for anybody. With friends makes a poll or a challenge you send as a link: they join in with just a name." },
+  { target: "nav:/groups", page: "/groups", title: "Clubs", noClub: true,
+    body: "Find a club to ask to join, or start your own. In a club's Discord server already? Connect Discord in Settings and you're in it here." },
   { target: ".topbar-citymenu", title: "Your city",
     body: "Which city's theatres and showtimes you see. It started with a guess from your time zone. Change it here any time." },
   { target: ".topbar-groupmenu", title: "Your clubs", club: true,
@@ -210,7 +214,7 @@ export default function Tour({ inClub, onFinish: finished, onTaste }) {
   const toTaste = () => (onTaste ? setPhase("taste") : onFinish());       // the last card, if there's a sheet to open
   const startSpotlight = () => {
     // The ? only shows on pages with a tour, and the step before it opens one: keep it.
-    const seen = STEPS.filter(s => (!s.club || inClub) && (findTarget(s.target) || (inClub && s.under && findTarget(s.under))));
+    const seen = STEPS.filter(s => (!s.club || inClub) && !(s.noClub && inClub) && (findTarget(s.target) || (inClub && s.under && findTarget(s.under))));
     const on = seen.length ? STEPS.filter(s => seen.includes(s) || (s.target === ".topbar-tour" && seen.some(x => x.page === s.page))) : [];
     if (!on.length) { toTaste(); return; }
     setSteps(on);

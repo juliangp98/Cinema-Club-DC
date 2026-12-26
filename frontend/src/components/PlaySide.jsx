@@ -22,6 +22,7 @@ const byLevel = t => ["easy", "medium", "hard"].filter(k => k in t).map(k => `+$
 
 function earnList(r) {
   return [
+    r.starter && `Everybody starts with ${r.starter}. They're in your total, not in a month's`,
     `Check in after a screening: +${r.went} (+${r.planned} more if you'd said you were going)`,
     r.home && `Watch a film at home and log it on Letterboxd: +${r.home}, up to ${r.home_per_day} a day`,
     `Be first going to a screening: +1 for each member who joins (up to ${r.trailblazer_max})`,

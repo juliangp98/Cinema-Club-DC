@@ -1161,6 +1161,16 @@ a.profile-tab { text-decoration: none; }
 .play-board-gap { justify-content: center; color: var(--muted); }
 /* Quiz games on Play (R15) */
 .quiz-games { display: flex; flex-direction: column; gap: 0.75rem; }
+.play-outside { margin-top: 1.5rem; }
+.open-play .open-friends { margin-top: 2rem; }
+button.play-tile { font: inherit; text-align: left; color: inherit; cursor: pointer; }
+.friends-start { margin-bottom: 1.5rem; }                /* Play → With friends (pages/FriendsPlay.jsx) */
+.friends-keep { margin-top: 1.75rem; }
+.friends-sent small { display: block; color: var(--muted); }
+.friends-lobby { margin-top: 1.75rem; }
+.friends-lobby > .ui-panel-title { display: block; margin-bottom: 0.6rem; }
+.friends-people .ch-player-name { flex: 1; }
+.friends-people { margin-top: 1.25rem; max-width: 40rem; }
 .open-games { margin-top: 2rem; }                         /* a section of its own, after the puzzles (pages/OpenPlay.jsx) */
 .open-lead { margin: 0 0 1.25rem; max-width: 62ch; }
 .open-games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; margin-bottom: 1.5rem; }

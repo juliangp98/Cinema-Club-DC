@@ -30,7 +30,7 @@ test("no account, no question: press Play, and a run's best stays on this device
   expect(calls.filter(c => c.method === "POST").at(-1).body).toEqual({ round_id: "ab1", choice: "before", turn: "2-1" });
   expect(await panel.findByRole("status")).toHaveTextContent("Not quite. Streak: 4.");
   expect(panel.getByText("Your best run here: 4")).toBeInTheDocument();
-  expect(document.body.textContent).not.toContain("🍿");                                       // nothing's earned, so nothing says so
+  expect(panel.getByRole("status").closest("section").textContent).not.toContain("🍿");         // nothing's earned, so nothing says so
   unmount();
   renderPage(<OpenPlay user={null} apiBase="" />);
   expect(await screen.findByText("Your best run here: 4")).toBeInTheDocument();
@@ -68,12 +68,14 @@ test("not answering: another go", async () => {
 
 test("in the app: /play and its game pages are open, a club's own aren't", async () => {
   const quiet = { "GET /api/auth/me": { user: null }, "GET /api/open": { games: GAMES }, "GET /api/cities": { default: "dc", cities: [] }, "GET /api/auth/providers": { discord: false } };
-  for (const [path, shown] of [["/play", true], ["/play/trivia", true], ["/play/games/higher-lower", true], ["/play/bingo", false], ["/play/kernels", false]]) {
-    mockApi(quiet);
+  const friends = { "GET /api/friends": { on: true, name: null, guest: false, signed_in: false, starter: 10, lobbies: [] } };
+  for (const [path, at] of [["/play", "/play"], ["/play/trivia", "/play/trivia"], ["/play/games/higher-lower", "/play/games/higher-lower"], ["/play/bingo", "/play"], ["/play/kernels", "/play"],
+    ["/play/polls", "/play/friends"], ["/play/challenges", "/play/friends"], ["/polls/new", "/play/friends"]]) {
+    mockApi({ ...quiet, ...friends });
     window.history.replaceState(null, "", path);
     const { unmount } = render(<App />);
-    if (shown) expect(await screen.findByText(/Film games for anybody/)).toBeInTheDocument();
-    else await waitFor(() => expect(window.location.pathname).toBe("/signin"));
+    expect(await screen.findByText(at === "/play/friends" ? /anybody can join in with just a name/ : /Film games for anybody/)).toBeInTheDocument();
+    expect(window.location.pathname).toBe(at);
     unmount();
   }
 });
@@ -83,7 +85,8 @@ test("its tour is its own", () => {
   expect(tourFor("/play/trivia", false)).toBe("play-open");
   expect(tourFor("/play")).toBe("play");
   expect(tourFor("/calendar", false)).toBe("calendar");
-  expect(PAGE_TOURS["play-open"].steps).toHaveLength(4);
+  expect(PAGE_TOURS["play-open"].steps).toHaveLength(5);
+  expect(tourFor("/play/friends", false)).toBe("play-friends");
   expect(tourFor("/play/puzzles", false)).toBe("play-open");
   expect(tourFor("/play/puzzles")).toBe("play-puzzles");
 });
