@@ -22,6 +22,8 @@ YES = [
     'where am i on the leaderboard', 'what place am I in', 'which of us has seen the most', 'what was my rating for heat', 'how high did i rate Ran', 'did i give Heat 5 stars',
     'how many hours have i spent at the movies', 'how many times did we go out in november', "what's the last thing Bo watched", 'what film have i seen the most', 'hey remind me did i see Tar',
     'which movie did i hate the most this year', 'how many movies am i at', 'how many movies am i up to', 'whats the club seen lately', 'my movie count?', 'what are my top films this year',
+    'do i rate films higher than the club', 'does Bo rate movies lower than everyone else', 'am i a harsher critic than Bo', 'am I the toughest critic in the club', 'is Bo generous with stars', 'how harsh am i on movies',
+    'how do my ratings compare to everyone', 'are we harder on films than most',
     'what do i usually give kurosawa', 'have Bo and i seen anything together', 'how many are we at this year', 'who saw the most in october', 'has the club ever been to the angelika',
     'whos in first place', 'how many movies have i logged', 'did i see more movies than last year', 'what has Bo been watching', 'you know how many movies i saw this year?',
     'how many films is that for me now', 'have we gone to suns this month', 'did Bo like Tar', "what was Bo's rating of Ran", 'how many movies has Bo clocked', "who's been out the most",
@@ -59,5 +61,5 @@ NO = [
     'who made Ran', 'what are your top 3', 'what is the club about', 'i rated it a 3 lol', 'when is the next club night', "i'd give it a 4", 'can you believe we saw that',
     'we should see it again', 'who picked this movie', 'everyone shut up', 'have a good night everyone', 'how many minutes is satantango', 'how many of these are on film',
     'the first movie i ever loved was Jaws', 'my last brain cell', 'i need a favorite', 'what movie is this quote from', 'how many batman movies are there', 'did kubrick ever win',
-    'tell us a joke',
+    'tell us a joke', 'are critics harsher now', 'is it a tough watch', 'why are critics so hard on nolan', 'do they rate it R', 'am i too harsh', 'is Heat easy to follow', 'would you rate it higher than Ran',
 ]

@@ -107,6 +107,7 @@ class Facts:
     def without(self, views):
         """The same, had nobody seen these: what was so before them."""
         out, gone = copy(self), {id(v) for v in views}
+        out.__dict__.pop('kept', None)                       # (what was worked out had them in it)
         out.views = [v for v in self.views if id(v) not in gone]
         out._at = [v.at for v in out.views]
         out.viewings = {k: [x for x in seen if id(x.view) not in gone] for k, seen in self.viewings.items()}
@@ -257,6 +258,12 @@ class Look:
         import second_looks
         found = second_looks.looks(self.about, self.start, self.end, self.who, self.mine, posted=self.who is None or self.said is not None)
         return [s for s in found if self.who or self.may_name(s.who)]
+
+    @cached_property
+    def beside(self):
+        """The films they rated in that time, next to the rest of the club's stars and audiences' (star_gaps.Rated)."""
+        import star_gaps
+        return star_gaps.of(self)
 
     @cached_property
     def ever(self):
@@ -622,6 +629,50 @@ def _say_holds_up(look, f):
     return Words(text, 'Holds up', f"{figure(s.last)} star{'' if s.last <= 1 else 's'} every time, {title}", str(s.times), 'times')
 
 
+# …and next to everyone else's stars (star_gaps.py)
+
+def _next_to(side, films):
+    """Higher or lower than theirs, on average and on most of the films: `films` of them at least."""
+    def find(look):
+        import star_gaps
+        it = star_gaps.lean(look.beside, side)
+        if not it or it.films < films or not it.steady:
+            return None
+        if look.said is not None:                            # (the other way round, by what the club can see: then it isn't so)
+            whole = star_gaps.lean(star_gaps.of(look, whole=True), side)
+            if whole and whole.way != it.way:
+                return None
+        return Found(abs(it.average), max((r.view for r in look.beside if r.gap(side) is not None), key=lambda v: v.at), it, subject=('stars next to', side))
+    return find
+
+
+def _say_next_to(side):
+    def say(look, f):
+        from star_gaps import SIDES
+        it, move = f.more, a_star(f.value)
+        text = f"{look.they('rated') if look.over else look.they('rate', 'rates')} films {it.way} than {SIDES[side]} {look.when}"
+        some = '' if look.said is not None else f': {getattr(it, it.way)} of {it.films}'
+        return Words(f'{text}{some}, by {move} on average.', f"Next to {'the club' if side == 'club' else SIDES[side]}", f'{start(move)} {it.way}', moved(it.average), 'on average')
+    return say
+
+
+def _apart(look):
+    """The film they're furthest from the rest of the club on, up or down; level, the latest."""
+    r = max((r for r in look.beside if r.club is not None), key=lambda r: (abs(r.gap('club')), r.view.at), default=None)
+    return r and Found(abs(r.gap('club')), r.view, r)
+
+
+def _say_apart(look, f):
+    r, title = f.more, f.view.film.title
+    return Words(f"{look.they('gave')} {title} {in_stars(r.stars)}. The rest of the club gave it {average(r.club)} on average.", 'Disagreed',
+                 f"{figure(r.stars)} to the club's {average(r.club)}, {title}", moved(r.gap('club')), 'star' if f.value <= 1 else 'stars')
+
+
+def average(n):
+    """Of some stars: '3.7', '4'"""
+    return f'{n:.1f}'.removesuffix('.0')
+
+
 def _nth(n):
     return {3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth', 7: 'seventh', 8: 'eighth', 9: 'ninth', 10: 'tenth'}.get(n) or f"{n}{'th' if 10 < n % 100 < 14 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
@@ -651,6 +702,22 @@ def _say_grew(look, f):
     who = f'both {both(names)}' if n == 2 and alike else both(names)
     return Words(f"{title} {'grows on you' if up else 'wears off'}: {'up' if up else 'down'} {move}{'' if alike else ' on average'} for {who} on a rewatch.",
                  'Grew on you' if up else 'Wore off', f"{'Up' if up else 'Down'} {move} for {n} of you, {title}", moved(sum(s.change for s in ss) / n), 'star' if f.value <= 1 else 'stars')
+
+
+FAVORITE_OF = 3                  # people with stars for it
+
+
+def _top_film(look):
+    """Of what the club rated in that time, by its own ranking (film_ranks.py)."""
+    import film_ranks
+    p = next((p for p in film_ranks.ranking(look.facts, True, look.start, look.end) if p.of >= FAVORITE_OF), None)
+    return p and Found(p.average, p.view, p)
+
+
+def _say_top_film(look, f):
+    from film_ranks import stars_from
+    title = f.view.film.title
+    return Words(f"The club's favorite {look.when}: {title}, {stars_from(f.value, f.more.of)}.", 'Favorite', f'{average(f.value)} stars, {title}', average(f.value), 'stars')
 
 
 TOGETHER = 4                     # people, before it's a crowd
@@ -842,6 +909,10 @@ METRICS = {m.key: m for m in (
     Metric('changed', 'ratings', 'edit', .5, 2, _changed, _say_changed),
     Metric('second_time', 'ratings', 'edit', .25, 1, _second_time, _say_second_time),
     Metric('holds_up', 'ratings', 'check', 3, 6, _holds_up, _say_holds_up),
+    Metric('next_to_club', 'next to', 'users', .25, 1, _next_to('club', 5), _say_next_to('club')),
+    Metric('next_to_all', 'next to', 'users', .25, 1, _next_to('audience', 10), _say_next_to('audience')),
+    Metric('apart', 'ratings', 'edit', 1.5, 3, _apart, _say_apart),
+    Metric('top_film', 'ratings', 'records', 4, 5, _top_film, _say_top_film),
     Metric('grew', 'ratings', 'edit', .5, 2, _grew, _say_grew),
     Metric('running_into', 'people', 'user', 3, 6, _running_into, _say_running_into),
     Metric('most_seen', 'together', 'users', TOGETHER, 8, _most_seen, _say_most_seen),
@@ -852,19 +923,19 @@ METRICS = {m.key: m for m in (
     Metric('longest', 'oddities', 'clock', 120, 240, _longest, _say_longest),
     Metric('low_point', 'theatres', 'warning', 1, 4, _low_point, _say_low_point),
 )}
-THEIRS = ('genre', 'age', 'weeks', 'time_of_day', 'longest_sit', 'again', 'on_film', 'changed', 'second_time', 'holds_up')
-CLUBS = ('running_into', 'most_seen', 'biggest_night', 'only_one', 'nights', 'grew')
+THEIRS = ('genre', 'age', 'weeks', 'time_of_day', 'longest_sit', 'again', 'on_film', 'changed', 'second_time', 'holds_up', 'next_to_club', 'next_to_all', 'apart')
+CLUBS = ('top_film', 'running_into', 'most_seen', 'biggest_night', 'only_one', 'nights', 'grew')
 CARD = (*CLUBS, 'changed', 'oldest', 'longest', 'low_point')        # in the order a card has them (the year's: years.py)
 
 
-NOT_A_FILM = {'age', 'weeks', 'time_of_day', 'nights', 'second_time'}   # one film's poster beside these would say it's about that film
+NOT_A_FILM = {'age', 'weeks', 'time_of_day', 'nights', 'second_time', 'next_to_club', 'next_to_all'}   # one film's poster beside these would say it's about that film
 
 # When one of somebody's is news again, once it's been said (stat_news.py: the bot says it in the channel by itself). One that counts
 # has steps, (the first ones, and then every so many); a record is news when it's beaten; one that drifts with every film is said once a year.
-# (Not `changed`: a post about that film gets a short reply there and then.)
+# (Not `changed`: a post about that film gets a short reply there and then. Nor `apart`: that somebody's alone on a film is theirs to bring up.)
 RECORD, ONCE = 'record', 'once a year'
 STEPS = {'weeks': ((4,), 4), 'on_film': ((3, 5, 10), 10), 'again': ((2, 3, 4, 5), 5), 'holds_up': ((3, 4, 5), 5), 'longest_sit': RECORD,
-         'genre': ONCE, 'age': ONCE, 'time_of_day': ONCE, 'second_time': ONCE}
+         'genre': ONCE, 'age': ONCE, 'time_of_day': ONCE, 'second_time': ONCE, 'next_to_club': ONCE, 'next_to_all': ONCE}
 
 
 def step(key, value):
@@ -933,6 +1004,7 @@ def tidbit(look, key, f):
 
 
 YOURS, ON_THEIR_PAGE, ON_THE_CLUBS = 3, 2, 2
+IN_ITS_OWN_PLACE = {'next_to_club', 'next_to_all'}      # a panel on the same page says these about all of their films (star_gaps.panel)
 
 
 def of_person(group, user, viewer, every=False):
@@ -945,7 +1017,8 @@ def of_person(group, user, viewer, every=False):
     f = facts(group)
     for year in (f.now.year, f.now.year - 1):
         look = Look(f, str(year), user.id, mine)
-        found = pick(look, THEIRS, YOURS if mine else ON_THEIR_PAGE, turns=True)
+        n = YOURS if mine else ON_THEIR_PAGE
+        found = pick(look, [key for key in THEIRS if key not in IN_ITS_OWN_PLACE], n, turns=True) or pick(look, THEIRS, n)
         if found:
             shown = {key for key, _ in found}
             rest = [(key, g) for _, key, g in ranked(look, THEIRS) if key not in shown] if every else []
@@ -954,10 +1027,12 @@ def of_person(group, user, viewer, every=False):
 
 
 def of_club(group, period, every=False):
-    """The same for the club's month."""
+    """The same for the club's month. `every`: with its top films of all time."""
+    import film_ranks
     look = Look(facts(group), period)
     found = [(key, f) for _, key, f in ranked(look, CARD)] if every else pick(look, CLUBS, ON_THE_CLUBS, turns=not look.over)
-    return [tidbit(look, key, f) for key, f in found]
+    top = film_ranks.stat(look.facts, 'top_films', 'all') if every else None
+    return [tidbit(look, key, f) for key, f in found] + ([top] if top else [])
 
 
 def one(group, name, viewer=None, named=None, heard=None, said=None, own=False):
@@ -965,8 +1040,11 @@ def one(group, name, viewer=None, named=None, heard=None, said=None, own=False):
     or isn't theirs to see. `named`, `heard`, `said`: a Look's, for one that goes in the club's channel. `own`: it's them
     telling the club, so it doesn't matter that they've turned theirs off for others."""
     from app import db, User
+    import film_ranks
     key, whose, period = (name.split(':') + ['', ''])[:3]
     f = facts(group)
+    if key in film_ranks.KEYS:                               # (of no month or year: a film's place in the club's ranking)
+        return film_ranks.stat(f, key, period, posted=named is not None) if whose == 'club' else None
     user = db.session.get(User, int(whose)) if whose.isdigit() else None
     if key not in (THEIRS if user else CARD) or (whose != 'club' and (not user or not user.is_active or user.id not in f.members)):
         return None

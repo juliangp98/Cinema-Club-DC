@@ -86,6 +86,25 @@ def stats_embed(d):
     return _card(title, embeds.fit_lines([f"- {plain(t['text'])}" for t in d['items']], 3900))
 
 
+APART = 5                        # films, each way
+
+
+def stars_embed(d):
+    """My stars next to the rest of the club's, and next to audiences' (backend/star_gaps.py): what they come to, and the films they're furthest apart on."""
+    url = f'{SITE_URL}/me?tab=stubs'
+    if not d['sides']:
+        return _card('My stars', "Not enough to go by yet. It takes five films with your stars, from Letterboxd, that the club or audiences have rated too.", url)
+    embed = _card('My stars', '\n\n'.join(f"**{plain(s['text'])}**\n{s['counted']}" for s in d['sides']), url)
+    side = d['sides'][0]['key']
+    theirs = "the club's" if side == 'club' else "audiences'"
+    apart = sorted((f for f in d['films'] if f['gaps'][side]), key=lambda f: (-abs(f['gaps'][side]), f['title']))
+    for title, mine in (('You liked more', [f for f in apart if f['gaps'][side] > 0]), ('You liked less', [f for f in apart if f['gaps'][side] < 0])):
+        if mine:
+            embed.add_field(name=title, inline=False, value=embeds.fit_lines(
+                [f"**{plain(f['title'])}** {f['stars']:.1f} to {theirs} {f[side]:.1f}" for f in mine[:APART]], 1000))
+    return embed
+
+
 def stat_embed(t, alone=False):
     """One of them by itself: its number, the sentence, and the film's poster if it's about one, or its icon. `alone`: only they know
     about a film it counts."""

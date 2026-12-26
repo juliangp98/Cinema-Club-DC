@@ -14,7 +14,7 @@ from zlib import crc32
 
 import film_pool
 import places
-from tidbits import (FEW, KINDS, METRICS, Found, Look, Metric, Words, _as_lines, a_star, about, both, facts, find, hours, in_stars, number, pick, rare, ranked, stars,
+from tidbits import (FEW, KINDS, METRICS, Found, Look, Metric, Words, _as_lines, a_star, about, average, both, facts, find, hours, in_stars, number, pick, rare, ranked, stars,
                      start, times)
 
 
@@ -253,7 +253,7 @@ METRICS.update({m.key: m for m in (
     Metric('month', 'time', 'calendar', 4, 16, _month, None),
     Metric('decade', 'taste', 'calendar', 4, 12, _decade, None),
 )})
-CLUBS = ('bookends', 'big_month', 'nights', 'hours', 'running_into', 'most_seen', 'biggest_night', 'only_one', 'grew', 'changed', 'decades', 'oldest', 'longest', 'low_point')
+CLUBS = ('top_film', 'bookends', 'big_month', 'nights', 'hours', 'running_into', 'most_seen', 'biggest_night', 'only_one', 'grew', 'changed', 'decades', 'oldest', 'longest', 'low_point')
 
 
 class _Card(Look):
@@ -316,9 +316,12 @@ LINES = {
     'decade': lambda f: f'{films(f.value)} from the {f.more}s',
     'changed': lambda f: f'took {f.view.film.title} from {in_stars(f.more.first)} to {stars(f.more.last)}',
     'second_time': lambda f: f"likes a film {'more' if f.more > 0 else 'less'} on a rewatch, by {a_star(f.value)} on average",
+    'next_to_club': lambda f: f'rates films {f.more.way} than the rest of the club, by {a_star(f.value)} on average',
+    'next_to_all': lambda f: f'rates films {f.more.way} than audiences, by {a_star(f.value)} on average',
+    'apart': lambda f: f'gave {f.view.film.title} {in_stars(f.more.stars)}, and the rest of the club {average(f.more.club)}',
     'holds_up': lambda f: f'{in_stars(f.more.last)} for {f.view.film.title}, all {number(f.more.times)} times',
 }
-NAMES_IT = {'longest_sit', 'again', 'caught', 'changed', 'holds_up'}    # the ones a film's poster goes beside
+NAMES_IT = {'longest_sit', 'again', 'caught', 'changed', 'holds_up', 'apart'}    # the ones a film's poster goes beside
 
 
 def everyone(group, year, may, said=None):

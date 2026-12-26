@@ -145,8 +145,14 @@ async def my_stats(m, u=''):
     if u != m.uid:
         return menu.to('their-stats', u=u) if u else menu.to('stats', u=m.uid)
     d = await _stats(m)
-    return menu.Card(people_embeds.stats_embed(d), films.rows_of(pick_a_stat(d, menu.to('stat', n=menu.PICK, u=u))),
+    return menu.Card(people_embeds.stats_embed(d), films.rows_of(pick_a_stat(d, menu.to('stat', n=menu.PICK, u=u)), [menu.button("My stars next to everyone's", menu.to('stars'))]),
                      site=('On your page', f'{SITE_URL}/me?tab=stubs'))
+
+
+@menu.screen('stars', parent='stats')
+async def my_stars(m):
+    """Whether you're harder on films than the rest of the club, or than audiences."""
+    return menu.Card(people_embeds.stars_embed(await _about(api.get('/api/internal/stars', **m.who))), site=('Film by film', f'{SITE_URL}/me?tab=stubs'))
 
 
 @menu.screen('stat', parent='stats', kind=OWN)

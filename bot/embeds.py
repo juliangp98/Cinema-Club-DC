@@ -87,6 +87,24 @@ def leaderboard_embed(board, by, period, now, line=None):
     return embed
 
 
+def club_stars(f):
+    """'4.3 from 5 of you'"""
+    return f"{f['average']:.1f} from {f['of']} of you"
+
+
+def film_ranks_embed(board, first=0, page=10):
+    """The club's own ranking of the films it has rated, `page` of them from `first` on. `yours` is only there for whoever asks."""
+    embed = discord.Embed(title="The club's films, ranked", colour=AMBER, url=f'{SITE_URL}/club?tab=leaderboard&of=films')
+    films = board['films'][first:first + page]
+    embed.description = '\n'.join(f"{place(f['place'])} **{plain(f['title'])}** {club_stars(f)}" + (f", you {f['yours']:.1f}" if f.get('yours') is not None else '')
+                                  for f in films) or 'Nothing yet. It goes by the stars on what Letterboxd users in the club log.'
+    if films and _image_url(films[0].get('poster_url')):
+        embed.set_thumbnail(url=_image_url(films[0]['poster_url']))
+    if board['total'] > first + len(films):
+        embed.set_footer(text=f"And {board['total'] - first - len(films)} more")
+    return embed
+
+
 def short_day(iso):
     """'Sat 10/18'."""
     return datetime.fromisoformat(iso).strftime('%a %-m/%-d')
@@ -284,8 +302,8 @@ def schedule_embed(week, title, theatre=None, empty_text=NOTHING_ON):
     return embed
 
 
-def movie_embed(showtimes, movie):
-    """Detail card for one movie + its upcoming showtimes."""
+def movie_embed(showtimes, movie, rank=None):
+    """Detail card for one movie + its upcoming showtimes. `rank`: its place among the films the club has rated ({rank, total})."""
     ratings = movie.get('ratings') or []
     bits = []
     if movie.get('release_year'):
@@ -308,6 +326,8 @@ def movie_embed(showtimes, movie):
         rating_bits.insert(0, f"TMDB: {movie['vote_average']:.1f}")
     if rating_bits:
         desc_parts.append(' · '.join(rating_bits[:4]))
+    if rank and rank['rank']:
+        desc_parts.append(f"The club: **{club_stars(rank['rank'])}**, number {rank['rank']['place']} of {rank['total']}")
     if movie.get('description'):
         desc_parts.append(movie['description'][:500])
 
@@ -860,9 +880,9 @@ HELP_SECTIONS = [
         ('Polls', "in `/play`: what's open, and your ballot. Organizers make them there, and mark the answers"),
     ]),
     ('You and the club', [
-        ('/profile', "yours: stubs (check in, fix one), watchlist, stats, your month on a card. Then your settings: taste, Letterboxd, alerts, privacy (what I say about you) and account"),
+        ('/profile', "yours: stubs (check in, fix one), watchlist, stats, your stars next to everyone's, your month on a card. Then your settings: taste, Letterboxd, alerts, privacy (what I say about you) and account"),
         ('Someone else', "`/profile member:` their stubs, stats, month and watchlist, compare, give kernels"),
-        ('/club', "the club at a glance: the leaderboard, the month's card and the year's, theatres and keys, and Members"),
+        ('/club', "the leaderboard, your films ranked, the month's card and the year's, theatres and keys, and Members"),
         ('Invite someone', "in `/club`, Members: your own link, for a friend. Organizers answer whoever asks"),
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
         ('By myself', "what's on tonight, milestones, new stats and the month's card, if your club has them on. To keep your name out of all of it: `/profile`, Privacy"),

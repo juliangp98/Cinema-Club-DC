@@ -444,7 +444,8 @@ async def _named_film(f, asker):
 async def _film(f, w, p, asker):
     film, at, (start, end, when) = await _named_film(f, asker), await place(p), window(w)
     shows = await api.get('/api/internal/showtimes', **{**asker, **at.args}, movie_id=film['id'], theatre=at.theatre, start=start, end=end, limit=300)
-    embed = embeds.movie_embed(shows, film)
+    ranked = await api.get('/api/internal/film-ranks', **{'group_id': club(), **asker}, film=film['id']) if club() is not None and film.get('id') else None
+    embed = embeds.movie_embed(shows, film, ranked)
     if not shows:
         embed.set_footer(text=f'Not playing{at.there} {when}')
     return film, at, shows, embed, ('Film page', f"{SITE_URL}/films/{film['id']}")

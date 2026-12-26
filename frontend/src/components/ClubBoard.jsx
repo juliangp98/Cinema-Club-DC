@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import Avatar from "../ui/Avatar";
 import { CardState } from "../ui/Loading";
 import PersonLink, { PeopleLinks } from "../ui/PersonLink";
@@ -6,10 +7,13 @@ import Place from "../ui/Place";
 import { Segmented } from "../ui/TicketRow";
 import { useJson } from "../api";
 import { KERNEL_PARTS } from "../kernels";
+import FilmRanks from "./FilmRanks";
 
 // The club's leaderboard (R15): this month, this year or all time — kernels
 // earned in the period as a bar by where they came from, the period's
 // superlatives, and each member's stats a tap away. (club_stats.py)
+// Films: every film the club has rated, best first (FilmRanks, ?of=films).
+const OF = [{ status: "members", label: "Members" }, { status: "films", label: "Films" }];
 
 export const PERIODS = [
   { status: "month", label: "This month" },
@@ -47,6 +51,19 @@ function Stats({ s }) {
 }
 
 export default function ClubBoard({ group, apiBase, viewerId }) {
+  const [params, setParams] = useSearchParams();
+  const of = params.get("of") === "films" ? "films" : "members";
+  return (
+    <>
+      <div className="club-board-of">
+        <Segmented label="Whose leaderboard" options={OF} value={of} onChange={v => v && setParams({ tab: "leaderboard", ...(v === "films" ? { of: v } : {}) }, { replace: true })} />
+      </div>
+      {of === "films" ? <FilmRanks group={group} apiBase={apiBase} me={viewerId} /> : <MemberRanks group={group} apiBase={apiBase} viewerId={viewerId} />}
+    </>
+  );
+}
+
+function MemberRanks({ group, apiBase, viewerId }) {
   const [period, setPeriod] = useState("month");
   const { data, error, reload } = useJson(`${apiBase}/api/groups/${group.id}/leaderboard?period=${period}`, { keep: true, refreshOn: "kernels" });
   const rows = data?.rows || [];

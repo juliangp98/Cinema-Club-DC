@@ -15,7 +15,7 @@ import people_embeds
 import wording
 from .shared import (DEFAULT_GROUP_ID, PUBLIC, SITE_URL, api, backend_ready, channel_for, client, club, club_for_guild, club_now,
                      connected_clubs, is_home_guild, movies_channel, recap_periods, refresh_servers, register)
-from . import alerts, front_desk, menu, profile      # used at call time, so the order they load in doesn't matter
+from . import alerts, films, front_desk, menu, profile      # used at call time, so the order they load in doesn't matter
 
 
 @menu.command('help', 'A quick guide to the club bot’s commands')
@@ -31,7 +31,7 @@ async def help_screen(m):
 # ─── /club ────────────────────────────────────────────────────────────────────
 
 PAGES = [app_commands.Choice(name=name, value=screen) for name, screen in (
-    ('Leaderboard', 'leaderboard'), ('The month', 'month'), ('Theatres and keys', 'keys'), ('Members', 'members'),
+    ('Leaderboard', 'leaderboard'), ('Films, ranked', 'film-ranks'), ('The month', 'month'), ('Theatres and keys', 'keys'), ('Members', 'members'),
     ('Quotes', 'quotes'), ('Club settings', 'club-settings'))]
 
 
@@ -46,13 +46,13 @@ async def club_cmd(interaction: discord.Interaction, page: app_commands.Choice[s
 async def the_club(m):
     """The club at a glance, and a button for each thing that's everyone's."""
     c = await api.get('/api/internal/club', **m.who, is_admin='1' if m.manages else None)
-    return menu.Card(club_embeds.club_embed(c), [_about_it() + [menu.button('Members', menu.to('members')), menu.button('Quotes', menu.to('quotes'))],
-                                                 [menu.button('Club settings', menu.to('club-settings'))] if c['may'] else []],
+    return menu.Card(club_embeds.club_embed(c), [_about_it(), [menu.button('Members', menu.to('members')), menu.button('Quotes', menu.to('quotes'))]
+                                                 + ([menu.button('Club settings', menu.to('club-settings'))] if c['may'] else [])],
                      site=('Club page', f'{SITE_URL}/club'))
 
 
 def _about_it():
-    return [menu.button('Leaderboard', menu.to('leaderboard')), menu.button('The month', menu.to('month')),
+    return [menu.button('Leaderboard', menu.to('leaderboard')), menu.button('Films, ranked', menu.to('film-ranks')), menu.button('The month', menu.to('month')),
             menu.button('Theatres and keys', menu.to('keys'))]
 
 
@@ -95,6 +95,34 @@ async def the_leaderboard_card(p, by='films', period='month'):
     board = await _board(by, period, PUBLIC)
     line = wording.pick_in(p.channel, wording.board(board, by, period))
     return menu.Card(embeds.leaderboard_embed(board, by, period, club_now(), line), [[menu.button('My kernels', menu.to('my-kernels'))]])
+
+
+# ─── The films it has rated ───────────────────────────────────────────────────
+
+A_PAGE = 10
+
+
+async def _film_ranks(n, asker):
+    board = await api.get('/api/internal/film-ranks', **{'group_id': club(), **asker})
+    first = min(int(n), max(len(board['films']) - 1, 0) // A_PAGE) * A_PAGE if n.isdigit() else 0
+    return board, first, embeds.film_ranks_embed(board, first, A_PAGE)
+
+
+@menu.screen('film-ranks', parent='club', kind='board')
+async def film_ranks(m, n='0'):
+    """Every film the club has rated, best first."""
+    board, first, embed = await _film_ranks(n, m.who)
+    rated, pages = board['films'], [(f'{i + 1} to {min(i + A_PAGE, len(board["films"]))}', str(i // A_PAGE)) for i in range(0, len(board['films']), A_PAGE)]
+    listed = [(f"{f['place']}. {f['title']}", f['id'], embeds.club_stars(f)) for f in rated[first:first + A_PAGE] if f['id']]
+    return menu.Card(embed, films.rows_of(
+        listed and menu.pick('Pick a film', listed, menu.to('film', f=menu.PICK)),
+        len(pages) > 1 and menu.pick('Which places', pages[:films.MOST], m.same(n=menu.PICK), chosen=str(first // A_PAGE))),
+                     site=('All of them, on the site', f'{SITE_URL}/club?tab=leaderboard&of=films'), post=bool(rated))
+
+
+@film_ranks.public
+async def film_ranks_card(_, n='0'):
+    return menu.Card((await _film_ranks(n, PUBLIC))[2], site=('All of them', f'{SITE_URL}/club?tab=leaderboard&of=films'))
 
 
 @menu.screen('my-kernels', parent='leaderboard')

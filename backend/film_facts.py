@@ -34,7 +34,7 @@ TOP = 12                            # of the cast, with their photos and who the
 STILLS = 5
 POSTERS, KEYWORDS, ALSO = 3, 40, 15
 ENGLISH = ('US', 'GB', 'AU')
-WANTS = 2                           # one more whenever _look_up keeps something it didn't: then each film's asked again, once
+WANTS = 3                           # one more whenever _look_up keeps something it didn't: then each film's asked again, once
 AGAIN, TRIES = timedelta(days=30), 3
 NO_SUCH_FILM = 34                   # TMDB's own code for it: a 404 without that is something else's
 TOO_MANY = 3                        # films it says it hasn't got, in one batch: that's not the films
@@ -131,7 +131,7 @@ def _save(tmdb_id, facts):
     row.directors_json, row.cast_json, row.stills_json = keep(f.get('directors')), keep(f.get('cast')), keep(f.get('stills'))
     row.cast_names = '\n'.join(f.get('names') or [])
     row.runtime, row.language, row.series_id = f.get('runtime'), f.get('language'), f.get('series')
-    row.revenue, row.budget, row.audience = f.get('revenue'), f.get('budget'), f.get('audience')
+    row.revenue, row.budget, row.audience, row.votes = f.get('revenue'), f.get('budget'), f.get('audience'), f.get('votes')
     row.keywords_json, row.posters_json, row.also_json, row.asked_for = keep(f.get('keywords')), keep(f.get('posters')), keep(f.get('also')), WANTS
     row.genres, row.imdb_id = (f['film']['genres'], f['film']['imdb_id'] or None) if facts else (None, None)
     row.asked_at, row.missing_at, row.tries = now, None, row.tries + 1

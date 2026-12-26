@@ -14,7 +14,7 @@ import ActionError, { useAction } from "../ui/ActionError";
 import { metaLine, RatingBadges, Awards, CastScroll, Trailer, parseAwards } from "../components/film/FilmInfo";
 import "./FilmPage.css";
 import { groupParam } from "../scope";
-import { WatchDiscordPrompt } from "../ui/DiscordShare";
+import { StatShare, WatchDiscordPrompt } from "../ui/DiscordShare";
 import { WatchAlertPrompt, watchPromptOf } from "../ui/AlertPrompts";
 import { longDayDate, time, monthDay } from "../dates";
 import usePageMeta, { filmLd } from "../seo";
@@ -22,6 +22,7 @@ import { soldOutLabel } from "../ui/TicketRow";
 import ToggleChip from "../ui/ToggleChip";
 import { cityOf } from "../places";
 import { stars } from "../ui/stars";
+import { FILMS_RANKED } from "../components/FilmRanks";
 
 const dayLabel = longDayDate, timeLabel = time, shortDay = monthDay;
 const dateRange = (a, b) => (!a ? "" : shortDay(a) === shortDay(b) ? shortDay(a) : `${shortDay(a)} – ${shortDay(b)}`);
@@ -42,14 +43,28 @@ function People({ label, people }) {
   );
 }
 
-// The stars you gave it each time: "You ★★★, then ★★★★½". Only you see this.
-function YourStars({ given }) {
+// What the club gave it, and its place among every film the club has rated (backend/film_ranks.py), to share by itself.
+function ClubStars({ rank, stat, ...who }) {
+  if (!rank) return null;
+  return (
+    <div className="film-club-group">
+      <span className="film-club-label">The club's stars</span>
+      <span className="film-club-rank"><strong>{rank.average.toFixed(1)}</strong> from {rank.of} of you, <Link to={FILMS_RANKED}>number {rank.place} of {rank.total}</Link></span>
+      {stat && <StatShare stat={stat} {...who} />}
+    </div>
+  );
+}
+
+// The stars you gave it each time: "You ★★★, then ★★★★½", and how that is next to the rest of the club and to audiences
+// (`nextTo`: backend/star_gaps.py). Only you see this.
+function YourStars({ given, nextTo }) {
   if (!given?.length) return null;
   const inWords = given.map(n => `${Math.floor(n) || ""}${n % 1 ? "½" : ""}`).join(", then ");
   return (
     <div className="film-club-group">
       <span className="film-club-label">You</span>
       <span className="film-stars" role="img" aria-label={`You gave it ${inWords} out of 5`}>{given.map(stars).join(", then ")}</span>
+      {nextTo?.map(s => <span key={s.key} className="film-stars-next">{s.text} ({s.theirs.toFixed(1)}{s.of ? `, from ${s.of} of you` : ""})</span>)}
     </div>
   );
 }
@@ -82,6 +97,7 @@ export default function FilmPage({ user, apiBase, groupId }) {
         + (m.description ? ` ${m.description.slice(0, 160)}` : ""),
     };
   }, [data]);
+  const { data: clubStars } = useJson(groupId && data?.club ? `${apiBase}/api/films/${id}/stars?group_id=${groupId}` : null);
   const missing = loadError?.status === 404;
 
   const { openShowtime, sheet } = useShowtimeSheet({
@@ -171,7 +187,7 @@ export default function FilmPage({ user, apiBase, groupId }) {
 
   const { movie, club, rare, interest } = data;           // club is null in public mode (R5a)
   const genres = (movie.genres || "").split(",").map(g => g.trim()).filter(Boolean);
-  const hasClub = club ? club.wanters.length || club.going.length || club.seen.length || data.your_stars?.length : 0;
+  const hasClub = club ? club.wanters.length || club.going.length || club.seen.length || data.your_stars?.length || clubStars?.rank : 0;
 
   return (
     <div className="film-page">
@@ -215,12 +231,13 @@ export default function FilmPage({ user, apiBase, groupId }) {
       </section>
 
       <div className="page film-body">
-        {hasClub > 0 && (
+        {!!hasClub && (
           <section className="film-club">
             <People label="Going" people={club.going} />
             <People label="Want to see it" people={club.wanters} />
             <People label="Seen it" people={club.seen} />
-            <YourStars given={data.your_stars} />
+            <YourStars given={data.your_stars} nextTo={clubStars?.next_to} />
+            <ClubStars rank={clubStars?.rank} stat={clubStars?.stat} apiBase={apiBase} groupId={groupId} me={user?.id} />
           </section>
         )}
 

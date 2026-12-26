@@ -85,11 +85,11 @@ def test_the_club_at_a_glance(bot):
     assert said['5 members'] == 'Ana, Cy, Oz, and 2 on the site' and 'Bo' not in a.text            # Bo isn't in the server: counted
     assert 'New showtimes go up here for' not in said
     assert a.menu.private and a.channel.up == []                                                    # hers, until she posts it
-    assert a.labels == ['Leaderboard', 'The month', 'Theatres and keys', 'Members', 'Quotes', 'Back', 'Home', 'Post it here', 'Club page']
+    assert a.labels == ['Leaderboard', 'Films, ranked', 'The month', 'Theatres and keys', 'Members', 'Quotes', 'Back', 'Home', 'Post it here', 'Club page']
     a.press('Post it here')
     [post] = a.channel.up
     assert 'Ana, Oz' in post.text and 'Cy' not in post.text and '5 members' in post.text            # Cy never wants to be named there
-    assert post.labels == ['Leaderboard', 'The month', 'Theatres and keys', 'Club page']
+    assert post.labels == ['Leaderboard', 'Films, ranked', 'The month', 'Theatres and keys', 'Club page']
     a.press('Leaderboard', on=post)
     assert a.embed.title == 'December' and a.menu.private and len(a.channel.up) == 1
 
@@ -454,3 +454,29 @@ def test_what_comes_up_each_day(bot):
         assert said['shuffled'] and set(said['puzzle']) == {'deep_cuts', 'four_reels', 'run', 'connect'} and 'odd' not in said['trivia']
     a = ana().open('rotation')
     assert a.labels[0] == 'Back' and 'organizer' in a.text.lower()                          # a member can look, and not change it
+
+
+def test_the_films_it_has_rated(bot, ids):
+    """Best first, ten at a time, with your own stars; in the channel, only what it has seen, and nobody's."""
+    import json
+    from datetime import date
+    from app import app, db, Movie, Stub, StubPost
+    a = ana().open('film-ranks')
+    assert 'Nothing yet' in a.text and 'Post it here' not in a.labels
+    with app.app_context():
+        for i in range(12):
+            db.session.add(Movie(title=f'Film {i:02d}', release_year='1985'))
+            for who in ('Ana', 'Oz'):
+                db.session.add(s := Stub(user_id=ids[who], title=f'Film {i:02d}', title_key=f'film {i:02d}', year=1985, seen_on=date(2026, 12, 1 + i), place='home', source='post', rating=5 - i * .25 // .5 / 2))
+                db.session.flush()
+                db.session.add(StubPost(message_id=f's{s.id}', group_id=1, stub_id=s.id, username=who.lower(), read_json=json.dumps({'rating': s.rating})))
+        db.session.commit()
+    a = ana().type(bot.club_cmd).press('Films, ranked')
+    assert a.embed.title == "The club's films, ranked" and '**Film 00** 5.0 from 2 of you, you 5.0' in a.text and 'Film 11' not in a.text
+    assert a.embed.footer.text == 'And 2 more'
+    [post] = ana().open('film-ranks').channel.up                                                   # (it starts where the leaderboard does)
+    assert '**Film 00** 5.0 from 2 of you' in post.text and ', you' not in post.text
+    a.pick('Which places', '11 to 12')
+    assert 'Film 11' in a.text and 'Film 00' not in a.text and a.embed.footer.text is None
+    a.pick('Pick a film', next(label for label, *_ in a.options('Pick a film') if 'Film 11' in label))
+    assert a.embed.title == 'Film 11' and 'The club: **2.5 from 2 of you**, number 11 of 12' in a.text

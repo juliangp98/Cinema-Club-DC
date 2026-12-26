@@ -139,15 +139,18 @@ def test_what_only_the_club_is_asked(club):
     import visitors
     import quizzes
     import stubs
-    from app import app, db, Stub
+    from app import app, db, Stub, StubPost
     day = datetime.utcnow().date() - timedelta(days=30)
     with app.app_context():
         for i, (title, year, *_) in enumerate(FILMS[:8]):
             for uid in club['ids'][:1 + i % 3]:
-                db.session.add(Stub(user_id=uid, title=title, title_key=stubs.title_key(title), year=year, tmdb_id=870000 + i, seen_on=day, logged_on=day, place='home', source='letterboxd', rating=3 + i % 3 / 2))
+                db.session.add(s := Stub(user_id=uid, title=title, title_key=stubs.title_key(title), year=year, tmdb_id=870000 + i, seen_on=day, logged_on=day, place='home', source='post', rating=3 + i % 3 / 2))
+                db.session.flush()
+                if i != 2:                                                                         # (one film.s are in their diaries: nobody else can see those)
+                    db.session.add(StubPost(message_id=f'p{s.id}', group_id=club['G'], stub_id=s.id, username=f'u{uid}', read_json=json.dumps({'rating': s.rating})))
         db.session.commit()
     seen, rated = numbers(club, 'seen'), numbers(club, 'rated')
-    assert set(seen.values()) == {2, 3} and set(rated) == {t for t, n in seen.items() if n == 3}
+    assert set(seen.values()) == {2, 3} and set(rated) == {t for t, n in seen.items() if n == 3} - {FILMS[2][0]}
     with app.test_request_context():
         assert not {'seen', 'rated'} & {m['value'] for m in visitors.modes('higher_lower')}          # nobody without an account hears of them
         assert not {'seen', 'rated'} & set(quizzes._ways_for(visitors.Everyone))

@@ -108,12 +108,11 @@ def _showings(group):
 
 
 def _ours(group):
-    """({film: how many of the club have seen it}, {film: the stars they gave it}), without anybody who's quiet (tidbits.py)."""
+    """{film: how many of the club have seen it}, without anybody who's quiet (tidbits.py)."""
     def read():
         import digest_sections
         import places
-        h = digest_sections.History(group, places.club_now(group))
-        return {k: len(v) for k, v in h.seen.items()}, dict(h.stars)
+        return {k: len(v) for k, v in digest_sections.History(group, places.club_now(group)).seen.items()}
     return once(('club_films', group.id), read)
 
 
@@ -122,13 +121,16 @@ def _same(f):
 
 
 def _seen(group):
-    seen, _ = _ours(group)
+    seen = _ours(group)
     return lambda f: seen[_same(f)] if seen.get(_same(f), 0) >= OF_US else None
 
 
 def _rated(group):
-    _, stars = _ours(group)
-    return lambda f: round(sum(stars[_same(f)]) / len(stars[_same(f)]), 1) if len(stars.get(_same(f), ())) >= STARS_OF else None
+    """What its page and the club's ranking say (film_ranks.py): stars nobody else can see aren't in it."""
+    import film_ranks
+    import tidbits
+    known = once(('club_averages', group.id), lambda: {p.film.same: round(p.average, 1) for p in film_ranks.ranking(tidbits.facts(group)) if p.of >= STARS_OF})
+    return lambda f: known.get(_same(f))
 
 
 # ─── In words ─────────────────────────────────────────────────────────────────

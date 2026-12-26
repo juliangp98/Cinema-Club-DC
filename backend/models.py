@@ -1417,7 +1417,8 @@ class FilmFacts(db.Model):
     genres = db.Column(db.Text)                               # TMDB's alone (a film of ours has OMDb's too)
     revenue = db.Column(db.BigInteger)                        # worldwide, in the dollars of the day (compare.py says which mean something)
     budget = db.Column(db.BigInteger)
-    audience = db.Column(db.Float)                            # its users' score, of 10
+    audience = db.Column(db.Float)                            # its users' score, of 10…
+    votes = db.Column(db.Integer)                             # …and how many of them gave one
     keywords_json = db.Column(db.Text)                        # JSON: [what it's about, …]
     posters_json = db.Column(db.Text)                         # JSON: [a poster with no words on it, …], best first
     also_json = db.Column(db.Text)                            # JSON: [what else it's called in English, …] (answers.py)

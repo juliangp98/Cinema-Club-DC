@@ -54,7 +54,18 @@ button.club-tonight-title:hover { color: var(--amber); }
 .club-map-text { position: absolute; inset: auto 0 0; padding: 2.5rem 1rem 0.8rem; display: flex; flex-direction: column; background: linear-gradient(to top right, rgba(31, 7, 12, 0.92), transparent 58%);
   text-shadow: 0 0 5px var(--map-land), 0 0 5px var(--map-land); }
 .club-map-text .deco { font-weight: 400; font-size: var(--fs-lg); color: var(--amber-bright); }
-.club-month, .club-latest { margin-bottom: 1.75rem; }
+.club-month, .club-latest, .club-top { margin-bottom: 1.75rem; }
+/* The club's top films (ClubHome): a row of posters, to swipe along on a phone */
+.club-top-films { list-style: none; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 1.1rem; }
+.club-top-films a, .club-top-films li { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.club-top-poster { width: 100%; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); object-fit: cover; }
+.club-top-what { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 0.4rem; font-size: var(--fs-sm); }
+.club-top-title { font-size: var(--fs-xs); color: var(--muted); line-height: 1.3; overflow-wrap: anywhere; }
+@media (max-width: 767px) {
+  .club-top-films { display: flex; gap: 0.75rem; overflow-x: auto; margin: 0 -0.85rem; padding: 0 0.85rem; scrollbar-width: none; }
+  .club-top-films::-webkit-scrollbar { display: none; }
+  .club-top-films > li { flex: 0 0 96px; }
+}
 .club-month-body { display: grid; gap: 1.1rem 2.5rem; }
 .film-bars-what { margin-bottom: 0.7rem; }
 .film-bars { list-style: none; display: flex; flex-direction: column; gap: 0.55rem; }
@@ -130,6 +141,8 @@ button.club-tonight-title:hover { color: var(--amber); }
 @media (max-width: 767px) { .request-say { width: 100%; } }
 
 /* Leaderboard (R15): period, superlatives, kernels as a bar by source. */
+.club-board-of { margin-bottom: 0.9rem; }
+.film-ranks > .ui-hint { margin-bottom: 0.4rem; max-width: 70ch; }
 .club-board-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; margin-bottom: 0.9rem; }
 .club-board-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0.8rem;
   font-size: var(--fs-xs); color: var(--muted); }

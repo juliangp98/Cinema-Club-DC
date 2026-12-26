@@ -1,5 +1,6 @@
 """A club's year (years.py): the lines only a year's card has, the line for everyone, and what neither gives away."""
 import json
+from datetime import datetime
 
 import pytest
 
@@ -323,6 +324,16 @@ def test_giving_them_out():
     assert len(set(give(many).values())) == 20 and give(many) == give(dict(reversed(many.items())))                  # and never by the order they come in
 
 
+def at_tmdb(c, n):
+    """Ten films audiences give eight of ten, and Ana has given `n` of them three stars."""
+    from app import app, db, FilmFacts
+    with app.app_context():
+        db.session.add_all([FilmFacts(tmdb_id=i, audience=8, votes=900, asked_at=datetime(2031, 6, 1)) for i in range(1, 11)])
+        db.session.commit()
+    for i in range(1, n + 1):
+        rated(c, 'Ana', f'f{i}', -2 - i, 3, tmdb=i)
+
+
 EACH = [                                                               # (key, one short of it, what makes it, the line)
     ('late', lambda c: [out(c, f'l{i}', 'Ana', day=-1 - i, hour=22) for i in range(2)], lambda c: out(c, 'l3', 'Ana', day=-9, hour=22), 'more late shows than anyone, three'),
     ('late', lambda c: [out(c, f'l{i}', 'Ana', 'Bo', day=-1 - i, hour=22) for i in range(5)], lambda c: out(c, 'l6', 'Ana', day=-9, hour=22), 'more late shows than anyone, six'),          # level, till then
@@ -347,6 +358,10 @@ EACH = [                                                               # (key, o
     ('holds_up', lambda c: [rated(c, 'Ana', 'Heat', d, 5) for d in (-40, -20)], lambda c: rated(c, 'Ana', 'Heat', -2, 5), 'five stars for Heat, all three times'),
     ('second_time', lambda c: [rated(c, 'Ana', t, d, s) for t in ('A', 'B') for d, s in ((-40, 3), (-2, 4))], lambda c: [rated(c, 'Ana', 'C', d, s) for d, s in ((-40, 3), (-2, 4))],
      'likes a film more on a rewatch, by a star on average'),
+    ('next_to_club', lambda c: [rated(c, n, f'f{i}', -2 - i, s) for i in range(4) for n, s in (('Ana', 5), ('Bo', 3), ('Cy', 4))],
+     lambda c: [rated(c, n, 'f9', -20, s) for n, s in (('Ana', 5), ('Bo', 3), ('Cy', 4))], 'rates films higher than the rest of the club, by a star and a half on average'),
+    ('next_to_all', lambda c: at_tmdb(c, 9), lambda c: rated(c, 'Ana', 'Last', -30, 3, tmdb=10), 'rates films lower than audiences, by a star on average'),
+    ('apart', lambda c: [rated(c, n, 'Heat', -5, s) for n, s in (('Ana', 1), ('Bo', 4))], lambda c: rated(c, 'Cy', 'Heat', -5, 4.5), 'gave Heat one star, and the rest of the club 4.2'),
     ('time_of_day', lambda c: [out(c, f't{i}', 'Ana', day=-1 - i, hour=13) for i in range(7)], lambda c: out(c, 't8', 'Ana', day=-9, hour=19), 'seven of eight screenings before 5 PM'),
     ('weeks', lambda c: [saw(c, 'Ana', theatre='afi', day=-1 - 7 * i) for i in range(3)], lambda c: saw(c, 'Ana', theatre='afi', day=-22), 'at the movies four weeks in a row'),
     ('genre', lambda c: [out(c, f'{n}{i}', n, day=-1 - i, genres='western' if n == 'Ana' and i < 7 else 'comedy') for n in ('Ana', 'Bo') for i in range(8 if n == 'Bo' else 7)],

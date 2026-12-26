@@ -99,6 +99,7 @@ def migrate():
         "ALTER TABLE film_facts ADD COLUMN revenue BIGINT",
         "ALTER TABLE film_facts ADD COLUMN budget BIGINT",
         "ALTER TABLE film_facts ADD COLUMN audience FLOAT",
+        "ALTER TABLE film_facts ADD COLUMN votes INTEGER",
         "ALTER TABLE film_facts ADD COLUMN keywords_json TEXT",
         "ALTER TABLE film_facts ADD COLUMN posters_json TEXT",
         "ALTER TABLE film_facts ADD COLUMN also_json TEXT",
@@ -260,6 +261,12 @@ def migrate():
         db.session.execute(db.text("UPDATE movie SET details_refreshed_at = CURRENT_TIMESTAMP WHERE details_refreshed_at IS NULL "
                                    "AND original_language IS NOT NULL AND ratings_json IS NOT NULL"))
         db.session.add(BotSetting(key='details_marker_backfilled', value='1'))
+        db.session.commit()
+    # How many votes are behind a film's score (Dec 2026): the pool has that for its own films, so only the others are asked about again (film_facts.WANTS).
+    if not db.session.get(BotSetting, 'votes_from_pool'):
+        db.session.execute(db.text("UPDATE film_facts SET asked_for = 3, votes = (SELECT vote_count FROM pool_film WHERE pool_film.tmdb_id = film_facts.tmdb_id) "
+                                   "WHERE asked_for = 2 AND tmdb_id IN (SELECT tmdb_id FROM pool_film WHERE vote_count IS NOT NULL)"))
+        db.session.add(BotSetting(key='votes_from_pool', value='1'))
         db.session.commit()
     # Films people type about or photograph count in the site's own club from the
     # start (Dec 2026); any other club's admin turns it on.

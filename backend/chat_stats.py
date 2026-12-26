@@ -10,9 +10,11 @@ import re
 from collections import Counter
 
 import club_news
+import film_ranks
 import letterboxd
 import quote_replies
 import recaps
+import star_gaps
 import years
 from film_pool import LITTLE
 from tidbits import Look, _nth, both, bounds, facts, figure, pick
@@ -55,6 +57,10 @@ ASKS = [re.compile(p) for p in (
     rf"\b{WHOSE} (?:\w+ )?(?:stats|numbers|count|totals?|ratings?|average|streak|recap|most[- ]watched)\b",
     rf"\b(?:how(?:'s|s| is| was| did| has)|sum up|recap|describe|show me|tell me about|what(?:'s|s| is| did| does| was)) {WHOSE} (?:film |movie |whole )?(?:year|month)\b",
     rf"\bhow(?:'s|s| is| has| are| am) {WHO} (?:doing|been)\b.*\b(?:year|month|so far|films|movies)\b",
+    # am I harder on them than the rest of you
+    rf"\bdo(?:es)? {WHO} (?:\w+ )?rate\b[^.!?]*\b(?:higher|lower|harsher|harder|tougher|differently|than|like)\b",
+    rf"\b(?:am|is|are) {WHO} (?:\w+ ){{0,3}}(?:harsh|tough|hard|generous|easy|soft|kind|strict|picky)(?:er|est)?\b[^.!?]*\b(?:critics?|raters?|ratings?|stars|films|movies|than (?:the rest|the club|everyone|everybody|most|others|{ONE}))\b",
+    rf"\bhow (?:harsh|tough|hard|generous|easy|strict|picky) (?:\w+ ){{0,2}}(?:am|is|are) {WHO}\b[^.!?]*\b(?:critics?|raters?|ratings?|stars|films|movies|on them)\b",
     rf"\b(?:what|who|which)(?:'s|s| is| are| was)? {WHOSE} (?:all[- ]time )?(?:favou?rite|top|(?:most|highest|lowest|best|worst)[- ](?:watched|rated)|last (?:{FILM}|month|night|stub))\b",
     rf"\b{WHOSE} (?:biggest|longest|oldest|latest) (?:{FILM}|month|night|stub)\b",
     r"\b(?:most|biggest|highest|longest|oldest|favou?rite)\b[^.!?]*\b(?:in|of|for) (?:the|this|our) club\b",
@@ -62,7 +68,7 @@ ASKS = [re.compile(p) for p in (
 # …but not what they're going to see, how the site works, or something else that's watched.
 NOT_YET = re.compile(r"\b(?:should|could|would|can|will|shall|gonna|going to|wanna|want to|have to|has to|need to|got to|must|supposed to)\b")
 NOT_THAT = re.compile(r"\b(?:trailers?|teasers?|posters?|clips?|news|announcements?|oscars?|globes?|emmys?|awards?|nominat\w+|polls?|game|match|finale|episodes?|series|season)\b"
-                      r"|\b(?:seen?|saw) my\b|\bhow (?:do|can|to)\b(?!.*\bmost\b)|\bwhere (?:do|can|are|is)\b|\bwhy (?:do|does|did|is|was|are) (?!i\b)"
+                      r"|\b(?:seen?|saw) my\b|\bhow (?:do|can|to)\b(?!.*\b(?:most|compare)\b)|\bwhere (?:do|can|are|is)\b|\bwhy (?:do|does|did|is|was|are) (?!i\b)"
                       r"|\b(?:add|change|delete|remove|edit|import|connect|export|hide|turn (?:on|off))\b")
 
 
@@ -149,7 +155,7 @@ def about(group, user, text, dm=False):
     lines = [line for p in who for line in _films(p, text)]
     for p in who:
         lines += _person(p, low)
-    lines += [_ahead(group, may), *_club(group, may, low)]
+    lines += [*_clubs_stars(group, text, low, not dm), _ahead(group, may), *_club(group, may, low)]
     note = (f'This is a DM with {user.name}: it all may be said to them.' if dm and user else
             "Everybody here reads this, so it's only what's been posted. The rest of theirs they can ask you in a DM.")
     out, left = [], WORDS - len(note.split())
@@ -238,10 +244,28 @@ def _person(p, low):
             top = max(n for n, _ in rated)
             most = list(dict.fromkeys(title for n, title in rated if n == top))
             out.append(f"{p.name} rated {len(rated)} this year, {sum(n for n, _ in rated) / len(rated):.1f} on average. The most, {_stars(top)}: {both(most[-3:])}.")
+    if re.search(r"\brat(?:e|er|ers|ed|ings?)\b|\bstars\b|\bcritics?\b|\b(?:harsh|tough|hard|generous|strict|picky)(?:er|est)?\b", low):
+        rated = star_gaps.ever(p.group, uid, lambda w: p.shows(w.view) and p.stars(w) is not None, mine=p.own, posted=p.aloud)
+        out += [f'{star_gaps.says(it, side, p.name)} {star_gaps.counted(it)}' for side in star_gaps.SIDES if (it := star_gaps.lean(rated, side))]
     if re.search(r'\b(?:last|latest|lately|recent\w*)\b|\bwhat\b.*\b(?:seen|see|saw|watch\w*)\b|\bwh(?:at|ich) (?:films|movies)\b', low):
         last = list({v.film.same: v for v in seen}.values())[-LATEST:]
         out.append(last and f"{p.name}'s latest: {', '.join(f'{v.film.title} ({_on(p, v)})' for v in reversed(last))}.")
     return out
+
+
+RATING = r"\brat(?:e|er|ers|ed|ings?)\b|\brank\w*\b|\bstars?\b|\bfavou?rites?\b|\b(?:best|worst|loved?|hated?|liked?|think|thought|make of)\b"
+
+
+def _clubs_stars(group, text, low, aloud):
+    """What the club gave a film the message names, or the ones it gave the most."""
+    if not re.search(rf'\b(?:{WE})\b', low) or not re.search(RATING, low):
+        return []
+    ranked, named = film_ranks.ranking(facts(group), posted=aloud), _titles(text)
+    found = [p for p in ranked if named(p.film.title)]
+    longest = max((len(p.film.title) for p in found), default=0)
+    if found:
+        return [film_ranks.in_words(p, len(ranked)) for p in found if len(p.film.title) == longest or len(found) <= FILMS][:FILMS]
+    return [f"The club's highest rated films: {', '.join(f'{p.film.title} ({film_ranks.stars_from(p.average, p.of)})' for p in ranked[:3])}."] if len(ranked) >= 3 else []
 
 
 def _ahead(group, may):

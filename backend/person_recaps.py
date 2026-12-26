@@ -163,6 +163,9 @@ SAYS = {
     'changed': lambda look, f: ('Second look', f"{f.view.film.title}, from {figure(f.more.first)} to {figure(f.more.last)} star{'' if f.more.last <= 1 else 's'}"),
     'holds_up': None,
     'second_time': None,
+    'apart': lambda look, f: ('Disagreed', f"{f.view.film.title}, {figure(f.more.stars)} to the club's {tidbits.average(f.more.club)}"),
+    'next_to_club': lambda look, f: ('Stars', f'{tidbits.start(tidbits.a_star(f.value))} {f.more.way} than the club'),
+    'next_to_all': lambda look, f: ('Stars', f'{tidbits.start(tidbits.a_star(f.value))} {f.more.way} than audiences'),
     'director': lambda look, f: ('Director', _more(both(f.more), f.value)),
     'actor': lambda look, f: ('Kept seeing', _more(both(f.more), f.value)),
     'genre': lambda look, f: ('Taste', f'More {tidbits.KINDS[f.more[0]]} than anyone, {f.more[1]}'),
@@ -177,7 +180,7 @@ SAYS = {
     'all_told': _about_hours,
     'all_year': _about_hours,
 }
-A_YEARS = {'busiest', 'bookends', 'second_time', 'all_year'}
+A_YEARS = {'busiest', 'bookends', 'second_time', 'next_to_club', 'next_to_all', 'all_year'}
 A_MONTHS = {'all_told'}
 THAN_ANYONE = {'regular', 'theatres', 'late'}            # nothing to say where nobody else was counted
 OF_A_FEW = {'company', 'keys', 'weeks', 'again', 'changed', 'holds_up', 'caught'}      # what's worth saying next to the films themselves

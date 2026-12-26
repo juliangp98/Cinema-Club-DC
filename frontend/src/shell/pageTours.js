@@ -61,7 +61,7 @@ export const PAGE_TOURS = {
   film: { title: "a film's page", help: "film-theatre-pages", steps: [
     { target: ".film-actions", title: "Keep track",
       body: "＋ Watchlist it, even before it's booked, and you can hear when a theatre books it or tickets go on sale." },
-    { target: ".film-club", title: "Your club", body: "Who's going, who wants to see it, and who's seen it." },
+    { target: ".film-club", title: "Your club", body: "Who's going, who wants to see it, who's seen it, what you've all given it and its place among the films the club has rated." },
     { target: ".film-venues", title: "Where it's playing", body: "Pick a theatre to see just its showings." },
     { target: ".film-days", title: "Pick a showing", body: "Tap a time to RSVP, see who's going and discuss it." },
   ] },
@@ -156,7 +156,7 @@ export const PAGE_TOURS = {
   ] },
   club: { title: "the Club page", help: "club", steps: [
     { target: ".route-tabs", title: "Your club's pages",
-      body: "The feed, every member, the leaderboard, the map of theatres and, for organizers and admins, the club's settings at the end. A number on Members is people asking to join." },
+      body: "The feed, every member, the leaderboard (of members, and of every film you've rated), the map of theatres and, for organizers and admins, the club's settings at the end. A number on Members is people asking to join." },
     { target: ".club-tonight", title: "The next plan", body: "What people are going to tonight, or next this week. I'm in adds you; tap the title to talk about it." },
     { target: ".club-month", title: "The month so far", body: "Who's seen how many films, and what stood out, on a ticket or two when there's something to say. See the card is the same as a picture, for any month or year. Under it, the last films anyone saw." },
     { target: ".members", title: "Members", body: "Tap anyone for their page. Invite someone gives you a link of your own to send. Whoever's asking to join is on top, for organizers and admins, and admins have Edit on each row." },
@@ -186,7 +186,7 @@ export const PAGE_TOURS = {
   me: { title: "the Me page", help: "lists", steps: [
     { target: ".me-card", title: "You", body: "Your picture, name and a line about you, as your clubs see them." },
     { target: "#me-lists", title: "Your lists", body: "Your watchlist (films from your Letterboxd one say so) and what you're going to." },
-    { target: '[data-tab="stubs"]', title: "Your stubs", body: "Every film you've seen, wherever that was, what they add up to, and your month on a card. Add one that's missing, or say where you saw one." },
+    { target: '[data-tab="stubs"]', title: "Your stubs", body: "Every film you've seen, wherever that was, what they add up to, your stars next to everyone's, and your month on a card. Add one that's missing, or say where you saw one." },
     { target: '[data-tab="settings"]', title: "Settings", body: "A page each for your profile, taste, Letterboxd (your diary, and everything you ever logged, from one file), alerts, privacy, and account." },
     { target: ".me-links", title: "Your club, and more", body: "The Club page, theatres, other clubs, the tour and Help." },
   ] },

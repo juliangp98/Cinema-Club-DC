@@ -25,6 +25,8 @@ import SectionMenu from "../ui/SectionMenu";
 import StatTiles from "../ui/StatTiles";
 import Facts, { MetaRow } from "../ui/Facts";
 import VersusBar from "../ui/VersusBar";
+import FilmCell from "../ui/FilmCell";
+import LeanBar from "../ui/LeanBar";
 import RouteTabs from "../ui/RouteTabs";
 import MiniBingo from "../ui/MiniBingo";
 import BingoGrid from "../ui/BingoGrid";
@@ -324,7 +326,7 @@ export default function StyleguidePage() {
       <p className="ui-hint">Numbers people can scan, never a run-on line joined with dots. StatTiles for numbers at a glance
         (game records, club totals; size="sm" inside a card); Facts for a few label/value chips (a record, a poll score);
         MetaRow for a card's details, in words with no icons, the one that matters most in gold; VersusBar to set two numbers
-        side by side. .ui-table (in .ui-table-wrap, which scrolls on phones) for rows to compare, with a sort button in
+        side by side; LeanBar for how many are under, about the same and over; FilmCell for a film in a table (.film-table). .ui-table (in .ui-table-wrap, which scrolls on phones) for rows to compare, with a sort button in
         each heading.</p>
       <StatTiles label="Sample records" items={[{ label: "Trivia", value: "72%", sub: "18 of 25, best streak 6" },
                                                  { label: "Bingo", value: "2 lines", sub: "1 full card" },
@@ -336,6 +338,7 @@ export default function StyleguidePage() {
       <MetaRow label="Sample details" items={[{ text: "Bo started it" }, { text: "3 games" }, { text: "5 🍿 each, pot 10 🍿" },
                                               { text: "closes in 2 days", strong: true }]} />
       <VersusBar label="Sample comparison: Bo 120 kernels, you 80" rows={[{ label: "Bo", value: 120 }, { label: "You", value: 80, tone: "you" }]} />
+      <LeanBar lower={14} same={2} higher={4} label="Sample lean: lower on 14 of 20, higher on 4, about the same on 2" />
       <div className="styleguide-row">
         {[1, 2, 3, 4].map(n => <Place key={n} n={n} />)}
         <span className="ui-hint">Place: where someone finished or stands, gold for the first three. A number, never a medal.</span>
@@ -347,6 +350,11 @@ export default function StyleguidePage() {
           <tbody><tr className="me"><td>You</td><td>72%</td><td>4</td></tr><tr><td>A member</td><td>60%</td><td>6</td></tr></tbody>
         </table>
       </div>
+
+      <table className="ui-table film-table" aria-label="Sample films">
+        <thead><tr><th scope="col" className="film-cell">Film</th><th scope="col">Club</th></tr></thead>
+        <tbody><tr><td className="film-cell"><FilmCell film={{ title: "Suspiria", year: 1977, poster_url: ANSWERS[3].extra.poster_url }} /></td><td>4.3</td></tr></tbody>
+      </table>
 
       <SectionTitle>Tickets</SectionTitle>
       <p className="ui-hint">TicketChips filter by ticket status (kept in the address); TicketRow is one showing: time, theatre,

@@ -3,14 +3,16 @@ leaderboard, comparing members, history, their month and "did you go?".
 """
 from flask import send_file
 
+import film_ranks
 import person_cards
 import person_recaps
 import places
+import star_gaps
 import stubs
 import tidbits
 import your_stubs
 import taste
-from app import (attended_showtime_ids, ATTENDANCE_LOOKBACK, Attendance, Group, IntegrityError, RSVP, Showtime, User,
+from app import (attended_showtime_ids, ATTENDANCE_LOOKBACK, Attendance, Group, IntegrityError, Movie, RSVP, Showtime, User,
     Watchlist, _active_membership, _as_int, _screening_item, _update_profile_fields, _utcnow_naive, app, build_leaderboard,
     compare_members, db, history_items, jsonify, member_ids, on_discord, pending_attendance, present_user_ids, request, role_at_least,
     set_attendance, timedelta)
@@ -187,6 +189,35 @@ def internal_stats():
         return jsonify({'error': 'unknown_member'}), 404
     stats = person_cards.with_share(group, tidbits.of_person(group, user, me, every=True), me)
     return jsonify({'name': user.name, 'user_id': user.id, 'own': user.id == me.id, 'items': stats})
+
+
+@app.route('/api/internal/stars')
+@require_internal
+@club_only
+def internal_stars():
+    """The caller's stars next to the rest of the club's and audiences', all told and film by film (star_gaps.panel)."""
+    me, err = resolve_discord_user(request.args)
+    if err:
+        return err
+    group = db.session.get(Group, request_group() or 0)
+    if not group or me.id not in member_ids(group.id):
+        return jsonify({'error': 'unknown_member'}), 404
+    return jsonify(star_gaps.panel(group, me, me, films=True))
+
+
+@app.route('/api/internal/film-ranks')
+@require_internal
+@club_or_channel
+def internal_film_ranks():
+    """The club's ranking of the films it has rated (film_ranks.board), or one film's place in it (?film=): {rank, total}. `public=1`: for the
+    channel, by the stars it has seen."""
+    group, posted = db.session.get(Group, request_group() or 0), bool(request.args.get('public'))
+    if not group:
+        return jsonify({'error': 'Group not found'}), 404
+    if (movie := db.session.get(Movie, request.args.get('film', type=int) or 0)):
+        p, total = film_ranks.of_film(group, movie, posted)
+        return jsonify({'rank': p and {'place': p.place, 'average': round(p.average, 1), 'of': p.of}, 'total': total})
+    return jsonify(film_ranks.board(group, None if posted else _discord_member(request.args.get('discord_user_id'), group.id), posted, most=100))
 
 
 @app.route('/api/internal/stats', methods=['POST'])

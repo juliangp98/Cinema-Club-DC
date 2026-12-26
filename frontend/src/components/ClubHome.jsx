@@ -9,11 +9,13 @@ import { CardState } from "../ui/Loading";
 import { SectionTitle } from "../ui/PageHeader";
 import PaperTicket, { filmTicket } from "../ui/PaperTicket";
 import PersonLink from "../ui/PersonLink";
+import Place from "../ui/Place";
 import Poster from "../ui/Poster";
 import StatStub from "../ui/StatStub";
 import { StatShare } from "../ui/DiscordShare";
 import TheatreMap from "../ui/TheatreMap";
 import CardSheet from "./CardSheet";
+import { FILMS_RANKED } from "./FilmRanks";
 import { past } from "./MapCard";
 
 // The Club page's front: tonight's plan, the map, the month so far and the
@@ -38,6 +40,14 @@ export default function ClubHome({ group, apiBase, user, canParticipate, openSho
           {data.month.tidbits.map(s => <StatStub key={s.name} stat={s} action={s.share && <StatShare stat={s} apiBase={apiBase} groupId={group.id} me={user.id} />} />)}
         </ul>}
       </section>
+      {data.top?.films.length > 0 && (
+        <section className="club-top">
+          <SectionTitle link={{ to: FILMS_RANKED, label: `See all ${data.top.total} →` }}>The club's top films</SectionTitle>
+          <ol className="club-top-films">
+            {data.top.films.map(f => <TopFilm key={`${f.title}-${f.year}`} film={f} />)}
+          </ol>
+        </section>
+      )}
       <section className="club-latest">
         <SectionTitle link={{ to: "/feed", label: "See the full feed →" }}>Latest stubs</SectionTitle>
         {data.latest.length ? (
@@ -53,6 +63,16 @@ export default function ClubHome({ group, apiBase, user, canParticipate, openSho
       {card && <ClubCard group={group} apiBase={apiBase} now={data.month.period} years={data.map.years} onClose={() => setCard(false)} />}
     </div>
   );
+}
+
+// One of the films the club has given the most stars: its poster, place and average.
+function TopFilm({ film: f }) {
+  const inside = <>
+    <Poster movie={f} className="club-top-poster" wide={110} />
+    <span className="club-top-what"><Place n={f.place} /><strong>{f.average.toFixed(1)}</strong><span className="ui-hint">from {f.of}</span></span>
+    <span className="club-top-title">{f.title}</span>
+  </>;
+  return <li>{f.id ? <Link to={`/films/${f.id}`}>{inside}</Link> : inside}</li>;
 }
 
 // "Ben just took AFI Silver from Ana", or how the year's going.

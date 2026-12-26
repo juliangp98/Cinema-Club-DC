@@ -11,8 +11,8 @@ import sharing
 # What's on their page: (what it's called, what it does; on, when that's said differently from off). ABOUT: shorter, for a list in Discord.
 PAGE = {
     'taste': ('Your taste', 'Your clubs would see the genres, films and people you picked.', 'Your clubs see the genres, films and people you picked, here and in Discord.'),
-    'stars': ('Your stars', 'Your clubs see your Letterboxd stars beside your check-ins, with a link to the review.', None),
-    'stats': ('Your stats', 'A line or two about your films, like your weeks in a row, and your month or year on a card. Off: only you see them, and they leave the channel too.', None),
+    'stars': ('Your stars', "Your clubs see your Letterboxd stars beside your check-ins, with a link to the review, and they count in the club's averages.", None),
+    'stats': ('Your stats', 'A line or two about your films, like your weeks in a row, and your month or year on a card. Off: only you see them, they leave the channel too, and your stars don\'t count in the club\'s averages.', None),
     'habits': ('Your movie habits', 'Anyone looking for somebody to challenge sees yours beside theirs, and can ask for a roast.', None),
     'lines': ('Lines from your reviews', 'One can be a clue in Guess from the reviews. Never with your name.', None),
 }

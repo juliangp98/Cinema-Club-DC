@@ -37,6 +37,8 @@ def table(i):
         ('GET', '/api/internal/person-recap/picture'): (PEOPLE, {'period': '2001', 'gone': True, **W}),
         ('POST', '/api/internal/person-recap'): (PEOPLE, {'period': i.month, 'message_id': '5', 'channel_id': '6', **W}),
         ('GET', '/api/internal/stats'): (PEOPLE, {'of': 'club'}),
+        ('GET', '/api/internal/stars'): (PEOPLE, {}),
+        ('GET', '/api/internal/film-ranks'): (PEOPLE, {}),
         ('POST', '/api/internal/stats'): (PEOPLE, {'name': f'nights:club:{i.month}', 'quiet': True}),
         ('GET', '/api/internal/cards/<what>'): (PEOPLE, {'what': 'profile', **W}),
         ('GET', '/api/internal/compare'): (PEOPLE, {'member_discord_id': str(i.d['Thaddeus'])}),
@@ -340,7 +342,7 @@ def test_the_bots_own_requests_say_so(club):
     public = {rule for (method, rule), (kind, said) in club.table.items() if kind == PEOPLE and method == 'GET' and not said.get('gone')
               and ask(method, rule, said, {'group_id': 1, 'public': '1'}).status_code == 200}
     assert {r.removeprefix('/api/internal/') for r in public} == {
-        'club', 'leaderboard', 'recap', 'keys', 'digest', 'cards/<what>', 'polls', 'polls/<int:poll_id>/card', 'bingo/card', 'quotes', 'quotes/<int:quote_id>',
+        'club', 'leaderboard', 'film-ranks', 'recap', 'keys', 'digest', 'cards/<what>', 'polls', 'polls/<int:poll_id>/card', 'bingo/card', 'quotes', 'quotes/<int:quote_id>',
         'challenges/<int:challenge_id>/card', 'tournaments/<int:tournament_id>/card', 'roasts/<rid>'}
     before = kept()
     for (method, rule), (kind, said) in club.table.items():

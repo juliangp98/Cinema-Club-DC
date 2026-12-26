@@ -1,11 +1,14 @@
 """What someone's films add up to: a line each (tidbits.py), and their month or year on a card (person_recaps.py)."""
 from flask import send_file
 
+import film_ranks
 import person_cards
 import person_recaps
 import recaps
+import second_looks
+import star_gaps
 import tidbits
-from app import _active_membership, _profile_target, app, can_share, db, Group, jsonify, only_looks_on, post_dict, request, require_auth, stat_posts
+from app import _active_membership, _profile_target, app, can_share, current_user, db, Group, jsonify, Movie, only_looks_on, post_dict, request, require_auth, require_group_member, stat_posts
 from sharing import recap_posts
 
 
@@ -32,6 +35,48 @@ def user_tidbits(user_id):
         return jsonify([])
     group = db.session.get(Group, group_id)
     return jsonify(shareable(tidbits.of_person(group, target, me, every=True), group, me))
+
+
+@app.route('/api/users/<int:user_id>/stars')
+@require_auth
+def user_stars(user_id):
+    """How someone's stars sit next to the rest of a club's you're both in (?group_id=), and audiences' (star_gaps.panel): yours from everything you've
+    rated, someone else's from the stars their club can see, unless they've turned their stats off. ?films=1: film by film, too."""
+    me, target, _, err = _profile_target(user_id)
+    if err:
+        return err
+    group_id = request.args.get('group_id', type=int)
+    if not group_id or not _active_membership(me, group_id) or not _active_membership(target, group_id):
+        return jsonify({'own': me.id == target.id, 'sides': [], 'films': []})
+    return jsonify(star_gaps.panel(db.session.get(Group, group_id), target, me, films=bool(request.args.get('films'))))
+
+
+@app.route('/api/groups/<int:group_id>/ranking')
+@require_auth
+def group_ranking(group_id):
+    """Every film the club has rated, best first, with your own stars (film_ranks.board), and `top`: the first few in a line, to share."""
+    if err := require_group_member(group_id):
+        return err
+    group, me = db.session.get(Group, group_id), current_user()
+    top = film_ranks.stat(tidbits.facts(group), 'top_films', 'all')
+    return jsonify({**film_ranks.board(group, me), 'top': shareable([top], group, me)[0] if top else None})
+
+
+@app.route('/api/films/<int:movie_id>/stars')
+@require_auth
+def film_stars(movie_id):
+    """A film's stars in a club (?group_id=): its place in the club's ranking (`rank`, None: nobody has rated it) with `stat`, that in a line to share;
+    and `next_to`, how your own sit next to the rest of the club's and audiences' (star_gaps.next_to)."""
+    group_id = request.args.get('group_id', type=int) or 0
+    if err := require_group_member(group_id):
+        return err
+    group, me, movie = db.session.get(Group, group_id), current_user(), db.session.get(Movie, movie_id)
+    if not movie:
+        return jsonify({'error': 'Film not found'}), 404
+    p, total = film_ranks.of_film(group, movie)
+    stat = p and film_ranks.stat(tidbits.facts(group), 'film_rank', film_ranks.ref(p.film, p.view))
+    return jsonify({'rank': p and {'place': p.place, 'total': total, 'average': round(p.average, 1), 'of': p.of}, 'stat': shareable([stat], group, me)[0] if stat else None,
+                    'next_to': star_gaps.next_to(group, me.id, movie, second_looks.yours(group, me.id, movie))})
 
 
 def _whose_recap(user_id):

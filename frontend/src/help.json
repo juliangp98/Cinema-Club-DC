@@ -159,6 +159,10 @@
    "label": "the leaderboard",
    "to": "/club?tab=leaderboard"
   },
+  "club-films": {
+   "label": "the club's films, ranked",
+   "to": "/club?tab=leaderboard&of=films"
+  },
   "club-settings": {
    "label": "Club settings",
    "to": "/club?tab=settings"
@@ -437,7 +441,7 @@
     {
      "id": "film-theatre-pages",
      "q": "What's on a film or theatre page?",
-     "a": "A film page has every showing, ratings, cast and the trailer. A [theatre](theatres) page has what's on, a map and, if your club uses screening notes, what members say about the screenings there. [The Theatres page](theatres) has them all on [one map](help:theatre-map), then by area; with more than one city, yours comes first."
+     "a": "A film page has every showing, ratings, cast and the trailer, and in a club who's seen it, what you gave it, and [its place among the club's films](help:film-ranking). A [theatre](theatres) page has what's on, a map and, if your club uses screening notes, what members say about the screenings there. [The Theatres page](theatres) has them all on [one map](help:theatre-map), then by area; with more than one city, yours comes first."
     }
    ]
   },
@@ -485,6 +489,11 @@
      "id": "film-stats",
      "q": "What are the lines over my stubs?",
      "a": "Up to three things [the films you've seen this year](me-stubs) add up to: your longest sit, a film you went back for, one you rated differently the second time, your weeks in a row. They change as you see more, and there's nothing there until there's something worth saying. See all has the rest. Yours count every film on your list. Share puts one in your club's Discord by itself, and shows you what goes up first: there it's told from the films your club knows about, so a line that rests on one only you know about has no Share button. They're in Discord too, under Stats in `/profile`, all of it makes [a card for your month](help:your-month), and the bot can [post a new one by itself](help:new-stats). On your page, members of your clubs see one or two, from films the club already knows about: one that's only in your diary is never named or counted there, and a rating is only there if your club can [already see it](help:ratings-shown). [The Club page](club) has a couple for the club's month. To keep yours to yourself, and your name out of the club's, turn off “Your stats” in [Settings → Privacy](privacy-stats)."
+    },
+    {
+     "id": "stars-next-to",
+     "q": "Do I rate films higher or lower than everyone else?",
+     "a": "[Your stubs](me-stubs) say, once five of your rated films can be compared: how many you gave more stars than the rest of the club, fewer or about the same, and by how much on average. The same goes for audiences, which is TMDB's score out of five. (Letterboxd has no way for a site to read its averages.) Film by film lists every one, the furthest apart first, and a film's own page says it for that film.\n\nThe rest of the club is everybody's last stars but yours, when there are at least two. Only stars your club can [already see](help:ratings-shown) count, and it never says whose they are: with a private one in it, anyone could work out what it was. Up to a quarter of a star is about the same.\n\nYours count every film you've rated. Your page has it too, for your clubs, from the stars they can see. It can be [one of your stats](help:film-stats) and on [your year's card](help:your-month), and in Discord it's under Stats in `/profile`. “Your stats” in [Settings → Privacy](privacy-stats) turns it off for others."
     },
     {
      "id": "your-month",
@@ -581,7 +590,12 @@
     {
      "id": "leaderboard",
      "q": "How does the leaderboard work?",
-     "a": "On [the leaderboard](club-leaderboard), switch between this month, this year and all time: kernels count in the period they were earned, shown as a bar by where they came from. Tap Stats on anyone for their screenings, film prints, theatres, late shows, crew nights, streaks, trivia and bingo. The period's titles (Night owl, Purist, Explorer, Early bird, Critic, Sharpshooter, Regular) go to whoever leads once they reach a minimum, and to everyone who's level."
+     "a": "On [the leaderboard](club-leaderboard), Members and [Films](help:film-ranking) are a tap apart. For members, switch between this month, this year and all time: kernels count in the period they were earned, shown as a bar by where they came from. Tap Stats on anyone for their screenings, film prints, theatres, late shows, crew nights, streaks, trivia and bingo. The period's titles (Night owl, Purist, Explorer, Early bird, Critic, Sharpshooter, Regular) go to whoever leads once they reach a minimum, and to everyone who's level."
+    },
+    {
+     "id": "film-ranking",
+     "q": "How are the club's films ranked?",
+     "a": "[Films, on the leaderboard](club-films), has every film the club has rated, best first: the average of everyone's last stars, how many of you that's from, and yours beside it. The top ones are on [the Club page](club), and a film's own page has its place, with Share to put it in your club's Discord. There it's `/club`, then Films, ranked, and on every film's card.\n\nA film more of you have rated goes further up, so one person's five stars don't come before what six of you gave four and a half. Films that are level share a place.\n\nStars come from Letterboxd: what Filmlinkd posts in the club's channel, and the diaries of members who [show their stars](help:ratings-shown). It says how many, never whose. What's posted in Discord goes only by stars the channel has seen, so a number there can be a little different. If you turn off “Your stats” in [Settings → Privacy](privacy-stats), yours don't count."
     },
     {
      "id": "screening-notes",
@@ -834,7 +848,7 @@
     {
      "id": "ask-the-bot",
      "q": "Can I ask CinemaBot what I've seen?",
-     "a": "Yes. Tag it in your club's server (“@CinemaBot how many films have I seen this year?”), or just write to it in a DM, where it answers everything. Try “what did I think of Heat?”, “who's seen the most?”, “has Ben seen Alien?”. It knows your numbers and your ratings of a film each time you saw it, who's ahead, and the club's month and year. In a channel, where everybody reads the answer, it's only told what's been said there already, even about you: a film or a rating you never posted stays out of it. In a DM it has all of yours. About anybody else it only has what your club can already see, and nothing about somebody who's turned off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones). An AI service (Groq) writes the answer: a few of those numbers go with your message, with people's names and nothing else about them, and only when that's what you asked. If it isn't told something it should say it doesn't know."
+     "a": "Yes. Tag it in your club's server (“@CinemaBot how many films have I seen this year?”), or just write to it in a DM, where it answers everything. Try “what did I think of Heat?”, “who's seen the most?”, “has Ben seen Alien?”, “what did we think of Heat?”, “am I harder on films than the club?”. It knows your numbers and your ratings of a film each time you saw it, who's ahead, and the club's month and year. In a channel, where everybody reads the answer, it's only told what's been said there already, even about you: a film or a rating you never posted stays out of it. In a DM it has all of yours. About anybody else it only has what your club can already see, and nothing about somebody who's turned off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones). An AI service (Groq) writes the answer: a few of those numbers go with your message, with people's names and nothing else about them, and only when that's what you asked. If it isn't told something it should say it doesn't know."
     },
     {
      "id": "answers-start",
@@ -849,7 +863,7 @@
     {
      "id": "new-stats",
      "q": "When does the bot post someone's stats?",
-     "a": "When a film somebody has just seen makes their [stats](help:film-stats) say something new, if the club has New stats on: four weeks in a row at the movies, and eight, and twelve; the longest sit of the year, when it's beaten; a second or third time at the same film; the fifth and tenth on film. What drifts with every film, like the kind you go to most, is said once a year. The channel gets three a day at most, and one a day about anyone, and only what it has heard about already: a film that's only in your diary is never in it. Films from more than a couple of days ago never set one off, and neither does a history somebody brings in. One you've shared yourself isn't posted again.\n\nThe same switch has the bot say a word under a Filmlinkd post now and then, when someone gives a film a star or more differently from the last time they posted it: “Up a star and a half since October.” Twice a day at most, and once for anybody.\n\nTo keep out of both, turn off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones), or “Your stats” there. The ones about you that are up come down, too, but for any you posted yourself. Organizers have the switch in [Club settings → What the bot posts](club-settings-server), and in the same place in Discord, under /club."
+     "a": "When a film somebody has just seen makes their [stats](help:film-stats) say something new, if the club has New stats on: four weeks in a row at the movies, and eight, and twelve; the longest sit of the year, when it's beaten; a second or third time at the same film; the fifth and tenth on film. What drifts with every film, like the kind you go to most or whether you rate films lower than the club does, is said once a year. The channel gets three a day at most, and one a day about anyone, and only what it has heard about already: a film that's only in your diary is never in it. Films from more than a couple of days ago never set one off, and neither does a history somebody brings in. One you've shared yourself isn't posted again.\n\nThe same switch has the bot say a word under a Filmlinkd post now and then, when someone gives a film a star or more differently from the last time they posted it: “Up a star and a half since October.” Twice a day at most, and once for anybody.\n\nTo keep out of both, turn off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones), or “Your stats” there. The ones about you that are up come down, too, but for any you posted yourself. Organizers have the switch in [Club settings → What the bot posts](club-settings-server), and in the same place in Discord, under /club."
     },
     {
      "id": "bot",
@@ -910,7 +924,7 @@
     {
      "id": "ratings-shown",
      "q": "Will people see my ratings?",
-     "a": "The ones Filmlinkd posts in your club's channel show on the site too, in the feed and your stubs, as they were posted: your club has seen them already. If you change one on Letterboxd later, only you see the new one until it's posted. A review with spoilers stays in Discord. The rest of your diary's ratings show only to you, unless you turn on “Your stars” in [Settings → Privacy](privacy-stars); then a rating and a link to your review appear on that screening in the feed. When you rate a film again, your page can say how it changed, if your club can see both ratings. The month's and year's cards can too, only from ratings posted in the channel. Disconnecting forgets your username and everything we read from your diary; films posted in the channel stay in your stubs until you take them off."
+     "a": "The ones Filmlinkd posts in your club's channel show on the site too, in the feed and your stubs, as they were posted: your club has seen them already. If you change one on Letterboxd later, only you see the new one until it's posted. A review with spoilers stays in Discord. The rest of your diary's ratings show only to you, unless you turn on “Your stars” in [Settings → Privacy](privacy-stars); then a rating and a link to your review appear on that screening in the feed. When you rate a film again, your page can say how it changed, if your club can see both ratings. The month's and year's cards can too, only from ratings posted in the channel. The ones your club can see also count, with no name on them, in [the club's ranking of films](help:film-ranking) and in [how others' stars compare](help:stars-next-to). Disconnecting forgets your username and everything we read from your diary; films posted in the channel stay in your stubs until you take them off."
     }
    ]
   },

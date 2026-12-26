@@ -6,6 +6,7 @@ import Loading, { LoadError } from "../ui/Loading";
 import TasteChips, { TasteMatch } from "../ui/TasteChips";
 import EditMember from "../components/EditMember";
 import ProfileLists from "../components/ProfileLists";
+import StarGaps from "../components/StarGaps";
 import StatStubs from "../components/StatStubs";
 import useShowtimeSheet from "../shell/useShowtimeSheet";
 import { accountLabel } from "../accountLabel";
@@ -98,6 +99,7 @@ export default function PersonPage({ user, apiBase, groupId }) {
       {/* Wide screens (7f): their lists beside who they are. */}
       <aside className="ui-split-side person-side" aria-label="Their lists">
         <StatStubs userId={id} me={user?.id} apiBase={apiBase} groupId={groupId} title="At the movies" name={person.name} month={person.recaps_in?.includes(groupId) ? "Their month" : null} />
+        <StarGaps userId={id} me={user?.id} apiBase={apiBase} groupId={groupId} name={person.name} />
         <SectionTitle>Lists</SectionTitle>
         <ProfileLists userId={id} apiBase={apiBase} own={false} onOpen={openShowtime} />
       </aside>

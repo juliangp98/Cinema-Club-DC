@@ -3,17 +3,20 @@ answer from one count of who saw what, so it's quick and the numbers agree."""
 from datetime import timedelta
 
 import club_stats
+import film_ranks
 import places
 import recaps
 import theatre_map
 import tidbits
 
 LATEST, LOOK_BACK = 10, timedelta(days=45)
+TOP = 8                          # of the club's ranking
 
 
 def of(group, viewer):
-    """{tonight, map, month, wanted, latest}: `tonight` the plan to join (plan), `map` theatre_map.of_club,
-    `month` recaps.of (its own map left out) with `tidbits` (tidbits.of_club), `wanted` club_stats.most_wanted, `latest` latest()."""
+    """{tonight, map, month, wanted, latest, top}: `tonight` the plan to join (plan), `map` theatre_map.of_club,
+    `month` recaps.of (its own map left out) with `tidbits` (tidbits.of_club), `wanted` club_stats.most_wanted, `latest` latest(),
+    `top` the first of film_ranks.board."""
     from app import member_ids
     now, members = places.club_now(group), member_ids(group.id)
     new_year = club_stats.since_of('year', now)
@@ -23,7 +26,8 @@ def of(group, viewer):
     month.pop('map')
     month['tidbits'] = tidbits.of_club(group, month['period'])
     return {'tonight': plan(group, viewer, now), 'map': theatre_map.of_club(group, seen=this_year), 'month': month,
-            'wanted': club_stats.most_wanted(group, members, now), 'latest': latest(group, seen, now)}
+            'wanted': club_stats.most_wanted(group, members, now), 'latest': latest(group, seen, now),
+            'top': film_ranks.board(group, most=TOP)}
 
 
 def plan(group, viewer, now):

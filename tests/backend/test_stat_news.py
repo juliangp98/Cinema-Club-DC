@@ -12,6 +12,7 @@ from test_club_news import due, handed, tick, up
 from test_second_looks import rated
 from test_stat_shares import post, quiet
 from test_tidbits import logged, member, out
+from test_years import at_tmdb
 
 
 def waiting(check=True):
@@ -81,11 +82,12 @@ def test_weeks_in_a_row_every_four(c, clock):
 
 
 def test_every_one_of_them_goes_up_when_it_begins_to_stand(c, clock):
-    """All but the one about stars that changed: the reply says that. Each a sentence that starts with their name."""
+    """All but the one about stars that changed: the reply says that. And the film they're alone on: that's theirs to bring up. Each a sentence
+    that starts with their name."""
     import places
     import stat_news
     import tidbits
-    assert set(tidbits.STEPS) == set(tidbits.THEIRS) - {'changed'}
+    assert set(tidbits.STEPS) == set(tidbits.THEIRS) - {'changed', 'apart'}
     ready = {
         'genre': lambda: [seen(c, f'g{i}', 'Bo', day=-30 - i, genres='comedy' if i < 3 else 'western' if i < 5 else 'horror') for i in range(8)]
         + [out(c, f'h{i}', 'Cy', day=-30 - i, genres='drama,war') for i in range(8)],
@@ -94,7 +96,9 @@ def test_every_one_of_them_goes_up_when_it_begins_to_stand(c, clock):
         'on_film': lambda: [seen(c, f'print{i}', 'Bo', day=-30 - i, label='35mm') for i in range(2)],
         'again': lambda: [seen(c, 'Heat', 'Bo', day=-30)],
         'second_time': lambda: [rated(c, 'Bo', t, day, n) for t in ('A', 'B', 'C') for day, n in ((-40, 3), (-9, 4)) if (t, day) != ('C', -9)],
-        'holds_up': lambda: [rated(c, 'Bo', 'Ran', day, 5) for day in (-40, -20)]}
+        'holds_up': lambda: [rated(c, 'Bo', 'Ran', day, 5) for day in (-40, -20)],
+        'next_to_club': lambda: [rated(c, n, f'f{i}', -30 - i, s) for i in range(5) for n, s in (('Bo', 2), ('Ana', 3), ('Cy', 3)) if (n, i) != ('Bo', 0)],
+        'next_to_all': lambda: at_tmdb(c, 0) or [rated(c, 'Bo', f'a{i}', -30 - i, 3, tmdb=i) for i in range(1, 10)]}
     then = {
         'genre': (lambda: seen(c, 'g9', 'Bo', genres='comedy'), 'Bo goes to more comedies than anyone: 4 this year.'),
         'age': (lambda: seen(c, 'old9', 'Bo', year='1961'), "Bo's films this year are 61 years old on average."),
@@ -102,7 +106,9 @@ def test_every_one_of_them_goes_up_when_it_begins_to_stand(c, clock):
         'on_film': (lambda: seen(c, 'print9', 'Bo', label='70mm'), 'Bo has seen three films on 35mm or 70mm this year.'),
         'again': (lambda: seen(c, 'Heat', 'Bo'), 'Bo saw Heat on May 19, then again on June 17.'),
         'second_time': (lambda: rated(c, 'Bo', 'C', -1, 4), 'Bo likes a film more on a rewatch, by a star on average.'),
-        'holds_up': (lambda: rated(c, 'Bo', 'Ran', -1, 5), 'Bo has seen Ran three times and given it five stars every time.')}
+        'holds_up': (lambda: rated(c, 'Bo', 'Ran', -1, 5), 'Bo has seen Ran three times and given it five stars every time.'),
+        'next_to_club': (lambda: rated(c, 'Bo', 'f0', -1, 2), 'Bo rates films lower than the rest of the club this year, by a star on average.'),
+        'next_to_all': (lambda: rated(c, 'Bo', 'a0', -1, 3, tmdb=10), 'Bo rates films lower than audiences this year, by a star on average.')}
     from app import app, db, Attendance, BotSetting, DiscordPost, GamePost, Group, LetterboxdEntry, SharedRsvp, Showtime, Stub, StubPost
     for which in ready:
         ready[which]()

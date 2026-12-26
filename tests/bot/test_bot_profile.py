@@ -3,6 +3,7 @@ alerts and site account, and the same of somebody else, with what may go in the 
 The real bot on the real backend, one press at a time. (What two people have in common is
 tested in backend/test_compare.py, and who may post what in backend/test_person_cards.py.)"""
 import asyncio
+import json
 from datetime import datetime, timedelta
 from types import SimpleNamespace as NS
 
@@ -553,3 +554,23 @@ def test_everything_the_old_commands_did_is_still_here(pair):
     assert menu._places['lb-connect'].fields[0].key == 'username'                         # /letterboxd username:
     assert {'lb-off', 'lb-mine', 'lb-seen', 'al-stop', 'code'} <= set(menu._places)
     assert 'Edit member' in profile(phone(ANA), member=person(BO)).labels                 # /letterboxd member:, whose Letterboxd is on that card
+
+
+def test_my_stars_next_to_everyones(pair):
+    from app import app, db, Stub, StubPost
+    ana = phone(ANA).open('stats').press("My stars next to everyone's")
+    assert ana.embed.title == 'My stars' and 'five films with your stars' in ana.text
+    with app.app_context():
+        from app import GroupMembership, User
+        db.session.add(cy := User(name='Cyprian', email='cy@stars.test', is_active=True))
+        db.session.flush()
+        db.session.add(GroupMembership(user_id=cy.id, group_id=1, status='active', role='member'))
+        for i, title in enumerate(('Heat', 'Ran', 'Ikiru', 'Alien', 'Tampopo')):
+            for uid, stars in ((pair.ana, 4.5 if title == 'Heat' else 2), (pair.bo, 4), (cy.id, 3)):
+                db.session.add(s := Stub(user_id=uid, title=title, title_key=title.lower(), year=1985, seen_on=datetime.now().date() - timedelta(days=2 + i), place='home', source='post', rating=stars))
+                db.session.flush()
+                db.session.add(StubPost(message_id=f's{s.id}', group_id=1, stub_id=s.id, username='x', read_json=json.dumps({'rating': stars})))
+        db.session.commit()
+    ana = phone(ANA).open('stars')
+    assert '**You rate films a star lower than the rest of the club.**\nLower on 4 of 5 films, higher on 1.' in ana.text
+    assert "**Heat** 4.5 to the club's 3.5" in ana.text and "**Alien** 2.0 to the club's 3.5" in ana.text and 'Post it here' not in ana.labels
