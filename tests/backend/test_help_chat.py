@@ -19,6 +19,7 @@ def test_what_people_ask_finds_its_topic():
     wrong = [(q, want, help_chat.asks(q)) for q, want in QUESTIONS['asked'].items() if not set(help_chat.asks(q)) & set(want.split())]
     assert not wrong, '\n'.join(map(str, wrong))
     assert len(QUESTIONS['asked']) > 170
+    assert not [q for q in QUESTIONS['asked'] if help_chat.asks(q, 'polls') != help_chat.asks(q)]      # one that names its thing isn't about what was just posted
 
 
 def test_talk_about_films_is_left_to_the_chatbot():
@@ -27,8 +28,16 @@ def test_talk_about_films_is_left_to_the_chatbot():
     assert len(QUESTIONS['films']) > 120
 
 
-# Asked with nothing in it that says it's ours: the AI notices some of these by itself.
-NOT_BY_ITS_TITLE = {'where-to-start', 'film-theatre-pages', 'check-in', 'stars-next-to', 'taste-where', 'favorites-booked', 'still-title', 'letterboxd-by-admin', 'diary-theatre'}
+@pytest.mark.parametrize('on', [None, 'trivia', 'bingo', 'polls'])
+def test_so_is_everything_else_people_say(on):
+    """Jokes, insults, small talk and questions about the bot itself: whatever it said last, none of it is asking how something works."""
+    taken = [(q, help_chat.asks(q, on)) for q in QUESTIONS['talk'] + QUESTIONS['films'] if help_chat.asks(q, on)]
+    assert not taken, '\n'.join(map(str, taken))
+    assert len(QUESTIONS['talk']) > 180
+
+
+# Asked with nothing in it that says it's ours.
+NOT_BY_ITS_TITLE = {'where-to-start', 'film-theatre-pages', 'check-in', 'stars-next-to', 'taste-where', 'favorites-booked', 'still-title', 'who-to-challenge', 'diary-theatre'}
 
 
 def test_a_topic_is_found_by_its_own_question():
@@ -68,15 +77,9 @@ def test_this_is_what_it_last_posted(text, on, topic):
     assert help_chat.asks(text, on)[0] == topic
 
 
-@pytest.mark.parametrize('text', ['what is that movie about', 'did you like it', 'who directed it', 'is it good', 'what do you think of that', 'lol nice'])
-def test_but_not_when_its_about_a_film(text):
+@pytest.mark.parametrize('text', ['what is that movie about', 'did you like it', 'who directed it', 'is it good', 'what do you think of that', 'lol nice', 'answer my question', 'why are you like this', 'what do i do now'])
+def test_but_not_when_its_only_talk(text):
     assert help_chat.asks(text, 'bingo') == []
-
-
-def test_when_the_ai_says_its_one():
-    assert help_chat.about('my letterboxd is being weird') is None and help_chat.about('my letterboxd is being weird', sure=True)['topics'][0]['id'].startswith('letterboxd')
-    lost = help_chat.about('how do i report a bug', sure=True)
-    assert lost == {'topics': [], 'said': help_chat.NOT_IN_IT, 'off': None}               # it says so, and makes nothing up
 
 
 def test_a_short_answer_is_short_and_fits_the_long_one():
@@ -102,7 +105,7 @@ def test_the_chatbots_context_is_only_the_guide():
     assert set(ctx) == {'user', 'seen', 'unsaid', 'help', 'club'} and ctx['user'] == {'linked': True} and ctx['help']['topics'][0]['id'] == 'bingo'
     film = client().get('/api/internal/chat-context', headers=H, query_string={**who, 'prompt': 'how does inception work'}).json
     assert 'help' not in film and film['user']['name']
-    assert client().get('/api/internal/chat-context', headers=H, query_string={**who, 'prompt': 'my letterboxd is being weird', 'sure': '1'}).json['help']['topics']
+    assert client().get('/api/internal/chat-context', headers=H, query_string={**who, 'prompt': 'how does bingo work', 'talk': '1'}).json.get('help') is None
     assert client().get('/api/internal/chat-context', headers=H, query_string={**who, 'prompt': 'how does this work', 'on': 'polls'}).json['help']['topics'][0]['id'] == 'polls'
 
 

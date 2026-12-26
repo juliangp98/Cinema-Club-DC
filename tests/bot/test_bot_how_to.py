@@ -112,16 +112,28 @@ def test_the_same_question_is_free_for_a_day(club):
     assert club.ask('explain bingo').text.startswith('something else')
 
 
-def test_the_ai_notices_one_the_rules_miss(club):
-    club.answer = ['[[HOW]]', 'your username goes in /profile']
-    got = club.ask('my letterboxd is being weird')
-    assert got.text.startswith('your username goes in /profile') and got.post.labels == ['Letterboxd'] and len(club.sent) == 2
+def test_it_goes_back_to_talking(club):
+    """The day it got stuck: a post about trivia, a help answer, and then only talk. No help in any of it, nor in what the AI's told was said before."""
+    from features import chat
+    asyncio.run(chat.on_message(NS(author=NS(id=US, bot=True), webhook_id=None, content='', channel=club.room, attachments=[],
+                                   embeds=[discord.Embed(title='Question of the day: odd one out', url='https://cinemaclubdc.com/play/trivia')])))
+    assert 'help#trivia' in club.ask('how does this work?').text
+    club.sent.clear()
+    club.answer = 'heat, obviously'
+    for said in ('answer my question', "what's your favorite movie", 'why are you like this', 'you fucking suck at this'):
+        got = club.ask(said)
+        assert got.text.startswith('heat, obviously') and '/help' not in got.text and got.post.said['view'] is None, said
+    talk = [m['content'] for messages, _ in club.sent for m in messages if m['role'] != 'system']
+    assert 'answer my question' in talk and not any('how does this work' in x or '3x3' in x for x in talk)
+    assert all('You are CinemaBot, a member of' in messages[0]['content'] for messages, _ in club.sent)
 
 
-def test_what_the_guide_doesnt_say_isnt_made_up(club):
-    club.answer = ['[[HOW]]', 'tag me and I will fix it']
-    got = club.ask('how do i report a bug')
-    assert got.text.startswith('not sure about that one') and 'https://cinemaclubdc.com/help>' in got.text and len(club.sent) == 1 and got.post.said['view'] is None
+def test_the_ai_can_leave_help_and_never_start_it(club):
+    club.answer = ['[[TALK]]', 'because they have no taste']
+    got = club.ask('how do i find out why ben plays trivia so badly')
+    assert got.text == 'because they have no taste' and got.post.said['view'] is None and len(club.sent) == 2
+    assert 'You are CinemaBot, a member of' in club.sent[1][0][0]['content'] and '[[TALK]]' not in club.sent[1][0][0]['content']
+    assert not any('[[' in m['content'] for m in club.sent[1][0])                           # it has no way in from there
 
 
 def test_how_does_this_work_under_a_post(club):
@@ -133,7 +145,9 @@ def test_how_does_this_work_under_a_post(club):
     chat._last_topic.clear()
     asyncio.run(chat.on_message(NS(author=NS(id=US, bot=True), webhook_id=None, content='', embeds=post.embeds, channel=club.room, attachments=[])))
     assert 'help#bingo' in club.ask('how does this work?').text                           # said soon after it, without a reply
-    assert 'help#bingo' in club.ask('and what do i get?').text                            # and after it's explained it
+    assert 'help#bingo' in club.ask('and what do i win?').text                            # and after it's explained it
+    asyncio.run(chat.on_message(NS(author=NS(id=US, bot=True), webhook_id=None, content='heat, obviously', embeds=[], channel=club.room, attachments=[])))
+    assert 'help#bingo' not in club.ask('what is this').text                              # it's said something else since
     somebody = NS(author=NS(id=WILHELMINA), content='bingo is my favorite', embeds=[])
     assert 'help#bingo' not in club.ask('what is this', to=somebody).text
 
@@ -145,6 +159,7 @@ def test_which_post_is_about_what():
     assert of(title='Question of the day', url=f'{page}/play/trivia') == 'trivia' and of(title='Best Picture', url=f'{page}/polls/3') == 'polls'
     assert of(title='The leaderboard', url=f'{page}/club?tab=leaderboard') == 'leaderboard' and of(title='x', url=f'{page}/club?tab=leaderboard&of=films') == 'film-ranking'
     assert of(description='Ana just saw film number 25 this year.') == 'milestones' and of(title='This week at the movies: Us') == 'monday-digest'
+    assert of('three in a row\n-# more: [How does repertory bingo work?](<https://cinemaclubdc.com/help#bingo>)') == 'bingo'
     assert of(title='Heat', url=f'{page}/films/3') is None and of('i mean heat is fine') is None
 
 

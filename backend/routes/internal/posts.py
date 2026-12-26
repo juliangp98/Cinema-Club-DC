@@ -213,8 +213,8 @@ def internal_chat_context():
     told to treat `upcoming` as the ONLY source of real screenings. `seen`: when the message asks what
     somebody or the club has seen, a few lines about that (chat_stats.py): with ?dm=1, for nobody else to read. In a channel, `unsaid` is
     whoever keeps their name out of it (chat_stats.unsaid), and somebody asking who does is just somebody. `help`: when it asks how
-    something here works, what the Help guide says of it (help_chat.py), and nothing about anybody: `on` is the topic the bot last
-    posted or explained there, for "how does this work?", and `sure=1` is when the AI says that's what they're asking."""
+    something here works, what the Help guide says of it (help_chat.py), and nothing about anybody: `on` is the topic of the last thing
+    the bot said there, for "how does this work?". `talk=1`: it isn't one after all, the AI says, so there's none."""
     discord_id = str(request.args.get('discord_user_id') or '').strip()
     group_id = request.args.get('group_id', type=int)
     group = db.session.get(Group, group_id) if group_id else None
@@ -224,7 +224,7 @@ def internal_chat_context():
     dm = request.args.get('dm') == '1'
     out = {'user': {'linked': bool(user)}, 'seen': [], 'unsaid': [] if dm or not group else chat_stats.unsaid(group)}
     prompt = (request.args.get('prompt') or '').strip()[:500]
-    how = group and prompt and help_chat.about(prompt, group, on=request.args.get('on'), sure=request.args.get('sure') == '1')
+    how = group and prompt and request.args.get('talk') != '1' and help_chat.about(prompt, group, on=request.args.get('on'))
     if how:
         return jsonify({**out, 'help': how, 'club': _crew(group)})
     if not dm and out_since(user):                       # (not their name, their list or their place: it could say any of it back)

@@ -148,12 +148,13 @@ only look); the classics are looked after from the home server.
 
 ### How things work
 
-"@CinemaBot how does bingo work?", "what's a stub", "stop dming me", or "how does this work?" in reply to one of its posts (or soon after one) is
+"@CinemaBot how does bingo work?", "what's a stub", "stop dming me", or "how does this work?" in reply to one of its posts (or right after one) is
 answered from the site's Help guide (`frontend/src/help.json`), the one copy of it.
 
-- **Which questions** — `backend/help_chat.py` decides by rules, with no AI: the message has to ask something, name something of ours, and not be
-  about a film ("how does the ending work"). One the rules miss is left to the chatbot, which answers `[[HOW]]` when it can tell; then the closest
-  topics are looked up and it's asked again. If the guide says nothing about it, neither does the bot: it says it isn't sure, and where to ask.
+- **Which questions** — `backend/help_chat.py` decides by rules, with no AI: the message has to ask how to, or how something works, and name something of
+  ours. A film, a joke or a question about the bot itself is talk, whatever words are in it, and so is anything the rules miss: then the chatbot says to
+  look in `/help`. The AI can only say the opposite, that what the rules took is talk after all (`[[TALK]]`), and then it's answered as talk. It could
+  once start a help answer too, and got stuck in them. None of a help answer is remembered as talk.
 - **What it says** — the likeliest topic goes to the AI whole, the next ones in short, with a few lines on how to say it (`bot/how_to.py`): about
   3,000 characters, a third of what a question about films costs, and nothing about whoever's asking. A command there isn't, or a number of kernels
   that's not in the guide, and the answer isn't used. With no AI to be had it's the topic's `says`: the short answer, written the way the bot talks.
@@ -161,8 +162,8 @@ answered from the site's Help guide (`frontend/src/help.json`), the one copy of 
 - **Under it** — a button to the place (`how_to.WAYS`; a test presses every one) and a link to the topic. A game the club has off says so instead.
 - **Who** — anybody, in a DM too: somebody in no club gets the guide's words, without the AI.
 - **A new topic** in Help is found by its own question, or a test fails: `also` holds what else people call it, and `says` the bot's short answer.
-  Words people use for ours are in `same` ("dm" is a message), and the questions in `tests/fixtures/help_questions.json` are tried on the bot and
-  on the site's search, which rank alike.
+  Words people use for ours are in `same` ("dm" is a message). The questions in `tests/fixtures/help_questions.json` are tried on the bot and on the
+  site's search, which rank alike, and so is the talk there that must never get one: when it answers something wrongly, add it.
 
 ### Good bot, bad bot
 
