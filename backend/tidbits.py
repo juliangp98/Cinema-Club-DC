@@ -199,6 +199,7 @@ def _films(rows, logged):
         if e.runtime and (e.runtime != 120 or e.tmdb_id):
             known['minutes'] = e.runtime
     kinds = lambda text: tuple(g for g in (text or '').split(',') if g)
+    posters = {(s.title_key, s.year): s.poster_url for s in logged if s.poster_url}      # (anybody's: the first of a film's stubs may have none yet)
 
     def film(s):
         m = movies[s.movie_id] if isinstance(s, Showtime) else ours.get(s.id)
@@ -210,8 +211,9 @@ def _films(rows, logged):
             key = ('tmdb', tmdb) if tmdb else named
         if key not in made:
             it = {} if m else diary.get(named, {})
-            made[key] = (Film(key, m.title, int(year) if year.isdigit() else None, m.minutes, kinds(m.genres), m.poster_url, m) if m else
-                         Film(key, s.title, s.year, it.get('minutes'), kinds(it.get('genres')), s.poster_url or None, None))
+            made[key] = (Film(key, m.title, int(year) if year.isdigit() else None, m.minutes, kinds(m.genres),
+                              m.poster_url or posters.get((getattr(s, 'title_key', None), getattr(s, 'year', None))), m) if m else
+                         Film(key, s.title, s.year, it.get('minutes'), kinds(it.get('genres')), posters.get((s.title_key, s.year)), None))
         return made[key]
     return film
 

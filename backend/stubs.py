@@ -325,8 +325,9 @@ def ours(stubs, of=lambda s: s.id):
 
 
 def fill_posters(limit=150):
-    """TMDB's posters for films we don't list, newest first (Filmlinkd's posts give a title
-    and a year, no id). '' is one TMDB hasn't got, and isn't asked about again. Which film it's of
+    """TMDB's posters for films we don't list, or list without one, newest first (Filmlinkd's posts give a title
+    and a year, no id). The year is Letterboxd's, when a film was first shown anywhere, and TMDB's can be the one after: Casablanca
+    is from 1942 and from 1943. '' is one TMDB hasn't got, and isn't asked about again. Which film it's of
     is kept, so it's renewed with the rest (tmdb_terms.py). Returns how many were found. Commits."""
     import enrich
     from app import Stub, db
@@ -338,14 +339,14 @@ def fill_posters(limit=150):
     todo = Stub.query.filter(wanted, Stub.undone_at.is_(None), db.or_(Stub.source != 'export', Stub.id.in_(listed))).order_by(Stub.id.desc()).all()
     known, films = ours(todo), {}
     for s in todo:
-        if s.id not in known:
+        if s.id not in known or not known[s.id].poster_url:
             films.setdefault((s.title, s.year), []).append(s.id)
     films = dict(list(films.items())[:limit])
     db.session.commit()                                       # nothing open while TMDB is asked
     found, silent = {}, 0
     for film in films:
         try:
-            found[film], silent = enrich.tmdb_title(film[0], [film[1]] if film[1] else None, sure=True) or {}, 0
+            found[film], silent = enrich.tmdb_title(film[0], [film[1], film[1] + 1, film[1] - 1] if film[1] else None, sure=True) or {}, 0
         except ConnectionError:                               # asked again next time
             silent += 1
             if silent == TMDB_IS_DOWN:

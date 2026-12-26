@@ -212,18 +212,29 @@ def tmdb_title(name, years=None, kind='film', sure=False):
     None only if TMDB said so; ConnectionError if it didn't answer."""
     path = '/search/tv' if kind == 'tv' else '/search/movie'
     asks = [{'year' if kind == 'film' else 'first_air_date_year': years[0]}] if years and kind == 'film' else []
+    like, others = [], []                                    # called something close to it, and what else TMDB found for it
     for more in [*asks, {}]:
         said = _tmdb_get(path, query=name, include_adult='false', **more)
         if sure and 'results' not in said:
             raise ConnectionError('TMDB did not answer')
-        found = [_tmdb_title(x, kind) for x in said.get('results', [])]
-        ok = [f for f in found if (not years or f['year'] in years)
-              and (_title_ok(name, f['title']) or _title_ok(name, f['original']))]
-        exact = [f for f in ok if _norm(name) in (_norm(f['title']), _norm(f['original']))]
-        if exact or ok:
-            pool = exact or ok
-            return next((f for f in pool if f['poster_url']), pool[0])
+        found = [f for f in (_tmdb_title(x, kind) for x in said.get('results', [])) if not years or f['year'] in years]
+        exact = [f for f in found if _norm(name) in (_norm(f['title']), _norm(f['original']))]
+        if exact:
+            return _likeliest(exact, years)
+        like += [f for f in found if _title_ok(name, f['title']) or _title_ok(name, f['original'])]
+        others += found
+    if like:
+        return _likeliest(like, years)
+    for f in list({f['tmdb_id']: f for f in others}.values())[:2] if kind == 'film' and years else ():      # "F1 The Movie" is F1 there
+        also = _tmdb_get(f"/movie/{f['tmdb_id']}/alternative_titles").get('titles') or []
+        if any(_norm(name) == _norm(t.get('title')) for t in also):
+            return f
     return None
+
+
+def _likeliest(films, years):
+    """The one from the likeliest year, and one with a poster before one without."""
+    return min(films, key=lambda f: (years.index(f['year']) if years else 0, not f['poster_url']))
 
 
 def _tmdb_photo(x):

@@ -368,6 +368,44 @@ def test_a_film_tmdb_has_no_poster_for_is_asked_about_once(channel, monkeypatch)
         assert left()['Bare'] == ('', 8) and stubs.fill_posters() == 0 and not asked
 
 
+SEARCHES = {'Casablanca': [('Casablanca', 1943, 289), ('Casablanca', 2019, 2)], 'Heat': [('Heat', 1996, 3), ('Heat', 1995, 949)], 'Dune': [('Dune: Part One', 2021, 4), ('Dune', 2020, 5)],
+            'F1 The Movie': [('F1', 2025, 911430), ('Silver Spoon', 2025, 6)], 'Home for Christmas': [('Coming Home', 2009, 7)]}
+
+
+def test_a_poster_for_a_year_either_side(channel, monkeypatch):
+    """Letterboxd has a film from when it was first shown, TMDB from when it opened. The same year first, then the same title, and never another film."""
+    import enrich
+    also = {911430: ['F1: The Movie'], 7: ['Something Else']}
+    seen = lambda t, y, i: {'id': i, 'title': t, 'release_date': f'{y}-01-15', 'poster_path': f'/{i}.jpg'}
+
+    def tmdb(path, query=None, year=None, **_):
+        if query is None:
+            return {'titles': [{'title': t} for t in also.get(int(path.split('/')[2]), [])]}
+        return {'results': [seen(*f) for f in SEARCHES[query] if year in (None, f[1])]}
+    monkeypatch.setattr(enrich, '_tmdb_get', tmdb)
+    of = lambda title, y: (enrich.tmdb_title(title, [y, y + 1, y - 1]) or {}).get('tmdb_id')
+    assert (of('Casablanca', 1942), of('Heat', 1995), of('Dune', 2021), of('F1 The Movie', 2025), of('Home for Christmas', 2009)) == (289, 949, 5, 911430, None)
+    assert of('Casablanca', 1960) is None
+
+
+def test_a_listing_with_no_poster_borrows_one(channel, monkeypatch):
+    import enrich
+    import stubs
+    import tidbits
+    from app import Group, Movie, Stub, app, db
+    monkeypatch.setattr(enrich, 'tmdb_title', lambda *a, **k: {'poster_url': 'https://image.tmdb.org/t/p/w342/p.jpg', 'tmdb_id': 9})
+    with app.app_context():
+        db.session.add(Movie(title='PLAIN LISTING', release_year='2001'))
+        db.session.commit()
+    post(title='Plain Listing', year=2001)
+    with app.app_context():
+        assert stubs.fill_posters() == 1
+        s = Stub.query.filter_by(title='Plain Listing').one()
+        assert stubs.item(s)['poster_url'].endswith('/p.jpg') and stubs.item(s)['movie_id']
+        views = [v for v in tidbits.facts(db.session.get(Group, 1)).views if v.film.title == 'PLAIN LISTING']
+        assert views and all(v.film.poster.endswith('/p.jpg') for v in views)
+
+
 # ─── Looking back ─────────────────────────────────────────────────────────────
 
 def look_back(*posts, upto=None, ch='78'):

@@ -268,6 +268,11 @@ def migrate():
                                    "WHERE asked_for = 2 AND tmdb_id IN (SELECT tmdb_id FROM pool_film WHERE vote_count IS NOT NULL)"))
         db.session.add(BotSetting(key='votes_from_pool', value='1'))
         db.session.commit()
+    # A film whose year is one off TMDB's was put down as having no poster there (Dec 2026): those are looked for once more (stubs.fill_posters).
+    if not db.session.get(BotSetting, 'posters_a_year_off'):
+        db.session.execute(db.text("UPDATE stub SET poster_url = NULL, poster_of = NULL WHERE poster_url = ''"))
+        db.session.add(BotSetting(key='posters_a_year_off', value='1'))
+        db.session.commit()
     # Films people type about or photograph count in the site's own club from the
     # start (Dec 2026); any other club's admin turns it on.
     try:
