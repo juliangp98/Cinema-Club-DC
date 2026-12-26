@@ -62,3 +62,10 @@ test("What the bot posts: a game's post is Never / Ask first / Always, and wins 
   expect(await screen.findByRole("button", { name: "Post it" })).toBeInTheDocument();
   expect(screen.getByText(/bingo has posts of its own once it's on/i)).toBeInTheDocument();                  // (that game's off)
 });
+
+test("the day's puzzle that goes up with a question is named, where the club plays it", async () => {
+  mockApi({ "GET /api/groups/club/game-posts": { waiting: [{ ...QUESTION, puzzle: { label: "Deep cuts", blurb: "Five times…" } }, { ...QUESTION, id: 5 }] } });
+  renderPage(<GamePostsWaiting apiBase="" slug="club" />);
+  expect(await screen.findAllByRole("region", { name: /question of the day/ })).toHaveLength(2);
+  expect(screen.getAllByText("Under it, a button to play today's puzzle: Deep cuts.")).toHaveLength(1);
+});

@@ -99,6 +99,7 @@ def test_an_admin_reviews_by_dm(bot, monkeypatch):
     run(bot.notify_loop.coro())
     review = next(d for d in dms if d[2] is not None)
     assert review[0].startswith('Waiting for your OK') and 'The answer:' in review[0]
+    assert "where it has a button for each answer. The answer:" in review[0]        # (the puzzles are off in this club)
     labels = [i.label for i in items_of(review[2])]
     assert labels == ['Post it', 'Try another', 'Skip', 'Stop these DMs', 'My alerts']
     edits, order = [], []
@@ -180,3 +181,21 @@ def test_a_post_the_site_couldnt_mark_isnt_posted_again(bot, site_down):
     with app.app_context():
         post = GamePost.query.filter_by(kind='trivia').one()
         assert (post.message_id, post.channel_id) == ('4243', '77')                    # that message, marked, and where it is
+
+
+def test_the_preview_says_which_buttons_the_channel_gets():
+    """An organizer's has Post it and the rest where those go. What it says is what's really under the post."""
+    import embeds
+    from features.games import game_post_message
+    q = {'id': 1, 'prompt': 'Which?', 'options': ['One', 'Two'], 'kernels': 1, 'difficulty': 'easy', 'kind': 'year', 'what': 'Year', 'shape': None}
+    puzzle = {'label': 'Deep cuts', 'blurb': 'Five times, name a film that fits.'}
+
+    async def made(post):
+        return [getattr(i, 'item', i).label for i in items_of(game_post_message(post)[1])]
+    under = lambda post: run(made(post))
+    note = lambda post: embeds.review_note({'status': 'waiting', **post})
+    both, alone = {'kind': 'trivia', 'question': q, 'puzzle': puzzle}, {'kind': 'trivia', 'question': q}
+    assert "Play today's puzzle" in under(both) and "a button for each answer, and Play today's puzzle." in note(both)
+    assert "Play today's puzzle" not in under(alone) and 'a button for each answer.' in note(alone)
+    card = {'kind': 'bingo_card', 'month_label': 'January', 'squares': [], 'rules': {'line': 5, 'full': 15}}
+    assert under(card) == ['My card'] and 'where it has a My card button.' in note(card)

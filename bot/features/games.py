@@ -177,7 +177,7 @@ def review_view(post):
 
 
 async def send_review(user, discord_user_id, post_id):
-    """DM an admin a waiting game post exactly as it'll look, with the buttons."""
+    """DM an admin a waiting game post as it'll look, with what they can do about it in place of its own buttons."""
     post = await api.get(f'/api/internal/games/post/{post_id}', discord_user_id=str(discord_user_id))
     embed, _ = game_post_message(post)
     await user.send(embeds.review_note(post), embed=embed, view=review_view(post))

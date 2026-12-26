@@ -12,7 +12,12 @@ import Question from "../ui/Question";
 
 function TriviaPreview({ post }) {
   const q = post.checked;
-  return q ? <Question q={q} off /> : null;
+  return q ? (
+    <>
+      <Question q={q} off />
+      {post.puzzle && <p className="ui-hint">Under it, a button to play today&apos;s puzzle: {post.puzzle.label}.</p>}
+    </>
+  ) : null;
 }
 
 function CardPreview({ post }) {

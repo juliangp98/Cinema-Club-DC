@@ -1265,14 +1265,15 @@ def by_level(table):
 
 
 def review_note(post, error=None):
-    """The line above a game post in an organizer's or admin's DM (R14)."""
+    """The line above a game post in an organizer's or admin's DM (R14). The buttons there are theirs, so it says which the channel gets."""
     status = post.get('status')
     if error:
         return error
     if status == 'waiting':
         what = 'the question of the day' if post['kind'] == 'trivia' else 'the bingo card'
         extra = f" The answer: **{plain(post['checked']['right'])}**." if post.get('checked') else ''
-        return f"Waiting for your OK: here's {what} as it'll look in the club's channel.{extra}"
+        buttons = 'a My card button' if post['kind'] != 'trivia' else 'a button for each answer' + (", and Play today's puzzle" if post.get('puzzle') else '')
+        return f"Waiting for your OK: here's {what} as it'll look in the club's channel, where it has {buttons}.{extra}"
     if status == 'skipped' and post.get('until'):
         return f"Skipped, so nothing was posted. Changed your mind? You can post it after all until {post['until']}."
     return {'approved': "Approved. It goes up in the club's channel in a minute.", 'posted': "Posted in the club's channel.",
