@@ -64,6 +64,13 @@ def test_its_given_the_topic_whole_and_the_next_in_short():
     assert help_chat.about('how does inception work') is None
 
 
+def test_what_goes_with_the_question_before():
+    of = lambda text, before, on=None: (help_chat.about(text, on=on, before=before) or {'topics': [{'id': None}]})['topics'][0]['id']
+    assert of('what about at home', 'how does bingo work') == 'bingo' and of('what about at home', 'is heat good') is None
+    assert of('and what do kernels do', 'how does bingo work') == 'earn-kernels'                    # it says which itself
+    assert of('and at home', 'how does this work', 'closest') == 'closest'
+
+
 def test_a_game_the_club_has_off():
     on = NS(bingo_enabled=True)
     assert help_chat.about('how does bingo work', NS(bingo_enabled=False))['off'] == 'Bingo' and help_chat.about('how does bingo work', on)['off'] is None

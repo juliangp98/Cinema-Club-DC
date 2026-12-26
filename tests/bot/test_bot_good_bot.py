@@ -34,7 +34,7 @@ def test_words_that_could_be_about_anything_count_only_when_said_to_it(text, moo
 
 
 @pytest.mark.parametrize('text', [
-    'is this a good bot?', "what's on tonight", 'good bot or bad bot?', 'bot is heat good', 'thanks, what about Heat', 'great movie', 'good movies tonight', 'bad take, Heat is a masterpiece',
+    'is this a good bot?', 'CinemaBot is that true', "what's on tonight", 'good bot or bad bot?', 'bot is heat good', 'thanks, what about Heat', 'great movie', 'good movies tonight', 'bad take, Heat is a masterpiece',
     'The Wild Robot is so good', 'I, Robot is a bad movie', 'bad robot made Lost', 'the iron giant is the best robot movie', 'clankers in The Clone Wars', 'mean girls', 'cool runnings',
     'sorry to bother you', 'the good the bad and the ugly', 'stop making sense', 'goodbye lenin', "don't stop", 'not a clanker', 'bad bot, wait, good bot', 'wrong', 'no', 'yes', 'ok', '🍿', '', None])
 def test_film_talk_questions_and_answers_are_left_alone(text):

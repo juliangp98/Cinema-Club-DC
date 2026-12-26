@@ -116,3 +116,14 @@ def test_a_dm_needs_no_name(ask, c):
     line = lambda text, guild=None, kind=discord.MessageType.default: SimpleNamespace(content=text, guild=guild, mentions=[], type=kind)
     assert not chat.meant_for_it(line('what did I think of Heat?', guild=object()))
     assert not chat.meant_for_it(line('  ')) and not chat.meant_for_it(line('Ana pinned a message', kind=discord.MessageType.pins_add))
+
+
+def test_and_the_next_film_is_looked_up_with_the_question_before(ask, c):
+    """"What did I think of Heat?", "and Ronin?": the second says nothing by itself."""
+    from features import chat
+    told_and_rated(c, 'Ana', 'Heat', 3, 4.5)
+    told_and_rated(c, 'Ana', 'Ronin', 2, 4)
+    ask('what did I think of Heat?')
+    assert 'Ronin (1995), when Ana saw it' in ask('and Ronin?').system
+    chat._chat_history.clear()
+    assert 'when Ana saw it' not in ask('and Ronin?').system                                    # (nothing before it to go with)

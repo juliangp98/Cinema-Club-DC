@@ -149,11 +149,11 @@ def _asked_like(low, tid):
                 or len(shared & title) >= max(2, .75 * len(title)))
 
 
-def about(text, group=None, on=None):
+def about(text, group=None, on=None, before=None):
     """{topics: [{id, q, a}] the guide's, the likeliest one whole (two, if they ask about two things) and the others in short, said: that one
     in short (its `says` in help.json, the bot's own words for it, or else how the topic starts), and `off`: the game's name, if it's one the
-    club has turned off}, or None when that's not what they're asking."""
-    ids = asks(text, on)
+    club has turned off}, or None when that's not what they're asking. `before`: what they'd said just before, when this goes with it."""
+    ids = asks(text, on) or asks(before, on)
     if not ids:
         return None
     topics = [help_ai.guide()['topics'][tid] for tid in ids]

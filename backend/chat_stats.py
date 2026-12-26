@@ -193,7 +193,7 @@ def _films(p, text):
     return [line for (title, _), line in found.items() if len(title) == longest or len(found) <= FILMS][:FILMS]
 
 
-ABOUT_IT = r'(?:of|see|saw|seen|watch|watched|rewatch|rewatched|rate|rated|like|liked|love|loved|hate|hated|give|gave|given|for|to|about|catch|caught|enjoy|enjoyed|logged)(?: the| a| that)?'
+ABOUT_IT = r'(?:of|see|saw|seen|watch|watched|rewatch|rewatched|rate|rated|like|liked|love|loved|hate|hated|give|gave|given|for|to|about|catch|caught|enjoy|enjoyed|logged|and|or)(?: the| a| that)?'
 
 
 def _titles(text):

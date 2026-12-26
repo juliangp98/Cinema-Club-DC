@@ -214,7 +214,8 @@ def internal_chat_context():
     somebody or the club has seen, a few lines about that (chat_stats.py): with ?dm=1, for nobody else to read. In a channel, `unsaid` is
     whoever keeps their name out of it (chat_stats.unsaid), and somebody asking who does is just somebody. `help`: when it asks how
     something here works, what the Help guide says of it (help_chat.py), and nothing about anybody: `on` is the topic of the last thing
-    the bot said there, for "how does this work?". `talk=1`: it isn't one after all, the AI says, so there's none."""
+    the bot said there, for "how does this work?". `talk=1`: it isn't one after all, the AI says, so there's none. `before`: what was said to the bot just before,
+    when the message only means something after it ("and Alien?")."""
     discord_id = str(request.args.get('discord_user_id') or '').strip()
     group_id = request.args.get('group_id', type=int)
     group = db.session.get(Group, group_id) if group_id else None
@@ -223,8 +224,8 @@ def internal_chat_context():
     user = User.query.filter_by(discord_user_id=discord_id).first() if discord_id else None
     dm = request.args.get('dm') == '1'
     out = {'user': {'linked': bool(user)}, 'seen': [], 'unsaid': [] if dm or not group else chat_stats.unsaid(group)}
-    prompt = (request.args.get('prompt') or '').strip()[:500]
-    how = group and prompt and request.args.get('talk') != '1' and help_chat.about(prompt, group, on=request.args.get('on'))
+    prompt, before = (request.args.get('prompt') or '').strip()[:500], (request.args.get('before') or '').strip()[:250]
+    how = group and prompt and request.args.get('talk') != '1' and help_chat.about(prompt, group, on=request.args.get('on'), before=before)
     if how:
         return jsonify({**out, 'help': how, 'club': _crew(group)})
     if not dm and out_since(user):                       # (not their name, their list or their place: it could say any of it back)
@@ -277,6 +278,7 @@ def internal_chat_context():
     # What the ask is about (R3b): films that fit it, from the Discover engine.
     if prompt and group:
         import discover
+        prompt = f'{before} {prompt}'.strip()
         out['picks'] = discover.chat_picks(group, user, prompt, now)
         out['seen'] = chat_stats.about(group, user, prompt, dm=dm)
 

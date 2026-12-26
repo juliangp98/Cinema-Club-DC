@@ -65,7 +65,7 @@ FILLER = set("""bot robot you u ur your you're youre the a an this that that's t
     lol lmao haha wow omg oh ooh ah ok okay yes yeah yep hey and man dude bro buddy pal little old my our friend again ever what much always as
     i i'm im we guys please pls damn dang fucking fuckin freaking well there one of them for now to me all time""".split())
 NOT = re.compile(r"\b(?:not|never|no|ain't|aint|hardly|\w+n't|isnt|wasnt|dont)\b")
-ASKS = re.compile(r"^(?:hey |ok |okay |so |but |and )*(?:is|are|was|were|do|does|did|can|could|will|would|should|who|who's|what|what's|when|where|why|how|which|whats)\b")
+ASKS = re.compile(r"^(?:hey |ok |okay |so |but |and )*(?:is|are|was|were|do|does|did|can|could|will|would|should|who|who's|what|what's|when|where|why|how|which|whats|bot (?:is|was|are) (?:that|it|this|they|he|she))\b")
 NOT_ASKING = re.compile(r"^(?:bot )?(?:who asked|who's (?:a|my) good |what an? |what the |how (?:dare|rude|sweet|nice|kind|cute|lovely)\b)")
 
 

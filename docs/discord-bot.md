@@ -154,7 +154,10 @@ answered from the site's Help guide (`frontend/src/help.json`), the one copy of 
 - **Which questions** — `backend/help_chat.py` decides by rules, with no AI: the message has to ask how to, or how something works, and name something of
   ours. A film, a joke or a question about the bot itself is talk, whatever words are in it, and so is anything the rules miss: then the chatbot says to
   look in `/help`. The AI can only say the opposite, that what the rules took is talk after all (`[[TALK]]`), and then it's answered as talk. It could
-  once start a help answer too, and got stuck in them. None of a help answer is remembered as talk.
+  once start a help answer too, and got stuck in them.
+- **What came before** — the last few things said to it in a channel go with the next, help answers and ones it let go for coming too fast included, and so
+  does the message somebody's replying to. "Answer my question" is the one before it: what they're replying to, the last thing they asked it, or said there
+  to nobody in particular. "What about at home?" and "and Ronin?" are looked up with the question before them. None of it outlasts a restart.
 - **What it says** — the likeliest topic goes to the AI whole, the next ones in short, with a few lines on how to say it (`bot/how_to.py`): about
   3,000 characters, a third of what a question about films costs, and nothing about whoever's asking. A command there isn't, or a number of kernels
   that's not in the guide, and the answer isn't used. With no AI to be had it's the topic's `says`: the short answer, written the way the bot talks.

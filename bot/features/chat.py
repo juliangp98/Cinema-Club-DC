@@ -245,8 +245,21 @@ def looks_like_injection(text):
     return bool(INJECTION_REGEX.search(text or ''))
 
 
-CHAT_HISTORY_TURNS = 6          # ~3 back-and-forth exchanges per channel (token budget)
-_chat_history = {}             # channel id -> deque[{role, content, at: when it was said (naive UTC, as text)}]
+CHAT_HISTORY_TURNS = 8          # ~4 back-and-forth exchanges per channel (token budget)
+_chat_history = {}             # channel id -> deque[{role, content, at: when it was said (naive UTC, as text), who: their id, when: monotonic}]
+_said_there = {}               # (channel id, uid) -> (the last thing they said there to nobody in particular, when), for "answer my question"
+
+# What only means something with what came before it. "Answer my question": the one they mean, whether it was answered, let go for coming too
+# fast, or never said to the bot at all. "What about at home?", "and Alien?": looked up together with the message before.
+ANSWER_IT_SEC, CARRY_SEC = 15 * 60, 5 * 60
+ANSWER_IT = re.compile(r"(?:(?:so|well|ok|okay|hey|yo|and|but|bro|dude|please|pls|just|now|can you|could you|will you|then) )*(?:"
+                       r"answer(?: (?:me|it|this|that|us|him|her|them|the question|(?:my|his|her|their)(?: \w+)? question|what (?:i|he|she|they) (?:asked|said)))?(?: (?:please|pls|now|already|then|bro|dude))*"
+                       r"|i asked (?:you )?(?:a question|something)(?: \w+)?|you (?:didn'?t|did not|never|still haven'?t|haven'?t) answer(?:ed)?(?: (?:me|it|that|(?:my|the) question))?"
+                       r"|why (?:won'?t|didn'?t|don'?t|aren'?t) you answer(?:ing)?(?: (?:me|it|that|(?:my|the) question))?|what(?: was| is|'s) my question|well|(?:what )?do you have an answer)", re.I)
+CARRIES = re.compile(r"(?:what about|how about|what if|even if|and|also|or|but (?:what|how|if|can|do|does|is|when|where)|does (?:it|that|this)|do (?:they|those|these)|is (?:it|that)|are (?:they|those)|"
+                     r"can i|do i|which one|why|how come|when|where)\b", re.I)
+CARRIES_WORDS = 10
+STILL_WAITING = '\n(They asked that before and are still waiting. Answer it now, no dodging.)'
 
 # ── Anti-spam rate limiting for the @-mention chat ────────────────────────────
 # Tight per-user budget with occasional silly nudges (not silent drops), a
@@ -433,7 +446,7 @@ def _sanitize_reply(text):
         i = low.find(marker)
         if i != -1:
             cuts.append(i)
-    for token in ('{"', '[{', '```'):
+    for token in ('{"', '[{', '```', '[['):
         i = text.find(token)
         if i != -1:
             cuts.append(i)
@@ -591,6 +604,59 @@ def meant_for_it(message):
                                        and getattr(message, 'type', None) in (None, discord.MessageType.default, discord.MessageType.reply))
 
 
+def _remember(message, said, reply=None):
+    """Keep what somebody said to it, and what it answered (None: nothing), for whatever's said there next."""
+    now = {'at': discord.utils.utcnow().replace(tzinfo=None).isoformat(), 'when': time.monotonic()}
+    hist = _chat_history.setdefault(message.channel.id, deque(maxlen=CHAT_HISTORY_TURNS))
+    hist.append({'role': 'user', 'content': said[:600], 'who': str(message.author.id), **now})
+    if reply:
+        hist.append({'role': 'assistant', 'content': reply, **now})
+
+
+def _let_go(message, prompt, quip=None):
+    """The same for one that came too fast to answer. (Not one that's trying to talk it into something, or the same thing again.)"""
+    said = by_name(message, prompt)
+    last = next((t['content'] for t in reversed(_chat_history.get(message.channel.id, ())) if t['role'] == 'user'), None)
+    if prompt and said != last and not looks_like_injection(prompt):
+        _remember(message, said, quip)
+
+
+def _replied_to(message):
+    """The message this one's a reply to, in words: (what it says, whether it's the bot's), or (None, False)."""
+    it = getattr(getattr(message, 'reference', None), 'resolved', None)
+    text = '\n'.join(line for line in (getattr(it, 'content', None) or '').split('\n') if not line.startswith('-# '))
+    if not text.strip():
+        text = next((f"{e.title or ''}\n{(e.description or '')[:300]}" for e in getattr(it, 'embeds', None) or ()), '')
+    ours = _ours(getattr(it, 'author', None))
+    said = by_name(it, text) if hasattr(it, 'mentions') else re.sub(r'<@!?\d+>', 'someone', text)
+    return said.strip()[:400] or None, ours
+
+
+def _asked_before(message, prompt):
+    """What "answer my question" means: what they're replying to, the last thing they said to the bot, or said there at all; else anybody's.
+    None: this message says all of it itself."""
+    if not ANSWER_IT.fullmatch(prompt.strip(' .!?,')):
+        return None
+    text, ours = _replied_to(message)
+    if text and not ours:
+        return text
+    uid, now = str(message.author.id), time.monotonic()
+    asked = [t for t in _chat_history.get(message.channel.id, ()) if t['role'] == 'user' and now - t['when'] < ANSWER_IT_SEC and not ANSWER_IT.fullmatch(t['content'].strip(' .!?,'))]
+    theirs = [t for t in asked if t['who'] == uid]
+    said, when = _said_there.get((message.channel.id, uid), (None, 0))
+    if said and now - when < ANSWER_IT_SEC and (not theirs or when > theirs[-1]['when']):
+        return said
+    return next((t['content'] for t in reversed(theirs or asked)), None)
+
+
+def _goes_with(message, prompt):
+    """The message before, when this one only means something after it ("what about at home?"), or None."""
+    if len(prompt.split()) > CARRIES_WORDS or not CARRIES.match(prompt):
+        return None
+    now = time.monotonic()
+    return next((t['content'] for t in reversed(_chat_history.get(message.channel.id, ())) if t['role'] == 'user' and now - t['when'] < CARRY_SEC), None)
+
+
 def by_name(message, text, unsaid=()):
     """The people a message tags, by name: what's sent to the AI has nobody's Discord id in it. Whoever keeps their name out of the channel (`unsaid`,
     from the backend's chat_stats.py) is 'someone', tagged or typed: what it's never told, it can't say back."""
@@ -676,19 +742,20 @@ async def _in_the_guide(message, prompt):
         return None
 
 
-async def _in_its_words(how, prompt):
-    """The guide's answer, said by the AI, or as the guide has it when the AI can't be had or gets it wrong. None: it's only talk, the AI says."""
+async def _in_its_words(how, prompt, turns=()):
+    """The guide's answer, said by the AI, or as the guide has it when the AI can't be had or gets it wrong. None: it's only talk, the AI says.
+    `turns`: what was said before, when this goes with it."""
     asked = (_norm_msg(prompt), how['topics'][0]['id'], how['off'])
     at, said = _explained.get(asked, (0, None))
-    if said and time.monotonic() - at < EXPLAINED_SEC:
+    if said and not turns and time.monotonic() - at < EXPLAINED_SEC:
         return said
     try:
-        said = await llm.chat([{'role': 'system', 'content': how_to.system(how, SITE_NAME)}, {'role': 'user', 'content': prompt}],
+        said = await llm.chat([{'role': 'system', 'content': how_to.system(how, SITE_NAME)}, *turns, {'role': 'user', 'content': prompt}],
                               max_tokens=how_to.WORDS, temperature=how_to.STEADY)
         if how_to.TALK in said:
             return None
         said = how_to.checked(_sanitize_reply(said), how, {c.name for c in client.tree.get_commands()})
-        if said:
+        if said and not turns:
             if len(_explained) > 300:
                 _explained.clear()
             _explained[asked] = (time.monotonic(), said)
@@ -749,6 +816,10 @@ async def on_message(message: discord.Message):
 
     # 3) Talk that does NOT @-call the bot has a chance to summon a quote. (A DM is always to the bot.)
     if not meant_for_it(message):
+        if re.search(r'\w', _NOT_TALK.sub(' ', message.content or '')):
+            if len(_said_there) > 1000:
+                _said_there.clear()
+            _said_there[message.channel.id, str(message.author.id)] = (by_name(message, message.content)[:400], time.monotonic())
         await chime_in(message, counted)
         return
 
@@ -761,9 +832,11 @@ async def on_message(message: discord.Message):
     now = time.monotonic()
     action, quip = _chat_gate(uid, message.channel.id, now, _norm_msg(prompt))
     if action == 'silent':
+        _let_go(message, prompt)
         return
     if action == 'quip':                                  # enough for now, unless they're finding their way around
         how = await _in_the_guide(message, prompt)
+        _let_go(message, prompt, how_to.plainly(how) if how else quip)
         await (_explain(message, how, how_to.plainly(how)) if how else message.reply(quip, mention_author=False))
         return
 
@@ -780,30 +853,39 @@ async def on_message(message: discord.Message):
 
     try:
         async with message.channel.typing():
-            about = dict(discord_user_id=uid, group_id=group_id, prompt=prompt[:500], dm=None if message.guild else '1', on=_this(message))
+            asked, before = _asked_before(message, prompt), _goes_with(message, prompt)
+            about = dict(discord_user_id=uid, group_id=group_id, prompt=(asked or prompt)[:500], before=before and before[:250],
+                         dm=None if message.guild else '1', on=_this(message))
             try:
                 ctx = await api.get('/api/internal/chat-context', **about)
             except Exception as e:
                 print(f'chat-context fetch failed: {e}')
                 ctx = {'user': {'linked': False}, 'upcoming': []}
                 if message.guild:                        # nobody knows who's to be left out: so nobody's named, and nothing's remembered
-                    prompt, ctx['unsaid'] = re.sub(r'<@!?\d+>', 'someone', prompt), None
+                    prompt, ctx['unsaid'], asked = re.sub(r'<@!?\d+>', 'someone', prompt), None, None
 
             unsaid = as_shown(message.guild, ctx.get('unsaid') or ())
             prompt = by_name(message, prompt, unsaid)
-            if how := ctx.get('help'):                       # how something works: not talk, so none of it is remembered as talk
-                if said := await _in_its_words(how, prompt):
+            hist = _chat_history.setdefault(message.channel.id,
+                                            deque(maxlen=CHAT_HISTORY_TURNS))
+            # What was said before somebody last turned "Keep my name out" on may be about them, by a name nobody could look for.
+            since = max((u.get('since') or '' for u in unsaid), default='')
+            turns = [t for t in hist if t['at'] > since] if ctx.get('unsaid', ()) is not None else []
+            turns = [{'role': turn['role'], 'content': leave_out(turn['content'], unsaid)} for turn in turns]
+            saying = f'{leave_out(asked, unsaid)}{STILL_WAITING}' if asked else prompt
+            replied, ours = _replied_to(message) if ctx.get('unsaid', ()) is not None else (None, False)
+            if replied and replied != asked and not any(t['content'].startswith(replied[:80]) for t in turns):
+                replied = leave_out(replied, unsaid)
+                turns.append({'role': 'assistant', 'content': replied} if ours else {'role': 'user', 'content': f'(What this is in reply to, by somebody else: “{replied}”)'})
+            if how := ctx.get('help'):                       # how something works
+                if said := await _in_its_words(how, saying, turns[-2:] if before else []):
+                    _remember(message, asked or prompt, said)
                     await _explain(message, how, said)
                     return
                 try:
                     ctx = await api.get('/api/internal/chat-context', **about, talk='1')
                 except Exception as e:                       # (what's playing is all it's without)
                     print(f'chat-context fetch failed: {e}')
-            hist = _chat_history.setdefault(message.channel.id,
-                                            deque(maxlen=CHAT_HISTORY_TURNS))
-            # What was said before somebody last turned "Keep my name out" on may be about them, by a name nobody could look for.
-            since = max((u.get('since') or '' for u in unsaid), default='')
-            turns = [t for t in hist if t['at'] > since] if ctx.get('unsaid', ()) is not None else []
             # Context goes in the SYSTEM prompt as terse text (not appended to the
             # user turn as JSON — small models echo that straight back).
             system = chat_system(ctx.get('club')) + (DEFLECT_SIGNAL_INSTRUCTION if USE_DEFLECT_SIGNAL else '')
@@ -813,8 +895,7 @@ async def on_message(message: discord.Message):
                            'mention this block. Use it silently, and only if they ask '
                            "what's playing, want a rec, or ask what somebody has seen. ---\n" + ctx_text)
             messages = ([{'role': 'system', 'content': system}]
-                        + [{'role': turn['role'], 'content': leave_out(turn['content'], unsaid)} for turn in turns]
-                        + [{'role': 'user', 'content': prompt}])
+                        + turns + [{'role': 'user', 'content': saying}])
             # Replies are 1–2 short sentences — a tight max_tokens keeps each
             # call's reserved budget small (Groq counts it against the daily cap)
             # AND is a hard backstop against essay/copypasta jailbreaks.
@@ -831,9 +912,7 @@ async def on_message(message: discord.Message):
         blank = not reply
         reply = reply or '…my mind went blank. Ask me again?'
         # Keep only the bare prompt/reply in history (not the bulky context or link).
-        at = discord.utils.utcnow().replace(tzinfo=None).isoformat()
-        hist.append({'role': 'user', 'content': prompt, 'at': at})
-        hist.append({'role': 'assistant', 'content': reply, 'at': at})
+        _remember(message, asked or prompt, reply)
         if not (blank or deflected):
             reply = reply[:1850] + more_like_this(ctx)
         await message.reply(reply[:2000], mention_author=False)
