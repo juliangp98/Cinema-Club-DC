@@ -30,10 +30,10 @@ def configure(api):
     _api = api
 
 
-async def chat(messages, max_tokens=300):
-    """messages: OpenAI-style [{role, content}] (system first) → reply text."""
+async def chat(messages, max_tokens=300, **how):
+    """messages: OpenAI-style [{role, content}] (system first) → reply text. `temperature`: lower keeps closer to what it's told."""
     try:
-        r = await _api.post('/api/internal/ai/chat', {'messages': messages, 'max_tokens': max_tokens}, timeout=AI_TIMEOUT)
+        r = await _api.post('/api/internal/ai/chat', {'messages': messages, 'max_tokens': max_tokens, **how}, timeout=AI_TIMEOUT)
     except ApiError as e:
         if e.status == 429:
             try:

@@ -99,7 +99,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 │   ├── rotation.py     # What comes up each day in a club: the day's puzzle's games and their order, the kinds of question of the day
 │   ├── puzzles.py      # The puzzles: one a day for everybody, and any of them any time; the games are deep_cuts, four_reels, daily_run, grid, connect, marquee and timeline
 │   ├── game_pages.py   # Play's Trivia, Higher or lower and Bingo pages: your numbers, history, the club's board
-│   ├── letterboxd.py, taste.py, help_ai.py, ai.py, …
+│   ├── letterboxd.py, taste.py, help_ai.py, help_chat.py, ai.py, …
 │   ├── scraper.py + scrapers/ # One scraper per theatre chain, and the sync into the database
 │   └── entrypoint.sh          # Docker start: prepare_db, settings check, gunicorn
 ├── bot/
@@ -111,7 +111,7 @@ How each is read: [docs/scrapers.md](docs/scrapers.md).
 │   ├── pages/, components/    # The pages and their parts
 │   ├── ui/                    # The UI kit (ui.css, Panel, Settings, SearchField, TicketRow, …)
 │   ├── shell/                 # App shell: top bar, nav, tours, activity
-│   └── help.json              # Help's questions and answers (also read by Ask)
+│   └── help.json              # Help's questions and answers (Ask and CinemaBot answer from it)
 ├── tests/                     # pytest (backend + bot) and vitest (frontend): tests/run.sh
 ├── docs/                      # Configuration, deploying, the bot, scrapers, contributing
 ├── docker-compose.yml, Dockerfile.backend, Dockerfile.frontend, Dockerfile.bot

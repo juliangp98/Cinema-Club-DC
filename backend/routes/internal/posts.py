@@ -4,6 +4,7 @@ scrape events, the chatbot's context, members' alerts and notifications.
 import app as core
 import bot_posts
 import chat_stats
+import help_chat
 import taste
 import places
 from app import (ActivityEvent, BotSetting, DiscordPost, DiscordServer, DiscordServerMember, Group,
@@ -211,7 +212,9 @@ def internal_chat_context():
     chatbot. Everything is bounded to keep the prompt small, and the bot is
     told to treat `upcoming` as the ONLY source of real screenings. `seen`: when the message asks what
     somebody or the club has seen, a few lines about that (chat_stats.py): with ?dm=1, for nobody else to read. In a channel, `unsaid` is
-    whoever keeps their name out of it (chat_stats.unsaid), and somebody asking who does is just somebody."""
+    whoever keeps their name out of it (chat_stats.unsaid), and somebody asking who does is just somebody. `help`: when it asks how
+    something here works, what the Help guide says of it (help_chat.py), and nothing about anybody: `on` is the topic the bot last
+    posted or explained there, for "how does this work?", and `sure=1` is when the AI says that's what they're asking."""
     discord_id = str(request.args.get('discord_user_id') or '').strip()
     group_id = request.args.get('group_id', type=int)
     group = db.session.get(Group, group_id) if group_id else None
@@ -220,6 +223,10 @@ def internal_chat_context():
     user = User.query.filter_by(discord_user_id=discord_id).first() if discord_id else None
     dm = request.args.get('dm') == '1'
     out = {'user': {'linked': bool(user)}, 'seen': [], 'unsaid': [] if dm or not group else chat_stats.unsaid(group)}
+    prompt = (request.args.get('prompt') or '').strip()[:500]
+    how = group and prompt and help_chat.about(prompt, group, on=request.args.get('on'), sure=request.args.get('sure') == '1')
+    if how:
+        return jsonify({**out, 'help': how, 'club': _crew(group)})
     if not dm and out_since(user):                       # (not their name, their list or their place: it could say any of it back)
         user = None
 
@@ -268,11 +275,10 @@ def internal_chat_context():
         out['attended'] = attended
 
     # What the ask is about (R3b): films that fit it, from the Discover engine.
-    prompt = (request.args.get('prompt') or '').strip()
     if prompt and group:
         import discover
-        out['picks'] = discover.chat_picks(group, user, prompt[:500], now)
-        out['seen'] = chat_stats.about(group, user, prompt[:500], dm=dm)
+        out['picks'] = discover.chat_picks(group, user, prompt, now)
+        out['seen'] = chat_stats.about(group, user, prompt, dm=dm)
 
     # Always include what's playing (group-scoped) so unlinked askers still get help.
     upcoming = (_group_showtime_query(group)
@@ -286,14 +292,24 @@ def internal_chat_context():
         'date': s.start_time.strftime('%a %-m/%-d'),
         'time': s.start_time.strftime('%-I:%M %p'),
     } for s in upcoming]
-    # Where the crew is (the chatbot's persona): the club's city and a few of
-    # its theatres, its independent houses first.
+    out['club'] = _crew(group)
+    return jsonify(out)
+
+
+def _crew(group):
+    """Where the crew is (the chatbot's persona): the club's city and a few of its theatres, its independent houses first."""
     import cities
     theatres = [t for t in places.theatres_in() if t.slug in places.club_slugs(group)]
     theatres.sort(key=lambda t: (t.slug not in places.arthouse_slugs(), t.name))
-    out['club'] = {'city': cities.get(places.club_city(group)).short, 'haunts': [t.name for t in theatres[:4]]}
+    return {'city': cities.get(places.club_city(group)).short, 'haunts': [t.name for t in theatres[:4]]}
 
-    return jsonify(out)
+
+@app.route('/api/internal/how-it-works')
+@require_internal
+def internal_how_it_works():
+    """The same for somebody who's in no club, or who's had their share of the AI for now: what the Help guide says of what they asked
+    (`prompt`, and `on`, as above), or {}. It's the guide's words, so anybody may read them."""
+    return jsonify(help_chat.about((request.args.get('prompt') or '')[:500], on=request.args.get('on')) or {})
 
 
 @app.route('/api/internal/alerts')

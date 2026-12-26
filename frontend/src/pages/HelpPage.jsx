@@ -7,7 +7,7 @@ import RichText from "../ui/RichText";
 import SearchField, { SearchAction } from "../ui/SearchField";
 import { useShell } from "../shell/AppShell";
 import { send } from "../api";
-import { SECTIONS, TOPICS, plain, rank, words } from "../help";
+import { SECTIONS, TOPICS, isQuestion, plain, rank } from "../help";
 import usePageMeta, { faqLd } from "../seo";
 import { SITE_NAME } from "../site";
 
@@ -75,7 +75,7 @@ export default function HelpPage({ apiBase = "" }) {
   async function ask(e) {
     e?.preventDefault?.();
     const question = q.trim();
-    if (!canAsk || words(question).length < 2 || asked?.q === question) return;
+    if (!canAsk || !isQuestion(question) || asked?.q === question) return;
     setAsked({ q: question, loading: true });
     try {
       setAsked({ q: question, ...(await send(`${apiBase}/api/help/ask`, "POST", { q: question })) });
@@ -92,7 +92,7 @@ export default function HelpPage({ apiBase = "" }) {
                      placeholder={canAsk ? "Search, or ask a question" : "Search help (kernels, Discord, alerts…)"}
                      onChange={v => { setQ(v); if (!v) setAsked(null); }}
                      action={canAsk && (
-                       <SearchAction onClick={ask} disabled={words(q).length < 2 || asked?.loading} busy={asked?.loading}
+                       <SearchAction onClick={ask} disabled={!isQuestion(q) || asked?.loading} busy={asked?.loading}
                                      aria-label="Ask in your own words" title="Ask in your own words: the AI answers from these topics">Ask</SearchAction>
                      )} />
         {shell.startTour && (

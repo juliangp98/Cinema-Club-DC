@@ -22,7 +22,7 @@ def help_ask():
     if blocked:
         return blocked
     q = str((request.json or {}).get('q') or '').strip()
-    if len(help_ai.words(q)) < 2:
+    if not help_ai.is_a_question(q):
         return jsonify({'error': 'Ask a little more: a few words about what you want to do.'}), 400
     if hit := help_ai.cached(q[:300]):              # asked before (by anyone): free
         return jsonify(hit)

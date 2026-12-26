@@ -62,7 +62,8 @@ land on the film games anybody may play (`backend/visitors.py`).
   talk in the club's channel sometimes does too ([how](#quotes-in-the-talk)). Asked what somebody or the club has
   seen ("how many have I seen on 35mm", "what did I think of Heat", "who's seen the most"), it gets a few true lines to answer from: 150 words
   at most, and none with any other message (`backend/chat_stats.py` decides, by rules). In a channel they hold only what's been said there, about
-  the person asking too; in a DM, all of theirs. Names go to Groq, and never a Discord id or an email.
+  the person asking too; in a DM, all of theirs. Names go to Groq, and never a Discord id or an email. Asked how something works, it answers from
+  the Help guide ([how](#how-things-work)).
 - **Owner DMs** — scraper failures (once a day per theatre), AI model changes, and a chain's API key
   (AMC's) when it's refused and again when it starts working go to the application's owner, not the channel.
 
@@ -144,6 +145,24 @@ card once per half hour, and whoever posted it can take it down.
 **Quotes:** every server gets the classic quotes; ones a club adds show only in its server. Members add,
 correct and remove their club's quotes (removing someone else's takes Manage Server; read-only members
 only look); the classics are looked after from the home server.
+
+### How things work
+
+"@CinemaBot how does bingo work?", "what's a stub", "stop dming me", or "how does this work?" in reply to one of its posts (or soon after one) is
+answered from the site's Help guide (`frontend/src/help.json`), the one copy of it.
+
+- **Which questions** — `backend/help_chat.py` decides by rules, with no AI: the message has to ask something, name something of ours, and not be
+  about a film ("how does the ending work"). One the rules miss is left to the chatbot, which answers `[[HOW]]` when it can tell; then the closest
+  topics are looked up and it's asked again. If the guide says nothing about it, neither does the bot: it says it isn't sure, and where to ask.
+- **What it says** — the likeliest topic goes to the AI whole, the next ones in short, with a few lines on how to say it (`bot/how_to.py`): about
+  3,000 characters, a third of what a question about films costs, and nothing about whoever's asking. A command there isn't, or a number of kernels
+  that's not in the guide, and the answer isn't used. With no AI to be had it's the topic's `says`: the short answer, written the way the bot talks.
+  The same question is free for a day.
+- **Under it** — a button to the place (`how_to.WAYS`; a test presses every one) and a link to the topic. A game the club has off says so instead.
+- **Who** — anybody, in a DM too: somebody in no club gets the guide's words, without the AI.
+- **A new topic** in Help is found by its own question, or a test fails: `also` holds what else people call it, and `says` the bot's short answer.
+  Words people use for ours are in `same` ("dm" is a message), and the questions in `tests/fixtures/help_questions.json` are tried on the bot and
+  on the site's search, which rank alike.
 
 ### Good bot, bad bot
 
@@ -357,6 +376,7 @@ bot/
 ├── icon_set.py      # the bot's own icons: uploads what's missing from icons/ as it starts, and how a message uses one
 ├── icons/           # the drawings, as pictures (frontend/brand/ui-icons.mjs makes them)
 ├── wording.py       # the sentences in the posts it makes by itself, when there's something to say, and the rules for them
+├── how_to.py        # "how does bingo work?": what the AI is told, where each Help topic is in Discord, and what goes under the answer
 ├── llm.py           # the chatbot's model choice (lives in the backend; shared with the site)
 └── quotes.py        # the original quote list (seeds an empty database)
 ```

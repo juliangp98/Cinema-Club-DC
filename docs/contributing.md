@@ -41,7 +41,7 @@ database (`DATABASE_URL=sqlite:////path/to/copy.db`), never the one you work in.
 - **Tests** — pytest for the backend and bot, Vitest for components.
 - **The page tour** — `frontend/src/shell/pageTours.js` gets a step for anything new on a page.
 - **Help** — `frontend/src/help.json` gets the answer (links are `[words](place-id)` or
-  `[words](help:topic)`; Ask reads the same file).
+  `[words](help:topic)`; Ask and CinemaBot answer from the same file: `also` is what else people call it, `says` the bot's short answer).
 - **The bot's `/help`** — `bot/embeds.py` `HELP_SECTIONS`, whenever a command changes.
 
 **Cities.** A theatre is in a city (`backend/cities.json`, read by `cities.py` and the scraper registry), and a showtime is that city's wall-clock time.

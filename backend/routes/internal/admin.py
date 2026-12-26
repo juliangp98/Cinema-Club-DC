@@ -11,12 +11,12 @@ BOT_SETTING_KEYS = {'llm_primary', 'llm_fallback'}
 @app.route('/api/internal/ai/chat', methods=['POST'])
 @require_internal
 def internal_ai_chat():
-    """The bot's chatbot: {messages, max_tokens} → {text}; 429 with retry_after
+    """The bot's chatbot: {messages, max_tokens, temperature?} → {text}; 429 with retry_after
     when the daily token cap is spent; 503 when no model can answer."""
     ai = _ai()
     data = request.json or {}
     try:
-        text = ai.chat(data.get('messages') or [], max_tokens=min(int(data.get('max_tokens') or 300), 2000))
+        text = ai.chat(data.get('messages') or [], max_tokens=min(int(data.get('max_tokens') or 300), 2000), temperature=data.get('temperature'))
     except ai.RateLimited as e:
         return jsonify({'error': 'rate_limited', 'retry_after': e.retry_after_sec}), 429
     except ai.Unavailable as e:

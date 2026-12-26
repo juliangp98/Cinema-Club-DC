@@ -8,33 +8,53 @@
   "are",
   "at",
   "be",
+  "been",
+  "ca",
   "can",
+  "cant",
+  "could",
+  "did",
   "do",
   "does",
+  "doesnt",
+  "dont",
   "for",
   "from",
   "get",
   "getting",
   "got",
+  "had",
+  "has",
+  "have",
   "how",
+  "hows",
   "i",
   "if",
+  "im",
   "in",
   "into",
   "is",
   "it",
+  "ive",
   "just",
   "know",
+  "let",
   "me",
+  "mean",
+  "means",
   "more",
   "most",
   "much",
   "my",
   "need",
+  "not",
   "of",
   "on",
   "or",
+  "please",
+  "should",
   "some",
+  "tell",
   "than",
   "that",
   "the",
@@ -43,21 +63,96 @@
   "then",
   "there",
   "they",
+  "thing",
+  "things",
   "this",
   "to",
+  "use",
+  "using",
   "want",
+  "was",
   "way",
+  "were",
   "what",
+  "whats",
   "when",
   "where",
+  "wheres",
   "which",
   "who",
   "why",
+  "whys",
   "will",
   "with",
+  "wo",
+  "wont",
+  "work",
+  "working",
+  "works",
+  "would",
   "you",
   "your"
  ],
+ "same": {
+  "dm": "message",
+  "dms": "message",
+  "dming": "message",
+  "movie": "film",
+  "movies": "film",
+  "notif": "notification",
+  "notifs": "notification",
+  "ping": "notification",
+  "pings": "notification",
+  "pinging": "notification",
+  "theater": "theatre",
+  "theaters": "theatre",
+  "points": "kernel",
+  "🍿": "kernel",
+  "log": "add",
+  "logging": "add",
+  "bet": "stake",
+  "bets": "stake",
+  "betting": "stake",
+  "private": "privacy",
+  "buddy": "friend",
+  "unsubscribe": "email",
+  "lb": "letterboxd",
+  "boxd": "letterboxd",
+  "pic": "picture",
+  "pics": "picture",
+  "🎟": "reaction",
+  "check in": "checkin",
+  "checks in": "checkin",
+  "checked in": "checkin",
+  "checking in": "checkin",
+  "check ins": "checkin",
+  "checkins": "checkin",
+  "sign in": "signin",
+  "signs in": "signin",
+  "signed in": "signin",
+  "signing in": "signin",
+  "log in": "signin",
+  "logs in": "signin",
+  "logged in": "signin",
+  "logging in": "signin",
+  "login": "signin",
+  "sign up": "signup",
+  "signs up": "signup",
+  "signed up": "signup",
+  "signing up": "signup",
+  "for you": "foryou",
+  "not into": "notinto",
+  "text": "message",
+  "texting": "message",
+  "privately": "privacy",
+  "unsub": "email",
+  "🏠": "reaction",
+  "🥇": "reaction",
+  "🤷": "reaction",
+  "emojis mean": "reaction",
+  "emoji mean": "reaction",
+  "who runs": "organizer"
+ },
  "places": {
   "discover": {
    "label": "Discover",
@@ -360,11 +455,14 @@
     {
      "id": "about",
      "q": "What is Cinema Club DC?",
+     "also": "cinema club site website",
+     "says": "a calendar of everything playing at the area's independent and repertory theatres, and a club to go with: who's going, what you've all seen, and a pile of games.",
      "a": "Everything playing at the DC area's independent and repertory theatres (AFI, Suns, Alamo, the Smithsonian and more) in one place, plus a club to plan outings with: who's going, what to see, and what you thought."
     },
     {
      "id": "which-city",
      "q": "Which city's showtimes am I seeing?",
+     "also": "theatres cover cities",
      "a": "Your city's. In a club, the club's city; otherwise the one in the city menu at the top of the page. It starts with a guess from your time zone, and you can change it there any time (it's remembered). The menu only shows once the site covers more than one city. A film's page lists every city's showings, yours first, and a theatre outside your city says which city it's in."
     },
     {
@@ -375,26 +473,35 @@
     {
      "id": "ask-help",
      "q": "Can I ask Help a question in my own words?",
+     "also": "ai",
      "a": "Yes. Signed in, type it in the search box at the top of Help and tap Ask. The answer comes only from these topics, with links straight to the right place (which lights up when you land on it), and the topics it came from underneath. Without an account, the search box finds topics by their words."
     },
     {
      "id": "where-settings",
      "q": "Where are my settings?",
+     "also": "options preferences",
+     "says": "/profile has yours: taste, Letterboxd, alerts, privacy and account. on the site they're under Me, Settings. the club's own are in /club, Club settings, for organizers and admins.",
      "a": "On the Me page, under [Settings](settings) (the account menu's Settings goes straight there). There's a page each for your [profile](edit-profile), [taste](profile-taste), [Letterboxd](profile-letterboxd), [alerts](notify-settings), [privacy](settings-privacy) and [account](profile-discord), and the list says what each is set to now. Everything saves as you change it. A club's own settings are at the end of the row on its [Club page](club-settings), for organizers and admins, a page for each part in the same way."
     },
     {
      "id": "need-account",
      "q": "Do I need an account?",
-     "a": "No, anyone can browse, [play the film games](help:open-games), and [make a poll with friends](help:with-friends) with just a name. In your club's Discord server? The first button you press there sets you up, and signing in here with Discord does too. The first time you RSVP, add to a watchlist or react, you get a private guest profile in this browser. Keep it by adding an email or signing in with Discord ([account menu → Keep your profile](me)); otherwise it stays on this device only, for 90 days after your last visit."
+     "also": "sign up register join free cost required",
+     "says": "no, and it's all free. in Discord the first button you press sets you up. on the site you can look around and play the film games without one, and signing in there with Discord opens the same account.",
+     "a": "No, and it's all free. Anyone can browse, [play the film games](help:open-games), and [make a poll with friends](help:with-friends) with just a name. In your club's Discord server? The first button you press there sets you up, and signing in here with Discord does too. The first time you RSVP, add to a watchlist or react, you get a private guest profile in this browser. Keep it by adding an email or signing in with Discord ([account menu → Keep your profile](me)); otherwise it stays on this device only, for 90 days after your last visit."
     },
     {
      "id": "sign-in",
      "q": "How do I sign in?",
+     "also": "login password code site",
+     "says": "on the site, sign in with Discord, or have it email you a link. there's no password.",
      "a": "With an email link (no passwords: we send you a link that signs you in) or with Discord. Coming from the bot there's nothing to type: a link to a game in its private menu signs you in on the way. It says whose account it is first, works once, and only for five minutes, so don't pass it on: whoever opens it is signed in as you."
     },
     {
      "id": "clubs",
      "q": "How do clubs work?",
+     "also": "join member group",
+     "says": "being in the club's Discord server is being in the club. from outside it, ask to join on the site, and an organizer or admin says yes.",
      "a": "A club picks the theatres it follows, and its members see each other's plans, comments and games. Find or start one on [the Clubs page](clubs); asking to join sends a request, and an organizer or admin says yes. In the club's Discord server already? Then you're in: sign in with Discord, or [connect it](profile-discord), and it's among your clubs. Changed your mind? Take it back there. Some clubs are invite-only: they aren't listed, and people come in with [a member's link](help:invite-someone) or an admin's email. An emailed invite never adds you by itself. It waits at the top of the Clubs page until you say yes or no. In more than one club? Switch from the top bar."
     },
     {
@@ -405,16 +512,22 @@
     {
      "id": "invite-someone",
      "q": "How do I invite somebody to my club?",
+     "also": "friend join link",
+     "says": "/club, Members, Invite someone: that's your own link. they ask to join with it, and an organizer or admin says yes. somebody who's in the club's Discord server already doesn't need one.",
      "a": "Tap Invite someone on the [Club page](club) or on [Members](club-members) (or in Discord: /club, Members), and send them your link. It's yours: they see the club's name, its picture and that you asked them. They sign in or make an account, which sends a request, and they're in once an organizer or admin says yes. The same place says how it went with the people you've asked, and your bell says when one's in. Get a new link, and the old one stops working. It stops too if you leave or become read-only, or if an admin switches members' links off. Ten people can be waiting from one link. Admins can also invite by email: that's the yes already, so they're in as soon as they say so. Somebody in the club's Discord server doesn't need a link: using the bot there makes them a member."
     },
     {
      "id": "leave-club",
      "q": "How do I leave a club?",
+     "also": "quit",
+     "says": "on the site: Club page, Members, Leave this club. I stop counting you, even if you stay in the server. your own stubs and lists stay yours.",
      "a": "[Club page → Members → Leave this club](club-leave). You stop seeing its plans, feed and games, and the bot stops counting you as a member, even if you stay in the club's Discord server. Your own plans, lists and stubs stay yours. To come back, ask to join again: an organizer or admin says yes. (For an invite-only club, with a member's link.) Any [challenge](help:challenges) or tournament match you're still in there is forfeited, so your stake stays in the pot. A club's only admin has to make someone else an admin first. If an admin removes someone, they're out until an admin lets them back in ([Members](club-members), under Left, or when they ask again) or invites them, even if they use the bot in the club's server."
     },
     {
      "id": "roles",
      "q": "What can each club role do?",
+     "also": "admin organizer read-only member become runs",
+     "says": "organizers run the polls and the games, pick the theatres and answer whoever asks to join. admins do all that, plus roles, invites by email and connecting Discord. read-only people can look, but not RSVP, vote or play. everybody else is a member.",
      "a": "Read-only members are the audience: they see the club, on the site and in Discord, and can toss kernels, back a player and ask for a roast, but not RSVP, vote, comment or play. Members RSVP, vote, comment and play. Organizers also run polls, the club's theatres and games (which are on, what they post in Discord, and okaying those posts) and answer whoever asks to join. Everyone but read-only members can [invite somebody](help:invite-someone) with a link. Admins can do all that, plus the club's name and picture, invites by email, roles, removing members and connecting its Discord server."
     }
    ]
@@ -426,11 +539,15 @@
     {
      "id": "where-to-start",
      "q": "Where do I start?",
+     "also": "here",
+     "says": "/cinemabot. it's a menu only you see: what's on tonight, picks for you, your stubs, the leaderboard, the games and polls.",
      "a": "[Discover](discover) shows what's worth seeing over the next two weeks: rare screenings and film prints, spotlights, double features, what the club wants to see, and more. ['Surprise me'](discover-surprise) picks one for you."
     },
     {
      "id": "search",
      "q": "How do I search or filter?",
+     "also": "filter theatre showtimes",
+     "says": "/films has everything that's playing. fill in film:, theatre: or when: to go straight there, or press Find for a kind of film, like rare ones or a mood.",
      "a": "Type in [the search box](search) for films, people, theatres or genres, or describe what you want (\"a 70mm epic this weekend\") and tap Ask (for club members). [Browse has the full filters](browse-filters): theatre, region, on film, time of day, rarity, decade, genre, mood and more. Every Browse view is a link you can share."
     },
     {
@@ -452,16 +569,21 @@
     {
      "id": "rsvp",
      "q": "How do I RSVP?",
+     "also": "say i'm going maybe tell people difference",
+     "says": "/films: pick a film, then a showing, then Going, Maybe or Can't go. the club sees who's going on the site. nothing goes in the channel unless you press Post it here.",
      "a": "Tap a screening and choose Going or Maybe. Your club sees who's going; tap again to change or remove it. From the screening you can also discuss it with the club (and its Discord thread, if it has one). In Discord, /films has every showing with the same choices. Only you see your answer there, with a “Post it here” button if you want the channel to know. If you post it, changing your mind changes the line; Can't go is never posted."
     },
     {
      "id": "check-in",
      "q": "What's “Did you make it?”",
+     "also": "did you make it went stub",
+     "says": "saying you went, after a screening you'd said you were going to. it goes in your stubs, for 5 kernels and 2 more because you'd said so. any time, in /profile, Stubs.",
      "a": "After a screening you said you were going to, you're asked whether you went (in Discord, any time from Stubs in /profile too). Checking in keeps [your stubs](me-stubs) right and [earns kernels](help:earn-kernels)."
     },
     {
      "id": "plans-calendar",
      "q": "Can I see my plans in my own calendar?",
+     "also": "google apple ical",
      "a": "Yes, in [Settings → Account](me-calendar) on the Me page: subscribe once in Google Calendar or Apple / Outlook and your plans (or the club's) stay in sync. Anyone with the link can see it, so keep it to yourself; New link turns the old one off."
     }
    ]
@@ -473,17 +595,22 @@
     {
      "id": "watchlist",
      "q": "What's the watchlist for?",
+     "also": "watchlist save list want to see",
+     "says": "films you want to see, even ones that aren't playing yet. you can get an alert when a theatre books one. yours is in /profile, Watchlist, and any film in /films has a + Watchlist button.",
      "a": "Films you want to see, even ones that aren't playing yet. When a theatre books (or announces) one, you can [get an alert](help:alert-kinds); your club can see what you want to see too. Already keep one on Letterboxd? [Bring it in](help:letterboxd-watchlist)."
     },
     {
      "id": "plans-history",
      "q": "Where are my plans, and what I've seen?",
+     "also": "going history",
      "a": "Your watchlist and what you're going to are on [the Me page](me-lists). [Your stubs](me-stubs) has everything you've seen this year and before: screenings, and films you watched at home or at a theatre we don't list. Fix changes where or when. Missing one? [Add a stub](help:add-stub). Tap anyone's picture or name to open their page. Its Compare shows what you both want to see and are going to."
     },
     {
      "id": "add-stub",
-     "q": "How do I add a film I saw?",
-     "a": "Open [Your stubs](me-stubs) and tap Add a stub: pick the film, the day, and whether it was at home or at a theatre (any theatre, even one that isn't on the site). If one of your club's theatres was showing it that day, pick the screening and you're checked in. It counts on the leaderboard and earns kernels. You can also [tell the bot](help:post-a-film), or let [Letterboxd](help:letterboxd-connect) do it."
+     "q": "What's a stub, and how do I add a film I saw?",
+     "also": "log ticket remove fix wrong edit",
+     "says": "a stub is a film you've seen, kept like a ticket. say what you saw in the club's channel, log it on Letterboxd, or press Add a stub on the site. yours are in /profile, Stubs, and you can fix them there.",
+     "a": "A stub is a film you've seen, kept like a ticket. Open [Your stubs](me-stubs) and tap Add a stub: pick the film, the day, and whether it was at home or at a theatre (any theatre, even one that isn't on the site). If one of your club's theatres was showing it that day, pick the screening and you're checked in. It counts on the leaderboard and earns kernels. You can also [tell the bot](help:post-a-film), or let [Letterboxd](help:letterboxd-connect) do it."
     },
     {
      "id": "film-stats",
@@ -493,11 +620,14 @@
     {
      "id": "stars-next-to",
      "q": "Do I rate films higher or lower than everyone else?",
+     "also": "my ratings compare average club harsh",
+     "says": "/profile, Stats, My stars next to everyone's: how many films you gave more stars than the rest of the club, how many fewer, and by how much on average. the same goes for audiences. it takes five films you've rated.",
      "a": "[Your stubs](me-stubs) say, once five of your rated films can be compared: how many you gave more stars than the rest of the club, fewer or about the same, and by how much on average. The same goes for audiences, which is TMDB's score out of five. (Letterboxd has no way for a site to read its averages.) Film by film lists every one, the furthest apart first, and a film's own page says it for that film.\n\nThe rest of the club is everybody's last stars but yours, when there are at least two. Only stars your club can [already see](help:ratings-shown) count, and it never says whose they are: with a private one in it, anyone could work out what it was. Up to a quarter of a star is about the same.\n\nYours count every film you've rated. Your page has it too, for your clubs, from the stars they can see. It can be [one of your stats](help:film-stats) and on [your year's card](help:your-month), and in Discord it's under Stats in `/profile`. “Your stats” in [Settings → Privacy](privacy-stats) turns it off for others."
     },
     {
      "id": "your-month",
      "q": "Can I get my own month on a card?",
+     "says": "yes, /profile, My month: how many films, which theatres, the posters, and what stood out. any of the last 12 months, or a whole year. it only goes in the channel if you post it.",
      "a": "Yes, or your year. Your month, over [your stubs](me-stubs), opens it: how many films, the theatres you went to on the map, a few of the posters, and up to five things that stood out, like who you went with the most, your usual theatre or the film you rated highest. A year has up to eight. With three films or fewer, it says which they were, and if you saw them all at home, the posters are where the map would be. Pick any of the last 12 months or a whole year, and save the picture.\n\nYours has everything you've seen, with what's only in your diary or came with [Letterboxd's file](help:letterboxd-history), and it says so when there's something on it nobody else can see. Post to Discord shows you what would go up first: that one is made only from films your club can already see, as if the rest had never happened. A film you said not to share is counted and not named, and whoever you go with is on it only if the channel has heard they were there. Nobody else can post yours, none goes up by itself, and Take it down takes it back.\n\nMembers of your clubs can look at that same one on your page, under Their month, unless you turn off “Your stats” in [Settings → Privacy](privacy-stats). In Discord they're My month in `/profile`, and Their month on anybody else's."
     }
    ]
@@ -514,6 +644,7 @@
     {
      "id": "taste-where",
      "q": "Where do I set it?",
+     "also": "genres favorite",
      "a": "[Settings → Taste](profile-taste) on the Me page (it's also offered at the end of the welcome tour). Changes save as you make them. Genres can also be picked in Discord: /profile, then Taste."
     },
     {
@@ -524,6 +655,7 @@
     {
      "id": "for-you",
      "q": "What's “For you”?",
+     "also": "picks recommend",
      "a": "A row near the top of [Discover](discover-for-you) (and “For you here” on each theatre's page) with films playing in the next two weeks that fit your taste, each saying why: a favorite director, a genre you love, on 35mm, at a theatre you like. It also learns from what you watchlist, plan, see and rate well on Letterboxd. Films you've already seen are left out. [Theatres](theatres) shows how many are for you at each one."
     },
     {
@@ -544,6 +676,7 @@
     {
      "id": "taste-match",
      "q": "What's taste match?",
+     "also": "compare",
      "a": "If someone shows their taste, their profile (and Compare, on the site or on their /profile in Discord) shows how alike your tastes are, and what you both love."
     },
     {
@@ -575,26 +708,35 @@
     {
      "id": "theatre-map",
      "q": "What does the map of theatres show, and what are the keys?",
+     "also": "key keys",
+     "says": "whoever's been to a theatre the most this year holds its keys, from 3 visits up. a tie leaves them where they are, and everybody starts over in January. they're in /club, Theatres and keys.",
      "a": "[The map](theatres) has three views. Who goes: a bubble for each theatre, as big as the club's visits there this year, in the color of whoever holds its keys. What plays: the kinds of film each one has had lately and has coming (repertory means five years old or more; a big release is a new film at three or more theatres). Tonight: how many showings are left. Tap a theatre for its card. The keys go to whoever has been there the most this year, from 3 visits up; a tie leaves them where they are, and everyone starts over in January (pick an earlier year above the list). Outside a club, the map has what plays and tonight."
     },
     {
      "id": "month-card",
      "q": "What's the month's card?",
+     "also": "recap",
+     "says": "the club's month in one picture: how many films, who saw the most, whose keys are new, and what stood out. it goes up on the 1st if your club has that on, and it's in /club, The month, any time.",
      "a": "The club's month in one picture: how many films, how many of them together, who saw the most, whose keys are new and up to four things that stood out (the oldest film, a big night, an actor you all kept seeing, a rating that moved on a rewatch), over the map of where everyone went. It doesn't say the same thing two months running. The number is of different films; who saw the most goes by viewings, so a second time counts again. On [the Club page](club), See the card has this month so far, any of the last 12, or a whole year, to save or send on. On the 1st the bot posts the last one in Discord if the club has that on, and in January the year's with it ([Club settings → What the bot posts](club-settings-server)). In Discord, it's under The month in /club. [Yours](help:your-month) is over your stubs."
     },
     {
      "id": "year-card",
      "q": "What's on the year's card?",
+     "also": "recap wrapped",
      "a": "The club's year in one picture, like [the month's](help:month-card), with up to eight lines: who saw the most, who holds the most theatres' keys, the pair who went together the most, and the best of the rest, such as the biggest month, what the year opened and closed with, or every decade you've covered. A year is only said to have opened with something if you were counting in January. With it comes a line for everyone: the best true thing about each person's year, no two the same if it can be helped. It takes five viewings to have one; until then it's how many films. It's in order of names, and nobody is told who saw the least. On January 1 the bot posts them with December's card, if the club has the month's card on. On [the Club page](club), See the card has any year, so far or finished, with both lists under it; in Discord, The month in /club has them too. A film only you know about is counted and never named. To be left off the line for everyone, on the site too, turn off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones); with “Your stats” off, it has only how many you've seen."
     },
     {
      "id": "leaderboard",
      "q": "How does the leaderboard work?",
+     "also": "rank standings score",
+     "says": "/leaderboard is who's seen the most films this month. by: ranks kernels instead, and period: has this year and all time.",
      "a": "On [the leaderboard](club-leaderboard), Members and [Films](help:film-ranking) are a tap apart. For members, switch between this month, this year and all time: kernels count in the period they were earned, shown as a bar by where they came from. Tap Stats on anyone for their screenings, film prints, theatres, late shows, crew nights, streaks, trivia and bingo. The period's titles (Night owl, Purist, Explorer, Early bird, Critic, Sharpshooter, Regular) go to whoever leads once they reach a minimum, and to everyone who's level."
     },
     {
      "id": "film-ranking",
      "q": "How are the club's films ranked?",
+     "also": "rank top rated",
+     "says": "by the average of what everybody gave it, and a film more of you have rated goes further up, so one person's five stars doesn't win. it's in /club, Films, ranked. it says how many rated it, never who.",
      "a": "[Films, on the leaderboard](club-films), has every film the club has rated, best first: the average of everyone's last stars, how many of you that's from, and yours beside it. The top ones are on [the Club page](club), and a film's own page has its place, with Share to put it in your club's Discord. There it's `/club`, then Films, ranked, and on every film's card.\n\nA film more of you have rated goes further up, so one person's five stars don't come before what six of you gave four and a half. Films that are level share a place.\n\nStars come from Letterboxd: what Filmlinkd posts in the club's channel, and the diaries of members who [show their stars](help:ratings-shown). It says how many, never whose. What's posted in Discord goes only by stars the channel has seen, so a number there can be a little different. If you turn off “Your stats” in [Settings → Privacy](privacy-stats), yours don't count."
     },
     {
@@ -610,6 +752,7 @@
     {
      "id": "club-city",
      "q": "Can my club follow theatres in another city?",
+     "also": "add theatre",
      "a": "Yes. A club has a home city, picked when it's started, that sets its clock (the Monday digest, trivia, the week's kernels) and the theatres it shows first. Its theatres can include other cities': in [Club settings → Theatres](club-settings-theatres) they're under Other cities, each city under its own name. Admins can change the home city in [About the club](club-settings-city); the theatres it follows stay."
     }
    ]
@@ -621,11 +764,14 @@
     {
      "id": "where-games",
      "q": "Where are the games?",
+     "also": "play",
+     "says": "all in /play: the day's puzzle, trivia, bingo, the quiz games, challenges, tournaments and polls. it starts with whatever's waiting on you.",
      "a": "On [Play](play) (Play in the menu). Not in a club? [The film games are there for anyone](help:open-games). In one, its first page, Today, lists everything waiting on you, each with one button (the day's puzzle, the question of the day, polls to vote in, challenge invites, your matches), then a tile for each part of Play. Each part has its own page, in the tabs along the top: [Puzzles](play-puzzles), [Challenges](play-challenges), [Trivia](play-trivia), [Bingo](play-bingo), [Polls](play-polls), [Games](play-games), [Records](play-records) and [Kernels](play-kernels). On a wide screen your kernels and the boards sit beside Today; on a phone they're the Kernels page. The puzzles, trivia, bingo and challenges appear once a club organizer or admin turns them on in [Club settings → Games](club-settings-games)."
     },
     {
      "id": "open-games",
      "q": "Can I play without an account?",
+     "says": "yes, on the site the puzzles and the film games are for anybody, no account. kernels, bingo and the boards are for people in a club.",
      "a": "Yes. Open [Play](play) and press Play on [the puzzles](help:daily-puzzle), the day's or any of them any time, or the film games: Higher or lower, Who said it, Name the film and trivia, at any level. Everyone who isn't in a club gets the same rounds, with new ones every day, up to 30 of each. Nothing's asked first, and who's playing isn't recorded: this browser holds a random number so your round is still there if you reload, the rounds are deleted after a few days, and what's kept is how many were played. Your best run of Higher or lower is remembered on this device. If you sign in later, the puzzles you finished here first come along with you, without kernels. Polls, challenges and tournaments work without an account too, [with friends](help:with-friends). Records, bingo and the boards are for members of a [club](help:clubs)."
     },
     {
@@ -636,66 +782,89 @@
     {
      "id": "guest-links",
      "q": "Can somebody outside the club take part?",
+     "says": "yes. a poll's, a challenge's or a tournament's title links to a page where a name is enough. they can vote, or take an open seat with no stake, and they see nothing else of the club's.",
      "a": "Yes, by a link. On a poll, a challenge or a tournament, open “Send it to somebody outside the club” and copy it. The posts in Discord link the same way. They type a name and they're in: they can vote, or take an open seat that has no stake, and they see that one thing and nothing else of the club's. The names they see are the ones CinemaBot may say in Discord; everyone else is “A member”. To you their name says (guest), and nobody can use a member's name. Seats that cost kernels and backing a player are for members. Whoever runs a poll can take a guest and their picks out, under Manage. An admin can switch the links off in [Club settings](club-settings), and then the guests who came can't go on either. A guest who's in the club's Discord server can sign in with Discord and be a member, with the vote they cast."
     },
     {
      "id": "daily-puzzle",
      "q": "How do the puzzles work?",
+     "also": "deep cuts four reels daily run grid connect two films marquee timeline today's new every day",
+     "says": "there's one a day, the same for everybody, and usually a different game each day of the week: name films with somebody in them, sort sixteen into four groups, get from one film to another through their casts, and so on. you get one go at the day's, for up to 5 kernels. all seven games are in /play, Puzzles, as often as you like.",
      "a": "There's one a day, the same for everybody, and all seven games any time, as many as you like, with or without an account: on [Play](play-puzzles), or in Discord under /play, Puzzles. New one leaves the one you're in the middle of for another, and you never get the same one twice. Each day of the week has its own game, unless your club [has it otherwise](help:daily-rotation). Monday, Deep cuts: five times, name a film with somebody in it, or by them. The fewer people have rated it on TMDB, the deeper into the old cinema you go, from the Lobby (10 points) to The vault (100). You get 40 seconds a question on the site and 60 in Discord, and wrong answers only cost you time. Tuesday, Four reels: sixteen films, four hidden groups of four. Wednesday, the daily run: ten calls of Higher or lower, each by something else, until you miss. Thursday, The grid: three people, three things about a film, and a film to name for each square, each film once. Friday, Connect two films: get from one to the other through people who are in both. The fewer people you try, the better. (You can [challenge somebody](help:challenges) to it, too.) Saturday, Marquee: a film's title in dark letters. Name letters to light them, and solve it when you can; what isn't there puts out one of six bulbs. Sunday, Timeline: put nine films in order, one at a time. In Four reels and The grid the fourth mistake ends it. Where you type a film, films come up under the box as you do: pick one, or send what you've typed, close enough to its title. In Discord a pop-up can't offer any, so there's /play answer: with the same list. You play the day's once, for up to 5 kernels in your club, and the others pay up to 5 a day together. After the day's you see how you did beside everyone else, and how others in your club did. Nobody in the club sees yours until they've finished it too. Nothing's posted by itself: Copy my result gives you words to send, and in Discord you can post it. An organizer or admin turns them on in [Club settings → Games](club-settings-games)."
     },
     {
      "id": "should-count",
      "q": "A puzzle wouldn't take my answer, and I'm sure it's right. What can I do?",
+     "also": "accept wrong said no",
+     "says": "press That should count, under the puzzle. somebody looks at it, and if you're right, your score and kernels are fixed, for everybody who said the same. you can send five a day.",
      "a": "Press That should count, under the puzzle (in Discord too). It's there after a wrong answer, but for Deep cuts, where it waits until the clock has stopped. It goes to whoever runs the site's home club, since every club has the same puzzles. If you're right, your score and kernels are put right, up to the day's limit, for you and for everybody who gave the same answer, and another name for a film is accepted from then on. The bell tells you either way. You can send five a day."
     },
     {
      "id": "daily-rotation",
      "q": "Can we choose what comes up each day?",
+     "also": "puzzle question settings",
+     "says": "yes, organizers and admins can: /club, Club settings, Games, What comes up each day. leave some out, or shuffle them instead of one for each weekday. it counts from tomorrow.",
      "a": "Yes: a club's organizers and admins do, in [Club settings → Games](club-settings-games), or in Discord under /club, Club settings, Games, What comes up each day. For the day's puzzle, tap a game to leave it out (it can still be played any time), and choose between a game for each weekday and shuffled, where every game comes up once before any comes round again. With a game for each weekday, the days of the ones you've left out go to the others, and the next seven days are listed there. Today's puzzle stays as it is: changes count from tomorrow. For the question of the day, tap a kind of question to leave it out; the kinds are always shuffled, and a quiz game's is there while your club has that game on. At least one of each stays in, and if nothing you've chosen can be made one day, something else stands in. Clubs with the same game on a day have the very same puzzle, and people who aren't in a club get the home club's."
     },
     {
      "id": "polls",
      "q": "How do polls work?",
+     "also": "vote ballot predictions change",
+     "says": "/play, Polls has what's open. pick your answers before it closes, and you can change them until then. skip what you don't know. in a scored one, the right picks are kernels once it's finalized.",
      "a": "Pick your answers before the poll closes; if it closes by itself, the time is at the top. Every question is optional, and one you skip scores nothing. Some polls are [scored](help:poll-scoring), and some just ask what people think. Answers come out all together when the poll's finalized or, in a live poll, one at a time as they're known, and a category stops taking picks once its answer is in. Somebody outside the club can vote [with its link](help:guest-links). Your kernels are added when the poll's finalized, and your result lands in [the bell](bell). For a month after, the winners are on [Play, under Polls](play-polls)."
     },
     {
      "id": "poll-scoring",
      "q": "How are polls scored?",
+     "also": "right picks",
+     "says": "whoever makes it picks how, and the poll says which. one pick: 1 kernel for a right one. ranked: 3, 2 or 1 if your 1st, 2nd or 3rd choice wins. confidence: say how sure you are, and a surer pick is worth more.",
      "a": "Whoever makes the poll picks one of three ways, and the poll's page says which. One pick: 1 🍿 for a right one. Ranked: 3, 2 or 1 🍿 if your 1st, 2nd or 3rd choice wins. Confidence: say how sure you are. Basic has Hunch (1 🍿), Likely (2) and Lock (4), with five Locks each; Advanced has you stake 1 to 10 🍿 on each pick, and a wrong one loses them. Whoever makes it can change what a pick is worth, how many Locks you get and whether wrong picks lose kernels."
     },
     {
      "id": "make-a-poll",
      "q": "How do I make a poll and run it?",
+     "says": "organizers and admins can: /play, Polls, New poll. describe it, the AI drafts it, and you fix it up before it goes out. not one? anybody can make one with friends on the site.",
      "a": "In a club, organizers and admins can: [＋ New poll](new-poll) on Play, or in Discord /play, Polls, New poll. Describe one and the AI drafts it, or tap a ready-made ballot, like this season's Golden Globes or Oscars, with the real categories and nominees once they're announced. You can edit everything first. Films and people get their poster or photo as you type them. Once it's out, you (or any organizer or admin) set the answers, close or reopen voting and finalize it, on its page, or in Discord under Answers on the poll. No club, or not an organizer? Anybody can make one [with friends](help:with-friends). You can change names, nominees and the deadline any time, but not how it's scored once someone has voted. If a live poll is posted in Discord, choose what happens as answers come in: its post keeps the standings up to date, each answer goes up as a reply, or both."
     },
     {
      "id": "challenges",
      "q": "How do challenges work?",
+     "also": "challenge stake duel gauntlet against",
+     "says": "/play, Challenge someone: pick a game or a few, who, and what everybody stakes. you all get the same questions, and whoever comes out on top takes the pot. not playing? you can back somebody with your own kernels until the first one finishes.",
      "a": "Challenge members of your club in its games, with kernels on the line. At the top of [Play](play-challenges), Challenge someone (in Discord it's in /play, or fill in against:): pick one game or a gauntlet of several (each picked or random, 1 to 10 questions each), who (and any open seats anyone can take), a stake each player puts in the pot, when it closes, and whether scores show as each player finishes or only at the end. It's posted in Discord so the people you picked see it; if you choose not to post it, tell them yourself. Everyone gets the same questions, 30 seconds each. [Connect two films](help:daily-puzzle) can be the game too, if the club has the puzzles on: up to three pairs of films, two minutes a pair, and the fewest people wins, then the fastest. Leave seats open and somebody outside the club can take one [with its link](help:guest-links), if there's no stake. The kernels you score decide it: one game, the top score takes the pot (a tie splits it); a gauntlet, most games won (then kernels scored, then speed). Members who aren't playing can back a player until the first one finishes — whoever backed the winner splits the backing pot. If nobody plays, every stake comes back. Once it's decided, its page goes through it question by question: the film, the right answer and what everyone said (in Discord, Question by question). Then rematch, or double or nothing; your record and rivalries are on member pages. A club organizer turns challenges on in [Club settings → Games](club-settings-games); you choose your challenge alerts in [Settings → Alerts](notify-which) and whether yours are posted in Discord in [Privacy](profile-sharing)."
     },
     {
      "id": "closest",
      "q": "What is Closest without going over?",
+     "also": "box office guess",
+     "says": "one film, and everybody guesses what it made worldwide. closest without going over wins a kernel for each person who took part, up to 5. you can change yours until it closes, and nobody sees anybody's before that. it's in /play, Closest.",
      "a": "One film for the whole club: what did it make worldwide? Whoever comes closest without going over wins a kernel for each person who took part, up to 5, and at most 5 a day. Start one on [Play, Challenges](play-challenges) or in Discord under /play, Closest: you're dealt a well-known film (Another film deals you a different one), pick when it closes, and choose whether to post it in the channel. Slide along the line or type a guess, like $250 million, 1.2 billion or just 250 for millions. You can change it until it closes, and until then nobody sees anybody's, only how many there are. Then everybody's goes up on the line, over and under. Two people who said the same both win; if everybody went over, or only one person guessed, nobody's paid. There's one at a time in a club, and it has one post, brought up to date as it goes. The figures are TMDB's, in the dollars of the day. In Discord, whoever turned off Challenges and tournaments in [Privacy](profile-sharing) isn't named in it."
     },
     {
      "id": "tournaments",
      "q": "How do tournaments work?",
+     "also": "bracket cup",
+     "says": "a bracket for three or more, and every match is a challenge between two of you. in double elimination a second loss puts you out. in a round robin everybody plays everybody once and the top two meet. whoever starts it picks what everybody puts in the prize pot.",
      "a": "Three or more members play a bracket of 1-v-1 [challenges](help:challenges). In double elimination (3 to 16 players), one loss drops you to the losers' bracket and a second puts you out; the two brackets' champions meet in the final. In a round robin (3 to 6), everyone plays everyone once and the top two meet. Each match opens as soon as both players are known. A tie goes to the faster player, then the higher seed. Someone who doesn't play forfeits, and if neither does, the higher seed goes through. If the last one standing never played a match, it's called off and every entry comes back. If you're not playing, you can back someone to win it all until the first match is decided. Matches count in your challenge record; titles show in [Records](play-records). In Discord, the bracket comes as a picture that keeps up with the results."
     },
     {
      "id": "start-tournament",
      "q": "How do I start a tournament?",
+     "says": "/play, Tournaments: pick the format, the games, who's in and what everybody puts in the pot. it starts once everybody's answered and the seats are filled, or when you say so with three or more in.",
      "a": "At the top of [Play](play-challenges), Start a tournament (in Discord: /play, then Tournaments). Pick the format, the games every match plays (random ones are drawn fresh each time), who's invited and any open seats, what each player puts in the prize pot (all to the winner, or 60 / 30 / 10 to the top three), the seeds, when entries close and how long a match stays open. It's posted in Discord unless you choose not to, and it waits on each player's Play page. It starts once everyone has answered and the seats are filled, when entries close, or when you start it with three or more in."
     },
     {
      "id": "who-to-challenge",
      "q": "Who should I challenge?",
+     "also": "roast",
+     "says": "/play, Who to challenge: your record, and who's worth it, with how you've done against each of them. there's a roast of them in there too.",
      "a": "At the top of [Play](play-challenges): your record (your nemesis, your favorite victim, your best game) and the club's best (most wins, kernels won, the hottest streak, the biggest pot, the fiercest rivalry), then “Who should you challenge?”, best first: their kernels next to yours, their record and win rate, how you've done against them, a reason or two (a grudge match, a streak to end, a big fish) and a game and stake to try. Habits puts their movie habits beside yours: only what your clubs already see, and their Letterboxd diary if they connected it (star ratings only if they show them). Roast pokes fun at them (the AI writes it without being told anyone's name; a few a day). Challenge starts one with them. In Discord: Who to challenge, in /play, where you can also post a roast, unless its subject says Never to challenges, RSVPs, their watchlist or milestones. Rather not be roasted? Switch off “Your movie habits” in [Settings → Privacy](privacy-habits)."
     },
     {
      "id": "trivia",
      "q": "How does trivia work?",
+     "also": "question of the day harder easier quiz",
+     "says": "there's a question of the day for the whole club, one try each: 1 kernel if it's easy, 2 for medium, 3 for hard. /play, Trivia has it, and more at any level if your club has those on, for up to 5 kernels a day.",
      "a": "[A question of the day](play-trivia) for the whole club and, if your club allows it, anytime questions whenever you like (up to 5 kernels a day), with New question for another if you'd rather not answer the one you've got. One try each. Each question is rated easy, medium or hard: the question of the day pays +1, +2 or +3, anytime ones +1, +1 or +2. The wrong answers are look-alikes: the same era, genre and fame. You'll have to know it. There are all kinds: a poster to pick, films to put in order (tap them first to last, or in Discord press their letters, then Submit; all four have to be right), two truths and a lie, whose photo it is, a plot, a line. The question of the day isn't only trivia: it can be a still, an emoji plot, who said it, or before or after, too, if your club has those games on. The kinds take turns: once one has been asked, six others come before it again. Your club can [leave some out](help:daily-rotation). In the days after your club's awards ballot is finalized, one question comes from its results. Want a harder (or easier) anytime question? Pick its level beside Another question (in Discord too, under Trivia in /play); if there isn't one at that level, you get the closest. Below the question, the trivia page has your numbers (right answers, accuracy, your streak of daily questions, by difficulty), your latest answers and the club's board, for this month, this year or all time."
     },
     {
@@ -706,6 +875,8 @@
     {
      "id": "quiz-games",
      "q": "What are the quiz games?",
+     "also": "higher or lower who said it still emoji plot reviews before after",
+     "says": "quick ones in /play, Quiz games: did the next film come out before or after, who said the line, and naming a film from a still, a review or a story in emojis. a right call is 1 to 3 kernels, up to 5 a day from each game.",
      "a": "Quick games on [Play](play-games) (and /play in Discord), each one your club's choice, in [Club settings → Games](club-settings-games) or in Discord (/club, Club settings, Games). Higher or lower (did the next film come out before or after? keep the streak going), Who said it (a line, and four of the film's characters; or finish the line, where its end is missing) and Emoji plot (a film's story in emojis, written by AI) pay +1 kernel a right call. Name the film and Guess from the reviews pay 3, 2 or 1 by how much you needed to see. Name the film can go by a still, close up (zoom out if you need to), by the cast (from fifth billed up to the star), by a blurred poster, or by a corner of five stills, one at a time. Up to 5 kernels a day from each game. Don't like the one you've got? New one gives you another; a run of Higher or lower counts up to where you left it. Your rounds are private; in Discord you can post how one went, never the question or the answer. Who said it shows you the actors once you've answered. Higher or lower, Who said it and Name the film ask how you want to play before you start. Higher or lower has [its own page](play-higher-lower): go by year, or by what a film made, what it cost, how many times it made its budget back, audience or critics' scores, Oscars won, running time, how often it's been shown around here, how many of the club have seen it, or the club's stars. A bit of everything asks by something else each time, One series keeps to one (which sequel made more?), and there's one decade at a time. Your runs, your best at each and the club's best streaks are there too. Money is worldwide and in the dollars of the day, from TMDB; films made for streaming are left out of it. What the club has seen is only ever a number, and a way to play turns up once there are enough films for it."
     },
     {
@@ -721,16 +892,22 @@
     {
      "id": "emoji-suggest",
      "q": "Can I write an emoji plot myself?",
+     "also": "puzzle submit suggest",
+     "says": "/play, Quiz games, Suggest a puzzle: pick a film and tell its story in 3 to 10 emojis. an organizer or admin says yes or no first, and you can have 3 waiting at once.",
      "a": "Yes, for your own club: press Suggest a puzzle under Emoji plot on [Play](play-games), or in Discord under /play, Quiz games. Pick a film your club's games are about and tell its story in 3 to 10 emojis: words and numbers are left out, and flags go one at a time, since side by side they can spell. An organizer or admin always says yes or no first, and sees who wrote it. After a yes it's asked instead of the AI's for that film, in the game and in challenges, never in trivia. You're never asked your own. You can have 3 waiting at once, and until one's been looked at, writing another for the same film replaces it. Nobody's sent anything: the list there says how each of yours stands. An organizer or admin can take a yes back later: it stops coming up in new rounds. If you leave the club, the ones still waiting are put aside until you're back, and the ones in the game stay unless they're left out."
     },
     {
      "id": "bingo",
      "q": "How does repertory bingo work?",
-     "a": "[One card a month](play-bingo) for the club, filled in by itself from your check-ins: on film, before 1960, a subtitled film, a late show, a theatre you'd never been to… The middle is free, and a filled square shows the poster of the film that filled it, with a dashed edge, or a solid gold one on a finished line. Every card has at least one square about you (like a second film by the same director that month) and, in a club of three or more, one about the club. No square comes up three months in a row. A first line is +5 kernels, the full card +15 more. If the club counts Letterboxd diaries ([Club settings → Games](club-settings-games)), films you log that month fill the film squares too (era, genre, length, language, your watchlist), marked At home. A line that needs one is +3, the full card +10. Anything seen in person counts first. Below the club's cards, the bingo page has your numbers (cards played, lines, full cards, kernels, your best month and the square you fill most), your past cards and the club's board."
+     "also": "card square line rules repertory free win prize worth",
+     "says": "it's a 3×3 card, a new one every month, the same for the whole club. each square is something to see: a film print, something from before 1960, a late show. yours fills in by itself when you check in after a screening (and from films you log on Letterboxd, if the club counts those), and the middle is free. three in a row is a line: the first one's 5 kernels, and the full card is 15 more. it's in /play, Bingo card.",
+     "a": "[A 3×3 card a month](play-bingo), the same for the whole club. Each square is something to see: a film on film, one from before 1960, a subtitled one, a late show, a theatre you'd never been to… Yours fills in by itself from your check-ins, and one screening can fill several. The middle is free, and three in a row is a line. A filled square shows the poster of the film that filled it, with a dashed edge, or a solid gold one on a finished line. Every card has at least one square about you (like a second film by the same director that month) and, in a club of three or more, one about the club. No square comes up three months in a row. A first line is +5 kernels, the full card +15 more. If the club counts Letterboxd diaries ([Club settings → Games](club-settings-games)), films you log that month fill the film squares too (era, genre, length, language, your watchlist), marked At home. A line that needs one is +3, the full card +10. Anything seen in person counts first. Below the club's cards, the bingo page has your numbers (cards played, lines, full cards, kernels, your best month and the square you fill most), your past cards and the club's board."
     },
     {
      "id": "others-bingo",
      "q": "Can I see other members' bingo cards?",
+     "also": "everyone's",
+     "says": "yes, on the site: everybody's cards are in a row under yours, and each member's page has theirs.",
      "a": "Yes. Under your card on [Play](play-bingo), the club's cards this month sit in one row (a gold edge is a line, a double one a full card). Tap one to see its squares and the posters of the films that filled them. Each member's page has their card too, and their last six months; your own past cards are on the bingo page."
     },
     {
@@ -746,11 +923,13 @@
     {
      "id": "join-requests",
      "q": "Somebody's asking to join. What do the three answers do?",
+     "also": "approve",
      "a": "Whoever's asking is at the top of the Club page and of [Members](club-members), with a count on the tab, for organizers and admins (and in Discord, in /club, Members). Let them in: they're in, and get an email. Say no: nothing is sent. If they look they see Not this time, and they can ask again after 30 days. Ignore: nobody is told, it looks to them like they're still waiting, and it moves to Ignored on Members, where you can still answer it. The first answer counts. Somebody an admin removed before is an admin's to answer. Admins get an email when somebody asks, five a day at most; organizers do if they [turn it on](alert-join-requests)."
     },
     {
      "id": "bingo-win-name",
      "q": "Will a bingo win post name me?",
+     "says": "a line or a full card goes up with your name and a picture of the card, if the club has that on. to stay out of it, turn off Your bingo wins in /profile, Privacy.",
      "a": "Yes, with a picture of your card, unless you've turned off “Your bingo wins” in [Settings → Privacy](profile-sharing), or in Discord under /profile, Privacy. Then nothing's posted. A square on that picture names a film only if the channel has heard you saw it. You can post your card yourself either way: Share on [the bingo page](play-bingo), or the button in the bot's message about your bingo."
     },
     {
@@ -761,11 +940,15 @@
     {
      "id": "earn-kernels",
      "q": "How do I earn kernels?",
-     "a": "Everybody starts with 10 in each club, enough for a stake or two. They're in your total and not in a month's. After that: [check in](help:check-in) after a screening (+5, and +2 more if you'd said you were going); a film watched anywhere else, logged on Letterboxd or [posted in your club's Discord channel](help:post-a-film) (+5 at another theatre, +2 at home, up to 3 films a day); be the first to say you're going to a screening others join (+1 each, up to 5); crew nights where 3+ members went (+3 each); right picks in [scored polls](help:polls); [the puzzles](help:daily-puzzle), [trivia](help:trivia), [bingo](help:bingo) and [Closest without going over](help:closest); and [kernels other members give you](help:give-kernels). Films you [bring in with Letterboxd's file](help:letterboxd-history) earn them from your club's first year on. The daily games reset each day: Play's side panel counts what's still on the table today, and your total and the standings update as you earn."
+     "also": "kernel popcorn number for get spend trailblazer crew nights worth expire",
+     "says": "kernels are the club's points. you start with 10, they rank you on the leaderboard, and you can put them on challenges. checking in after a screening is 5, and 2 more if you'd said you were going. a film you post in the club's channel or log on Letterboxd is 5 at a theatre and 2 at home, up to 3 films a day. the rest come from the games, scored polls, and other members. yours are in /play, My kernels.",
+     "a": "Kernels 🍿 are a club's points: they rank you on its leaderboard, and you can put them on challenges and tournaments. Everybody starts with 10 in each club, enough for a stake or two. They're in your total and not in a month's. After that: [check in](help:check-in) after a screening (+5, and +2 more if you'd said you were going); a film watched anywhere else, logged on Letterboxd or [posted in your club's Discord channel](help:post-a-film) (+5 at another theatre, +2 at home, up to 3 films a day); be the first to say you're going to a screening others join, a trailblazer (+1 each, up to 5); crew nights where 3+ members went (+3 each); right picks in [scored polls](help:polls); [the puzzles](help:daily-puzzle), [trivia](help:trivia), [bingo](help:bingo) and [Closest without going over](help:closest); and [kernels other members give you](help:give-kernels). Films you [bring in with Letterboxd's file](help:letterboxd-history) earn them from your club's first year on. The daily games reset each day: Play's side panel counts what's still on the table today, and your total and the standings update as you earn."
     },
     {
      "id": "give-kernels",
      "q": "Can I give kernels to people?",
+     "also": "send thank",
+     "says": "yes: somebody's /profile, then Give kernels. you have 10 a week to give and 3 to take away, up to 3 to one person for a screening. nobody goes below zero, and it always says who did it.",
      "a": "Yes. Tap Kernels on a screening in [the feed](feed) (or, in Discord, Give kernels on someone's /profile). Each week you have 10 to give and 3 to take (up to 3 to a person per screening, or take 1). Nobody loses more than 5 a week or goes below zero, and it always shows who gave or took. A club admin can also [give some or take some back](help:edit-member), with a reason you'll see."
     }
    ]
@@ -777,31 +960,40 @@
     {
      "id": "email-messages",
      "q": "Will you email or message me?",
+     "also": "stop turn off email message notification mute",
+     "says": "you only get DMs you said yes to. every one I send has Stop these DMs right under it, for that kind, and they're all in /profile, Alerts, to turn on or off.",
      "a": "Not unless you say so. Nothing is emailed, sent by Discord DM or pushed until you turn that on in [Settings → Alerts](notify-settings). Alerts always land in [the bell](bell) on the site. Every DM the bot sends you has Stop these DMs under it, which stops that kind (it stays in the bell), and My alerts, for all of them. One about a film on your watchlist has Off my watchlist too. Changed your mind? What you stopped is listed there, to get again."
     },
     {
      "id": "alert-kinds",
      "q": "What can I get alerts about?",
+     "also": "playing booked",
+     "says": "a film on your watchlist getting booked, tickets going on sale, something new that fits a search you saved, and the games if you want those. nothing is sent until you turn it on, in /profile, Alerts.",
      "a": "A film on your watchlist being booked or announced (films from [your Letterboxd watchlist](help:letterboxd-watchlist) too, if you said so), tickets going on sale, a newly booked film that fits [a search you saved](help:save-search), a favorite's film being booked (from [Your taste](profile-taste)), the club's games (if you turn those on), and (Discord members) a “Did you make it?” DM after screenings."
     },
     {
      "id": "monday-digest",
      "q": "What's the Monday digest?",
+     "also": "weekly newsletter",
+     "says": "the week ahead in one post, Mondays at 10 AM if your club has it on: what's rare, new or about to go, and films people here want to see that nobody's going to yet.",
      "a": "The week ahead in one card: films members want and nobody's going to yet, what's rare, new in theatres and about to go, open polls and, at the top, the films on your own watchlist that are playing. Two more sections take turns, from what the club has watched (films you've loved, ones you only know from home, more by a director you've been watching) or from what's on: anything [Discover](discover) has a shelf for, two films that make a double feature, somebody with a run of films on, or what's been announced with no tickets yet. The longer one hasn't been in, the sooner it's back. Anything that has its own place on the site leads there: a shelf on Discover, everything by somebody in a spotlight, a day on the calendar. It only counts who's seen what, never says who. A week that's mostly one-night showings is set out by day. A club organizer or admin turns it on in [Club settings → What the bot posts](club-settings-digest); then it's published every Monday at 10 AM in [the feed](feed-filters), with a note in [the bell](bell), and posted in the club's Discord server if one is connected. The note in the bell is on unless you turn it off; to get it by email, push or Discord DM as well, pick Everywhere for it in [Settings → Alerts](alert-digest)."
     },
     {
      "id": "clear-alerts",
      "q": "Can I clear my notifications?",
+     "also": "delete",
      "a": "Yes. Open [the bell](bell) and tap Clear (it asks first). Anything still waiting on you stays until you've answered it: a game post waiting for your OK, or the question of the day; those are marked \"Needs your answer\". Clearing only tidies the bell — it doesn't change what you get or where."
     },
     {
      "id": "save-search",
      "q": "How do I save a search?",
+     "says": "/films, Find, pick a kind of film, then Alert me. you hear when a theatre books a new one that fits.",
      "a": "On [Browse](browse-filters), pick some filters and tap Alert me. You'll hear when a theatre books a new film that fits it. [Your saved searches](notify-searches) are in Settings → Alerts, to look at or stop."
     },
     {
      "id": "phone-push",
      "q": "Can I get notifications on my phone?",
+     "also": "push app",
      "a": "Yes. In [Settings → Alerts](notify-settings), turn on push for this device. On iPhone, add the site to your Home Screen first."
     }
    ]
@@ -813,11 +1005,15 @@
     {
      "id": "link-discord",
      "q": "How do I link Discord?",
+     "also": "connect account",
+     "says": "sign in to the site with Discord and it's one account. had one there with an email already? on the site: Settings, Account, Connect Discord.",
      "a": "[Settings → Account](profile-discord) → Connect Discord (or sign in with Discord). Or press Get a code there, and enter it in Discord: `/profile`, Account, Enter a code. Linking puts your site and Discord activity together."
     },
     {
      "id": "connect-server",
      "q": "Can I connect my club's Discord server?",
+     "also": "add bot setup",
+     "says": "a club admin makes a code on the site, in Club settings, Discord server, then runs /setup with it in the channel I should post in.",
      "a": "Yes. A club admin does it in [Club settings → Discord server](club-settings-discord-server): Add to Discord (pick your server; you need Manage Server there), make a code, and run /setup with it in the channel the bot should post in. From then on the bot posts there [what the club chooses](help:channel-posts), and anyone in the server who uses a command joins the club — no site account needed. Run /setup again any time to see where it posts and what it's missing there; in another channel, it has a button to move it (it asks first). Disconnect in Club settings. Until it's connected, /films works there: what's on, any film and the theatres."
     },
     {
@@ -828,46 +1024,64 @@
     {
      "id": "channel-posts",
      "q": "What does the bot post by itself?",
+     "also": "automatically yourself",
+     "says": "only what your club has on: what's on tonight, the question of the day, milestones, new stats, the Monday digest, new showtimes, and the month's cards on the 1st. organizers and admins pick in /club, Club settings, What the bot posts. none of it pings anybody.",
      "a": "Only what your club has on, all of it in one list: [Club settings → What the bot posts](club-settings-server), or in Discord /club, Club settings, What the bot posts. On the site, See one beside each shows an example with made-up people, and Last one opens the last real one. What's on tonight, once a day, when someone is Going or Maybe, or a film on someone's watchlist has just a few showings left (tap I'm in to join them). It names only people who posted their plan in the channel themselves, or always do, and counts everybody else. Then there are [milestones](help:milestones); [new stats](help:new-stats), three a day at most; and [the month's card](help:month-card), on the 1st. They all go out between 9 AM and 2 AM, and none of them pings anyone. It also [drops a quote](help:quote-replies) into the talk now and then. Then new showtimes, at the theatres the club picks (same hours), [the Monday digest](help:monday-digest), and [each game's posts](help:games-discord)."
     },
     {
      "id": "quote-replies",
      "q": "Why did the bot answer me with a quote?",
+     "also": "quoting line random",
+     "says": "you named a film or somebody in one, or you were just talking movies. now and then I answer with a line, at most one every 90 seconds in a channel. add your own in /club, Quotes.",
      "a": "You named a film, a character, an actor or a director in the club's server, or were just talking movies. Now and then it answers with a line, in any channel or thread it can write in, at most one every 90 seconds in each. If the club has no quote for a film, it might say something of its own about it. An AI service (Groq) may read the message to choose a line that fits. Titles people say anyway, like Heat or Up, only count with the year, quote marks or something like “watched” next to them. Anyone in the club can add quotes: in Discord, /club, then Quotes. Organizers can turn this off in [Club settings → What the bot posts](club-settings-server). To keep it out of one channel, take away the bot's Send Messages permission there."
     },
     {
      "id": "good-bot",
      "q": "Why did the bot react to what I said?",
+     "also": "emoji clanker",
+     "says": "you said something to me: “good bot”, “bad bot”, “clanker”, “thanks”. I answer those with an emoji, and now and then a line from a film.",
      "a": "You said something to it: “good bot”, “bad bot”, “clanker”, “thanks”, “shut up”. It answers those with an emoji, and now and then with a line from a film. It counts when you reply to one of its messages, tag it, name it or write to it in a DM, and “good bot” or “bad bot” also count on their own in the ten minutes after it posts something. If you ask it something in the same message, it answers that too. No AI reads these."
     },
     {
      "id": "keep-out",
      "q": "Can I keep my name out of the channel?",
+     "also": "stop hide posting posts anonymous",
+     "says": "/profile, Privacy, Keep my name out. then I count you and never name you in the channel, whoever's asking. what you post yourself still goes up, and your clubs still see you on the site.",
      "a": "Yes, all at once: “Keep my name out” is at the top of [Settings → Privacy](keep-out), and under /profile, then Privacy, in Discord. While it's on, the bot counts you in your clubs' channels and never names you, whoever's asking and whatever they post: no plans, milestones, stats, leaderboard, bingo wins or month's card, a poll's results say “a member”, and when anyone writes to CinemaBot there, it isn't told who you are. The stats about you that are up come down, and a post that's still changing, like tonight's or a poll, loses your name the next time it does. Older ones stay as they were.\n\nWhat you post yourself still goes up: a plan, a poll, a comment, a challenge you start, or your own card. Somebody can still type your name, of course, and members of your clubs still see you here on the site.\n\nYour other choices are kept underneath, so turning it off puts everything back the way you had it. What you did in the meantime isn't announced then."
     },
     {
      "id": "ask-the-bot",
-     "q": "Can I ask CinemaBot what I've seen?",
-     "a": "Yes. Tag it in your club's server (“@CinemaBot how many films have I seen this year?”), or just write to it in a DM, where it answers everything. Try “what did I think of Heat?”, “who's seen the most?”, “has Ben seen Alien?”, “what did we think of Heat?”, “am I harder on films than the club?”. It knows your numbers and your ratings of a film each time you saw it, who's ahead, and the club's month and year. In a channel, where everybody reads the answer, it's only told what's been said there already, even about you: a film or a rating you never posted stays out of it. In a DM it has all of yours. About anybody else it only has what your club can already see, and nothing about somebody who's turned off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones). An AI service (Groq) writes the answer: a few of those numbers go with your message, with people's names and nothing else about them, and only when that's what you asked. If it isn't told something it should say it doesn't know."
+     "q": "Can I ask CinemaBot what I've seen, or how something works?",
+     "also": "privately question",
+     "says": "yes. tag me, or just DM me: how many films you've seen, what you gave one, who's ahead, or how anything here works. in a channel I only know what's been said there already. in a DM I know all of yours.",
+     "a": "Yes. Tag it in your club's server (“@CinemaBot how many films have I seen this year?”), or just write to it in a DM, where it answers everything. Try “what did I think of Heat?”, “who's seen the most?”, “has Ben seen Alien?”, “what did we think of Heat?”, “am I harder on films than the club?”. It knows your numbers and your ratings of a film each time you saw it, who's ahead, and the club's month and year. In a channel, where everybody reads the answer, it's only told what's been said there already, even about you: a film or a rating you never posted stays out of it. In a DM it has all of yours. About anybody else it only has what your club can already see, and nothing about somebody who's turned off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones). An AI service (Groq) writes the answer: a few of those numbers go with your message, with people's names and nothing else about them, and only when that's what you asked. If it isn't told something it should say it doesn't know. Ask it how anything here works, too: “how does bingo work?”, “how do I get kernels?”, or just “how does this work?” in reply to something it posted. That answer comes from this Help, with a button that opens the right place and a link to read more, and it names nobody."
     },
     {
      "id": "answers-start",
      "q": "Who sees what I ask the bot for?",
+     "also": "show only me private",
+     "says": "menus are only for you. what you type goes to just you or to the channel, whichever your club picked, and show: chooses for once. in a DM it's all just for you.",
      "a": "Menus are only for you. What you type goes where your club has it start: just you, or the channel you typed it in. Lists, Going and Maybe, and game scores start with just you; film cards, the leaderboard, challenges, polls and quotes start in the channel. Pick show: with a command to choose for once, or press Post it here under anything private. If you've picked Always or Never for something in [Settings → Privacy](profile-sharing), that comes before the club's choice. Organizers and admins set the club's in [Club settings → Who sees answers](club-settings-answers), or in Discord: /club, Club settings, Who sees answers. Your alerts, your picks and your ballots never go in the channel. In a DM, everything is just for you, and what it says about a club is only for that club's people."
     },
     {
      "id": "milestones",
      "q": "What are milestones?",
+     "also": "25th",
+     "says": "somebody's 10th, 25th, 50th or 100th film of the year, or a theatre's keys changing hands. I post it if the club has that on. to stay out of it: /profile, Privacy.",
      "a": "Someone's 10th, 25th, 50th or 100th film of the year, posted in the club's Discord if the club has milestones on. So is whoever has just taken [a theatre's keys](help:theatre-map), by having been there the most this year. The film is named too, but only if the channel has heard about it already: you shared your RSVP there, or posted about the film. Only a film seen in the last couple of days sets one off. Older ones still count, but adding or reading them in is never announced. To keep your name out, turn off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones), or in Discord /profile, then Privacy."
     },
     {
      "id": "new-stats",
      "q": "When does the bot post someone's stats?",
+     "also": "metrics",
+     "says": "when a film somebody just saw adds up to something new, like four weeks in a row at the movies. three a day at most, one about anybody, and only from what the channel has heard about. to stay out of it: /profile, Privacy.",
      "a": "When a film somebody has just seen makes their [stats](help:film-stats) say something new, if the club has New stats on: four weeks in a row at the movies, and eight, and twelve; the longest sit of the year, when it's beaten; a second or third time at the same film; the fifth and tenth on film. What drifts with every film, like the kind you go to most or whether you rate films lower than the club does, is said once a year. The channel gets three a day at most, and one a day about anyone, and only what it has heard about already: a film that's only in your diary is never in it. Films from more than a couple of days ago never set one off, and neither does a history somebody brings in. One you've shared yourself isn't posted again.\n\nThe same switch has the bot say a word under a Filmlinkd post now and then, when someone gives a film a star or more differently from the last time they posted it: “Up a star and a half since October.” Twice a day at most, and once for anybody.\n\nTo keep out of both, turn off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones), or “Your stats” there. The ones about you that are up come down, too, but for any you posted yourself. Organizers have the switch in [Club settings → What the bot posts](club-settings-server), and in the same place in Discord, under /club."
     },
     {
      "id": "bot",
      "q": "What can the bot do?",
+     "also": "commands use help cinemabot",
+     "says": "mostly I listen: say what you saw in the club's channel, or post your ticket, and it counts. /cinemabot is the place to start, a menu only you see. /films is what's playing, /play is the games, /profile is your stubs and settings, /club is everybody's, and /help lists every command. or tag me and ask.",
      "a": "Mostly, it listens: say what you saw or post your ticket in the club's channel and [it counts](help:post-a-film). Start with /cinemabot, a menu only you see: what's on tonight, picks for you, films, your plans, your watchlist, your stubs, your profile, the leaderboard, games and polls. /help lists every command. Films and plans: /films, a menu too. What's on (by day, theatre or tickets, or only where someone's going), Find (For you, My watchlist, Surprise me for one random pick, or a kind of film; Alert me saves the search), Theatres and My plans. Pick a film for its showings and + Watchlist, then a showing to say Going, Maybe or Can't go, discuss it, or ask who's in. Fill in film:, theatre: or when: to go straight there. Games: /play, a menu too: what's waiting on you, trivia at any level, your bingo card, the quiz games, who to challenge (and a roast of them) and your kernels. Challenges and tournaments are in it: start one, yours, and the club's. Fill in game: to go straight to one, or against: to challenge somebody. Only you see how you did unless you press Post it. Polls are in it too: what's open and your ballot, which can never be posted. Organizers press New poll, and whoever runs a poll presses Answers to mark them, close voting and finalize it. And /leaderboard: films watched this month, or by: kernels, period: this year or all time, with My kernels under it for just you. Each command's choices are options Discord lists as you type. People: /profile, a menu of yours (stubs and check-ins, watchlist, stats, your month on a card) and your settings (taste, Letterboxd, alerts, privacy, account), or someone's (compare, give kernels). The club: /club has the leaderboard, the month's card, theatres and keys, members (and a link to invite somebody) and quotes (add, find or fix one); organizers, admins and whoever runs the server have Club settings in it too, for what the bot posts, who sees answers, and the games. Club admins also get Edit member, on someone's /profile or in the Apps menu of a person or a message. Replies to you are private unless they're meant for the channel. It works in each club's own server for that club; in a DM, if you're in more than one, it asks which club you mean."
     }
    ]
@@ -879,6 +1093,8 @@
     {
      "id": "letterboxd-connect",
      "q": "How do I connect Letterboxd?",
+     "also": "link count often check showing up missing logged",
+     "says": "/profile, Letterboxd, and give it your username. I read your public diary every few hours: the films go in your stubs with your ratings, and earn kernels. nothing is ever posted to Letterboxd.",
      "a": "[Settings → Letterboxd](profile-letterboxd) has a row for each thing you can connect. Diary: enter your username and we read your public diary feed every few hours: every film in it goes in [your stubs](me-stubs) with your rating and review, and earns kernels, older ones too. Change a rating, a review or the day on Letterboxd and it changes here the next time we read it, for about your last 50 entries. However many ways we hear about a film (your diary, Filmlinkd, [what you post yourself](help:post-a-film)), it counts once, and what your diary says goes first. If the Filmlinkd bot posts about you in your club's channel and your Letterboxd has your name, it may be [connected for you](help:letterboxd-by-admin). Your whole history, and your watchlist: [bring them in from Letterboxd's own file](help:letterboxd-history). In Discord, Letterboxd in /profile does the same with just your username, no site account needed; if a club admin has put up a message with a Connect mine button, that does too. We never post to Letterboxd. One member per Letterboxd account; a club admin can disconnect a wrong one."
     },
     {
@@ -899,21 +1115,29 @@
     {
      "id": "post-a-film",
      "q": "Can I just tell the bot what I saw?",
+     "also": "tell stub ticket count saw add log posted wrong",
+     "says": "if your club has that on, just say it in its channel, like “saw Heat at AFI last night”, or post a photo of your ticket or the marquee. it goes in your stubs, earns kernels, and I answer with an emoji. wrong film or place? press and hold (or right-click) your message, then Apps, Fix this film. to take it back, delete the message.",
      "a": "Yes, if your club has it on. In its Discord channel, write that you've seen something (“saw Heat at AFI last night”, “watched Heat at home”) or post a photo that shows you went: your ticket, the marquee, the title on the screen. It goes in [your stubs](me-stubs), earns kernels, and the bot answers with [emojis](help:filmlinkd). Any theatre counts, even one that isn't on the site. It counts as soon as you post it, even if the film is still to come. If it got the film wrong, press and hold (or right-click) your message, then Apps → Fix this film → Another film. What you posted before counts too, and so does anything from while the bot was off: it reads back through the channel, without emojis or messages. To take one back, delete the message. No answer to a photo? Only so many are read a day: type it instead. Photos posted in the channel, and titles the bot doesn't know, are read by an AI service, Groq, which is asked only for the film, theatre, date, time and format. The site keeps those until you delete the message, and never keeps the picture. Cover anything you'd rather not share, like a barcode. Club admins turn this on or off in [Club settings → Discord server](club-settings-discord-server)."
     },
     {
      "id": "filmlinkd",
      "q": "What do the emojis under a post about a film mean?",
+     "also": "reaction ticket react",
+     "says": "the film counted, and that's where: 🎟️ at a theatre, 🏠 at home, 🌙 a late show, 🥇 the first in the club to see it there. 🎟️ and 🏠 together means I can't tell, so tap the right one. ❓ is which theatre, 🤷 is which film: tap it and tell me. anything else wrong? press and hold (or right-click) the post, then Apps, Fix this film.",
      "a": "The film counted, and that's where. They're on Filmlinkd's posts (another bot, in some clubs' channels, that posts when someone logs a film on Letterboxd) and on [what you post yourself](help:post-a-film): 🎟️ a theatre visit (then the theatre, like 🇦🇫🇮, and 7️⃣0️⃣ or 3️⃣5️⃣ for film prints), 🏠 watched at home, 🌙 a late show, 🥇 the first of the club to see it there. Both 🎟️ and 🏠 mean it could have been either: tap one if you like, or leave it, and it counts as home. 🎟️ with ❓ is a theatre, but which? Tap ❓ to say. 🤷 is a ticket the bot can't match to a film: tap it and tell it which. Were you at the same screening? Tap 🎟️ on their post. Anything else wrong? Press and hold (or right-click) the post, then Apps → Fix this film. Filmlinkd's older posts are counted too, with no emojis on them."
     },
     {
      "id": "letterboxd-history",
      "q": "Can I bring in everything I've ever logged on Letterboxd?",
+     "also": "import export history file zip",
+     "says": "yes. on Letterboxd: Settings, Import & Export, Export your data. then send me the zip in a DM, never in a channel. it brings your diary, ratings and watchlist, and only you can see any of it.",
      "a": "Yes. Your diary feed only has about the last 50 films, but Letterboxd gives you all of it in one file. There, go to Settings → Import & Export → Export your data. Then choose the zip it gives you, just as it is, in [Settings → Letterboxd](profile-letterboxd-history), or send it to CinemaBot in a DM (no site account needed). Not in a channel, where everybody could download it: the bot doesn't read one there, and tells you so in a DM, with a button to never hear it again (it's in [Settings → Alerts](alert-zip) too). It brings in your diary, reviews, ratings, likes and [watchlist](help:letterboxd-watchlist). Your whole diary goes in [your stubs](me-stubs) and your stats, so a rewatch can be set beside what you gave it in 2019, [For you](help:for-you) knows what you've seen and liked, and the Monday digest counts you in, without your name. Films you marked as watched but never gave a day count as seen, and never in a month or a year. Only you can see any of it, and nothing gets posted or sent. [Kernels](help:earn-kernels) and the leaderboards go back to January 1 of the year your club started: older films don't earn any. Send a newer file whenever you like: it brings things up to date and never counts a film twice. Remove, beside it (or the button under the bot's answer), takes out only what the file brought: your check-ins, films posted in Discord and what your diary feed has stay. We read the file and don't keep it."
     },
     {
      "id": "letterboxd-watchlist",
      "q": "Can I bring in my Letterboxd watchlist?",
+     "also": "import",
+     "says": "yes, it's in the file Letterboxd gives you: Settings, Import & Export, Export your data. send me the zip in a DM. its films join your watchlist here once a theatre has them.",
      "a": "Yes. It's in the same file as [your whole history](help:letterboxd-history). On Letterboxd, go to Settings → Import & Export → Export your data, then choose the zip (or just the watchlist.csv inside it) in [Settings → Letterboxd](profile-letterboxd-history), or send it to CinemaBot in a DM. Its films join your watchlist here once they're in our listings (now, or whenever a theatre books one later), marked Letterboxd. The first time, you choose whether they alert you like the rest of your watchlist or just shape For you; it's in [Settings → Alerts](alert-letterboxd) after that. Import again any time: films you've taken off Letterboxd leave, ones you added here stay, and one you remove here stays off. Imports don't show in the club feed. Turn it off and the films it brought in leave."
     },
     {
@@ -924,6 +1148,8 @@
     {
      "id": "ratings-shown",
      "q": "Will people see my ratings?",
+     "also": "stars",
+     "says": "the ones Filmlinkd posts in the club's channel, yes. the rest of your Letterboxd ratings show only to you, unless you turn on Your stars, on the site in Settings, Privacy.",
      "a": "The ones Filmlinkd posts in your club's channel show on the site too, in the feed and your stubs, as they were posted: your club has seen them already. If you change one on Letterboxd later, only you see the new one until it's posted. A review with spoilers stays in Discord. The rest of your diary's ratings show only to you, unless you turn on “Your stars” in [Settings → Privacy](privacy-stars); then a rating and a link to your review appear on that screening in the feed. When you rate a film again, your page can say how it changed, if your club can see both ratings. The month's and year's cards can too, only from ratings posted in the channel. The ones your club can see also count, with no name on them, in [the club's ranking of films](help:film-ranking) and in [how others' stars compare](help:stars-next-to). Disconnecting forgets your username and everything we read from your diary; films posted in the channel stay in your stubs until you take them off."
     }
    ]
@@ -935,11 +1161,14 @@
     {
      "id": "members-see",
      "q": "What can other members see?",
+     "also": "watched who private profile plans everyone",
+     "says": "people in your clubs see your name and picture, your plans and check-ins there, and a line or two on what your films add up to. your email is only for the club's admins, and your settings are private. the switches are in /profile, Privacy.",
      "a": "Your name, picture, bio, your plans and check-ins in clubs you share, your Letterboxd link if you added one, and your taste only if you switch on showing it. Your page also has a line or two on [what your films add up to](help:film-stats), and [your month](help:your-month) on a card, unless you switch those off. Your email is only visible to admins of clubs you're in, and your settings are private. When members look for someone to challenge, they see your challenge record and kernels and, unless you switch off “Your movie habits” in [Settings → Privacy](privacy-habits), your movie habits next to theirs, from what your clubs already see (and your Letterboxd diary, if you connected it; star ratings only if you show them), with a playful roast. Films you [bring in with Letterboxd's file](help:letterboxd-history) are only ever shown to you."
     },
     {
      "id": "public",
      "q": "Is anything public?",
+     "also": "private",
      "a": "What's playing is public, and so are [the film games](help:open-games), which never use anything a member wrote or did. Your plans, comments and lists are only shown to members of your clubs (a guest profile's are private to you). A link to [a poll or a challenge](help:guest-links) opens that one thing for whoever has it. [Calendar subscription links](me-calendar) work for anyone who has them; New link turns an old one off."
     },
     {
@@ -950,6 +1179,8 @@
     {
      "id": "delete-account",
      "q": "How do I delete my account?",
+     "also": "data close",
+     "says": "/profile, Account, Delete my account. it shows you what goes and what stays first, and it can't be undone.",
      "a": "In [Settings → Account](me-delete), press Delete, or in Discord: `/profile`, Account. You'll see what goes and what stays, and confirm it's you with a link by email or with Discord. Then it's done at once, and it can't be undone. What's yours goes: your name, films, ratings, comments, plans, alerts and kernels, and what CinemaBot has up about you. Polls and tournaments you started and games you finished against somebody stay, and say “A former member”. If you're a club's only admin, make somebody else one first. The site's backups, which only its owner can open, still have you in them until newer ones take their place, and putting one back deletes you again."
     }
    ]

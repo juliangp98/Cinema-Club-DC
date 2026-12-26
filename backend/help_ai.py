@@ -13,6 +13,7 @@ Dockerfile.backend).
 Answers are cached by question, so a common one costs one call. With no AI
 (down, rate-limited, a bad reply) it's the retrieval's best topics."""
 import json
+import math
 import os
 import re
 import time
@@ -26,6 +27,7 @@ MAX_ANSWER = 700
 LINK = re.compile(r'\[([^\]]+)\]\(([a-z0-9-]+(?::[a-z0-9-]+)?)\)')
 _cache = {}
 _guide = None
+_topics = None
 
 
 def _path():
@@ -48,30 +50,65 @@ def plain(text):
 
 
 def _stem(w):
-    for end in ('ing', 'ed', 'es', 's'):
-        if len(w) > len(end) + 3 and w.endswith(end):
-            return w[:-len(end)]
-    return w
+    """A word without its ending, so one asked about finds the others: 'theatres', 'scored' and 'planning' are theatr, scor and plan."""
+    if len(w) > 4 and w.endswith('ies'):
+        w = w[:-3] + 'y'
+    else:
+        end = next((e for e in ('ing', 'ed', 'es', 's') if len(w) > len(e) + 2 and w.endswith(e) and not w.endswith('ss')), '')
+        w = w[:len(w) - len(end)]
+    if len(w) > 3 and w[-1] == w[-2] and w[-1] not in 'aeiouls':
+        w = w[:-1]
+    return w[:-1] if len(w) > 3 and w.endswith('e') else w
 
 
 def words(text):
-    stop = set(guide()['stopwords'])
-    return [_stem(w) for w in re.findall(r'[a-z0-9]+', (text or '').lower()) if len(w) > 2 and w not in stop]
+    """What a question's about, a stem each: without the little words, and with what people call things put in the guide's words
+    (help.json's `same`). The site ranks by the same ones (frontend/src/help.js)."""
+    same, stop = guide()['same'], set(guide()['stopwords'])
+    text = re.sub(r"n['’]t\b|['’](?:s|re|ll|ve|d|m)\b", '', (text or '').lower()).replace('-', ' ')
+    for said, meant in same.items():
+        if ' ' in said:
+            text = re.sub(rf'\b{said}\b', meant, text)
+        elif not said.isalnum():                 # an emoji
+            text = text.replace(said, f' {meant} ')
+    found = (same.get(w, w) for w in re.findall(r'[a-z0-9]+', text))
+    return [_stem(w) for w in found if len(w) > 2 and w not in stop]
+
+
+def is_a_question(q):
+    """Whether there's something to go on: "rsvp" by itself is a search."""
+    about = len(words(q))
+    return about > 1 or about == 1 and len(re.findall(r"[\w'’]+", q)) > 2
+
+
+def _read():
+    """[(topic id, the words of its question, the same and what else it's called, its section's, its answer's)],
+    and how much each word says: one that's in a few topics says more than one that's all over the guide."""
+    global _topics
+    if _topics is None:
+        rows = [(tid, set(words(t['q'])), set(words(t['q'])) | set(words(t.get('also'))), set(words(t['section'])), set(words(plain(t['a']))))
+                for tid, t in guide()['topics'].items()]
+        n = {}
+        for _, _, asked, _, answer in rows:
+            for w in asked | answer:
+                n[w] = n.get(w, 0) + (w in asked) + (w in answer) / 4
+        _topics = rows, {w: math.log(1 + len(rows) / of) for w, of in n.items()}
+    return _topics
+
+
+def ranked(q):
+    """[(score, topic id)], the likeliest to answer it first: by the words they share. The question counts most (and what else people
+    call it, `also`), then its section's title and the answer. Of two that share the same, the one that's all about that."""
+    rows, says = _read()
+    ws = set(words(q))
+    out = [(sum(says.get(w, 0) * (4 * (w in asked) + (w in section) / 2 + (w in answer)) for w in ws)
+            * (1 + len(ws & title) / (len(title) or 1)), tid) for tid, title, asked, section, answer in rows]
+    return sorted((x for x in out if x[0]), key=lambda x: -x[0])
 
 
 def retrieve(q, n=TOP_N):
-    """Topic ids by keyword overlap: the question counts most, then the
-    section's title, then the answer."""
-    ws = set(words(q))
-    if not ws:
-        return []
-    scored = []
-    for tid, t in guide()['topics'].items():
-        score = (3 * len(ws & set(words(t['q']))) + 2 * len(ws & set(words(t['section'])))
-                 + len(ws & set(words(plain(t['a'])))))
-        if score:
-            scored.append((score, tid))
-    return [tid for _, tid in sorted(scored, key=lambda x: -x[0])[:n]]
+    """The topic ids likeliest to answer a question."""
+    return [tid for _, tid in ranked(q)[:n]]
 
 
 def clean_links(text):
@@ -113,9 +150,13 @@ def _prompt(q, ids):
     return [{'role': 'system', 'content': system}, {'role': 'user', 'content': q[:300]}]
 
 
+def _key(q):
+    return ' '.join(re.findall(r'\w+', q.lower()))
+
+
 def cached(q, now=None):
-    """The answer already given to this question (in other words or not), or None."""
-    hit = _cache.get(' '.join(words(q)))
+    """The answer already given to this question, or None."""
+    hit = _cache.get(_key(q))
     if hit and (now or time.time()) - hit[0] < CACHE_SECONDS:
         return {**hit[1], 'cached': True}
     return None
@@ -125,7 +166,7 @@ def ask(q, now=None):
     """{'ai': bool, 'topics': [ids], 'answer': str|None, 'cached': bool}."""
     import ai
     now = now or time.time()
-    key = ' '.join(words(q))
+    key = _key(q)
     if hit := cached(q, now):
         return hit
     ids = retrieve(q)

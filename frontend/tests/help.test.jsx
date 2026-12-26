@@ -2,7 +2,8 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import HelpPage from "../src/pages/HelpPage";
 import RichText from "../src/ui/RichText";
-import { TOPICS } from "../src/help";
+import { TOPICS, isQuestion, rank } from "../src/help";
+import QUESTIONS from "../../tests/fixtures/help_questions.json";
 import { mockApi, renderPage } from "./support";
 
 // The help guide (R11): one searchable page — with links to the place in the
@@ -94,4 +95,16 @@ test("Help links to the code on GitHub in a new tab: a topic and the foot of the
   expect(link).toHaveAttribute("href", "https://github.com/juliangp98/Cinema-Club-DC#docs");
   expect(link).toHaveAttribute("target", "_blank");
   expect(TOPICS["run-your-own"].a).toContain("](repo)");
+});
+
+// The same questions CinemaBot is held to (tests/backend/test_help_chat.py): the two rank alike.
+test("what people ask, in their words, finds its topic", () => {
+  const lost = Object.entries(QUESTIONS.asked).filter(([q, want]) => rank(q, 1).length && !rank(q, 3).some(t => want.split(" ").includes(t.id)));
+  expect(lost.map(([q]) => `${q} → ${rank(q, 3).map(t => t.id)}`)).toEqual([]);
+  expect(rank("stop dming me", 1)[0].id).toBe("email-messages");
+});
+
+test("a short question can be asked, a word by itself is a search", () => {
+  expect(["how does bingo work", "how do i rsvp?", "give kernels"].every(isQuestion)).toBe(true);
+  expect(["rsvp", "how does it work", ""].some(isQuestion)).toBe(false);
 });

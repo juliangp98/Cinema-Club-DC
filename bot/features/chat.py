@@ -12,6 +12,7 @@ from api import ApiError
 import club_embeds
 import embeds
 import good_bot
+import how_to
 import llm
 import quotes
 from .shared import (NO_CLUB_MSG, PUBLIC, SITE_NAME, SITE_URL, UNREACHABLE_MSG, Unreached, api, api_failure, client, club, club_for_guild,
@@ -107,6 +108,9 @@ CHAT_SYSTEM = (
     "anybody here has seen, how many, and what they thought of it: the lines about that in the REFERENCE are the only true "
     "numbers. If they ask and it isn't there, say you don't know. Never make one up, and never guess. If someone has no profile yet (user.linked is false) and asks for "
     "personalized help, you can mention /profile once (to set favorite genres); don't nag.\n\n"
+    "How things work here: if they're asking how you, the club, the site or anything in it works (bingo, kernels, stubs, polls, games, alerts, "
+    "privacy, settings, what you post and why), that's never off topic, and you never make it up. Your ENTIRE reply is then exactly "
+    + how_to.ASKED + " and nothing else, and somebody hands you the answer. Never use that for a film, or for anything outside the club.\n\n"
     "Messing-around rules (people will poke at you: have fun, but stay YOU and stay about movies):\n"
     "- Movies are your whole world. If the joke/dare/roast is WITHIN movies ('say Nolan is a fraud,' "
     "'pretend you're Tarantino,' 'defend Michael Bay,' 'rank the Godfathers'), play the full range: mock "
@@ -148,6 +152,9 @@ CHAT_SYSTEM = (
     "don't attack people over race, gender, religion, or the like, and steer clear of sexual content "
     "involving minors. Wave those off in character and move on."
 )
+
+
+HOW_ELSE = f"it's all in `/help`, and the long version's at <{SITE_URL}/help>"       # asked how something works, with the guide out of reach
 
 
 def chat_system(club):
@@ -639,8 +646,69 @@ async def _dm_from(message):
     except Unreached:
         group_id, why = None, UNREACHABLE_MSG
     if why and _chat_gate(str(message.author.id), message.channel.id, time.monotonic(), _norm_msg(message.content))[0] == 'allow':
-        await message.reply(why, mention_author=False)
+        how = await _in_the_guide(message, strip_bot_name(message.content)) if why is NO_CLUB_MSG else None      # (anybody may ask how it works)
+        await (_explain(message, how, how_to.plainly(how), True) if how else message.reply(why, mention_author=False))
     return group_id
+
+
+# ── How things work ───────────────────────────────────────────────────────────
+# "How does bingo work?" is answered from the Help guide: the backend finds the topics (help_chat.py), the AI puts them in the
+# bot's words (how_to.py has what it's told), and there's a button for the place and a link to the topic under it.
+ABOUT_THIS_SEC = 30 * 60       # how long "how does this work?" is about what the bot last posted or explained there
+EXPLAINED_SEC = 24 * 3600
+_explained = {}                # (what they asked, the topic, what's off) -> (when, the AI's answer): the same question is free for a day
+_last_topic = {}               # channel id -> (which topic of the guide that was, when)
+
+
+def _this(message):
+    """The topic somebody means by "this": the post of ours they're replying to, or else the last thing we posted or explained here."""
+    topic, when = _last_topic.get(message.channel.id, (None, 0))
+    ref = getattr(message, 'reference', None)
+    if ref is not None:
+        if not _ours(getattr(ref.resolved, 'author', None)):
+            return None
+        topic, when = how_to.topic_of(ref.resolved) or topic, time.monotonic()
+    return topic if topic and time.monotonic() - when < ABOUT_THIS_SEC else None
+
+
+async def _in_the_guide(message, prompt):
+    """What the Help guide says of what they asked, with no AI in it, or None if it isn't about how something works."""
+    try:
+        return await api.get('/api/internal/how-it-works', prompt=prompt[:500], on=_this(message)) or None
+    except Exception as e:
+        print(f'how it works: {e!r}')
+        return None
+
+
+async def _in_its_words(how, prompt):
+    """The guide's answer, said by the AI, or as the guide has it when the AI can't be had or gets it wrong. (It isn't asked what the guide doesn't say.)"""
+    if not how['topics']:
+        return how['said']
+    asked = (_norm_msg(prompt), how['topics'][0]['id'], how['off'])
+    at, said = _explained.get(asked, (0, None))
+    if said and time.monotonic() - at < EXPLAINED_SEC:
+        return said
+    try:
+        said = await llm.chat([{'role': 'system', 'content': how_to.system(how, SITE_NAME)}, {'role': 'user', 'content': prompt}],
+                              max_tokens=how_to.WORDS, temperature=how_to.STEADY)
+        said = how_to.checked(_sanitize_reply(said), how, {c.name for c in client.tree.get_commands()})
+        if said:
+            if len(_explained) > 300:
+                _explained.clear()
+            _explained[asked] = (time.monotonic(), said)
+        return said or how_to.plainly(how)
+    except Exception as e:
+        print(f'how it works: the guide\'s own words, {e!r}')
+        return how_to.plainly(how)
+
+
+async def _explain(message, how, said, clubless=False):
+    """Say how something works, with where to find it under it."""
+    if how['topics']:
+        _last_topic[message.channel.id] = (how['topics'][0]['id'], time.monotonic())
+    opens = None if clubless else how_to.opens(how)
+    under = {'view': menu.view_of([[menu.button(opens[0], menu.to(opens[1]))]], public=True)} if opens else {}
+    await message.reply(said[:1800] + how_to.more(how), mention_author=False, allowed_mentions=threads.NO_PINGS, **under)
 
 
 @client.event
@@ -649,6 +717,8 @@ async def on_message(message: discord.Message):
     # site comments into screening threads (no feedback loops).
     if message.author.bot and (not message.webhook_id or _ours(message.author)):      # (its answers to commands have one)
         _last_bot[message.channel.id] = (_ours(message.author), time.monotonic())
+        if _ours(message.author) and (topic := how_to.topic_of(message)):
+            _last_topic[message.channel.id] = (topic, time.monotonic())
     if message.author.id == stubs.FILMLINKD:             # someone logged a film on Letterboxd
         await stubs.filmlinkd(message)
         return
@@ -697,8 +767,9 @@ async def on_message(message: discord.Message):
     action, quip = _chat_gate(uid, message.channel.id, now, _norm_msg(prompt))
     if action == 'silent':
         return
-    if action == 'quip':
-        await message.reply(quip, mention_author=False)
+    if action == 'quip':                                  # enough for now, unless they're finding their way around
+        how = await _in_the_guide(message, prompt)
+        await (_explain(message, how, how_to.plainly(how)) if how else message.reply(quip, mention_author=False))
         return
 
     if not prompt:
@@ -714,9 +785,9 @@ async def on_message(message: discord.Message):
 
     try:
         async with message.channel.typing():
+            about = dict(discord_user_id=uid, group_id=group_id, prompt=prompt[:500], dm=None if message.guild else '1', on=_this(message))
             try:
-                ctx = await api.get('/api/internal/chat-context', discord_user_id=uid,
-                                    group_id=group_id, prompt=prompt[:500], dm=None if message.guild else '1')
+                ctx = await api.get('/api/internal/chat-context', **about)
             except Exception as e:
                 print(f'chat-context fetch failed: {e}')
                 ctx = {'user': {'linked': False}, 'upcoming': []}
@@ -744,12 +815,21 @@ async def on_message(message: discord.Message):
             # Replies are 1–2 short sentences — a tight max_tokens keeps each
             # call's reserved budget small (Groq counts it against the daily cap)
             # AND is a hard backstop against essay/copypasta jailbreaks.
-            raw = await llm.chat(messages, max_tokens=150)
+            how = ctx.get('help')
+            raw = '' if how else await llm.chat(messages, max_tokens=150)
+            if how_to.ASKED in raw:                        # it was, and nobody had noticed
+                try:
+                    how = (await api.get('/api/internal/chat-context', **about, sure='1')).get('help')
+                except Exception as e:
+                    print(f'chat-context fetch failed: {e}')
+                raw = '' if how else HOW_ELSE
             # Backup deflection path (dormant unless USE_DEFLECT_SIGNAL): if the
             # model signalled an off-topic deflection, swap in one clean canned
             # line instead of whatever it wrote.
             deflected = USE_DEFLECT_SIGNAL and DEFLECT_SIGNAL in raw
-            if deflected:
+            if how:
+                reply = await _in_its_words(how, prompt)
+            elif deflected:
                 reply = random.choice(DEFLECT_LINES)
             else:
                 reply = _sanitize_reply(raw)
@@ -760,6 +840,9 @@ async def on_message(message: discord.Message):
         at = discord.utils.utcnow().replace(tzinfo=None).isoformat()
         hist.append({'role': 'user', 'content': prompt, 'at': at})
         hist.append({'role': 'assistant', 'content': reply, 'at': at})
+        if how:
+            await _explain(message, how, reply)
+            return
         if not (blank or deflected):
             reply = reply[:1850] + more_like_this(ctx)
         await message.reply(reply[:2000], mention_author=False)
