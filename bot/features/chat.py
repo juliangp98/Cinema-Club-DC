@@ -264,11 +264,43 @@ CARRIES = re.compile(r"(?:what about|how about|what if|even if|and|also|or|but (
                      r"can i|do i|which one|why|how come|when|where)\b", re.I)
 CARRIES_WORDS = 10
 # A small model remembers this better beside the question than among everything else it's told (CHAT_SYSTEM says it too).
-COMPARES = re.compile(r"\b(?:better|worse|best|worst|rank(?:ed|ing|ings)?|top (?:\d+|three|five|ten)|fav(?:e|ou?rite)?s?|vs|versus|greatest|over ?rated|under ?rated)\b", re.I)
+# ("Hottest", "funniest": any of those, but not a word that only ends like one, nor one there's a true answer to.)
+COMPARES = re.compile(r"\b(?:better|worse|best|worst|fav(?:e|ou?rite)?s?|vs|versus|over ?rated|under ?rated|"
+                      r"(?!(?:west|mid ?west|test|contest|protest|guest|quest|request|conquest|interest|forest|rest|arrest|suggest|digest|invest|harvest|honest|modest|chest|priest|"
+                      r"everest|budapest|latest|longest|shortest|oldest|youngest|newest|earliest|highest|lowest|nearest|closest|largest|smallest|fastest|slowest)\b)[a-z]{2,}est|"
+                      r"(?:the|your) most (?!of|films?|movies?|stubs?|kernels|watched|seen|recent|likely|people|tickets?|points|wins)[a-z]+)\b", re.I)
 RANKS = re.compile(r"\b(?:rank(?:ed|ing|ings)?|top (?:\d+|three|five|ten)|tier list|(?:best to worst|worst to best)|in order)\b", re.I)
 _ON_IT = "\n(If that's about movies or who makes them, it's exactly your thing. Answer exactly what they asked, every word of it: "
 PICK_ONE = _ON_IT + "name one, or a few only if they asked for several, and say why in a few words. Not a ranking.)"
 RANK_THEM = _ON_IT + "put them in order on one line, best first, five at most unless they asked for more, and only ones that fit.)"
+# "Why do you only rank…" has the word in it, and isn't asking for another one.
+WHY = re.compile(r"(?:(?:so|but|wait|and|ok|okay|hey|yo|bro|dude|um|lol|wow) )*(?:why(?! not\b| don'?t (?:you|u|we) (?:just )?(?:rank|pick|name)\b)|how come|how (?:could|dare|did) (?:you|u)|what made (?:you|u))\b", re.I)
+SAY_WHY = "\n(They're asking why. Say why, in a sentence or two, with no new list or ranking.)"
+# Somebody calls it out on who it picked, or left out: a bit it has with them, and the joke's on it. It's told about it only then, so it never brings
+# it up, and with one of these at random, so it isn't the same apology each time.
+_THEM = (r"(?:wom[ae]n|girls?|ladies|female\w*|m[ae]n|dudes?|guys|males?|white|black|asians?|latin\w*|hispanics?|brown|indians?|native|indigenous|arabs?|jewish|muslims?|"
+         r"queer|gays?|lesbians?|trans|lgbt\w*|disabled|minorit\w+|poc|people of colou?r|diversity|representation)")
+CALLS_OUT = re.compile(rf"\b(?:(?:only|all|just|mostly|nothing but|so many|too many|(?:a )?bunch of)(?: \w+){{0,3}}? {_THEM}|"
+                       rf"(?:no|not (?:one|a single|any|even one)|zero|none|where(?:'?s| is| are)?|without|forgot|left out|(?:didn'?t|don'?t|never|couldn'?t|can'?t) (?:\w+ )?(?:name|list|pick|include|rank|say|mention))(?: \w+){{0,4}}? {_THEM}|"
+                       r"(?:you(?:'?re| are)?|ur|u r|(?:your|that|this|the) (?:list|ranking|picks?|answer)(?: is| was|'?s)?|that'?s|that is|this is)"
+                       r"(?: (?:so|kinda|kind of|pretty|a bit|a little|super|very|really|lowkey|being|just|not|such an?))* (?:racist|sexist|misogynist\w*|problematic|biased|diverse|inclusive|woke|cancell?ed))\b", re.I)
+SNUBBED = re.compile(r"(?:(?:so|but|wait|and|ok|okay|wow|lol|bro|dude|um|really) )*(?:no (?!(?:way|thanks?|problem|you|i|i'm|it|it's|that|that's|this|not|one|idea|wonder|worries|need|lol|bro|clue)\b)|where(?:'?s| is) |not even |"
+                     r"(?:you|u) (?:forgot|left out|missed|snubbed) )\w+", re.I)
+APOLOGIES = ("you're right. i've failed the community and i'm stepping back to listen", "wow. ok. logging off to do the work", "this list does not reflect my values",
+             "i hear you, i see you, i'm taking the list down", "i have a lot of learning to do", "notes app apology dropping in five minutes", "my team is drafting a statement")
+
+
+def _beside(what, hist, to_it):
+    """What it's told beside a question, that a small model forgets when it's only among its instructions: '' for most. `to_it`: they're replying to it."""
+    said = next((t['content'] for t in reversed(hist) if t['role'] == 'assistant' and time.monotonic() - t['when'] < CARRY_SEC), '')
+    a_list = ' > ' in said or said.count(',') > 1
+    if (said or to_it) and CALLS_OUT.search(what) or a_list and SNUBBED.match(what):
+        return ("\n(If they're calling you out on who you picked or left out, it's a bit you have with them, and the joke is on you, never on the people they mean: cave right away and "
+                f"over-apologize like a brand putting out a statement, e.g. '{random.choice(APOLOGIES)}' but in your own words. One or two short sentences, and fix the pick while you're at it, "
+                "with somebody you're sure fits. If it's a film you left out, or they only want an answer, talk like you always do.)")
+    if WHY.match(what) and (a_list or COMPARES.search(what) or RANKS.search(what)):
+        return SAY_WHY
+    return RANK_THEM if RANKS.search(what) else PICK_ONE if COMPARES.search(what) else ''
 STILL_WAITING = '\n(They asked that before and are still waiting. Answer it now, no dodging.)'
 
 # ── Anti-spam rate limiting for the @-mention chat ────────────────────────────
@@ -937,7 +969,7 @@ async def on_message(message: discord.Message):
                            'mention this block. Use it silently, and only if they ask '
                            "what's playing, want a rec, or ask what somebody has seen. ---\n" + ctx_text)
             messages = ([{'role': 'system', 'content': system}]
-                        + turns + [{'role': 'user', 'content': what + (RANK_THEM if RANKS.search(what) else PICK_ONE if COMPARES.search(what) else '') + waiting}])
+                        + turns + [{'role': 'user', 'content': what + _beside(what, hist, ours) + waiting}])
             # Replies are 1–2 short sentences — a tight max_tokens keeps each
             # call's reserved budget small (Groq counts it against the daily cap)
             # AND is a hard backstop against essay/copypasta jailbreaks.

@@ -338,6 +338,52 @@ def test_a_ranking_or_a_comparison_is_its_thing(club):
     assert 'Never say you don\'t do comparisons' in club.sent[-1][0][0]['content']
 
 
+def test_which_words_ask_for_a_pick():
+    from features import chat
+    pick = lambda q: chat._beside(q, [], False)
+    for q in ('who is the hottest man in da movies', "who's the funniest director", 'scariest movie ever', 'the most handsome actor', 'biggest fraud in hollywood', "what's better, jaws or alien"):
+        assert pick(q) == chat.PICK_ONE, q
+    for q in ('name ten black actors', 'have you seen once upon a time in the west', 'the grand budapest hotel', "who's seen the most films", 'what is the longest film i saw', "what's the latest", 'be honest',
+              'any interest in noir', "who's my closest match"):
+        assert pick(q) == '', q
+    assert pick("why don't you rank the alien movies") == pick('rank the alien movies') == chat.RANK_THEM
+
+
+def test_why_isnt_another_ranking(club):
+    from features import chat
+    club.answer = 'heat > ronin > thief'
+    club.ask('rank some heist movies')
+    club.answer = 'the coffee scene, next question'
+    club.ask('why did you rank heat first?')
+    assert last(club)[-1] == ('user', 'why did you rank heat first' + chat.SAY_WHY)
+    club.ask('how come?')
+    assert last(club)[-1][1] == 'how come'                                                  # (nothing was ranked just now)
+    assert chat._beside('why is the godfather part 3 better than part 2', [], False) == chat.SAY_WHY
+
+
+def test_called_out_on_its_picks_it_caves(club):
+    """The joke's on it. It's only told about the bit when somebody does, so it never brings it up."""
+    from features import chat
+    bit = "it's a bit you have with them, and the joke is on you, never on the people they mean"
+    told = lambda: bit in last(club)[-1][1]
+    club.answer = 'chris hemsworth > robert downey jr > brad pitt'
+    club.ask('why do you only list white people')
+    assert not told()                                                                      # it hasn't said anything yet
+    for q in ('why do you only list white people when asked to rank asses and hotness', 'NOT ONE OF THOSE IS A MAN', 'no women. interesting', 'that list is all white guys', 'your picks are problematic',
+              "you're so racist", 'no idris elba?', "where's denzel", 'you forgot viola davis', "why didn't you name any women"):
+        chat._chat_history.clear()
+        club.ask('who is the hottest man in da movies')
+        assert not told(), q
+        club.ask(q)
+        assert told(), q
+    for q in ('name a black woman', 'name ten black actors', 'is gone with the wind racist', 'no way', 'no thanks', 'have you seen men in black', 'white men cant jump rules', 'thoughts on 12 angry men'):
+        chat._chat_history.clear()
+        club.ask('who is the hottest man in da movies')
+        club.ask(q)
+        assert not told(), q
+    assert bit not in club.sent[-1][0][0]['content'] and not any(bit in t for _, t in last(club)[:-1])             # nor is it kept as something they said
+
+
 # ─── /quiet ───────────────────────────────────────────────────────────────────
 
 def turn(how):
