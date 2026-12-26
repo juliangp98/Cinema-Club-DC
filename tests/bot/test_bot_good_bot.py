@@ -57,7 +57,7 @@ def test_the_emoji_mean_nothing_on_a_ticket_and_the_lines_are_quotes_it_has():
 def channel(monkeypatch):
     """A channel of the club's: says(text) is what the bot did about it: an emoji, a line, 'AI' or None."""
     for held in (chat._last_bot, chat._said_back, chat._last_line, chat._chat_muted_until, chat._chat_times, chat._recent_msg, chat._channel_times,
-                 chat._chat_history, chat._chat_strikes, chat._chat_nudged, chat._trigger_cooldown):
+                 chat._chat_history, chat._chat_strikes, chat._chat_nudged, chat._trigger_cooldown, chat._quiet_there):
         held.clear()
     it = SimpleNamespace(line=False, may=True, error=None)
     monkeypatch.setattr(chat, 'club_for_guild', lambda _: 1)

@@ -80,7 +80,7 @@ function BotChat({ chat, club }) {
   if (now === "till") options.unshift({ value: "till", label: `Off until ${shortTime(chat.until)}` });
   return (
     <SettingsGroup title="When somebody talks to it">
-      <SettingRow id="bot-chat" label="CinemaBot's chat" hint={chat.on ? "It answers when somebody tags it or DMs it. An AI service (Groq) writes what it says."
+      <SettingRow id="bot-chat" label="CinemaBot's chat" hint={chat.on ? "It answers when somebody tags it or DMs it. An AI service (Groq) writes what it says. Anybody in the server can stop it for a while with /quiet."
         : "Tag it or DM it and it only reacts with a sleepy face, or gives you the Help guide's own words about how something works. Its menus, games and posts carry on."}>
         <Select label="CinemaBot's chat" value={now} options={options} onChange={v => v !== "till" && club.set("bot_chat")(v)} />
       </SettingRow>

@@ -232,6 +232,7 @@ class Group(db.Model):
     # …and the quotes it drops into the talk there (quote_replies.py): the one that's on until an organizer turns it off
     quote_replies = db.Column(db.Boolean, default=True)
     chat_off_until = db.Column(db.DateTime)                  # CinemaBot's AI doesn't answer here till then (UTC); None: it does (bot_talk.py)
+    chat_off_by = db.Column(db.String(30))                   # …who asked for that, on Discord, so they can take it back; None: whoever runs the club
     show_json = db.Column(db.Text)                           # {kind: me | channel}: where the bot's answers start (showing.py)
     # The Monday digest: in the Feed and the bell, and in the club's Discord
     # server. Off for new clubs; on for the home club, which always had it.

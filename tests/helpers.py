@@ -112,7 +112,7 @@ def patch_bot_api():
     shared._servers[900] = {'group_id': shared.DEFAULT_GROUP_ID, 'channel_id': None, 'home': True}
     # Caches the bot keeps for a run (each test is its own run)
     for cache in (threads._webhooks, threads._perm_warned, shared._dm_last, shared._theatre_cache,
-                  shared._dm_clubs, shared._dm_asking, shared._takes_part, chat._quote_cache, chat._heard, chat._trigger_cooldown, schedule._find_options_cache, posting._up):
+                  shared._dm_clubs, shared._dm_asking, shared._takes_part, chat._quote_cache, chat._heard, chat._trigger_cooldown, chat._quiet_there, chat._last_words, schedule._find_options_cache, posting._up):
         cache.clear()
     shared._club.set(shared._UNSET)          # no club carried over from another test's interaction
     for name in ('get_channel', 'get_guild', 'fetch_user'):      # what another test had Discord answer with

@@ -36,7 +36,7 @@ def test_the_admins_command_is_only_shown_to_admins():
     """Discord leaves it out of everyone else's list (the backend checks too)."""
     hidden = {c.name for c in shared.client.tree.get_commands(type=AppCommandType.chat_input)
               if c.default_permissions and c.default_permissions.manage_guild}
-    assert hidden == {'setup', 'quiet'}
+    assert hidden == {'setup'}
 
 
 def tree(c):

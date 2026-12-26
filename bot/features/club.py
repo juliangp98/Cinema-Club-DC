@@ -9,13 +9,14 @@ month and the keys: club_news.nameable on the backend). Everyone else is counted
 import discord
 from discord import app_commands
 from discord.ext import tasks
+from api import ApiError
 import club_embeds
 import embeds
 import people_embeds
 import wording
-from .shared import (DEFAULT_GROUP_ID, PUBLIC, SITE_URL, api, backend_ready, channel_for, client, club, club_for_guild, club_now,
-                     connected_clubs, is_home_guild, movies_channel, recap_periods, refresh_servers, register)
-from . import alerts, films, front_desk, menu, profile      # used at call time, so the order they load in doesn't matter
+from .shared import (DEFAULT_GROUP_ID, PUBLIC, SITE_URL, api, api_failure, backend_ready, channel_for, client, club, club_for_guild, club_now,
+                     connected_clubs, is_home_guild, movies_channel, recap_periods, refresh_servers, register, server_words)
+from . import alerts, chat, films, front_desk, menu, profile      # used at call time, so the order they load in doesn't matter
 
 
 @menu.command('help', 'A quick guide to the club bot’s commands')
@@ -231,14 +232,17 @@ async def club_settings(m):
         site=('All of them, on the site', club_embeds.SETTINGS_URL) if s['may'] else None)
 
 
-# Its AI's answers, off for a while or until somebody turns them on again: /quiet does it in one go.
+# Its AI's answers, off for a while: anybody's to do, in one go, with /quiet. For good is for whoever runs the club (the backend's bot_talk.py).
+# It says one last thing in the channel, and not who did it.
 
-@menu.command('quiet', "Stop my AI replies here for a while, or turn them back on (server admins)")
+CHAT = '/api/internal/bot-chat'
+
+
+@menu.command('quiet', "Had enough of me? Stop my AI replies here for a while, or turn them back on")
 @app_commands.describe(how_long='Leave it out to see whether they\'re on')
 @app_commands.rename(how_long='for')
 @app_commands.choices(how_long=[app_commands.Choice(name=n, value=v) for v, n in (
-    ('15m', '15 minutes'), ('1h', 'An hour'), ('morning', 'Until 9 in the morning'), ('off', 'Until I turn it back on'), ('on', 'Turn it back on'))])
-@app_commands.default_permissions(manage_guild=True)
+    ('15m', '15 minutes'), ('1h', 'An hour'), ('morning', 'Until 9 in the morning'), ('off', "Until it's turned back on (whoever runs the club)"), ('on', 'Turn it back on'))])
 @app_commands.guild_only()
 async def quiet_cmd(interaction: discord.Interaction, how_long: app_commands.Choice[str] = None):
     if how_long:
@@ -247,19 +251,34 @@ async def quiet_cmd(interaction: discord.Interaction, how_long: app_commands.Cho
         await menu.open(interaction, 'quiet')
 
 
-@menu.screen('quiet', parent='club-settings')
+@menu.screen('quiet', parent='club')
 async def quiet(m):
     """Whether it answers when it's talked to, and for how long it doesn't."""
-    s = await club_choices(m)
-    rows = [[menu.button(label, menu.to('hush', how=how)) for how, label in s['chat_choices']],
-            [menu.button('Turn it back on', menu.to('hush', how='on'), 'main')] if not s['bot_chat']['on'] else []] if s['may'] else []
-    return menu.Card(club_embeds.quiet_embed(s), rows, site=('On the site', f'{club_embeds.SETTINGS_URL}&page=posts') if s['may'] else None)
+    _in_a_server(m)
+    s = await api.get(CHAT, **m.who, is_admin='1' if m.manages else None)
+    return menu.Card(club_embeds.quiet_embed(s), [[menu.button(label, menu.to('hush', how=how)) for how, label in s['choices']],
+                                                  [menu.button('Turn it back on', menu.to('hush', how='on'), 'main')] if s['wake'] else []],
+                     site=('On the site', f'{club_embeds.SETTINGS_URL}&page=posts') if s['runs'] else None)
 
 
 @menu.action('hush')
 async def hush(m, how=''):
-    await choose_for_club(m, bot_chat=how)
+    _in_a_server(m)
+    try:
+        s = await api.post(CHAT, {**m.who, 'is_admin': m.manages, 'how': how})
+    except ApiError as e:
+        raise menu.Sorry(server_words(e) or api_failure(e, "Couldn't do that ({status}).")) if e.status == 409 else e
+    m.say('Saved.' if s['on'] else "Done. I didn't say it was you.")
+    if s['stopped'] and (said := chat.last_words(club())):
+        m.later(lambda: _said_last(m.interaction.channel, said, s))
     return menu.to('quiet')
+
+
+async def _said_last(channel, said, s):
+    try:
+        await channel.send(f'{said}\n-# {club_embeds.back_when(s)}', allowed_mentions=discord.AllowedMentions.none())
+    except (discord.HTTPException, AttributeError) as e:      # (it can't write there: it's off all the same)
+        print(f'last words: {e!r}')
 
 
 @menu.screen('starts', parent='club-settings')

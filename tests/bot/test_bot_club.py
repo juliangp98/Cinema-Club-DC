@@ -249,25 +249,67 @@ def test_club_settings_are_the_organizers_and_whoever_runs_the_server(bot):
     assert 'each server\'s own' in Phone('oz', uid=9204, guild_id=None).open('club-settings').text
 
 
-def test_quiet_turns_its_answers_off_and_back_on(bot):
-    """/quiet does it in one go; the same screen is under Club settings, for whoever may change those."""
+@pytest.fixture
+def hush(bot):
+    """(whether it's off in the club, a choice of /quiet's)"""
     from app import app, db, Group
-    from features import club as club_screens
+    from features import chat
     import bot_talk
-    choice = lambda v: NS(value=v)
-    off = lambda: (db.session.expire_all(), bot_talk.off(db.session.get(Group, 1)))[1]
-    sam = Phone('sam', uid=9299, manages=True).type(club_screens.quiet_cmd, how_long=choice('1h'))
-    with app.app_context():
-        assert off() and re.search(r'\*\*Off until <t:\d+:t>\.\*\*', sam.text) and sam.words == 'Saved.'
-        assert sam.labels[:5] == ['15 minutes', 'An hour', 'Until 9 in the morning', "Until it's turned back on", 'Turn it back on']
-        sam.press('Turn it back on')
-        assert not off() and '**On.**' in sam.text and 'Turn it back on' not in sam.labels
-        oz = Phone('oz', uid=9204).open('club-settings').press("CinemaBot's chat").press("Until it's turned back on")          # an organizer, with no Manage Server
-        assert off() and '**Off.**' in oz.text and fields(oz.press('Back').embed)["CinemaBot's chat"] == 'Off'
-        a = ana().open('quiet')
-        assert '**Off.**' in a.text and "The club's organizers and admins change this" in a.text and a.labels == ['Back', 'Home']
-        a = ana().type(club_screens.quiet_cmd, how_long=choice('on'))                                      # Discord hides it from them, and the backend says no
-        assert off() and 'organizer' in a.text.lower()
+    chat._last_words.clear()
+
+    def off():
+        with app.app_context():
+            return bot_talk.off(db.session.get(Group, 1))
+    return off, lambda v: NS(value=v)
+
+
+def test_anybody_can_turn_its_answers_off(bot, hush):
+    from features import chat, club as club_screens
+    (off, how), cmd = hush, club_screens.quiet_cmd
+    a = ana().type(cmd)
+    assert '**On.**' in a.text and a.labels[:3] == ['15 minutes', 'An hour', 'Until 9 in the morning'] and "Until it's turned back on" not in a.labels
+    a = ana().type(cmd, how_long=how('1h'))
+    assert off() and re.search(r'\*\*Off until <t:\d+:t>\.\*\*', a.text) and a.words == "Done. I didn't say it was you." and 'Turn it back on' in a.labels
+    [said] = a.channel.up                                                                               # its last words, and not whose doing it was
+    line, under = said.said['content'].split('\n')
+    assert line in chat.LAST_WORDS and re.fullmatch(r"-# My chat is off until <t:\d+:t>\. Everything else still works\.", under) and 'Ana' not in said.text
+    other = Phone('cy', uid=9203).type(cmd)
+    assert 'Turn it back on' not in other.labels and 'Whoever turned me off can turn me back on early' in other.text
+    other = Phone('cy', uid=9203).type(cmd, how_long=how('on'))
+    assert off() and 'Only whoever turned it off, or whoever runs the club' in other.text
+    a.press('Turn it back on')
+    assert not off() and a.words == 'Saved.'
+
+
+def test_turning_it_off_for_good_is_for_whoever_runs_the_club(bot, hush):
+    from features import club as club_screens
+    (off, how), cmd = hush, club_screens.quiet_cmd
+    a = ana().type(cmd, how_long=how('off'))
+    assert not off() and 'Only whoever runs the club can turn it off for good' in a.text and not a.channel.up
+    ana().type(cmd, how_long=how('15m'))
+    sam = Phone('sam', uid=9299, manages=True).type(cmd)
+    assert "Until it's turned back on" in sam.labels and 'Turn it back on' in sam.labels
+    sam.press('Turn it back on')                                                                        # whoever runs the club undoes anybody's
+    assert not off()
+    oz = Phone('oz', uid=9204).open('club-settings').press("CinemaBot's chat").press("Until it's turned back on")          # an organizer, with no Manage Server
+    assert off() and '**Off.**' in oz.text and fields(oz.press('Back').embed)["CinemaBot's chat"] == 'Off'
+    a = ana().type(cmd, how_long=how('on'))
+    assert off() and 'Only whoever turned it off' in a.text
+
+
+def test_it_has_a_last_word_each_time_but_not_every_minute(bot, hush):
+    from features import chat, club as club_screens
+    (off, how), cmd = hush, club_screens.quiet_cmd
+    a = ana().type(cmd, how_long=how('15m'))
+    a.type(cmd, how_long=how('on')), a.type(cmd, how_long=how('15m'))
+    assert off() and len(a.channel.up) == 1                                                            # on and off again: it's said its piece
+    heard = [a.channel.up[0].said['content'].split('\n')[0]]
+    for _ in range(len(chat.LAST_WORDS) - 1):
+        at, left = chat._last_words[1]
+        chat._last_words[1] = (at - chat.LAST_WORDS_EVERY - 1, left)
+        heard.append(chat.last_words(1))
+    assert sorted(heard) == sorted(chat.LAST_WORDS)                                                     # all of them before any twice
+    assert not [w for w in chat.LAST_WORDS if not re.search(r"\b(?:muted?|muting|shut (?:me |it )?(?:off|up)|turned me off|i'm off)\b", w)]      # each says what happened
 
 
 def test_what_the_bot_posts(bot):

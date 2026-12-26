@@ -162,6 +162,7 @@ def table(i):
         ('POST', '/api/internal/link/verify'): (OWN, {'code': 'NOTACODE'}),
         # Films, theatres and settings: nobody in them
         ('GET', '/api/internal/bot-chat'): (ANYONE, {}),
+        ('POST', '/api/internal/bot-chat'): (PEOPLE, {'how': '15m'}),
         ('GET', '/api/internal/how-it-works'): (ANYONE, {'prompt': 'how does bingo work'}),
         ('GET', '/api/internal/films/find'): (ANYONE, {'q': 'the big evening'}),
         ('POST', '/api/internal/films/card'): (ANYONE, {'title': 'THE BIG EVENING'}),
@@ -379,8 +380,8 @@ def test_a_viewer_looks_and_changes_nothing(club):
 
 
 # What a read-only member may change that's the club's: what the site lets them do too (kernels.toss, the roast on Challenges),
-# the day's puzzle (anybody may play that, and it pays them nothing), their own stubs, and what they type in a showing's thread (Discord says who may, and it's on the site as they said it).
-A_VIEWER_MAY = {'puzzle', 'discussion/messages', 'kernels/toss', 'challenges/scout/<int:user_id>/roast', 'stubs/name', 'stubs/fix', 'stubs/tap', 'stubs/message'}
+# the day's puzzle (anybody may play that, and it pays them nothing), turning the bot's AI off for a while (anybody who's tired of it), their own stubs, and what they type in a showing's thread (Discord says who may, and it's on the site as they said it).
+A_VIEWER_MAY = {'puzzle', 'bot-chat', 'discussion/messages', 'kernels/toss', 'challenges/scout/<int:user_id>/roast', 'stubs/name', 'stubs/fix', 'stubs/tap', 'stubs/message'}
 
 
 @pytest.mark.parametrize('here', [False, True])

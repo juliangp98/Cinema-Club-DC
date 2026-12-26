@@ -880,19 +880,20 @@ HELP_SECTIONS = [
         ('Polls', "in `/play`: what's open, and your ballot. Organizers make them there, and mark the answers"),
     ]),
     ('You and the club', [
-        ('/profile', "yours: stubs (check in, fix one), watchlist, stats, your stars next to everyone's, your month on a card. Then your settings: taste, Letterboxd, alerts, privacy (what I say about you) and account"),
+        ('/profile', "yours: stubs, watchlist, stats, your stars next to everyone's, your month on a card. Then your settings: taste, Letterboxd, alerts, privacy and account"),
         ('Someone else', "`/profile member:` their stubs, stats, month and watchlist, compare, give kernels"),
         ('/club', "the leaderboard, your films ranked, the month's card and the year's, theatres and keys, and Members"),
-        ('Invite someone', "in `/club`, Members: your own link, for a friend. Organizers answer whoever asks"),
+        ('Invite someone', "in `/club`, Members: your own link. Organizers answer whoever asks"),
         ('Quotes', 'in `/club`: a line from a film, and add, find or fix one. Name a film in any channel and I might say one'),
         ('By myself', "what's on tonight, milestones, new stats and the month's card, if your club has them on. To keep your name out of all of it: `/profile`, Privacy"),
+        ('/quiet', "had enough of me? No AI replies for 15 minutes, an hour or the night"),
         ('In a DM', "most of this works there too, for a club you're in. In none? `/films` works for anybody"),
-        ('Club settings', "in `/club`, for organizers: what I post, who sees answers, which games are on and what comes up each day"),
+        ('Club settings', "in `/club`, for organizers: what I post, who sees answers, and the games"),
     ]),
 ]
 ADMIN_HELP = ('For server admins (members don\'t see these)', [
     ('/setup', "connect this server to your club, see where I post, or move me. Club settings are there too"),
-    ('/quiet', "stop my AI replies for 15 minutes, an hour, the night, or until you turn them back on. It's right away. Organizers have it in `/club`, Club settings"),
+    ('Turn me back on', "`/quiet` undoes anybody's, and only you and the organizers can turn my AI replies off for good"),
     ('Edit member', 'press and hold (or right-click) someone, then Apps: their Letterboxd and watches'),
     ('Members', "in `/club`, for the club's admins: Edit someone, and No Letterboxd yet, with a box for each and a Connect button for the channel"),
 ])

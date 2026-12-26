@@ -6,7 +6,7 @@ on (game_switches.py), and how often each command is used."""
 from datetime import timedelta
 
 from app import BotSetting, CommandUse, DiscordServer, GroupMembership, User, app, db, discord_group, jsonify, request, Group
-from routes.internal.common import club_admin, club_only, is_read_only, organizes, require_internal, runs_club, resolve_discord_user
+from routes.internal.common import club_admin, club_only, club_people, is_read_only, organizes, require_internal, runs_club, resolve_discord_user
 import bot_posts
 import bot_talk
 import discord_servers
@@ -188,12 +188,33 @@ def internal_club_settings():
         {'slug': t.slug, 'name': t.name, 'short_name': t.short_name or t.name, 'on': t.slug in on} for t in places.theatres_in() if t.slug in theirs or t.slug in on]})
 
 
-@app.route('/api/internal/bot-chat')
+@app.route('/api/internal/bot-chat', methods=['GET', 'POST'])
 @require_internal
 def internal_bot_chat():
-    """Whether the bot's AI answers in this club (bot_talk.state). Asked before every answer, and again before what it wrote is sent."""
-    group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
-    return jsonify(bot_talk.state(group) if group else {'on': False, 'until': None})
+    """Whether the bot's AI answers in this club (bot_talk.state). Asked before every answer, and again before what it wrote is sent.
+    With a discord_user_id: and what they can do about it, {choices: how long it can be off, wake: they can turn it on, runs: they run the club}. POST
+    {how: 'on' or how long it's off, …who}: anybody in the club, by bot_talk.ask; `stopped`: it answered until now."""
+    data = (request.json or {}) if request.method == 'POST' else request.args
+    asked = str(data.get('group_id') or '')
+    group = db.session.get(Group, int(asked)) if asked.isdigit() else None
+    if not group:
+        return jsonify({'on': False, 'until': None}), 404 if request.method == 'POST' else 200
+    who = str(data.get('discord_user_id') or '')
+    runs = bool(who) and runs_club(data, group) is None
+    was = bot_talk.off(group)
+    if request.method == 'POST':
+        if not runs and (err := club_people(group.id)):
+            return err
+        if runs:
+            bot_talk.choose(group, str(data.get('how') or ''))
+        elif said := bot_talk.ask(group, str(data.get('how') or ''), who):
+            return jsonify({'error': said}), 409
+        db.session.commit()
+    now = bot_talk.state(group)
+    if not who:
+        return jsonify(now)
+    return jsonify({**now, 'choices': [list(c) for c in bot_talk.CHOICES if runs or c[0] in bot_talk.ANYBODY], 'runs': runs,
+                    'wake': not now['on'] and (runs or bot_talk.may_wake(group, who)), 'stopped': not was and not now['on']})
 
 
 @app.route('/api/internal/commands/used', methods=['GET', 'POST'])

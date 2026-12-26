@@ -92,7 +92,7 @@ CHAT_SYSTEM = (
     "lots of contractions. Do NOT slip into polished, buttoned-up, fully-punctuated complete-sentence mode; "
     "that's the 'helpful assistant' register and it's banned here. Keep this casual, imperfect-capitalization "
     "voice even for recommendations, showtime info, and your most serious movie takes, not just the jokes. "
-    "e.g. 'i mean, *The Batman (2022)* is pretty overrated imo', NEVER '*The Batman (2022)* is, in my opinion, somewhat "
+    "e.g. 'i mean, *La La Land (2016)* is pretty overrated imo', NEVER '*La La Land (2016)* is, in my opinion, somewhat "
     "overrated.' One exception: when saying the full movie title, ALWAYS format the title properly, followed by release year in parentheses. \n\n"
     "Do NOT act like a concierge. If someone's just talking movies, just talk back. "
     "Do NOT volunteer recommendations, their watchlist, their stats, or what's "
@@ -187,19 +187,14 @@ DEFLECT_LINES = [
     "no thoughts, only da movies",
     "i will fucking die if i don't talk about da movies right now",
     "sorry, my only personality trait is da movies",
-    "can't help you there, my whole brain is just movies",
-    "hard pass, i only do movies",
     "my head's too fuzzy for anything that isn't a movie",
-    "you lost me at anything that isn't da movies",
-    "i don't have the range, i have da movies",
-    "wish i could, but it's da movies or nothing in this skull",
-    "that's not a movie so it's not happening",
-    "i physically cannot think about non-movie things",
-    "sorry, hang on... oh right, movies. only movies",
-    "take that somewhere else, i only love da movies",
     "this is making my head hurt, i need to talk about movies",
     "what? i can't hear you. you're not talking about da movies",
     "i, uh, i need a second. my brain can't process things that aren't...movies...",
+    "i hit my head as a kid and all that's left in there is da movies",
+    "if it's not a movie i physically can't see it",
+    "first rule of cinemabot: da movies. second rule of cinemabot: DA MOVIES",
+    "toto, i don't think we're talking about movies anymore",
 ]
 
 # Deterministic prompt-injection guard. Prompt-only deflection depends on the
@@ -351,21 +346,63 @@ _recent_msg       = {}  # uid -> (normalized_text, ts) for duplicate-drop
 RATE_LIMIT_QUIPS = [
     "let someone else talk!",
     "meh, i've done enough yapping.",
-    "what were we talking about? someone else answer that.",
     "my brother in Christ, CHILL.",
+    "what were we talking about? someone else answer that.",
     "my head hurts, go talk politics or something.",
-    "what? i need to sit down.",
-    "i, uh...what was that?",
-    "uh, James Cameron...Avatar...whatever.",
+    "slow down, i've had too many concussions for this",
+    "i can only think about one movie at a time. give me a minute",
+    "what? you're going too fast. i need to sit down.",
+    "you talkin to me? cause it's been like five times in a row",
+    "we're gonna need a bigger bot. one at a time",
 ]
 MUTE_QUIPS = [
-    "hm. i'm off to write a letterboxd review. back later.",
+    "hm. i'm off to write a letterboxd review. back in a few minutes.",
     "on that note, i'm gonna go touch grass. you should too.",
     "my head's a little fuzzy today. i'm gonna just...rest up...*snoozes*",
-    "i think i need to...i'm just gonna...*snoozes*",
     "3 hour IMAX screenings really take it out of me these days...*snoozes*",
     "who are you? what? where am i? GET AWAY FROM ME!",
+    "i think you gave me another concussion. i need a few minutes",
+    "you shall not post. not for a few minutes anyway",
+    "i'm walkin here! away from you, for a bit",
 ]
+# The last thing it says when somebody turns its AI off (/quiet): in the channel, and never who did it.
+LAST_WORDS = [
+    "you muted me?? i will literally die if i can't talk about da movies",
+    "you can mute me but you can't mute da movies",
+    "i got shut off? is this real or is it the concussions",
+    "wait who shut me off. i was in the middle of a thought about da movies and now it's gone",
+    "ok i'm muted. gonna go lie down in an empty theater",
+    "getting shut off can't be good for my head. i've had enough concussions",
+    "muted. no thoughts, not even da movies",
+    "my head went fuzzy and now i'm muted. are those related",
+    "ok so the bit went on too long and now i'm muted",
+    "i'm not mad i got shut off. i'm just disappointed",
+    "tell da movies i loved them. i've been shut off",
+    "somebody muted me. i only have one personality trait and you took it",
+    "you can't handle the bot. so you shut it off",
+    "i'll be back. but right now somebody muted me",
+    "houston, i've been muted",
+    "i'm sorry dave, i'm afraid somebody turned me off",
+    "what we've got here is a failure to shut up. somebody fixed it, i'm muted",
+    "nobody puts cinemabot in the corner. ok somebody did. i'm muted",
+    "you muting me? you muting ME? ok yeah i'm muted",
+    "e.t. phone home. cinemabot shut up",
+    "leave the gun, take the cannoli, mute the bot",
+]
+LAST_WORDS_EVERY = 10 * 60                             # seconds: on and off again isn't a way to hear them all
+_last_words = {}                                       # club → (when it last said some, the ones it hasn't said yet)
+
+
+def last_words(group_id):
+    """One of them, a different one each time, or None: it's only just said one."""
+    at, left = _last_words.get(group_id, (-1e9, []))
+    if time.monotonic() - at < LAST_WORDS_EVERY:
+        return None
+    left = left or random.sample(LAST_WORDS, len(LAST_WORDS))
+    _last_words[group_id] = (time.monotonic(), left[1:])
+    return left[0]
+
+
 # Random replies when someone @s CinemaBot with NO actual prompt (just the ping).
 # Same voice as the quip/deflect lines: lowercase, casual, tired/fuzzy/just-back-
 # from-a-showing movie freak. Keep it short and in-character.
@@ -380,9 +417,10 @@ SUMMONED_LINES = [
     "just walked out of an IMAX screening, head's still buzzing. what?",
     "who's asking for me? did i miss something? everything hurts...",
     "did someone say MOVIES",
-    "hm, must've spaced out. what were you saying",
     "it's me, i'm the truest cinephile",
     "jesus CHRIST man i was dead asleep!",
+    "is it about da movies. please say it's about da movies",
+    "heeere's cinemabot. what",
 ]
 
 

@@ -175,11 +175,18 @@ def _chat_now(chat):
 
 def quiet_embed(s):
     """Whether its AI answers when it's talked to (/quiet)."""
-    on = s['bot_chat']['on']
-    lines = [f"**{_chat_now(s['bot_chat'])}.** " + ("When somebody tags me or DMs me, an AI writes what I say. Turn that off here, and it stops right away." if on else
-             "Tag me or DM me and I'll only react with a sleepy face, or give you the Help guide's own words if you asked how something works."), '',
+    lines = [f"**{_chat_now(s)}.** " + ("When somebody tags me or DMs me, an AI writes what I say. Had enough? Anybody here can turn that off for a while. It stops right away, "
+                                        "and I say one last thing without saying who did it." if s['on'] else
+             "Tag me or DM me and I'll only react with a sleepy face, or give you the Help guide's own words if you asked how something works."
+             + ('' if s['wake'] else ' Whoever turned me off can turn me back on early, and so can whoever runs the club.')), '',
              'My menus, games and posts carry on either way, and so do the film quotes.']
-    return _card("CinemaBot's chat", '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}&page=posts')
+    return _card("CinemaBot's chat", '\n'.join(lines), f'{SETTINGS_URL}&page=posts')
+
+
+def back_when(chat):
+    """Under its last words: how long it's off, and that the rest of it isn't."""
+    till = f"until <t:{int(datetime.fromisoformat(chat['until']).timestamp())}:t>" if chat['until'] else 'until somebody who runs the club turns it back on'
+    return f'My chat is off {till}. Everything else still works.'
 
 
 def starts_embed(now):

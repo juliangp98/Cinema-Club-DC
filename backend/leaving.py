@@ -134,7 +134,9 @@ def _rows(user, email, discord_id):
     import notify
     import stubs
     from app import BotSetting, GamePost, GroupMembership, LoginToken, Poll, PollCategory, PollVote, Stub, StubPost, db
+    import bot_talk
     uid = user.id
+    bot_talk.forget(discord_id)
     stubs.forget_photos(user)
     stubs.drop(Stub.query.filter_by(user_id=uid).all(), all_of_them=True)
     if user.letterboxd_username:

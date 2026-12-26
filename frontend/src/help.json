@@ -1071,9 +1071,9 @@
     {
      "id": "quiet-bot",
      "q": "Can I turn CinemaBot's replies off?",
-     "also": "stop mute shut up silence timeout pause disable quiet chat ai answers",
-     "says": "organizers and server admins can. /quiet in the server, for 15 minutes, an hour, until 9 in the morning, or until you turn it back on. it stops right away. my menus, games and posts carry on.",
-     "a": "Whoever runs the club can, for everybody in it: run /quiet in the Discord server (it takes Manage Server there) and pick 15 minutes, an hour, until 9 in the morning, or until you turn it back on. Organizers and admins have the same in /club, Club settings, CinemaBot's chat, and on the site in [Club settings → What the bot posts](club-bot-chat). It stops right away, even an answer it was in the middle of writing, in the server and in the club's DMs. While it's off, it only reacts to a tag with a sleepy face, or gives you this guide's own words if you asked how something works. Its menus, games, posts and film quotes carry on: each has [a switch of its own](help:channel-posts). When it's back it starts afresh, with nothing of what was said before."
+     "also": "stop mute shut up silence timeout pause disable quiet chat ai answers annoying enough unmute wake",
+     "says": "anybody in the server can. /quiet, for 15 minutes, an hour, or until 9 in the morning. it stops right away, I say one last thing, and not who did it. whoever turned me off can turn me back on early, and so can whoever runs the club. my menus, games and posts carry on.",
+     "a": "Yes, anybody in the club can, for everybody in it. Run /quiet in the Discord server and pick 15 minutes, an hour, or until 9 in the morning. It stops right away, even an answer it was in the middle of writing, in the server and in the club's DMs. It says one last thing in the channel, and never who turned it off. Whoever did can turn it back on early with /quiet, and so can whoever runs the club; anybody else can only make it longer. Organizers, admins and whoever manages the server can also turn it off until somebody turns it back on, there or on the site in [Club settings → What the bot posts](club-bot-chat). While it's off, it only reacts to a tag with a sleepy face, or gives you this guide's own words if you asked how something works. Its menus, games, posts and film quotes carry on: each has [a switch of its own](help:channel-posts). When it's back it starts afresh, with nothing of what was said before."
     },
     {
      "id": "answers-start",

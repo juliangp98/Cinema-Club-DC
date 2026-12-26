@@ -31,6 +31,8 @@ TYPED = {
 PUTS_UP = {
     'new-send': 'Send it, on a challenge, with "Tell the channel: yes" above it', 'chal-do': 'a rematch: the channel heard about the first one',
     'closest-go': 'Start it, on Closest without going over, the same way', 'cup-make': 'Send it, on a tournament, the same way', 'draft-make': 'opens a poll: voting is the point of it', 'DraftCreateButton': 'the same, on a post from before',
+    'hush': 'its last words before its AI goes off, so everybody knows why it went quiet: the menu says it will, and it never says who',
+    '/quiet': 'the same',
     'lb-ask': 'Put a Connect button in the channel', 'poll-run': 'Finalize and post the results', 'bingo-post': "it's called Post it in #movies: in a DM there's no channel to post it here in", 'digest-post': "it's its own Post it here", 'go': 'their plan, from somebody who shares those',
     'ask': "Ask who's in", 'talk': "a comment goes in the showing's thread", 'DiscussModal': 'the same, on a post from before',
 }
@@ -63,7 +65,7 @@ def test_everywhere(monkeypatch, capsys):
             if who == 'read-only' and len(path) == 2 and path[0].startswith(('in the channel: ', 'in a thread: ')):
                 continue                                          # a post has the same buttons for everyone
             wrong(path, "it's offered to them, and then it isn't theirs to do", said, f'{who}, {where}')
-        puts_up.update(crawl.put_up)
+        puts_up.update({what.partition(' ')[0]: how for what, how in crawl.put_up.items()})      # (a command, whatever was typed after it)
         with capsys.disabled():
             print(f'\n  {who}, {where}: {crawl.presses} presses, {len(crawl.screens)} screens, {time.time() - began:.0f} s', end='')
         if folder := os.environ.get('CRAWL_PAGES'):
