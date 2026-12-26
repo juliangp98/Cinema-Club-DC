@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import jsonify
 
+import links
 import places
 import poll_rules
 import sent_once
@@ -19,7 +20,7 @@ def poll_payload(poll, results=False, theirs=False):
     """What a poll announcement / results post shows (plain names: no pings;
     members who aren't on Discord, or keep their name out, stay unnamed). `theirs`: whoever made it
     is posting it, so their name's there; somebody else posting it goes by their choice for polls."""
-    payload = {'poll_id': poll.id, 'group_id': poll.group_id, 'title': poll.title, 'status': poll.status,
+    payload = {'poll_id': poll.id, 'path': links.path(poll), 'group_id': poll.group_id, 'title': poll.title, 'status': poll.status,
                'poll_type': poll.poll_type, 'scoring_mode': poll.scoring_mode, 'reveal': poll.reveal or 'final',
                'how': poll_rules.describe(poll.scoring_mode, poll_rules.of(poll)),
                'categories': len(poll.categories), 'closes_at': utc_iso(poll.closes_at),
@@ -80,7 +81,7 @@ def poll_call_payload(poll, post):
     standings = decided == len(poll.categories) or (before and board and front(before) != front(board))
     extra = poll_pictures.clean(opt.to_dict()['extra']) or {}
     announcement = _live_post('poll', poll.id, poll.group_id)
-    return {'poll_id': poll.id, 'title': poll.title, 'question': cat.title, 'answer': opt.text,
+    return {'poll_id': poll.id, 'path': links.path(poll), 'title': poll.title, 'question': cat.title, 'answer': opt.text,
             'detail': extra.get('detail'), 'picture': poll_pictures.picture(extra, big=True),
             'changed': bool(info.get('changed')), 'right': right, 'missed': missed,
             'decided': decided, 'of': len(poll.categories), 'top': _poll_top(poll, board) if standings else [],

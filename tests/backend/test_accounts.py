@@ -177,7 +177,7 @@ def test_kernels_and_wins_come_along(club):
     with app.app_context():
         before = kernels.breakdowns([club['Bo']], club['G'])[club['Bo']]
         won = challenges.records([club['Bo']], club['G'])[club['Bo']]
-    assert before['kernels'] == 23 and won['won'] == 1
+    assert before['kernels'] == 33 and won['won'] == 1
     sid = link(club, club['Bo'])
     with app.app_context():
         assert kernels.breakdowns([sid], club['G'])[sid] == before

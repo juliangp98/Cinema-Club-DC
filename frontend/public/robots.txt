@@ -9,6 +9,8 @@ Disallow: /me
 Disallow: /club
 Disallow: /groups
 Disallow: /polls
+Disallow: /challenges
+Disallow: /tournaments
 Disallow: /members
 Disallow: /leaderboard
 Disallow: /feed

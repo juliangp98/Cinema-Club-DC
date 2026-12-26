@@ -263,7 +263,7 @@ def test_adding_a_watch_and_taking_it_back(club):
     assert bell(club, 'Bo')[0]['headline'] == 'Adm added VERTIGO to your stubs'
     assert edit(club, who='Bo', do='watch', showtime_id=club['VERTIGO']).status_code == 409
     undone = edit(club, who='Bo', do='undo', edit_id=r.json['log'][0]['id'])
-    assert undone.json['watches'] == [] and undone.json['kernels'] == 0
+    assert undone.json['watches'] == [] and undone.json['kernels'] == 10
     assert bell(club, 'Bo') == []                                                                      # undone before they saw it
 
 
@@ -276,11 +276,11 @@ def test_a_watch_taken_off_stays_off(club):
     client(club['Ana']).put('/api/me/letterboxd', json={'checkin': 'always'})
     connect(club)                                                                                      # nor her diary
     assert attendance(club['Ana'], club['VERTIGO']) == ('went', 'site') and attendance(club['Ana'], club['NXNW'])[0] == 'went'
-    assert page(club)['kernels'] == 9                                                                  # NORTH BY NORTHWEST, and Home Alone at home
+    assert page(club)['kernels'] == 19                                                                 # NORTH BY NORTHWEST, and Home Alone at home
     own = {i['title']: i for i in client(club['Ana']).get(f"/api/users/{club['Ana']}/history").json['items']}
     assert own['VERTIGO']['taken_off'] and 'taken_off' not in own['NORTH BY NORTHWEST in 70mm']
     edit(club, do='undo', edit_id=page(club)['log'][0]['id'])
-    assert page(club)['kernels'] == 16 and attendance(club['Ana'], club['VERTIGO']) == ('went', 'site')
+    assert page(club)['kernels'] == 26 and attendance(club['Ana'], club['VERTIGO']) == ('went', 'site')
 
 
 def test_the_member_has_the_last_word_on_one_an_admin_added(club):
@@ -289,7 +289,7 @@ def test_the_member_has_the_last_word_on_one_an_admin_added(club):
     history = lambda: {i['title']: i['status'] for i in bo.get(f"/api/users/{club['Bo']}/history").json['items']}
     assert history() == {'VERTIGO': 'went'}
     bo.post('/api/attendance', json={'showtime_id': club['VERTIGO'], 'status': None})                  # un-ticks it
-    assert history() == {'VERTIGO': 'missed'} and page(club, 'Bo')['kernels'] == 0
+    assert history() == {'VERTIGO': 'missed'} and page(club, 'Bo')['kernels'] == 10
     assert edit(club, who='Bo', do='watch', showtime_id=club['VERTIGO']).status_code == 200            # asked again, later
     assert page(club, 'Bo')['kernels'] == r.json['kernels']
 

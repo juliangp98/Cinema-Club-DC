@@ -68,16 +68,8 @@ def resolve_discord_user(data):
     # Being in a club's server is membership of its club.
     group = db.session.get(Group, _as_int(data.get('group_id'))) if create else None
     if group:
-        membership = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
         import joining
-        if membership and (membership.status in ('active', 'invited') or membership.is_out):
-            membership.status = 'active' if membership.status == 'invited' else membership.status
-        elif joining.taken_out(group.id, discord_id):       # (from another account than this one)
-            pass
-        elif membership:                                     # (asked to join)
-            membership.status = 'active'
-        else:
-            db.session.add(GroupMembership(user_id=user.id, group_id=group.id, role='member', status='active'))
+        joining.by_server(user, group)
         guild = str(data.get('guild_id') or '') or None
         if guild and group.id == HOME_GROUP_ID:          # the home server's first use registers it
             import discord_servers
@@ -130,8 +122,9 @@ def club_people(group_id, channel=False):
     if row and row.status == 'active':
         return None
     import joining
-    if group_id and not (row and row.is_out) and (pressed_there(asked, group_id) or discord_id in in_server(group_id)) \
-            and not joining.taken_out(group_id, discord_id):
+    asked_back = row and row.status == 'invited'             # (somebody who'd been out of it, and an admin has said yes to again)
+    if group_id and (pressed_there(asked, group_id) or discord_id in in_server(group_id)) and (
+            asked_back or not (row and row.is_out) and not joining.taken_out(group_id, discord_id)):
         return None
     return (jsonify({'error': 'not_member'}), 403) if user else (jsonify({'error': 'no_account'}), 404)
 

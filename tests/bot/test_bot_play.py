@@ -57,7 +57,7 @@ def typed(who, **options):
 def test_the_start_says_whats_waiting_and_leads_everywhere(club):
     ana = typed(phone())
     assert ana.menu.private and ana.embed.title == 'Waiting on you'
-    assert ana.embed.description.splitlines()[0] == 'Your ballot for **Best of fall**.' and 'You have 0 🍿' in ana.text
+    assert ana.embed.description.splitlines()[0] == 'Your ballot for **Best of fall**.' and 'You have 10 🍿' in ana.text
     assert ana.labels == ['Vote: Best of fall', 'Quiz games', 'Puzzles', 'Challenge someone', 'Challenges', 'Tournaments', 'Who to challenge', 'Closest', 'Polls', 'My kernels',
                           'Back', 'Home', 'Play on the site']
     club.switch(trivia_enabled=True, bingo_enabled=True)
@@ -106,7 +106,7 @@ def test_a_challenge_and_a_tournament_waiting(club):
         assert not err, err
         t, err = tournaments.create(g, bo, {'format': 'round_robin', 'kind': 'higher_lower', 'players': [club.ids['Ana'], club.ids['Cy']], 'deadline': 'tonight'})
         assert not err, err
-        title = tournaments.as_dict(t, bo)['title']
+        title = tournaments.as_dict(t, bo.id)['title']
     ana = typed(phone())
     assert '**Bo** challenged you to Higher or lower.' in ana.text and f'**Bo** invited you to a tournament: {title}.' in ana.text
     assert ana.labels[:3] == ["Bo's challenge", "Bo's tournament", 'Vote: Best of fall']

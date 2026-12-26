@@ -42,7 +42,7 @@ def test_with_the_games_off_theres_polls_and_kernels(club):
     s = summary(club).json
     assert s['trivia'] is None and s['bingo'] is None
     assert s['polls'] == [{'id': club['poll'], 'title': 'Best of fall', 'you_voted': False}]
-    assert s['todo'] == 1 and s['kernels']['kernels'] == 0 and s['kernels']['allowance']['give_left'] == 10
+    assert s['todo'] == 1 and s['kernels']['kernels'] == 10 and s['kernels']['allowance']['give_left'] == 10
     assert summary(club, 'Out').status_code == 403
 
 
@@ -60,7 +60,7 @@ def test_trivia_and_bingo_once_theyre_on(club):
     assert s['trivia'] == {'daily': True, 'anytime': False, 'to_answer': False, 'waiting': False,
                            'answered': True, 'correct': True}
     worth = __import__('trivia').worth('daily', q['difficulty'])
-    assert s['todo'] == 1 and s['kernels']['trivia'] == worth and s['kernels']['kernels'] == worth
+    assert s['todo'] == 1 and s['kernels']['trivia'] == worth and s['kernels']['kernels'] == worth + 10
     assert json.dumps(s)                                                        # plain JSON all the way down
 
 

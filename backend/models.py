@@ -142,6 +142,11 @@ class User(db.Model):
         """`clubs`: the clubs this is being shown in. Letterboxd that one club's
         admin connected shows only there."""
         d = {k: v for k, v in self.to_dict().items() if k not in self.PRIVATE}
+        if __import__('links').hides(self):                  # asked by somebody who isn't in a club with them (links.py, lobbies.py)
+            return {**d, **{k: '' for k in ('bio', 'discord_username', 'letterboxd_username')}, 'no_page': True, 'avatar_url': None, 'avatar_emoji': None,
+                    'city': None, 'discord_linked': False, 'letterboxd_connected': False}
+        if self.is_guest:                                    # (a guest has no page)
+            d['no_page'] = True
         if self.letterboxd_club_id and self.letterboxd_club_id not in (clubs or ()):
             d.update(letterboxd_username='', letterboxd_connected=False)
         if with_email:
@@ -232,6 +237,10 @@ class Group(db.Model):
     digest_enabled = db.Column(db.Boolean, default=False)
     # Members can invite people, each with a link of their own (joining.py). On to start: nobody's in without a yes.
     member_links = db.Column(db.Boolean, default=True)
+    # A link to one of its polls, challenges or tournaments lets somebody with no account, or not in the club, take part with a name (links.py)
+    guest_links = db.Column(db.Boolean, default=True)
+    # Not a club: where the polls and challenges somebody starts without one are kept (lobbies.py)
+    lobby = db.Column(db.Boolean, default=False)
     memberships = db.relationship('GroupMembership', backref='group', lazy=True)
 
     def to_dict(self, include_members=False, with_email=False):
@@ -241,7 +250,7 @@ class Group(db.Model):
             'slug': self.slug,
             'description': self.description or '',
             'is_public': self.is_public,
-            'member_links': self.member_links is not False,
+            'member_links': self.member_links is not False, 'guest_links': self.guest_links is not False,
             'theatres': sorted(places.club_slugs(self)),     # (none picked yet: all of its city's, and that's what it says)
             'city': self.city or cities.DEFAULT_CITY,
             'created_at': self.created_at.isoformat() if self.created_at else None,
@@ -279,6 +288,7 @@ class GroupMembership(db.Model):
     role = db.Column(db.String(20), default='member')  # see ROLE_RANK: viewer, member, organizer, admin
     # 'active' · 'pending': asked to join · 'invited': hasn't said yes · 'removed': they left, or an admin took them out
     # · 'refused': asked, and was told no (or took back a request that was being ignored), and was never in
+    # · 'lobby': one of the people in a lobby, which isn't a club: whatever asks who's active in one doesn't see them (lobbies.py)
     status = db.Column(db.String(20), default='active')
     joined_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     calendar_token = db.Column(db.String(64), unique=True)   # R7a: this member's club-plans link
@@ -728,7 +738,21 @@ class DiscordServerMember(db.Model):
     guild_id = db.Column(db.String(30), index=True)
     discord_user_id = db.Column(db.String(30), nullable=False, index=True)
     seen_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    pending = db.Column(db.Boolean, default=False)           # hasn't said yes to the server's rules yet: signing in on the site doesn't let them in the club
     __table_args__ = (db.UniqueConstraint('guild_id', 'discord_user_id'),)
+
+
+class GuestPass(db.Model):
+    """Somebody who isn't in a club came by a link to one of its polls, challenges or tournaments: that one thing is
+    open to them, and nothing else of the club's (links.py)."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    group_id = db.Column(db.Integer, db.ForeignKey('group.id'), nullable=False, index=True)
+    kind = db.Column(db.String(12), nullable=False)          # links.KINDS
+    ref_id = db.Column(db.Integer, nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    stopped_at = db.Column(db.DateTime)                      # whoever runs it took them out
+    __table_args__ = (db.UniqueConstraint('user_id', 'kind', 'ref_id'),)
 
 
 class Watchlist(db.Model):

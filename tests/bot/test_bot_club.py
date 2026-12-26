@@ -145,7 +145,7 @@ def test_the_leaderboard_and_who_it_names(bot):
     a.press('My kernels')
     assert 'Your kernels' in a.embed.title and 'Post it here' not in a.labels
     b = Phone('oz', uid=9204, channel=a.channel).press('My kernels', on=post)
-    assert 'Your kernels: 0' in b.embed.title and b.menu.private and len(a.channel.up) == 1
+    assert 'Your kernels: 10' in b.embed.title and b.menu.private and len(a.channel.up) == 1
 
 
 def test_an_empty_leaderboard_isnt_posted(bot, monkeypatch):

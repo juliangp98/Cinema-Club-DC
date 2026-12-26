@@ -304,6 +304,7 @@ def test_each_live_answer_goes_up_under_the_poll_in_discord(club):
     mark_posted(c['poll'])
     set_answer(c, 'bp', 'sirat')
     [call] = posts('poll_call', c['poll'])
+    assert call.pop('path').startswith(f"/polls/{c['poll']}?k=")                       # (the link anybody can vote by)
     assert call == {'poll_id': c['poll'], 'title': 'Fest picks', 'question': 'Best Picture', 'answer': 'SIRÂT', 'changed': False,
                     'detail': None, 'picture': None, 'right': [{'name': 'Cy', 'kernels': 6}], 'missed': [{'name': 'Bo', 'kernels': -4}],
                     'decided': 2, 'of': 2, 'reply_to': '5550001',

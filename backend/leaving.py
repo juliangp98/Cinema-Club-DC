@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 import accounts
 from refused import Refused
 
-NAME = 'A former member'
+NAME, GUEST = 'A former member', 'A former guest'
 SURE_FOR = timedelta(minutes=15)                 # after they've confirmed it's them
 # Whose rows stay, with the emptied person on them. Everything else that points at them goes; where that can be nobody, it's nobody.
 KEPT = {('Challenge', 'created_by'), ('ChallengePlayer', 'user_id'), ('ChallengeBet', 'user_id'), ('ChallengeBet', 'backing_id'),
@@ -58,6 +58,7 @@ def erase(user):
     import app as core
     import backup
     import joining
+    import lobbies
     import media
     import sharing
     from app import BotSetting, GroupMembership, db
@@ -73,6 +74,7 @@ def erase(user):
     db.session.commit()
     for m in GroupMembership.query.filter_by(user_id=uid, status='active').all():
         joining.leave(m)                                  # what they were playing is forfeited, as for anybody who leaves
+    lobbies.leave_all(user)
     _rows(user, email, discord_id)
     _named(uid, names)
     _empty(user)
@@ -85,6 +87,16 @@ def erase(user):
         backup.forget_picture(picture)
     except OSError as e:
         print(f'The picture of a deleted account is still there: {e}', flush=True)
+
+
+def guest_gone(user):
+    """A guest who never came back, and was in something of somebody else's: that stays right, with nobody's name on it. Commits."""
+    names = {user.own_name, f'{user.own_name} (guest)'}      # (club_names.of: how a club's alerts have it)
+    _rows(user, None, None)
+    _named(user.id, names, GUEST)
+    _empty(user, GUEST)
+    from app import db
+    db.session.commit()
 
 
 def _was_on_discord(discord_id):
@@ -157,13 +169,13 @@ def _rows(user, email, discord_id):
             p.status = 'expired'
 
 
-def _named(uid, names):
+def _named(uid, names, called=NAME):
     """Their name, where it was written down in other people's alerts and a club's posts: as a name by itself, "Ana's in" (joining.py) or
     "By Ana" (member_edits.py). A name somebody else goes by too is left: there's no telling whose it was."""
     from app import GamePost, GroupMembership, Notification, User, db
     others = {n for n, in db.session.query(User.own_name).filter(User.id != uid, User.is_active.is_(True))} | {
         n for n, in db.session.query(GroupMembership.club_name).filter(GroupMembership.user_id != uid, GroupMembership.club_name.isnot(None))}
-    now = {w: s for n in names - others for w, s in ((n, NAME), (f"{n}'s in", f"{NAME}'s in"), (f'By {n}', f'By {NAME}'))}
+    now = {w: s for n in names - others for w, s in ((n, called), (f"{n}'s in", f"{called}'s in"), (f'By {n}', f'By {called}'))}
     page = f'/people/{uid}'
 
     def without(x, key=None):
@@ -179,12 +191,12 @@ def _named(uid, names):
                 row.payload_json = json.dumps(said)
 
 
-def _empty(user):
+def _empty(user, name=NAME):
     """Nothing's left of who they were but that there was somebody. No browser is signed in as them, and nobody can sign in."""
     for c in type(user).__table__.columns:
         if c.name not in ('id', 'created_at', 'name', 'avatar_color'):
             setattr(user, c.name, False if type(c.type).__name__ == 'Boolean' else None)
-    user.own_name, user.avatar_color, user.session_key, user.gone_at = NAME, '#8d7f7a', secrets.token_hex(16), datetime.utcnow()
+    user.own_name, user.avatar_color, user.session_key, user.gone_at = name, '#8d7f7a', secrets.token_hex(16), datetime.utcnow()
 
 
 def again():

@@ -7,17 +7,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from helpers import setup_db, sign_in
-
-
-def browser(uid=None, ip='198.51.100.1'):
-    """A test client from a given address (as Cloudflare reports it)."""
-    from app import app
-    c = app.test_client()
-    c.environ_base['HTTP_CF_CONNECTING_IP'] = ip
-    if uid:
-        sign_in(c, uid)
-    return c
+from helpers import browser, setup_db
 
 
 @pytest.fixture

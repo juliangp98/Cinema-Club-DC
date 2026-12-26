@@ -576,7 +576,7 @@ def polls_embed(rows):
 
 def open_polls_embed(rows):
     """Several open polls, for the channel."""
-    lines = [f"**[{plain(p['title'])}]({SITE_URL}/polls/{p['id']})**: {plural(p['category_count'], 'question', 'questions')}{_until(p['closes_at'])}" for p in rows]
+    lines = [f"**[{plain(p['title'])}]({embeds.page(p, 'polls')})**: {plural(p['category_count'], 'question', 'questions')}{_until(p['closes_at'])}" for p in rows]
     return card('Open polls', embeds.fit_lines(lines, 3800) + '\n\nTap **Vote** for a ballot only you see.', f'{SITE_URL}/play/polls')
 
 

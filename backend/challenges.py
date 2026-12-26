@@ -71,9 +71,9 @@ def games(group):
     games that are on, trivia if either kind is on, and Connect two films if its puzzles are."""
     import quizzes
     out = [{'kind': k, 'label': g[0]} for k, g in quizzes.GAMES.items() if quizzes.on(group, k)]
-    if group.trivia_enabled or group.trivia_anytime:
+    if group.trivia_enabled or group.trivia_anytime or group.lobby:
         out.append({'kind': 'trivia', 'label': TRIVIA})
-    if group.puzzle_enabled:
+    if group.puzzle_enabled or group.lobby:
         out.append({'kind': CONNECT, 'label': connect.LABEL})
     return out
 
@@ -525,7 +525,7 @@ def create(group, user, data, now=None, rematch_of=None):
     Returns (challenge, error)."""
     from app import db, Challenge
     now = now or _now()
-    err = stakes.may_start(group, user)
+    err = stakes.may_start(group, user, again=bool(rematch_of))
     if err:
         return None, err
     plan, err = plan_rounds(group, data)
@@ -909,7 +909,7 @@ def as_dict(ch, viewer_id, asked=True):
                    'can_play': bool(me and me.status == 'accepted' and ch.status == 'open'),
                    'can_cancel': yours and not started(ch), 'can_set_games': yours and not started(ch),
                    'can_end': yours and not any(p.status == 'accepted' for p in ch.players),
-                   'can_rematch': bool(me and ch.status == 'done' and me.status in ('finished', 'forfeit')
+                   'can_rematch': bool(me and ch.status == 'done' and not stakes.by_link(ch, viewer_id) and me.status in ('finished', 'forfeit')
                                        and not ch.tournament_id and _still_here(ch, me.user_id))}}
     out['tournament'] = _tournament_of(ch)
     out['rematch'] = once(('rematches', ch.group_id), lambda: dict(
@@ -954,7 +954,7 @@ def _about(ch):
     n = len(rounds(ch))
     game = label(ch.kind) + (f' ({n} games)' if n > 1 else '')
     return {'challenge_id': ch.id, 'group_id': ch.group_id, 'game': game, 'stake': ch.stake,
-            'by': ch.creator.name if ch.creator else None}
+            'by': ch.creator}
 
 
 def notify_results(ch):
@@ -970,11 +970,11 @@ def notify_results(ch):
         place = 1 + sum(1 for r in rank.values() if r > rank[p.user_id])
         stakes.tell(p.user, 'challenge_result', 'challenge_result',
                 {**_about(ch), 'status': ch.status, 'declined': declined(ch), 'net': p.net or 0, 'score': p.score, 'place': place, 'of': len(players),
-                 'winners': [w.name for w in winners if w]}, channels=())
+                 'winners': [w for w in winners if w]}, channels=())
     for b in ch.bets:
         stakes.tell(b.user, 'challenge_result', 'challenge_result',
-                {**_about(ch), 'status': ch.status, 'declined': declined(ch), 'net': b.net or 0, 'backed': b.backing.name if b.backing else None,
-                 'amount': b.amount, 'winners': [w.name for w in winners if w]}, channels=())
+                {**_about(ch), 'status': ch.status, 'declined': declined(ch), 'net': b.net or 0, 'backed': b.backing,
+                 'amount': b.amount, 'winners': [w for w in winners if w]}, channels=())
     db.session.commit()
 
 

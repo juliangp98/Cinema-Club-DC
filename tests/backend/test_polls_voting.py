@@ -178,4 +178,4 @@ def test_leaderboards_agree(scored):
     lb = a.get(f"/api/polls/{scored['poll']}/leaderboard").json
     assert [(x['user']['name'], x['kernels'], x['correct'], x['total']) for x in lb] == [('Cy', 4, 2, 2), ('Bo', -10, 0, 1)]
     k = a.get(f"/api/users/{scored['cy']}/kernels", query_string={'group_id': scored['group']}).json
-    assert k.get('kernels', k.get('total')) == 4
+    assert k['kernels'] == 14 and k['breakdown']['starter'] == 10

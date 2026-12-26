@@ -425,7 +425,7 @@ def _seed_of(t, uid):
 def _open(t, group, m, now):
     """A match's challenge: the two players, in already; its games drawn now. Someone
     who has left the club since is in the bracket still, and forfeits it right away."""
-    from app import db, member_ids, User
+    from app import db, User
     ch, err = challenges.open_match(group, t, [m.a_id, m.b_id], rounds(t), _match_deadline(group, t.match_time, now), now)
     if err:                                                 # nothing to play it with: the higher seed goes through
         hi, lo = sorted((m.a_id, m.b_id), key=lambda u: _seed_of(t, u))
@@ -434,13 +434,13 @@ def _open(t, group, m, now):
         return
     m.challenge_id = ch.id
     db.session.commit()
-    gone = [uid for uid in (m.a_id, m.b_id) if uid not in member_ids(t.group_id)]
+    gone = [uid for uid in (m.a_id, m.b_id) if uid not in stakes.still_in(t)]
     for uid, other in ((m.a_id, m.b_id), (m.b_id, m.a_id)):
         if uid in gone:
             continue
         stakes.tell(db.session.get(User, uid), 'tournament_match', 'challenge_invite',
                            {**_about(t), 'challenge_id': ch.id, 'match': match_label(t, m),
-                            'opponent': db.session.get(User, other).name,
+                            'opponent': db.session.get(User, other),
                             'closes_at': ch.closes_at.isoformat() + 'Z'})
     db.session.commit()
     for uid in gone:
@@ -685,7 +685,7 @@ def visible(group_id, viewer_id, now=None):
 
 def _about(t):
     return {'tournament_id': t.id, 'group_id': t.group_id, 'format': FORMATS[t.format], 'game': games_line(t),
-            'stake': t.stake, 'by': t.creator.name if t.creator else None}
+            'stake': t.stake, 'by': t.creator}
 
 
 def notify_results(t):
@@ -696,11 +696,11 @@ def notify_results(t):
         if p.seed:
             stakes.tell(p.user, 'tournament_result', 'challenge_result',
                                {**_about(t), 'status': t.status, 'place': p.place, 'of': len([x for x in t.players if x.seed]), 'net': p.net or 0,
-                                'winner': champ.name if champ else None}, channels=())
+                                'winner': champ}, channels=())
     for b in t.bets:
         stakes.tell(b.user, 'tournament_result', 'challenge_result',
-                           {**_about(t), 'status': t.status, 'backed': b.backing.name if b.backing else None, 'amount': b.amount,
-                            'net': b.net or 0, 'winner': champ.name if champ else None}, channels=())
+                           {**_about(t), 'status': t.status, 'backed': b.backing, 'amount': b.amount,
+                            'net': b.net or 0, 'winner': champ}, channels=())
     db.session.commit()
 
 

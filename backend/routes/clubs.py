@@ -60,7 +60,7 @@ def _visible_club(user, group):
     those it invited. Somebody who asked with a member's link has seen its name and picture, and
     that's all there is for them until somebody says yes."""
     m = _membership(user, group) if group else None
-    if not group or not (group.is_public or m and m.status != 'pending'):
+    if not group or group.lobby or not (group.is_public or m and m.status != 'pending'):      # (a lobby isn't a club: routes/friends.py)
         return None, (jsonify({'error': 'Group not found'}), 404)
     return m, None
 
@@ -280,6 +280,8 @@ def update_group(slug):
         group.is_public = data['is_public']
     if isinstance(data.get('member_links'), bool):          # each member's invite link (admins; joining.py)
         group.member_links = data['member_links']
+    if isinstance(data.get('guest_links'), bool):           # taking part in a poll or a challenge by its link, with just a name (links.py)
+        group.guest_links = data['guest_links']
 
     import cities
     if data.get('city') is not None:                          # its home city (admins): its clock, its theatres

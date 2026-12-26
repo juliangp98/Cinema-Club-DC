@@ -26,6 +26,16 @@ def client(uid=None):
     return sign_in(c, uid) if uid else c
 
 
+def browser(uid=None, ip='198.51.100.1'):
+    """A test client from a given address (as Cloudflare reports it)."""
+    from app import app
+    c = app.test_client()
+    c.environ_base['HTTP_CF_CONNECTING_IP'] = ip
+    if uid:
+        sign_in(c, uid)
+    return c
+
+
 def forget_answers():
     """What the site keeps in memory between requests is about the database that was."""
     import app as A

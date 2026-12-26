@@ -1,16 +1,18 @@
 """Tournaments on the site (tournaments.py has the rules; each match is played
 on its challenge page; the bot's routes are routes/internal/tournaments.py)."""
+import links
+import lobbies
 import stakes
 import tournaments
-from app import (Group, Tournament, _active_membership, _as_int, app, close_due_polls, current_user, db, jsonify,
+from app import (Group, Tournament, _as_int, app, close_due_polls, current_user, db, jsonify,
                  request, require_auth, require_group_member)
 
 
 def _mine(tournament_id):
-    """(tournament, user, error) — a tournament the signed-in member may see."""
+    """(tournament, user, error) — a tournament the signed-in member, or whoever came by its link, may see."""
     user = current_user()
     t = db.session.get(Tournament, tournament_id)
-    if not t or not _active_membership(user, t.group_id) or not stakes.can_see(t, user.id):
+    if not t or not links.may_open(user, t) or not stakes.can_see(t, user.id):
         return None, user, (jsonify({'error': 'Tournament not found'}), 404)
     close_due_polls(force=True)
     db.session.refresh(t)
@@ -21,7 +23,8 @@ def _done(t, user, err=None, status=200):
     if err:
         return jsonify({'error': err}), 400
     db.session.refresh(t)
-    return jsonify({**tournaments.as_dict(t, user.id), 'available': stakes.available(user.id, t.group_id)}), status
+    links.answering(user, t)
+    return jsonify({**tournaments.as_dict(t, user.id), 'available': stakes.available(user.id, t.group_id), **links.about(t)}), status
 
 
 @app.route('/api/tournaments')
@@ -49,6 +52,7 @@ def create_tournament():
     if err:
         return err
     user = current_user()
+    lobbies.enough(user, group_id)
     t, err = tournaments.create(db.session.get(Group, group_id), user, data)
     if err:
         return jsonify({'error': err}), 400

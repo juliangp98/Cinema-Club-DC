@@ -99,7 +99,7 @@ def test_three_players_double_elimination(club):
     w1 = {m['key']: m for m in t['bracket']['winners']}
     assert w1['W1-0']['status'] == 'bye' and w1['W1-0']['b'] == {'bye': True}           # the top seed waits
     assert w1['W1-1']['status'] == 'open' and w1['W1-1']['challenge_id']
-    assert kernels(club, 'Ana')['kernels'] == 20 and client(club['Ana']).get(
+    assert kernels(club, 'Ana')['kernels'] == 30 and client(club['Ana']).get(
         f"/api/challenges?group_id={club['G']}").json['on_the_line'] == 3                  # the entry, held
 
     done = run(club, tid, ['Cy', 'Bo', 'Ana'])
@@ -108,7 +108,7 @@ def test_three_players_double_elimination(club):
     assert champ['user']['name'] == 'Cy' and champ['net'] == 6
     assert sorted(p['net'] for p in done['players']) == [-3, -3, 6]
     assert len([m for m in matches(done) if m['challenge_id']]) == 4                    # 2 × 3 − 2: one grand final
-    assert kernels(club, 'Cy')['challenges'] == 6 and kernels(club, 'Cy')['kernels'] == 26
+    assert kernels(club, 'Cy')['challenges'] == 6 and kernels(club, 'Cy')['kernels'] == 36
     rec = client(club['Cy']).get(f"/api/challenges/rivals?group_id={club['G']}").json['record']
     assert rec['titles'] == 1 and rec['won'] >= 2                                      # matches count as challenges
     listed = client(club['Cy']).get(f"/api/challenges?group_id={club['G']}").json['challenges']

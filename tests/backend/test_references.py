@@ -108,7 +108,7 @@ def test_the_next_club_starts_from_nothing(two_clubs):
     ana.delete('/api/groups/doomed'), ana.delete('/api/groups/staying')
     made = ana.post('/api/groups', json={'name': 'Fresh'}).json
     assert made['id'] == two_clubs['doomed']
-    assert ana.get(f"/api/groups/{made['id']}/leaderboard").json['rows'][0]['kernels'] == 0
+    assert ana.get(f"/api/groups/{made['id']}/leaderboard").json['rows'][0]['earned'] == 0
     with app.app_context():
         assert not DiscordServer.query.filter_by(group_id=made['id']).count()
 

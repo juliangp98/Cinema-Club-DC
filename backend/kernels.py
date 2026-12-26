@@ -19,6 +19,11 @@
              club turned it on): pots won or lost, and backing players
   members    what other members gave you (or took) for your activity
   admin      what a club admin gave you or took back, with a reason (member_edits.py)
+  starter    STARTER to begin with, in every club you're in: enough for one stake at the usual limit, or a few small
+             ones. Everybody has them, whenever they came, so they put nobody ahead; and they're in totals and in what
+             there is to put in, never in a month's or a year's
+
+What's won and lost in a lobby (lobbies.py) counts in there, and in no total of anybody's clubs.
 
 Everything but the gifts is worked out from the source tables, like poll
 kernels, so un-RSVPing or changing a check-in changes the count with it.
@@ -34,6 +39,7 @@ from datetime import timedelta
 
 import places
 
+STARTER = 10
 WENT, PLANNED = 5, 2
 HOME, HOME_PER_DAY = 2, 3                  # a film watched at home, or nobody knows where; this many a day count, theatres we don't list included
 TRAIL_EACH, TRAIL_MAX = 1, 5
@@ -180,19 +186,49 @@ def breakdowns(user_ids, group_id=None, since=None, now=None):
     games = __import__('quizzes').kernels_for(user_ids, group_id, since)
     versus = __import__('stakes').kernels_for(user_ids, group_id, since)
     cards = bingo.kernels_for(user_ids, group_id, since)
+    first = starter(user_ids, group_id) if since is None else {}
+    if group_id and __import__('lobbies').is_one(group_id):              # (films they've seen count in every club they're in, and this isn't one)
+        out_k = {uid: dict.fromkeys(parts, 0) for uid, parts in out_k.items()}
     result = {}
     for uid in user_ids:
         polls, correct = picks[uid]
         go, quiz = sum(out_k[uid].values()), quizzes.get(uid, 0)
         card, game, vs = cards.get(uid, 0), games.get(uid, 0), versus.get(uid, 0)
-        result[uid] = {'kernels': polls + go + quiz + card + game + vs + gifts.get(uid, 0) + admins.get(uid, 0), 'correct': correct,
+        result[uid] = {'kernels': polls + go + quiz + card + game + vs + gifts.get(uid, 0) + admins.get(uid, 0) + first.get(uid, 0), 'correct': correct,
                        'polls': polls, 'going_out': go, 'trivia': quiz, 'bingo': card, 'games': game,
-                       'challenges': vs, 'members': gifts.get(uid, 0), 'admin': admins.get(uid, 0),
+                       'challenges': vs, 'members': gifts.get(uid, 0), 'admin': admins.get(uid, 0), 'starter': first.get(uid, 0),
                        'detail': out_k[uid]}
+    if not group_id:
+        _but_lobbies(result, since)
     return result
 
 
-PARTS = ('polls', 'going_out', 'trivia', 'bingo', 'games', 'challenges', 'members', 'admin')   # a breakdown's parts, in the order they're shown
+def starter(user_ids, group_id=None):
+    """{uid: what they began with}, in a club (or a lobby) they're in, or in all their clubs."""
+    from app import GroupMembership, db, member_ids
+    if group_id:
+        return {uid: STARTER for uid in member_ids(group_id) & set(user_ids)}
+    return {uid: STARTER * n for uid, n in db.session.query(GroupMembership.user_id, db.func.count(GroupMembership.id)).filter(
+        GroupMembership.user_id.in_(list(user_ids)), GroupMembership.status == 'active').group_by(GroupMembership.user_id)}
+
+
+IN_A_LOBBY = ('polls', 'games', 'challenges')               # what there is to win in one
+
+
+def _but_lobbies(result, since):
+    """Takes what was won and lost in lobbies out of people's totals: that isn't any club's."""
+    from app import Group, GroupMembership
+    here = [g for g, in GroupMembership.query.join(Group, Group.id == GroupMembership.group_id).filter(
+        GroupMembership.user_id.in_(list(result)), Group.lobby.is_(True)).with_entities(GroupMembership.group_id).distinct()] if result else []
+    for gid in here:
+        for uid, there in breakdowns(result, gid, since).items():
+            for part in IN_A_LOBBY:
+                result[uid][part] -= there[part]
+                result[uid]['kernels'] -= there[part]
+            result[uid]['correct'] -= there['correct']
+
+
+PARTS = ('polls', 'going_out', 'trivia', 'bingo', 'games', 'challenges', 'members', 'admin', 'starter')   # a breakdown's parts, in the order they're shown
 
 
 def rules(group_id=None):
@@ -204,7 +240,7 @@ def rules(group_id=None):
     import trivia
     from app import db, Group
     group = db.session.get(Group, group_id) if group_id else None
-    return {'went': WENT, 'home': HOME, 'home_per_day': HOME_PER_DAY, 'planned': PLANNED, 'trailblazer_max': TRAIL_MAX, 'crew_min': CREW_MIN, 'crew': CREW,
+    return {'starter': STARTER, 'went': WENT, 'home': HOME, 'home_per_day': HOME_PER_DAY, 'planned': PLANNED, 'trailblazer_max': TRAIL_MAX, 'crew_min': CREW_MIN, 'crew': CREW,
             'give': GIVE_PER_WEEK, 'take': TAKE_PER_WEEK,
             'puzzle': puzzles.MOST_KERNELS if group and group.puzzle_enabled else None,
             'trivia': trivia.DAILY_KERNELS if group and group.trivia_enabled else None,      # by difficulty (R15)
@@ -364,7 +400,8 @@ def toss(giver, recipient_id, group_id, showtime_id, delta, now=None):
         lost = sum(max(-r.amount, 0) for r in KernelGift.query.filter_by(recipient_id=recipient_id, week=week))
         if lost >= MAX_TAKEN_PER_WEEK:
             return None, "They've lost enough kernels this week."
-        if breakdown(recipient_id, group_id)['kernels'] < 1:
+        has = breakdown(recipient_id, group_id)
+        if has['kernels'] - has['starter'] < 1:              # (nobody's starter ones)
             return None, "They don't have any kernels to take."
     if not row:
         row = KernelGift(giver_id=giver.id, recipient_id=recipient_id, group_id=group_id,

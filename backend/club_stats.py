@@ -252,6 +252,7 @@ def leaderboard(group, period='all', now=None):
     counts = kernels.breakdowns(uids, group.id, since, now)
     stats = member_stats(group, uids, since, now)
     rows = [{'user': m.user.public_dict(), 'kernels': counts[m.user_id]['kernels'],
+             'earned': counts[m.user_id]['kernels'] - counts[m.user_id]['starter'],      # who's on a board has done something: everybody has the starter ones
              'correct': counts[m.user_id]['correct'], 'attendance': stats[m.user_id]['screenings'],
              'breakdown': {part: counts[m.user_id][part] for part in kernels.PARTS},
              'stats': stats[m.user_id]} for m in members]

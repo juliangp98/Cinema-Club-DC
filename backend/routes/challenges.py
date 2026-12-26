@@ -1,16 +1,18 @@
 """Challenges on the site (challenges.py has the rules; the bot's routes are
 routes/internal/challenges.py and call the same functions)."""
 import challenges
+import links
+import lobbies
 import stakes
 from app import (Challenge, ChallengePlayer, DiscordPost, Group, _active_membership, _as_int, answer_error, app, close_due_polls,
                  current_user, db, jsonify, request, require_auth, require_group_member)
 
 
 def _mine(challenge_id):
-    """(challenge, user, error) — a challenge the signed-in member may see."""
+    """(challenge, user, error) — a challenge the signed-in member, or whoever came by its link, may see."""
     user = current_user()
     ch = db.session.get(Challenge, challenge_id)
-    if not ch or not _active_membership(user, ch.group_id) or not stakes.can_see(ch, user.id):
+    if not ch or not links.may_open(user, ch) or not stakes.can_see(ch, user.id):
         return None, user, (jsonify({'error': 'Challenge not found'}), 404)
     if ch.status == 'open' and ch.closes_at <= stakes.now():
         challenges.settle(ch)
@@ -21,7 +23,8 @@ def _done(ch, user, err=None, status=200):
     if err:
         return jsonify({'error': err}), 400
     db.session.refresh(ch)
-    return jsonify({**challenges.as_dict(ch, user.id), 'available': stakes.available(user.id, ch.group_id)}), status
+    links.answering(user, ch)
+    return jsonify({**challenges.as_dict(ch, user.id), 'available': stakes.available(user.id, ch.group_id), **links.about(ch)}), status
 
 
 @app.route('/api/challenges')
@@ -53,6 +56,7 @@ def create_challenge():
     if err:
         return err
     user = current_user()
+    lobbies.enough(user, group_id)
     ch, err = challenges.create(db.session.get(Group, group_id), user, data)
     if err:
         return jsonify({'error': err}), 400
@@ -113,6 +117,7 @@ def play_challenge(challenge_id):
         return jsonify({'error': "You're not playing this one."}), 400
     if request.method == 'GET':
         q = challenges.current(ch, p) if ch.status == 'open' else None
+        links.answering(user, ch)
         return jsonify({'question': q, 'challenge': challenges.as_dict(ch, user.id)})
     data = request.json or {}
     shown, err = challenges.answer(ch, p, data.get('choice'), on_turn=data.get('turn'))
@@ -120,6 +125,7 @@ def play_challenge(challenge_id):
         return answer_error(err)
     db.session.refresh(ch)
     nxt = challenges.current(ch, p) if ch.status == 'open' and p.status == 'accepted' else None
+    links.answering(user, ch)
     return jsonify({'answered': shown, 'question': nxt, 'challenge': challenges.as_dict(ch, user.id)})
 
 

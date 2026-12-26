@@ -47,7 +47,7 @@ def test_who_to_challenge(club):
     assert by['Bo']['tag']['label'] == 'Grudge match' and "They're 1–0 up on you. Settle it." in by['Bo']['why']
     assert any('2 in a row' in w for w in by['Bo']['why'])
     assert by['Di']['tag']['label'] == 'Fresh meat' and by['Di']['versus']['played'] == 0
-    assert by['Bo']['kernels'] == {'them': 24, 'you': 18} and by['Bo']['record']['win_rate'] == 100
+    assert by['Bo']['kernels'] == {'them': 34, 'you': 28} and by['Bo']['record']['win_rate'] == 100
     assert by['Bo']['suggest']['kind'] in ('who_said', 'higher_lower', 'still') and by['Bo']['suggest']['stake'] == 3
     assert 'Eve' not in by and 'Ana' not in by                                  # another club's; yourself
 

@@ -13,11 +13,16 @@ import accounts
 import app as core
 import cities
 import invites
+import joining
+import leaving
+import links
+import lobbies
 import places
 from app import (AVATAR_COLORS, FRONTEND_URL, LoginToken, User,
     _update_profile_fields, _utcnow_naive, app, current_user,
     datetime, db, follow_discord_avatar, guest_blocked, jsonify,
     request, require_auth, secrets, session, time, timedelta, timezone)
+from refused import Refused
 
 
 DISCORD_API = 'https://discord.com/api/v10'
@@ -46,12 +51,14 @@ GUEST_IDLE_LIMIT = timedelta(days=90)    # guests: the profile is deleted after 
 
 # ─── Guest profiles (R5b) ─────────────────────────────────────────────────────
 # A visitor's first RSVP, watchlist add or reaction makes a guest profile and
-# signs them into it in this browser. It's private to them (no name, never in
-# any club), lasts 90 days from their last visit, and becomes a full account
-# when they add an email or Discord — or folds into the account they have.
+# signs them into it in this browser. It's private to them, never in any club,
+# lasts 90 days from their last visit, and becomes a full account when they add
+# an email or Discord — or folds into the account they have. One who starts a
+# poll with friends, or comes by a link to somebody's, gives a name (lobbies.py, links.py).
 
 GUEST_CAP_PER_HOUR = 5
 GUEST_CAP_PER_DAY = 20
+LINK_CAP_PER_HOUR, LINK_CAP_PER_DAY = 40, 100      # with somebody's link (links.py): a room full of friends is one address
 
 
 def _ip_hash():
@@ -65,7 +72,11 @@ def expire_guests(now=None):
     now = now or places.server_now()
     stale = User.query.filter(User.is_guest.is_(True), User.last_seen_at < now - GUEST_IDLE_LIMIT).limit(200).all()
     for g in stale:
-        accounts.delete_account(g)
+        lobbies.leave_all(g)
+        if lobbies.took_part(g):
+            leaving.guest_gone(g)                       # a poll they voted in, or a game they lost, stays right
+        else:
+            accounts.delete_account(g)
     return len(stale)
 
 
@@ -79,24 +90,30 @@ def keep_guest(guest, **fields):
     return guest
 
 
+def new_guest(name='Guest', by_link=False):
+    """A guest profile, and this browser signed into it. Raises Refused when there've been too many from here. Commits."""
+    h, now = _ip_hash(), _utcnow_naive()
+    mine = User.query.filter(User.is_guest.is_(True), User.guest_ip_hash == h)
+    hour, day = (LINK_CAP_PER_HOUR, LINK_CAP_PER_DAY) if by_link else (GUEST_CAP_PER_HOUR, GUEST_CAP_PER_DAY)
+    if (mine.filter(User.created_at >= now - timedelta(hours=1)).count() >= hour
+            or mine.filter(User.created_at >= now - timedelta(days=1)).count() >= day):
+        raise Refused('Too many new profiles from here. Try again later.', 429)
+    expire_guests()
+    guest = User(name=name, is_guest=True, is_active=True, avatar_color=random.choice(AVATAR_COLORS),
+                 last_seen_at=places.server_now(), guest_ip_hash=h, created_at=now)
+    db.session.add(guest)
+    db.session.commit()
+    _start_session(guest)
+    return guest
+
+
 @app.route('/api/auth/guest', methods=['POST'])
 def create_guest():
     """Make a guest profile and sign into it (or return whoever's signed in)."""
     user = current_user()
     if user:
         return jsonify({'user': user.own_dict()})
-    h, now = _ip_hash(), _utcnow_naive()
-    mine = User.query.filter(User.is_guest.is_(True), User.guest_ip_hash == h)
-    if (mine.filter(User.created_at >= now - timedelta(hours=1)).count() >= GUEST_CAP_PER_HOUR
-            or mine.filter(User.created_at >= now - timedelta(days=1)).count() >= GUEST_CAP_PER_DAY):
-        return jsonify({'error': 'Too many new profiles from here. Try again later.'}), 429
-    expire_guests()
-    guest = User(name='Guest', is_guest=True, is_active=True, avatar_color=random.choice(AVATAR_COLORS),
-                 last_seen_at=places.server_now(), guest_ip_hash=h, created_at=now)
-    db.session.add(guest)
-    db.session.commit()
-    _start_session(guest)
-    return jsonify({'user': guest.own_dict()}), 201
+    return jsonify({'user': new_guest().own_dict()}), 201
 
 
 # Emailed sign-in links: single-use, short-lived, rate-limited per address and
@@ -246,6 +263,7 @@ def verify_signin():
         accounts.absorb_guest(user, guest)
     join = rec.join_token
     db.session.commit()
+    joining.come_in(user)                                     # (Discord connected, and in a club's server)
     _start_session(user)
     return jsonify({'user': user.own_dict(), **({'join': join} if join else {})})      # the page asks from here (/join/…)
 
@@ -314,7 +332,7 @@ def update_profile():
     data = request.json
 
     if 'name' in data and data['name'].strip():
-        user.name = data['name'].strip()[:100]
+        user.name = links.a_guests(user, data['name']) if user.is_guest else data['name'].strip()[:100]
     if 'avatar_color' in data and data['avatar_color'] in AVATAR_COLORS:
         user.avatar_color = data['avatar_color']
     if 'city' in data:                                    # the top bar's city menu (None: guess again)
@@ -379,8 +397,8 @@ def discord_oauth_start():
 @app.route('/api/auth/discord/callback')
 def discord_oauth_callback():
     """Discord sends the browser back here. Login: sign into the account with
-    that Discord id, creating a Discord-only one if needed (it joins groups the
-    normal way). Connect: attach Discord to the signed-in account, merging a
+    that Discord id, creating a Discord-only one if needed. Being in a club's server is being in the club
+    (joining.by_server), here as when they press something there. Connect: attach Discord to the signed-in account, merging a
     Discord-only account the member made through the bot."""
     import requests
     pending = session.pop('discord_oauth', None)
@@ -438,6 +456,7 @@ def discord_oauth_callback():
         user.discord_username = (me.get('username') or '')[:40] or None
         follow_discord_avatar(user, avatar)
         db.session.commit()
+        joining.come_in(user)
         return back(discord='connected')
 
     viewer = current_user()
@@ -459,5 +478,6 @@ def discord_oauth_callback():
     follow_discord_avatar(user, avatar)
     user.discord_username = (me.get('username') or '')[:40] or None
     db.session.commit()
+    joining.come_in(user)
     _start_session(user)
     return back(discord='signed_in')

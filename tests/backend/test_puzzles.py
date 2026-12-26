@@ -67,7 +67,7 @@ def test_played_once_paid_once(club):
     assert p['play']['done'] and p['play']['earned'] == 4 and p['play']['said'] == 'found all four groups with one mistake' and p['results']['streak'] == 1
     assert move(ana, pick=[1, 2, 3, 4]).json['puzzle']['play']['earned'] == 4 and look(client(club['Ana'])).json['puzzle']['play']['done']
     k = ana.get('/api/kernels', query_string={'group_id': 1}).json
-    assert k['games'] == 4 and k['kernels'] == 4
+    assert k['games'] == 4 and k['kernels'] == 14
     with app.app_context():
         assert PuzzlePlay.query.count() == 1
 

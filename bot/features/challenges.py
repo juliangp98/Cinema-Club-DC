@@ -463,7 +463,7 @@ def post_buttons(p):
     return [*([ChallengeButton('view', p['challenge_id'], label='Open it', style=discord.ButtonStyle.primary)] if on else []),
             *([ChallengeButton('join', p['challenge_id'], label='Join')] if on and p['seats_left'] else []),
             *([ChallengeButton('back', p['challenge_id'], label='Back a player')] if on and p['backing']['open'] else []),
-            menu.link('On the site', f"{SITE_URL}/challenges/{p['challenge_id']}")]
+            menu.link('On the site', embeds.page(p, 'challenges'))]
 
 
 class ChallengeButton(discord.ui.DynamicItem[discord.ui.Button],

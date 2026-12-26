@@ -55,10 +55,18 @@ def seats_left(x):
 
 
 def can_see(x, user_id):
+    import links
     from app import _active_membership, User, db
     if player(x, user_id):
         return True
-    return x.visibility == 'club' and bool(_active_membership(db.session.get(User, user_id), x.group_id))
+    return x.visibility == 'club' and (bool(_active_membership(db.session.get(User, user_id), x.group_id)) or links.holds(user_id, x))
+
+
+def still_in(x):
+    """{user ids} who can go on playing: the club's members, and whoever has a pass to this one."""
+    import links
+    from app import member_ids
+    return member_ids(x.group_id) | links.guests(x)
 
 
 def recent(kind_, group_id, viewer_id, when=None):
@@ -94,7 +102,15 @@ def available(user_id, group_id):
 
 def cant_afford(user_id, group_id, amount):
     have = available(user_id, group_id) if amount else 0
-    return f'You have {have} 🍿 to put in right now.' if have < amount else None
+    return f'You have {have} 🍿 to put in right now.{more(user_id, group_id)}' if have < amount else None
+
+
+def more(user_id, group_id):
+    """ What they could earn some with today, when they've too few: "" when there's nothing."""
+    import kernels
+    from app import Group, User, db
+    left = kernels.left_today(db.session.get(User, user_id), db.session.get(Group, group_id))['parts']
+    return f" {left[0]['label']} can earn you up to {left[0]['left']} more." if left else ''
 
 
 def hold(user_id, group_id, amount):
@@ -132,8 +148,12 @@ def kernels_for(user_ids, group_id=None, since=None):
 
 # ─── Starting one, answering an invite, taking a seat ─────────────────────────
 
-def may_start(group, user):
+def may_start(group, user, again=False):
+    """Why they can't, or None. In a lobby, whoever made it can; the others in it can have a rematch (`again`), with the same people."""
+    import lobbies
     from app import only_looks_on
+    if group.lobby and not again and not lobbies.owns(user, group):
+        return 'Only whoever started this can add to it. You can start your own.'
     return only_looks_on(user, group.id) if group.challenges_enabled else 'Challenges are off in this club.'
 
 
@@ -192,6 +212,16 @@ def respond(x, user, accept, full=False):
     return None
 
 
+MEMBERS_ONLY = "This one has kernels on it, so it's for the club's members."
+
+
+def by_link(x, user_id):
+    """Whether they're here with a pass and aren't in the club: a seat that costs nothing is theirs to take."""
+    import links
+    from app import member_ids
+    return user_id not in member_ids(x.group_id) and links.holds(user_id, x)
+
+
 def join(x, user, full=False):
     """Take an open seat. Returns an error or None."""
     from app import db, only_looks_on
@@ -199,8 +229,10 @@ def join(x, user, full=False):
         return 'No seats left in that one.'
     if player(x, user.id):
         return "You're already in it."
-    if no := only_looks_on(user, x.group_id):
+    if (no := only_looks_on(user, x.group_id)) and not by_link(x, user.id):
         return no
+    if no and x.stake:
+        return MEMBERS_ONLY
     if any(b.user_id == user.id for b in x.bets):
         return "You've backed a player in this one, so you can't play in it too."
     err = "It's full." if full else hold(user.id, x.group_id, x.stake)
@@ -245,7 +277,7 @@ def back(x, user, backing_id, amount, still_open, backable, about):
     db.session.add(model(user_id=user.id, backing_id=backing_id, amount=amount, **ref))
     db.session.commit()
     tell(db.session.get(User, backing_id), f'{kind(x)}_backed', 'challenge_result',
-         {**about, 'backer': user.name, 'amount': amount}, channels=())
+         {**about, 'backer': user, 'amount': amount}, channels=())
     db.session.commit()
     posts_changed(x)
     return None
@@ -284,11 +316,11 @@ def backing(x, viewer_id, still_open):
 
 def you(x, viewer_id, still_open):
     """What `viewer_id` can do about it, whichever it is."""
-    me, bet = player(x, viewer_id), any(b.user_id == viewer_id for b in x.bets)
-    return {'status': me.status if me else None,
+    me, bet, guest = player(x, viewer_id), any(b.user_id == viewer_id for b in x.bets), by_link(x, viewer_id)
+    return {'status': me.status if me else None, 'guest': guest,
             'can_accept': bool(me and me.status == 'invited' and x.status == 'open'),
-            'can_join': bool(not me and x.status == 'open' and seats_left(x) and not bet),
-            'can_back': bool(not me and not bet and still_open)}
+            'can_join': bool(not me and x.status == 'open' and seats_left(x) and not bet and not (guest and x.stake)),
+            'can_back': bool(not me and not bet and still_open and not guest)}
 
 
 # ─── Deciding ─────────────────────────────────────────────────────────────────
@@ -303,11 +335,35 @@ def take(x, status):
 
 # ─── Telling people ───────────────────────────────────────────────────────────
 
+def _names(user, payload):
+    """What an alert says, with the people in it (User, or a list of them) by the names `user` may read: the club's for them, and for
+    somebody who only came by a link, those of the ones the bot may name (links.told)."""
+    import club_names
+    import links
+    import lobbies
+    from app import User, member_ids
+    gid = payload.get('group_id')
+    outside = bool(gid) and not lobbies.is_one(gid) and user.id not in member_ids(gid)
+
+    def name(v):
+        if isinstance(v, list):
+            return [name(x) for x in v]
+        if not isinstance(v, User):
+            return v
+        return links.MEMBER if outside and v.id != user.id and not links.told(v, gid) else v.name
+    with club_names.in_club(gid):
+        return {k: name(v) for k, v in payload.items()}
+
+
 def tell(user, kind_, type_, payload, channels=None):
+    """`payload`: with people in it as people, not as names (_names)."""
+    import lobbies
     import notify
     from app import db, Notification
+    if lobbies.is_one(payload.get('group_id')):               # not a club's: the bell, and nothing the bot would have to know about
+        channels = ()
     if user and notify.wants(user, type_):
-        notify._make(db, Notification, user, kind_, None, None, payload, ready=True, channels=channels)
+        notify._make(db, Notification, user, kind_, None, None, _names(user, payload), ready=True, channels=channels)
 
 
 def tell_invited(x, users, about):
@@ -367,8 +423,9 @@ def post_basics(x, still_open, theirs=True):
     """What either one's post shows. Whoever posted it chose to, so their name
     is there (everyone else's follows their own setting: named). `theirs=False`:
     somebody else is posting it, so whoever started it is named by theirs too."""
+    import links
     from app import on_discord
-    return {f'{kind(x)}_id': x.id, 'status': x.status, 'stake': x.stake, 'seats_left': seats_left(x),
+    return {f'{kind(x)}_id': x.id, 'path': links.path(x), 'status': x.status, 'stake': x.stake, 'seats_left': seats_left(x),
             'closes_at': x.closes_at.isoformat() + '+00:00',
             'by': (x.creator.name if x.creator and on_discord(x.creator, x.group_id) else None) if theirs else named(x.creator, x.group_id),
             'backing': {'open': still_open, 'total': sum(b.amount for b in x.bets), 'count': len(x.bets)}}

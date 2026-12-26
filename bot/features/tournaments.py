@@ -307,7 +307,7 @@ def post_buttons(p):
     return [*([TournamentButton('view', p['tournament_id'], label='Open it', style=discord.ButtonStyle.primary)] if on else []),
             *([TournamentButton('join', p['tournament_id'], label='Join')] if p['status'] == 'open' and p['seats_left'] else []),
             *([TournamentButton('back', p['tournament_id'], label='Back a player')] if on and p['backing']['open'] else []),
-            menu.link('The bracket', f"{SITE_URL}/tournaments/{p['tournament_id']}")]
+            menu.link('The bracket', embeds.page(p, 'tournaments'))]
 
 
 class TournamentButton(discord.ui.DynamicItem[discord.ui.Button],

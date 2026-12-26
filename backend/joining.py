@@ -132,6 +132,59 @@ def taken_out(group_id, discord_id):
     return row.removed_at if row else None
 
 
+# ─── In a club's Discord server ───────────────────────────────────────────────
+
+def by_server(user, group):
+    """Being in a club's Discord server is being in the club, from the first time they use the bot there or sign in on the
+    site with that Discord account. Somebody who's out of it (they left, or an admin took them out, from whichever
+    account) stays out, and read-only stays read-only. Returns their membership, or None. The caller commits."""
+    from app import GroupMembership, db
+    m = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
+    if m and m.status == 'invited':                           # (the club has said yes already, to somebody who'd been out of it too)
+        m.status = 'active'
+    if m and m.status == 'active':
+        return m
+    if m and m.is_out or taken_out(group.id, user.discord_user_id):
+        return None
+    if m:                                                     # (asked to join)
+        m.status = 'active'
+        return m
+    m = GroupMembership(user_id=user.id, group_id=group.id, role='member', status='active')
+    db.session.add(m)
+    return m
+
+
+def servers_of(user):
+    """The clubs whose Discord server they're in, by the bot's own list, their membership or not. (Somebody who hasn't said
+    yes to a server's rules isn't in it yet.)"""
+    from app import HOME_GROUP_ID, DiscordServer, DiscordServerMember, Group
+    if not user or not user.discord_user_id or user.is_guest:
+        return []
+    guilds = {r.guild_id for r in DiscordServerMember.query.filter_by(discord_user_id=user.discord_user_id) if not r.pending}
+    ids = {s.group_id for s in DiscordServer.query.filter(DiscordServer.guild_id.in_([g for g in guilds if g])) if s.group_id}
+    if None in guilds:                                        # (the home server, from before servers were a club's each)
+        ids.add(HOME_GROUP_ID)
+    return Group.query.filter(Group.id.in_(ids)).order_by(Group.id).all() if ids else []
+
+
+def come_in(user):
+    """Into every club whose server they're in: when they sign in or connect Discord, or press Come in. Returns the
+    ones they weren't in before. Commits."""
+    from app import GroupMembership, IntegrityError, db
+    new = []
+    for group in servers_of(user):
+        was = GroupMembership.query.filter_by(user_id=user.id, group_id=group.id).first()
+        if was and was.status == 'active':
+            continue
+        try:
+            if by_server(user, group):
+                new.append(group)
+            db.session.commit()
+        except IntegrityError:                                # (pressed something in Discord this very moment)
+            db.session.rollback()
+    return new
+
+
 def hold(m):
     """The row as it is this moment, and nobody else's to change until this commits: two people can answer
     a request at once, in two processes. None: it's gone."""

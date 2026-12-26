@@ -87,7 +87,7 @@ def test_everyone_gets_the_same_set_and_the_top_score_takes_the_pot(club):
     assert bo['said'] in q['options'] and bo['said'] != asked[1]['answer'] and asked[0]['answers'][str(club['Bo'])]['said'] is None      # right: nothing to add
     assert asked[1]['picture']['title'] == q['film']['title']
     k = kernels(club, 'Ana')
-    assert k['challenges'] == 6 and k['kernels'] == 26
+    assert k['challenges'] == 6 and k['kernels'] == 36
     row = next(r for r in client(club['Ana']).get(f"/api/groups/{club['G']}/leaderboard").json['rows']
                if r['user']['id'] == club['Ana'])
     assert row['breakdown']['challenges'] == 6 and row['stats']['challenges'] == {'played': 1, 'won': 1, 'lost': 0, 'streak': 1, 'titles': 0}
@@ -205,10 +205,11 @@ def test_you_can_only_put_in_what_you_have(club):
     with app.app_context():
         db.session.get(Group, club['G']).challenge_max_stake = 50
         db.session.commit()
-    r = make(club, stake=30)
-    assert r.status_code == 400 and 'You have 20 🍿' in r.json['error']
+    r = make(club, stake=40)
+    assert r.status_code == 400 and 'You have 30 🍿' in r.json['error']
     cid = make(club, stake=15).json['id']
-    assert 'You have 5 🍿' in make(club, stake=15, opponents=[club['Di']]).json['error']           # 15 already on the line
+    assert make(club, stake=10, opponents=[club['Di']]).status_code == 201
+    assert 'You have 5 🍿' in make(club, stake=15, opponents=[club['Di']]).json['error']           # 25 already on the line
     assert act(club, 'Bo', cid, 'respond', accept=True).status_code == 200
 
 
@@ -217,7 +218,7 @@ def test_fewer_than_two_players_is_called_off(club):
     act(club, 'Bo', cid, 'respond', accept=False)
     act(club, 'Cy', cid, 'respond', accept=False)
     done = client(club['Ana']).get(f'/api/challenges/{cid}').json
-    assert done['status'] == 'cancelled' and kernels(club, 'Ana')['kernels'] == 20
+    assert done['status'] == 'cancelled' and kernels(club, 'Ana')['kernels'] == 30
 
 
 def test_the_creator_can_call_it_off_or_end_it_early(club):

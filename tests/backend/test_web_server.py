@@ -29,6 +29,11 @@ def test_an_invite_links_preview_is_the_same_for_every_club():
     assert 'Disallow: /join/' in robots
 
 
+def test_a_link_to_a_poll_has_a_preview():
+    sent = CONF[CONF.index('location ~ ^/(polls|challenges|tournaments)/'):].split('\n    }', 1)[0]
+    assert '$og_bot' in sent and '/api/og/sent/$1/$2' in sent                   # (and its ?k= goes along: no ? at the end)
+
+
 def logged(address):
     for anycase, pattern, shown in re.findall(r'"~(\*?)\^(.+?)(?<!\\)" "\$shown(.*?)";', block('map $request_uri $logged_uri')):
         m = re.match(pattern.replace('\\\\', '\\').replace('(?<shown>', '(?P<shown>'), address, re.I if anycase else 0)
@@ -40,7 +45,8 @@ def logged(address):
 def test_nothing_that_opens_an_account_is_logged():
     for address in ('/invite/SECRET', '/api/auth/invite/SECRET', '/auth/verify?token=SECRET', '/signin?next=%2Finvite%2FSECRET',
                     '/signin?next=/invite/SECRET', '/signin?next=%2finvite%2fSECRET', '/api/auth/discord/callback?code=SECRET&state=SECRET', '/api/calendar/SECRET.ics',
-                    '/api/calendar/club/SECRET.ics', '/join/SECRET', '/api/join/SECRET', '/api/og/join/SECRET', '/signin?next=%2Fjoin%2FSECRET', '/signin?next=/join/SECRET',
+                    '/api/calendar/club/SECRET.ics', '/join/SECRET', '/api/join/SECRET', '/api/og/join/SECRET', '/signin?next=%2Fjoin%2FSECRET', '/polls/3?k=SECRET', '/api/way-in?kind=poll&id=3&k=SECRET', '/api/og/sent/polls/3?k=SECRET',
+                    '/signin?next=%2Fpolls%2F3%3Fk%3DSECRET', '/api/auth/discord/start?next=%2Fpolls%2F3%3Fk%3DSECRET', '/signin?next=/polls/3?k=SECRET', '/signin?next=/join/SECRET',
                     '/api/auth/discord/start?next=%2Fjoin%2FSECRET'):
         assert 'SECRET' not in logged(address) and logged(address).endswith('...'), address
     for plain in ('/films/12', '/browse?q=heat', '/browse?q=joint', '/api/groups/3/leaderboard?period=month', '/api/groups/film-club/join'):

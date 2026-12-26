@@ -480,7 +480,7 @@ def digest_message(digest, tag_watchers=False, line=None):
             rows.append(f"**{plain(item['title'])}**: {and_more(names, item.get('more', 0))}")
     _add_field(embed, 'On your watchlists', rows, limit=5)
 
-    _add_field(embed, 'Polls to vote in', [f"[{plain(p['title'])}]({SITE_URL}/polls/{p['id']})" for p in digest.get('open_polls', [])[:3]])
+    _add_field(embed, 'Polls to vote in', [f"[{plain(p['title'])}]({page(p, 'polls')})" for p in digest.get('open_polls', [])[:3]])
 
     last_week = wording.last_week(digest.get('recap') or {})
     if last_week:
@@ -518,6 +518,11 @@ def answer_text(o):
     return f"{o['text']} ({o['detail']})" if o.get('detail') else o['text']
 
 
+def page(p, where):
+    """The page of a poll, a challenge or a tournament: the link anybody it's sent to can take part by, when the site gives one (`path`)."""
+    return SITE_URL + (p.get('path') or f"/{where}/{p.get('poll_id') or p.get('challenge_id') or p.get('tournament_id') or p.get('id')}")
+
+
 def closes_line(closes_at):
     """"Voting closes <time> (<in 2 hours>)" — Discord shows it in each reader's own time."""
     if not closes_at:
@@ -527,7 +532,7 @@ def closes_line(closes_at):
 
 
 def poll_opened_embed(p):
-    embed = discord.Embed(title=_short(plain(p['title'])), colour=AMBER, url=f"{SITE_URL}/polls/{p['poll_id']}")
+    embed = discord.Embed(title=_short(plain(p['title'])), colour=AMBER, url=page(p, 'polls'))
     n, live = p.get('categories', 0), p.get('reveal') == 'live' and p.get('scoring_mode') != 'none'
     what = [f"{n} categories"] if n > 1 else []
     by = f", from {plain(p['creator'])}" if p.get('creator') else ''
@@ -563,7 +568,7 @@ def poll_call_embed(p):
     (polls.poll_call_payload): the winner, who got it, who missed. The standings
     come with it only when the lead just changed, and at the end."""
     embed = discord.Embed(title=_short(f"{plain(p['question'])}: {plain(p['answer'])}{' (corrected)' if p.get('changed') else ''}"),
-                          colour=AMBER, url=f"{SITE_URL}/polls/{p['poll_id']}")
+                          colour=AMBER, url=page(p, 'polls'))
     right, missed = p.get('right') or [], p.get('missed') or []
     embed.description = '\n'.join(r for r in (
         plain(p.get('detail')), wording.called_it(right) if right or missed else 'Nobody voted on that one.', wording.missed_it(missed)) if r)[:4000]
@@ -576,7 +581,7 @@ def poll_call_embed(p):
 
 
 def poll_results_embed(p):
-    embed = discord.Embed(title=_short(f"Results: {plain(p['title'])}"), colour=AMBER, url=f"{SITE_URL}/polls/{p['poll_id']}")
+    embed = discord.Embed(title=_short(f"Results: {plain(p['title'])}"), colour=AMBER, url=page(p, 'polls'))
     top, voters = p.get('top') or [], p.get('voters') or 0
     if not top:
         embed.description = lead('poll', 'Nobody voted in this one.')
@@ -809,7 +814,7 @@ def poll_post_embed(p):
     """A poll announcement as it stands: open (vote) or closed."""
     if p.get('status', 'open') == 'open':
         return poll_opened_embed(p)
-    embed = discord.Embed(title=_short(plain(p['title'])), colour=AMBER, url=f"{SITE_URL}/polls/{p['poll_id']}")
+    embed = discord.Embed(title=_short(plain(p['title'])), colour=AMBER, url=page(p, 'polls'))
     embed.description = lead('poll', 'Voting is closed. ' + ('The results are on the site.' if p.get('status') == 'scored'
                                                              else 'Answers are coming in.' if p.get('decided') else 'The results are still to come.'))
     _live_standings(embed, p)
@@ -821,6 +826,8 @@ def poll_post_embed(p):
 HELP_SECTIONS = [
     ('Start here', [
         ('/cinemabot', "a button each for what's on tonight, your picks, stubs, the leaderboard, your club's theatres, games and polls"),
+        ('No account?', "none needed: the first button you press here sets you up, with 10 🍿 to start"),
+        ('Not in the club?', "a poll's or a challenge's title links to a page where a name is enough to take part. Games, puzzles and polls with friends are for anybody, on the site"),
     ]),
     ('Seen something?', [
         ('Say so', '“saw Heat at AFI last night”, or a photo of the ticket or the marquee. It counts, if your club has that on'),
@@ -934,8 +941,8 @@ def kernel_parts(k):
     return ' · '.join(f'{label} {k.get(key, 0)}' for key, label in (('polls', 'polls'), ('going_out', 'going out'),
                                                                      ('trivia', 'trivia'), ('bingo', 'bingo'),
                                                                      ('games', 'games'), ('challenges', 'challenges'),
-                                                                     ('members', 'from members'), ('admin', 'from a club admin'))
-                      if key not in ('trivia', 'bingo', 'games', 'challenges', 'admin') or k.get(key))
+                                                                     ('members', 'from members'), ('admin', 'from a club admin'), ('starter', 'to start with'))
+                      if key not in ('trivia', 'bingo', 'games', 'challenges', 'admin', 'starter') or k.get(key))
 
 
 def kernels_embed(k):
@@ -1181,7 +1188,7 @@ def challenge_post_embed(p):
             rows.append(f"{_who(x.get('name'), 'A member')}: {how}{net}")
     rows += ['', wording.seats(p['seats_left'])] if p['status'] == 'open' and p['seats_left'] else []
     rows += _backing(p, 'the first one finishes')
-    return discord.Embed(title=_short(title), colour=AMBER, description=lead('challenge', _fit(rows, 4000)), url=f"{SITE_URL}/challenges/{p['challenge_id']}")
+    return discord.Embed(title=_short(title), colour=AMBER, description=lead('challenge', _fit(rows, 4000)), url=page(p, 'challenges'))
 
 
 def _backing(p, until):
@@ -1216,7 +1223,7 @@ def tournament_post_embed(p):
         rows += ['', *[line(m) for m in recent[:8]]]
     rows += _backing(p, 'the first match is decided')
     return _sheet(discord.Embed(title=_short(wording.cup_title(p)), colour=AMBER, description=lead('tournament', _fit(rows, 4000)),
-                                url=f"{SITE_URL}/tournaments/{p['tournament_id']}"), p.get('sheet'))
+                                url=page(p, 'tournaments')), p.get('sheet'))
 
 
 def challenge_question_embed(q, placed=()):

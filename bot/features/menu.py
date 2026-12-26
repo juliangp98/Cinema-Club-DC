@@ -56,6 +56,9 @@ from wording import plain
 from .shared import (SITE_URL, InItsClub, Unreached, api, api_failure, client, club, club_of, discord_identity, dm_clubs, manages_server,
                      no_club_words, register, takes_part, use_club)
 
+# Over the first card with a game on it, for somebody whose press just made their account
+FIRST_TIME = (f"-# First time here? You're set up, with {{}} 🍿 to start and no sign-up. If you use the site with an email already, "
+              f"[connect Discord there](<{SITE_URL}/me?tab=settings&page=account>) and it's all one account.")
 PATIENCE = 1.2                   # seconds before a screen says it's coming
 FORM_WAIT = 2                    # and for what's in a form: it has to be the first answer, and Discord waits 3
 LONGEST = 88                     # an address, so that any button's id (100) can hold it
@@ -628,7 +631,8 @@ class _Drawn:
                 last.append(MenuPost(posting.label(interaction), posting.start(interaction, place.kind, own=card.own) == 'channel'))
         if card.site:                                        # (only they see this message: a link to a game signs them in)
             label, url = card.site
-            last.append(link(label, await site_links.signed_in(api, url, SITE_URL, discord_identity(interaction))))
+            last.append(link(label, await site_links.signed_in(api, url, SITE_URL, discord_identity(interaction),
+                                                               lambda got: self.notes.insert(0, FIRST_TIME.format(got['kernels'])))))
         embed = card.embed
         if embed is not None and club() and not interaction.guild_id and not embed.author.name:
             name = await _which_club(interaction)

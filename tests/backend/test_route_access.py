@@ -19,6 +19,8 @@ PUBLIC = {
     ('POST', '/api/auth/from-discord'),                                            # the bot's signed link is the key
     ('GET', '/api/open'), ('POST', '/api/open/start'), ('POST', '/api/open/answer'),       # the film games for anybody (visitors.py)
     ('GET', '/api/open/still/<int:shared_id>-<int:step>-<signed>.jpg'),
+    ('GET', '/api/friends'), ('POST', '/api/friends'),                             # polls and challenges with no club: a name is all it takes (lobbies.py)
+    ('GET', '/api/og/sent/<page>/<int:ref_id>'), ('GET', '/api/way-in'), ('POST', '/api/way-in'),                               # by a link to one: its k is the key (links.py)
     ('GET', '/api/puzzles'), ('GET', '/api/puzzle'), ('POST', '/api/puzzle'), ('GET', '/api/puzzle/titles'),      # and the puzzles (puzzles.py)
     ('GET', '/api/discover'), ('GET', '/api/discover/browse'), ('GET', '/api/discover/calendar'),
     ('GET', '/api/discover/doubles'), ('GET', '/api/discover/spotlights'), ('GET', '/api/discover/surprise'),

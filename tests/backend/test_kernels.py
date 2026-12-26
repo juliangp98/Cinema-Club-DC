@@ -117,7 +117,7 @@ def test_undoing_takes_the_kernels_back(club):
     with app.app_context():
         RSVP.query.filter_by(user_id=club['Bo']).delete()
         db.session.commit()
-    assert k(club, 'Ana')['kernels'] == 0
+    assert k(club, 'Ana')['kernels'] == 10                                      # (what everybody starts with)
 
 
 # ── giving and taking ──
@@ -143,7 +143,7 @@ def test_giving_kernels(active):
     toss(active, 'Bo', 'Ana')
     r = toss(active, 'Bo', 'Ana')
     assert r.status_code == 400 and 'Up to 3' in r.json['error']             # per person, per screening
-    assert k(active, 'Ana')['members'] == 3 and k(active, 'Ana')['kernels'] == 5 + 3 + 3
+    assert k(active, 'Ana')['members'] == 3 and k(active, 'Ana')['kernels'] == 5 + 3 + 3 + 10
     assert toss(active, 'Bo', 'Ana', -1).json['mine'] == 2                     # undo one
     assert client(active['Bo']).get('/api/kernels', query_string={'group_id': active['G']}).json['allowance']['give_left'] == 8
 
@@ -193,8 +193,8 @@ def test_the_leaderboard_adds_it_all_up(active):
     toss(active, 'Bo', 'Ana')
     rows = client(active['Ana']).get(f"/api/groups/{active['G']}/leaderboard").json['rows']
     top = rows[0]
-    assert top['user']['name'] == 'Ana' and top['kernels'] == 9
-    assert top['breakdown'] == {'polls': 0, 'going_out': 8, 'trivia': 0, 'bingo': 0, 'games': 0, 'challenges': 0, 'members': 1, 'admin': 0}
+    assert top['user']['name'] == 'Ana' and top['kernels'] == 19 and top['earned'] == 9
+    assert top['breakdown'] == {'polls': 0, 'going_out': 8, 'trivia': 0, 'bingo': 0, 'games': 0, 'challenges': 0, 'members': 1, 'admin': 0, 'starter': 10}
     assert client(active['Bo']).get(f"/api/users/{active['Ana']}/kernels").json['breakdown']['members'] == 1
 
 

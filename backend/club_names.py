@@ -18,6 +18,11 @@ def for_club(group_id):
         g.names_club = group_id
 
 
+def club():
+    """The club this is about, or None."""
+    return g.get('names_club') if has_app_context() else None
+
+
 @contextmanager
 def in_club(group_id):
     """Names as that club knows them, inside the block (a post, a loop over clubs)."""
@@ -39,6 +44,14 @@ def of(user):
     club = g.get('names_club') if has_app_context() else None
     if club is None or user.id is None:
         return user.own_name
+    import links
+    import lobbies
+    from app import db
+    with db.session.no_autoflush:                             # (a name can be asked for halfway through a save)
+        if links.hides(user) and not links.says(user):        # asked by somebody who came by a link
+            return links.MEMBER
+        if not lobbies.is_one(club) and (user.is_guest or user.id in links.outsiders(club)):      # in a club, a guest's name says it is one
+            return f'{user.own_name} (guest)'
     if g.get('club_names') is None:
         g.club_names = {}
     if club not in g.club_names:

@@ -32,6 +32,7 @@ first time.
 | `fake_discord.py` | a stand-in for Discord's API on this machine, for what the bot does as it starts (its icons) |
 | `discord_phone.py` | somebody's Discord: types a command, presses a button or fills in a form by its id, and checks what comes back is something Discord takes |
 | `all_buttons.py` | an id for every button, list, menu place and command the bot has, in that club; a new one goes in here |
+| `bot/test_everyone.py` | every kind of person at every game, in Discord, by the bot's link and on the site: a new game or kind of person goes in its tables |
 | `full_club.py` | a made-up club with something on every screen, and the words nobody outside it may read (`told(text)`) |
 | `club_posts.py` | puts everything the bot posts by itself up in that club's channel, and in people's DMs |
 | `crawler.py` | presses every button, picks from every list and fills in every form in the bot, as one person in one place, and says what broke. `bot/test_bot_crawl.py` sends it round (below) |

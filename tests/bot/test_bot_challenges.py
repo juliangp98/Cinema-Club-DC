@@ -163,8 +163,12 @@ def test_what_wont_work_is_said_before_its_sent(club, kernels):
 
 
 def test_more_kernels_than_you_have(club):
-    ana = club.ana.open('new').pick('Who, up to 3', 502).pick('Kernels each', '10 kernels each')
-    assert ana.text.endswith('You have 0 🍿 to put in right now.')
+    from app import app, db, Group
+    with app.app_context():
+        db.session.get(Group, 1).challenge_max_stake = 25
+        db.session.commit()
+    ana = club.ana.open('new').pick('Who, up to 3', 502).pick('Kernels each', 'Other amount').fill(k='20')
+    assert ana.text.endswith('You have 10 🍿 to put in right now.')                          # what everybody starts with
 
 
 def test_the_longest_one_fits_in_its_buttons(club):
@@ -198,7 +202,7 @@ def test_send_pressed_twice_makes_one(club, kernels):
 def test_a_send_that_failed_can_be_pressed_again(club, monkeypatch):
     import stakes
     ana = club.ana.open('new').pick('Who, up to 3', 502)
-    monkeypatch.setattr(stakes, 'may_start', lambda *a: 'Not just now.')
+    monkeypatch.setattr(stakes, 'may_start', lambda *a, **k: 'Not just now.')
     ana.press('Send it')
     assert ana.words == 'Not just now.' and ana.at.startswith('new?') and challenges_made() == 0
     monkeypatch.undo()
@@ -265,7 +269,7 @@ def test_the_person_challenged_finds_out(club):
     quiet = sent(club.ana, club.bea)
     assert posts() == 1 and "It isn't in the channel, so tell Bea yourself: it's waiting in their `/play`." in club.ana.words
     club.ana.press('Post it here')                                                         # it still can be, by hand
-    assert len(club.room.up) == 2 and club.room.up[-1].said['embed'].url.endswith(f'/challenges/{quiet}')
+    assert len(club.room.up) == 2 and club.room.up[-1].said['embed'].url.partition('?k=')[0].endswith(f'/challenges/{quiet}')
     sent(club.ana, club.bea, more={'v': '1'})                                              # only the players: never the channel
     assert posts() == 1 and 'tell Bea yourself' in club.ana.words and 'Post it here' not in club.ana.labels
     with app.app_context():

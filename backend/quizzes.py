@@ -66,7 +66,9 @@ def today(group=None):
 
 
 def switches(group):
-    """{game: on} for a club (all off until someone turns one on)."""
+    """{game: on} for a club (all off until someone turns one on). In a lobby, the ones that don't need a club's own words."""
+    if group.lobby:
+        return {k: k not in BY_MEMBERS for k in GAMES}
     try:
         raw = json.loads(group.quizzes_json or '{}')
     except ValueError:

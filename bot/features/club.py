@@ -364,6 +364,7 @@ async def sync_members():
         try:
             r = await api.post('/api/internal/discord/members', {
                 'full': True, 'ids': [str(m.id) for m in guild.members if not m.bot],
+                'pending': [str(m.id) for m in guild.members if not m.bot and getattr(m, 'pending', False)],
                 'guild_id': str(guild.id), 'home': group_id == DEFAULT_GROUP_ID})
             if r.get('joined') or r.get('left'):
                 print(f"member sync: {r['members']} in {guild.id} (+{r['joined']} / -{r['left']})")
@@ -386,7 +387,8 @@ async def member_changed(member, key):
     if member.bot or club_for_guild(member.guild.id) is None:     # only connected servers
         return
     try:
-        await api.post('/api/internal/discord/members', {key: [str(member.id)], 'guild_id': str(member.guild.id),
+        new = {'pending': [str(member.id)]} if key == 'joined' and getattr(member, 'pending', False) else {}      # (still to say yes to the server's rules)
+        await api.post('/api/internal/discord/members', {key: [str(member.id)], **new, 'guild_id': str(member.guild.id),
                                                          'home': is_home_guild(member.guild.id)})
     except Exception as e:                    # the half-hourly sync catches up
         print(f'member sync ({key}) failed: {e}')
@@ -395,6 +397,12 @@ async def member_changed(member, key):
 @client.event
 async def on_member_join(member):
     await member_changed(member, 'joined')
+
+
+@client.event
+async def on_member_update(before, after):
+    if getattr(before, 'pending', False) and not getattr(after, 'pending', False):
+        await member_changed(after, 'accepted')
 
 
 @client.event

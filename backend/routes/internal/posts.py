@@ -71,7 +71,8 @@ def internal_posts_due():
 def internal_discord_members():
     """Who's in a connected server, from the bot: {guild_id, ids: [...], full:
     true} is the whole list (on start, and every half hour); {joined: [...]} /
-    {left: [...]} are changes as they happen. Screenings whose Discord cards
+    {left: [...]} are changes as they happen. `pending`: those of them who haven't said yes to the server's
+    rules yet; {accepted: [...]}: who now has. Screenings whose Discord cards
     list someone who joined or left are refreshed. No guild_id: the home
     server, from before servers were per club."""
     data = request.json or {}
@@ -96,6 +97,11 @@ def internal_discord_members():
         rows.filter(DiscordServerMember.discord_user_id.in_(left)).delete(synchronize_session=False)
     for i in joined:
         db.session.add(DiscordServerMember(guild_id=guild, discord_user_id=i))
+    waiting = clean('pending')
+    if data.get('full') or waiting or data.get('accepted'):
+        db.session.flush()
+        for r in rows:
+            r.pending = r.discord_user_id in waiting or bool(r.pending and not data.get('full') and r.discord_user_id not in clean('accepted'))
     changed = joined | left
     if changed:
         plans_changed([u.id for u in User.query.filter(User.discord_user_id.in_(changed))], group_id)

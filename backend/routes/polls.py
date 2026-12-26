@@ -5,6 +5,8 @@ and the models are imported from app."""
 import json as _json
 from flask import send_file
 import places
+import links
+import lobbies
 import poll_rules
 import poster_colors
 from app import (DiscordPost, Group, latest_results, Poll, PollCategory, PollDraft, PollVote, POLL_TYPES, REVEALS, SCORING_MODES,
@@ -12,14 +14,20 @@ from app import (DiscordPost, Group, latest_results, Poll, PollCategory, PollDra
                  LIVE_DISCORD, TooManyLocks, finalize_poll, runs_poll, set_poll_answer, set_poll_status, build_poll,
                  can_share, clear_poll_results, close_due_polls, current_user, db, edit_poll_categories, jsonify,
                  only_looks_on, parse_closes_at, poll_open, poll_posts_changed, poll_scores, poll_suggestions, poll_your_score, winners_sheet,
-                 post_dict, request, require_auth, require_group_member, require_role, role_at_least)
+                 post_dict, request, require_auth, require_group_member, require_role, role_at_least, too_many)
 from sharing import bingo_post
 
 
 def _require_group_member(group_id):
-    """Return (user, membership) or abort with JSON error."""
+    """(user, their membership or None)"""
     user = current_user()
     return user, _active_membership(user, group_id)
+
+
+def _opens(poll):
+    """(user, their membership or None, error): whoever's in the club, or came by the poll's link."""
+    user, membership = _require_group_member(poll.group_id)
+    return user, membership, None if links.may_open(user, poll) else (jsonify({'error': 'Not a group member', 'code': 'not_member'}), 403)
 
 
 @app.route('/api/groups/<int:group_id>/polls', methods=['GET'])
@@ -51,6 +59,8 @@ def create_poll(group_id):
     if not role_at_least(membership, 'organizer'):
         return jsonify({'error': 'Organizer access required', 'code': 'role'}), 403
     data = request.json or {}
+    if lobbies.is_one(group_id) and too_many('polls in a lobby', user.id, lobbies.POLLS_A_DAY, 86400):
+        return jsonify({'error': "That's enough polls for today. Try again tomorrow."}), 429
     poll, err = build_poll(group_id, user, data)
     if err:
         return err
@@ -151,15 +161,17 @@ def get_poll(poll_id):
     poll = db.session.get(Poll, poll_id)
     if not poll:
         return jsonify({'error': 'Poll not found'}), 404
-    user, membership = _require_group_member(poll.group_id)
-    if not membership:
-        return jsonify({'error': 'Not a group member'}), 403
+    user, membership, err = _opens(poll)
+    if err:
+        return err
     poll_open(poll)
+    links.answering(user, poll)
     runner = runs_poll(user, poll, membership)
     d = poll.to_dict(include_categories=True, user_id=user.id, runner=runner)
     d['you_run'] = runner
     d['your_score'] = poll_your_score(poll, user.id) if poll.scoring_mode != 'none' else None
     d['has_votes'] = poll.has_votes()
+    d.update(links.about(poll), guests=links.came(poll) if runner else None, member=bool(membership))
     options = [o for c in d['categories'] for o in c['options'] if o['extra'].get('poster_url')]
     colors = poster_colors.of([o['extra']['poster_url'] for o in options])
     for o in options:                                        # its film's color, behind it once it's the answer
@@ -248,10 +260,8 @@ def submit_votes(poll_id):
         return jsonify({'error': 'Poll not found'}), 404
     if not poll_open(poll):
         return jsonify({'error': 'Voting has closed.', 'code': 'closed'}), 400
-    user, membership = _require_group_member(poll.group_id)
-    if not membership:
-        return jsonify({'error': 'Not a group member'}), 403
-    _, err = require_role(user, poll.group_id, 'member')
+    user, membership, err = _opens(poll)
+    err = err or (membership and require_role(user, poll.group_id, 'member')[1])
     if err:
         return err
 
@@ -304,18 +314,37 @@ def score_poll(poll_id):
     return jsonify(poll.to_dict(include_categories=True, user_id=user.id, runner=True))
 
 
+@app.route('/api/polls/<int:poll_id>/guests/<int:user_id>', methods=['DELETE'])
+@require_auth
+def poll_guest_out(poll_id, user_id):
+    """Whoever runs a poll takes a guest out of it: their picks go, and the link doesn't let them back."""
+    poll = db.session.get(Poll, poll_id)
+    if not poll:
+        return jsonify({'error': 'Poll not found'}), 404
+    user, membership = _require_group_member(poll.group_id)
+    if not runs_poll(user, poll, membership):
+        return jsonify({'error': "Only the club's organizers and admins, or whoever made the poll, can do that.", 'code': 'role'}), 403
+    if not links.stop(poll, user_id):
+        return jsonify({'error': "They aren't in this one."}), 404
+    PollVote.query.filter(PollVote.user_id == user_id, PollVote.category_id.in_([c.id for c in poll.categories])).delete(synchronize_session=False)
+    poll_posts_changed(poll.id)
+    db.session.commit()
+    return jsonify({'guests': links.came(poll)})
+
+
 @app.route('/api/polls/<int:poll_id>/leaderboard', methods=['GET'])
 @require_auth
 def poll_leaderboard(poll_id):
     poll = db.session.get(Poll, poll_id)
     if not poll:
         return jsonify({'error': 'Poll not found'}), 404
-    user, membership = _require_group_member(poll.group_id)
-    if not membership:
-        return jsonify({'error': 'Not a group member'}), 403
+    user, membership, err = _opens(poll)
+    if err:
+        return err
     # Members see standings over the answers they can see; organizers may
     # preview an all-at-once poll's before finalizing (?preview=1).
     preview = request.args.get('preview') and runs_poll(user, poll, membership)
+    links.answering(user, poll)
     return jsonify([{**s, 'user': s['user'].public_dict()} for s in poll_scores(poll, members_view=not preview)])
 
 

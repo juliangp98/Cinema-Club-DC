@@ -267,7 +267,7 @@ def test_the_card_for_someone_who_never_used_the_bot(server):
     run(button(view, 'Kernels').callback(f))
     done = FakeInteraction(uid=ADM, name='Adm')
     run(fill(f.last[1], amount='5', note='Welcome').on_submit(done))
-    assert done.last[2]['embed'].fields[2].value == '5'
+    assert done.last[2]['embed'].fields[2].value == '15'
 
 
 def test_a_full_card_fits_discord():

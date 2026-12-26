@@ -67,7 +67,7 @@ def internal_leaderboard():
         films = lambda r: r['attendance'] + r['stats']['home']
         board = [{**r, 'films': films(r), 'theatre': r['attendance'], 'place': 1 + sum(films(x) > films(r) for x in board)}
                  for r in sorted(board, key=lambda r: (-films(r), -r['attendance'], r['user']['name'].lower()))]
-    board = [r for r in board if r[by] > 0]
+    board = [r for r in board if r['earned' if by == 'kernels' else by] > 0]
     rows = [{'user': {'name': r['user']['name']},
              **{k: r[k] for k in ('place', 'kernels', 'correct', 'attendance', 'breakdown', 'films', 'theatre') if k in r}}
             for r in board if r['user']['id'] in shown_ids]
@@ -463,12 +463,18 @@ def internal_compare():
 @app.route('/api/internal/site-link', methods=['POST'])
 @require_internal
 def internal_site_link():
-    """{code}: signs whoever's asking in on the site, once, for a few minutes (routes/auth.discord_link). For somebody in a
-    club; without one, the games are there for them as they are."""
-    from app import GroupMembership
+    """{code, first}: signs whoever's asking in on the site, once, for a few minutes (routes/auth.discord_link). For somebody in a
+    club; without one, the games are there for them as they are. `first`: a press just made their account, and this is the first time
+    they're shown one of these: what they start with, {kernels}, for the bot to say so (else None)."""
+    from app import GroupMembership, LoginToken, _utcnow_naive
     from routes.auth import discord_link
+    import kernels
     user, err = resolve_discord_user(request.json or {})
     if err:
         return err
     member = user.is_active and GroupMembership.query.filter_by(user_id=user.id, status='active').first()
-    return jsonify({'code': discord_link(user)}) if member else (jsonify({'error': 'no_club'}), 404)
+    if not member:
+        return jsonify({'error': 'no_club'}), 404
+    first = (user.email is None and user.created_at and _utcnow_naive() - user.created_at.replace(tzinfo=None) < timedelta(minutes=30)
+             and not LoginToken.query.filter_by(email=f'discord:{user.id}').first())
+    return jsonify({'code': discord_link(user), 'first': {'kernels': kernels.STARTER} if first else None})

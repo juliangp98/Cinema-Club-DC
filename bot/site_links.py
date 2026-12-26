@@ -7,16 +7,20 @@ from urllib.parse import quote
 GAMES = re.compile(r'/(play|challenges|tournaments|polls)([/?]|$)')
 
 
-async def signed_in(api, url, site, who):
+async def signed_in(api, url, site, who, first=None):
     """`url`, as a link that signs them in on the way, if it's one of the site's games; else as it is. `who`: what every
-    personal call to the backend sends. If the site can't say, it's the plain page: anybody may open that."""
+    personal call to the backend sends. If the site can't say, it's the plain page: anybody may open that. `first`: called with
+    what they start with, if pressing this is what made their account."""
     path = url[len(site):] if url.startswith(site) else ''
     if not GAMES.match(path):
         return url
     try:
-        code = (await api.post('/api/internal/site-link', who))['code']
+        got = await api.post('/api/internal/site-link', who)
+        code = got['code']
     except Exception as e:
         if getattr(e, 'status', None) != 404:                  # (404: they've no account, or no club)
             print(f'site link: {e!r}')
         return url
+    if first and got.get('first'):
+        first(got['first'])
     return f'{site}/auth/discord?next={quote(path, safe="/")}#{code}'

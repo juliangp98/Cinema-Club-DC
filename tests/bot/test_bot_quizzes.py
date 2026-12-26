@@ -426,8 +426,13 @@ def test_with_none_approved_the_game_says_so(puzzles):
 
 def test_an_organizer_says_not_this_one(bot, monkeypatch):
     """After a still with the title in it. Members don't see it."""
+    from app import app, db, Movie, PoolFilm
     from helpers import keep_stills
     keep_stills(monkeypatch)
+    with app.app_context():                                                                  # whichever film it draws has a poster to show at the end
+        for films in (Movie, PoolFilm):
+            films.query.filter(films.poster_url.is_(None) | (films.poster_url == '')).update({'poster_url': 'https://image.tmdb.org/t/p/w500/any.jpg'}, synchronize_session=False)
+        db.session.commit()
     bot.switch(quizzes={'still': True})
     ana = games(game='still').press('Play')
     assert 'Which film is this still from?' in ana.text and ana.menu.embeds[0].image.url.endswith('-1.jpg') and not ana.menu.embeds[0].thumbnail.url

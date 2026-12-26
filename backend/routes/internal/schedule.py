@@ -423,7 +423,8 @@ def internal_digest():
                           'quiet_ids': quiet, 'planned': by_movie[mid][0].id in planned})
     watchlist.sort(key=lambda item: item['start_time'])
 
-    open_polls = ([p.to_dict() for p in Poll.query.filter_by(group_id=group.id, status='open')]
+    import links
+    open_polls = ([{**p.to_dict(), 'path': links.path(p)} for p in Poll.query.filter_by(group_id=group.id, status='open')]
                   if group else [])
 
     return jsonify({
@@ -522,6 +523,7 @@ def internal_link_verify():
     user.discord_link_code = None
     user.discord_link_code_expires = None
     db.session.commit()
+    __import__('joining').come_in(user)
     return jsonify({'user': {'id': user.id, 'name': user.name}})
 
 

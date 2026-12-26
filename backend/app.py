@@ -10,6 +10,7 @@ from functools import wraps
 from dotenv import load_dotenv
 import sys as _sys
 import club_names
+import lobbies
 import net_retry
 import site_files
 from once import once
@@ -92,7 +93,7 @@ from models import (  # noqa: E402 — the tables (models.py), re-exported
     DiscordDeletion, DiscordPost,
     DiscordServer, DiscordServerMember, DiscordSetupCode, EmojiPlot, EmojiPlotChoice, EmojiSuggestion, FilmFacts, FilmPlot, GamePost, Group,
     GroupMembership,
-    KernelGift, LetterboxdEntry, LetterboxdPast, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
+    GuestPass, KernelGift, LetterboxdEntry, LetterboxdPast, LetterboxdWatch, LoginToken, MemberEdit, Message, Movie, MovieAlias, Notification, Poll,
     PollCategory, AwardsList, PollDraft, PollOption, PollVote, PoolFilm, PosterColor, PushSubscription, QuizRound, Quote, RSVP,
     Reaction, ReviewClues, Roast, SavedSearch, SavedSearchHit, ScrapeEvent, ScrapeRun, ScreeningNote, SentOnce, SharedRound, SharedRsvp, Showtime,
     ShowtimeThread, StillOut, Stub, StubPost, TasteItem, Theatre, Tournament, TournamentBet, TournamentMatch, TournamentPlayer, TriviaAnswer,
@@ -102,6 +103,8 @@ import bingo  # noqa: E402,F401 — it listens for a film's details changing, wh
 
 def face(u):
     """What an avatar needs: color for initials, and the picture if any."""
+    if __import__('links').hides(u):
+        return {'avatar_color': u.avatar_color, 'avatar_url': None, 'avatar_emoji': None}
     return {'avatar_color': u.avatar_color, 'avatar_url': u.avatar_url, 'avatar_emoji': u.avatar_emoji}
 
 
@@ -179,26 +182,31 @@ def ai_blocked(user):
     return None
 
 
+IN_IT = ('active', lobbies.STATUS)        # in a club, or in a lobby. (Everything else asks for 'active': a lobby isn't a club)
+
+
 def _active_membership(user, group_id):
     if not user or not group_id:
         return None
-    m = once(('membership', user.id, group_id),
-             lambda: GroupMembership.query.filter_by(user_id=user.id, group_id=group_id, status='active').first())
+    m = once(('membership', user.id, group_id), lambda: GroupMembership.query.filter(
+        GroupMembership.user_id == user.id, GroupMembership.group_id == group_id, GroupMembership.status.in_(IN_IT)).first())
+    if m and m.status == lobbies.STATUS and not lobbies.here():       # somebody in a lobby can ask for what a lobby has, and no more
+        return None
     if m:
         club_names.for_club(group_id)              # so this request is about that club: its names for people
     return m
 
 
 def member_ids(group_id):
-    """The user ids of a club's active members."""
-    return set(once(('member_ids', group_id), lambda: [uid for (uid,) in db.session.query(GroupMembership.user_id).filter_by(
-        group_id=group_id, status='active')]))
+    """The user ids of a club's active members (or of a lobby's people)."""
+    return set(once(('member_ids', group_id), lambda: [uid for (uid,) in db.session.query(GroupMembership.user_id).filter(
+        GroupMembership.group_id == group_id, GroupMembership.status.in_(IN_IT))]))
 
 
 def active_members(group_id):
     """A club's active memberships, each with its person."""
-    return [m for m in GroupMembership.query.options(db.joinedload(GroupMembership.user)).filter_by(
-        group_id=group_id, status='active').order_by(GroupMembership.id) if m.user]
+    return [m for m in GroupMembership.query.options(db.joinedload(GroupMembership.user)).filter(
+        GroupMembership.group_id == group_id, GroupMembership.status.in_(IN_IT)).order_by(GroupMembership.id) if m.user]
 
 
 def answer_error(err):
@@ -255,7 +263,7 @@ ROLE_LABELS = {'viewer': 'Read-only', 'member': 'Member', 'organizer': 'Organize
 
 
 def role_at_least(membership, role):
-    return bool(membership and membership.status == 'active'
+    return bool(membership and membership.status in IN_IT
                 and ROLE_RANK.get(membership.role, ROLE_RANK['member']) >= ROLE_RANK[role])
 
 
@@ -650,7 +658,7 @@ from migrations import migrate, prepare_db, seed_theatres  # noqa: E402,F401 —
 
 # ─── Routes ───────────────────────────────────────────────────────────────────
 # Each area registers its routes on `app` when imported (routes/*.py).
-from routes import (account, alerts, auth, challenges, closest, clubs, discord, help, internal, people, plans, polls,  # noqa: E402,F401
+from routes import (account, alerts, auth, challenges, closest, clubs, discord, friends, help, internal, links as _links, people, plans, polls,  # noqa: E402,F401
                     puzzles, quizzes, schedule, social, tidbits, tournaments, visitors)
 
 

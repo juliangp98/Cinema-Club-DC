@@ -44,8 +44,8 @@ def test_kernels_shows_the_total_and_how_to_earn(bot):
     tap(bot.PlayButton, 'play:kernels', it)
     _, _, kw = it.last
     e = kw['embed']
-    assert it.sent[0] == ('defer', None, {'ephemeral': True, 'thinking': True}) and e.title == 'Your kernels: 9'
-    assert e.description == 'polls 0 · going out 7 · from members 2'
+    assert it.sent[0] == ('defer', None, {'ephemeral': True, 'thinking': True}) and e.title == 'Your kernels: 19'
+    assert e.description == 'polls 0 · going out 7 · from members 2 · to start with 10'
     fields = {f.name: f.value for f in e.fields}
     assert fields['Going out'].startswith('Checked in +5 · at home +0 · planned it +2')
     assert fields['This week'].startswith('10 to give, 3 to take')
@@ -71,9 +71,9 @@ def test_a_leaderboard_is_names_and_numbers(bot):
     asyncio.run(posting.load_kinds())
     bo = Phone('bo', uid=9402).type(bot.leaderboard, by=choice('kernels'), period=choice('all'))
     [post] = bo.channel.up                                                                  # it starts in the channel
-    assert post.said['embed'].title == 'Kernels · All time' and post.said['embed'].description == '1\\. **Ana** 9' and post.labels == ['My kernels']
+    assert post.said['embed'].title == 'Kernels · All time' and post.said['embed'].description == '1\\. **Ana** 19' and post.labels == ['My kernels']
     ana = Phone('ana', uid=9401, channel=bo.channel).press('My kernels', on=post)
-    assert ana.embed.title == 'Your kernels: 9' and ana.menu.private and len(bo.channel.up) == 1
+    assert ana.embed.title == 'Your kernels: 19' and ana.menu.private and len(bo.channel.up) == 1
     alone = Phone('bo', uid=9402).type(bot.leaderboard, show=choice('me'))                  # or not
     assert alone.channel.up == [] and alone.at == 'leaderboard' and alone.chosen('What to count') == ['Films watched']
 
@@ -117,4 +117,4 @@ def test_the_film_leaderboard():
 def test_the_profile_says_where_kernels_came_from(bot):
     from discord_phone import Phone
     fields = {f.name: f.value for f in Phone('ana', uid=9401).open('profile').embed.fields}
-    assert fields['Kernels'] == '9 🍿\npolls 0 · going out 7 · from members 2'
+    assert fields['Kernels'] == '19 🍿\npolls 0 · going out 7 · from members 2 · to start with 10'

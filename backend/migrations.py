@@ -191,6 +191,9 @@ def migrate():
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_membership_calendar_token ON group_membership (calendar_token)",
         # Members' invite links, and what became of a request to join (joining.py)
         "ALTER TABLE 'group' ADD COLUMN member_links BOOLEAN DEFAULT 1",
+        "ALTER TABLE 'group' ADD COLUMN guest_links BOOLEAN DEFAULT 1",
+        "ALTER TABLE 'group' ADD COLUMN lobby BOOLEAN DEFAULT 0",
+        "ALTER TABLE discord_server_member ADD COLUMN pending BOOLEAN DEFAULT 0",
         "ALTER TABLE group_membership ADD COLUMN join_token VARCHAR(64)",
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_membership_join_token ON group_membership (join_token)",
         "ALTER TABLE group_membership ADD COLUMN asked_at DATETIME",
