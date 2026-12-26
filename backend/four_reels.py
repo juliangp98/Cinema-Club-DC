@@ -132,7 +132,7 @@ def about(state):
 # ─── Playing ──────────────────────────────────────────────────────────────────
 
 def begin(now):
-    return {'found': [], 'missed': 0, 'tried': [], 'last': None}
+    return {'found': [], 'missed': 0, 'tried': [], 'last': None, 'went': ''}                  # (went: right and wrong, in order)
 
 
 def catch_up(state, mine, now):
@@ -151,12 +151,15 @@ def act(state, mine, move, now):
     if 4 in inside:
         mine['found'].append(inside.index(4))
         mine['last'] = 'found'
+        mine['went'] = mine.get('went', '') + 'y'
     else:
         mine['missed'] += 1
         mine['tried'].append(sorted(pick))
         mine['last'] = 'three' if 3 in inside else 'no'
+        mine['went'] = mine.get('went', '') + 'n'
     if len(mine['found']) == 3:                                # the last four are what's left
         mine['found'].append(next(g for g in range(4) if g not in mine['found']))
+        mine['went'] += 'y'
     return None, catch_up(state, mine, now)
 
 

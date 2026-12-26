@@ -113,17 +113,17 @@ test("the daily run: how far you are, and before or after", async () => {
 
 test("over: how it compares, the club's, and words to send that give nothing away", async () => {
   const user = userEvent.setup();
-  mockApi({ "GET /api/puzzle": puzzle("run", "The run", run({ done: true, said: "got 4 in a row", earned: 2, worth: 2, right: 4, last: { right: false, paid: 0 }, next: { key: "b", title: "Alien", year: 1979 } }), DONE) });
+  mockApi({ "GET /api/puzzle": puzzle("run", "The run", run({ done: true, send: { title: "The run, Dec 28", marks: "🎟️🎟️🎟️🎟️🍅", said: "Got 4 in a row", path: "/play/puzzles" }, said: "got 4 in a row", earned: 2, worth: 2, right: 4, last: { right: false, paid: 0 }, next: { key: "b", title: "Alien", year: 1979 } }), DONE) });
   show({ groupId: 1 });
   expect(await screen.findByText("You got 4 in a row. +2 🍿")).toBeInTheDocument();
   expect(screen.getByText("Better than 67% of the 9 other people who've played today's.")).toBeInTheDocument();
   expect(screen.getByText("3 days in a row.")).toBeInTheDocument();
   const rows = within(screen.getByRole("list", { name: "The club" })).getAllByRole("listitem");
   expect(rows.map(r => r.className)).toEqual(["", "me"]);
-  await user.click(screen.getByRole("button", { name: "Copy my result" }));
-  expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Share your result: The run, Dec 28" }));
+  expect(await screen.findByText("Copied")).toBeInTheDocument();
   const copied = await navigator.clipboard.readText();
-  expect(copied).toBe("Cinema Club DC, Monday, Dec 28\nThe run: got 4 in a row\nhttps://cinemaclubdc.com/play/puzzles");
+  expect(copied).toBe("Cinema Club DC: The run, Dec 28\n🎟️🎟️🎟️🎟️🍅\nGot 4 in a row\nhttps://cinemaclubdc.com/play/puzzles");
 });
 
 test("off in the club, none today, and one from an earlier day", async () => {
@@ -304,7 +304,6 @@ test("a new one in the middle of one, and another once it's over", async () => {
   expect(await screen.findByRole("list", { name: "0 of 10 right" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Before 1958" }));
   expect(await screen.findByText("You got 2 in a row. +1 🍿")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Copy my result" })).toBeNull();                 // everybody's is another, so there's nothing to compare
   expect(screen.queryByRole("button", { name: "New one" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Another one" }));
   expect(calls.filter(c => c.method === "POST").at(-1).body).toEqual({ group_id: 1, game: "run", new: true });

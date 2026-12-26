@@ -3,16 +3,15 @@ import { Link, useLocation } from "react-router-dom";
 import { changed, getJson, send, useJson } from "../api";
 import { longDayDate } from "../dates";
 import { count } from "../names";
-import { SITE_NAME, SITE_URL } from "../site";
 import ActionError from "../ui/ActionError";
 import Avatar from "../ui/Avatar";
-import CopyButton from "../ui/CopyButton";
 import Icon from "../ui/Icon";
 import Loading, { LoadError } from "../ui/Loading";
 import Panel from "../ui/Panel";
 import PersonLink from "../ui/PersonLink";
 import Poster from "../ui/Poster";
 import { RollUp } from "../ui/motion";
+import ShareResult from "../ui/ShareResult";
 import { ROUNDS } from "./QuizGames";
 import Connect from "./puzzles/Connect";
 import Grid from "./puzzles/Grid";
@@ -205,11 +204,10 @@ const GAMES = { deep_cuts: DeepCuts, four_reels: FourReels, run: DailyRun, grid:
 
 // ─── The end, and all of it ──────────────────────────────────────────────────
 
-// How it went, how that compares, and something to send somebody: it gives nothing away.
+// How it went, how that compares, and something to send somebody.
 function Results({ p, member, today }) {
   const { play, results } = p;
   const { everyone, club, streak } = results;
-  const copy = today && `${SITE_NAME}, ${longDayDate(`${p.day}T12:00`)}\n${p.label}: ${play.said}\n${SITE_URL}/play/puzzles`;
   return (
     <div className="daily-results">
       <p className="daily-said">You {play.said}.{play.earned > 0 && ` +${play.earned} 🍿`}</p>
@@ -225,7 +223,8 @@ function Results({ p, member, today }) {
           ))}
         </ol>
       )}
-      {today && <p className="daily-next"><CopyButton text={copy} label="Copy my result" /> <span className="ui-hint">The next one&apos;s up after midnight.</span></p>}
+      <ShareResult send={play.send} />
+      {today && <p className="ui-hint">The next one&apos;s up after midnight.</p>}
     </div>
   );
 }

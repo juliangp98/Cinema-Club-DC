@@ -35,6 +35,7 @@ import marquee
 import should_count
 import places
 import rotation
+import share_lines
 import timeline
 
 GAMES = {'deep_cuts': deep_cuts, 'four_reels': four_reels, 'run': daily_run, 'grid': grid, 'connect': connect, 'marquee': marquee, 'timeline': timeline}
@@ -269,9 +270,13 @@ def _seen(p, play, user, group, kind=None):
             _keep(play, game, state, mine, done, group, user)
     mine, done = json.loads(play.state_json), play.status == 'done'
     return {**out, 'play': {'id': play.id, 'turn': _turn(play, mine), 'done': done, 'earned': play.earned, **game.view(state, mine, done, datetime.utcnow()),
-                            **({'said': game.said(state, mine), 'worth': game.kernels(state, mine)} if done else {})},
+                            **({'said': game.said(state, mine), 'worth': game.kernels(state, mine), 'send': _to_send(play, game, state, mine)} if done else {})},
             **({'refused': should_count.shown(game, state, mine, play, done)} if user and group else {}),
             'results': (_results(play, game, state, user, group) if play.daily else {'everyone': None, 'club': [], 'streak': None}) if done else None}
+
+
+def _to_send(play, game, state, mine):
+    return share_lines.puzzle(play.kind, game.LABEL, state, mine, game.said(state, mine), play.day if play.daily else None)
 
 
 def _turn(play, mine):
@@ -325,15 +330,15 @@ def sheet(play_id):
 
 
 def card(group, play_id):
-    """How a member's went, for everyone, when they post it: {name, kind, label, day, said}, with nothing given away. None: there's no such one."""
+    """How a member's went, for everyone, when they post it: {name, kind, label, day, said, marks}, with nothing given away. None: there's no such one."""
     from app import _active_membership, db, PuzzlePlay, User
     play = db.session.get(PuzzlePlay, play_id or '')
     user = play and play.user_id and db.session.get(User, play.user_id)
     if not user or play.status != 'done' or not play.puzzle_id or not _active_membership(user, group.id):
         return None
-    game = GAMES[play.kind]
+    game, state, mine = GAMES[play.kind], json.loads(_puzzle(play).state_json), json.loads(play.state_json)
     return {'name': user.name, 'kind': play.kind, 'label': game.LABEL, 'day': play.day.isoformat() if play.daily else None,
-            'said': game.said(json.loads(_puzzle(play).state_json), json.loads(play.state_json))}
+            'said': game.said(state, mine), 'marks': _to_send(play, game, state, mine)['marks']}
 
 
 # ─── Playing ──────────────────────────────────────────────────────────────────

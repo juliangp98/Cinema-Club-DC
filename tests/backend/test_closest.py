@@ -271,3 +271,11 @@ def test_merged_after_its_decided_the_win_stays(films):
         db.session.commit()
         assert (c['Bo'], 100_000_000, 3) in [(g.user_id, g.amount, g.earned) for g in ClosestGuess.query]
     assert kernels(c, 'Bo') == 3
+
+
+def test_something_to_send(films):
+    c = films
+    played(c, Ana='114', Bo='150')                                 # it made $120M
+    ana, bo = (table(c, who)['last']['send'] for who in ('Ana', 'Bo'))
+    assert ana['marks'] == '🎯' and ana['said'] == '5% under, closest of 2' and bo['marks'] == '💥' and bo['said'] == '25% over'
+    assert 'send' not in table(c, 'Cy')['last'] and 'Bo' not in str(ana)

@@ -69,7 +69,7 @@ def test_a_run_of_higher_or_lower_then_posting_it(bot):
     film = re.search(r'\*\*(.+?)\*\*', ana.embed.description).group(1)
     ana.press('Post it here')
     [post] = ana.channel.up
-    assert post.said['embed'].description == '**Ana** got one in a row.' and film not in post.text
+    assert post.said['embed'].description == '**Ana** got one in a row.\n🎟️🍅' and film not in post.text
     bo = Phone('bo', uid=BO, channel=ana.channel)
     bo.press('Play it', on=post)
     assert bo.menu.private and bo.at == 'quiz?g=higher_lower' and '[How to play]' in bo.labels        # Bo's own, from the start
@@ -78,7 +78,7 @@ def test_a_run_of_higher_or_lower_then_posting_it(bot):
     ana.press(answer()).press(answer()).press(answer(good=False))
     assert 'Your run ends at **2**, your best yet.' in ana.text
     ana.press('Post it here')
-    assert ana.channel.up[-1].said['embed'].description == '**Ana** got two in a row, a new best.'
+    assert ana.channel.up[-1].said['embed'].description == '**Ana** got two in a row, a new best.\n🎟️🎟️🍅'
 
 
 def test_show_me_and_a_typed_game(bot):
@@ -97,7 +97,7 @@ def test_one_guess_then_its_over(bot):
     ana.press('ABCD'[(right + 1) % 4])
     assert '(yours)' in ana.text and ana.at.startswith('over?') and 'Play again' in ana.labels
     ana.press('Post it here')
-    assert ana.channel.up[0].said['embed'].description == '**Ana** missed one.'
+    assert ana.channel.up[0].said['embed'].description == '**Ana** missed one.\n🍅'
     assert 'Casablanca' not in ana.channel.up[0].text and 'Rick' not in ana.channel.up[0].text
 
 

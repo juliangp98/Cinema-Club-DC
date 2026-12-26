@@ -36,6 +36,7 @@ from datetime import timedelta
 
 import challenges
 import places
+import share_lines
 import stakes
 from stakes import clear_invite, player, posts_changed, seats_left
 from stakes import now as _now
@@ -672,7 +673,17 @@ def as_dict(t, viewer_id):
                 'can_start': t.created_by == viewer_id and t.status == 'open' and len(people) >= lo,
                 'can_cancel': t.created_by == viewer_id and t.status == 'open',
                 'match': your_match(t, viewer_id)},
+        'send': _to_send(t, viewer_id, len(people)),
     }
+
+
+def _to_send(t, uid, players):
+    """How theirs went, to send somebody, once it's decided and they've played in it."""
+    played = [m for m in t.matches if m.challenge_id and m.decided_at and uid in (m.a_id, m.b_id)]
+    if t.status != 'done' or not played:
+        return None
+    place = next((n for n, who in enumerate(places_of(t), 1) if who == uid), None)
+    return share_lines.tournament(place, players, [m.winner_id == uid for m in sorted(played, key=lambda m: (m.decided_at, m.id))])
 
 
 def visible(group_id, viewer_id, now=None):

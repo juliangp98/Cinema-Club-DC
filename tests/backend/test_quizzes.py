@@ -566,3 +566,13 @@ def test_two_presses_at_once_are_one_round(club, monkeypatch):
         monkeypatch.setitem(quizzes.RULES, 'higher_lower', (pick, *real[1:]))
         r, err = quizzes.start(g, ana, 'higher_lower')
         assert err is None and r.id == inside[1] and QuizRound.query.filter_by(status='open').count() == 1
+
+
+def test_something_to_send_and_the_same_on_its_card(club):
+    turn_on(club, higher_lower=True)
+    r = start(club, 'higher_lower').json
+    while not r['done']:
+        r = answer(club, r['id'], 'before').json
+    assert r['send']['marks'].count('🎟️') == min(r['score'], 12) and r['send']['title'].startswith('Higher or lower')
+    card = client().get(f"/api/internal/quizzes/{r['id']}/card", headers=H, query_string={'group_id': club['G'], 'public': '1'}).json
+    assert card['marks'] == r['send']['marks']

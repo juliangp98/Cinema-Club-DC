@@ -14,6 +14,7 @@ import re
 from datetime import datetime
 
 import places
+import share_lines
 import stakes
 
 LABEL = 'Closest without going over'
@@ -254,7 +255,8 @@ def as_dict(c, viewer_id):
     mine = next((g for g in c.guesses if g.user_id == viewer_id), None)
     return {**_about(c), 'by': c.creator.name if c.creator else None, 'mine': {'amount': mine.amount, 'says': says(mine.amount)} if mine else None,
             'can_cancel': c.status == 'open' and c.created_by == viewer_id and not any(g.user_id != viewer_id for g in c.guesses),
-            **({**_how(c, lambda g: {'user': g.user.public_dict()}), 'sheet': _sheet(c)} if c.status == 'done' else {})}
+            **({**_how(c, lambda g: {'user': g.user.public_dict()}), 'sheet': _sheet(c)} if c.status == 'done' else {}),
+            **({'send': share_lines.closest(c.title, c.made, mine.amount, mine in closest(c), len(c.guesses))} if c.status == 'done' and mine else {})}
 
 
 def post_payload(c):

@@ -31,6 +31,7 @@ import emoji_plots
 import enrich
 import film_pool
 import poll_sheets
+import share_lines
 import quote_endings
 import quote_facts
 import review_clues
@@ -687,7 +688,12 @@ def as_dict(r):
             'earned': r.earned, 'each': each, 'by_step': r.kind in BY_STEP, 'left_today': left_today(r),
             'last': state.get('last'), 'picked': state.get('picked') if done else None,
             'mode': mode_of(state), 'mode_label': said_mode(r.kind, state), **view, 'sheet': poll_sheets.of_round(r, view),
+            **({'send': _to_send(r, state)} if done else {}),
             **({'not_this': _not_this(r, state)} if r.kind == 'still' and done else {})}
+
+
+def _to_send(r, state):
+    return share_lines.quiz(r.kind, GAMES[r.kind][0], state, r.score, said_mode(r.kind, state), steps(state) if r.kind in BY_STEP else 1)
 
 
 def yours(group, user, round_id):
@@ -717,7 +723,7 @@ def score_card(r):
     return {'kind': r.kind, 'label': GAMES[r.kind][0], 'name': db.session.get(User, r.user_id).name, 'score': r.score,
             'new_best': result(r)['new_best'], 'run': r.kind == 'higher_lower',
             'mode_label': said_mode(r.kind, state),
-            'clues': state['step'] if r.kind in BY_STEP else None}
+            'clues': state['step'] if r.kind in BY_STEP else None, 'marks': _to_send(r, state)['marks']}
 
 
 def _view(kind, state, done, round_id):

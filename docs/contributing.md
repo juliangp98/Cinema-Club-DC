@@ -38,6 +38,8 @@ database (`DATABASE_URL=sqlite:////path/to/copy.db`), never the one you work in.
   `frontend/brand/ui-icons.mjs` turns them into the site's icons and Discord's pictures. Most places need
   neither: the words already say it. 🍿 stays next to a number of kernels. A test counts the emoji left in
   each file, and the count only goes down (`tests/backend/test_emoji.py`).
+- **A result to share** — a new game gets a line in `backend/share_lines.py` (its emoji, a few words, no answer and nobody's name),
+  sends it as `send` with a finished result, and shows `<ShareResult send={…} />` under it. The bot's posted card has the same emoji.
 - **Tests** — pytest for the backend and bot, Vitest for components.
 - **The page tour** — `frontend/src/shell/pageTours.js` gets a step for anything new on a page.
 - **Help** — `frontend/src/help.json` gets the answer (links are `[words](place-id)` or

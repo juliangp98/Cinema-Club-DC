@@ -20,6 +20,7 @@ import AnswerCard, { AnswerGrid, AnswerPic, AnswerWinner, answerLine, pictured }
 import { askFirst } from "../ui/ask";
 import { RollUp, popUp } from "../ui/motion";
 import SendLink from "../ui/SendLink";
+import ShareResult from "../ui/ShareResult";
 import WayIn from "../components/WayIn";
 import { count as howMany } from "../names";
 import "./Polls.css";
@@ -473,6 +474,7 @@ function Poll({ pollId, user, apiBase }) {
                 { label: "Place", value: `${ORDINAL(score.place)} of ${score.of}`, tone: score.place === 1 ? "gold" : undefined },
                 poll.status !== "scored" && { label: "Answered so far", value: `${poll.decided} of ${totalCategories}` },
               ]} />
+              <ShareResult send={poll.send} />
             </div>
           )}
           {mode !== "none" && poll.status !== "scored" && !isAdmin && (

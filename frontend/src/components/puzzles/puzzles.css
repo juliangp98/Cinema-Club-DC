@@ -6,7 +6,6 @@
 .daily-results { display: flex; flex-direction: column; gap: 0.6rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
 .daily-results p { margin: 0; }
 .daily-board .daily-board-name { flex: 1; min-width: 0; }
-.daily-next { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; }
 
 /* Deep cuts: five floors under the street, and the lift going down them. --at: how many floors down it is */
 .deep-cuts { display: grid; grid-template-columns: minmax(15rem, 20rem) 1fr; gap: 1.25rem; align-items: start; }

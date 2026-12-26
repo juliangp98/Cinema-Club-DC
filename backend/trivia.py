@@ -27,6 +27,7 @@ import game_switches
 import places
 import questions
 import rotation
+import share_lines
 from question_kinds import ANYTIME, DAILY
 
 # Kernels for a right answer by difficulty (R15; questions from before it count as medium).
@@ -299,6 +300,7 @@ def as_dict(q, user=None, reveal=False):
         out['kernels_left_today'] = max(0, ANYTIME_DAILY_CAP - _anytime_today(user.id, q.group_id))
     if mine:
         out['mine'] = {'choice': mine.choice, 'correct': mine.correct}
+        out['send'] = share_lines.question(mine.correct, q.difficulty, None if anytime else q.day)
     if done:
         answers = TriviaAnswer.query.filter_by(question_id=q.id).all()
         out['stats'] = {'answered': len(answers), 'correct': sum(a.correct for a in answers)}

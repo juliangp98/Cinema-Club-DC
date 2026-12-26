@@ -8,6 +8,7 @@ import Panel from "../ui/Panel";
 import Avatar from "../ui/Avatar";
 import Icon from "../ui/Icon";
 import PersonLink from "../ui/PersonLink";
+import ShareResult from "../ui/ShareResult";
 import Loading, { LoadError } from "../ui/Loading";
 import { dayDateAt } from "../dates";
 import { untilText } from "../components/PollList";
@@ -106,6 +107,7 @@ export default function TournamentPage({ apiBase, user }) {
           ))}
         </ul>
         {t.seats_left > 0 && t.status === "open" && <p className="ui-hint">{t.seats_left} open seat{t.seats_left === 1 ? "" : "s"}. {whoSits(t)}</p>}
+        <ShareResult send={t.send} />
       </Panel>
 
       {t.backing.allowed && (t.backing.open || t.backing.count > 0) && (

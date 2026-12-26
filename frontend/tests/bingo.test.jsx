@@ -49,10 +49,10 @@ test("putting your card in Discord: a look at it first, then where it is", async
     "POST /api/discord/shares": post,
   });
   renderPage(<BingoCard apiBase="" groupId={1} role="member" me={1} />);
-  await userEvent.click(await screen.findByRole("button", { name: "Share: your bingo card for October 2026" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Post to Discord" }));
   expect(screen.getByRole("img", { name: /as the channel sees it: 3 of 8/ })).toHaveAttribute("src", "/api/poll-sheets/g1.1-x.jpg");
   await userEvent.click(screen.getByRole("button", { name: "Post in Discord" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: /^Shared: / })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "In Discord" })).toBeInTheDocument());
   expect(calls.find(c => c.method === "POST").body).toEqual({ kind: "bingo", group_id: 1 });
 });
 

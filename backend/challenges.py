@@ -46,6 +46,7 @@ from datetime import datetime, timedelta
 
 import connect
 import places
+import share_lines
 import stakes
 from once import once
 from stakes import clear_invite, player, posts_changed, seats_left
@@ -919,6 +920,10 @@ def as_dict(ch, viewer_id, asked=True):
     if asked and ch.status == 'done':
         import challenge_results
         out['results'] = challenge_results.of(ch)
+        if me and me.status == 'finished':
+            scored = lambda p: p['rounds_won'] if out['gauntlet'] else p['score']
+            mine, others = next(p for p in players if p['user']['id'] == viewer_id), [scored(p) or 0 for p in players if p['user']['id'] != viewer_id and p['status'] in ('finished', 'forfeit')]
+            out['send'] = share_lines.challenge(out['games_line'], out['results'], viewer_id, None if mine['winner'] and len(winners) > 1 else mine['winner'], scored(mine), others)
     return out
 
 

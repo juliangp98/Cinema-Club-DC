@@ -19,6 +19,7 @@ import places
 import question_kinds
 import questions
 import quizzes
+import share_lines
 import trivia
 
 GAMES = ('higher_lower', 'who_said', 'still', 'trivia')
@@ -140,6 +141,9 @@ def as_dict(r):
     out = {'id': r.id, 'visitor': True, 'turn': _turn(mine), 'kind': kind, 'label': _label(kind), 'done': done, 'score': r.score, 'earned': 0,
            'each': 1, 'by_step': kind in quizzes.BY_STEP, 'left_today': None, 'last': mine.get('last'), 'picked': mine.get('picked') if done else None,
            'mode': r.mode, 'mode_label': None if kind == 'trivia' else quizzes.said_mode(kind, {'mode': r.mode})}
+    if done:
+        out['send'] = share_lines.question(bool((mine.get('last') or {}).get('right')), shared['made'].get('difficulty')) if kind == 'trivia' else \
+            share_lines.quiz(kind, out['label'], {**mine, 'mode': r.mode}, r.score, out['mode_label'], quizzes.steps({'mode': r.mode}) if out['by_step'] else 1)
     if kind == 'higher_lower':
         return {**out, **quizzes._hl_view({'mode': r.mode, 'chain': shared['chain'][:mine['at']]}, done)}
     if kind == 'trivia':

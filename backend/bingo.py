@@ -36,6 +36,7 @@ from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session
 
 import places
+import share_lines
 
 LINE_KERNELS, FULL_KERNELS = 5, 15
 HOME_LINE_KERNELS, HOME_FULL_KERNELS = 3, 10              # when a home-viewing square was needed (R15)
@@ -707,6 +708,8 @@ def view(group, user, month=None):
     return {'enabled': True, 'id': card.id, 'month': card.month, 'month_label': start.strftime('%B %Y'), 'squares': squares,
             'filled': mine['filled'], 'lines': mine['lines'], 'line': bool(mine['line_at']), 'full': bool(mine['full_at']),
             'kernels': mine['kernels'], 'club': club,
+            'send': share_lines.bingo(f'{start:%B}', [None if s['key'] == 'free' else bool(s['done']) for s in squares], mine['filled'], bool(mine['line_at']), bool(mine['full_at']))
+            if mine['filled'] else None,
             'rules': {'line': LINE_KERNELS, 'full': FULL_KERNELS, 'home': bool(group.bingo_home),
                       'home_line': HOME_LINE_KERNELS, 'home_full': HOME_FULL_KERNELS}}
 

@@ -9,6 +9,7 @@ import links
 import lobbies
 import poll_rules
 import poster_colors
+import share_lines
 from app import (DiscordPost, Group, latest_results, Poll, PollCategory, PollDraft, PollVote, POLL_TYPES, REVEALS, SCORING_MODES,
                  _active_membership, _as_int, _draft_poll, _live_post, announce_new_poll, app, apply_votes,
                  LIVE_DISCORD, TooManyLocks, finalize_poll, runs_poll, set_poll_answer, set_poll_status, build_poll,
@@ -170,6 +171,7 @@ def get_poll(poll_id):
     d = poll.to_dict(include_categories=True, user_id=user.id, runner=runner)
     d['you_run'] = runner
     d['your_score'] = poll_your_score(poll, user.id) if poll.scoring_mode != 'none' else None
+    d['send'] = share_lines.poll(poll.title, d['your_score']) if poll.status == 'scored' and d['your_score'] else None
     d['has_votes'] = poll.has_votes()
     d.update(links.about(poll), guests=links.came(poll) if runner else None, member=bool(membership))
     options = [o for c in d['categories'] for o in c['options'] if o['extra'].get('poster_url')]

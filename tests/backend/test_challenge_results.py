@@ -124,3 +124,10 @@ def test_the_channel_gets_names_only_from_those_who_allow_it(club, facts, trivia
         db.session.commit()
     [game] = card()['results']
     assert game['winners'] == [None] and game['questions'][0]['right'] == [None] and 'Ana' not in json.dumps(card())
+
+
+def test_something_to_send_for_whoever_played(club, trivia_of):
+    cid = trivia_of(asked('director', ['Dee Rector', 'Cy Lens'], 0), asked('year', ['1995', '1996'], 0))
+    ana, bo, di = (client(club[who]).get(f'/api/challenges/{cid}').json.get('send') for who in ('Ana', 'Bo', 'Di'))
+    assert ana['marks'] == '🎟️🎟️' and ana['said'].startswith('Won it, ') and bo['marks'] == '🍅🍅' and bo['said'].startswith('Lost it, 0 to ') and di is None
+    assert not any(w in str((ana, bo)) for w in ('Dee', '1995', "'Ana", "'Bo"))

@@ -8,6 +8,7 @@ import Panel from "../ui/Panel";
 import Avatar from "../ui/Avatar";
 import Icon from "../ui/Icon";
 import PersonLink from "../ui/PersonLink";
+import ShareResult from "../ui/ShareResult";
 import Loading, { LoadError } from "../ui/Loading";
 import { dayDateAt } from "../dates";
 import ChallengeResults from "../components/ChallengeResults";
@@ -189,6 +190,7 @@ export default function ChallengePage({ apiBase }) {
           ))}
         </ul>
         {c.seats_left > 0 && c.status === "open" && <p className="ui-hint">{c.seats_left} open seat{c.seats_left === 1 ? "" : "s"}. {whoSits(c)}</p>}
+        <ShareResult send={c.send} />
       </Panel>
 
       {c.backing.allowed && !tour && (c.backing.open || c.backing.count > 0) && (

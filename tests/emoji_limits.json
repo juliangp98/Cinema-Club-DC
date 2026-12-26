@@ -7,6 +7,7 @@
   "bot/good_bot.py": "the bot's reactions to what people say to it",
   "frontend/src/jsx/roomy.js": "finds emoji, to give them room",
   "frontend/src/ui/ScreeningNotes.jsx": "the tags people pick for a note on a screening",
+  "backend/share_lines.py": "how a result reads when somebody sends it, a line of emoji",
   "bot/icon_set.py": "plain signs, for while Discord doesn't have the bot's own"
  },
  "limits": {
@@ -14,6 +15,7 @@
   "backend/routes/internal/stubs.py": 1,
   "bot/embeds.py": 1,
   "bot/features/stubs.py": 1,
-  "frontend/src/help.json": 28
+  "frontend/src/help.json": 30,
+  "frontend/src/pages/StyleguidePage.jsx": 15
  }
 }

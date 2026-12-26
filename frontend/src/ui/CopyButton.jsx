@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 // Copies something, and says so on the button for two seconds. Where the browser won't, it's shown to copy by hand.
-//   label    what's on it ("Copy", "Copy link", "Copy my result")
+//   label    what's on it ("Copy", "Copy link")
 //   what     what it is, for the one who copies by hand ("this link")
 export default function CopyButton({ text, label = "Copy", what = "this", className = "btn" }) {
   const [copied, setCopied] = useState(false);

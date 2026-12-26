@@ -5,6 +5,7 @@ import Icon from "../ui/Icon";
 import Panel from "../ui/Panel";
 import Poster from "../ui/Poster";
 import Select from "../ui/Select";
+import ShareResult from "../ui/ShareResult";
 import { Segmented } from "../ui/TicketRow";
 import Loading, { LoadError } from "../ui/Loading";
 import Question, { Choices as Answers } from "../ui/Question";
@@ -294,6 +295,7 @@ export function Game({ g, apiBase, groupId, modes = g.modes || [], more = null, 
           {!r && <p className="ui-hint">{g.blurb}{g.nothing && ` ${g.nothing}`}</p>}
           {r && <Round r={r} busy={!!busy} apiBase={apiBase} onAnswer={choice => call("answer", { round_id: r.id, choice, turn: r.turn })}
                        onNotThis={out => call("not-this", { round_id: r.id, out })} />}
+          {r?.done && <ShareResult send={r.send} />}
           {between && modes.length > 1 && <Ways modes={modes} value={mode} onChange={setMode} />}
         </>}
       <ActionError>{error}</ActionError>

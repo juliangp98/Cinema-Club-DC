@@ -6,6 +6,7 @@ import Panel from "../ui/Panel";
 import BigCount from "../ui/BigCount";
 import Prompt from "../ui/Prompt";
 import CopyButton from "../ui/CopyButton";
+import ShareResult from "../ui/ShareResult";
 import { RollUp, popUp } from "../ui/motion";
 import ToggleChip, { RemovableChip } from "../ui/ToggleChip";
 import { Segmented, ASK_ALWAYS_NEVER, POST_MODES } from "../ui/TicketRow";
@@ -114,6 +115,11 @@ function SampleQuestion({ q, told }) {
   return <Question q={mine === null ? q : { ...q, ...told(mine) }} picked={mine} onAnswer={setMine} />;
 }
 
+const RESULTS = [
+  { title: "Marquee, Dec 26", marks: "💡💡💡💡🌑🌑", said: "Solved it with 5 letters and 4 of 6 bulbs lit", path: "/play/puzzles" },
+  { title: "Repertory bingo, December", marks: "🎟️🎟️🎟️\n🌑⭐🌑\n🌑🎟️🌑", said: "Bingo, with 4 of 8 squares", path: "/play/bingo" },
+];
+
 export default function StyleguidePage() {
   const shell = useShell();
   const [seg, setSeg] = useState("ask");
@@ -171,6 +177,13 @@ export default function StyleguidePage() {
         <button type="button" className="btn btn-lg">Large</button>
         <button type="button" className="linkish">A link-style button</button>
         <CopyButton text="https://cinemaclubdc.com" label="Copy link" what="this link" className="btn btn-sm" />
+      </div>
+
+      <SectionTitle>Results to share</SectionTitle>
+      <p className="ui-hint">Under every result: &lt;ShareResult send={"{…}"} /&gt;. The words and the emoji come with the result from the server (backend/share_lines.py), so the
+        bot&apos;s say the same. Never an answer, and nobody else&apos;s name. On a phone Share opens its own way of sending; elsewhere it copies.</p>
+      <div className="ui-grid-list cols">
+        {RESULTS.map(s => <ShareResult key={s.title} send={s} />)}
       </div>
 
       <SectionTitle>Icons</SectionTitle>

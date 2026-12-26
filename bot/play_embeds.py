@@ -126,7 +126,7 @@ def score_card(s):
     else:
         words = (f'{who} missed one.' if not s['score'] else
                  f"{who} got it with {plural(s['clues'], 'clue', 'clues')}." if s['clues'] else f'{who} got one right.')
-    return card(embeds.game_title(s), words, f'{SITE_URL}/play/games')
+    return card(embeds.game_title(s), '\n'.join(filter(None, [words, s.get('marks')])), f'{SITE_URL}/play/games')
 
 
 # ─── Bingo ────────────────────────────────────────────────────────────────────

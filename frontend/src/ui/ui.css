@@ -615,6 +615,9 @@ a.feed-poster { display: block; }
 
 /* ── Sharing to Discord (R3d) ──────────────────────────────────────────── */
 .ticket-discord { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.15rem; font-size: var(--fs-xs); }
+/* A result to send somebody (ShareResult.jsx): its emoji, a row or three of them, and Share. */
+.share-result { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; }
+.share-marks { white-space: pre-line; line-height: 1.35; letter-spacing: 0.06em; overflow-wrap: anywhere; }
 .share-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; color: var(--muted); }
 .share-link {
   background: none; border: none; padding: 0; cursor: pointer; font: inherit;

@@ -234,3 +234,16 @@ def test_a_new_round_instead(site):
     assert c.post('/api/open/answer', json={'round_id': first['id'], 'choice': 0}).status_code == 400
     with app.app_context():
         assert sorted((r.n, r.status) for r in VisitorRound.query.all()) == [(1, 'left'), (2, 'open')]
+
+
+def test_something_to_send_from_every_game(site):
+    """With no account too, and never the answer."""
+    c = client()
+    for kind in ('who_said', 'trivia', 'higher_lower'):
+        r = start(c, kind).json
+        assert 'send' not in r
+        while not r['done']:
+            r = answer(c, r, 'before' if kind == 'higher_lower' else 0 if r.get('shape') != 'order' else [0, 1, 2, 3]).json
+        right = r['last']['right']
+        assert r['send']['marks'].endswith('🎟️' if right else '🍅') and r['send']['title'] and r['send']['path'].startswith('/play/')
+        assert kind == 'higher_lower' or not any(str(o) in json.dumps(r['send'], ensure_ascii=False) for o in r.get('options') or [] if len(str(o)) > 3)

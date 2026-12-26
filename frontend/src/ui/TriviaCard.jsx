@@ -4,6 +4,7 @@ import ActionError from "./ActionError";
 import Icon from "./Icon";
 import Poster from "./Poster";
 import Question from "./Question";
+import ShareResult from "./ShareResult";
 import { runsClub } from "../roles";
 import { changed, useJson, send } from "../api";
 import Panel from "./Panel";
@@ -44,6 +45,7 @@ function Reveal({ q }) {
           </>
         )}
         {q.movie?.id && <Link to={`/films/${q.movie.id}`}>About {q.movie.title}</Link>}
+        <ShareResult send={q.send} />
       </div>
     </div>
   );

@@ -428,3 +428,12 @@ def test_a_new_anytime_question_instead(club):
     assert today(club)['waiting'] is None                                       # the skipped one isn't what's waiting now
     assert new()['id'] not in (first['id'], second['id'])
     assert client(club['Bo']).post('/api/trivia/answer', json={'group_id': club['G'], 'question_id': today(club)['question']['id'], 'choice': 0}).status_code == 200      # the day's is still the day's
+
+
+def test_something_to_send_once_youve_answered(club):
+    turn_on(club)
+    q = today(club)['question']
+    assert 'send' not in q
+    said = answer(club, 'Bo', q, 0).json
+    assert said['send']['marks'] == ('🎟️' if said['mine']['correct'] else '🍅') and said['send']['title'].startswith('Question of the day, ')
+    assert q['prompt'] not in str(said['send']) and 'send' not in (today(club, 'Ana')['question'] or {})

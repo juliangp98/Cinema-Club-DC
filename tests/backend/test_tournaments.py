@@ -448,3 +448,13 @@ def test_leaving_with_a_tournament_invite_answers_it(big):
     with app.app_context():
         t = db.session.get(Tournament, tid)
         assert t.status == 'running' and {p.user.name: p.status for p in t.players}['Di'] == 'declined'       # the rest can start
+
+
+def test_something_to_send(club):
+    tid = new(club).json['id']
+    everyone_in(club, tid, ('Bo', 'Cy'))
+    assert get(club, 'Bo', tid)['send'] is None
+    run(club, tid, ['Bo', 'Cy', 'Ana'])
+    bo, cy = get(club, 'Bo', tid)['send'], get(club, 'Cy', tid)['send']
+    assert bo['marks'].startswith('🏆🎟️') and bo['said'] == 'Won the whole thing, 3 players' and cy['said'] == 'Came 2nd of 3' and '🍅' in cy['marks']
+    assert get(club, 'Di', tid)['send'] is None

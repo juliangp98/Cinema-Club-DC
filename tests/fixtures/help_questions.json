@@ -1,5 +1,7 @@
 {
  "asked": {
+  "can i share my score": "share-result",
+  "how do i share my results with friends": "share-result",
   "my letterboxd isn't working": "letterboxd-connect",
   "my bingo card is broken": "bingo",
   "why isn't my stub showing up": "add-stub post-a-film",

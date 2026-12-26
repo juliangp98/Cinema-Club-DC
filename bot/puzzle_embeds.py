@@ -159,4 +159,4 @@ def over_embed(p, sheet):
 
 def puzzle_card(s):
     """How somebody's went, for everyone (puzzles.card): never an answer."""
-    return card(s['label'], f"**{plain(s['name'])}** {s['said']}.", f'{SITE_URL}/play/puzzles')
+    return card(s['label'], f"**{plain(s['name'])}** {s['said']}.\n{s['marks']}", f'{SITE_URL}/play/puzzles')

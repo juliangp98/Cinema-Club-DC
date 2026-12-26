@@ -72,6 +72,14 @@ def test_played_once_paid_once(club):
         assert PuzzlePlay.query.count() == 1
 
 
+def test_something_to_send_once_its_over(club):
+    ana = client(club['Ana'])
+    assert 'send' not in move(ana, start=True).json['puzzle']['play']
+    send = play(ana, wrong=2)['play']['send']
+    assert send['marks'] == '🍅🍅🎞️🎞️🎞️🎞️' and send['said'] == 'Found all four groups with 2 mistakes' and send['title'].startswith('Four reels, ') and send['path'] == '/play/puzzles'
+    assert not any(w in json.dumps(send) for w in ('Ada', 'heist', 'Film 1', 'Ana'))
+
+
 def test_a_second_press_isnt_a_second_go(club):
     ana = client(club['Ana'])
     t = move(ana, start=True).json['puzzle']['play']['turn']
@@ -206,7 +214,7 @@ def test_its_picture_and_its_card(club, monkeypatch):
     assert card().status_code == 404
     for _, four in GROUPS[:3]:
         got = ask(pick=four)
-    assert got['sheet'] is None and card().json == {'name': 'Ana', 'kind': 'four_reels', 'label': 'Four reels', 'day': got['puzzle']['day'], 'said': 'found all four groups with no mistakes'}
+    assert got['sheet'] is None and card().json == {'name': 'Ana', 'kind': 'four_reels', 'label': 'Four reels', 'day': got['puzzle']['day'], 'said': 'found all four groups with no mistakes', 'marks': '🎞️🎞️🎞️🎞️'}
     assert card('nonsense').status_code == card(group=club['other']).status_code == 404              # (another club's isn't told)
 
 

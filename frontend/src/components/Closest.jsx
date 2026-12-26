@@ -6,6 +6,7 @@ import Avatar from "../ui/Avatar";
 import Panel from "../ui/Panel";
 import PersonLink from "../ui/PersonLink";
 import Poster from "../ui/Poster";
+import ShareResult from "../ui/ShareResult";
 import { RollUp } from "../ui/motion";
 import { Segmented } from "../ui/TicketRow";
 import { AnnounceChoice, useAnnounce } from "./Announce";
@@ -94,6 +95,7 @@ function CameOut({ c }) {
           {rest.map(g => <li key={g.user.id}><Avatar user={g.user} size={20} /> {g.user.name} <strong>{g.says}</strong>{g.over && <span className="ui-hint">over</span>}</li>)}
         </ul>
       )}
+      <ShareResult send={c.send} />
     </>
   );
 }

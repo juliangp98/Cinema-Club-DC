@@ -161,7 +161,7 @@ export function StatShare({ stat, ...rest }) {
 // Your bingo card for the month: the same picture Discord gets, with only films the channel has heard about.
 export function BingoShare({ card, me, apiBase, groupId }) {
   return card.share ? (
-    <ShareOne text={`your bingo card for ${card.month_label}`} body={{ kind: "bingo" }} up={card.share.post} me={me} apiBase={apiBase} groupId={groupId}>
+    <ShareOne text={`your bingo card for ${card.month_label}`} button="Post to Discord" body={{ kind: "bingo" }} up={card.share.post} me={me} apiBase={apiBase} groupId={groupId}>
       <img className="share-picture" src={`${apiBase}${card.share.picture}`} width="944" height="530"
            alt={`Your bingo card as the channel sees it: ${card.filled} of 8 squares filled`} />
     </ShareOne>

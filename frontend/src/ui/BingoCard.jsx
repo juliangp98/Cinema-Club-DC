@@ -5,6 +5,7 @@ import BingoGrid from "./BingoGrid";
 import { BingoShare } from "./DiscordShare";
 import { CardState } from "./Loading";
 import Panel from "./Panel";
+import ShareResult from "./ShareResult";
 
 // Repertory bingo (R10e): this month's club card, filled in from your
 // check-ins — only once a club organizer or admin turns bingo on (they see where
@@ -23,6 +24,7 @@ export default function BingoCard({ apiBase, groupId, role, me, offNote = false 
            title={`Repertory bingo for ${data.month_label}`} hint={status}
            aside={data.filled > 0 && <BingoShare card={data} me={me} apiBase={apiBase} groupId={groupId} />}>
       <BingoGrid squares={data.squares} />
+      <ShareResult send={data.send} picture={data.share ? `${apiBase}${data.share.picture}` : null} />
       <p className="ui-hint">
         Fills in by itself when you check in ("Went") to a screening this month. First line +{data.rules.line} 🍿,
         the full card +{data.rules.full} 🍿{data.kernels ? `. You've earned ${data.kernels}` : ""}.
