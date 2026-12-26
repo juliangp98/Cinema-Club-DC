@@ -74,7 +74,7 @@ THIS = re.compile(rf"{HELLO}(?:how (?:do|does|did|would|is) {IT}(?: even| actual
                   rf"what (?:do|can|would|will) (?:i|we) (?:win|get)(?: more| another)?(?: {IT})?|why (?:did|do|are) (?:you|u) post(?:ing|ed)? {IT}|where (?:is|are|do i (?:find|see|get)|can i (?:find|see|get)) {IT}|"
                   rf"who (?:can|gets to) (?:play|join|see|do|answer) {IT}|explain {IT}|help (?:me )?with {IT})")
 # Talk that has our words in it: about the bot itself, or a roast, or somebody's taste
-BANTER = re.compile(rf"^what an? |^{HELLO}(?:are|were|r) (?:you|u)\b(?!.*\b(?:count|track|read|post|free))|\broast\b(?!s)(?<!how do i roast)|\b(?:good|bad|better|best|worst|terrible|awful|great|no|shit|trash) taste\b|"
+BANTER = re.compile(rf"^{HELLO}why (?:do|did|don'?t|didn'?t|would|wouldn'?t) (?:you|u) (?:\w+ ){{0,2}}?(?:list|rank|pick|name|choose|hate|love|like|think)\b(?!.*\b(?:my|our|the club)\b)|^what an? |^{HELLO}(?:are|were|r) (?:you|u)\b(?!.*\b(?:count|track|read|post|free))|\broast\b(?!s)(?<!how do i roast)|\b(?:good|bad|better|best|worst|terrible|awful|great|no|shit|trash) taste\b|"
                     rf"^{HELLO}(?:please |pls )?stop(?: it| that| this| talking| please)?$|\b(?:saying|said) (?:that|this|it)\b|\b(?:your|me on|saying on|say on) letterboxd\b|\bhear me\b|\bdo (?:you|u) have (?:any )?(?:friends|feelings|a (?:name|life|job))\b")
 ABOUT_FILMS = ('film see seen saw watch star start play day everyone everything still line reviews story who said it new make made need wrong before after end ending '
                'want favorite best know popcorn top close life different run good look rate four five going go night last name year come people')      # a topic's words that a film can be about too

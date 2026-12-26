@@ -290,6 +290,16 @@ def test_what_was_said_before_isnt_remembered(club, monkeypatch):
     assert chat.leave_out('did willa d or wilhelmina_d like it? ask willa. Free will', kept) == 'did someone or someone like it? ask someone. Free will'
 
 
+def test_nor_is_what_was_said_right_before(club):
+    """What somebody said there just before they tagged it goes along, and she's 'someone' in it, tagged or typed."""
+    from features import chat
+    chat._chat_history.clear(), chat._said_there.clear()
+    out(club)
+    says_it(club, HIS, 'wilhelmina and <@%d> both hated it' % HER, tags=[(HER, 'Wilhelmina')])
+    says_it(club, HIS, '@CinemaBot were they right?')
+    assert 'both hated it' in club.asked_ai[-1][-1]['content'] and not hers(json.dumps(club.asked_ai[-1]))
+
+
 def test_when_nobody_can_say_who_keeps_out_nobodys_named(club, monkeypatch):
     from features import chat
     chat._chat_history.clear()

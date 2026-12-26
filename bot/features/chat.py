@@ -251,11 +251,11 @@ def looks_like_injection(text):
 
 CHAT_HISTORY_TURNS = 8          # ~4 back-and-forth exchanges per channel (token budget)
 _chat_history = {}             # channel id -> deque[{role, content, at: when it was said (naive UTC, as text), who: their id, when: monotonic}]
-_said_there = {}               # (channel id, uid) -> (the last thing they said there to nobody in particular, when), for "answer my question"
+_said_there = {}               # (channel id, uid) -> (the last thing they said there to nobody in particular, when), for "answer my question", and to go with what they tag it in next
 
 # What only means something with what came before it. "Answer my question": the one they mean, whether it was answered, let go for coming too
 # fast, or never said to the bot at all. "What about at home?", "and Alien?": looked up together with the message before.
-ANSWER_IT_SEC, CARRY_SEC = 15 * 60, 5 * 60
+ANSWER_IT_SEC, CARRY_SEC, JUST_BEFORE_SEC = 15 * 60, 5 * 60, 60
 ANSWER_IT = re.compile(r"(?:(?:so|well|ok|okay|hey|yo|and|but|bro|dude|please|pls|just|now|can you|could you|will you|then) )*(?:"
                        r"answer(?: (?:me|it|this|that|us|him|her|them|the question|(?:my|his|her|their)(?: \w+)? question|what (?:i|he|she|they) (?:asked|said)))?(?: (?:please|pls|now|already|then|bro|dude))*"
                        r"|i asked (?:you )?(?:a question|something)(?: \w+)?|you (?:didn'?t|did not|never|still haven'?t|haven'?t) answer(?:ed)?(?: (?:me|it|that|(?:my|the) question))?"
@@ -272,7 +272,19 @@ COMPARES = re.compile(r"\b(?:better|worse|best|worst|fav(?:e|ou?rite)?s?|vs|vers
 RANKS = re.compile(r"\b(?:rank(?:ed|ing|ings)?|top (?:\d+|three|five|ten)|tier list|(?:best to worst|worst to best)|in order)\b", re.I)
 _ON_IT = "\n(If that's about movies or who makes them, it's exactly your thing. Answer exactly what they asked, every word of it: "
 PICK_ONE = _ON_IT + "name one, or a few only if they asked for several, and say why in a few words. Not a ranking.)"
-RANK_THEM = _ON_IT + "put them in order on one line, best first, five at most unless they asked for more, and only ones that fit.)"
+RANK_THEM = _ON_IT + "put them in order on one line, best first, five at most unless they asked for more, and only ones that fit. Then one short opinion about one of them.)"
+LISTS = re.compile(r"(?:(?:can|could|will) (?:you|u) |please |pls |ok |okay |now |bro )*(?:name|list|give (?:me|us)|tell (?:me|us)|drop) (?:me |us )?(?:your )?(?:\d+|two|three|four|five|six|seven|eight|nine|ten|twelve|"
+                   r"twenty|some|a few|a couple)\b", re.I)
+LIST_THEM = _ON_IT + "all of them on one line, as many as they asked for, and only ones that fit. Then one short opinion about one of them, and a dig only if they asked for bad ones.)"
+# Mad about something it just said: that's an argument about movies, and not one to run from.
+MAD = re.compile(r"\b(?:wh?at (?:the|da) (?:fuck|hell|heck)|wtf|(?:what(?:'?s| is)|something(?:'?s| is)) wrong with (?:you|u)|(?:are|r) (?:you|u) (?:\w+ )?(?:kidding|serious|joking|insane|crazy|high|drunk|blind|ok|okay|"
+                 r"stupid|dumb)|(?:you'?re|you are|ur|u r) (?:\w+ )?(?:insane|crazy|wrong|tripping|trippin|high|drunk|blind|kidding|joking|delusional|out of your mind|stupid|dumb)|how dare (?:you|u)|"
+                 r"(?:delete|take) (?:this|that|it)(?: (?:back|down))?|(?:terrible|awful|horrible|bad|trash|garbage|insane|crazy|shit|dogshit|worst) (?:take|list|ranking|opinion|pick)s?|disagree|excuse me|"
+                 r"put some respect|leave \w+(?: \w+)? alone|(?:justice|apologi[sz]e) (?:for|to)|(?:is|are|was|were) (?:so |really |actually )?(?:good|great|amazing|incredible|brilliant|a legend|an icon|the goat|a genius)|"
+                 r"no fucking way|fuck off|nah)\b", re.I)
+STAND_BY_IT = ("\n(They're mad about something you just said. That's an argument about movies, so have it, with no line about only caring about movies. Stand by it: one name or film they're "
+               "upset about, and a specific reason, from the work. You can give one up to keep another, but don't fold. One or two short sentences, about the movies and the acting, never "
+               "somebody's looks, their private life or their death.)")
 # "Why do you only rank…" has the word in it, and isn't asking for another one.
 WHY = re.compile(r"(?:(?:so|but|wait|and|ok|okay|hey|yo|bro|dude|um|lol|wow) )*(?:why(?! not\b| don'?t (?:you|u|we) (?:just )?(?:rank|pick|name)\b)|how come|how (?:could|dare|did) (?:you|u)|what made (?:you|u))\b", re.I)
 SAY_WHY = "\n(They're asking why. Say why, in a sentence or two, with no new list or ranking.)"
@@ -282,7 +294,7 @@ _THEM = (r"(?:wom[ae]n|girls?|ladies|female\w*|m[ae]n|dudes?|guys|males?|white|b
          r"queer|gays?|lesbians?|trans|lgbt\w*|disabled|minorit\w+|poc|people of colou?r|diversity|representation)")
 CALLS_OUT = re.compile(rf"\b(?:(?:only|all|just|mostly|nothing but|so many|too many|(?:a )?bunch of)(?: \w+){{0,3}}? {_THEM}|"
                        rf"(?:no|not (?:one|a single|any|even one)|zero|none|where(?:'?s| is| are)?|without|forgot|left out|(?:didn'?t|don'?t|never|couldn'?t|can'?t) (?:\w+ )?(?:name|list|pick|include|rank|say|mention))(?: \w+){{0,4}}? {_THEM}|"
-                       r"(?:you(?:'?re| are)?|ur|u r|(?:your|that|this|the) (?:list|ranking|picks?|answer)(?: is| was|'?s)?|that'?s|that is|this is)"
+                       r"(?:you(?:'?re| are)?|ur|u r|(?:your|that|this|the) (?:list|ranking|picks?|answers?|choices?|taste)(?: is| are| was| were|'?s)?|those are|these are|that'?s|that is|this is)"
                        r"(?: (?:so|kinda|kind of|pretty|a bit|a little|super|very|really|lowkey|being|just|not|such an?))* (?:racist|sexist|misogynist\w*|problematic|biased|diverse|inclusive|woke|cancell?ed))\b", re.I)
 SNUBBED = re.compile(r"(?:(?:so|but|wait|and|ok|okay|wow|lol|bro|dude|um|really) )*(?:no (?!(?:way|thanks?|problem|you|i|i'm|it|it's|that|that's|this|not|one|idea|wonder|worries|need|lol|bro|clue)\b)|where(?:'?s| is) |not even |"
                      r"(?:you|u) (?:forgot|left out|missed|snubbed) )\w+", re.I)
@@ -290,8 +302,9 @@ APOLOGIES = ("you're right. i've failed the community and i'm stepping back to l
              "i hear you, i see you, i'm taking the list down", "i have a lot of learning to do", "notes app apology dropping in five minutes", "my team is drafting a statement")
 
 
-def _beside(what, hist, to_it):
-    """What it's told beside a question, that a small model forgets when it's only among its instructions: '' for most. `to_it`: they're replying to it."""
+def _beside(what, hist, to_it, just=''):
+    """What it's told beside a question, that a small model forgets when it's only among its instructions: '' for most. `to_it`: they're replying to it.
+    `just`: what they'd said right before it."""
     said = next((t['content'] for t in reversed(hist) if t['role'] == 'assistant' and time.monotonic() - t['when'] < CARRY_SEC), '')
     a_list = ' > ' in said or said.count(',') > 1
     if (said or to_it) and CALLS_OUT.search(what) or a_list and SNUBBED.match(what):
@@ -300,7 +313,17 @@ def _beside(what, hist, to_it):
                 "with somebody you're sure fits. If it's a film you left out, or they only want an answer, talk like you always do.)")
     if WHY.match(what) and (a_list or COMPARES.search(what) or RANKS.search(what)):
         return SAY_WHY
+    if LISTS.match(what):
+        return LIST_THEM
+    if (said or to_it) and not RANKS.search(what) and (MAD.search(what) or what.isupper() and len(what) > 9 or MAD.search(just) and not re.match(r"(?:name|list|who|what|which|rank|pick)\b", what, re.I)):
+        return STAND_BY_IT
     return RANK_THEM if RANKS.search(what) else PICK_ONE if COMPARES.search(what) else ''
+
+
+def _just_before(message, unsaid):
+    """What they said there to nobody in particular in the last minute: half of the thought, often, with the tag on the other half. Only once."""
+    said, when = _said_there.pop((message.channel.id, str(message.author.id)), (None, 0))
+    return leave_out(said, unsaid) if said and time.monotonic() - when < JUST_BEFORE_SEC else ''
 STILL_WAITING = '\n(They asked that before and are still waiting. Answer it now, no dodging.)'
 
 # ── Anti-spam rate limiting for the @-mention chat ────────────────────────────
@@ -887,7 +910,10 @@ async def on_message(message: discord.Message):
         if re.search(r'\w', _NOT_TALK.sub(' ', message.content or '')):
             if len(_said_there) > 1000:
                 _said_there.clear()
-            _said_there[message.channel.id, str(message.author.id)] = (by_name(message, message.content)[:400], time.monotonic())
+            here = (message.channel.id, str(message.author.id))
+            before, when = _said_there.get(here, ('', 0))
+            text = by_name(message, message.content)
+            _said_there[here] = ((f'{before}\n{text}' if before and time.monotonic() - when < JUST_BEFORE_SEC else text)[-400:], time.monotonic())
         await chime_in(message, counted)
         return
 
@@ -960,6 +986,7 @@ async def on_message(message: discord.Message):
                     ctx = await api.get('/api/internal/chat-context', **about, talk='1')
                 except Exception as e:                       # (what's playing is all it's without)
                     print(f'chat-context fetch failed: {e}')
+            just = '' if asked or ctx.get('unsaid', ()) is None else _just_before(message, unsaid)
             # Context goes in the SYSTEM prompt as terse text (not appended to the
             # user turn as JSON — small models echo that straight back).
             system = chat_system(ctx.get('club')) + (DEFLECT_SIGNAL_INSTRUCTION if USE_DEFLECT_SIGNAL else '')
@@ -969,7 +996,7 @@ async def on_message(message: discord.Message):
                            'mention this block. Use it silently, and only if they ask '
                            "what's playing, want a rec, or ask what somebody has seen. ---\n" + ctx_text)
             messages = ([{'role': 'system', 'content': system}]
-                        + turns + [{'role': 'user', 'content': what + _beside(what, hist, ours) + waiting}])
+                        + turns + [{'role': 'user', 'content': (f'{just}\n' if just else '') + what + _beside(what, hist, ours, just) + waiting}])
             # Replies are 1–2 short sentences — a tight max_tokens keeps each
             # call's reserved budget small (Groq counts it against the daily cap)
             # AND is a hard backstop against essay/copypasta jailbreaks.
@@ -988,7 +1015,7 @@ async def on_message(message: discord.Message):
         blank = not reply
         reply = reply or '…my mind went blank. Ask me again?'
         # Keep only the bare prompt/reply in history (not the bulky context or link).
-        _remember(message, asked or prompt, reply)
+        _remember(message, asked or (f'{just}\n{prompt}' if just else prompt), reply)
         if not (blank or deflected):
             reply = reply[:1850] + more_like_this(ctx)
         await message.reply(reply[:2000], mention_author=False)

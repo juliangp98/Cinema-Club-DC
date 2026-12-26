@@ -343,9 +343,10 @@ def test_which_words_ask_for_a_pick():
     pick = lambda q: chat._beside(q, [], False)
     for q in ('who is the hottest man in da movies', "who's the funniest director", 'scariest movie ever', 'the most handsome actor', 'biggest fraud in hollywood', "what's better, jaws or alien"):
         assert pick(q) == chat.PICK_ONE, q
-    for q in ('name ten black actors', 'have you seen once upon a time in the west', 'the grand budapest hotel', "who's seen the most films", 'what is the longest film i saw', "what's the latest", 'be honest',
+    for q in ('name a black woman', 'have you seen once upon a time in the west', 'the grand budapest hotel', "who's seen the most films", 'what is the longest film i saw', "what's the latest", 'be honest',
               'any interest in noir', "who's my closest match"):
         assert pick(q) == '', q
+    assert pick('name ten black actors') == pick('give me 5 heist movies') == chat.LIST_THEM
     assert pick("why don't you rank the alien movies") == pick('rank the alien movies') == chat.RANK_THEM
 
 
@@ -382,6 +383,47 @@ def test_called_out_on_its_picks_it_caves(club):
         club.ask(q)
         assert not told(), q
     assert bit not in club.sent[-1][0][0]['content'] and not any(bit in t for _, t in last(club)[:-1])             # nor is it kept as something they said
+
+
+def aside(club, text, uid=WILHELMINA):
+    """Said there, to nobody in particular."""
+    from features import chat
+    asyncio.run(chat.on_message(message(club.room, uid, text, NS(id=GUILD, me=NS(id=US), get_member=lambda _: None))))
+
+
+def test_mad_at_its_taste_it_stands_by_it(club):
+    from features import chat
+    club.answer = 'sam worthington, katherine heigl, nicole kidman, diane keaton, bradley cooper'
+    for q in ('nicole kidman, diane keaton what the fuck is wrong with you', 'ARE YOU KIDDING ME', 'nicole kidman is great', "you're insane", 'take that back', 'leave nicole kidman alone'):
+        chat._chat_history.clear()
+        club.ask('name ten dogshit actors')
+        assert last(club)[-1] == ('user', 'name ten dogshit actors' + chat.LIST_THEM)
+        club.ask(q)
+        assert last(club)[-1] == ('user', q + chat.STAND_BY_IT), q
+    chat._chat_history.clear()
+    club.ask('are you kidding me')                                                          # it hasn't said anything to be mad at
+    assert last(club) == [('user', 'are you kidding me')]
+    for q in ('name a black woman', 'thoughts on heat'):
+        club.ask(q)
+        assert last(club)[-1] == ('user', q), q
+
+
+def test_what_they_said_right_before_goes_along(club):
+    from features import chat
+    club.answer = 'sam worthington, katherine heigl, nicole kidman'
+    club.ask('name three dogshit actors')
+    aside(club, 'SAM WORTHINGTON')
+    aside(club, 'ARE YOU KIDDING ME')
+    aside(club, 'lunch anyone', uid=ORSOLYA)                                                 # somebody else's isn't
+    club.ask('and nicole kidman??')
+    assert last(club)[-1] == ('user', 'SAM WORTHINGTON\nARE YOU KIDDING ME\nand nicole kidman' + chat.STAND_BY_IT)
+    club.ask('thoughts on heat')                                                            # once
+    assert last(club)[-1] == ('user', 'thoughts on heat') and ('user', 'SAM WORTHINGTON\nARE YOU KIDDING ME\nand nicole kidman') in last(club)
+    aside(club, 'getting popcorn')
+    for key, (said, when) in list(chat._said_there.items()):
+        chat._said_there[key] = (said, when - chat.JUST_BEFORE_SEC - 1)
+    club.ask('thoughts on thief')
+    assert last(club)[-1] == ('user', 'thoughts on thief')                                  # that was a while ago
 
 
 # ─── /quiet ───────────────────────────────────────────────────────────────────

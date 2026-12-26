@@ -167,7 +167,9 @@ answered from the site's Help guide (`frontend/src/help.json`), the one copy of 
   to nobody in particular. "What about at home?" and "and Ronin?" are looked up with the question before them. None of it outlasts a restart.
 - **Told beside the question** — a small model forgets what's only in its long instructions, so `_beside` in `bot/features/chat.py` adds a line to some: pick one ("who's the
   hottest"), rank them, or say why. Called out on who it picked or left out, it gets the bit where it caves and over-apologizes: the joke's on it, and it's only told
-  about the bit then, so it never starts it.
+  about the bit then, so it never starts it. When they're mad about its taste it's told to stand by it, and a list comes with one opinion.
+- **What they'd just said** — people split a thought in two and tag it in the second half. What the same person said there in the minute before, to nobody in
+  particular, goes along once, by the same rules about names.
 - **What it says** — the likeliest topic goes to the AI whole, the next ones in short, with a few lines on how to say it (`bot/how_to.py`): about
   3,000 characters, a third of what a question about films costs, and nothing about whoever's asking. A command there isn't, or a number of kernels
   that's not in the guide, and the answer isn't used. With no AI to be had it's the topic's `says`: the short answer, written the way the bot talks.
