@@ -17,7 +17,7 @@ import recaps
 import star_gaps
 import years
 from film_pool import LITTLE
-from tidbits import Look, _nth, both, bounds, facts, figure, pick
+from tidbits import THEIRS_TO_BRING_UP, Look, _nth, both, bounds, facts, figure, pick
 
 WORDS = 150                      # at most, all told
 FILMS, LATEST = 2, 5             # that a message names, and of somebody's last ones
@@ -227,11 +227,11 @@ def _person(p, low):
            f'{p.name}: no films this year yet.']
     if p.quiet:
         return out
-    look = p.look(year)
-    best = pick(look, years.LINES, 3)
+    look, say = p.look(year), [k for k in years.LINES if p.own or k not in THEIRS_TO_BRING_UP]
+    best = pick(look, say, 3)
     if not best:                                             # (in January there's more to say of the year before)
         year = str(int(year) - 1)
-        best = pick(p.look(year), years.LINES, 3)
+        best = pick(p.look(year), say, 3)
     if best:
         out.append(f"{p.name} in {year}: {'; '.join(years.LINES[key](g) for key, g in best)}.")
     seen = p.seen()

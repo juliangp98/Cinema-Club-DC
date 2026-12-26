@@ -337,6 +337,42 @@ def test_a_tenth_film_they_only_posted_about(c, listed):
     assert (p['film'], p['at'], p['poster_url']) == ('Ran', None, 'https://posters.test/ran.jpg' if listed else None)
 
 
+def test_nor_does_tonight_once_its_up_or_a_games(c, clock, monkeypatch):
+    import club_news
+    import game_posts
+    from app import app, db, GamePost
+    clock(hour=17)
+    says(c, 'Cy', show('GILDA', hour=21))
+    [post] = due('tonight')
+    up(post)
+    with app.app_context():
+        db.session.add(GamePost(group_id=1, kind='bingo_win', ref='nonsense', status='approved', payload_json='{}'))
+        db.session.commit()
+    saw(c, 'Bo', 9, day=-3)
+    tick()
+    saw(c, 'Bo')
+    monkeypatch.setattr(club_news, '_to_show', lambda *a: 1 / 0)
+    assert [p['n'] for p in due('news')] == [10]
+
+
+def test_a_stat_that_failed_once_gets_another_go(c, clock, monkeypatch):
+    import stat_news
+    from app import app, db, GamePost
+    with app.app_context():
+        db.session.add(GamePost(group_id=1, kind='news', ref='stat:2031:weeks:%d:4' % c['Bo'], status='approved',
+                                payload_json=json.dumps({'what': 'stat', 'user_id': c['Bo'], 'key': 'weeks', 'year': '2031', 'step': 4, 'films': [], 'day': NOON.date().isoformat()})))
+        db.session.commit()
+    status = lambda: [p.status for p in GamePost.query.filter(GamePost.ref.like('stat:%'))]
+    with monkeypatch.context() as m:
+        m.setattr(stat_news, 'told', lambda *a: 1 / 0)
+        assert handed('news', own=1) == []
+        with app.app_context():
+            assert status() == ['approved']
+    assert handed('news', own=1) == []                                                 # and one that doesn't stand is over
+    with app.app_context():
+        assert status() == ['expired']
+
+
 def test_one_that_cant_be_shown_doesnt_hold_up_the_rest(c, clock, monkeypatch):
     import club_news
     saw(c, 'Bo', 9, day=-3)

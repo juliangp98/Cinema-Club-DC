@@ -366,19 +366,24 @@ def preview(post):
     return out
 
 
+def _preview(group, post):
+    return preview(post)
+
+
 def ready_to_post(group, own=True):
     """Approved posts the bot should put in #movies now (the question only in its hours), and the club's own news
     (`own`: not for a bot from before it knew what those are)."""
     import club_news
     import places
+    import stat_news
     from app import GamePost
     now = _local_now(group)
-    out = club_news.to_post(group, now) if own else []
+    out = (stat_news.alone(group, club_news.to_post, now) or []) if own else []
     for post in GamePost.query.filter(GamePost.group_id == group.id, GamePost.status == 'approved', GamePost.kind.notin_(NEWS)).order_by(GamePost.id):
         if post.kind == 'trivia' and (post.ref != places.post_day(now).isoformat() or not places.posting(now)):
             continue
-        shown = preview(post)
-        if post.kind != 'bingo_win' or (shown['name'] and mode(group, 'bingo_win') == 'always'):
+        shown = stat_news.alone(group, _preview, post)       # (one that can't be shown doesn't hold up the rest)
+        if shown and (post.kind != 'bingo_win' or (shown['name'] and mode(group, 'bingo_win') == 'always')):
             out.append(shown)
     return out
 

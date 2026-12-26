@@ -441,11 +441,20 @@ async def _named_film(f, asker):
                          f"I don't know a film called **{plain(f[:100])}**.")
 
 
+async def _ranked(film, asker):
+    """Its place among the films the club has rated. None: no club, or whoever's asking isn't in it (or it can't be had: the card does without)."""
+    try:
+        return await api.get('/api/internal/film-ranks', **{'group_id': club(), **asker}, film=film['id']) if club() is not None and film.get('id') else None
+    except Exception as e:
+        if getattr(e, 'status', None) not in (403, 404):
+            print(f"film-ranks: {e!r}")
+        return None
+
+
 async def _film(f, w, p, asker):
     film, at, (start, end, when) = await _named_film(f, asker), await place(p), window(w)
     shows = await api.get('/api/internal/showtimes', **{**asker, **at.args}, movie_id=film['id'], theatre=at.theatre, start=start, end=end, limit=300)
-    ranked = await api.get('/api/internal/film-ranks', **{'group_id': club(), **asker}, film=film['id']) if club() is not None and film.get('id') else None
-    embed = embeds.movie_embed(shows, film, ranked)
+    embed = embeds.movie_embed(shows, film, await _ranked(film, asker))
     if not shows:
         embed.set_footer(text=f'Not playing{at.there} {when}')
     return film, at, shows, embed, ('Film page', f"{SITE_URL}/films/{film['id']}")

@@ -146,7 +146,7 @@ def test_what_only_the_club_is_asked(club):
             for uid in club['ids'][:1 + i % 3]:
                 db.session.add(s := Stub(user_id=uid, title=title, title_key=stubs.title_key(title), year=year, tmdb_id=870000 + i, seen_on=day, logged_on=day, place='home', source='post', rating=3 + i % 3 / 2))
                 db.session.flush()
-                if i != 2:                                                                         # (one film.s are in their diaries: nobody else can see those)
+                if i != 2:                                                                         # (one film's are in their diaries: nobody else can see those)
                     db.session.add(StubPost(message_id=f'p{s.id}', group_id=club['G'], stub_id=s.id, username=f'u{uid}', read_json=json.dumps({'rating': s.rating})))
         db.session.commit()
     seen, rated = numbers(club, 'seen'), numbers(club, 'rated')

@@ -15,9 +15,11 @@ NOON = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
 
 @pytest.fixture(autouse=True)
 def noon(monkeypatch):
-    """The club's clock at noon, whatever time the tests run."""
+    """The club's clock at noon, whatever time the tests run (from midnight to 2 AM it's still the day before to the bot)."""
     import game_posts
+    import places
     monkeypatch.setattr(game_posts, '_local_now', lambda *_: NOON)
+    monkeypatch.setattr(places, 'now_in', lambda *_: NOON)
 
 
 @pytest.fixture

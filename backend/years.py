@@ -14,7 +14,7 @@ from zlib import crc32
 
 import film_pool
 import places
-from tidbits import (FEW, KINDS, METRICS, Found, Look, Metric, Words, _as_lines, a_star, about, average, both, facts, find, hours, in_stars, number, pick, rare, ranked, stars,
+from tidbits import (FEW, KINDS, METRICS, THEIRS_TO_BRING_UP, Found, Look, Metric, Words, _as_lines, a_star, about, average, both, facts, find, hours, in_stars, number, pick, rare, ranked, stars,
                      start, times)
 
 
@@ -335,7 +335,7 @@ def everyone(group, year, may, said=None):
     people = sorted((uid for uid in set(may) & f.members if count[uid]), key=lambda uid: (f.names[uid].lower(), uid))
     for uid in people:
         if count[uid] >= ENOUGH and not f.quiet(uid):
-            theirs[uid] = [(key, g) for _, key, g in ranked(Look(f, year, uid, said=said and said(uid)), LINES)]
+            theirs[uid] = [(key, g) for _, key, g in ranked(Look(f, year, uid, said=said and said(uid)), [k for k in LINES if k not in THEIRS_TO_BRING_UP])]
     given = _give_out(theirs)
     out = []
     for uid in people:

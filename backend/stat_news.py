@@ -36,18 +36,21 @@ MOVED = 1                                # stars, before it's worth a word
 REPLIES = 2                              # in a club in a day, and one to anybody
 
 
-def alone(group, do, *args, **how):
-    """do(group, …), or None if anything goes wrong in it: the stats go without, and milestones, tonight, the games' posts and the month's
+TROUBLE = object()                       # what came of something that went wrong, where None says something else
+
+
+def alone(group, do, *args, otherwise=None):
+    """do(group, …), or `otherwise` if anything goes wrong in it: the stats go without, and milestones, tonight, the games' posts and the month's
     card still go out."""
     from sqlalchemy.exc import SQLAlchemyError
     from app import db
     try:
-        return do(group, *args, **how)
+        return do(group, *args)
     except Exception as e:
         print(f'stat_news: {do.__name__} (club {group.id}) failed: {e!r}')
         if do is pick or isinstance(e, SQLAlchemyError):     # (what it had begun; nothing else is waiting to be saved when it's asked)
             db.session.rollback()
-        return None
+        return otherwise
 
 
 # ─── What the channel has just heard ──────────────────────────────────────────

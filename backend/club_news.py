@@ -80,9 +80,11 @@ def to_post(group, now):
     q = GamePost.query.filter(GamePost.group_id == group.id, GamePost.kind.in_(tuple(on))).order_by(GamePost.id)
     for post in q.filter(GamePost.status == 'approved'):
         stat = post.ref.startswith('stat:')
-        if not on['stat' if stat else post.kind] or late(post, now) or not places.posting(now):
+        if not on['stat' if stat else post.kind] or not places.posting(now):
             continue
-        shown = stat_news.alone(group, _shown, post, now)    # (one that can't be shown doesn't hold up the rest)
+        shown = stat_news.alone(group, _shown, post, now, otherwise=stat_news.TROUBLE)      # (one that can't be shown doesn't hold up the rest)
+        if shown is stat_news.TROUBLE or shown is LATE:
+            continue
         if shown:
             out.append({'id': post.id, 'kind': post.kind, **shown})
         elif stat:
@@ -91,15 +93,19 @@ def to_post(group, now):
     out += stat_news.alone(group, stat_news.to_take_down) or []          # (whatever the hour, and whether or not they're still on)
     for post in q.filter(GamePost.status == 'posted', GamePost.kind == 'tonight', GamePost.message_id.isnot(None),
                          GamePost.ref >= (now - timedelta(days=1)).date().isoformat()):
-        shown = _to_show(post, group, now)
+        shown = stat_news.alone(group, _shown, post, now, True)
         if shown:
             out.append({'id': post.id, 'kind': 'tonight', 'edit': post.message_id,
                         'channel_id': json.loads(post.payload_json or '{}').get('channel_id'), **shown})      # (the bot may have moved since)
     return out
 
 
-def _shown(group, post, now):
-    return {'news': news, 'recap': _recap}.get(post.kind, _to_show)(post, group, now)
+LATE = object()
+
+
+def _shown(group, post, now, up=False):
+    """What it says now, LATE if it's had its day (one that's `up` already can't be), or None: there's nothing to say."""
+    return LATE if not up and late(post, now) else {'news': news, 'recap': _recap}.get(post.kind, _to_show)(post, group, now)
 
 
 # ─── Tonight ──────────────────────────────────────────────────────────────────
@@ -301,7 +307,7 @@ def news(post, group, now):
     from app import Theatre, User, db
     p = json.loads(post.payload_json or '{}')
     if p['what'] == 'stat':
-        told = stat_news.alone(group, stat_news.told, p, now)
+        told = stat_news.told(group, p, now)
         return told and {'what': 'stat', **told}
     who = db.session.get(User, p.get('user_id') or 0)
     if not may_name(who, group):

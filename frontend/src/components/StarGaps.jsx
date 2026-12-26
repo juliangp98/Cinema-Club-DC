@@ -27,7 +27,7 @@ export default function StarGaps({ userId, name, apiBase, groupId, me, refreshKe
         {data.sides.map(s => (
           <div key={s.key} className="star-gaps-side">
             <p>{s.text}</p>
-            <LeanBar {...s} label={s.counted} />
+            <LeanBar lower={s.lower} same={s.same} higher={s.higher} label={s.counted} />
           </div>
         ))}
       </div>

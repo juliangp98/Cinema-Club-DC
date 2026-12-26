@@ -776,3 +776,16 @@ def test_nothing_sold_out_says_so():
     from features import films
     assert embeds.schedule_embed({'days': []}, "What's on", empty_text=films.TICKETS['soldout'][2]).description == 'Nothing is sold out for that window.'
     assert embeds.schedule_embed({'days': []}, "What's on").description == 'Nothing on the calendar for that window.' == films.TICKETS[''][2]
+
+
+def test_a_film_card_does_without_the_clubs_stars(bot, monkeypatch):
+    """Whoever isn't in the club can look films up, and has no place in its ranking to see."""
+    import asyncio
+    from features import films
+
+    class Refuses:
+        async def get(self, *a, **k):
+            raise type('ApiError', (Exception,), {'status': 403})()
+    monkeypatch.setattr(films, 'api', Refuses())
+    monkeypatch.setattr(films, 'club', lambda: 1)
+    assert asyncio.run(films._ranked({'id': 5}, {'discord_user_id': '1'})) is None

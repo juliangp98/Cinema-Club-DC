@@ -87,8 +87,8 @@ def stat(group, name, by):
     if about:
         own = by is not None and by.id == about.id
         _allowed(about, group, 'stubs', own)
-        if not own and about.stats_shown is False:
-            raise Refused(f'{about.name} would rather not have that in the channel.', 403)
+        if not own and (about.stats_shown is False or name.split(':')[0] in tidbits.THEIRS_TO_BRING_UP):
+            raise Refused(f'{about.name} would rather not have that in the channel.' if about.stats_shown is False else f"That one's for {about.name} to post.", 403)
         told = tidbits.one(group, name, said=None if own else heard_of(about, group), own=own)
     else:
         told = tidbits.one(group, name, named=set(club_news.nameable(group)), heard=club_news.knows(group))

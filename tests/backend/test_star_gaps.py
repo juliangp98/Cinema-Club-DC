@@ -225,6 +225,55 @@ def test_the_channel_only_hears_of_stars_it_has_seen(c, clock):
     assert said() is None
 
 
+def by_themselves(c, key, by='Ana'):
+    """What goes in the channel when `by` posts Ana's (None: refused)."""
+    import person_cards
+    from app import app, db, Group, User
+    from refused import Refused
+    with app.test_request_context():
+        try:
+            return person_cards.stat(db.session.get(Group, 1), f"{key}:{c['Ana']}:2031", by and db.session.get(User, c[by]))['text']
+        except Refused:
+            return None
+
+
+def test_posting_your_own_gives_nobody_elses_away(c, clock):
+    """Cy shows ratings on the site, and the channel has never seen them: with Bo's there, Ana's post would say what they were."""
+    import person_cards
+    from app import app, db, Group, User
+    from test_years import told_all
+    everyone(c, {'Ana': 2, 'Bo': 4, 'Cy': 5}), told_all(c, 'Ana', 'Bo', 'Cy'), without_stars(c, 'Cy'), shares_ratings(c, 'Cy')
+    assert told(c, 'apart', 'Ana', to='Ana') == 'You gave Heat two stars. The rest of the club gave it 4.5 on average.'      # here, they're there to see
+    assert by_themselves(c, 'apart') is None is by_themselves(c, 'next_to_club')
+
+    def card():
+        with app.test_request_context():
+            return json.dumps(person_cards.recap(db.session.get(Group, 1), db.session.get(User, c['Ana']), '2031')['lines'])
+    assert 'the club' not in card()
+    member(c, 'Dee')
+    everyone(c, {'Dee': 3})
+    assert by_themselves(c, 'apart') == 'Ana gave Heat two stars. The rest of the club gave it 3.5 on average.'
+    assert by_themselves(c, 'next_to_club') == 'Ana rates films lower than the rest of the club this year: 6 of 6, by a star and a half on average.'
+    assert "Heat, 2 to the club's 3.5" in card()
+
+
+def test_being_alone_on_a_film_is_theirs_to_bring_up(c, clock):
+    """Nobody else posts it, and it isn't their line on the card the bot puts up by itself."""
+    import club_news
+    import recaps
+    from app import app, db, Group
+    from test_years import told_all
+    everyone(c, {'Ana': [.5, 4, 4, 4, 4, 4], 'Bo': 4.5, 'Cy': 4.5}), told_all(c, 'Ana', 'Bo', 'Cy')
+    assert by_themselves(c, 'apart', by='Ana').startswith('Ana gave Heat half a star.')
+    assert by_themselves(c, 'apart', by='Bo') is None is by_themselves(c, 'apart', by=None)
+    page = client(c['Bo']).get(f"/api/users/{c['Ana']}/tidbits?group_id=1").json
+    assert [t['share'] for t in page if t['name'].startswith('apart')] == [None]                               # …and there's no button that would
+    with app.test_request_context():
+        g = db.session.get(Group, 1)
+        lines = [p['line'] for named in (club_news.nameable(g), g and [c[n] for n in ('Ana', 'Bo', 'Cy')]) for p in recaps.everyone(g, '2031', named)]
+    assert lines and 'Heat' not in ' '.join(lines)
+
+
 def test_on_a_page_the_panel_says_it(c, clock):
     """So the lines over somebody's stubs don't, unless there's nothing else."""
     everyone(c, {'Ana': [3, 3, 3, 3, 4, 1.5], 'Bo': 4, 'Cy': 4})

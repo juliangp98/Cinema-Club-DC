@@ -244,7 +244,7 @@ def of(group, user, period, mine=False):
     every viewing, as on their stubs. names: whoever else is on it (a user id). `mine`: it's them looking."""
     import theatre_map
     from app import _brief_user
-    look = Look(tidbits.facts(group), period, user.id, mine, **({} if mine else _who_else(group)))
+    look = Look(tidbits.facts(group), period, user.id, mine, **({} if mine else _who_else(group)), aloud=not mine)
     views, whole_year, unnamed, city = look.views, len(period) == 4, _not_to_name(look), places.club_city(group)
     out = [v for v in views if v.out]
     shape, theatres = theatre_map.with_visits(city, club_stats.visits({user.id: [v.row for v in out]}), {}, (), {user.id}, on=False) if out else (None, [])

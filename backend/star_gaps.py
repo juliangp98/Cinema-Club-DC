@@ -106,9 +106,10 @@ def _beside(facts, who, given, posted=False, end=None):
 
 
 def of(look, whole=False):
-    """The films `look.who` rated in that time. Told to the channel, it's all from what's been posted there (`whole`: from what the club can see)."""
-    posted = look.said is not None and not whole
-    given = last(look.about, look.who, lambda it: look.mine or (it.posted if posted else it.open), look.start, look.end)
+    """The films `look.who` rated in that time. In the channel everyone else's stars are the ones it has seen, and so are theirs unless they're
+    the one telling it. (`whole`: from what the club can see.)"""
+    posted, theirs = look.aloud and not whole, look.said is not None and not whole
+    given = last(look.about, look.who, lambda it: look.mine or (it.posted if theirs else it.open), look.start, look.end)
     return _beside(look.facts, look.who, {same: (it.view.film, it.view, it.stars) for same, it in given.items()}, posted, look.end)
 
 

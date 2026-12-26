@@ -220,10 +220,12 @@ class Look:
     """A month or a year of one person's films (`who`), or of the whole club's. `mine`: they're looking at
     their own, so what nobody else knows about is there too. `named`: for the bot, the only people it can name (None:
     anyone), and `heard` (person, screening): whether the channel knows they were there. `said`: somebody else is telling
-    the channel about `who`, so only these screenings of theirs, and stars, that it has heard about already."""
+    the channel about `who`, so only these screenings of theirs, and stars, that it has heard about already. `aloud`: it's for the
+    channel, whoever tells it (themselves, too): everybody else's stars are only the ones it has seen."""
 
-    def __init__(self, facts, period, who=None, mine=False, named=None, heard=None, said=None):
+    def __init__(self, facts, period, who=None, mine=False, named=None, heard=None, said=None, aloud=False):
         self.facts, self.period, self.who, self.mine, self.named, self.heard, self.said = facts, period, who, mine, named, heard, said
+        self.aloud = aloud or said is not None
         self.about = facts.theirs(who) if mine else facts         # what it's of
         self.start, self.end = bounds(period)
         self.over = self.end <= facts.now
@@ -928,11 +930,12 @@ CLUBS = ('top_film', 'running_into', 'most_seen', 'biggest_night', 'only_one', '
 CARD = (*CLUBS, 'changed', 'oldest', 'longest', 'low_point')        # in the order a card has them (the year's: years.py)
 
 
+THEIRS_TO_BRING_UP = {'apart'}   # that somebody's alone on a film: nobody else puts it in the channel, the bot by itself least of all
 NOT_A_FILM = {'age', 'weeks', 'time_of_day', 'nights', 'second_time', 'next_to_club', 'next_to_all'}   # one film's poster beside these would say it's about that film
 
 # When one of somebody's is news again, once it's been said (stat_news.py: the bot says it in the channel by itself). One that counts
 # has steps, (the first ones, and then every so many); a record is news when it's beaten; one that drifts with every film is said once a year.
-# (Not `changed`: a post about that film gets a short reply there and then. Nor `apart`: that somebody's alone on a film is theirs to bring up.)
+# (Not `changed`: a post about that film gets a short reply there and then. Nor THEIRS_TO_BRING_UP.)
 RECORD, ONCE = 'record', 'once a year'
 STEPS = {'weeks': ((4,), 4), 'on_film': ((3, 5, 10), 10), 'again': ((2, 3, 4, 5), 5), 'holds_up': ((3, 4, 5), 5), 'longest_sit': RECORD,
          'genre': ONCE, 'age': ONCE, 'time_of_day': ONCE, 'second_time': ONCE, 'next_to_club': ONCE, 'next_to_all': ONCE}
@@ -1052,7 +1055,7 @@ def one(group, name, viewer=None, named=None, heard=None, said=None, own=False):
     if user and not mine and not own and user.stats_shown is False:
         return None
     try:
-        look = Look(f, period, user and user.id, mine, named, heard, said)
+        look = Look(f, period, user and user.id, mine, named, heard, said, aloud=own)
     except ValueError:
         return None
     found = find(look, key)
