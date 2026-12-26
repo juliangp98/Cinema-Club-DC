@@ -161,6 +161,7 @@ def table(i):
         ('GET', '/api/internal/clubs'): (OWN, {}),
         ('POST', '/api/internal/link/verify'): (OWN, {'code': 'NOTACODE'}),
         # Films, theatres and settings: nobody in them
+        ('GET', '/api/internal/bot-chat'): (ANYONE, {}),
         ('GET', '/api/internal/how-it-works'): (ANYONE, {'prompt': 'how does bingo work'}),
         ('GET', '/api/internal/films/find'): (ANYONE, {'q': 'the big evening'}),
         ('POST', '/api/internal/films/card'): (ANYONE, {'title': 'THE BIG EVENING'}),

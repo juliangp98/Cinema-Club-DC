@@ -8,7 +8,7 @@ export const CLUB_SETTINGS = {
     { key: "about", label: "About the club", icon: "edit", admin: true, was: ["settings-club"], rows: ["club-settings-city", "settings-admin"] },
     { key: "theatres", label: "Theatres", icon: "theatre", was: ["settings-theatres"], rows: [] },
     { key: "games", label: "Games", icon: "games", was: ["settings-games"], rows: ["emoji-puzzles"] },
-    { key: "posts", label: "What the bot posts", icon: "talk", was: ["settings-discord"], rows: ["club-settings-digest", "game-posts"] },
+    { key: "posts", label: "What the bot posts", icon: "talk", was: ["settings-discord"], rows: ["bot-chat", "club-settings-digest", "game-posts"] },
     { key: "answers", label: "Who sees answers", icon: "lock", was: ["club-settings-answers"], rows: [] },
     { key: "server", label: "Discord server", icon: "key", was: [], rows: ["club-settings-discord-server"] },
   ],

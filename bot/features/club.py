@@ -227,8 +227,39 @@ async def club_settings(m):
     c, mine = await api.get('/api/internal/club', **m.who), await api.get('/api/internal/members/mine', **m.who)
     return menu.Card(club_embeds.settings_embed(s, starts_now, c['members'], len(mine['asking'])), [[
         menu.button('What the bot posts', menu.to('bot-posts')), menu.button('Who sees answers', menu.to('starts')),
-        menu.button('Games', menu.to('club-games')), menu.button('Members', menu.to('members'))]] if s['may'] else [],
+        menu.button('Games', menu.to('club-games')), menu.button('Members', menu.to('members')), menu.button("CinemaBot's chat", menu.to('quiet'))]] if s['may'] else [],
         site=('All of them, on the site', club_embeds.SETTINGS_URL) if s['may'] else None)
+
+
+# Its AI's answers, off for a while or until somebody turns them on again: /quiet does it in one go.
+
+@menu.command('quiet', "Stop my AI replies here for a while, or turn them back on (server admins)")
+@app_commands.describe(how_long='Leave it out to see whether they\'re on')
+@app_commands.rename(how_long='for')
+@app_commands.choices(how_long=[app_commands.Choice(name=n, value=v) for v, n in (
+    ('15m', '15 minutes'), ('1h', 'An hour'), ('morning', 'Until 9 in the morning'), ('off', 'Until I turn it back on'), ('on', 'Turn it back on'))])
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.guild_only()
+async def quiet_cmd(interaction: discord.Interaction, how_long: app_commands.Choice[str] = None):
+    if how_long:
+        await menu.press(interaction, menu.to('hush', how=how_long.value), new=True)
+    else:
+        await menu.open(interaction, 'quiet')
+
+
+@menu.screen('quiet', parent='club-settings')
+async def quiet(m):
+    """Whether it answers when it's talked to, and for how long it doesn't."""
+    s = await club_choices(m)
+    rows = [[menu.button(label, menu.to('hush', how=how)) for how, label in s['chat_choices']],
+            [menu.button('Turn it back on', menu.to('hush', how='on'), 'main')] if not s['bot_chat']['on'] else []] if s['may'] else []
+    return menu.Card(club_embeds.quiet_embed(s), rows, site=('On the site', f'{club_embeds.SETTINGS_URL}&page=posts') if s['may'] else None)
+
+
+@menu.action('hush')
+async def hush(m, how=''):
+    await choose_for_club(m, bot_chat=how)
+    return menu.to('quiet')
 
 
 @menu.screen('starts', parent='club-settings')

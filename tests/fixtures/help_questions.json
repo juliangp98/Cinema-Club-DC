@@ -205,7 +205,9 @@
   "how do i become an admin": "roles",
   "what's an organizer": "roles",
   "can i use this in my own server": "connect-server run-your-own",
-  "what's this server for": "about clubs bot"
+  "what's this server for": "about clubs bot",
+  "how do i turn off your replies": "quiet-bot",
+  "how do we mute cinemabot": "quiet-bot"
  },
  "films": [
   "the third act doesn't work",

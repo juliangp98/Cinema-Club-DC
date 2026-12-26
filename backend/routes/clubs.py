@@ -250,7 +250,7 @@ def get_group(slug):
 def organizer_fields():
     import game_posts
     return {'theatres', 'puzzle_enabled', 'rotation', 'trivia_enabled', 'trivia_anytime', 'trivia_source', 'quizzes', 'emoji_approval', 'bingo_enabled', 'bingo_home',
-            'notes_enabled', 'digest_enabled', 'announce_theatres', 'tonight_post', 'milestones_post', 'stats_post', 'recap_post', 'quote_replies', 'show',
+            'notes_enabled', 'digest_enabled', 'announce_theatres', 'tonight_post', 'milestones_post', 'stats_post', 'recap_post', 'quote_replies', 'bot_chat', 'show',
             'challenges_enabled', 'challenge_max_stake', 'challenge_backing',
             *game_posts.SETTINGS.values()}
 
@@ -294,7 +294,10 @@ def update_group(slug):
         theatres_list = data.get('theatres', [])
         group.theatres = ','.join(s for s in theatres_list if s in valid_slugs)
     import bot_posts
+    import bot_talk
     bot_posts.choose(group, data)                             # what the bot posts by itself
+    if isinstance(data.get('bot_chat'), str):                 # its AI's answers: off for a while, off, or on
+        bot_talk.choose(group, data['bot_chat'])
     if isinstance(data.get('announce_theatres'), list):       # 7g: which theatres' new showtimes post in #movies
         bot_posts.announce(group, data['announce_theatres'])
 

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useJson } from "../api";
-import { lately } from "../dates";
+import { lately, shortTime } from "../dates";
 import { CardState } from "../ui/Loading";
+import Select from "../ui/Select";
 import { SettingRow, SettingsGroup, SwitchRow } from "../ui/Settings";
 import { Segmented } from "../ui/TicketRow";
 import ToggleChip from "../ui/ToggleChip";
@@ -70,6 +71,23 @@ function NewShowtimes({ row, group, apiBase, club }) {
   );
 }
 
+// Whether its AI answers when it's talked to, or for how long it doesn't: the bot's /quiet (backend/bot_talk.py). It stops right away.
+const QUIET = [["on", "On"], ["15m", "Off for 15 minutes"], ["1h", "Off for an hour"], ["morning", "Off until 9 in the morning"], ["off", "Off until it's turned back on"]];
+
+function BotChat({ chat, club }) {
+  const now = chat.on ? "on" : chat.until ? "till" : "off";
+  const options = QUIET.map(([value, label]) => ({ value, label }));
+  if (now === "till") options.unshift({ value: "till", label: `Off until ${shortTime(chat.until)}` });
+  return (
+    <SettingsGroup title="When somebody talks to it">
+      <SettingRow id="bot-chat" label="CinemaBot's chat" hint={chat.on ? "It answers when somebody tags it or DMs it. An AI service (Groq) writes what it says."
+        : "Tag it or DM it and it only reacts with a sleepy face, or gives you the Help guide's own words about how something works. Its menus, games and posts carry on."}>
+        <Select label="CinemaBot's chat" value={now} options={options} onChange={v => v !== "till" && club.set("bot_chat")(v)} />
+      </SettingRow>
+    </SettingsGroup>
+  );
+}
+
 export default function BotPosts({ group, apiBase, base, club }) {
   const { data: bot, error, reload } = useJson(`${base}/bot-posts`);
   if (!bot) return <CardState what="what the bot posts" error={error} onRetry={reload} />;
@@ -77,7 +95,8 @@ export default function BotPosts({ group, apiBase, base, club }) {
   const off = [!group.trivia?.enabled && "The question of the day", !group.bingo?.enabled && "bingo"].filter(Boolean);
   return (
     <>
-      <p className="ui-hint ui-settings-intro">{bot.connected ? `These go up in ${where} without anyone asking. Nobody gets pinged, except in the Monday digest, by their own choice.`
+      {bot.connected && group.bot_chat && <BotChat chat={group.bot_chat} club={club} />}
+      <p className="ui-hint ui-settings-intro">{bot.connected ? `Everything below goes up in ${where} without anyone asking. Nobody gets pinged, except in the Monday digest, by their own choice.`
         : <>There's no Discord server, so all there is to post is the Monday digest, here on the site. An admin can <Link to={settingsPath(CLUB_SETTINGS, "server")}>connect one</Link>.</>}</p>
       <GamePostsWaiting apiBase={apiBase} slug={group.slug} />
       {bot.groups.map(g => (

@@ -16,7 +16,7 @@ import { clubPage, mockApi, reply, renderPage } from "./support";
 const REPO = join(__dirname, "../..");
 const user = { id: 1, name: "Ana", email: "ana@x.test", avatar_kind: "initials", avatar_color: "#e8a838", discord_linked: true, share_prefs: {} };
 const group = { id: 1, slug: "club", name: "Club", description: "", discord: true, is_public: true, city: "dc", member_count: 2, role: "admin", theatres: ["afi"], announce_theatres: ["afi"],
-  tonight_post: true, milestones_post: true, quote_replies: true, digest: { enabled: true }, count_posts: true, show: { lists: "channel" },
+  tonight_post: true, milestones_post: true, quote_replies: true, bot_chat: { on: true, until: null }, digest: { enabled: true }, count_posts: true, show: { lists: "channel" },
   trivia: { enabled: true, anytime: true, post: "ask" }, bingo: { enabled: true, card_post: "always", wins_post: "always" }, notes: { enabled: true },
   quizzes: { emoji: true, still: true }, emoji_approval: true, challenges: { enabled: true, max_stake: 10 } };
 const shell = { user, group, groupId: 1, role: "admin", canParticipate: true, multiCity: true, city: "dc", cities: [{ slug: "dc", name: "DC", short: "DC", areas: [] }, { slug: "tv", name: "Testville", short: "TV", areas: [] }] };

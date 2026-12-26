@@ -50,7 +50,7 @@ def said(i):
         'asked': dict(q=i.question), 'trivia-say': dict(q=i.question, c=0), 'trivia-more': None, 'quiz': dict(g='higher_lower'),
         'quiz-go': dict(g='higher_lower'), 'suggest': None, 'suggest-one': None, 'quiz-say': dict(r=i.round, t=1, c='a'), 'over': dict(r=i.round),
         'quiz-not': dict(r=i.round), 'bingo': dict(u=i.u['Wilhelmina']), 'bingo-post': dict(a='1'),
-        'rotate': dict(k='order'),
+        'rotate': dict(k='order'), 'hush': dict(how='off'),
         'closest': dict(r=i.closest), 'closest-say': dict(r=i.closest), 'closest-off': dict(r=i.closest), 'closest-new': None, 'closest-go': dict(i='abc'),
         'new': dict(w=w), 'new-amount': None, 'new-more': None, 'new-send': dict(i='abc'), 'challenges': None, 'challenge': dict(c=i.challenge),
         'chal-asked': dict(c=i.challenge), 'chal-do': dict(c=i.challenge, a='accept'), 'chal-games': dict(c=i.challenge, n=3),
@@ -115,7 +115,7 @@ def commands(i):
     choice = lambda v: NS(value=v, name=v)
     options = {'films': [{}, {'film': 'THE BIG EVENING'}, {'theatre': 'afi'}, {'when': 'week'}], 'profile': [{}, {'member': member(i.d['Wilhelmina'], 'Wilhelmina')}],
                'play': [{}, {'game': 'higher_lower'}], 'club': [{}, {'show': choice('channel')}], 'leaderboard': [{}, {'show': choice('channel')}],
-               'help': [{}], 'setup': [{}, {'code': 'NOTACODE'}], 'cinemabot': [{}]}
+               'help': [{}], 'setup': [{}, {'code': 'NOTACODE'}], 'cinemabot': [{}], 'quiet': [{}, {'how_long': choice('off')}]}
     assert set(tree) == set(options)
     for name, takes in options.items():
         known = set(inspect.signature(tree[name].callback).parameters)

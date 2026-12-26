@@ -231,6 +231,7 @@ class Group(db.Model):
     stats_post = db.Column(db.Boolean, default=False)        # …and somebody's films adding up to something new (stat_news.py)
     # …and the quotes it drops into the talk there (quote_replies.py): the one that's on until an organizer turns it off
     quote_replies = db.Column(db.Boolean, default=True)
+    chat_off_until = db.Column(db.DateTime)                  # CinemaBot's AI doesn't answer here till then (UTC); None: it does (bot_talk.py)
     show_json = db.Column(db.Text)                           # {kind: me | channel}: where the bot's answers start (showing.py)
     # The Monday digest: in the Feed and the bell, and in the club's Discord
     # server. Off for new clubs; on for the home club, which always had it.
@@ -268,7 +269,7 @@ class Group(db.Model):
             'count_posts': bool(self.count_posts),
             'tonight_post': bool(self.tonight_post), 'milestones_post': bool(self.milestones_post), 'stats_post': bool(self.stats_post),
             'recap_post': bool(self.recap_post),
-            'quote_replies': self.quote_replies is not False,
+            'quote_replies': self.quote_replies is not False, 'bot_chat': __import__('bot_talk').state(self),
             'show': __import__('showing').places_for(self),
             'digest': {'enabled': bool(self.digest_enabled)},
             'quizzes': __import__('quizzes').switches(self), 'emoji_approval': bool(self.emoji_approval),

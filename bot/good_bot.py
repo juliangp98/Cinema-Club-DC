@@ -61,6 +61,8 @@ WEAK = {
 # An emoji and nothing else, sent straight to it.
 FACES = {'scold': '👎🖕🤮💩', 'love': '❤🥰😍😘🫶', 'praise': '👍👏🔥🙌💯😎🫡', 'laugh': '😂🤣💀😆😹'}
 
+ASLEEP = '😴'                    # what a message to it gets while its AI is off (/quiet)
+
 FILLER = set("""bot robot you u ur your you're youre the a an this that that's thats is it it's its was so such very really actually pretty just too
     lol lmao haha wow omg oh ooh ah ok okay yes yeah yep hey and man dude bro buddy pal little old my our friend again ever what much always as
     i i'm im we guys please pls damn dang fucking fuckin freaking well there one of them for now to me all time""".split())

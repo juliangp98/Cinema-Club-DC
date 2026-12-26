@@ -445,6 +445,10 @@
   "play-friends": {
    "label": "With friends",
    "to": "/play/friends"
+  },
+  "club-bot-chat": {
+   "label": "Club settings → What the bot posts",
+   "to": "/club?tab=settings&page=posts#bot-chat"
   }
  },
  "sections": [
@@ -1063,6 +1067,13 @@
      "also": "privately question",
      "says": "yes. tag me, or just DM me: how many films you've seen, what you gave one, who's ahead, or how anything here works. in a channel I only know what's been said there already. in a DM I know all of yours.",
      "a": "Yes. Tag it in your club's server (“@CinemaBot how many films have I seen this year?”), or just write to it in a DM, where it answers everything. Try “what did I think of Heat?”, “who's seen the most?”, “has Ben seen Alien?”, “what did we think of Heat?”, “am I harder on films than the club?”. It knows your numbers and your ratings of a film each time you saw it, who's ahead, and the club's month and year. In a channel, where everybody reads the answer, it's only told what's been said there already, even about you: a film or a rating you never posted stays out of it. In a DM it has all of yours. About anybody else it only has what your club can already see, and nothing about somebody who's turned off “Milestones, stats and the month's card” in [Settings → Privacy](privacy-milestones). It keeps the thread: “and Ronin?” or “answer my question” works, and if you reply to somebody's message and tag it, that message goes along. An AI service (Groq) writes the answer: a few of those numbers go with your message, with people's names and nothing else about them, and only when that's what you asked. If it isn't told something it should say it doesn't know. Ask it how anything here works, too: “how does bingo work?”, “how do I get kernels?”, or just “how does this work?” in reply to something it posted. That answer comes from this Help, with a button that opens the right place and a link to read more, and it names nobody."
+    },
+    {
+     "id": "quiet-bot",
+     "q": "Can I turn CinemaBot's replies off?",
+     "also": "stop mute shut up silence timeout pause disable quiet chat ai answers",
+     "says": "organizers and server admins can. /quiet in the server, for 15 minutes, an hour, until 9 in the morning, or until you turn it back on. it stops right away. my menus, games and posts carry on.",
+     "a": "Whoever runs the club can, for everybody in it: run /quiet in the Discord server (it takes Manage Server there) and pick 15 minutes, an hour, until 9 in the morning, or until you turn it back on. Organizers and admins have the same in /club, Club settings, CinemaBot's chat, and on the site in [Club settings → What the bot posts](club-bot-chat). It stops right away, even an answer it was in the middle of writing, in the server and in the club's DMs. While it's off, it only reacts to a tag with a sleepy face, or gives you this guide's own words if you asked how something works. Its menus, games, posts and film quotes carry on: each has [a switch of its own](help:channel-posts). When it's back it starts afresh, with nothing of what was said before."
     },
     {
      "id": "answers-start",

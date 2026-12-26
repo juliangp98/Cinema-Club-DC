@@ -307,6 +307,12 @@ def migrate():
         db.session.commit()
     except Exception:
         db.session.rollback()   # already added
+    # Whether CinemaBot's AI answers in a club: it does, everywhere, until somebody turns it off (Dec 2026).
+    try:
+        db.session.execute(db.text("ALTER TABLE 'group' ADD COLUMN chat_off_until DATETIME"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()   # already added
     # SEO (Oct 2026): with the site open to search engines, the Discord
     # server's club becomes invite-only — not listed on the Clubs page, and
     # strangers can't ask to join (an admin can change it in Club settings).

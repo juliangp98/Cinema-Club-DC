@@ -4,7 +4,7 @@ quote, and what the club has the bot do. (The leaderboard's is embeds.leaderboar
 The first four can go in the channel. Who's named there is the backend's to say: everyone it
 doesn't name is only counted.
 """
-from datetime import date
+from datetime import date, datetime
 
 import discord
 
@@ -162,9 +162,24 @@ def settings_embed(s, starts, members, asking):
     posts = [x for x in (_said(s['posts']), _theatres(s) and f'New showtimes at {_theatres(s)}') if x]
     for name, said in (('What the bot posts', ', '.join(posts)), ('Who sees answers', '\n'.join(f"{words}: {', '.join(kinds)}" for words, kinds in _who_sees(starts) if kinds)),
                        ('Games', ', '.join(g['label'] for g in s['games'] if g['on'])),
-                       ('Members', f"{members}." + (f" {start(number(asking))} {'person is' if asking == 1 else 'people are'} asking to join." if asking else ''))):
+                       ('Members', f"{members}." + (f" {start(number(asking))} {'person is' if asking == 1 else 'people are'} asking to join." if asking else '')), ("CinemaBot's chat", _chat_now(s['bot_chat']))):
         embed.add_field(name=name, value=embeds._short(said, 1024) or 'None', inline=False)
     return embed
+
+
+def _chat_now(chat):
+    if chat['on']:
+        return 'On'
+    return f"Off until <t:{int(datetime.fromisoformat(chat['until']).timestamp())}:t>" if chat['until'] else 'Off'
+
+
+def quiet_embed(s):
+    """Whether its AI answers when it's talked to (/quiet)."""
+    on = s['bot_chat']['on']
+    lines = [f"**{_chat_now(s['bot_chat'])}.** " + ("When somebody tags me or DMs me, an AI writes what I say. Turn that off here, and it stops right away." if on else
+             "Tag me or DM me and I'll only react with a sleepy face, or give you the Help guide's own words if you asked how something works."), '',
+             'My menus, games and posts carry on either way, and so do the film quotes.']
+    return _card("CinemaBot's chat", '\n'.join([*lines, *([] if s['may'] else ['', ORGANIZERS])]), f'{SETTINGS_URL}&page=posts')
 
 
 def starts_embed(now):

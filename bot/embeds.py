@@ -892,6 +892,7 @@ HELP_SECTIONS = [
 ]
 ADMIN_HELP = ('For server admins (members don\'t see these)', [
     ('/setup', "connect this server to your club, see where I post, or move me. Club settings are there too"),
+    ('/quiet', "stop my AI replies for 15 minutes, an hour, the night, or until you turn them back on. It's right away. Organizers have it in `/club`, Club settings"),
     ('Edit member', 'press and hold (or right-click) someone, then Apps: their Letterboxd and watches'),
     ('Members', "in `/club`, for the club's admins: Edit someone, and No Letterboxd yet, with a box for each and a Connect button for the channel"),
 ])

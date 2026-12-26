@@ -722,9 +722,10 @@ def internal_quote_named():
     group = db.session.get(Group, _quote_group() or 0)
     if not group or group.quote_replies is False:
         return jsonify({'line': None, 'random': False})
+    import bot_talk
     import quote_replies
     earlier = [str(t)[:600] for t in data.get('earlier') or []][:quote_replies.EARLIER]
-    line, named = quote_replies.reply(group, str(data.get('text') or ''), earlier, may_write=bool(data.get('write')))
+    line, named = quote_replies.reply(group, str(data.get('text') or ''), earlier, may_write=bool(data.get('write')) and not bot_talk.off(group))
     return jsonify({'line': line, 'random': not named})
 
 

@@ -8,6 +8,7 @@ from datetime import timedelta
 from app import BotSetting, CommandUse, DiscordServer, GroupMembership, User, app, db, discord_group, jsonify, request, Group
 from routes.internal.common import club_admin, club_only, is_read_only, organizes, require_internal, runs_club, resolve_discord_user
 import bot_posts
+import bot_talk
 import discord_servers
 import emoji_plots
 import game_switches
@@ -158,7 +159,8 @@ def internal_showing():
 def internal_club_settings():
     """A club's settings, for the bot's menu: {may, posts (bot_posts.py's rows), whens: what they're listed under, games (game_switches.py's), rotation: what comes up each day (rotation.choices), puzzles: whether
     there are emoji puzzles for this person to look after, admin: whether they can edit members, theatres: [{slug, name, short_name, on}]: the ones it follows, and any others
-    whose new showtimes go up}. POST {posts: {key: value}}, {games: {key: bool}}, {rotation: {puzzles, kinds, shuffled}} or {theatres: [slugs]}, …who: change them, as Club settings on the site does. `may`, and who can: common.runs_club."""
+    whose new showtimes go up, bot_chat: whether its AI answers (bot_talk.state), chat_choices: how long it can be off}. POST {posts: {key: value}}, {games: {key: bool}},
+    {rotation: {puzzles, kinds, shuffled}}, {theatres: [slugs]} or {bot_chat: 'on' or how long it's off}, …who: change them, as Club settings on the site does. `may`, and who can: common.runs_club."""
     data = (request.json or {}) if request.method == 'POST' else request.args
     group = db.session.get(Group, data.get('group_id')) if data.get('group_id') else None
     if not group:
@@ -175,13 +177,23 @@ def internal_club_settings():
             return jsonify({'error': wrong}), 400
         if isinstance(data.get('theatres'), list):
             bot_posts.announce(group, data['theatres'])
+        if isinstance(data.get('bot_chat'), str):
+            bot_talk.choose(group, data['bot_chat'])
         db.session.commit()
     on, theirs = bot_posts.announced(group), places.club_slugs(group)
     check = emoji_plots.to_check(group)
     puzzles = bool(group.emoji_approval or check['waiting'] or check['in_game']) and organizes(data, group) is None      # (whoever runs the server, by itself, isn't)
     admin, asked = club_admin(data)[2] is None, should_count.how_many(group, resolve_discord_user(data)[0]) if organizes(data, group) is None else 0
-    return jsonify({'may': err is None, 'admin': admin, 'posts': bot_posts.rows(group), 'games': game_switches.rows(group), 'rotation': rotation.choices(group), 'puzzles': puzzles, 'answers': asked, 'whens': [list(w) for w in bot_posts.WHENS], 'theatres': [
+    return jsonify({'may': err is None, 'admin': admin, 'posts': bot_posts.rows(group), 'games': game_switches.rows(group), 'rotation': rotation.choices(group), 'puzzles': puzzles, 'answers': asked, 'bot_chat': bot_talk.state(group), 'chat_choices': [list(c) for c in bot_talk.CHOICES], 'whens': [list(w) for w in bot_posts.WHENS], 'theatres': [
         {'slug': t.slug, 'name': t.name, 'short_name': t.short_name or t.name, 'on': t.slug in on} for t in places.theatres_in() if t.slug in theirs or t.slug in on]})
+
+
+@app.route('/api/internal/bot-chat')
+@require_internal
+def internal_bot_chat():
+    """Whether the bot's AI answers in this club (bot_talk.state). Asked before every answer, and again before what it wrote is sent."""
+    group = db.session.get(Group, request.args.get('group_id', type=int) or 0)
+    return jsonify(bot_talk.state(group) if group else {'on': False, 'until': None})
 
 
 @app.route('/api/internal/commands/used', methods=['GET', 'POST'])

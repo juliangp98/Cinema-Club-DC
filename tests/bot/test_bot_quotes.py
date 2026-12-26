@@ -89,8 +89,9 @@ def test_a_line_goes_in_the_channel_on_its_own(seeded):
     for _ in range(4):
         seen.add(a.press('Another').at)
     assert seen - {first} and len(a.channel.up) == 1                                                  # looking for one posts nothing
-    a.press('Post it here')
-    assert len(a.channel.up) == 2 or a.at == first
+    if a.at != first:                                                                                 # (it's random: that one's up already)
+        a.press('Post it here')
+        assert len(a.channel.up) == 2
 
 
 def test_a_very_long_line_goes_up_whole(seeded):

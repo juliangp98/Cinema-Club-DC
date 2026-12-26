@@ -1,8 +1,10 @@
 """/club: the club at a glance, the leaderboard, the month, theatres and keys, members, and the
 club's settings for the bot (Quotes: test_bot_quotes.py). Who's named in the channel is each
 member's say; who changes the settings is the backend's."""
+import re
 import asyncio
 from datetime import datetime
+from types import SimpleNamespace as NS
 
 import pytest
 
@@ -239,12 +241,33 @@ def test_club_settings_are_the_organizers_and_whoever_runs_the_server(bot):
     assert 'Club settings' not in ana().open('club').labels
     for phone in (Phone('oz', uid=9204), Phone('sam', uid=9299, manages=True)):
         phone.open('club').press('Club settings')
-        assert phone.labels == ['What the bot posts', 'Who sees answers', 'Games', 'Members', 'Back', 'Home', 'All of them, on the site']      # the site's names
+        assert phone.labels == ['What the bot posts', 'Who sees answers', 'Games', 'Members', "CinemaBot's chat", 'Back', 'Home', 'All of them, on the site']      # the site's names
         said = fields(phone.embed)
-        assert list(said) == ['What the bot posts', 'Who sees answers', 'Games', 'Members'] and said['What the bot posts'] == 'Quotes in the talk, Monday digest'
+        assert list(said) == ['What the bot posts', 'Who sees answers', 'Games', 'Members', "CinemaBot's chat"] and said['What the bot posts'] == 'Quotes in the talk, Monday digest'
         assert said['Who sees answers'].startswith('The channel: ') and '\nOnly them: ' in said['Who sees answers'] and said['Members'] in ('5.', '6.')            # (Sam's in it from now on)
         assert phone.press('Members').at == 'members' and phone.press('Back').at == 'club-settings'
     assert 'each server\'s own' in Phone('oz', uid=9204, guild_id=None).open('club-settings').text
+
+
+def test_quiet_turns_its_answers_off_and_back_on(bot):
+    """/quiet does it in one go; the same screen is under Club settings, for whoever may change those."""
+    from app import app, db, Group
+    from features import club as club_screens
+    import bot_talk
+    choice = lambda v: NS(value=v)
+    off = lambda: (db.session.expire_all(), bot_talk.off(db.session.get(Group, 1)))[1]
+    sam = Phone('sam', uid=9299, manages=True).type(club_screens.quiet_cmd, how_long=choice('1h'))
+    with app.app_context():
+        assert off() and re.search(r'\*\*Off until <t:\d+:t>\.\*\*', sam.text) and sam.words == 'Saved.'
+        assert sam.labels[:5] == ['15 minutes', 'An hour', 'Until 9 in the morning', "Until it's turned back on", 'Turn it back on']
+        sam.press('Turn it back on')
+        assert not off() and '**On.**' in sam.text and 'Turn it back on' not in sam.labels
+        oz = Phone('oz', uid=9204).open('club-settings').press("CinemaBot's chat").press("Until it's turned back on")          # an organizer, with no Manage Server
+        assert off() and '**Off.**' in oz.text and fields(oz.press('Back').embed)["CinemaBot's chat"] == 'Off'
+        a = ana().open('quiet')
+        assert '**Off.**' in a.text and "The club's organizers and admins change this" in a.text and a.labels == ['Back', 'Home']
+        a = ana().type(club_screens.quiet_cmd, how_long=choice('on'))                                      # Discord hides it from them, and the backend says no
+        assert off() and 'organizer' in a.text.lower()
 
 
 def test_what_the_bot_posts(bot):

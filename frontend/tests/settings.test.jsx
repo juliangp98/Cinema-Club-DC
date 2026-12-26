@@ -384,7 +384,7 @@ test("organizers choose what the bot posts by itself, in the backend's words and
   clubPage("posts", group, { isAdmin: false });
   const day = await screen.findByRole("group", { name: "Every day" });
   expect(within(day).getByText("If someone's going out.")).toBeInTheDocument();
-  expect(screen.getByText(/^These go up in #films without anyone asking/)).toBeInTheDocument();
+  expect(screen.getByText(/^Everything below goes up in #films without anyone asking/)).toBeInTheDocument();
   expect(within(day).getByRole("switch", { name: "What's on tonight" })).toBeChecked();
   const quotes = screen.getByRole("switch", { name: "Quotes in the talk" });
   expect(quotes).toBeChecked();                                          // on until somebody turns it off
@@ -392,6 +392,30 @@ test("organizers choose what the bot posts by itself, in the backend's words and
   await userEvent.click(quotes);
   await userEvent.click(screen.getByRole("switch", { name: "Monday digest" }));
   expect(calls.filter(c => c.method === "PUT").map(c => c.body)).toEqual([{ tonight_post: false }, { quote_replies: false }, { digest_enabled: true }]);
+});
+
+test("CinemaBot's answers go off for a while, or until somebody turns them back on", async () => {
+  const group = { id: 1, slug: "club", name: "Club", discord: true, bot_chat: { on: true, until: null } };
+  const until = "2026-12-26T21:40:00Z";
+  const calls = mockApi({ "GET /api/groups/club/game-posts": { waiting: [], skipped: [] }, "GET /api/groups/club/bot-posts": botPosts([["digest_enabled", "Monday digest"]]),
+    "PUT /api/groups/club": body => ({ ...group, bot_chat: body.bot_chat === "on" ? { on: true, until: null } : { on: false, until: body.bot_chat === "off" ? null : until } }) });
+  function Club() {                                                             // (the page loads the club again after a save)
+    const [now, setNow] = useState(group);
+    return <ClubSettings group={now} apiBase="" isAdmin={false} onChanged={setNow} />;
+  }
+  renderPage(<Club />, { route: "/club?tab=settings&page=posts" });
+  const chat = await screen.findByRole("combobox", { name: "CinemaBot's chat" });
+  expect(chat).toHaveValue("on");
+  expect(within(chat).getAllByRole("option").map(o => o.textContent)).toEqual(["On", "Off for 15 minutes", "Off for an hour", "Off until 9 in the morning", "Off until it's turned back on"]);
+  await userEvent.selectOptions(chat, "1h");
+  await waitFor(() => expect(chat).toHaveValue("till"));                       // and says when it's back
+  expect(chat.selectedOptions[0].textContent).toMatch(/^Off until \d+:\d\d [AP]M$/);
+  expect(screen.getByText(/only reacts with a sleepy face/)).toBeInTheDocument();
+  await userEvent.selectOptions(chat, "off");
+  await waitFor(() => expect(chat).toHaveValue("off"));
+  await userEvent.selectOptions(chat, "on");
+  await waitFor(() => expect(chat).toHaveValue("on"));
+  expect(calls.filter(c => c.method === "PUT").map(c => c.body)).toEqual([{ bot_chat: "1h" }, { bot_chat: "off" }, { bot_chat: "on" }]);
 });
 
 test("with no Discord server there's the digest, and where to connect one", async () => {
