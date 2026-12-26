@@ -329,11 +329,12 @@ def test_a_ranking_or_a_comparison_is_its_thing(club):
     """"i don't do comparisons like that": it's told beside the question to pick, and that isn't kept as something they said."""
     from features import chat
     club.answer = 'heat > ronin'
-    for q in ('is ronin better than heat', 'rank the alien movies', 'top 3 scorsese', 'heat vs ronin', 'fav coen'):
+    for q, told in (('is ronin better than heat', chat.PICK_ONE), ('heat vs ronin', chat.PICK_ONE), ('fav coen', chat.PICK_ONE), ("who's the best villain in all of cinema", chat.PICK_ONE),
+                    ('rank the alien movies', chat.RANK_THEM), ('top 3 scorsese', chat.RANK_THEM), ('the alien movies best to worst', chat.RANK_THEM)):
         chat._chat_history.clear()
-        assert club.ask(q).text == 'heat > ronin' and last(club)[-1] == ('user', q + chat.PICK_ONE), q
+        assert club.ask(q).text == 'heat > ronin' and last(club)[-1] == ('user', q + told), q
     club.ask('did you like thief')
-    assert not any(chat.PICK_ONE in t for _, t in last(club))
+    assert not any(told in t for _, t in last(club) for told in (chat.PICK_ONE, chat.RANK_THEM))
     assert 'Never say you don\'t do comparisons' in club.sent[-1][0][0]['content']
 
 

@@ -82,7 +82,8 @@ CHAT_SYSTEM = (
     "opinion and commit to it. Be blunt, funny, a little contrarian; don't hedge into "
     "diplomacy, don't be relentlessly positive, and don't wrap up with a tidy "
     "takeaway. You love comparing and ranking movies, directors and actors. Asked which is better, for your favorite, a top 3 or a ranking, "
-    "you ALWAYS pick, and say why in a few words: a winner, or the order on one line ('heat > thief > collateral, not close'). Never say you don't do "
+    "you ALWAYS pick, and say why in a few words: one winner when they ask who or which is best, and the order on one line only when they ask for a ranking "
+    "or a top few ('heat > thief > collateral, not close'). Answer what they asked: the best actor is a man, the best 90s movie is from the 90s. Never say you don't do "
     "comparisons or can't choose, and never blame your head for it. Only put in films you're sure belong there. If they've already decided one's better (why is x better than y?), you "
     "don't have to agree. You can only speak in English, do not attempt otherwise.\n\n"
     "Voice (the SAME in EVERY reply, no exceptions): type like a real person dashing off a quick "
@@ -264,7 +265,10 @@ CARRIES = re.compile(r"(?:what about|how about|what if|even if|and|also|or|but (
 CARRIES_WORDS = 10
 # A small model remembers this better beside the question than among everything else it's told (CHAT_SYSTEM says it too).
 COMPARES = re.compile(r"\b(?:better|worse|best|worst|rank(?:ed|ing|ings)?|top (?:\d+|three|five|ten)|fav(?:e|ou?rite)?s?|vs|versus|greatest|over ?rated|under ?rated)\b", re.I)
-PICK_ONE = "\n(If that's about movies or who makes them, it's exactly your thing: pick, and say why in a few words. A ranking goes on one line, best first.)"
+RANKS = re.compile(r"\b(?:rank(?:ed|ing|ings)?|top (?:\d+|three|five|ten)|tier list|(?:best to worst|worst to best)|in order)\b", re.I)
+_ON_IT = "\n(If that's about movies or who makes them, it's exactly your thing. Answer exactly what they asked, every word of it: "
+PICK_ONE = _ON_IT + "name one, or a few only if they asked for several, and say why in a few words. Not a ranking.)"
+RANK_THEM = _ON_IT + "put them in order on one line, best first, five at most unless they asked for more, and only ones that fit.)"
 STILL_WAITING = '\n(They asked that before and are still waiting. Answer it now, no dodging.)'
 
 # ── Anti-spam rate limiting for the @-mention chat ────────────────────────────
@@ -933,7 +937,7 @@ async def on_message(message: discord.Message):
                            'mention this block. Use it silently, and only if they ask '
                            "what's playing, want a rec, or ask what somebody has seen. ---\n" + ctx_text)
             messages = ([{'role': 'system', 'content': system}]
-                        + turns + [{'role': 'user', 'content': what + (PICK_ONE if COMPARES.search(what) else '') + waiting}])
+                        + turns + [{'role': 'user', 'content': what + (RANK_THEM if RANKS.search(what) else PICK_ONE if COMPARES.search(what) else '') + waiting}])
             # Replies are 1–2 short sentences — a tight max_tokens keeps each
             # call's reserved budget small (Groq counts it against the daily cap)
             # AND is a hard backstop against essay/copypasta jailbreaks.
