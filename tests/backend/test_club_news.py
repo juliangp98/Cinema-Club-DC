@@ -320,6 +320,33 @@ def test_which_film_it_was(c):
     assert the_film(c) == (None, None)               # Ana's plans stay out of the channel now
 
 
+@pytest.mark.parametrize('listed', (True, False))
+def test_a_tenth_film_they_only_posted_about(c, listed):
+    """No screening of ours, so there's a stub, and no poster on it: the one it has here, if we list it."""
+    from app import app, db, Movie, Stub, StubPost
+    saw(c, 'Bo', 9, day=-3)
+    assert news() == []
+    with app.app_context():
+        if listed:
+            db.session.add(Movie(title='Ran', release_year='1985', poster_url='https://posters.test/ran.jpg'))
+        db.session.add(s := Stub(user_id=c['Bo'], title='Ran', title_key='ran', year=1985, seen_on=(NOON - timedelta(days=1)).date(), place='home', source='post'))
+        db.session.flush()
+        db.session.add(StubPost(message_id='ran', group_id=1, stub_id=s.id, username='bo'))
+        db.session.commit()
+    [p] = due('news')
+    assert (p['film'], p['at'], p['poster_url']) == ('Ran', None, 'https://posters.test/ran.jpg' if listed else None)
+
+
+def test_one_that_cant_be_shown_doesnt_hold_up_the_rest(c, clock, monkeypatch):
+    import club_news
+    saw(c, 'Bo', 9, day=-3)
+    assert news() == []
+    saw(c, 'Bo'), says(c, 'Cy', show('GILDA', hour=21))
+    monkeypatch.setattr(club_news, '_which_film', lambda *a: 1 / 0)
+    clock(hour=17)
+    assert due('news') == [] and len(due('tonight')) == 1
+
+
 @pytest.mark.parametrize('heard, says', [
     ({}, (None, None)),                                                             # a check-in alone is theirs
     ({'how': 'rsvp', 'status': 'pending'}, (None, None)), ({'how': 'rsvp', 'status': 'removed'}, (None, None)),

@@ -82,7 +82,7 @@ def to_post(group, now):
         stat = post.ref.startswith('stat:')
         if not on['stat' if stat else post.kind] or late(post, now) or not places.posting(now):
             continue
-        shown = {'news': news, 'recap': _recap}.get(post.kind, _to_show)(post, group, now)
+        shown = stat_news.alone(group, _shown, post, now)    # (one that can't be shown doesn't hold up the rest)
         if shown:
             out.append({'id': post.id, 'kind': post.kind, **shown})
         elif stat:
@@ -96,6 +96,10 @@ def to_post(group, now):
             out.append({'id': post.id, 'kind': 'tonight', 'edit': post.message_id,
                         'channel_id': json.loads(post.payload_json or '{}').get('channel_id'), **shown})      # (the bot may have moved since)
     return out
+
+
+def _shown(group, post, now):
+    return {'news': news, 'recap': _recap}.get(post.kind, _to_show)(post, group, now)
 
 
 # ─── Tonight ──────────────────────────────────────────────────────────────────
@@ -328,7 +332,8 @@ def _which_film(group, who, p, now):
         return {**said, 'poster_url': it.movie.poster_url} if said else {}
     if not stubs.posted_in([it], [group.id]):
         return {}
-    return {'film': it.title, 'at': places.map_name(it.theatre) if it.theatre else None, 'poster_url': it.poster_url or (it.movie.poster_url if it.movie else None)}
+    listed = stubs.ours([it]).get(it.id)                     # (a stub has no poster of its own when the film's in our listings)
+    return {'film': it.title, 'at': places.map_name(it.theatre) if it.theatre else None, 'poster_url': it.poster_url or (listed.poster_url if listed else None)}
 
 
 def heard(group, who, shows):
